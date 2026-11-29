@@ -5,11 +5,9 @@ title: "check-index-parens.yml"
 Diff-scoped check that flags an observation index written in parentheses
 in math,
 such as `y_{(i)}`, `y(i)`, `\hat{y}(i)`, or `\modmemf{i}`.
-The lab's notation rule writes an index as a plain subscript,
-`y_i` (`\outvari`),
-and keeps parentheses for the input a function is evaluated at,
-as in `\hat{y}(x_i)`
-(macros `notation-choices.qmd`, "Subscripts and parentheses").
+The lab's notation rule writes an index as a plain subscript, as in `y_i`.
+It keeps parentheses for the input a function is evaluated at, as in `\hat{y}(x_i)`.
+The rule is in the "Subscripts and parentheses" entry of the macros repository's `notation-choices.qmd`.
 A parenthesized subscript prints the order-statistic notation,
 and a symbol followed by an index in parentheses
 reads as a function of the index
@@ -53,15 +51,15 @@ The check does not flag:
   and `T(n)` is a running time;
 - a macro such as `\coef{j}`,
   whose body puts its argument in a subscript;
-- an operator or relation before the parentheses
-  (`\sum`, `\in`, `\Pr`, `\left`, and the rest),
-  a `\text` argument,
-  a code fence or code span, an HTML comment, or YAML front matter;
+- an operator or relation before the parentheses,
+  such as `\sum (i)` or `j \in (i)`;
+- text inside a `\text` argument;
+- code fences, code spans, HTML comments, and YAML front matter;
 - a line carrying, or following,
   `<!-- check-index-parens: allow: <reason> -->`.
   The reason is required.
   A genuine order statistic or jackknife deletion,
-  such as $x_{(1)} \le \dots \le x_{(n)}$ in a definition,
+  such as `x_{(i)}` in the definition of order statistics,
   is the expected use.
 
 ## Why it blocks
