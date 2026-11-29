@@ -254,8 +254,12 @@ jobs:
             sleep 20
           done
 
+      # A healthy deploy spends about 90 s here; a hung one held the runner
+      # for the whole 45-minute job limit with no readable log (gha#2222).
+      # The step limit turns a hang into a failure whose log can be read.
       - name: Deploy PR Preview
         if: steps.meta.outputs.action == 'deploy'
+        timeout-minutes: 10
         uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
         id: preview
         with:
@@ -268,6 +272,7 @@ jobs:
 
       - name: Remove PR Preview
         if: steps.meta.outputs.action == 'remove'
+        timeout-minutes: 10
         uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
         id: preview-remove
         with:
