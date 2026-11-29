@@ -330,6 +330,10 @@ A synthetic email address in a test needs a `# phi-allow` comment.
 Wrap prose lines at a comma.
 Table rows and code fences are exempt, so leave them alone.
 Run `LINT_QMD_GLOBS='*.qmd' LINT_QMD_MAX_LINE_LENGTH=80 node lint-qmd/run_lint_qmd.mjs` before the first push (gha#2048).
+`check-diff-scoped.sh` does not run `check-term-links`, which CI's `term-links` job runs on the new reference page.
+It reads a bold list label, such as a form the check flags, as a term with no definition div,
+so write list labels in plain text.
+Run `TERM_LINKS_BASE_REF=origin/main TERM_LINKS_GLOBS='*.qmd' TERM_LINKS_FAIL=true python3 check-term-links/check-term-links.py` before the first push (gha#2225).
 When a check fails within seconds, read its `##[error]` lines with a log tail of 120 lines or more before calling it an infrastructure failure.
 
 ### Layout

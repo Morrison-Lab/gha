@@ -20,15 +20,15 @@ to `.qmd`, `.Rmd`, and `.md` files,
 where an index is one of `indices` (default `i j \iobs`).
 It flags three forms:
 
-- **a parenthesized subscript**,
+- a parenthesized subscript,
   `x_{(i)}`, `x_(i)`, or `x_{\paren{i}}`;
-- **a data symbol applied to an index**,
+- a data symbol applied to an index,
   `y(i)`, `\hat{y}(i)`, `\err_{\text{pred}}(i)`, `\outvar\paren{i}`,
   or `y\left(i\right)`,
   where the symbol (with any decoration, arguments, and scripts)
   is one of `symbols`:
   an outcome, predictor, prediction, or error;
-- **an f form applied to an index**, such as `\modmemf{i}`:
+- an f form applied to an index, such as `\modmemf{i}`:
   a one-argument macro of `macros-file`
   whose body puts its argument in parentheses.
 
