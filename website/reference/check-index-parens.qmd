@@ -6,8 +6,10 @@ Diff-scoped check that flags an observation index written in parentheses
 in math,
 such as `y_{(i)}`, `y(i)`, `\hat{y}(i)`, or `\modmemf{i}`.
 The lab's notation rule writes an index as a plain subscript, as in `y_i`.
-It keeps parentheses for the input a function is evaluated at, as in `\hat{y}(x_i)`.
-The rule is in the "Subscripts and parentheses" entry of the macros repository's `notation-choices.qmd`.
+It keeps parentheses for the input a function is evaluated at,
+as in `\hat{y}(x_i)`.
+The rule is in the "Subscripts and parentheses" entry
+of the macros repository's `notation-choices.qmd`.
 A parenthesized subscript prints the order-statistic notation,
 and a symbol followed by an index in parentheses
 reads as a function of the index
