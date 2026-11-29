@@ -237,6 +237,14 @@ class _Blob(NamedTuple):
 _EMPTY_BLOB = _Blob(frozenset(), "", "")
 
 
+class _Unreadable(Exception):
+    """Git could not read an object the check needs (Morrison-Lab/lds#3319).
+
+    Reading such an object as an empty file reports every line either side
+    added there as dropped, so the merge is skipped as unreadable instead.
+    """
+
+
 class _TreeIndex:
     """Normalised blob contents, cached by blob SHA across merges."""
 
@@ -250,7 +258,9 @@ class _TreeIndex:
     def blob(self, sha: str) -> _Blob:
         if sha not in self._blobs:
             text = _git(["cat-file", "blob", sha], cwd=self._cwd)
-            if text is None or "\0" in text[:8000]:
+            if text is None:
+                raise _Unreadable(sha)
+            if "\0" in text[:8000]:
                 self._blobs[sha] = _EMPTY_BLOB
             else:
                 lines = {n for n in map(normalise, text.splitlines()) if len(n) >= self._min_length}
@@ -258,8 +268,21 @@ class _TreeIndex:
         return self._blobs[sha]
 
     def at_path(self, commit: str, path: str) -> _Blob:
-        out = _git(["rev-parse", "--verify", "--quiet", f"{commit}:{path}"], cwd=self._cwd)
-        return self.blob(out.strip()) if out else _EMPTY_BLOB
+        """The blob at ``path`` in ``commit``, empty when the path is absent.
+
+        ``ls-tree`` prints nothing and exits 0 for an absent path, so an
+        absent file stays distinguishable from a tree git cannot read.
+        """
+        out = _git(["--literal-pathspecs", "ls-tree", "-z", commit, "--", path],
+                   cwd=self._cwd)
+        if out is None:
+            raise _Unreadable(f"{commit}:{path}")
+        for entry in out.split("\0"):
+            meta, _, name = entry.partition("\t")
+            fields = meta.split()
+            if name == path and len(fields) == 3 and fields[1] == "blob":
+                return self.blob(fields[2])
+        return _EMPTY_BLOB
 
     def tree_flat(self, commit: str) -> Tuple[str, str]:
         """Every text blob in ``commit``'s tree, flattened, one per line.
@@ -269,7 +292,9 @@ class _TreeIndex:
         tree would grow without bound.
         """
         if self._tree_key != commit:
-            listing = _git(["ls-tree", "-r", "-l", "-z", commit], cwd=self._cwd) or ""
+            listing = _git(["ls-tree", "-r", "-l", "-z", commit], cwd=self._cwd)
+            if listing is None:
+                raise _Unreadable(commit)
             flats: List[str] = []
             unbulleted_flats: List[str] = []
             for entry in listing.split("\0"):
@@ -393,6 +418,22 @@ def check_merge(
     similarity: float = _DEFAULT_SIMILARITY,
 ) -> Optional[List[Drop]]:
     """Return what merge ``shas[0]`` dropped from each parent, or None if unreadable."""
+    try:
+        return _check_merge(shas, globs, ignores, min_length, index, cwd, similarity)
+    except _Unreadable:
+        return None
+
+
+def _check_merge(
+    shas: List[str],
+    globs: List[str],
+    ignores: List["re.Pattern[str]"],
+    min_length: int,
+    index: _TreeIndex,
+    cwd: Optional[str],
+    similarity: float,
+) -> Optional[List[Drop]]:
+    """:func:`check_merge`, raising :class:`_Unreadable` on an object git cannot read."""
     merge, parents = shas[0], shas[1:]
     base_out = _git(["merge-base", "--octopus", *parents], cwd=cwd)
     if not base_out or not base_out.strip():
