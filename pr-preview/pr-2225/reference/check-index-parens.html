@@ -1399,9 +1399,9 @@ cookieconsent.run({
 <p>Diff-scoped check that flags an observation index written in parentheses in math, such as <code>y_{(i)}</code>, <code>y(i)</code>, <code>\hat{y}(i)</code>, or <code>\modmemf{i}</code>. The lab’s notation rule writes an index as a plain subscript, as in <code>y_i</code>. It keeps parentheses for the input a function is evaluated at, as in <code>\hat{y}(x_i)</code>. The rule is in the “Subscripts and parentheses” entry of the macros repository’s <code>notation-choices.qmd</code>. A parenthesized subscript prints the order-statistic notation, and a symbol followed by an index in parentheses reads as a function of the index (<a href="https://github.com/Morrison-Lab/gha/issues/2224">#2224</a>).</p>
 <p>The check reads math on the lines a pull request adds to <code>.qmd</code>, <code>.Rmd</code>, and <code>.md</code> files, where an index is one of <code>indices</code> (default <code>i j \iobs</code>). It flags three forms:</p>
 <ul>
-<li><strong>a parenthesized subscript</strong>, <code>x_{(i)}</code>, <code>x_(i)</code>, or <code>x_{\paren{i}}</code>;</li>
-<li><strong>a data symbol applied to an index</strong>, <code>y(i)</code>, <code>\hat{y}(i)</code>, <code>\err_{\text{pred}}(i)</code>, <code>\outvar\paren{i}</code>, or <code>y\left(i\right)</code>, where the symbol (with any decoration, arguments, and scripts) is one of <code>symbols</code>: an outcome, predictor, prediction, or error;</li>
-<li><strong>an f form applied to an index</strong>, such as <code>\modmemf{i}</code>: a one-argument macro of <code>macros-file</code> whose body puts its argument in parentheses.</li>
+<li>a parenthesized subscript, <code>x_{(i)}</code>, <code>x_(i)</code>, or <code>x_{\paren{i}}</code>;</li>
+<li>a data symbol applied to an index, <code>y(i)</code>, <code>\hat{y}(i)</code>, <code>\err_{\text{pred}}(i)</code>, <code>\outvar\paren{i}</code>, or <code>y\left(i\right)</code>, where the symbol (with any decoration, arguments, and scripts) is one of <code>symbols</code>: an outcome, predictor, prediction, or error;</li>
+<li>an f form applied to an index, such as <code>\modmemf{i}</code>: a one-argument macro of <code>macros-file</code> whose body puts its argument in parentheses.</li>
 </ul>
 <p>Each finding reports the file, the line, and the expression, and names the plain subscript to write instead.</p>
 <section id="what-passes" class="level2">
