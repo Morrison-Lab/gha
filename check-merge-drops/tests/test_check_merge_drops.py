@@ -708,3 +708,34 @@ def test_a_git_failure_marks_the_merge_unreadable(tmp_path, monkeypatch, failing
             None if flag in args else real(args, cwd=cwd)))
     drops, _, unreadable = _find(tmp_path, base)
     assert drops == [] and len(unreadable) == 1
+
+
+def _remove_loose_object(repo: Path, sha: str) -> None:
+    (repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+
+
+@pytest.mark.parametrize("missing", ["blob", "tree"])
+def test_an_unreadable_object_marks_the_merge_unreadable(tmp_path, missing):
+    # A clone missing the merge's copy of the file read it as empty, so every
+    # line either side added there was reported as dropped (Morrison-Lab/lds#3319,
+    # on a cluster job whose checkout arrived incomplete, Morrison-Lab/lds#3285).
+    base = _conflicting_merge(tmp_path)
+    _write(tmp_path, "chapter.qmd", INTRO + "\n" + BRANCH_PARA + "\n" + MAIN_PARA)
+    _commit_merge(tmp_path)
+    assert _find(tmp_path, base)[0] == []
+    spec = "HEAD:chapter.qmd" if missing == "blob" else "HEAD^{tree}"
+    _remove_loose_object(tmp_path, _git(tmp_path, "rev-parse", spec))
+    drops, examined, unreadable = _find(tmp_path, base)
+    assert drops == [] and examined == 1
+    assert unreadable == [_git(tmp_path, "rev-parse", "HEAD")]
+
+
+def test_a_submodule_entry_is_not_an_unreadable_blob(tmp_path):
+    base = _conflicting_merge(tmp_path)
+    _write(tmp_path, "chapter.qmd", INTRO + "\n" + BRANCH_PARA + "\n" + MAIN_PARA)
+    _git(tmp_path, "add", "-A")
+    head = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "update-index", "--add", "--cacheinfo", f"160000,{head},vendored")
+    _git(tmp_path, "commit", "-qm", "Merge main into feature")
+    drops, _, unreadable = _find(tmp_path, base)
+    assert drops == [] and unreadable == []
