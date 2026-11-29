@@ -6112,7 +6112,7 @@
     "href": "reference/check-index-parens.html#why-it-blocks",
     "title": "check-index-parens.yml",
     "section": "Why it blocks",
-    "text": "Why it blocks\nMeasured 2026-11-29 with whole-tree: true over the default inputs:\n\n\n\n\n\n\n\n\nRepository\nHits\nWhat they are\n\n\n\n\nlds\n561\nobservations written x_{(i)}, y_{(i)}, \\outvar_{(i)}, and so on\n\n\nsds\n18\norder statistics and jackknife deletions\n\n\nmds, pds, mcs, psw, psc\n0\n\n\n\n\nEvery lds hit is the convention the rule replaces, and the sds hits are a few definitions that take the allow comment when edited. So the check blocks lines a pull request adds, and existing pages convert when someone edits them.",
+    "text": "Why it blocks\nMeasured 2026-11-29 with whole-tree: true over the default inputs:\n\n\n\n\n\n\n\n\nRepository\nHits\nWhat they are\n\n\n\n\nlds\n561\nobservations written x_{(i)}, y_{(i)}, \\outvar_{(i)}, and so on\n\n\nsds\n18\norder statistics and jackknife deletions\n\n\npsw\n1\ne_h(i), the counterexample in the rule that states the convention\n\n\nmds, pds, mcs, psc\n0\n\n\n\n\nEvery lds hit is the convention the rule replaces, and the sds and psw hits are a few lines that take the allow comment when edited. So the check blocks lines a pull request adds, and existing pages convert when someone edits them.",
     "crumbs": [
       "Overview",
       "Reference",
