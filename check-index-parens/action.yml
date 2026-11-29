@@ -1,0 +1,90 @@
+name: Check observation indices written in parentheses
+description: >-
+  Diff-scoped check that flags an observation index written in parentheses in
+  math, such as `y_{(i)}`, `y(i)`, `\hat{y}(i)` or `\modmemf{i}`, where the
+  lab's notation rule writes the index as a plain subscript, `y_i`, and keeps
+  parentheses for a function's input, as in `\hat{y}(x_i)`, in `.qmd`, `.Rmd`
+  and `.md` files. Parenthesized superscripts, functions of an integer such as
+  `f(i)`, and indices outside `indices` pass. Skips code fences and spans,
+  HTML comments, `\text` arguments and front matter. Scoped to lines a diff
+  adds (an added line whose exact text was also deleted in the same diff
+  counts as moved). Blocks by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every parenthesized index the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  indices:
+    description: >-
+      Space- or comma-separated index letters or macros. `k` and `n` are left
+      out by default, because `p_{(k)}` and `x_{(n)}` are order statistics.
+    default: 'i j \iobs'
+  symbols:
+    description: >-
+      Space- or comma-separated data symbols (letters or macros) whose
+      application to an index, as in `y(i)`, is flagged. Function names such
+      as `f` and `p` are left out, since `f(i)` is often right. Empty uses the
+      script's default list.
+    default: ''
+  functions:
+    description: >-
+      Space- or comma-separated f-form macros that are functions of an
+      integer, exempt from the f-form rule.
+    default: '\foldof'
+  macros-file:
+    description: >-
+      Macros file whose one-argument macros that parenthesize their argument
+      count as f forms. A missing file turns the f-form rule off.
+    default: 'latex-macros/macros.qmd'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.Rmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when an index written in parentheses is found (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check observation indices written in parentheses
+      shell: bash
+      env:
+        CIP_BASE_REF: ${{ inputs.base-ref }}
+        CIP_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CIP_INDICES: ${{ inputs.indices }}
+        CIP_SYMBOLS: ${{ inputs.symbols }}
+        CIP_FUNCTIONS: ${{ inputs.functions }}
+        CIP_MACROS_FILE: ${{ inputs.macros-file }}
+        CIP_GLOBS: ${{ inputs.globs }}
+        CIP_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CIP_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-index-parens.py"
