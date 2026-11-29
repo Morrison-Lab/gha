@@ -115,7 +115,7 @@ jobs:
     # kept the running deploy in the group for minutes.
     # Pushes do not need the group to be safe.
     # Each PR writes only its own `pr-preview/pr-<N>/` directory, and
-    # The push step below never forces, so a push rejected because
+    # the push step below never forces, so a push rejected because
     # another deploy landed first fetches again and retries instead of
     # overwriting a commit pushed in between.
     # quarto-publish.yml took the same step for the main site (`gh-pages-main`),
@@ -292,6 +292,10 @@ jobs:
           PR_NUMBER: ${{ steps.meta.outputs.pr-number }}
           SOURCE_DIR: ${{ github.workspace }}/_preview_download/site
           GH_TOKEN: ${{ github.token }}
+          # Ignore the runner user's ~/.gitconfig: on a self-hosted runner a
+          # global commit.gpgsign, excludesFile or extraheader would fail or
+          # change this push. The job's GIT_CONFIG_COUNT settings still apply.
+          GIT_CONFIG_GLOBAL: /dev/null
         run: |
           set -euo pipefail
           target="pr-preview/pr-${PR_NUMBER}"
@@ -311,28 +315,55 @@ jobs:
           else
             message="Remove preview for PR ${PR_NUMBER} 🛬"
           fi
+          push_log="${RUNNER_TEMP}/gh-pages-push.log"
           for attempt in 1 2 3 4 5; do
-            git fetch -q --depth=1 --filter=blob:none origin gh-pages
-            # The tree is clean here: the first pass has no HEAD yet,
-            # and a retry follows the commit of the pass before.
-            git checkout -q -B gh-pages FETCH_HEAD
+            if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+              git fetch -q --depth=1 --filter=blob:none origin gh-pages
+              # The tree is clean here: the first pass has no HEAD yet,
+              # and a retry follows the commit of the pass before.
+              git checkout -q -B gh-pages FETCH_HEAD
+            elif [ "$ACTION" = remove ]; then
+              echo "There is no gh-pages branch, so there is no preview to remove."
+              exit 0
+            else
+              # The repository's first preview: start gh-pages here.
+              git checkout -q --orphan gh-pages
+            fi
             rm -rf "$target"
             if [ "$ACTION" = deploy ]; then
               mkdir -p "$target"
+              # The artifact is untrusted, so leave out anything git would
+              # read as repository metadata, as pr-preview-action did.
               cp -a "${SOURCE_DIR}/." "$target/"
+              chmod -R u+w "$target"
+              find "$target" \( -name .git -o -name .github -o -name .gitignore \) \
+                -prune -exec rm -rf {} +
             fi
-            git add -A -- "$target"
+            # A remove of a preview that is already gone has nothing to stage,
+            # and `git add` on a pathspec that matches nothing fails.
+            if [ -e "$target" ] || [ -n "$(git ls-files -- "$target")" ]; then
+              git add -A -- "$target"
+            fi
             if git diff --cached --quiet; then
               echo "gh-pages already holds this ${target}; nothing to push."
               exit 0
             fi
             git commit -q -m "$message"
-            if git push -q origin HEAD:refs/heads/gh-pages; then
+            if git push -q origin HEAD:refs/heads/gh-pages 2> "$push_log"; then
               echo "Pushed $(git rev-parse --short HEAD) to gh-pages (attempt ${attempt})."
               exit 0
             fi
-            echo "Push rejected (gh-pages moved); fetching again (attempt ${attempt}/5)."
-            sleep $(( attempt * 5 ))
+            cat "$push_log" >&2
+            # Retry only when another deploy moved gh-pages; any other
+            # rejection (permissions, protection, file size) fails now.
+            if ! grep -qE 'non-fast-forward|fetch first|cannot lock ref' "$push_log"; then
+              echo "::error::Push of ${target} to gh-pages was rejected; see the git output above."
+              exit 1
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "Push rejected because gh-pages moved; fetching again (attempt ${attempt}/5)."
+              sleep $(( attempt * 5 ))
+            fi
           done
           echo "::error::Could not push ${target} to gh-pages after 5 attempts."
           exit 1
