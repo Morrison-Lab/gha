@@ -98,8 +98,8 @@ NOT_SYMBOLS = frozenset("""
     to mapsto gets implies impliedby iff Rightarrow Leftarrow Leftrightarrow
     land lor lnot neg wedge vee cap cup setminus subset subseteq supset supseteq
     cdot times div pm mp ast star circ bullet oplus otimes
-    sum prod int oint bigcup bigcap coprod max min sup inf lim liminf limsup
-    arg argmin argmax det exp log ln sin cos tan Pr deg dim gcd hom ker
+    sum prod int bigcup bigcap coprod max min sup inf lim liminf limsup
+    arg argmin argmax det exp log ln sin cos tan Pr deg dim gcd ker
     left right middle big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr
     quad qquad colon mid vert Vert eqdef coloneqq defeq forall exists
     frac dfrac tfrac binom sqrt over choose and text mbox label tag
