@@ -72,10 +72,12 @@ Measured 2026-11-29 with `whole-tree: true` over the default inputs:
 | ---------- | ---- | ------------- |
 | lds | 561 | observations written `x_{(i)}`, `y_{(i)}`, `\outvar_{(i)}`, and so on |
 | sds | 18 | order statistics and jackknife deletions |
-| mds, pds, mcs, psw, psc | 0 | |
+| psw | 1 | `e_h(i)`, the counterexample in the rule that states the convention |
+| mds, pds, mcs, psc | 0 | |
 
 Every lds hit is the convention the rule replaces,
-and the sds hits are a few definitions that take the allow comment when edited.
+and the sds and psw hits are a few lines
+that take the allow comment when edited.
 So the check blocks lines a pull request adds,
 and existing pages convert when someone edits them.
 
