@@ -488,7 +488,7 @@ job itself.
 evaluated runtime values, flagging callers that declare colliding PR-scoped
 group names ([gha#822](https://github.com/Morrison-Lab/gha/issues/822)).
 The same rule covers the gh-pages family (`quarto-publish.yml`, whose deploy job declares `group: gh-pages-main`,
-`preview-deploy.yml`, `cleanup-pr-previews.yml`,
+`cleanup-pr-previews.yml`,
 `altdoc-multiversion-docs.yml`), whose deploy or cleanup job declares
 `group: gh-pages`:
 a caller-level `concurrency: { group: gh-pages }` deadlocks the same way,

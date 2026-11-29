@@ -56,13 +56,15 @@ workflow -- neither a top-level block nor one on the calling job, which
 deadlock identically.
 Any other group name is fine, and is how you serialize the caller's own
 runs.
-`preview-deploy.yml` serializes gh-pages deploys internally on its `deploy`
-job (`group: gh-pages`).
-A caller-level block with the same group name deadlocks GitHub Actions
-against the nested job: `deploy` fails with no runner, no steps, and no log,
-and PR previews silently stop updating -- the published site itself is
-unaffected, since this workflow deploys only under `pr-preview/`
-([gha#809](https://github.com/Morrison-Lab/gha/issues/809)).
+The `deploy` job of `preview-deploy.yml` joins no `gh-pages` group,
+so deploys for different PRs do not cancel each other while they wait
+([gha#1759](https://github.com/Morrison-Lab/gha/issues/1759)).
+GitHub keeps one pending job per concurrency group,
+so a caller-level `gh-pages` group would let a burst of deploys cancel all
+but the newest, and their previews would stay at 404.
+Pushes stay safe without the group:
+each PR writes only `pr-preview/pr-<N>/`,
+and the deploy rebases and retries a rejected push rather than forcing it.
 
 A newer head's deploy cancels the same PR's older deploy, even one already running
 ([gha#1827](https://github.com/Morrison-Lab/gha/issues/1827)),
