@@ -43,11 +43,9 @@ on:
 # finishing it only holds a runner and the gh-pages queue: on lds#2297 an
 # old-head deploy stuck in rsync on an I/O-starved runner kept the current
 # head's deploy waiting behind it.
-# A reusable workflow's top-level block applies to the calling job, so this
-# group nests OUTSIDE the deploy job's own `group: gh-pages`
-# (cancel-in-progress: false), which still serializes pushes across PRs and
-# the main-site publish.
-# Only runs for the SAME PR cancel each other; quarto-publish.yml is untouched.
+# A reusable workflow's top-level block applies to the calling job.
+# Only runs for the SAME PR cancel each other; deploys for different PRs run
+# side by side (see the deploy job's note on why it has no `gh-pages` group).
 # The key is the PR number from the workflow_run event. A fork PR's event
 # carries no pull_requests entry, so it falls back to the head repository and
 # branch, with the repository included so two forks' same-named branches do
@@ -107,14 +105,22 @@ jobs:
     if: needs.gate.outputs.has-artifact == 'true' || needs.gate.outputs.remove-pr != ''
     runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 45
-    # Serialize deploys to gh-pages so main-site publishes, PR previews, and
-    # preview cleanups queue rather than race or clobber each other's commits.
-    # Note: GitHub Actions only retains *one* pending run per concurrency group
-    # (superseding older pending runs in the queue), rather than buffering
-    # unbounded pending runs. cancel-in-progress: false queues rather than kills.
-    concurrency:
-      group: gh-pages
-      cancel-in-progress: false
+    # No `gh-pages` concurrency group here, on purpose (gha#1759).
+    # GitHub keeps one pending job per group and cancels an older pending one
+    # when a newer one arrives, even with cancel-in-progress: false.
+    # In a group shared by every PR, a burst of deploys therefore cancelled
+    # each other before they got a runner, and their previews stayed at 404:
+    # lds run 46208469374 for lds#3341 was cancelled that way twice, on
+    # 2026-11-29 at 00:59 and 01:45 UTC, while the Pages-build wait below
+    # kept the running deploy in the group for minutes.
+    # Pushes do not need the group to be safe.
+    # Each PR writes only its own `pr-preview/pr-<N>/` directory, and
+    # pr-preview-action deploys with `force: false`, so JamesIves fetches,
+    # rebases onto the remote tip and retries a rejected push instead of
+    # overwriting a commit pushed in between.
+    # quarto-publish.yml took the same step for the main site (`gh-pages-main`),
+    # and cleanup-pr-previews.yml compacts with --force-with-lease.
+    # The workflow-level group above still keeps one deploy per PR.
     # This job runs in the base-repo context (not the fork), so the
     # GITHUB_TOKEN has write access to push to gh-pages and comment on PRs.
     permissions:
@@ -215,8 +221,8 @@ jobs:
       # went live: on Morrison-Lab/lds, the build for one publish and the next
       # two were cancelled by preview pushes within ten minutes, and a page
       # fixed on gh-pages kept serving its old copy (gha#2192).
-      # Waiting here, while this job holds the `gh-pages` group, lets each
-      # running build finish; the next build then carries this push too.
+      # Waiting here lets each running build finish; the next build then
+      # carries this push too.
       # The wait is bounded, and a timeout is a notice rather than a failure,
       # since a late preview is better than none.
       - name: Wait for a running Pages build to finish
