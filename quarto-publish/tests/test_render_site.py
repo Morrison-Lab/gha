@@ -81,11 +81,17 @@ def test_a_forbidden_pattern_fails_the_render(tmp_path):
 
 
 def test_skip_project_render_runs_only_the_per_file_pass(tmp_path):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    stub = tmp_path / "per-file.py"
+    marker = tmp_path / "per-file-ran.txt"
+    stub.write_text(f"import sys\nopen({str(marker)!r}, 'w').write(' '.join(sys.argv[1:]))\n",
+                    encoding="utf-8")
     result, calls = render(tmp_path, SKIP_PROJECT_RENDER="true", PER_FILE_FORMATS="pdf",
-                           PER_FILE_SCRIPT=str(tmp_path / "per-file.py"))
-    # The stub per-file script does not exist, so the per-file pass fails; what
-    # matters is that no whole-project render ran before it (gha#1420).
+                           PER_FILE_SCRIPT=str(stub))
+    # No whole-project render ran, and the per-file pass did (gha#1420).
+    assert result.returncode == 0, result.stdout + result.stderr
     assert calls == []
+    assert marker.read_text(encoding="utf-8") == ". site pdf"
     assert "Skipping the whole-project render" in result.stdout
 
 
@@ -149,6 +155,8 @@ def test_a_shard_dealt_no_file_succeeds(tmp_path):
     result, rendered = per_file(tmp_path, "4/4", pages=2)
     assert result.returncode == 0, result.stdout + result.stderr
     assert rendered == []
+    # The composite's "Verify rendered output exists" step needs the directory.
+    assert (tmp_path / "project" / "site").is_dir()
 
 
 def test_a_malformed_shard_fails(tmp_path):

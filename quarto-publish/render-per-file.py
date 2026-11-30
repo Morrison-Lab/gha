@@ -91,6 +91,8 @@ def main(argv):
     if shards > 1:
         print(f"Shard {shard}/{shards}: {len(mine)} of {len(candidates)} file(s).", flush=True)
         if candidates and not mine:
+            # The composite's last step requires the output directory.
+            os.makedirs(os.path.join(project, output_dir), exist_ok=True)
             print("This shard was dealt no file; nothing to render.")
             return 0
     for path, rel, formats in mine:

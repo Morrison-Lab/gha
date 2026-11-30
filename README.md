@@ -768,8 +768,13 @@ and `per-file-shards` jobs (default 4) that deal out the `per-file-formats` file
 A `merge` job copies the parts into one site in the reverse of that order,
 so where two parts hold the same path (`search.json`, `sitemap.xml`, a post-render index) the format listed first wins,
 and `site_libs` is the union of every format's files.
-List `html` first.
-Every job restores the freeze cache, and only the first saves it (and the incremental cache).
+So `html` must come first, and the plan job refuses a list that puts it later.
+Every job restores the freeze cache,
+and the `merge` job saves the union of every job's `_freeze`,
+so a publish with a failed job saves none.
+`incremental-cache` cannot be combined with it,
+because that cache would hold one job's part of the site.
+A per-file job dealt no file uploads nothing, which the merge allows.
 Without the input, `build` runs once and keeps its name.
 
 ## Dependency graphs (`build-dependency-graph`)
