@@ -129,10 +129,23 @@ def check_wiring():
         problems.append("the lookup does not use the head this run reviewed")
     if "reviewed_sha: ${{ steps.target.outputs.reviewed_sha }}" not in post:
         problems.append("post-review does not expose reviewed_sha")
-    branch_start = steps.index('outputs.clean_verdict }}" != "true" ]]; then')
-    branch = steps[branch_start:]
-    if 'NEWER_FOUND" == "true"' not in branch or "exit 1" not in branch:
-        problems.append("the not-clean branch does not consult NEWER_FOUND and still fail without it")
+    run = steps[steps.index("- name: Assert clean review verdict"):]
+    newer = run.find('if [[ "$NEWER_FOUND" == "true" ]]; then')
+    quota = run.find('if [[ "$QUOTA_EXHAUSTED" == "true" ]]; then')
+    self_mod = run.find('if [[ "$SELF_MOD" == "true" ]]; then')
+    not_clean = run.find('outputs.clean_verdict }}" != "true" ]]; then')
+    if min(newer, quota, self_mod, not_clean) < 0:
+        problems.append("the assert step lacks the newer, quota, self-mod or not-clean branch")
+        return problems
+    # gha#2072: the quota branch exited 1 before NEWER_FOUND was read, so a
+    # re-run of a quota-hit run stayed red beside a newer clean review.
+    if not newer < min(quota, self_mod, not_clean):
+        problems.append("NEWER_FOUND is not tested before the quota, self-mod and not-clean branches (gha#2072)")
+    newer_branch = run[newer:run.index("\n          fi\n", newer)]
+    if "exit 0" not in newer_branch:
+        problems.append("a newer clean review of the head does not pass the gate")
+    if "exit 1" not in run[not_clean:]:
+        problems.append("the not-clean branch no longer fails without a newer clean review")
     return problems
 
 
