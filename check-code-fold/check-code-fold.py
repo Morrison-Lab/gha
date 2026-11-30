@@ -53,7 +53,9 @@ ADVICE = ("set `#| code-fold: show` when the prose mentions the code, "
 
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 ENGINE_RE = re.compile(r"^\s*\{[ \t]*[A-Za-z][\w-]*[ \t,}]")
-OPTION_RE = re.compile(r"^[ \t]*#\|(.*)$")
+# An option line starts with the engine's comment prefix and a bar:
+# `#|` for R, Python and Julia, and `//|` for an `{ojs}` chunk.
+OPTION_RE = re.compile(r"^[ \t]*(?:#|//)\|(.*)$")
 FOLD_FALSE_RE = re.compile(r"^\s*code-fold\s*:\s*[\"']?false[\"']?\s*$", re.IGNORECASE)
 OPTION_KV_RE = re.compile(r"^\s*([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$")
 SUMMARY_ADVICE = ('add `#| code-summary: "Code: <what the code does>"` so the '

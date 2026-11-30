@@ -124,6 +124,15 @@ def test_a_plain_fence_is_not_a_chunk():
     assert missing("```r\n#| code-fold: true\n```", default_fold=True) == []
 
 
+def test_ojs_options_use_the_slash_prefix():
+    # An {ojs} chunk writes its options as `//|`, which Quarto reads like `#|`.
+    summarized = '//| code-fold: true\n//| code-summary: "Code: the sliders"'
+    assert missing(chunk(summarized, "ojs", "x = 1")) == []
+    assert missing(chunk("//| echo: false", "ojs", "x = 1"), default_fold=True) == []
+    assert missing(chunk("//| code-fold: true", "ojs", "x = 1")) == [1]
+    assert flagged(chunk("//| code-fold: false", "ojs", "x = 1")) == [2]
+
+
 def test_each_chunk_is_reported_at_its_fence():
     text = chunk("#| code-fold: true") + "\n\n" + chunk(
         '#| code-fold: show\n#| code-summary: "Code: plot"', "python")
