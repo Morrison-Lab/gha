@@ -1512,7 +1512,7 @@ cookieconsent.run({
 <td><code>parallel-formats</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Render each entry of <code>formats</code>, and <code>per-file-shards</code> shares of the <code>per-file-formats</code> pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job’s rather than the sum. Where two jobs write the same file, the format listed first in <code>formats</code> wins, so list <code>html</code> first. With <code>freeze-cache</code>, every job restores the cache and only the first saves it.</td>
+<td>Render each entry of <code>formats</code>, and <code>per-file-shards</code> shares of the <code>per-file-formats</code> pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job’s rather than the sum. Where two jobs write the same file, the format listed first in <code>formats</code> wins, so <code>html</code> must come first (the plan job refuses otherwise). With <code>freeze-cache</code>, every job restores the cache and the <code>merge</code> job saves the union of their <code>_freeze</code> directories. Cannot be combined with <code>incremental-cache</code>.</td>
 </tr>
 <tr class="even">
 <td><code>per-file-shards</code></td>
