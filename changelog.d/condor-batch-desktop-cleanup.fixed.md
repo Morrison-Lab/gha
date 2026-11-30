@@ -10,9 +10,13 @@
   `CONDOR_ORPHAN_HOURS` (default 24, 0 for never).
   Each run records its head, because cse-head and csci-head share a run root
   and each schedd sees only its own queue;
-  a job counts as queued only when its log is that directory's.
-  Removed directories are renamed and deleted in the background, so a large
-  backlog does not delay the job.
+  a job counts as queued only when its log is that directory's,
+  read from one queue listing per sweep.
+  Another head's run is removed when it never submitted a job,
+  or once it is older than `CONDOR_ORPHAN_HOURS`, without `condor_rm`.
+  Removed directories are renamed and deleted by one background process
+  at a time, so a large backlog does not delay the job.
+  The cancel cleanup also checks the job's log before `condor_rm`.
   A run whose `condor_wait` failed now removes its job before it exits 70.
   The action's new `always()` step removes any cluster job the run recorded
   and did not see end, because a cancelled run could kill the script before its

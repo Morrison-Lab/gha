@@ -130,10 +130,19 @@ ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly
 # removing it after `cd /` removed nothing, so ~/lds-ci grew to 3.6 TB.
 # It runs on the head, so its quotes and expansions are meant literally here.
 # shellcheck disable=SC2016,SC2089
+# The job is removed only when this schedd has its cluster id with this
+# directory's log, since a head name that reaches another schedd could find an
+# unrelated job with the same id.
 clean_script='cd "$1" 2>/dev/null || exit 0
 dir=$(pwd -P)
-[ ! -s .cluster-id ] || condor_rm "$(cat .cluster-id)" || true
-sleep 3
+id=$(head -n 1 .cluster-id 2>/dev/null) || id=
+if [ -n "$id" ]; then
+  log=$(timeout 60 condor_q "$id" -af UserLog 2>/dev/null) || log=
+  if [ -n "$log" ] && { [ "$log" = "$PWD/condor.log" ] || [ "$(cd "${log%/*}" 2>/dev/null && pwd -P)" = "$dir" ]; }; then
+    condor_rm "$id" || true
+    sleep 3
+  fi
+fi
 cd / && rm -rf "$dir"'
 
 if [ "${1:-}" = --cancel ]; then
@@ -348,19 +357,22 @@ transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
 # When the first copy fails, the same sweep runs and the copy is tried once more.
 # Several heads share one run root (cse-head and csci-head both use
 # /cluster/research-groups), and a schedd knows only its own queue, so:
-# - each run records its head in .head, and a head sweeps only its own runs;
+# - each run records its head in .head, and a head checks the queue only for
+#   its own runs; another head's run is removed when it never submitted a job,
+#   or once it is older than CONDOR_ORPHAN_HOURS, without condor_rm;
 # - a job counts as queued only when this schedd has it with this directory's
-#   log (condor_q -af UserLog), so a cluster id another head reused is not
-#   mistaken for it;
-# - a submitted run from before .head existed is left until CONDOR_ORPHAN_HOURS;
-# - a directory whose queue entry cannot be read is left alone.
+#   log (one condor_q -af ClusterId UserLog listing per sweep), so a cluster id
+#   another head reused is not mistaken for it;
+# - a submitted run from before .head existed is left until CONDOR_ORPHAN_HOURS
+#   (so with 0, such runs are never removed);
+# - when the queue listing cannot be read, no submitted directory is removed.
 # A directory is renamed out of the way at once and deleted in a detached
 # background process, so a large backlog (3.6 TB on csci-lab-head) does not
 # delay the job. Only digit-led names are swept, so an image directory beside
 # them is never touched.
 # shellcheck disable=SC2016
 sweep_fn='sweep_runs() {
-  local root d id q owner me old trash
+  local root d id q owner me old trash listing= listed=
   root=$(cd "$1" 2>/dev/null && pwd) || return 0
   me=$(hostname)
   for d in "$root"/[0-9]*; do
@@ -368,14 +380,26 @@ sweep_fn='sweep_runs() {
     [ -n "$(find "$d" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ] || continue
     old=
     if [ "$3" -gt 0 ] && [ -n "$(find "$d" -maxdepth 0 -mmin +"$(($3 * 60))" 2>/dev/null)" ]; then old=1; fi
+    # A concurrent job may remove $d between the tests and the reads.
     owner=
-    [ ! -s "$d/.head" ] || owner=$(head -n 1 "$d/.head")
-    [ -z "$owner" ] || [ "$owner" = "$me" ] || continue
+    if [ -s "$d/.head" ]; then owner=$(head -n 1 "$d/.head" 2>/dev/null) || continue; fi
     id=
-    [ ! -s "$d/.cluster-id" ] || id=$(head -n 1 "$d/.cluster-id")
-    if [ -n "$id" ]; then
+    if [ -s "$d/.cluster-id" ]; then id=$(head -n 1 "$d/.cluster-id" 2>/dev/null) || continue; fi
+    if [ -n "$owner" ] && [ "$owner" != "$me" ]; then
+      # Another head owns it, and this schedd cannot see its queue. Remove it
+      # only when it never submitted a job, or once it is past the orphan limit,
+      # long after any GitHub job that could still be waiting on it.
+      [ -z "$id" ] || [ -n "$old" ] || continue
+    elif [ -n "$id" ]; then
       [ -n "$owner" ] || [ -n "$old" ] || continue
-      q=$(timeout 60 condor_q "$id" -af UserLog 2>/dev/null) || continue
+      # One queue listing per sweep, read only when needed. When it cannot be
+      # read, no submitted directory is removed.
+      if [ -z "$listed" ]; then
+        listed=bad
+        if listing=$(timeout 60 condor_q -af ClusterId UserLog 2>/dev/null); then listed=ok; fi
+      fi
+      [ "$listed" = ok ] || continue
+      q=$(printf "%s\n" "$listing" | awk -v id="$id" "\$1 == id { sub(/^[^ ]+ /, \"\"); print; exit }")
       # Compare physical paths, so a symlinked root spelled two ways still matches.
       [ -z "$q" ] || [ "$q" = "$d/condor.log" ] ||
         q="$(cd "${q%/*}" 2>/dev/null && pwd -P)/condor.log" || q=
@@ -389,9 +413,15 @@ sweep_fn='sweep_runs() {
     mv "$d" "$trash" 2>/dev/null || continue
     echo "condor-batch: removing stale run directory $d" >&2
   done
+  # One deleter at a time: a deleter that finds the lock held exits, and
+  # trash renamed after the running one started is left for the next sweep.
   for trash in "$root"/.condor-trash-*; do
     [ -e "$trash" ] || continue
-    setsid nohup rm -rf "$root"/.condor-trash-* > /dev/null 2>&1 < /dev/null &
+    if command -v flock > /dev/null 2>&1; then
+      setsid nohup sh -c "exec 9> \"\$1/.condor-trash.lock\" && flock -n 9 && rm -rf \"\$1\"/.condor-trash-*" sh "$root" > /dev/null 2>&1 < /dev/null &
+    else
+      setsid nohup rm -rf "$root"/.condor-trash-* > /dev/null 2>&1 < /dev/null &
+    fi
     break
   done
 }'
