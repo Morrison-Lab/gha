@@ -5,7 +5,12 @@
 # assignment on the command line (gha#1618).
 set -euo pipefail
 cp "$GITHUB_ACTION_PATH/render-site.sh" .gha-render-site.sh
-cp "$GITHUB_ACTION_PATH/../quarto-publish/redirect-stubs.py" .gha-redirect-stubs.py
+# redirect-stubs.py imports per_file/ from its own directory.
+rm -rf .gha-stubs
+mkdir -p .gha-stubs
+cp "$GITHUB_ACTION_PATH/../quarto-publish/redirect-stubs.py" .gha-stubs/
+cp -r "$GITHUB_ACTION_PATH/../quarto-publish/per_file" .gha-stubs/per_file
+rm -rf .gha-stubs/per_file/__pycache__
 cp "$GITHUB_ACTION_PATH/../quarto-publish/install-cluster-r-packages.R" .gha-install-r-packages.R
 assign=""
 for name in PROJECT_PATH RENDER_PROFILE OUTPUT_DIR FORMATS SKIP_DOCX \
@@ -22,7 +27,7 @@ if [ -n "${R_PACKAGES:-}" ]; then
   rlib=" R_LIBS=\"\$PWD/.gha-rlib\""
 fi
 # A PDF render needs a writable TeX cache under the checkout.
-render="mkdir -p \"\$PWD/.texvar\" && env TEXMFVAR=\"\$PWD/.texvar\" TEXMFCACHE=\"\$PWD/.texvar\"$rlib$assign REDIRECT_STUBS_SCRIPT=.gha-redirect-stubs.py bash .gha-render-site.sh"
+render="mkdir -p \"\$PWD/.texvar\" && env TEXMFVAR=\"\$PWD/.texvar\" TEXMFCACHE=\"\$PWD/.texvar\"$rlib$assign REDIRECT_STUBS_SCRIPT=.gha-stubs/redirect-stubs.py bash .gha-render-site.sh"
 # condor-batch bundles two or more steps; the second one fails the job when
 # the render left no output directory.
 check="test -d $(printf '%q' "$PROJECT_PATH/$OUTPUT_DIR")"

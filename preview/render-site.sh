@@ -39,12 +39,19 @@ STUB_PROFILE=gha-skip-stubs
 STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
 rm -f "$STUB_PROFILE_FILE"
 trap 'rm -f "$STUB_PROFILE_FILE"' EXIT
-STUB_COUNT=$(python3 "$REDIRECT_STUBS_SCRIPT" "$PROJECT_PATH" "$STUB_PROFILE" "${RENDER_PROFILE:-}")
+# An explicit --profile replaces QUARTO_PROFILE and the project's
+# `profile: default:`, so the skip render names the active profiles too, as
+# quarto-publish/render-site.sh does.
+if ACTIVE_PROFILES=$(python3 "$REDIRECT_STUBS_SCRIPT" --active "$PROJECT_PATH" "${RENDER_PROFILE:-}"); then
+  STUB_COUNT=$(python3 "$REDIRECT_STUBS_SCRIPT" "$PROJECT_PATH" "$STUB_PROFILE" "$ACTIVE_PROFILES")
+else
+  STUB_COUNT=0
+fi
 set_format_profile() {
   FMT_PROFILE_ARG=("${PROFILE_ARG[@]}")
   if [ "$1" != "html" ] && [ "$STUB_COUNT" != "0" ]; then
     echo "Skipping $STUB_COUNT redirect stub(s) in the $1 render."
-    FMT_PROFILE_ARG=(--profile "${RENDER_PROFILE:+$RENDER_PROFILE,}$STUB_PROFILE")
+    FMT_PROFILE_ARG=(--profile "${ACTIVE_PROFILES:+$ACTIVE_PROFILES,}$STUB_PROFILE")
   fi
 }
 

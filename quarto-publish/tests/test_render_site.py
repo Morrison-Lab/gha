@@ -10,6 +10,7 @@ import pathlib
 import stat
 import subprocess
 
+import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -100,6 +101,49 @@ def test_skip_project_render_without_per_file_formats_fails(tmp_path):
     assert result.returncode == 1
     assert calls == []
     assert "per-file-formats is empty" in result.stdout + result.stderr
+
+
+PROFILE_QUARTO = """#!/usr/bin/env bash
+if [ "$1" = inspect ]; then
+  echo '{"config": {"project": {"render": ["*.qmd"]}}, "files": {"input": []}}'
+  exit 0
+fi
+printf '%s\\n' "$*" >> "$QUARTO_CALLS"
+mkdir -p site/site_libs
+"""
+
+
+def test_the_stub_skip_render_keeps_the_default_profile(tmp_path):
+    # mds sets `profile: default: website` and keeps its render list there.
+    # An explicit --profile drops the default, so a bare `gha-skip-stubs`
+    # rendered no page in docx and revealjs, and exited 0.
+    pytest.importorskip("yaml")
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "_quarto.yml").write_text("profile:\n  default: website\n", encoding="utf-8")
+    (tmp_path / "_quarto-website.yml").write_text('project:\n  render:\n    - "*.qmd"\n',
+                                                  encoding="utf-8")
+    (tmp_path / "s.qmd").write_text("---\nredirect-stub: true\n---\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "QUARTO_PROFILE"}
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    quarto = bin_dir / "quarto"
+    quarto.write_text(PROFILE_QUARTO, encoding="utf-8")
+    quarto.chmod(quarto.stat().st_mode | stat.S_IXUSR)
+    calls = tmp_path / "calls.txt"
+    env.update({
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "QUARTO_CALLS": str(calls), "PROJECT_PATH": ".", "OUTPUT_DIR": "site",
+        "RENDER_PROFILE": "", "FORMATS": "html docx", "PER_FILE_FORMATS": "",
+        "PER_FILE_SCRIPT": str(ROOT / "quarto-publish" / "render-per-file.py"),
+        "REDIRECT_STUBS_SCRIPT": str(ROOT / "quarto-publish" / "redirect-stubs.py"),
+        "FAIL_ON_WARN": "false", "FORBID_PATTERNS": "", "SETUP_JULIA": "false",
+    })
+    result = subprocess.run(["bash", str(SCRIPT)], cwd=tmp_path, env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = calls.read_text(encoding="utf-8").splitlines()
+    assert "--profile" not in lines[0]
+    assert "--profile website,gha-skip-stubs" in lines[1]
 
 
 INSPECT_QUARTO = """#!/usr/bin/env bash

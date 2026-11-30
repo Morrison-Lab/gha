@@ -61,7 +61,9 @@ def test_two_steps_are_planned_and_the_scripts_are_copied(tmp_path):
     assert len(lines) == 2
     assert lines[1] == "test -d ./_site"
     assert (tmp_path / ".gha-render-site.sh").is_file()
-    assert (tmp_path / ".gha-redirect-stubs.py").is_file()
+    assert (tmp_path / ".gha-stubs" / "redirect-stubs.py").is_file()
+    # redirect-stubs.py --active imports per_file/ from its own directory.
+    assert (tmp_path / ".gha-stubs" / "per_file" / "active_profiles.py").is_file()
 
 
 def test_the_planned_render_runs_with_every_input_intact(tmp_path):
