@@ -33,7 +33,11 @@ inputs:
       not add: the same link on an added line still fails (gha#2121), and
       the warning CodeQL's default setup emits when its cache download
       times out: the analysis still runs without the cache, and a
-      default-setup run cannot be re-run (gha#2167).
+      default-setup run cannot be re-run (gha#2167), and the notice
+      `check-equation-renders` emits when it skips its browser crawl on a
+      self-hosted runner, where CI rendering is banned (gha#2108): the skip
+      is standing policy, so gating on it failed every commit whose equation
+      check ran on those runners.
     default: |
       The ubuntu-latest label will migrate to
       Node\.js \d+ is deprecated\. The following actions target Node
@@ -61,6 +65,7 @@ inputs:
       ^the remote end hung up unexpectedly$
       ^running the steps on the runner: the cluster job did not run normally$
       ^Failed to restore: Aborting cache download as the download time exceeded the timeout\.$
+      ^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$
   job-name:
     description: >-
       Optional extra name prefix of a job to skip. The gate's own job is always
