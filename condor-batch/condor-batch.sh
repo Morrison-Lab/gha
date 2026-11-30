@@ -378,7 +378,7 @@ sweep_fn='sweep_runs() {
       q=$(timeout 60 condor_q "$id" -af UserLog 2>/dev/null) || continue
       # Compare physical paths, so a symlinked root spelled two ways still matches.
       [ -z "$q" ] || [ "$q" = "$d/condor.log" ] ||
-        q="$(cd "${q%/*}" 2>/dev/null && pwd -P)/condor.log"
+        q="$(cd "${q%/*}" 2>/dev/null && pwd -P)/condor.log" || q=
       if [ "$q" = "$d/condor.log" ] || [ "$q" = "$(cd "$d" && pwd -P)/condor.log" ]; then
         [ -n "$old" ] || continue
         echo "condor-batch: cluster $id has been queued from $d for over $3 hours; removing it" >&2
