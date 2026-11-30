@@ -12,6 +12,8 @@ them (mds#726).
 
 Usage: ``redirect-stubs.py PROJECT_PATH PROFILE_NAME [ACTIVE_PROFILES]``
 (``ACTIVE_PROFILES`` is the render's comma-joined profile list).
+``redirect-stubs.py --active PROJECT_PATH [RENDER_PROFILE]`` prints that list:
+``RENDER_PROFILE``, else QUARTO_PROFILE, else ``profile: default:``.
 Writes ``PROJECT_PATH/_quarto-PROFILE_NAME.yml`` and prints the stub count;
 it writes no file and prints ``0`` when there are none, or when ``quarto
 inspect`` fails (gha#1214) and the project sets no ``project.render`` list.
@@ -129,10 +131,34 @@ def render_entries(project, active, stubs):
     return entries
 
 
+def print_active(project, render_profile):
+    """Print the profiles a render under ``render_profile`` uses; 1 if unknown.
+
+    A ``--profile`` given on the command line replaces QUARTO_PROFILE and
+    ``profile: default:``, so the skip profile must name these as well, or a
+    project whose render list lives in its default profile renders nothing
+    in every non-html format.
+    """
+    if render_profile:
+        print(render_profile)
+        return 0
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        from per_file.active_profiles import active_profiles
+        print(",".join(active_profiles(project)))
+    except ImportError as err:  # load_yaml imports PyYAML when called
+        print("::warning::cannot read the default profile (%s), so redirect "
+              "stubs render in every format." % err, file=sys.stderr, flush=True)
+        return 1
+    return 0
+
+
 def main(argv):
     if argv[1] == "--is-stub":
         # Exit 0 for a stub: a single-file render ignores the profile's list.
         return 0 if is_stub(argv[2]) else 1
+    if argv[1] == "--active":
+        return print_active(argv[2], argv[3] if len(argv) > 3 else "")
     project, profile = argv[1], argv[2]
     active = argv[3] if len(argv) > 3 else ""
     stubs = find_stubs(project)
