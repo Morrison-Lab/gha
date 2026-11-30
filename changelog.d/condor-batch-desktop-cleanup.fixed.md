@@ -15,7 +15,7 @@
   A fixed 20GB request held jobs with "Job has exceeded allocated disk"
   once the checkout tarball reached 8.6 GB.
   The request now covers the tarball, the unpacked checkout, any transferred
-  image and `CONDOR_DISK_HEADROOM` (default 10GB), with `REQUEST_DISK` as the floor.
+  image, and `CONDOR_DISK_HEADROOM` (default 10GB), with `REQUEST_DISK` as the floor.
   The job deletes the tarball once it has unpacked it,
   a held job is removed (`periodic_remove`) so the run ends with exit 70 and the
   tail of `condor.log` instead of waiting forever,
