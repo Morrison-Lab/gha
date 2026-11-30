@@ -117,6 +117,17 @@ on:
           unaffected.
         type: string
         default: ''
+      per-file-formats:
+        description: >-
+          Space-separated formats (for example 'pdf') to render one file at a
+          time, each in its own Quarto process, after the whole-project render,
+          as quarto-publish does (gha#2241). Leave them out of the
+          whole-project render with an explicit `formats` list. pdf and
+          revealjs render only when the PR carries their `preview:` label,
+          and docx only with `preview:docx` or `skip-docx: false`. Empty
+          (default) renders none.
+        type: string
+        default: ''
       incremental:
         description: >-
           Render only the pages a PR can affect, from a cached `_site` and
@@ -368,6 +379,7 @@ jobs:
           formats: ${{ inputs.formats }}
           skip-docx: ${{ inputs.skip-docx }}
           skip-formats: ${{ inputs.skip-formats }}
+          per-file-formats: ${{ inputs.per-file-formats }}
           incremental: ${{ inputs.incremental }}
           cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner')) }}
           cluster-head: ${{ inputs.cluster-head }}

@@ -132,11 +132,41 @@ else
 fi
 }
 
+# A per-file format renders one file at a time, in its own Quarto process,
+# so a long PDF build cannot exhaust one process's heap (gha#2241). A
+# preview leaves it out unless the PR asks for it, as it does the
+# whole-project formats: pdf and revealjs need their `preview:` label, and
+# docx needs its label or `skip-docx: false`.
+per_file_wanted() {
+  case "$1" in
+    pdf) [ "$HAS_LABEL_PDF" = "true" ] ;;
+    docx) [ "$HAS_LABEL_DOCX" = "true" ] || [ "$SKIP_DOCX" != "true" ] ;;
+    revealjs) [ "$HAS_LABEL_REVEALJS" = "true" ] ;;
+    *) true ;;
+  esac
+}
+PER_FILE_LIST=()
+for fmt in ${PER_FILE_FORMATS:-}; do
+  if per_file_wanted "$fmt"; then
+    PER_FILE_LIST+=("$fmt")
+  else
+    echo "Skipping the per-file $fmt render: the PR does not carry preview:$fmt."
+  fi
+done
+
 if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
   while IFS= read -r page || [ -n "$page" ]; do
     [ -n "$page" ] || continue
     render_target "$PROJECT_PATH/$page" false
+    # Rendering one page is already one file per process.
+    for fmt in "${PER_FILE_LIST[@]}"; do
+      if skip_stub_target "$PROJECT_PATH/$page" "$fmt"; then continue; fi
+      quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
+    done
   done < "$INCREMENTAL_PAGES"
 else
   render_target "$PROJECT_PATH" true
+  if [ ${#PER_FILE_LIST[@]} -gt 0 ]; then
+    QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" "${PER_FILE_LIST[@]}" 2>&1 | tee -a "$LOG_FILE"
+  fi
 fi

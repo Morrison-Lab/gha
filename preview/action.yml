@@ -108,6 +108,18 @@ inputs:
       and `docx-tracked-changes: true` keeps docx. Empty (default) removes
       nothing. The publish build is unaffected.
     default: ''
+  per-file-formats:
+    description: >-
+      Space-separated formats (for example 'pdf') to render one file at a
+      time, each in its own Quarto process, after the whole-project render,
+      as `quarto-publish` does (gha#2241). A long PDF build in one process
+      can exhaust Quarto's heap. Leave these formats out of the
+      whole-project render yourself, with an explicit `formats` list. A
+      preview renders pdf and revealjs here only when the PR carries
+      `preview:pdf` or `preview:revealjs`, and docx only with
+      `preview:docx` or `skip-docx: false`. An incremental preview renders
+      each changed page in these formats. Empty (default) renders none.
+    default: ''
   fail-on-render-warning:
     description: Fail the build if Quarto emits any render warnings (WARN in the render log).
     default: 'false'
@@ -775,6 +787,8 @@ runs:
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/../quarto-publish/redirect-stubs.py
+        PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_SCRIPT: ${{ github.action_path }}/../quarto-publish/render-per-file.py
         RENDER_SCRIPT: ${{ github.action_path }}/render-site.sh
         # A slot caps the renders running at once on a self-hosted host (gha#2062).
         SLOT_SCRIPT: ${{ github.action_path }}/../scripts/with-render-slot.sh
@@ -800,6 +814,7 @@ runs:
         SETUP_JULIA: ${{ inputs.setup-julia }}
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
+        PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
         R_PACKAGES: ${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}
       run: bash "$GITHUB_ACTION_PATH/plan-cluster-render.sh"
 
