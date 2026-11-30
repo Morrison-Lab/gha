@@ -13,10 +13,12 @@
   a job counts as queued only when its log is that directory's,
   read from one queue listing per sweep.
   Another head's run is removed when it never submitted a job,
-  or once it is older than `CONDOR_ORPHAN_HOURS`, without `condor_rm`.
+  or once it is older than twice `CONDOR_ORPHAN_HOURS`, without `condor_rm`,
+  so its own head removes the job first.
   Removed directories are renamed and deleted by one background process
   at a time, so a large backlog does not delay the job.
-  The cancel cleanup also checks the job's log before `condor_rm`.
+  The cancel cleanup also checks the job's log before `condor_rm`,
+  and keeps the run's record when the queue cannot be read.
   A run whose `condor_wait` failed now removes its job before it exits 70.
   The action's new `always()` step removes any cluster job the run recorded
   and did not see end, because a cancelled run could kill the script before its
@@ -31,3 +33,7 @@
   tail of `condor.log` instead of waiting forever,
   and the log reports the tarball's size and how much of it is `.git`.
   A new `exclude` input sets `RSYNC_EXCLUDE`.
+- **`condor-batch` logs each job's resource use against its request**.
+  When the job ends, the log prints the CPUs, memory, and disk it used,
+  requested, and was allocated, from `condor.log`,
+  so a job that uses more CPUs than it requests shows in the run's log.

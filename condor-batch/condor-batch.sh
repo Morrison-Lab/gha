@@ -137,7 +137,12 @@ clean_script='cd "$1" 2>/dev/null || exit 0
 dir=$(pwd -P)
 id=$(head -n 1 .cluster-id 2>/dev/null) || id=
 if [ -n "$id" ]; then
-  log=$(timeout 60 condor_q "$id" -af UserLog 2>/dev/null) || log=
+  # When the queue cannot be read, keep the directory and fail, so the caller
+  # keeps its record and a later cancel or cleanup can remove the job.
+  if ! log=$(timeout 60 condor_q "$id" -af UserLog 2>/dev/null); then
+    echo "condor-batch: could not read the queue for cluster $id; keeping $dir" >&2
+    exit 1
+  fi
   if [ -n "$log" ] && { [ "$log" = "$PWD/condor.log" ] || [ "$(cd "${log%/*}" 2>/dev/null && pwd -P)" = "$dir" ]; }; then
     condor_rm "$id" || true
     sleep 3
@@ -358,8 +363,9 @@ transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
 # Several heads share one run root (cse-head and csci-head both use
 # /cluster/research-groups), and a schedd knows only its own queue, so:
 # - each run records its head in .head, and a head checks the queue only for
-#   its own runs; another head's run is removed when it never submitted a job,
-#   or once it is older than CONDOR_ORPHAN_HOURS, without condor_rm;
+#   its own runs; another head's run is removed, without condor_rm, when it
+#   never submitted a job, or once it is older than twice CONDOR_ORPHAN_HOURS
+#   (so the owning head removes the job first; with 0, never);
 # - a job counts as queued only when this schedd has it with this directory's
 #   log (one condor_q -af ClusterId UserLog listing per sweep), so a cluster id
 #   another head reused is not mistaken for it;
@@ -372,14 +378,15 @@ transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
 # them is never touched.
 # shellcheck disable=SC2016
 sweep_fn='sweep_runs() {
-  local root d id q owner me old trash listing= listed=
+  local root d id q owner me old older trash listing= listed=
   root=$(cd "$1" 2>/dev/null && pwd) || return 0
   me=$(hostname)
   for d in "$root"/[0-9]*; do
     [ -d "$d" ] && [ "${d##*/}" != "$4" ] || continue
     [ -n "$(find "$d" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ] || continue
-    old=
+    old= older=
     if [ "$3" -gt 0 ] && [ -n "$(find "$d" -maxdepth 0 -mmin +"$(($3 * 60))" 2>/dev/null)" ]; then old=1; fi
+    if [ -n "$old" ] && [ -n "$(find "$d" -maxdepth 0 -mmin +"$(($3 * 120))" 2>/dev/null)" ]; then older=1; fi
     # A concurrent job may remove $d between the tests and the reads.
     owner=
     if [ -s "$d/.head" ]; then owner=$(head -n 1 "$d/.head" 2>/dev/null) || continue; fi
@@ -387,9 +394,9 @@ sweep_fn='sweep_runs() {
     if [ -s "$d/.cluster-id" ]; then id=$(head -n 1 "$d/.cluster-id" 2>/dev/null) || continue; fi
     if [ -n "$owner" ] && [ "$owner" != "$me" ]; then
       # Another head owns it, and this schedd cannot see its queue. Remove it
-      # only when it never submitted a job, or once it is past the orphan limit,
-      # long after any GitHub job that could still be waiting on it.
-      [ -z "$id" ] || [ -n "$old" ] || continue
+      # only when it never submitted a job, or once it is past twice the orphan
+      # limit, so the owning head has had its turn to condor_rm the job first.
+      [ -z "$id" ] || [ -n "$older" ] || continue
     elif [ -n "$id" ]; then
       [ -n "$owner" ] || [ -n "$old" ] || continue
       # One queue listing per sweep, read only when needed. When it cannot be
@@ -399,7 +406,9 @@ sweep_fn='sweep_runs() {
         if listing=$(timeout 60 condor_q -af ClusterId UserLog 2>/dev/null); then listed=ok; fi
       fi
       [ "$listed" = ok ] || continue
-      q=$(printf "%s\n" "$listing" | awk -v id="$id" "\$1 == id { sub(/^[^ ]+ /, \"\"); print; exit }")
+      # No early exit in awk: on a long listing, printf would then die of
+      # SIGPIPE, and pipefail with set -e would end the whole script.
+      q=$(printf "%s\n" "$listing" | awk -v id="$id" "!found && \$1 == id { sub(/^[^ ]+ /, \"\"); print; found = 1 }")
       # Compare physical paths, so a symlinked root spelled two ways still matches.
       [ -z "$q" ] || [ "$q" = "$d/condor.log" ] ||
         q="$(cd "${q%/*}" 2>/dev/null && pwd -P)/condor.log" || q=
@@ -413,12 +422,14 @@ sweep_fn='sweep_runs() {
     mv "$d" "$trash" 2>/dev/null || continue
     echo "condor-batch: removing stale run directory $d" >&2
   done
-  # One deleter at a time: a deleter that finds the lock held exits, and
-  # trash renamed after the running one started is left for the next sweep.
+  # One deleter at a time: a deleter that finds the lock held (flock exit 75)
+  # leaves the trash to the running one, and trash renamed after that one
+  # started waits for the next sweep. Any other flock failure (no locking on
+  # the NFS root, say) deletes without the lock, so trash never piles up.
   for trash in "$root"/.condor-trash-*; do
     [ -e "$trash" ] || continue
     if command -v flock > /dev/null 2>&1; then
-      setsid nohup sh -c "exec 9> \"\$1/.condor-trash.lock\" && flock -n 9 && rm -rf \"\$1\"/.condor-trash-*" sh "$root" > /dev/null 2>&1 < /dev/null &
+      setsid nohup sh -c "flock -n -E 75 \"\$1/.condor-trash.lock\" rm -rf \"\$1\"/.condor-trash-*; rc=\$?; [ \"\$rc\" -eq 0 ] || [ \"\$rc\" -eq 75 ] || rm -rf \"\$1\"/.condor-trash-*" sh "$root" > /dev/null 2>&1 < /dev/null &
     else
       setsid nohup rm -rf "$root"/.condor-trash-* > /dev/null 2>&1 < /dev/null &
     fi
@@ -649,6 +660,11 @@ if [ -f condor.log ]; then
   elif [ -n "$t0" ]; then
     echo "condor-batch: head $(hostname) did not start the job" >&2
   fi
+  # Print the job's resource use against its request, from the last
+  # "Partitionable Resources" table in condor.log (written when the job ends),
+  # so a job using more CPUs, memory or disk than it asked for shows in the log.
+  # The Cpus usage is the job's CPU time divided by its wall time.
+  awk '/Partitionable Resources/ { n = 0; keep = 1 } keep && /^[[:space:]]*\.\.\.[[:space:]]*$/ { keep = 0 } keep { block[++n] = $0 } END { if (n) { print "condor-batch: resources used by the job (usage, request, allocated):"; for (i = 1; i <= n; i++) print block[i] } }' condor.log >&2 || true
 fi
 rv=
 [ ! -f condor.log ] || rv=$(sed -n 's/.*return value \([0-9]*\)).*/\1/p' condor.log | tail -1)
