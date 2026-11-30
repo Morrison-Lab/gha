@@ -185,7 +185,7 @@ not reference `@main` from consumers.
 | `ai-code-review.yml` | Multi-agent PR review: picks one configured AI agent at random and dispatches its review workflow, falling through when one can't be dispatched or fails during execution | `agents`, `pr-number`, `claude-review-workflow-file`, `gemini-review-workflow-file`, `antigravity-review-workflow-file`, `cursor-review-workflow-file`, `opencode-review-workflow-file`, `watch-timeout` |
 | `small-model-agent.yml` | Small or self-hosted model PR agent: runs a small-model agent against a PR diff with bounded verification gates (`wai#39`, `ai-config#1292`) | `pr-number`, `endpoint-url`, `model`, `max-iterations`, `setup-r`, `install-quarto`, `apt-packages`, `pip-packages`, `checkout-submodules`, `run-gates`, `dry-run`, `extra-secret-names` |
 | `request-dependabot-review.yml` | Request review from configured reviewers when a PR's author matches a bot actor (Dependabot by default) | `reviewers`, `bot-actor` |
-| `quarto-publish.yml` | Render a Quarto site and deploy it to GitHub Pages | `path`, `setup-r`, `r-packages`, `use-renv`, `install-package`, `setup-chrome`, `tinytex`, `setup-julia`, `julia-version`, `preinstalled-toolchain`, `apt-packages`, `output-dir`, `render-profile`, `formats`, `per-file-formats`, `freeze-cache`, `incremental-cache`, `freeze-cache-save-on-failure`, `deno-v8-options`, `checkout-submodules`, `pre-render-artifact`, `pre-render-artifact-path`, `fail-on-render-warning`, `forbid-log-patterns`, `timezone`, `timeout-minutes`, `deploy` |
+| `quarto-publish.yml` | Render a Quarto site and deploy it to GitHub Pages | `path`, `setup-r`, `r-packages`, `use-renv`, `install-package`, `setup-chrome`, `tinytex`, `setup-julia`, `julia-version`, `preinstalled-toolchain`, `apt-packages`, `output-dir`, `render-profile`, `formats`, `per-file-formats`, `parallel-formats`, `per-file-shards`, `freeze-cache`, `incremental-cache`, `freeze-cache-save-on-failure`, `deno-v8-options`, `checkout-submodules`, `pre-render-artifact`, `pre-render-artifact-path`, `fail-on-render-warning`, `forbid-log-patterns`, `timezone`, `timeout-minutes`, `deploy` |
 | `report-failure.yml` | File an issue when a watched job fails, or comment on the issue already open for that failure | `title`, `body`, `labels` |
 | `report-main-failure.yml` | Follow up on a default-branch failure: ignore cancels, re-run infrastructure failures once, otherwise file one issue per workflow | `labels` |
 | `triage-backlog.yml` | Backlog triage: give each open issue with no priority label the label the triage plan proposes (`P1`, `P2`, or `P3`), and close nothing | `dry-run`, `ceiling`, `limit` |
@@ -756,6 +756,21 @@ without `--no-clean` it deletes the other formats' outputs.
 A single-file render inside the project adds its output and touches nothing else.
 `quarto-publish/render-per-file.py` finds the files with `quarto inspect` (falling back to the project's `render:` globs and each file's front matter where `quarto inspect` fails, as it does on includes written through a self-symlink), skips a file that does not declare the format, and fails the run if any file fails or no file matches.
 Leaving `formats` empty renders every format in the normal pass, PDF included, so the large format is rendered twice.
+
+### Parallel publish (`parallel-formats`)
+
+Decision (2026-11-29, [gha#1420](https://github.com/Morrison-Lab/gha/issues/1420)):
+the formats of a large site render in parallel jobs instead of one after another.
+The `mds` publish took 70 minutes on [run 46261435667](https://github.com/Morrison-Lab/mds/actions/runs/46261435667):
+about 35 for `html revealjs docx` and 32 for 54 PDFs rendered one at a time.
+With `parallel-formats: true`, a `plan` job lists one `build` job per entry of `formats`
+and `per-file-shards` jobs (default 4) that deal out the `per-file-formats` files between them.
+A `merge` job copies the parts into one site in the reverse of that order,
+so where two parts hold the same path (`search.json`, `sitemap.xml`, a post-render index) the format listed first wins,
+and `site_libs` is the union of every format's files.
+List `html` first.
+Every job restores the freeze cache, and only the first saves it (and the incremental cache).
+Without the input, `build` runs once and keeps its name.
 
 ## Dependency graphs (`build-dependency-graph`)
 

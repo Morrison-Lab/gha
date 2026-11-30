@@ -21,7 +21,15 @@ done
 
 LOG_FILE=$(mktemp)
 
-if [ ${#FORMAT_LIST[@]} -eq 0 ]; then
+if [ "${SKIP_PROJECT_RENDER:-false}" = "true" ]; then
+  # A parallel publish gives the per-file pass a job of its own (gha#1420),
+  # so that job renders no whole-project format.
+  if [ -z "${PER_FILE_FORMATS:-}" ]; then
+    echo "::error::skip-project-render is true but per-file-formats is empty, so nothing would render."
+    exit 1
+  fi
+  echo "Skipping the whole-project render; rendering only $PER_FILE_FORMATS one file at a time."
+elif [ ${#FORMAT_LIST[@]} -eq 0 ]; then
   # Single render invocation
   quarto render "$PROJECT_PATH" "${PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" 2>&1 | tee "$LOG_FILE"
 else

@@ -219,6 +219,67 @@ def check_quarto_publish(
             "quarto-publish/action.yml JuliaCall setup step must create <depot>/conda/3/<arch> before julia_setup (gha#1023)"
         )
 
+    errors.extend(check_parallel_jobs(jobs))
+    return errors
+
+
+def run_plan(plan_run: str, formats: str, per_file: str, shards: str) -> tuple[int, list]:
+    """Run the plan job's script; return (exit code, parsed matrix or [])."""
+    import json
+    import os
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out = pathlib.Path(tmpdir) / "out"
+        out.write_text("", encoding="utf-8")
+        env = {**os.environ, "FORMATS": formats, "PER_FILE_FORMATS": per_file,
+               "SHARDS": shards, "GITHUB_OUTPUT": str(out)}
+        result = subprocess.run(["bash", "-c", plan_run], env=env,
+                                capture_output=True, text=True, check=False)
+        line = next((ln for ln in out.read_text(encoding="utf-8").splitlines()
+                     if ln.startswith("matrix=")), "")
+        return result.returncode, json.loads(line[len("matrix="):]) if line else []
+
+
+def check_parallel_jobs(jobs: dict) -> list[str]:
+    """Pin the parallel-formats plan, merge order and deploy gate (gha#1420)."""
+    errors: list[str] = []
+    plan = jobs.get("plan", {})
+    if str(plan.get("if", "")) != "inputs.parallel-formats":
+        errors.append("quarto-publish.yml plan job must run only with parallel-formats")
+    plan_run = str(((plan.get("steps") or [{}])[0]).get("run", ""))
+    code, matrix = run_plan(plan_run, "html revealjs", "pdf\n", "2")
+    names = [e.get("name") for e in matrix]
+    if code != 0 or names != ["html", "revealjs", "per-file-1", "per-file-2"]:
+        errors.append(f"plan job made the wrong jobs for 'html revealjs' + pdf x2: {code}, {names}")
+    else:
+        saves = [e.get("save-cache") for e in matrix]
+        if saves != [True, False, False, False]:
+            errors.append(f"only the first parallel job may save the freeze cache, got {saves}")
+        shard = matrix[3]
+        if (shard.get("per-file-shard"), shard.get("skip-project-render"),
+                shard.get("per-file-formats")) != ("2/2", "true", "pdf"):
+            errors.append(f"plan job's per-file shard entry is wrong: {shard}")
+        if len({e.get("artifact") for e in matrix}) != len(matrix):
+            errors.append("parallel jobs must upload artifacts with distinct names")
+    for bad in ("0", "x", ""):
+        if run_plan(plan_run, "html", "", bad)[0] == 0:
+            errors.append(f"plan job accepted per-file-shards={bad!r}")
+    if run_plan(plan_run, "", "", "4")[0] == 0:
+        errors.append("plan job accepted no formats and no per-file-formats")
+
+    build = jobs.get("build", {})
+    shard_expr = str(((build.get("strategy") or {}).get("matrix") or {}).get("shard", ""))
+    if "needs.plan.outputs.matrix" not in shard_expr or '"name":"site"' not in shard_expr \
+            or '"artifact":"quarto-publish-site"' not in shard_expr:
+        errors.append("build job's matrix must fall back to one 'site' entry uploading quarto-publish-site")
+    merge_run = "\n".join(str(s.get("run", "")) for s in jobs.get("merge", {}).get("steps", []))
+    if "reverse" not in merge_run:
+        errors.append("merge job must copy parts in reverse plan order, so the first format wins")
+    deploy = jobs.get("deploy", {})
+    if sorted(deploy.get("needs") or []) != ["build", "merge"] \
+            or "needs.merge.result != 'failure'" not in str(deploy.get("if", "")):
+        errors.append("deploy job must wait for merge and skip when it fails")
     return errors
 
 
@@ -312,6 +373,27 @@ def run_self_test() -> int:
             baseline_composite.replace("save-always: false", "save-always: true"),
             DEFAULT_WORKFLOW,
             baseline_workflow,
+        ),
+        (
+            "let every parallel job save the freeze cache",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("            save=false\n          done\n          if", "          done\n          if"),
+        ),
+        (
+            "merge the parallel parts in plan order",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("jq -r 'reverse | .[].artifact'", "jq -r '.[].artifact'"),
+        ),
+        (
+            "deploy without waiting for the merge",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("needs: [build, merge]", "needs: build"),
         ),
         (
             "drop setup-julia condition from julia cache in action.yml",
