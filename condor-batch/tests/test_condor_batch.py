@@ -387,6 +387,18 @@ def test_sweep_waits_out_the_orphan_limit_for_a_run_with_no_head(tmp_path):
     assert not legacy.exists() and not unsubmitted.exists()
 
 
+def test_sweep_matches_a_queued_log_through_a_symlinked_root(tmp_path):
+    # The schedd may report the log under another spelling of the same directory.
+    ci = tmp_path / "ci"
+    running = _old_run_dir(ci, "3", "6", int(time.time()) - 2 * 3600)
+    alias = tmp_path / "alias"
+    alias.symlink_to(ci)
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=f"6:{alias}/3/condor.log")
+    assert proc.returncode == 0, proc.stderr
+    assert running.exists()
+    assert "condor_rm 6" not in calls
+
+
 def test_sweep_removes_a_job_queued_past_the_orphan_limit(tmp_path):
     ci = tmp_path / "ci"
     orphan = _old_run_dir(ci, "3", "28183")
