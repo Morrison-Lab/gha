@@ -6,6 +6,7 @@ condor_wait record their calls, so the real remote logic is exercised.
 
 import os
 import signal
+import socket
 import stat
 from pathlib import Path
 import subprocess
@@ -68,13 +69,13 @@ RM_STUB = 'echo "condor_rm $*" >> "$STUB_LOG"\n'
 
 Q_STUB = """\
 echo "condor_q $*" >> "$STUB_LOG"
+case " $* " in *" -af UserLog "*)
+  # The sweep asks for one cluster's log: STUB_QUEUED="id:log ..." lists the queued ones.
+  [ -z "${STUB_Q_ID_RC:-}" ] || exit "$STUB_Q_ID_RC"
+  for q in ${STUB_QUEUED:-}; do [ "${q%%:*}" != "$1" ] || echo "${q#*:}"; done
+  exit 0 ;;
+esac
 case " $* " in *" -af ClusterId "*)
-  case "$1" in [0-9]*)
-    # The sweep asks whether one cluster is queued: STUB_QUEUED lists those that are.
-    [ -z "${STUB_Q_ID_RC:-}" ] || exit "$STUB_Q_ID_RC"
-    for q in ${STUB_QUEUED:-}; do [ "$q" != "$1" ] || echo "$1"; done
-    exit 0 ;;
-  esac
   # The head probe: STUB_IDLE="host=count ..." gives each head's idle jobs.
   [ "$STUB_HOST" != "${STUB_Q_FAIL_HOST:-none-}" ] || exit 1
   [ "$STUB_HOST" != "${STUB_Q_SLOW_HOST:-none-}" ] || sleep 5
@@ -306,14 +307,25 @@ def test_failed_copy_sweeps_only_old_run_directories_then_retries(tmp_path):
     assert (ci / "image").exists()
 
 
-def _old_run_dir(ci: Path, name: str, cluster: str = "", age: int = 1_000_000_000) -> Path:
-    """A run directory last changed at `age` (seconds since the epoch)."""
+HOST = socket.gethostname()
+
+
+def _old_run_dir(ci: Path, name: str, cluster: str = "", age: int = 1_000_000_000,
+                 head: str = HOST) -> Path:
+    """A run directory last changed at `age` (seconds since the epoch), made on `head`."""
     d = ci / name
     d.mkdir(parents=True)
     if cluster:
         (d / ".cluster-id").write_text(cluster + "\n")
+    if head:
+        (d / ".head").write_text(head + "\n")
     os.utime(d, (age, age))
     return d
+
+
+def _queued(d: Path, cluster: str) -> str:
+    """A STUB_QUEUED entry: this schedd has `cluster`, logging to `d`."""
+    return f"{cluster}:{d}/condor.log"
 
 
 def test_every_job_sweeps_stale_run_directories_whose_job_is_gone(tmp_path):
@@ -324,7 +336,7 @@ def test_every_job_sweeps_stale_run_directories_whose_job_is_gone(tmp_path):
     running = _old_run_dir(ci, "3", "6", two_hours_ago)
     fresh = _old_run_dir(ci, "99", "", int(time.time()))
     image = _old_run_dir(ci, "image")
-    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED="6")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(running, "6"))
     assert proc.returncode == 0, proc.stderr
     assert not gone.exists() and not ended.exists()
     assert running.exists() and fresh.exists() and image.exists()
@@ -333,10 +345,52 @@ def test_every_job_sweeps_stale_run_directories_whose_job_is_gone(tmp_path):
     assert _count(calls, "ssh ") == 1
 
 
+def test_run_records_its_head(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_WAIT_RC="1")
+    assert proc.returncode == 70
+    assert (tmp_path / "ci" / "42" / ".head").read_text().strip() == HOST
+
+
+def test_sweep_leaves_another_heads_runs_alone(tmp_path):
+    # cse-head and csci-head share one root: a job idle on the other head is
+    # not in this schedd's queue, and must not lose its directory.
+    ci = tmp_path / "ci"
+    other = _old_run_dir(ci, "3", "28183", head="other-head.example")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert other.exists()
+    assert not any(c.startswith("condor_rm") for c in calls), calls
+
+
+def test_sweep_ignores_a_reused_cluster_id_with_another_log(tmp_path):
+    # This schedd has cluster 28183, but for another directory: not this run's job.
+    ci = tmp_path / "ci"
+    d = _old_run_dir(ci, "3", "28183")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0",
+                       STUB_QUEUED="28183:/elsewhere/condor.log")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" not in calls
+    assert not d.exists()
+
+
+def test_sweep_waits_out_the_orphan_limit_for_a_run_with_no_head(tmp_path):
+    # Runs from before .head was recorded may be another head's.
+    ci = tmp_path / "ci"
+    two_hours_ago = int(time.time()) - 2 * 3600
+    recent = _old_run_dir(ci, "3", "6", two_hours_ago, head="")
+    legacy = _old_run_dir(ci, "4", "7", head="")
+    unsubmitted = _old_run_dir(ci, "5", head="")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(legacy, "7"))
+    assert proc.returncode == 0, proc.stderr
+    assert recent.exists()
+    assert "condor_rm 7" in calls
+    assert not legacy.exists() and not unsubmitted.exists()
+
+
 def test_sweep_removes_a_job_queued_past_the_orphan_limit(tmp_path):
     ci = tmp_path / "ci"
     orphan = _old_run_dir(ci, "3", "28183")
-    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED="28183")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(orphan, "28183"))
     assert proc.returncode == 0, proc.stderr
     assert "condor_rm 28183" in calls
     assert not orphan.exists()
@@ -346,7 +400,7 @@ def test_sweep_removes_a_job_queued_past_the_orphan_limit(tmp_path):
 def test_orphan_limit_zero_never_removes_a_queued_job(tmp_path):
     ci = tmp_path / "ci"
     queued = _old_run_dir(ci, "3", "28183")
-    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED="28183",
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(queued, "28183"),
                        CONDOR_ORPHAN_HOURS="0")
     assert proc.returncode == 0, proc.stderr
     assert "condor_rm 28183" not in calls
@@ -362,11 +416,12 @@ def test_sweep_keeps_a_directory_whose_queue_cannot_be_read(tmp_path):
 
 
 def test_malformed_sweep_settings_exit_64(tmp_path):
-    for name, value in (("STALE_MINUTES", "soon"), ("CONDOR_ORPHAN_HOURS", "-1")):
-        case_dir = tmp_path / name
+    for name, value in (("STALE_MINUTES", "soon"), ("STALE_MINUTES", "0"),
+                        ("CONDOR_ORPHAN_HOURS", "-1")):
+        case_dir = tmp_path / f"{name}-{value}"
         case_dir.mkdir()
         proc, calls = _run(case_dir, ["a", "b"], **{name: value})
-        assert proc.returncode == 64, (name, proc.stderr)
+        assert proc.returncode == 64, (name, value, proc.stderr)
         assert calls == []
 
 
@@ -603,7 +658,9 @@ def test_no_wait_limit_by_default(tmp_path):
     proc, calls = _run(tmp_path, ["a", "b"], STUB_WAIT_RC="1")
     assert proc.returncode == 70
     assert "condor_wait condor.log" in calls
-    assert _count(calls, "condor_rm") == 0
+    # condor_wait itself failed, so the job may still be queued, and the run
+    # ends here with nobody waiting for it: it is removed.
+    assert calls.count("condor_rm 77") == 1
 
 
 def test_wait_limit_does_not_remove_a_job_that_ended(tmp_path):

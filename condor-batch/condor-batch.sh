@@ -53,9 +53,10 @@
 # CONDOR_STATE_DIR (default none: a directory on the runner where the run's
 # head and run directory are recorded while its job may be on the cluster, for
 # the --cancel form),
-# STALE_MINUTES (default 60) and CONDOR_ORPHAN_HOURS (default 24, 0 for never):
-# before each job is submitted, the head's other run directories older than
-# STALE_MINUTES are removed unless their job is still queued, and a job still
+# STALE_MINUTES (default 60, at least 15) and CONDOR_ORPHAN_HOURS (default 24,
+# 0 for never): before each job is submitted, the head's own other run
+# directories older than STALE_MINUTES are removed unless their job is still
+# queued (see sweep_runs below), and a job still
 # queued from a run directory older than CONDOR_ORPHAN_HOURS is removed with
 # condor_rm first. A GitHub job stops after 6 hours unless it sets a longer
 # timeout-minutes, so such a job has lost its workflow run.
@@ -190,7 +191,11 @@ if [ -n "${CONDOR_OUTPUT:-}" ]; then
   done
 fi
 stale_min="${STALE_MINUTES:-60}"
-[[ "$stale_min" =~ ^[0-9]+$ ]] || { echo "STALE_MINUTES must be a whole number of minutes: $stale_min" >&2; exit 64; }
+# A floor of 15 minutes: a run directory without .cluster-id may be another
+# job's copy still in progress.
+if [[ ! "$stale_min" =~ ^[0-9]+$ ]] || [ "$((10#$stale_min))" -lt 15 ]; then
+  echo "STALE_MINUTES must be a whole number of minutes, at least 15: $stale_min" >&2; exit 64
+fi
 orphan_hours="${CONDOR_ORPHAN_HOURS:-24}"
 [[ "$orphan_hours" =~ ^[0-9]+$ ]] || { echo "CONDOR_ORPHAN_HOURS must be a whole number of hours: $orphan_hours" >&2; exit 64; }
 # CONDOR_HEAD may list several heads, separated by spaces or commas, each as
@@ -251,6 +256,9 @@ head_entry="${order[0]}" rest=()
 if [ "${#order[@]}" -gt 1 ]; then
   probe_cpus="${REQUEST_CPUS:-4}"; [[ "$probe_cpus" =~ ^[0-9]+$ ]] || probe_cpus=0
   probe_mem=$(request_size "${REQUEST_MEMORY:-8GB}" 1024 1024)
+  # The floor, not the request sized to the checkout below: the probe runs
+  # before the checkout is packed, so it may rank a head where the job fits
+  # only the floor; the idle limit then moves the job on.
   probe_disk=$(request_size "${REQUEST_DISK:-20GB}" 1 1)
   probe_secs="${CONDOR_PROBE_SECONDS:-60}"; [[ "$probe_secs" =~ ^[0-9]+$ ]] || probe_secs=60
   probe_dir=$(mktemp -d)
@@ -337,27 +345,51 @@ transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
 # directories older than STALE_MINUTES (default 60) whose job is no longer
 # queued, and first removes with condor_rm a job still queued from a directory
 # older than CONDOR_ORPHAN_HOURS (default 24; 0 never removes a queued job).
-# A directory whose queue entry cannot be read is left alone. When the first
-# copy fails, the same sweep runs and the copy is tried once more. Only
-# digit-led names are removed, so an image directory beside them is never touched.
+# When the first copy fails, the same sweep runs and the copy is tried once more.
+# Several heads share one run root (cse-head and csci-head both use
+# /cluster/research-groups), and a schedd knows only its own queue, so:
+# - each run records its head in .head, and a head sweeps only its own runs;
+# - a job counts as queued only when this schedd has it with this directory's
+#   log (condor_q -af UserLog), so a cluster id another head reused is not
+#   mistaken for it;
+# - a submitted run from before .head existed is left until CONDOR_ORPHAN_HOURS;
+# - a directory whose queue entry cannot be read is left alone.
+# A directory is renamed out of the way at once and deleted in a detached
+# background process, so a large backlog (3.6 TB on csci-lab-head) does not
+# delay the job. Only digit-led names are swept, so an image directory beside
+# them is never touched.
 # shellcheck disable=SC2016
 sweep_fn='sweep_runs() {
-  local d id q
-  for d in "$1"/[0-9]*; do
+  local root d id q owner me old trash
+  root=$(cd "$1" 2>/dev/null && pwd) || return 0
+  me=$(hostname)
+  for d in "$root"/[0-9]*; do
     [ -d "$d" ] && [ "${d##*/}" != "$4" ] || continue
     [ -n "$(find "$d" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ] || continue
+    old=
+    if [ "$3" -gt 0 ] && [ -n "$(find "$d" -maxdepth 0 -mmin +"$(($3 * 60))" 2>/dev/null)" ]; then old=1; fi
+    owner=
+    [ ! -s "$d/.head" ] || owner=$(head -n 1 "$d/.head")
+    [ -z "$owner" ] || [ "$owner" = "$me" ] || continue
     id=
     [ ! -s "$d/.cluster-id" ] || id=$(head -n 1 "$d/.cluster-id")
     if [ -n "$id" ]; then
-      q=$(timeout 60 condor_q "$id" -af ClusterId 2>/dev/null) || continue
-      if [ -n "$q" ]; then
-        [ "$3" -gt 0 ] && [ -n "$(find "$d" -maxdepth 0 -mmin +"$(($3 * 60))" 2>/dev/null)" ] || continue
+      [ -n "$owner" ] || [ -n "$old" ] || continue
+      q=$(timeout 60 condor_q "$id" -af UserLog 2>/dev/null) || continue
+      if [ "$q" = "$d/condor.log" ]; then
+        [ -n "$old" ] || continue
         echo "condor-batch: cluster $id has been queued from $d for over $3 hours; removing it" >&2
         condor_rm "$id" >&2 || continue
       fi
     fi
+    trash="$root/.condor-trash-${d##*/}-$$"
+    mv "$d" "$trash" 2>/dev/null || continue
     echo "condor-batch: removing stale run directory $d" >&2
-    rm -rf "$d" || true
+  done
+  for trash in "$root"/.condor-trash-*; do
+    [ -e "$trash" ] || continue
+    setsid nohup rm -rf "$root"/.condor-trash-* > /dev/null 2>&1 < /dev/null &
+    break
   done
 }'
 # RSYNC_EXCLUDE (space-separated patterns) keeps paths such as .git, whose pack
@@ -380,8 +412,11 @@ if top=$(git -C "$checkout" rev-parse --show-toplevel 2>/dev/null) &&
 fi
 pack_dir=$(mktemp -d)
 trap 'rm -rf "$pack_dir"' EXIT
-# --totals reports the unpacked size, which the disk request has to cover.
-if ! tar --totals -czf "$pack_dir/checkout.tar.gz" ${excludes[@]+"${excludes[@]}"} -C "$checkout" . 2> "$pack_dir/tar.err"; then
+# --totals (GNU tar) reports the unpacked size, which the disk request has to
+# cover; a tar without it gets the estimate below.
+totals=()
+tar --totals -cf /dev/null -T /dev/null 2>/dev/null && totals=(--totals)
+if ! tar ${totals[@]+"${totals[@]}"} -czf "$pack_dir/checkout.tar.gz" ${excludes[@]+"${excludes[@]}"} -C "$checkout" . 2> "$pack_dir/tar.err"; then
   cat "$pack_dir/tar.err" >&2
   echo "packing the checkout failed" >&2; exit 70
 fi
@@ -396,7 +431,9 @@ git_note=
 if [ -d "$checkout/.git" ]; then
   case " ${RSYNC_EXCLUDE:-} " in
     *" .git "*) ;;
-    *) git_note=", of which .git is $(( $(du -sk "$checkout/.git" | cut -f1) / 1024 )) MiB" ;;
+    *)
+      git_kib=$(du -sk "$checkout/.git" 2>/dev/null | cut -f1) || git_kib=
+      [ -z "$git_kib" ] || git_note=", of which .git is $(( git_kib / 1024 )) MiB" ;;
   esac
 fi
 # The request covers the tarball and the unpacked checkout (both exist while
@@ -457,6 +494,7 @@ stale_min=${11:-60} orphan_hours=${12:-24}
 [ "$image" != . ] || image=
 cd "$dir"
 dir=$PWD
+hostname > .head
 sweep_runs "${dir%/*}" "$stale_min" "$orphan_hours" "${dir##*/}"
 extra_input= extra_attr=
 if [ "$desktop" = 1 ]; then extra_attr='+CSCI_GrpDesktop = True'; fi
@@ -614,8 +652,13 @@ if [ -n "$late" ] && [ -s .cluster-id ]; then
   esac
 fi
 echo "job did not end normally (condor_wait status $wait_rc): see $dir/condor.log" >&2
-# A hold reason, such as exceeding the disk request, is in the log's last events.
-[ ! -f condor.log ] || { echo "--- tail of condor.log"; tail -n 25 condor.log; } >&2 || true
+if [ -z "$late" ]; then
+  # A hold reason, such as exceeding the disk request, is in the log's last events.
+  [ ! -f condor.log ] || { echo "--- tail of condor.log"; tail -n 25 condor.log; } >&2 || true
+  # When condor_wait itself failed, the job may still be queued, and the run
+  # ends here with nobody waiting for it.
+  [ "$wait_rc" -eq 0 ] || [ ! -s .cluster-id ] || condor_rm "$(cat .cluster-id)" > /dev/null 2>&1 || true
+fi
 exit 70
 REMOTE
 ) || rc=$?

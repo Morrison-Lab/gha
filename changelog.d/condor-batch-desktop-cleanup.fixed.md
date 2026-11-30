@@ -3,11 +3,17 @@
   and the cleanup changed to `/` before removing it, so it removed nothing
   and `~/lds-ci` on csci-lab-head grew to 3.6 TB.
   The cleanup now resolves the directory before it leaves it.
-  Before every submit, the job also removes the head's other run directories
-  older than `STALE_MINUTES` whose job is no longer queued,
+  Before every submit, the job also removes the head's own other run directories
+  older than `STALE_MINUTES` (at least 15) whose job is no longer queued,
   not only after a failed copy,
   and runs `condor_rm` on a job still queued from a directory older than
   `CONDOR_ORPHAN_HOURS` (default 24, 0 for never).
+  Each run records its head, because cse-head and csci-head share a run root
+  and each schedd sees only its own queue;
+  a job counts as queued only when its log is that directory's.
+  Removed directories are renamed and deleted in the background, so a large
+  backlog does not delay the job.
+  A run whose `condor_wait` failed now removes its job before it exits 70.
   The action's new `always()` step removes any cluster job the run recorded
   and did not see end, because a cancelled run could kill the script before its
   signal trap ran, and lds run 46187524096 left job 28183 running for two days.
