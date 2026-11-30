@@ -2,6 +2,14 @@
 # Run a file of CI steps as ONE HTCondor job on a WWU CS cluster head.
 #
 # Usage: condor-batch.sh <checkout-dir> <steps-file>
+#        condor-batch.sh --cancel <state-dir>
+#
+# The --cancel form removes the cluster job and run directory of every run
+# recorded in <state-dir> (CONDOR_STATE_DIR, below) and exits 0. The action
+# runs it in an always() step, because a cancelled workflow run can kill this
+# script before its own signal trap reaches the head, and the job then runs on
+# (lds run 46187524096 left cluster job 28183 running and restarting for two
+# days).
 #
 # <steps-file> holds one shell command per line. All of them run, in order,
 # in one slot: one queue entry however many steps there are. A file with fewer
@@ -34,11 +42,23 @@
 # CONDOR_SSH_KEY (default ~/.ssh/id_ed25519_condor), CLUSTER_CI_ROOT
 # (default /cluster/research-groups/morrison/lds-ci), RUN_ID (default GITHUB_RUN_ID, attempt and job, or the
 # time), MIN_STEPS, REQUEST_CPUS (default 4), REQUEST_MEMORY (default 8GB),
-# REQUEST_DISK (default 20GB: scratch space for the unpacked checkout, the uv
-# caches and render outputs),
+# REQUEST_DISK (default 20GB: the smallest scratch request. The request is
+# raised to the tarball, the unpacked checkout and any transferred image, plus
+# CONDOR_DISK_HEADROOM (default 10GB) for the uv caches and render outputs,
+# when that is larger; a job that outgrew a fixed 20GB was held with "Job has
+# exceeded allocated disk". The job deletes the tarball once it is unpacked.),
 # RSYNC_EXCLUDE (default none: space-separated tar exclude patterns, such as
 # .git, for paths the job does not need; the name is kept from when the copy
-# was an rsync),
+# was an rsync; the action's `exclude` input sets it),
+# CONDOR_STATE_DIR (default none: a directory on the runner where the run's
+# head and run directory are recorded while its job may be on the cluster, for
+# the --cancel form),
+# STALE_MINUTES (default 60) and CONDOR_ORPHAN_HOURS (default 24, 0 for never):
+# before each job is submitted, the head's other run directories older than
+# STALE_MINUTES are removed unless their job is still queued, and a job still
+# queued from a run directory older than CONDOR_ORPHAN_HOURS is removed with
+# condor_rm first. A GitHub job stops after 6 hours unless it sets a longer
+# timeout-minutes, so such a job has lost its workflow run.
 # CONDOR_IMAGE (default none: a path to an Apptainer image on the cluster home,
 # read in place; when set, every step runs inside it with the unpacked checkout
 # bound at /work, and the home, TMPDIR and uv caches under /work because the
@@ -55,7 +75,10 @@
 # desktop head's home: CONDOR_IMAGE does not apply there).
 # The run directory (tarball, steps file and log) is deleted after a normal job
 # end (any step exit code), to keep the research directory inside its quota; it is
-# kept when the job did not end normally, so condor.log stays readable.
+# kept when the job did not end normally, so condor.log stays readable, until a
+# later job's sweep (STALE_MINUTES) removes it. A job that is held is removed by
+# its own periodic_remove, so a hold (such as exceeding its disk request) ends
+# the run with exit 70 and the tail of condor.log instead of waiting forever.
 #
 # CONDOR_OUTPUT (default none: a path inside the checkout, such as _site) names
 # one directory or file the job returns, or several separated by commas (such as
@@ -92,10 +115,48 @@
 # 64 = CONDOR_SSH_KEY contains whitespace, or another setting is malformed.
 set -euo pipefail
 
+key="${CONDOR_SSH_KEY:-$HOME/.ssh/id_ed25519_condor}"
+case "$key" in
+  *[[:space:]]*) echo "CONDOR_SSH_KEY must not contain whitespace: $key" >&2; exit 64 ;;
+esac
+# accept-new records a head's key the first time it is seen and still refuses a
+# head whose recorded key changed, so a head missing from known_hosts is usable
+# (gha#1634) without weakening the check on the heads already recorded.
+ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -i "$key")
+# Removes a run's cluster job and run directory on the head, given the run
+# directory ($1), absolute or relative to the login home. The directory is
+# resolved before `cd /`: a desktop head's run directory is home-relative, and
+# removing it after `cd /` removed nothing, so ~/lds-ci grew to 3.6 TB.
+# It runs on the head, so its quotes and expansions are meant literally here.
+# shellcheck disable=SC2016,SC2089
+clean_script='cd "$1" 2>/dev/null || exit 0
+dir=$(pwd -P)
+[ ! -s .cluster-id ] || condor_rm "$(cat .cluster-id)" || true
+sleep 3
+cd / && rm -rf "$dir"'
+
+if [ "${1:-}" = --cancel ]; then
+  state_dir="${2:?usage: condor-batch.sh --cancel <state-dir>}"
+  for state in "$state_dir"/*.state; do
+    [ -f "$state" ] || continue
+    s_host='' s_port='' s_dir=''
+    { read -r s_host; read -r s_port; read -r s_dir; } < "$state" || true
+    if [ -z "$s_host" ] || [ -z "$s_dir" ]; then rm -f "$state"; continue; fi
+    s_opts=("${ssh_opts[@]}")
+    [ -z "$s_port" ] || s_opts+=(-p "$s_port")
+    echo "removing the cluster job and run directory $s_dir on $s_host" >&2
+    if printf '%s\n' "$clean_script" | ssh "${s_opts[@]}" -o ConnectTimeout=15 "$s_host" bash -s -- "$s_dir"; then
+      rm -f "$state"
+    else
+      echo "::warning::could not reach $s_host to remove $s_dir; a later job's sweep removes it" >&2
+    fi
+  done
+  exit 0
+fi
+
 checkout="${1:?usage: condor-batch.sh <checkout-dir> <steps-file>}"
 steps="${2:?usage: condor-batch.sh <checkout-dir> <steps-file>}"
 heads_in="${CONDOR_HEAD:-cse-head.cluster.cs.wwu.edu}"
-key="${CONDOR_SSH_KEY:-$HOME/.ssh/id_ed25519_condor}"
 root="${CLUSTER_CI_ROOT:-/cluster/research-groups/morrison/lds-ci}"
 # Two jobs of one workflow run must not share a run directory, so the default
 # names the job and the attempt as well as the run (gha#1680).
@@ -114,9 +175,6 @@ if [ "$n" -lt "$min_steps" ]; then
   exit 71
 fi
 
-case "$key" in
-  *[[:space:]]*) echo "CONDOR_SSH_KEY must not contain whitespace: $key" >&2; exit 64 ;;
-esac
 # CONDOR_OUTPUT goes into HTCondor's environment attribute, whose syntax is
 # whitespace-delimited and quote-sensitive, and names paths inside the checkout
 # (gha#1601). Refuse what would break the submit file or leave the checkout.
@@ -131,10 +189,10 @@ if [ -n "${CONDOR_OUTPUT:-}" ]; then
     esac
   done
 fi
-# accept-new records a head's key the first time it is seen and still refuses a
-# head whose recorded key changed, so a head missing from known_hosts is usable
-# (gha#1634) without weakening the check on the heads already recorded.
-ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -i "$key")
+stale_min="${STALE_MINUTES:-60}"
+[[ "$stale_min" =~ ^[0-9]+$ ]] || { echo "STALE_MINUTES must be a whole number of minutes: $stale_min" >&2; exit 64; }
+orphan_hours="${CONDOR_ORPHAN_HOURS:-24}"
+[[ "$orphan_hours" =~ ^[0-9]+$ ]] || { echo "CONDOR_ORPHAN_HOURS must be a whole number of hours: $orphan_hours" >&2; exit 64; }
 # CONDOR_HEAD may list several heads, separated by spaces or commas, each as
 # host or host:port. Each run starts at head (run number mod count), spreading
 # runs over the heads; that order is then refined by each head's queue (below),
@@ -252,8 +310,9 @@ PROBE
   head_entry="${chosen[0]}" rest=("${chosen[@]:1}")
   echo "chose head $head_entry (order: ${chosen[*]})" >&2
 fi
-head_host="${head_entry%%:*}"
-[[ "$head_entry" != *:* ]] || ssh_opts+=(-p "${head_entry##*:}")
+head_host="${head_entry%%:*}" head_port=
+[[ "$head_entry" != *:* ]] || head_port="${head_entry##*:}"
+[ -z "$head_port" ] || ssh_opts+=(-p "$head_port")
 # A head in the CSCI desktop pool (CONDOR_DESKTOP_HEADS, default csci-lab-head*)
 # has no /cluster, so the run directory lives under the login home (CONDOR_DESKTOP_ROOT,
 # default lds-ci), its job needs +CSCI_GrpDesktop, and the Apptainer image is
@@ -271,12 +330,36 @@ if [ "$desktop" = 1 ]; then
   [ -z "$image_file" ] || [ -r "$image_file" ] || { echo "CONDOR_IMAGE_FILE is not readable: $image_file" >&2; exit 70; }
 fi
 transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
-# A job that did not end normally keeps its run directory, and enough of them
-# fill the cluster home's quota, after which every copy fails ("Disk quota
-# exceeded") and every later run falls back to the runner. When the first copy
-# fails, remove the run directories older than STALE_MINUTES (default 60, well
-# past the longest job) and copy once more. Only digit-led names are removed,
-# so an image directory beside them is never touched.
+# sweep_runs (defined on the head): a job that did not end normally keeps its
+# run directory, and a cancelled run can leave its job queued. Enough of either
+# fill the head's disk or quota, after which every copy fails ("Disk quota
+# exceeded"). So every job, before it is submitted, removes the other run
+# directories older than STALE_MINUTES (default 60) whose job is no longer
+# queued, and first removes with condor_rm a job still queued from a directory
+# older than CONDOR_ORPHAN_HOURS (default 24; 0 never removes a queued job).
+# A directory whose queue entry cannot be read is left alone. When the first
+# copy fails, the same sweep runs and the copy is tried once more. Only
+# digit-led names are removed, so an image directory beside them is never touched.
+# shellcheck disable=SC2016
+sweep_fn='sweep_runs() {
+  local d id q
+  for d in "$1"/[0-9]*; do
+    [ -d "$d" ] && [ "${d##*/}" != "$4" ] || continue
+    [ -n "$(find "$d" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ] || continue
+    id=
+    [ ! -s "$d/.cluster-id" ] || id=$(head -n 1 "$d/.cluster-id")
+    if [ -n "$id" ]; then
+      q=$(timeout 60 condor_q "$id" -af ClusterId 2>/dev/null) || continue
+      if [ -n "$q" ]; then
+        [ "$3" -gt 0 ] && [ -n "$(find "$d" -maxdepth 0 -mmin +"$(($3 * 60))" 2>/dev/null)" ] || continue
+        echo "condor-batch: cluster $id has been queued from $d for over $3 hours; removing it" >&2
+        condor_rm "$id" >&2 || continue
+      fi
+    fi
+    echo "condor-batch: removing stale run directory $d" >&2
+    rm -rf "$d" || true
+  done
+}'
 # RSYNC_EXCLUDE (space-separated patterns) keeps paths such as .git, whose pack
 # files are the largest part of a checkout, out of the tarball.
 excludes=()
@@ -297,8 +380,39 @@ if top=$(git -C "$checkout" rev-parse --show-toplevel 2>/dev/null) &&
 fi
 pack_dir=$(mktemp -d)
 trap 'rm -rf "$pack_dir"' EXIT
-tar -czf "$pack_dir/checkout.tar.gz" ${excludes[@]+"${excludes[@]}"} -C "$checkout" . ||
-  { echo "packing the checkout failed" >&2; exit 70; }
+# --totals reports the unpacked size, which the disk request has to cover.
+if ! tar --totals -czf "$pack_dir/checkout.tar.gz" ${excludes[@]+"${excludes[@]}"} -C "$checkout" . 2> "$pack_dir/tar.err"; then
+  cat "$pack_dir/tar.err" >&2
+  echo "packing the checkout failed" >&2; exit 70
+fi
+grep -v '^Total bytes written' "$pack_dir/tar.err" >&2 || true
+tar_kib=$(du -k "$pack_dir/checkout.tar.gz" | cut -f1)
+raw_bytes=$(sed -n 's/^Total bytes written: \([0-9][0-9]*\).*/\1/p' "$pack_dir/tar.err" | head -n 1)
+# A tar without --totals output: assume the checkout unpacks to three times
+# its tarball.
+raw_kib=$(( ${raw_bytes:-0} / 1024 )); [ "$raw_kib" -gt 0 ] || raw_kib=$(( tar_kib * 3 ))
+image_kib=0; [ -z "$image_file" ] || image_kib=$(du -kL "$image_file" | cut -f1)
+git_note=
+if [ -d "$checkout/.git" ]; then
+  case " ${RSYNC_EXCLUDE:-} " in
+    *" .git "*) ;;
+    *) git_note=", of which .git is $(( $(du -sk "$checkout/.git" | cut -f1) / 1024 )) MiB" ;;
+  esac
+fi
+# The request covers the tarball and the unpacked checkout (both exist while
+# the job unpacks), the image, and CONDOR_DISK_HEADROOM for what the steps
+# write; REQUEST_DISK is the floor. An unreadable REQUEST_DISK is passed as given.
+disk_req="${REQUEST_DISK:-20GB}"
+floor_kib=$(request_size "$disk_req" 1 1)
+headroom_kib=$(request_size "${CONDOR_DISK_HEADROOM:-10GB}" 1 1)
+if [ "$floor_kib" -gt 0 ]; then
+  need_kib=$(( tar_kib + raw_kib + image_kib + headroom_kib ))
+  disk_req=$(( need_kib > floor_kib ? need_kib : floor_kib ))
+  disk_note="$(( (disk_req + 1048575) / 1048576 )) GiB"
+else
+  disk_note="$disk_req"
+fi
+echo "condor-batch: checkout tarball $(( tar_kib / 1024 )) MiB, $(( raw_kib / 1024 )) MiB unpacked${git_note}; requesting $disk_note of scratch disk" >&2
 copied=0
 for attempt in 1 2; do
   if rsync -a --mkpath -e "ssh ${ssh_opts[*]}" "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
@@ -308,34 +422,42 @@ for attempt in 1 2; do
     break
   fi
   [ "$attempt" = 1 ] || break
-  echo "copy failed; removing run directories older than ${STALE_MINUTES:-60} minutes from $root" >&2
-  ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root" "${STALE_MINUTES:-60}" <<'SWEEP' || true
-find "$1" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' -mmin +"$2" -exec rm -rf {} +
-SWEEP
+  echo "copy failed; removing run directories older than $stale_min minutes from $root" >&2
+  # shellcheck disable=SC2016
+  printf '%s\nsweep_runs "$@"\n' "$sweep_fn" |
+    ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root" "$stale_min" "$orphan_hours" "$run" || true
 done
 [ "$copied" = 1 ] || transfer_failed
 
+# Record the run until its job is known to be gone, so the action's always()
+# step can remove the job if this script is killed (see --cancel).
+state_file=
+if [ -n "${CONDOR_STATE_DIR:-}" ]; then
+  mkdir -p "$CONDOR_STATE_DIR"
+  state_file="$CONDOR_STATE_DIR/$run.state"
+  printf '%s\n%s\n%s\n' "$head_host" "$head_port" "$root/$run" > "$state_file"
+fi
 # A cancelled workflow run kills this script, not the cluster job, which keeps
 # running and keeps its run directory (the quota filled this way on
 # 2026-11-03). On SIGTERM, SIGINT or SIGHUP, remove the job and the directory.
-clean_script='cd "$1" 2>/dev/null || exit 0
-[ ! -f .cluster-id ] || condor_rm "$(cat .cluster-id)" || true
-sleep 3
-cd / && rm -rf "$1"'
+# shellcheck disable=SC2090
 trap 'printf "%s\n" "$clean_script" | ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" || true; rm -rf "$pack_dir"; exit 143' TERM INT HUP
 
 # The remote script runs on the head: it writes the job and submits it once.
 rc=0
 # A desktop head has no cluster home, so a cluster-home image path never applies.
 [ "$desktop" != 1 ] || CONDOR_IMAGE=
-ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "${REQUEST_DISK:-20GB}" "$desktop" "$(basename "${image_file:-.}")" "${CONDOR_IMAGE:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" <<'REMOTE' || rc=$?
+# The head runs sweep_runs's definition, then the script below.
+ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${CONDOR_IMAGE:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
 set -euo pipefail
 # ssh drops an empty argument, so the optional image comes last and a bare dot
 # stands for "no transferred image".
 dir=$1 cpus=$2 mem=$3 disk=$4 desktop=$5 sent_image=$6 image=${7:-.} out=${8:-.} wait_min=${9:-.} idle_min=${10:-.}
+stale_min=${11:-60} orphan_hours=${12:-24}
 [ "$image" != . ] || image=
 cd "$dir"
 dir=$PWD
+sweep_runs "${dir%/*}" "$stale_min" "$orphan_hours" "${dir##*/}"
 extra_input= extra_attr=
 if [ "$desktop" = 1 ]; then extra_attr='+CSCI_GrpDesktop = True'; fi
 if [ "$sent_image" != . ]; then image=$sent_image; extra_input=", $dir/$sent_image"; fi
@@ -364,6 +486,8 @@ if ! tar -xzf checkout.tar.gz -C "$scratch/work"; then
   [ -z "${CONDOR_OUTPUT:-}" ] || tar -czf "$scratch/output.tar.gz" -T /dev/null
   exit 74
 fi
+# The tarball counts against the disk request, and the steps never read it.
+rm -f checkout.tar.gz
 export TMPDIR="$scratch/.tmp"; cd "$scratch/work"; rc=0; i=0
 wrap=()
 [ -z "$img" ] || wrap=(apptainer exec --containall --bind "$scratch/work:/work" --bind "$TMPDIR:/tmp" --pwd /work --home /work/.home --env LANG=C.UTF-8 --env TMPDIR=/tmp --env UV_CACHE_DIR=/work/.uvcache --env UV_PYTHON_INSTALL_DIR=/work/.uvpy --env TEXMFVAR=/tmp --env TEXMFCACHE=/tmp "$img")
@@ -397,6 +521,9 @@ getenv = False
 request_cpus = $cpus
 request_memory = $mem
 request_disk = $disk
+# A held job (one over its disk request, say) never resumes on its own, and
+# condor_wait would wait for it forever: remove it, so the run ends with exit 70.
+periodic_remove = JobStatus == 5
 output = $dir/out.log
 error = $dir/err.log
 log = $dir/condor.log
@@ -487,8 +614,19 @@ if [ -n "$late" ] && [ -s .cluster-id ]; then
   esac
 fi
 echo "job did not end normally (condor_wait status $wait_rc): see $dir/condor.log" >&2
+# A hold reason, such as exceeding the disk request, is in the log's last events.
+[ ! -f condor.log ] || { echo "--- tail of condor.log"; tail -n 25 condor.log; } >&2 || true
 exit 70
 REMOTE
+) || rc=$?
+if [ "$rc" -eq 255 ]; then
+  # The connection dropped, so the job may still be queued with nobody waiting
+  # for it: remove it now if the head answers, and otherwise leave the state
+  # file for the --cancel step or a later sweep.
+  if printf '%s\n' "$clean_script" | ssh "${ssh_opts[@]}" -o ConnectTimeout=15 "$head_host" bash -s -- "$root/$run"; then
+    [ -z "$state_file" ] || rm -f "$state_file"
+  fi
+fi
 if [ -n "${CONDOR_OUTPUT:-}" ] && [ "$rc" -ne 70 ] && [ "$rc" -ne 73 ] && [ "$rc" -ne 255 ]; then
   fetch_rc=0
   rsync -a -e "ssh ${ssh_opts[*]}" "$head_host:$root/$run/output.tar.gz" "$pack_dir/output.tar.gz" || fetch_rc=$?
@@ -502,6 +640,9 @@ if [ -n "${CONDOR_OUTPUT:-}" ] && [ "$rc" -ne 70 ] && [ "$rc" -ne 73 ] && [ "$rc
   fi
 fi
 trap - TERM INT HUP
+# The job has ended or been removed, and its directory removed or kept on
+# purpose for the sweep; only a dropped connection keeps the record.
+[ "$rc" -eq 255 ] || [ -z "$state_file" ] || rm -f "$state_file"
 [ "$rc" -ne 255 ] || { echo "ssh to the cluster head failed" >&2; exit 70; }
 if [ "$rc" -eq 73 ]; then
   # The job did not start on this head: try the untried heads in order, each

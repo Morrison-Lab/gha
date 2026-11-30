@@ -59,6 +59,13 @@ inputs:
       on the runner; a job that has started is left alone (gha#2085). Empty
       waits for the job to start as long as it takes.
     default: ''
+  exclude:
+    description: >-
+      Space-separated tar exclude patterns, such as `.git`, for paths in the
+      checkout the job does not need. They are left out of the tarball sent
+      to the cluster, which shrinks the copy and the job's disk request.
+      Empty sends the whole checkout.
+    default: ''
   allow-local-fallback:
     description: >-
       'false' fails the step on a self-hosted runner instead of running the
@@ -82,6 +89,9 @@ runs:
         CONDOR_OUTPUT: ${{ inputs.output }}
         CONDOR_WAIT_MINUTES: ${{ inputs.wait-minutes }}
         CONDOR_IDLE_MINUTES: ${{ inputs.idle-minutes }}
+        # A caller's own RSYNC_EXCLUDE environment variable still applies.
+        RSYNC_EXCLUDE: ${{ inputs.exclude || env.RSYNC_EXCLUDE }}
+        CONDOR_STATE_DIR: ${{ runner.temp }}/condor-batch-state
         WORKDIR: ${{ inputs.working-directory }}
         ALLOW_LOCAL_FALLBACK: ${{ inputs.allow-local-fallback }}
         SCRIPT: ${{ github.action_path }}/../../../condor-batch/condor-batch.sh
@@ -116,3 +126,17 @@ runs:
           70) run_local "the cluster job did not run normally"; exit $? ;;
           *) exit "$rc" ;;
         esac
+
+    # A cancelled run (or a job timeout) can kill the step above before its
+    # signal trap removes the cluster job, which then runs on with nobody
+    # waiting (lds run 46187524096: two days). The script records each job
+    # until it ends, and this step removes any job still recorded.
+    - name: Remove a cluster job left by a cancelled run
+      if: always()
+      shell: bash
+      env:
+        CONDOR_STATE_DIR: ${{ runner.temp }}/condor-batch-state
+        SCRIPT: ${{ github.action_path }}/../../../condor-batch/condor-batch.sh
+      run: |
+        [ -d "$CONDOR_STATE_DIR" ] || exit 0
+        bash "$SCRIPT" --cancel "$CONDOR_STATE_DIR"

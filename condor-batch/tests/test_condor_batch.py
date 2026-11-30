@@ -21,6 +21,8 @@ host=
 while [ $# -gt 0 ] && [ "$1" != bash ] && [ "$1" != true ]; do host="$1"; shift; done
 export STUB_HOST="$host"
 [ "${1:-}" != true ] || exit 0
+# Real ssh starts the remote shell in the login home.
+[ -z "${STUB_SSH_HOME:-}" ] || cd "$STUB_SSH_HOME"
 # Real ssh joins its arguments into one command string that the remote shell
 # splits again, so an empty argument vanishes; eval reproduces that.
 args="$*"
@@ -30,8 +32,10 @@ eval "exec $args"
 RSYNC_STUB = """\
 echo "rsync $*" >> "$STUB_LOG"
 [ -z "${STUB_RSYNC_RC:-}" ] || exit "$STUB_RSYNC_RC"
-dest="${@: -1}"; dest="${dest#*:}"
-src="${@: -2:1}"; src="${src#*:}"
+dest="${@: -1}"; src="${@: -2:1}"
+# A remote path relative to the login home (STUB_SSH_HOME, as for the ssh stub).
+home_rel() { case "$1" in *:/*|*:) echo "${1#*:}" ;; *:*) echo "${STUB_SSH_HOME:+$STUB_SSH_HOME/}${1#*:}" ;; *) echo "$1" ;; esac; }
+dest=$(home_rel "$dest"); src=$(home_rel "$src")
 if [ -f "$src" ]; then mkdir -p "$(dirname "$dest")"; cp "$src" "$dest"
 else mkdir -p "$dest"; fi
 """
@@ -65,6 +69,12 @@ RM_STUB = 'echo "condor_rm $*" >> "$STUB_LOG"\n'
 Q_STUB = """\
 echo "condor_q $*" >> "$STUB_LOG"
 case " $* " in *" -af ClusterId "*)
+  case "$1" in [0-9]*)
+    # The sweep asks whether one cluster is queued: STUB_QUEUED lists those that are.
+    [ -z "${STUB_Q_ID_RC:-}" ] || exit "$STUB_Q_ID_RC"
+    for q in ${STUB_QUEUED:-}; do [ "$q" != "$1" ] || echo "$1"; done
+    exit 0 ;;
+  esac
   # The head probe: STUB_IDLE="host=count ..." gives each head's idle jobs.
   [ "$STUB_HOST" != "${STUB_Q_FAIL_HOST:-none-}" ] || exit 1
   [ "$STUB_HOST" != "${STUB_Q_SLOW_HOST:-none-}" ] || sleep 5
@@ -134,6 +144,9 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
     (checkout / "node_modules").mkdir()
     (checkout / "node_modules" / "m.js").write_text("x")
     (checkout / "keep.txt").write_text("x")
+    big = extra_env.pop("BIG_FILE", "")
+    if big:
+        (checkout / "big.bin").write_bytes(Path(big).read_bytes())
     steps_file = tmp_path / "steps.txt"
     steps_file.write_text("\n".join(steps) + "\n")
     env = {
@@ -293,6 +306,159 @@ def test_failed_copy_sweeps_only_old_run_directories_then_retries(tmp_path):
     assert (ci / "image").exists()
 
 
+def _old_run_dir(ci: Path, name: str, cluster: str = "", age: int = 1_000_000_000) -> Path:
+    """A run directory last changed at `age` (seconds since the epoch)."""
+    d = ci / name
+    d.mkdir(parents=True)
+    if cluster:
+        (d / ".cluster-id").write_text(cluster + "\n")
+    os.utime(d, (age, age))
+    return d
+
+
+def test_every_job_sweeps_stale_run_directories_whose_job_is_gone(tmp_path):
+    ci = tmp_path / "ci"
+    two_hours_ago = int(time.time()) - 2 * 3600
+    gone = _old_run_dir(ci, "1")
+    ended = _old_run_dir(ci, "2", "5")
+    running = _old_run_dir(ci, "3", "6", two_hours_ago)
+    fresh = _old_run_dir(ci, "99", "", int(time.time()))
+    image = _old_run_dir(ci, "image")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED="6")
+    assert proc.returncode == 0, proc.stderr
+    assert not gone.exists() and not ended.exists()
+    assert running.exists() and fresh.exists() and image.exists()
+    assert not any(c.startswith("condor_rm") for c in calls), calls
+    # The sweep runs in the submitting ssh call: still one ssh per job.
+    assert _count(calls, "ssh ") == 1
+
+
+def test_sweep_removes_a_job_queued_past_the_orphan_limit(tmp_path):
+    ci = tmp_path / "ci"
+    orphan = _old_run_dir(ci, "3", "28183")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED="28183")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" in calls
+    assert not orphan.exists()
+    assert "queued from" in proc.stderr
+
+
+def test_orphan_limit_zero_never_removes_a_queued_job(tmp_path):
+    ci = tmp_path / "ci"
+    queued = _old_run_dir(ci, "3", "28183")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED="28183",
+                       CONDOR_ORPHAN_HOURS="0")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" not in calls
+    assert queued.exists()
+
+
+def test_sweep_keeps_a_directory_whose_queue_cannot_be_read(tmp_path):
+    ci = tmp_path / "ci"
+    unknown = _old_run_dir(ci, "2", "5")
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_Q_ID_RC="1")
+    assert proc.returncode == 0, proc.stderr
+    assert unknown.exists()
+
+
+def test_malformed_sweep_settings_exit_64(tmp_path):
+    for name, value in (("STALE_MINUTES", "soon"), ("CONDOR_ORPHAN_HOURS", "-1")):
+        case_dir = tmp_path / name
+        case_dir.mkdir()
+        proc, calls = _run(case_dir, ["a", "b"], **{name: value})
+        assert proc.returncode == 64, (name, proc.stderr)
+        assert calls == []
+
+
+def test_desktop_run_directory_is_removed_from_the_login_home(tmp_path):
+    # The desktop root is relative to the login home; the cleanup removed
+    # nothing there when it changed to / first, and ~/lds-ci reached 3.6 TB.
+    home = tmp_path / "home"
+    home.mkdir()
+    made = tmp_path / "made"
+    (made / "_site").mkdir(parents=True)
+    (made / "_site" / "index.html").write_text("x")
+    proc, _ = _desktop_run(tmp_path, CONDOR_OUTPUT="_site", STUB_MADE=str(made),
+                           STUB_SSH_HOME=str(home))
+    assert proc.returncode == 0, proc.stderr
+    assert (home / "lds-ci").is_dir()
+    assert not (home / "lds-ci" / "42").exists()
+    assert (tmp_path / "checkout" / "_site" / "index.html").exists()
+
+
+def test_desktop_sweep_runs_in_the_login_home(tmp_path):
+    home = tmp_path / "home"
+    stale = _old_run_dir(home / "lds-ci", "7")
+    proc, _ = _desktop_run(tmp_path, STUB_SSH_HOME=str(home))
+    assert proc.returncode == 0, proc.stderr
+    assert not stale.exists()
+
+
+def test_state_file_is_removed_once_the_job_has_ended(tmp_path):
+    state = tmp_path / "state"
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_STATE_DIR=str(state))
+    assert proc.returncode == 0, proc.stderr
+    assert state.is_dir()
+    assert list(state.iterdir()) == []
+
+
+def test_dropped_connection_keeps_the_state_file_for_the_cancel_step(tmp_path):
+    state = tmp_path / "state"
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_SSH_RC="255", CONDOR_STATE_DIR=str(state),
+                   CONDOR_HEAD="h.example:922")
+    assert proc.returncode == 70
+    lines = (state / "42.state").read_text().splitlines()
+    assert lines == ["h.example", "922", str(tmp_path / "ci" / "42")]
+
+
+def _cancel(tmp_path: Path, state: Path, **extra_env: str):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    log = tmp_path / "calls.log"
+    _stub(bin_dir / "ssh", SSH_STUB)
+    _stub(bin_dir / "condor_rm", RM_STUB)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(log), **extra_env}
+    proc = subprocess.run(["bash", str(SCRIPT), "--cancel", str(state)],
+                          env=env, capture_output=True, text=True, check=False)
+    calls = log.read_text().splitlines() if log.exists() else []
+    return proc, calls
+
+
+def test_cancel_removes_each_recorded_job_and_its_directory(tmp_path):
+    home = tmp_path / "home"
+    run_dir = home / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    proc, calls = _cancel(tmp_path, state, STUB_SSH_HOME=str(home))
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" in calls
+    assert any("-p 922" in c and "desk.example" in c for c in calls if c.startswith("ssh ")), calls
+    assert not run_dir.exists()
+    assert (home / "lds-ci").is_dir()
+    assert not (state / "42.state").exists()
+
+
+def test_cancel_keeps_the_record_when_the_head_does_not_answer(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n\n/x/42\n")
+    proc, _ = _cancel(tmp_path, state, STUB_SSH_RC="255")
+    assert proc.returncode == 0
+    assert (state / "42.state").exists()
+    assert "could not reach desk.example" in proc.stderr
+
+
+def test_cancel_with_no_records_does_nothing(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    proc, calls = _cancel(tmp_path, state)
+    assert proc.returncode == 0
+    assert calls == []
+
+
 def _tar_listing(tmp_path: Path) -> str:
     return (tmp_path / "calls.log.tar").read_text()
 
@@ -327,11 +493,40 @@ def test_job_uses_file_transfer_and_runs_in_scratch(tmp_path):
     sub = (tmp_path / "calls.log.sub").read_text()
     assert "should_transfer_files = YES" in sub
     assert "transfer_input_files = " in sub and "checkout.tar.gz" in sub
-    assert "request_disk = 20GB" in sub
+    # A tiny checkout needs less than the 20GB floor, given in KiB.
+    assert f"request_disk = {20 * 1024 * 1024}" in sub
+    assert "periodic_remove = JobStatus == 5" in sub
     run = (tmp_path / "calls.log.run").read_text()
     assert 'scratch=$PWD' in run
     assert "tar -xzf checkout.tar.gz" in run
     assert 'cd "$1"' not in run
+
+
+def test_disk_request_grows_with_the_checkout_and_headroom(tmp_path):
+    # 2 MiB of incompressible data: the request covers the tarball, the unpacked
+    # checkout and the headroom, above a floor set below that sum.
+    seed = tmp_path / "big"
+    seed.write_bytes(os.urandom(2 * 1024 * 1024))
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", REQUEST_DISK="1M",
+                   CONDOR_DISK_HEADROOM="1M", BIG_FILE=str(seed))
+    assert proc.returncode == 0, proc.stderr
+    sub = (tmp_path / "calls.log.sub").read_text()
+    disk = int(next(line for line in sub.splitlines() if line.startswith("request_disk")).split()[-1])
+    assert 5 * 1024 <= disk < 6 * 1024, disk
+    assert "MiB unpacked" in proc.stderr
+
+
+def test_unreadable_disk_request_is_passed_as_given(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", REQUEST_DISK="lots")
+    assert proc.returncode == 0, proc.stderr
+    assert "request_disk = lots" in (tmp_path / "calls.log.sub").read_text()
+
+
+def test_job_deletes_the_tarball_once_it_is_unpacked(tmp_path):
+    proc, work = _run_job_script(tmp_path, True, "ls ../checkout.tar.gz > seen.txt 2>&1 || true\n")
+    assert proc.returncode == 0, proc.stdout
+    assert not (work.parent / "checkout.tar.gz").exists()
+    assert "No such file" in (work / "seen.txt").read_text()
 
 
 def test_held_or_aborted_job_exits_70(tmp_path):
@@ -674,6 +869,19 @@ def _run_action(tmp_path: Path, script_rc: int, **extra):
     return proc.returncode, marker.exists()
 
 
+def test_composite_removes_a_recorded_job_in_an_always_step():
+    import yaml
+
+    action = yaml.safe_load(ACTION.read_text())
+    steps = action["runs"]["steps"]
+    run_env = steps[0]["env"]
+    cancel = steps[-1]
+    assert cancel["if"] == "always()"
+    assert "--cancel" in cancel["run"]
+    assert cancel["env"]["CONDOR_STATE_DIR"] == run_env["CONDOR_STATE_DIR"]
+    assert run_env["RSYNC_EXCLUDE"] == "${{ inputs.exclude || env.RSYNC_EXCLUDE }}"
+
+
 def test_composite_reruns_locally_only_for_infrastructure_codes(tmp_path):
     for rc, reruns, final in [(70, True, 0), (71, True, 0), (0, False, 0), (2, False, 2), (3, False, 3), (75, False, 75), (255, False, 255)]:
         case_dir = tmp_path / str(rc)
@@ -842,6 +1050,8 @@ def test_no_head_answering_exits_70(tmp_path):
 def _desktop_run(tmp_path: Path, **extra_env: str):
     image = tmp_path / "lds-ci.sif"
     image.write_text("sif")
+    # The desktop root is home-relative; keep it out of the test's own cwd.
+    extra_env.setdefault("STUB_SSH_HOME", str(tmp_path))
     return _run(
         tmp_path, ["a", "b"], STUB_RV="0", CONDOR_HEAD="desk.example:922",
         CONDOR_DESKTOP_HEADS="desk.example", CONDOR_IMAGE_FILE=str(image), **extra_env,
