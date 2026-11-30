@@ -58,7 +58,14 @@ echo "condor_wait $*" >> "$STUB_LOG"
 [ -z "${STUB_WAIT_SLEEP:-}" ] || sleep "$STUB_WAIT_SLEEP"
 w=$(cat "$STUB_LOG.wn" 2>/dev/null || echo 0); w=$((w + 1)); echo "$w" > "$STUB_LOG.wn"
 if [ -n "${STUB_RV:-}" ] && [ "$w" -ge "${STUB_RV_FROM_WAIT:-1}" ]; then
-  echo "004 (1.0) Job terminated. (1) Normal termination (return value $STUB_RV)" >> condor.log
+  if [ "${STUB_RESOURCES:-}" = evicted ]; then
+    # An eviction carries a table for one earlier run of the job.
+    echo "004 (077.000.000) 2026-11-17 10:05:00 Job was evicted." >> condor.log
+    printf '\\tPartitionable Resources :    Usage  Request Allocated\\n' >> condor.log
+    printf '\\t   Cpus                 :     9.90        4         4\\n' >> condor.log
+    echo "..." >> condor.log
+  fi
+  echo "005 (1.0) Job terminated. (1) Normal termination (return value $STUB_RV)" >> condor.log
   if [ -n "${STUB_RESOURCES:-}" ]; then
     printf '\\tPartitionable Resources :    Usage  Request Allocated\\n' >> condor.log
     printf '\\t   Cpus                 :     6.20        4         4\\n' >> condor.log
@@ -416,8 +423,8 @@ def test_sweep_frees_another_heads_abandoned_runs(tmp_path):
 
 
 def test_another_heads_run_waits_until_its_owner_had_its_turn(tmp_path):
-    # Past the orphan limit the owner condor_rm's the job; another head waits
-    # until twice the limit, so it never deletes a directory whose job is queued.
+    # Past the orphan limit the owner condor_rm's the job at its next sweep;
+    # another head waits until twice the limit to give that sweep time to run.
     ci = tmp_path / "ci"
     ninety_minutes_ago = int(time.time()) - 90 * 60
     other = _old_run_dir(ci, "3", "28183", ninety_minutes_ago, head="other-head.example")
@@ -1265,6 +1272,13 @@ def test_resource_use_is_logged_against_the_request(tmp_path):
     assert "Memory (MB)" in proc.stderr
     tail = proc.stderr.split("resources used by the job", 1)[1]
     assert "..." not in tail.splitlines()[1:4]
+
+
+def test_an_eviction_table_is_not_read_as_the_jobs_use(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_RESOURCES="evicted")
+    assert proc.returncode == 0, proc.stderr
+    assert "6.20" in proc.stderr
+    assert "9.90" not in proc.stderr
 
 
 def test_no_resource_table_means_no_resource_line(tmp_path):

@@ -163,7 +163,7 @@ if [ "${1:-}" = --cancel ]; then
     if printf '%s\n' "$clean_script" | ssh "${s_opts[@]}" -o ConnectTimeout=15 "$s_host" bash -s -- "$s_dir"; then
       rm -f "$state"
     else
-      echo "::warning::could not reach $s_host to remove $s_dir; a later job's sweep removes it" >&2
+      echo "::warning::could not reach $s_host, or read its queue, to remove $s_dir; a later job's sweep removes it" >&2
     fi
   done
   exit 0
@@ -365,7 +365,10 @@ transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
 # - each run records its head in .head, and a head checks the queue only for
 #   its own runs; another head's run is removed, without condor_rm, when it
 #   never submitted a job, or once it is older than twice CONDOR_ORPHAN_HOURS
-#   (so the owning head removes the job first; with 0, never);
+#   (with 0, never). The owning head removes its job at CONDOR_ORPHAN_HOURS
+#   only if it runs a sweep, which it does when it gets a job; a head that gets
+#   none for that long leaves its job queued with no directory, and the job is
+#   held for its missing input and removed by periodic_remove when it starts;
 # - a job counts as queued only when this schedd has it with this directory's
 #   log (one condor_q -af ClusterId UserLog listing per sweep), so a cluster id
 #   another head reused is not mistaken for it;
@@ -660,11 +663,13 @@ if [ -f condor.log ]; then
   elif [ -n "$t0" ]; then
     echo "condor-batch: head $(hostname) did not start the job" >&2
   fi
-  # Print the job's resource use against its request, from the last
-  # "Partitionable Resources" table in condor.log (written when the job ends),
-  # so a job using more CPUs, memory or disk than it asked for shows in the log.
+  # Print the job's resource use against its request, from the
+  # "Partitionable Resources" table of the last job-terminated (005) event in
+  # condor.log, so a job using more CPUs, memory or disk than it asked for
+  # shows in the log. An eviction (004) carries such a table too, for one
+  # earlier run of the job, so tables in other events are skipped.
   # The Cpus usage is the job's CPU time divided by its wall time.
-  awk '/Partitionable Resources/ { n = 0; keep = 1 } keep && /^[[:space:]]*\.\.\.[[:space:]]*$/ { keep = 0 } keep { block[++n] = $0 } END { if (n) { print "condor-batch: resources used by the job (usage, request, allocated):"; for (i = 1; i <= n; i++) print block[i] } }' condor.log >&2 || true
+  awk '/^[0-9][0-9][0-9] \(/ { ev = $1; keep = 0 } ev == "005" && /Partitionable Resources/ { n = 0; keep = 1 } keep && /^[[:space:]]*\.\.\.[[:space:]]*$/ { keep = 0 } keep { block[++n] = $0 } END { if (n) { print "condor-batch: resources used by the job (usage, request, allocated):"; for (i = 1; i <= n; i++) print block[i] } }' condor.log >&2 || true
 fi
 rv=
 [ ! -f condor.log ] || rv=$(sed -n 's/.*return value \([0-9]*\)).*/\1/p' condor.log | tail -1)

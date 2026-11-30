@@ -14,7 +14,7 @@
   read from one queue listing per sweep.
   Another head's run is removed when it never submitted a job,
   or once it is older than twice `CONDOR_ORPHAN_HOURS`, without `condor_rm`,
-  so its own head removes the job first.
+  which gives its own head time to `condor_rm` the job at its next sweep.
   Removed directories are renamed and deleted by one background process
   at a time, so a large backlog does not delay the job.
   The cancel cleanup also checks the job's log before `condor_rm`,
@@ -33,7 +33,3 @@
   tail of `condor.log` instead of waiting forever,
   and the log reports the tarball's size and how much of it is `.git`.
   A new `exclude` input sets `RSYNC_EXCLUDE`.
-- **`condor-batch` logs each job's resource use against its request**.
-  When the job ends, the log prints the CPUs, memory, and disk it used,
-  requested, and was allocated, from `condor.log`,
-  so a job that uses more CPUs than it requests shows in the run's log.
