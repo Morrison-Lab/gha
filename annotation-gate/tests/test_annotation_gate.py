@@ -1,5 +1,6 @@
 import datetime
 import os
+import re
 import sys
 
 import pytest
@@ -33,6 +34,7 @@ DEFAULT = [
     r"^the remote end hung up unexpectedly$",
     r"^running the steps on the runner: the cluster job did not run normally$",
     r"^Failed to restore: Aborting cache download as the download time exceeded the timeout\.$",
+    r"^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$",
 ]
 
 
@@ -289,6 +291,25 @@ def test_codeql_cache_download_timeout_is_allowed():
     # analyzes without the cache; its run cannot be re-run (gha#2167).
     msg = "Failed to restore: Aborting cache download as the download time exceeded the timeout."
     assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_equation_render_crawl_skip_notice_is_allowed():
+    # check-equation-renders skips its crawl on a self-hosted runner, where CI
+    # rendering is banned (gha#2108); the skip is policy, not a defect.
+    # The message is read from the action itself, so rewording the notice
+    # fails here instead of reddening every gated commit (lds, 2026-11-29).
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "check-equation-renders", "action.yml")
+    match = re.search(r'::notice::([^"]+)"', open(path).read())
+    assert match, "check-equation-renders no longer emits its skip notice"
+    assert not g.find_violations([ann("notice", match.group(1))], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_equation_render_notices_stay_gated():
+    for msg in (
+        "equation-render crawl skipped on a self-hosted runner (gha#2108); 3 errors",
+        "Error: equation-render crawl skipped on a self-hosted runner (gha#2108)",
+    ):
+        assert g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_other_cache_restore_failures_stay_gated():
