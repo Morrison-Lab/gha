@@ -14,8 +14,8 @@ cp "$GITHUB_ACTION_PATH/install-cluster-r-packages.R" "$helpers/"
 rm -rf "$helpers/per_file/__pycache__"
 assign=""
 for name in PROJECT_PATH OUTPUT_DIR RENDER_PROFILE FORMATS PER_FILE_FORMATS \
-  FAIL_ON_WARN FORBID_PATTERNS SETUP_JULIA; do
-  assign+=" $name=$(printf '%q' "${!name}")"
+  PER_FILE_SHARD SKIP_PROJECT_RENDER FAIL_ON_WARN FORBID_PATTERNS SETUP_JULIA; do
+  assign+=" $name=$(printf '%q' "${!name:-}")"
 done
 # The image has its own R library, so install the caller's `r-packages` that
 # it lacks into a library in the job's scratch directory first (gha#2007).

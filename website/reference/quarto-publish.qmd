@@ -27,7 +27,9 @@ skip the deploy.
 | `render-profile`           | string  | `''`                                              | Quarto `--profile` to render with (e.g. `'website'`). Empty to omit.                                                                              |
 | `formats`                  | string  | `''`                                              | Whitespace- or newline-separated Quarto output formats to render individually in order to prevent V8 out-of-memory errors on large sites.         |
 | `per-file-formats`         | string  | `''`                                              | Whitespace- or newline-separated formats (e.g. `pdf`) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in `formats`. |
-| `freeze-cache`             | boolean | `false`                                           | Restore and save Quarto `_freeze` directory via `actions/cache` keyed on `renv.lock` and commit SHA. After the restore, frozen results of pages whose file, included subfiles or named data files changed since the cached commit are removed. The saved cache also seeds PR previews. |
+| `parallel-formats` | boolean | `false` | Render each entry of `formats`, and `per-file-shards` shares of the `per-file-formats` pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job's rather than the sum. Where two jobs write the same file, the format listed first in `formats` wins, so `html` must come first (the plan job refuses otherwise). With `freeze-cache`, every job restores the cache and the `merge` job saves the union of their `_freeze` directories. Cannot be combined with `incremental-cache`. |
+| `per-file-shards` | number | `4` | Number of parallel jobs that share the `per-file-formats` pass when `parallel-formats` is true. Each takes every Nth file. |
+| `freeze-cache`             | boolean | `false`                                         | Restore and save Quarto `_freeze` directory via `actions/cache` keyed on `renv.lock` and commit SHA. After the restore, frozen results of pages whose file, included subfiles or named data files changed since the cached commit are removed. The saved cache also seeds PR previews. |
 | `incremental-cache`        | boolean | `false`                                           | After a successful render, also save `_freeze`, the output directory, and `.quarto` under the `quarto-incremental-` key that an incremental preview restores, so a pull request's first preview renders only what it changed. Use the same `render-profile` as the preview. |
 | `freeze-cache-save-on-failure` | boolean | `true`                                      | Also save `_freeze` when the render fails, so a re-run resumes from the pages already executed. Only used when `freeze-cache` is true. A run killed outright, by a timeout or a lost runner, may not get to save. |
 | `deno-v8-options`          | string  | `'--max-old-space-size=12288,--max-heap-size=12288'` | Options passed to Deno V8 via `QUARTO_DENO_V8_OPTIONS` to raise the heap limit for large site renders.                                           |
@@ -123,6 +125,8 @@ jobs:
     #   render-profile: website # Quarto --profile to render with
     #   formats: 'pdf docx revealjs html' # per-format render split to prevent V8 OOM
     #   per-file-formats: pdf   # render these formats one file at a time (list the others in formats)
+    #   parallel-formats: true  # one job per format and per-file share, merged before the deploy
+    #   per-file-shards: 4      # jobs that share the per-file pass under parallel-formats
     #   freeze-cache: true      # cache Quarto _freeze across runs
     #   incremental-cache: true  # also save the bundle an incremental preview restores
     #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails

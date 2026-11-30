@@ -85,11 +85,30 @@ inputs:
       keeps memory flat. List the other formats in `formats` so the normal
       pass does not render these formats too.
     default: ''
+  per-file-shard:
+    description: >-
+      Render only shard I of N of the `per-file-formats` pass, given as `I/N`
+      (gha#1420). The files that declare one of those formats are dealt out in
+      turn, so N jobs with I = 1 .. N render each file once between them. Empty
+      renders every file.
+    default: ''
+  skip-project-render:
+    description: >-
+      Skip the whole-project render (`formats`, or one plain `quarto render`)
+      and run only the `per-file-formats` pass. The parallel publish sets it
+      on its per-file jobs (gha#1420). Fails when `per-file-formats` is empty.
+    default: 'false'
   freeze-cache:
     description: >-
       Restore and save Quarto _freeze directory via actions/cache keyed on
       renv.lock and commit SHA.
     default: 'false'
+  freeze-cache-save:
+    description: >-
+      Save `_freeze` after the render, when `freeze-cache` is true. Set
+      'false' on all but one of several jobs that render the same commit, so
+      they do not race to save one cache key (gha#1420).
+    default: 'true'
   incremental-cache:
     description: >-
       After a successful render, also save `_freeze`, the output directory and
@@ -475,6 +494,8 @@ runs:
         RENDER_PROFILE: ${{ inputs.render-profile }}
         FORMATS: ${{ inputs.formats }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_SHARD: ${{ inputs.per-file-shard }}
+        SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
         PER_FILE_SCRIPT: ${{ github.action_path }}/render-per-file.py
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/redirect-stubs.py
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
@@ -496,6 +517,8 @@ runs:
         RENDER_PROFILE: ${{ inputs.render-profile }}
         FORMATS: ${{ inputs.formats }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_SHARD: ${{ inputs.per-file-shard }}
+        SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
         R_PACKAGES: ${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}
@@ -515,7 +538,7 @@ runs:
 
     - name: Save Quarto freeze
       if: >-
-        always() && inputs.freeze-cache == 'true' &&
+        always() && inputs.freeze-cache == 'true' && inputs.freeze-cache-save == 'true' &&
         (success() || inputs.freeze-cache-save-on-failure == 'true')
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

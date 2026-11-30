@@ -80,6 +80,92 @@ def test_a_forbidden_pattern_fails_the_render(tmp_path):
     assert "forbidden pattern 'nope'" in result.stdout + result.stderr
 
 
+def test_skip_project_render_runs_only_the_per_file_pass(tmp_path):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    stub = tmp_path / "per-file.py"
+    marker = tmp_path / "per-file-ran.txt"
+    stub.write_text(f"import sys\nopen({str(marker)!r}, 'w').write(' '.join(sys.argv[1:]))\n",
+                    encoding="utf-8")
+    result, calls = render(tmp_path, SKIP_PROJECT_RENDER="true", PER_FILE_FORMATS="pdf",
+                           PER_FILE_SCRIPT=str(stub))
+    # No whole-project render ran, and the per-file pass did (gha#1420).
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert calls == []
+    assert marker.read_text(encoding="utf-8") == ". site pdf"
+    assert "Skipping the whole-project render" in result.stdout
+
+
+def test_skip_project_render_without_per_file_formats_fails(tmp_path):
+    result, calls = render(tmp_path, SKIP_PROJECT_RENDER="true")
+    assert result.returncode == 1
+    assert calls == []
+    assert "per-file-formats is empty" in result.stdout + result.stderr
+
+
+INSPECT_QUARTO = """#!/usr/bin/env bash
+if [ "$1" = inspect ]; then
+  if [ "$2" = . ]; then
+    python3 -c 'import json, os, sys; print(json.dumps({"files": {"input": sys.argv[1:]}}))' "$PWD"/page*.qmd
+  else
+    echo '{"formats": {"html": {}, "pdf": {}}}'
+  fi
+  exit 0
+fi
+printf '%s\\n' "$*" >> "$QUARTO_CALLS"
+"""
+
+
+def per_file(tmp_path, shard, pages=5):
+    """Run render-per-file.py over `pages` pages as shard `shard`; return (result, rendered)."""
+    project = tmp_path / "project"
+    project.mkdir(parents=True)
+    for i in range(pages):
+        (project / f"page{i}.qmd").write_text("---\ntitle: x\n---\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    quarto = bin_dir / "quarto"
+    quarto.write_text(INSPECT_QUARTO, encoding="utf-8")
+    quarto.chmod(quarto.stat().st_mode | stat.S_IXUSR)
+    calls = tmp_path / "calls.txt"
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+           "QUARTO_CALLS": str(calls), "PER_FILE_SHARD": shard}
+    result = subprocess.run(
+        ["python3", str(ROOT / "quarto-publish" / "render-per-file.py"), str(project), "site", "pdf"],
+        cwd=project, env=env, capture_output=True, text=True)
+    lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+    return result, [line.split()[1] for line in lines]
+
+
+def test_shards_render_each_file_exactly_once(tmp_path):
+    seen = []
+    for i in (1, 2, 3):
+        result, rendered = per_file(tmp_path / str(i), f"{i}/3")
+        assert result.returncode == 0, result.stdout + result.stderr
+        seen += rendered
+    assert sorted(seen) == [f"page{i}.qmd" for i in range(5)]
+
+
+def test_no_shard_renders_every_file(tmp_path):
+    result, rendered = per_file(tmp_path, "")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(rendered) == 5
+
+
+def test_a_shard_dealt_no_file_succeeds(tmp_path):
+    result, rendered = per_file(tmp_path, "4/4", pages=2)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert rendered == []
+    # The composite's "Verify rendered output exists" step needs the directory.
+    assert (tmp_path / "project" / "site").is_dir()
+
+
+def test_a_malformed_shard_fails(tmp_path):
+    for bad in ("0/2", "3/2", "1", "a/b"):
+        result, rendered = per_file(tmp_path / bad.replace("/", "_"), bad)
+        assert result.returncode == 1, bad
+        assert rendered == []
+
+
 def test_the_action_runs_the_script_with_the_same_environment():
     action = yaml.safe_load((ROOT / "quarto-publish" / "action.yml").read_text(encoding="utf-8"))
     step = next(s for s in action["runs"]["steps"] if s.get("name") == "Render Quarto project")
@@ -87,6 +173,7 @@ def test_the_action_runs_the_script_with_the_same_environment():
     assert step["run"] == 'bash "$SLOT_SCRIPT" bash "$GITHUB_ACTION_PATH/render-site.sh"'
     assert step["env"]["SLOT_SCRIPT"].endswith('/../scripts/with-render-slot.sh')
     for name in ("PROJECT_PATH", "OUTPUT_DIR", "RENDER_PROFILE", "FORMATS",
-                 "PER_FILE_FORMATS", "PER_FILE_SCRIPT", "REDIRECT_STUBS_SCRIPT",
+                 "PER_FILE_FORMATS", "PER_FILE_SHARD", "SKIP_PROJECT_RENDER",
+                 "PER_FILE_SCRIPT", "REDIRECT_STUBS_SCRIPT",
                  "FAIL_ON_WARN", "FORBID_PATTERNS", "SETUP_JULIA"):
         assert name in step["env"]
