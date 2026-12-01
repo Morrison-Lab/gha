@@ -33,6 +33,26 @@ fi
 LOG_FILE="_quarto_preview_render.log"
 rm -f "$LOG_FILE"
 
+# Each `quarto render --to <fmt>` of the project deletes the `site_libs`
+# files its own format does not use, so a preview rendering html and then
+# revealjs served its pages with no CSS or JavaScript (mds#942). Collect
+# every render's files as it is written, and put the union back once all
+# renders are done, as quarto-publish/render-site.sh does.
+SITE_LIBS="$PROJECT_PATH/$OUTPUT_DIR/site_libs"
+SITE_LIBS_STAGE=$(mktemp -d)
+stage_site_libs() {
+  if [ -d "$SITE_LIBS" ]; then
+    cp -a "$SITE_LIBS/." "$SITE_LIBS_STAGE/"
+  fi
+}
+restore_site_libs() {
+  if [ -n "$(ls -A "$SITE_LIBS_STAGE")" ]; then
+    mkdir -p "$SITE_LIBS"
+    cp -a "$SITE_LIBS_STAGE/." "$SITE_LIBS/"
+  fi
+  rm -rf "$SITE_LIBS_STAGE"
+}
+
 # A page with `redirect-stub: true` or `html-only: true` builds html only (gha#1544): a
 # profile that leaves such pages out is used for every other format.
 STUB_PROFILE=gha-skip-stubs
@@ -90,6 +110,7 @@ if [ -z "${FORMATS:-}" ]; then
     else
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
     fi
+    stage_site_libs
   done
 elif [ "$FORMATS" = "default" ]; then
   # Bare render: let _quarto.yml decide. skip-docx cannot apply here:
@@ -128,6 +149,7 @@ else
     else
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
     fi
+    stage_site_libs
   done
 fi
 }
@@ -155,6 +177,8 @@ for fmt in ${PER_FILE_FORMATS:-}; do
 done
 
 if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
+  # The output directory already holds the deployed site, libraries included.
+  stage_site_libs
   while IFS= read -r page || [ -n "$page" ]; do
     [ -n "$page" ] || continue
     render_target "$PROJECT_PATH/$page" false
@@ -170,3 +194,4 @@ else
     QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" "${PER_FILE_LIST[@]}" 2>&1 | tee -a "$LOG_FILE"
   fi
 fi
+restore_site_libs

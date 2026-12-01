@@ -38,13 +38,13 @@ def render_script():
     return (REPO_ROOT / "preview" / "render-site.sh").read_text(encoding="utf-8")
 
 
-def run_render(tmp_path, script, **env):
+def run_render(tmp_path, script, stub=STUB_QUARTO, **env):
     if shutil.which("jq") is None:
         pytest.skip("jq is required by the render script")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     quarto = bin_dir / "quarto"
-    quarto.write_text(STUB_QUARTO, encoding="utf-8")
+    quarto.write_text(stub, encoding="utf-8")
     quarto.chmod(quarto.stat().st_mode | stat.S_IXUSR)
     calls = tmp_path / "calls.txt"
     full_env = {
@@ -224,6 +224,47 @@ def test_incremental_plan_renders_per_file_formats_per_page(tmp_path, render_scr
     assert to_formats(renders) == ["html", "pdf"]
     assert "--no-clean" in renders[1].split()
     assert per_file_calls(record) == []
+
+
+# Like Quarto, each format's render writes its own libraries under
+# `site_libs` and deletes the ones it does not use.
+PRUNING_QUARTO = STUB_QUARTO + """
+for arg in "$@"; do
+  case "$arg" in
+    html) keep=bootstrap; drop=revealjs ;;
+    revealjs) keep=revealjs; drop=bootstrap ;;
+  esac
+done
+mkdir -p "_site/site_libs/$keep"
+touch "_site/site_libs/$keep/lib.js"
+rm -rf "_site/site_libs/$drop"
+"""
+
+
+def site_libs(tmp_path):
+    return sorted(p.name for p in (tmp_path / "_site" / "site_libs").iterdir())
+
+
+def test_every_format_keeps_its_site_libs(tmp_path, render_script):
+    renders, _ = run_render(
+        tmp_path, render_script, stub=PRUNING_QUARTO, FORMATS="html revealjs",
+    )
+    assert to_formats(renders) == ["html", "revealjs"]
+    assert site_libs(tmp_path) == ["bootstrap", "revealjs"]
+
+
+def test_incremental_render_keeps_the_deployed_site_libs(tmp_path, render_script):
+    deployed = tmp_path / "_site" / "site_libs" / "quarto-html"
+    deployed.mkdir(parents=True)
+    (deployed / "quarto.js").write_text("", encoding="utf-8")
+    pages = tmp_path / "pages.txt"
+    pages.write_text("a.qmd\n", encoding="utf-8")
+    run_render(
+        tmp_path, render_script, stub=PRUNING_QUARTO + 'rm -rf _site/site_libs/quarto-html\n',
+        FORMATS="html revealjs",
+        INCREMENTAL_MODE="incremental", INCREMENTAL_PAGES=str(pages),
+    )
+    assert site_libs(tmp_path) == ["bootstrap", "quarto-html", "revealjs"]
 
 
 FINGERPRINT = REPO_ROOT / "preview" / "freeze-fingerprint.sh"
