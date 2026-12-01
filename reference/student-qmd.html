@@ -1535,7 +1535,7 @@ cookieconsent.run({
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
-<td>Python version to set up.</td>
+<td>Python version to set up. With <code>3.x</code>, a runner that already has Python 3.10 or later uses it and skips <code>actions/setup-python</code>, which has no build for some self-hosted runners’ distributions (Debian 13).</td>
 </tr>
 <tr class="even">
 <td><code>checkout-submodules</code></td>
