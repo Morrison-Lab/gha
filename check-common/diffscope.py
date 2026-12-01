@@ -260,15 +260,22 @@ def _names(path: str, target: str) -> bool:
 
 def is_repointed_include(text: str, deleted: Set[str],
                          renames: List[Tuple[str, str]]) -> bool:
-    """An added include line that only follows a renamed file is moved.
+    """An added include line that only repoints at the same content is moved.
 
-    It counts when a deleted line reads the same with the old target, and the
-    diff renames a file the old target names to one the new target names.
+    It counts when a deleted line reads the same with the old target, and
+    either the two targets differ only by a leading ``/`` (Quarto resolves
+    ``/x`` against the project root, so a page at the root names the same
+    file either way), or the diff renames a file the old target names to one
+    the new target names.
     """
     m = _INCLUDE_RE.search(text)
     if not m:
         return False
     new_target = m.group(1)
+    bare = new_target.lstrip("/")
+    for form in {bare, "/" + bare} - {new_target}:
+        if text[:m.start(1)] + form + text[m.end(1):] in deleted:
+            return True
     for old, new in renames:
         if not _names(new, new_target):
             continue
