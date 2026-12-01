@@ -66,6 +66,12 @@ def test_math_code_and_comments_are_not_claims():
     assert missing(text) == []
 
 
+def test_an_include_path_is_not_a_claim():
+    text = "{{< include /mds/_subfiles/la/_thm-hyperplane-graph.qmd >}}\n"
+    assert missing(text) == []
+    assert missing(text + "A hyperplane splits the space.\n") == [2]
+
+
 def test_ordinary_algebra_words_are_not_claims():
     assert missing("The function is convex and the angle is small.\n") == []
 

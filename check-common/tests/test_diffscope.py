@@ -51,6 +51,19 @@ def test_an_include_needs_a_matching_deleted_line():
     assert not diffscope.is_repointed_include("{{< include _new.qmd >}}", set(), renames)
 
 
+def test_an_include_rooted_with_a_slash_is_moved():
+    deleted = {"{{< include mds/_subfiles/a/_x.qmd >}}"}
+    assert diffscope.is_repointed_include(
+        "{{< include /mds/_subfiles/a/_x.qmd >}}", deleted, [])
+    assert diffscope.is_repointed_include(
+        "{{< include mds/_subfiles/a/_x.qmd >}}",
+        {"{{< include /mds/_subfiles/a/_x.qmd >}}"}, [])
+    assert not diffscope.is_repointed_include(
+        "{{< include /mds/_subfiles/a/_y.qmd >}}", deleted, [])
+    assert not diffscope.is_repointed_include(
+        "{{< include /mds/_subfiles/a/_x.qmd >}}", set(), [])
+
+
 def test_globs_and_bare_directories_ignore_paths():
     ignores = diffscope.compile_ignores(["vendor", "**/*.md"])
     assert diffscope.ignored("vendor/x.qmd", ignores)

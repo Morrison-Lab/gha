@@ -113,6 +113,9 @@ CLAIM_RE = re.compile(
     re.IGNORECASE,
 )
 INLINE_MATH_RE = re.compile(r"\$[^$\n]*\$")
+# A shortcode such as an include names a file, not a claim: an include of
+# `_thm-hyperplane-graph.qmd` says nothing about a hyperplane.
+SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}")
 EXEMPT_RE = re.compile(r"<!--\s*no-figure:\s*(?!-->)\S")
 
 
@@ -145,7 +148,7 @@ def prose_of(lines: List[str]) -> List[Optional[str]]:
         if in_math or ods.DIV_RE.match(text) or viz.HEADING_RE.match(text):
             out.append(None)
             continue
-        out.append(INLINE_MATH_RE.sub(" ", text))
+        out.append(INLINE_MATH_RE.sub(" ", SHORTCODE_RE.sub(" ", text)))
     return out
 
 
