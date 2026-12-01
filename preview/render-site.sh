@@ -58,7 +58,7 @@ restore_site_libs() {
 STUB_PROFILE=gha-skip-stubs
 STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
 rm -f "$STUB_PROFILE_FILE"
-trap 'rm -f "$STUB_PROFILE_FILE"' EXIT
+trap 'rm -f "$STUB_PROFILE_FILE"; rm -rf "$SITE_LIBS_STAGE"' EXIT
 # An explicit --profile replaces QUARTO_PROFILE and the project's
 # `profile: default:`, so the skip render names the active profiles too, as
 # quarto-publish/render-site.sh does.
@@ -186,12 +186,14 @@ if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
     for fmt in "${PER_FILE_LIST[@]}"; do
       if skip_stub_target "$PROJECT_PATH/$page" "$fmt"; then continue; fi
       quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
+      stage_site_libs
     done
   done < "$INCREMENTAL_PAGES"
 else
   render_target "$PROJECT_PATH" true
   if [ ${#PER_FILE_LIST[@]} -gt 0 ]; then
     QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" "${PER_FILE_LIST[@]}" 2>&1 | tee -a "$LOG_FILE"
+    stage_site_libs
   fi
 fi
 restore_site_libs
