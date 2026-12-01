@@ -18,6 +18,8 @@ SSH_STUB = """\
 echo "ssh $*" >> "$STUB_LOG"
 [ -z "${STUB_SSH_RC:-}" ] || exit "$STUB_SSH_RC"
 case " $* " in *" ${STUB_SSH_FAIL_HOST:-none-} "*) exit 255 ;; esac
+# A call naming STUB_SSH_FAIL_PATH fails, so it is recorded and never run here.
+case " $* " in *"${STUB_SSH_FAIL_PATH:-//none//}"*) exit 255 ;; esac
 host=
 while [ $# -gt 0 ] && [ "$1" != bash ] && [ "$1" != true ]; do host="$1"; shift; done
 export STUB_HOST="$host"
@@ -46,6 +48,7 @@ echo "condor_submit $*" >> "$STUB_LOG"
 echo "1 job(s) submitted to cluster 77."
 cp .condor.sub "$STUB_LOG.sub"
 cp .condor-run.sh "$STUB_LOG.run"
+stat -c '%a %n' . .. .condor.sub .condor-run.sh .head > "$STUB_LOG.modes"
 tar -tzf checkout.tar.gz > "$STUB_LOG.tar"
 if [ -n "${STUB_QUEUE_LOG:-}" ]; then
   echo "000 (077.000.000) 2026-11-17 10:00:00 Job submitted from host: <1.2.3.4>" >> condor.log
@@ -186,12 +189,18 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "RUN_ID": "42",
         "CLUSTER_CI_ROOT": str(tmp_path / "ci"),
+        # Never the real default, /academic/dem-courses: a test that wants it
+        # passes CONDOR_DESKTOP_ROOT="" itself.
+        "CONDOR_DESKTOP_ROOT": str(tmp_path / "desk-ci"),
         "STUB_LOG": str(log),
         **extra_env,
     }
+    # A fixed, permissive umask, so the file modes a test reads come from the
+    # script and not from the umask of whoever runs the tests.
     proc = subprocess.run(
         ["bash", str(SCRIPT), str(checkout), str(steps_file)],
         env=env, capture_output=True, text=True, check=False,
+        preexec_fn=lambda: os.umask(0o022),
     )
     calls = log.read_text().splitlines() if log.exists() else []
     return proc, calls
@@ -1049,6 +1058,9 @@ def test_cancelled_run_removes_its_cluster_job_and_directory(tmp_path):
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "RUN_ID": "42",
         "CLUSTER_CI_ROOT": str(tmp_path / "ci"),
+        # Never the real default, /academic/dem-courses: a test that wants it
+        # passes CONDOR_DESKTOP_ROOT="" itself.
+        "CONDOR_DESKTOP_ROOT": str(tmp_path / "desk-ci"),
         "STUB_LOG": str(log),
         "STUB_WAIT_SLEEP": "30",
         "STUB_QUEUED": f"77:{tmp_path}/ci/42/condor.log",
@@ -1313,8 +1325,10 @@ def test_no_head_answering_exits_70(tmp_path):
 def _desktop_run(tmp_path: Path, **extra_env: str):
     image = tmp_path / "lds-ci.sif"
     image.write_text("sif")
-    # The desktop root is home-relative; keep it out of the test's own cwd.
+    # A relative desktop root is under the login home; keep it out of the test's
+    # own cwd, and away from the default root, /academic/dem-courses.
     extra_env.setdefault("STUB_SSH_HOME", str(tmp_path))
+    extra_env.setdefault("CONDOR_DESKTOP_ROOT", "lds-ci")
     return _run(
         tmp_path, ["a", "b"], STUB_RV="0", CONDOR_HEAD="desk.example:922",
         CONDOR_DESKTOP_HEADS="desk.example", CONDOR_IMAGE_FILE=str(image), **extra_env,
@@ -1339,6 +1353,60 @@ def test_desktop_head_requests_the_desktop_pool_and_a_home_relative_root(tmp_pat
     assert proc.returncode == 0, proc.stderr
     assert "+CSCI_GrpDesktop = True" in _submit_lines(tmp_path)
     assert any("desk.example:lds-ci/42/checkout.tar.gz" in c for c in calls), calls
+
+
+def test_desktop_head_stages_in_the_shared_course_directory_by_default(tmp_path):
+    # Ezra, 2026-11-30 (gha#2247): stage desktop runs in /academic/dem-courses,
+    # which every csci-lab machine mounts, not in the NFS login home. The copy
+    # fails, and the sweep it triggers is recorded but not run, so nothing here
+    # touches a real /academic.
+    proc, calls = _desktop_run(tmp_path, CONDOR_DESKTOP_ROOT="", STUB_RSYNC_RC="1",
+                               STUB_SSH_FAIL_PATH="/academic/")
+    assert proc.returncode == 70
+    dest = "desk.example:/academic/dem-courses/lds-ci/42/checkout.tar.gz"
+    assert any(dest in c for c in calls if c.startswith("rsync ")), calls
+    sweeps = [c for c in calls if c.startswith("ssh ") and " /academic/dem-courses/lds-ci " in c + " "]
+    assert sweeps, calls
+    assert _count(calls, "condor_submit") == 0
+
+
+def test_staged_files_are_owner_only(tmp_path):
+    # The tarball is a private repository's checkout in a shared directory.
+    proc, calls = _desktop_run(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    copies = [c for c in calls if c.startswith("rsync ") and "desk.example:" in c.split()[-1]]
+    assert len(copies) == 3, calls
+    for call in copies:
+        assert "--rsync-path=umask 077 && rsync" in call, call
+        assert "--chmod=D700,F600" in call, call
+    # The run directory, its root and the files the head writes are owner-only
+    # too, under the permissive umask _run sets.
+    modes = dict(line.split(" ", 1)[::-1] for line in
+                 (tmp_path / "calls.log.modes").read_text().splitlines())
+    assert modes == {".": "700", "..": "700", ".condor.sub": "600",
+                     ".condor-run.sh": "700", ".head": "600"}, modes
+
+
+def test_desktop_job_sweeps_the_old_home_root(tmp_path):
+    # Ezra, 2026-11-30: do not flood the home directory again, and leave no
+    # orphan jobs. Runs left in ~/lds-ci before the move are still swept.
+    old = tmp_path / "lds-ci"
+    gone = _old_run_dir(old, "1")
+    orphan = _old_run_dir(old, "3", "28183")
+    proc, calls = _desktop_run(tmp_path, CONDOR_DESKTOP_ROOT="new-ci",
+                               STUB_QUEUED=_queued(orphan, "28183"))
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" in calls
+    assert not gone.exists() and not orphan.exists()
+    assert _trash_gone(old)
+
+
+def test_cluster_head_does_not_sweep_a_home_root(tmp_path):
+    old = tmp_path / "lds-ci"
+    kept = _old_run_dir(old, "1")
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_SSH_HOME=str(tmp_path))
+    assert proc.returncode == 0, proc.stderr
+    assert kept.exists()
 
 
 def test_desktop_head_transfers_the_image_with_the_job(tmp_path):

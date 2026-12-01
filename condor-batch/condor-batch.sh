@@ -69,8 +69,9 @@
 # "no writeable cache path" otherwise, gha#2012),
 # CONDOR_DESKTOP_HEADS (default csci-lab-head*: space-separated patterns for
 # heads of the CSCI desktop pool, such as csci-lab-head.cs.wwu.edu:922. Such a head
-# has no /cluster, so the run directory is CONDOR_DESKTOP_ROOT (default lds-ci)
-# under the login home, the job asks for +CSCI_GrpDesktop, and the image is the
+# has no /cluster, so the run directory is CONDOR_DESKTOP_ROOT (default
+# /academic/dem-courses/lds-ci, which every csci-lab machine mounts; a relative
+# path is under the login home; the head's account must own it), the job asks for +CSCI_GrpDesktop, and the image is the
 # file CONDOR_IMAGE_FILE on the runner, copied to the run directory and
 # transferred with the job into the scratch directory, never read from the
 # desktop head's home: CONDOR_IMAGE does not apply there).
@@ -126,8 +127,9 @@ esac
 ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -i "$key")
 # Removes a run's cluster job and run directory on the head, given the run
 # directory ($1), absolute or relative to the login home. The directory is
-# resolved before `cd /`: a desktop head's run directory is home-relative, and
-# removing it after `cd /` removed nothing, so ~/lds-ci grew to 3.6 TB.
+# resolved before `cd /`: a desktop head's run directory may be home-relative (a
+# relative CONDOR_DESKTOP_ROOT), and removing one after `cd /` removed nothing,
+# which is how ~/lds-ci grew to 3.6 TB.
 # It runs on the head, so its quotes and expansions are meant literally here.
 # shellcheck disable=SC2016,SC2089
 # The job is removed only when this schedd has its cluster id with this
@@ -336,18 +338,26 @@ head_host="${head_entry%%:*}" head_port=
 [[ "$head_entry" != *:* ]] || head_port="${head_entry##*:}"
 [ -z "$head_port" ] || ssh_opts+=(-p "$head_port")
 # A head in the CSCI desktop pool (CONDOR_DESKTOP_HEADS, default csci-lab-head*)
-# has no /cluster, so the run directory lives under the login home (CONDOR_DESKTOP_ROOT,
-# default lds-ci), its job needs +CSCI_GrpDesktop, and the Apptainer image is
-# transferred with the job from CONDOR_IMAGE_FILE instead of read in place.
+# has no /cluster, so the run directory lives under CONDOR_DESKTOP_ROOT (default
+# /academic/dem-courses/lds-ci), its job needs +CSCI_GrpDesktop, and the
+# Apptainer image is transferred with the job from CONDOR_IMAGE_FILE instead of
+# read in place. Runs were staged under the NFS login home until Ezra moved them
+# to /academic/dem-courses on 2026-11-30 (gha#2247): the checkout is packed on
+# the runner's local disk, and only the tarball crosses to the shared directory.
 desktop=0
 read -ra pools <<< "${CONDOR_DESKTOP_HEADS:-csci-lab-head*}"
 for pool in "${pools[@]}"; do
   # shellcheck disable=SC2254
   case "$head_host" in $pool) desktop=1 ;; esac
 done
-image_file=
+image_file=''
+old_root=.
 if [ "$desktop" = 1 ]; then
-  root="${CONDOR_DESKTOP_ROOT:-lds-ci}"
+  root="${CONDOR_DESKTOP_ROOT:-/academic/dem-courses/lds-ci}"
+  # Each job also sweeps the old root in the login home (CONDOR_DESKTOP_OLD_ROOT,
+  # default lds-ci, relative to the home), so the runs left there before the move
+  # are removed, with condor_rm for any job still queued past CONDOR_ORPHAN_HOURS.
+  old_root="${CONDOR_DESKTOP_OLD_ROOT:-lds-ci}"
   image_file="${CONDOR_IMAGE_FILE:-}"
   [ -z "$image_file" ] || [ -r "$image_file" ] || { echo "CONDOR_IMAGE_FILE is not readable: $image_file" >&2; exit 70; }
 fi
@@ -497,11 +507,17 @@ else
   disk_note="$disk_req"
 fi
 echo "condor-batch: checkout tarball $(( tar_kib / 1024 )) MiB, $(( raw_kib / 1024 )) MiB unpacked${git_note}; requesting $disk_note of scratch disk" >&2
+# The run directory holds a private repository's checkout, and the desktop root
+# is a shared course directory, so on every head the remote rsync runs under
+# umask 077 (the directories --mkpath creates are owner-only) and the files are
+# sent owner-only. The remote script then sets the run directory's mode outright,
+# since a default ACL on the root would override the umask.
+private=('--rsync-path=umask 077 && rsync' '--chmod=D700,F600')
 copied=0
 for attempt in 1 2; do
-  if rsync -a --mkpath -e "ssh ${ssh_opts[*]}" "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
-    rsync -a --mkpath -e "ssh ${ssh_opts[*]}" "$steps" "$head_host:$root/$run/.condor-steps" &&
-    { [ -z "$image_file" ] || rsync -a -e "ssh ${ssh_opts[*]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; }; then
+  if rsync -a "${private[@]}" --mkpath -e "ssh ${ssh_opts[*]}" "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
+    rsync -a "${private[@]}" --mkpath -e "ssh ${ssh_opts[*]}" "$steps" "$head_host:$root/$run/.condor-steps" &&
+    { [ -z "$image_file" ] || rsync -a "${private[@]}" -e "ssh ${ssh_opts[*]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; }; then
     copied=1
     break
   fi
@@ -532,17 +548,38 @@ rc=0
 # A desktop head has no cluster home, so a cluster-home image path never applies.
 [ "$desktop" != 1 ] || CONDOR_IMAGE=
 # The head runs sweep_runs's definition, then the script below.
-ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${CONDOR_IMAGE:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
+ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${CONDOR_IMAGE:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
 set -euo pipefail
+# The job script, submit file and logs stay owner-only, like the tarball.
+umask 077
 # ssh drops an empty argument, so the optional image comes last and a bare dot
 # stands for "no transferred image".
 dir=$1 cpus=$2 mem=$3 disk=$4 desktop=$5 sent_image=$6 image=${7:-.} out=${8:-.} wait_min=${9:-.} idle_min=${10:-.}
-stale_min=${11:-60} orphan_hours=${12:-24}
+stale_min=${11:-60} orphan_hours=${12:-24} old_root=${13:-.}
 [ "$image" != . ] || image=
+# A relative old root is under the login home, where the shell starts.
+[ "$old_root" = . ] || old_root=$(cd "$old_root" 2>/dev/null && pwd -P) || old_root=.
 cd "$dir"
 dir=$PWD
+# A default ACL on the root overrides the umask, so set the mode outright: no
+# one else can then reach the logs, which hold the steps' output.
+chmod 700 .
+if [ "$desktop" = 1 ]; then
+  # The desktop root is a shared course directory. Stage there only when this
+  # account owns it, and keep it closed, so no one else can swap a run in.
+  if [ ! -O .. ]; then
+    echo "condor-batch: ${dir%/*} is not owned by $(id -un), so the run is not staged there" >&2
+    cd / && rm -rf "$dir"
+    exit 70
+  fi
+  chmod 700 ..
+fi
 hostname > .head
 sweep_runs "${dir%/*}" "$stale_min" "$orphan_hours" "${dir##*/}"
+# Desktop runs were staged in the login home until 2026-11-30 (gha#2247).
+if [ "$old_root" != . ] && [ "$old_root" != "$(cd .. && pwd -P)" ]; then
+  sweep_runs "$old_root" "$stale_min" "$orphan_hours" ""
+fi
 extra_input= extra_attr=
 if [ "$desktop" = 1 ]; then extra_attr='+CSCI_GrpDesktop = True'; fi
 if [ "$sent_image" != . ]; then image=$sent_image; extra_input=", $dir/$sent_image"; fi
