@@ -189,6 +189,9 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "RUN_ID": "42",
         "CLUSTER_CI_ROOT": str(tmp_path / "ci"),
+        # Never the real default, /academic/dem-courses: a test that wants it
+        # passes CONDOR_DESKTOP_ROOT="" itself.
+        "CONDOR_DESKTOP_ROOT": str(tmp_path / "desk-ci"),
         "STUB_LOG": str(log),
         **extra_env,
     }
@@ -1055,6 +1058,9 @@ def test_cancelled_run_removes_its_cluster_job_and_directory(tmp_path):
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "RUN_ID": "42",
         "CLUSTER_CI_ROOT": str(tmp_path / "ci"),
+        # Never the real default, /academic/dem-courses: a test that wants it
+        # passes CONDOR_DESKTOP_ROOT="" itself.
+        "CONDOR_DESKTOP_ROOT": str(tmp_path / "desk-ci"),
         "STUB_LOG": str(log),
         "STUB_WAIT_SLEEP": "30",
         "STUB_QUEUED": f"77:{tmp_path}/ci/42/condor.log",
