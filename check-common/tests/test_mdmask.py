@@ -58,6 +58,11 @@ def test_code_span_closes_only_on_an_equal_run():
     assert mdmask.mask_code_spans("x `a y") == "x `a y"
 
 
+def test_code_fill_holds_code_spans_apart_from_spaces():
+    masked, _ = mdmask.mask_markdown_line("a `x` <!-- c --> b", False, code_fill="\0")
+    assert masked == "a \0\0\0 " + " " * 10 + " b"
+
+
 def test_paragraph_code_span_crosses_a_line_break():
     text = "x `a\nb` y"
     assert mdmask.PARAGRAPH_CODE_SPAN_RE.sub("C", text) == "x C y"
