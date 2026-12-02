@@ -60,10 +60,10 @@ An alias of one, such as `\simiid` for `\siid`, counts too.
   among the three words before it.
 - A counting phrase,
   followed by a number word or by inline math and a count noun
-  ("at least two classes", "at most $k$ nonzero coefficients").
+  ("at least two classes", `at most $k$ nonzero coefficients`).
 - A phrase followed at once by inline math, a digit, or a dollar amount,
   which completes the relation in the prose
-  ("a polynomial of degree at most $d$", "more than \$250,000").
+  (`a polynomial of degree at most $d$`, `more than \$250,000`).
 - A phrase inside a bold term being defined
   ("**at least as flexible**").
 - A difference: a clause with "by which" or "by how much",
