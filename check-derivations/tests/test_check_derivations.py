@@ -455,7 +455,7 @@ class CheckDerivationsTest(unittest.TestCase):
         shift = r"""$$
 \begin{aligned}
 \Var{\erf{\predvalf{\predvar}}}
-&= \Var{\devof{\predvalf{\predvar}}{\truemeanf{\predvar}}} && (\href{https://example.org}{\text{estimation error}}) \\
+&= \Var{\devof{\predvalf{\predvar}}{\truemeanf{\predvar}}} && (\href{https://morrison-lab.github.io/sds/estimation.html#def-estimation-error}{\text{definition of estimation error}}) \\
 &= \Var{\predvalf{\predvar}} && (\href{https://morrison-lab.github.io/pds/variance-covariance.html#thm-variance-shift}{\text{variance of a random variable plus a constant}}) .
 \end{aligned}
 $$ {#eq-shift}

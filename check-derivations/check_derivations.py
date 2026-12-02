@@ -676,12 +676,15 @@ def applied_rules(checker: Checker, reading: tuple[Rule, ...], left: sp.Expr, ri
 
     A definition the reading reaches through another rule's `uses`, such as the deviation
     the variance uses, counts too, so citing the variance does not excuse expanding the deviation.
+    A theorem's `uses` are the definitions it is proved from, and citing the theorem covers them,
+    so only a definition reached from a cited definition (or restatement) is a candidate (gha#2287).
     """
     algebra = [r for r in checker.notation.rules.values() if r.algebra]
     full = checker.closure(list(reading))
+    candidates = {r.rule_id for r in checker.closure([r for r in reading if r.definition or r.restates])}
     needed = []
     for rule in full:
-        if not (rule.definition or rule.restates):
+        if not (rule.definition or rule.restates) or rule.rule_id not in candidates:
             continue
         # The closure already taken, minus this rule, with no `uses` left to bring it back.
         rest = [dataclasses.replace(r, uses=[]) for r in full if r.rule_id != rule.rule_id]
