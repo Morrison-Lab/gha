@@ -3,8 +3,8 @@ title: "check-term-links.yml"
 ---
 
 Diff-scoped, blocking check that every technical term is linked to its
-definition the first time it appears in each div, or in each paragraph outside
-a div.
+definition the first time it appears in each div, or in the prose outside divs
+between one heading and the next.
 This is the lab's linking rule
 ([ai-config#4553](https://github.com/Morrison-Lab/ai-config/pull/4553),
 [psw#223](https://github.com/Morrison-Lab/psw/pull/223),
@@ -43,12 +43,16 @@ a label such as "note" or "example".
 
 - **`unlinked-first-use`.**
   The first occurrence of a known term in a passage is plain text.
-  A passage is one div (between its fences), or one paragraph outside divs.
-  An occurrence inside a link, or followed by `(@def-...)`, is linked.
+  A passage is one div (between its fences),
+  or the prose outside divs between one heading and the next
+  ([gha#1283](https://github.com/Morrison-Lab/gha/issues/1283)).
+  A div inside a section has its own scope,
+  and does not split the prose around it.
+  An occurrence inside a link is linked.
   A term's own definition div is skipped,
   and so is any other div in the file that holds that definition
   (such as a source callout).
-  A paragraph outside divs is still checked.
+  Prose outside divs is still checked.
   The plural of a term counts as the term, and the longest term wins, so
   "test set" is not also a use of "set".
 - **`partial-link`.**
@@ -59,6 +63,24 @@ a label such as "note" or "example".
   and the next word is another word of that title,
   such as "[probability](...#def-pdf) density" for "probability density function"
   (a different next word, as in "[fitted](...) probability", is not flagged).
+  The same holds for the word before a link,
+  with a count in place of the title's symbol:
+  "10-fold [cross-validation](...)" is flagged
+  when the target is titled `$k$-fold cross-validation`,
+  and so are "ten-fold" and `$K$-fold`.
+  A preposition or article before the link ("of", "a"),
+  and a word that is not a count ("in-sample"), are not flagged.
+  An unlinked first use preceded by such a word
+  names the whole phrase in its message,
+  as in "'5-fold cross-validation' is a defined term".
+- **`trailing-crossref`.**
+  The first occurrence of a known term is followed by a crossref to a definition,
+  as in "affine map (@def-affine-map)".
+  The crossref renders as "(Definition 3)" and leaves the term itself unlinked.
+  Link the term, as `[affine map](#def-affine-map)`.
+  Drop the parenthetical (Ezra, 2026-11-02; again 2026-11-23).
+  Until 2026-11-23 the check counted this form as a link,
+  while `check-avoided-words` failed it.
 - **`no-definition`.**
   A bold term in a passage that is not a definition div, and that matches no
   known term: it is introduced as technical and defined nowhere.
@@ -78,6 +100,13 @@ It skips code fences and spans, math, HTML comments, YAML front matter,
 include shortcodes, headings, images, and the target of a link.
 `<!-- check-term-links: allow: reason -->` exempts a line, and
 `<!-- check-term-links: ignore-file -->` a file.
+
+Answer a finding by linking the term,
+writing its definition first when none exists.
+Never delete or replace the term to quiet the check,
+since that passes the check and loses the term
+(Ezra, 2026-11-20).
+Each finding's message says so.
 
 ## Scope
 
@@ -113,7 +142,7 @@ jobs:
 | `globs` | `*.qmd` | Space-separated git pathspecs of files to learn from and check |
 | `paths-ignore` | `''` | Comma/newline-separated globs to skip (`*`, `?`, `**`) |
 | `terms-file` | `''` | File of extra terms, one per line |
-| `terms-from` | `''` | Space-separated `owner/repo` prerequisite sites (such as mds, pds, sds), cloned shallowly; their definitions make their terms known. A private one needs the optional `WORKFLOW_TOKEN` secret. Empty means the repository's predecessors in the course sequence (mds, pds, sds, lds), and a defaulted site that cannot be cloned only warns. `none` turns the default off |
+| `terms-from` | `''` | Space-separated `owner/repo` prerequisite sites (such as mds, pds, and sds), cloned shallowly; their definitions make their terms known. A private one needs the optional `WORKFLOW_TOKEN` secret. Empty means the repository's predecessors in the course sequence (mds, pds, sds, and lds; dds and mlg each default to all four), and a defaulted site that cannot be cloned only warns. `none` turns the default off |
 | `allow-file` | `''` | File of terms to leave alone, one per line |
 | `whole-tree` | `false` | Report every finding, not only those on added lines |
 | `fail` | `true` | Fail the job on a finding (`false`: warning annotations only) |

@@ -1,0 +1,49 @@
+name: Check derivations (reusable)
+
+# Checks every *.derivations.yml sidecar in the caller's repository: each step
+# of a derivation it names must follow from the line before by the rules its
+# justification names, and every line must be true under a simulated model.
+# See website/reference/check-derivations.qmd.
+
+on:
+  workflow_call:
+    inputs:
+      dirs:
+        description: Space-separated directories searched for *.derivations.yml sidecars.
+        type: string
+        default: '.'
+      notation:
+        description: Space-separated YAML files of notation and rules merged over the bundled ones.
+        type: string
+        default: ''
+      fail:
+        description: Fail on a step that does not follow (else warning annotations only).
+        type: boolean
+        default: true
+      runs-on:
+        description: >-
+          Runner label for the job; empty uses the CI_RUNNER variable in a
+          private repository, else ubuntu-latest. Use a self-hosted label only
+          for a private repository; never for a public one, whose pull
+          requests can run arbitrary code on it.
+        type: string
+        default: ''
+
+jobs:
+  check-derivations:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the derivations
+        uses: Morrison-Lab/gha/check-derivations@v3
+        with:
+          dirs: ${{ inputs.dirs }}
+          notation: ${{ inputs.notation }}
+          fail: ${{ inputs.fail }}

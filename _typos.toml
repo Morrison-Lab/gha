@@ -8,3 +8,6 @@ thm = "thm"
 # "multline" is the amsmath display environment, listed by
 # check-literal-math-letters. typos reads it as a misspelling of "multiline".
 multline = "multline"
+# "Yhat" is check-derivations' SymPy name for the prediction (Y-hat), in its
+# notation and rules files and its simulated model. typos reads it as "That".
+Yhat = "Yhat"

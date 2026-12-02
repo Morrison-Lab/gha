@@ -42,7 +42,6 @@ Scope:
 """
 
 import argparse
-import fnmatch
 import os
 import re
 import subprocess
@@ -50,6 +49,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -81,12 +85,15 @@ DEFINITIONS_HEADING_TITLE_RE = re.compile(
 )
 
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
-DIV_FENCE_START = re.compile(r"^(?P<fence>:{3,})\s*(?:\{(?P<attrs>[^}]+)\})?\s*$")
+# Pandoc also accepts a bare class word after the fence ("::: proof").
+DIV_FENCE_START = re.compile(
+    r"^(?P<fence>:{3,})\s*(?:\{(?P<attrs>[^}]+)\}|(?P<bare>[A-Za-z][\w-]*))?\s*:*\s*$"
+)
 DIV_FENCE_END = re.compile(r"^(?P<fence>:{3,})\s*$")
 
 # Definition or theorem crossref prefixes: def, thm, lem, cor, prp, cnj, exr, exm, rem, sol, clm
 THEOREM_DIV_RE = re.compile(
-    r"(?:^|\s)(?:#(?:def|thm|lem|cor|prp|cnj|exr|exm|rem|sol|clm)-|\.(?:definition|theorem|lemma|corollary|proposition))\b"
+    r"(?:^|\s)(?:#(?:def|thm|lem|cor|prp|cnj|exr|exm|rem|sol|clm|prf)-|\.(?:definition|theorem|lemma|corollary|proposition|proof|sol|solution))\b"
 )
 
 # Directives
@@ -99,9 +106,6 @@ LINE_OPT_OUT_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Inline code span regex (`...`) to strip before running prose detection patterns
-INLINE_CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
-
 # Detection Patterns: optionally allow inline math or symbol parenthetical between term and verb
 # (e.g. `A **random variable** $X$ is a...` or `The **estimator** $\hat{\theta}$ is defined as...`)
 BOLD_DEF_RE = re.compile(
@@ -113,7 +117,22 @@ BOLD_COLON_DEF_RE = re.compile(
 )
 
 EQDEF_RE = re.compile(r"\\(?:eqdef|triangleq)\b")
+# A local abbreviation ("Let $S_n \eqdef ...$", "write $m \eqdef ...$") names a
+# quantity for one argument; it defines no term.
+LOCAL_ABBREV_RE = re.compile(
+    r"(?i)\b(?:let|write|set|put|denote|abbreviate)\s+\$[^$]*\\(?:eqdef|triangleq)\b"
+)
 IS_BEFORE_MATH_RE = re.compile(r"(?i)\b(?:is|are):\s*$")
+# "X is:" before display math names a term only when the sentence says so: a
+# bold term, or a naming verb. "The inner derivative is:" computes a value.
+NAMING_CUE_RE = re.compile(
+    r"(?i)\*\*[^*]+\*\*|\b(?:called|defined|known\s+as|termed|we\s+define)\b"
+)
+# A bold label that opens a line or list item ("- **Improvement**: ...") is a
+# label, not a term being defined.
+LEADING_LABEL_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*\*\*[^*\n]+\*\*\s*[:.]")
+# Notation, not a definition: "**Expectation** is denoted $\E{}$".
+NOTATION_VERB_RE = re.compile(r"(?i)^(?:is|are)\s+(?:denoted|written|set\s+to)\b")
 
 
 @dataclass(frozen=True)
@@ -217,9 +236,9 @@ def scan_file_lines(
         # 5. Div tracking (::: {#def-...} or :::: {#def-...})
         stripped = line.strip()
         m_div_open = DIV_FENCE_START.match(stripped)
-        if m_div_open and m_div_open.group("attrs"):
+        if m_div_open and (m_div_open.group("attrs") or m_div_open.group("bare")):
             fence = m_div_open.group("fence")
-            attrs = m_div_open.group("attrs")
+            attrs = m_div_open.group("attrs") or "." + m_div_open.group("bare")
             is_def = bool(THEOREM_DIV_RE.search(attrs))
             div_stack.append((fence, is_def))
             continue
@@ -261,10 +280,12 @@ def scan_file_lines(
         is_targeted_line = added_lines is None or idx in added_lines
 
         # Strip inline code spans (`...`) so backticked symbols and references do not trigger findings
-        prose_line = INLINE_CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), line)
+        prose_line = mdmask.mask_code_spans(line)
 
         # Pattern 1: Bold term followed by defining language
         m_bold = BOLD_DEF_RE.search(prose_line)
+        if m_bold and NOTATION_VERB_RE.match(m_bold.group("defining")):
+            m_bold = None
         if m_bold:
             term = m_bold.group("term")
             if not is_label_or_meta(term):
@@ -282,6 +303,8 @@ def scan_file_lines(
                 continue
 
         m_colon = BOLD_COLON_DEF_RE.search(prose_line)
+        if m_colon and LEADING_LABEL_RE.match(prose_line):
+            m_colon = None
         if m_colon:
             term = m_colon.group("term")
             if not is_label_or_meta(term):
@@ -300,7 +323,7 @@ def scan_file_lines(
 
         # Pattern 2: \eqdef or \triangleq outside a def div
         if EQDEF_RE.search(prose_line):
-            if is_targeted_line:
+            if is_targeted_line and not LOCAL_ABBREV_RE.search(prose_line):
                 findings.append(
                     Finding(
                         file=path,
@@ -331,7 +354,9 @@ def scan_file_lines(
                     continue
 
         # Pattern 4: Naming sentence ending with is: or are: before display math
-        if IS_BEFORE_MATH_RE.search(prose_line):
+        # A leading bold label ("**Note**: ...") is not a bold term.
+        cue_text = LEADING_LABEL_RE.sub("", prose_line, count=1)
+        if IS_BEFORE_MATH_RE.search(prose_line) and NAMING_CUE_RE.search(cue_text):
             # Look ahead for next non-blank line
             next_idx = idx
             while next_idx < len(lines):
@@ -466,6 +491,23 @@ def _is_countable_term(term: str, before: str) -> bool:
     return True
 
 
+def _term_stems(term: str) -> Set[str]:
+    """Five-letter stems of a term's words, ignoring a parenthesized gloss."""
+    words = re.findall(r"[a-z]+", re.sub(r"\([^)]*\)", " ", term.lower()))
+    return {w[:STEM_LEN] for w in words}
+
+
+def _is_variant(term: str, terms: List[str]) -> bool:
+    """Whether every word of ``term`` repeats a counted term's words.
+
+    "convergent" after "converges", "residuals" after "residual vector" and
+    "mean squared error" after "population mean squared error" are variants of
+    a term already counted, not second terms.
+    """
+    stems = _term_stems(term)
+    return bool(stems) and any(stems <= _term_stems(t) for t in terms)
+
+
 def _is_alias(context: str, terms: List[str]) -> bool:
     """Whether a bold span follows an alias cue ("also called", "or")."""
     return bool(terms) and bool(ALIAS_CUE_RE.search(context.rstrip().rstrip(",")))
@@ -593,7 +635,7 @@ def scan_def_div_terms(
         if TITLE_RE.match(stripped) and not terms:
             own_words |= word_stems(stripped)
             continue
-        prose = INLINE_CODE_SPAN_RE.sub(_blank, line)
+        prose = mdmask.CODE_SPAN_RE.sub(_blank, line)
         div_words |= word_stems(BOLD_SPAN_RE.sub(" ", INLINE_MATH_RE.sub(" ", prose)))
         for bold in BOLD_SPAN_RE.finditer(prose):
             own_words |= word_stems(bold.group("term"))
@@ -606,6 +648,19 @@ def scan_def_div_terms(
         for m in BOLD_SPAN_RE.finditer(prose):
             term = m.group("term").strip()
             before = prose[: m.start()]
+            after = prose[m.end() :].lstrip()
+            # A paragraph or list label ("**Discrete case.**", "1. **Positivity**:")
+            # and a table cell name no term.
+            if (
+                term.endswith(".")
+                or stripped.startswith("|")
+                or (LEADING_LABEL_RE.match(prose) and m.start() == prose.find("**"))
+                or (after.startswith(":") and not before.strip())
+            ):
+                continue
+            if _is_variant(term, terms):
+                seen.add(_term_key(term))
+                continue
             if re.fullmatch(r"\s*(?:(?:the|a|an)\s*)?", before, re.I):
                 context = prev_prose.rstrip() + " " + before
             else:
@@ -627,118 +682,34 @@ def scan_def_div_terms(
     return findings
 
 
+def _added_line_numbers(diff: str, repo_root: Path) -> Dict[Path, Set[int]]:
+    """{repo_root / path: added line numbers} from a ``-U0`` diff."""
+    added, _deleted = diffscope.parse_diff(diff)
+    return {repo_root / rel: set(lines) for rel, lines in added.items()}
+
+
 def get_diff_added_lines(
     base_ref: str, repo_root: Path, pathspecs: Sequence[str]
 ) -> Optional[Dict[Path, Set[int]]]:
     """Compute mapping of Path -> set of added line numbers since base_ref."""
-    # Find merge base
-    cmd_mb = ["git", "merge-base", base_ref, "HEAD"]
-    res_mb = subprocess.run(
-        cmd_mb, cwd=repo_root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-    )
-    if res_mb.returncode != 0:
+    mb = diffscope.run_git(["merge-base", base_ref, "HEAD"])
+    if mb is None or not mb.strip():
         return None
-    mb = res_mb.stdout.strip()
-    if not mb:
+    diff = diffscope.run_git(["diff", "-U0", mb.strip(), "--", *pathspecs])
+    if diff is None:
         return None
-
-    # Run git diff -U0 mb
-    cmd_diff = ["git", "diff", "-U0", mb, "--"] + list(pathspecs)
-    res_diff = subprocess.run(
-        cmd_diff, cwd=repo_root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-    )
-    if res_diff.returncode != 0:
-        return None
-
-    added: Dict[Path, Set[int]] = {}
-    current_file: Optional[Path] = None
-
-    for line in res_diff.stdout.splitlines():
-        if line.startswith("+++ b/"):
-            rel_path = line[6:].strip()
-            current_file = repo_root / rel_path
-            if current_file not in added:
-                added[current_file] = set()
-        elif line.startswith("@@ ") and current_file is not None:
-            # @@ -a,b +c,d @@ or @@ -a +c,d @@ or @@ -a,b +c @@
-            m = re.search(r"\+(\d+)(?:,(\d+))?", line)
-            if m:
-                start = int(m.group(1))
-                count = int(m.group(2)) if m.group(2) else 1
-                for l in range(start, start + count):
-                    added[current_file].add(l)
-
-    return added
+    return _added_line_numbers(diff, repo_root)
 
 
 def parse_diff_file(diff_path: Path, repo_root: Path) -> Dict[Path, Set[int]]:
     """Parse added line numbers from a saved diff file."""
-    added: Dict[Path, Set[int]] = {}
     if not diff_path.is_file():
-        return added
-
+        return {}
     try:
         content = diff_path.read_text(encoding="utf-8", errors="replace")
     except Exception:
-        return added
-
-    current_file: Optional[Path] = None
-    for line in content.splitlines():
-        if line.startswith("+++ b/"):
-            rel_path = line[6:].strip()
-            current_file = repo_root / rel_path
-            if current_file not in added:
-                added[current_file] = set()
-        elif line.startswith("@@ ") and current_file is not None:
-            m = re.search(r"\+(\d+)(?:,(\d+))?", line)
-            if m:
-                start = int(m.group(1))
-                count = int(m.group(2)) if m.group(2) else 1
-                for l in range(start, start + count):
-                    added[current_file].add(l)
-
-    return added
-
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    """Translate a path glob to an anchored regex; supports ``**``, ``*``, ``?``."""
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        pat = pat.strip()
-        if not pat:
-            continue
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _ignored(rel_str: str, ignores: List["re.Pattern[str]"]) -> bool:
-    return any(r.match(rel_str) for r in ignores)
+        return {}
+    return _added_line_numbers(content, repo_root)
 
 
 def main() -> int:
@@ -796,9 +767,7 @@ def main() -> int:
     repo_root = Path.cwd()
     target_path = Path(args.path).resolve()
     globs = [g.strip() for g in args.globs.split() if g.strip()]
-    ignore_patterns = [
-        p.strip() for p in re.split(r"[,\n]+", args.paths_ignore) if p.strip()
-    ]
+    ignore_patterns = diffscope.split_list(args.paths_ignore)
     should_fail = str(args.fail).lower() in ("true", "1", "yes")
     diff_scoped = str(args.diff_scoped).lower() in ("true", "1", "yes")
     base_ref = args.base_ref.strip()
@@ -835,7 +804,7 @@ def main() -> int:
                         files_to_scan.append(p.resolve())
 
     # Filter out ignored paths using anchored regexes matching sibling checkers
-    ignores_compiled = compile_ignores(ignore_patterns)
+    ignores_compiled = diffscope.compile_ignores(ignore_patterns)
     filtered_files: List[Path] = []
     for f in sorted(set(files_to_scan)):
         try:
@@ -843,7 +812,7 @@ def main() -> int:
         except ValueError:
             rel = f
         rel_str = str(rel).replace("\\", "/")
-        if _ignored(rel_str, ignores_compiled) or _ignored(f.name, ignores_compiled):
+        if diffscope.ignored(rel_str, ignores_compiled) or diffscope.ignored(f.name, ignores_compiled):
             continue
         filtered_files.append(f)
 

@@ -38,13 +38,13 @@ def render_script():
     return (REPO_ROOT / "preview" / "render-site.sh").read_text(encoding="utf-8")
 
 
-def run_render(tmp_path, script, **env):
+def run_render(tmp_path, script, stub=STUB_QUARTO, **env):
     if shutil.which("jq") is None:
         pytest.skip("jq is required by the render script")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     quarto = bin_dir / "quarto"
-    quarto.write_text(STUB_QUARTO, encoding="utf-8")
+    quarto.write_text(stub, encoding="utf-8")
     quarto.chmod(quarto.stat().st_mode | stat.S_IXUSR)
     calls = tmp_path / "calls.txt"
     full_env = {
@@ -162,6 +162,109 @@ def test_full_plan_renders_the_project(tmp_path, render_script):
         tmp_path, render_script, FORMATS="default", INCREMENTAL_MODE="full",
     )
     assert [line.split()[0:2] for line in renders] == [["render", "."]]
+
+
+def stub_per_file(tmp_path):
+    """A stand-in for render-per-file.py that records its arguments."""
+    script = tmp_path / "per-file.py"
+    record = tmp_path / "per-file-calls.txt"
+    script.write_text(
+        "import os, sys\n"
+        f"open({str(record)!r}, 'a').write("
+        "os.environ.get('QUARTO_PROFILE', '') + '|' + ' '.join(sys.argv[1:]) + '\\n')\n",
+        encoding="utf-8",
+    )
+    return script, record
+
+
+def per_file_calls(record):
+    return record.read_text(encoding="utf-8").splitlines() if record.exists() else []
+
+
+def test_per_file_pdf_runs_after_the_project_render_when_labelled(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="html", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script), HAS_LABEL_PDF="true", RENDER_PROFILE="website",
+    )
+    assert to_formats(renders) == ["html"]
+    assert per_file_calls(record) == ["website|. _site pdf"]
+
+
+def test_per_file_pdf_is_skipped_without_its_label(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    renders, stdout = run_render(
+        tmp_path, render_script, FORMATS="html", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script),
+    )
+    assert to_formats(renders) == ["html"]
+    assert per_file_calls(record) == []
+    assert "Skipping the per-file pdf render" in stdout
+
+
+def test_per_file_docx_follows_skip_docx(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    run_render(
+        tmp_path, render_script, FORMATS="html", PER_FILE_FORMATS="docx pdf",
+        PER_FILE_SCRIPT=str(script), SKIP_DOCX="false",
+    )
+    assert per_file_calls(record) == ["|. _site docx"]
+
+
+def test_incremental_plan_renders_per_file_formats_per_page(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    pages = tmp_path / "pages.txt"
+    pages.write_text("chapters/a.qmd\n", encoding="utf-8")
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="html", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script), HAS_LABEL_PDF="true",
+        INCREMENTAL_MODE="incremental", INCREMENTAL_PAGES=str(pages),
+    )
+    assert [line.split()[1] for line in renders] == ["./chapters/a.qmd"] * 2
+    assert to_formats(renders) == ["html", "pdf"]
+    assert "--no-clean" in renders[1].split()
+    assert per_file_calls(record) == []
+
+
+# Like Quarto, each format's render writes its own libraries under
+# `site_libs` and deletes the ones it does not use.
+PRUNING_QUARTO = STUB_QUARTO + """
+for arg in "$@"; do
+  case "$arg" in
+    html) keep=bootstrap; drop=revealjs ;;
+    revealjs) keep=revealjs; drop=bootstrap ;;
+  esac
+done
+mkdir -p "_site/site_libs/$keep"
+touch "_site/site_libs/$keep/lib.js"
+rm -rf "_site/site_libs/$drop"
+"""
+
+
+def site_libs(tmp_path):
+    return sorted(p.name for p in (tmp_path / "_site" / "site_libs").iterdir())
+
+
+def test_every_format_keeps_its_site_libs(tmp_path, render_script):
+    renders, _ = run_render(
+        tmp_path, render_script, stub=PRUNING_QUARTO, FORMATS="html revealjs",
+    )
+    assert to_formats(renders) == ["html", "revealjs"]
+    assert site_libs(tmp_path) == ["bootstrap", "revealjs"]
+
+
+def test_incremental_render_keeps_the_deployed_site_libs(tmp_path, render_script):
+    deployed = tmp_path / "_site" / "site_libs" / "quarto-html"
+    deployed.mkdir(parents=True)
+    (deployed / "quarto.js").write_text("", encoding="utf-8")
+    pages = tmp_path / "pages.txt"
+    pages.write_text("a.qmd\n", encoding="utf-8")
+    run_render(
+        tmp_path, render_script, stub=PRUNING_QUARTO + 'rm -rf _site/site_libs/quarto-html\n',
+        FORMATS="html revealjs",
+        INCREMENTAL_MODE="incremental", INCREMENTAL_PAGES=str(pages),
+    )
+    assert site_libs(tmp_path) == ["bootstrap", "quarto-html", "revealjs"]
 
 
 FINGERPRINT = REPO_ROOT / "preview" / "freeze-fingerprint.sh"

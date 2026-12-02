@@ -11,6 +11,7 @@ import pathlib
 import stat
 import subprocess
 
+import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -81,6 +82,22 @@ def test_the_planned_render_runs_with_every_input_intact(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert [c.split("--to ")[1].split()[0] for c in calls] == ["html", "pdf"]
     assert all("--profile website,fast" in c for c in calls)
+    assert (tmp_path / ".texvar").is_dir()
+
+
+def test_the_planned_render_gets_a_writable_tex_cache(tmp_path):
+    # The cluster job has no usable home, so a PDF render fails unless the
+    # TeX cache points under the checkout (epi202#28).
+    lines = plan(tmp_path)
+    probe = subprocess.run(
+        ["bash", "-c", lines[0].replace(
+            "bash .gha-render/render-site.sh",
+            "bash -c 'printf \"%s|%s\" \"$TEXMFVAR\" \"$TEXMFCACHE\"'")],
+        cwd=tmp_path, capture_output=True, text=True, check=True,
+    )
+    cache = str(tmp_path / ".texvar")
+    assert probe.stdout == f"{cache}|{cache}"
+    assert (tmp_path / ".texvar").is_dir()
 
 
 def test_a_multi_line_forbidden_pattern_survives_one_command_line(tmp_path):
@@ -118,5 +135,62 @@ def test_the_action_wires_the_cluster_steps():
     # The plan step reads the same inputs the local render step does.
     plan_env = steps["Plan the cluster render"]["env"]
     for name, value in local["env"].items():
-        if name not in ("PER_FILE_SCRIPT", "REDIRECT_STUBS_SCRIPT"):
+        if name not in ("PER_FILE_SCRIPT", "REDIRECT_STUBS_SCRIPT", "SLOT_SCRIPT"):
             assert plan_env[name] == value
+
+
+def test_r_packages_add_an_install_step_before_the_render(tmp_path):
+    """The image has its own R library, so r-packages are installed in the job (gha#2007)."""
+    specs = "deps::.\nany::knitr"
+    install, render, check = plan(tmp_path, R_PACKAGES=specs)
+    assert install == (
+        'Rscript .gha-render/install-cluster-r-packages.R "$PWD/.gha-rlib" '
+        ".gha-render/r-packages.txt"
+    )
+    assert (tmp_path / ".gha-render" / "r-packages.txt").read_text(encoding="utf-8") == specs + "\n"
+    assert (tmp_path / ".gha-render" / "install-cluster-r-packages.R").is_file()
+    assert ' R_LIBS="$PWD/.gha-rlib" ' in render
+    assert check.startswith("test -d ")
+
+
+def test_no_r_packages_plans_no_install_step(tmp_path):
+    lines = plan(tmp_path, R_PACKAGES="")
+    assert len(lines) == 2
+    assert "R_LIBS" not in lines[0]
+
+
+def test_use_renv_sends_no_r_packages_to_the_cluster():
+    # renv restores the library on the runner side only, so with use-renv the
+    # plan gets no r-packages and plans no install step (the case above).
+    action = yaml.safe_load((ROOT / "quarto-publish" / "action.yml").read_text(encoding="utf-8"))
+    steps = {s.get("name"): s for s in action["runs"]["steps"]}
+    r_packages = steps["Plan the cluster render"]["env"]["R_PACKAGES"]
+    assert r_packages == "${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}"
+
+
+TWO_HEADS = "cse-head.cluster.cs.wwu.edu csci-head.cluster.cs.wwu.edu"
+THREE_HEADS = TWO_HEADS + " csci-lab-head.cs.wwu.edu:922"
+
+
+def test_an_empty_cluster_head_spreads_over_the_heads_the_image_reaches():
+    # gha#1518: the desktop pool reads the image only from cluster-image-file,
+    # so it joins the default list only when that input is set.
+    action = yaml.safe_load((ROOT / "quarto-publish" / "action.yml").read_text(encoding="utf-8"))
+    assert action["inputs"]["cluster-head"]["default"] == ""
+    steps = {s.get("name"): s for s in action["runs"]["steps"]}
+    head = steps["Render Quarto project on the cluster"]["with"]["head"]
+    assert head == (
+        "${{ inputs.cluster-head || (inputs.cluster-image-file != '' && "
+        f"'{THREE_HEADS}' || '{TWO_HEADS}') }}}}"
+    )
+
+
+def test_the_reusable_workflow_leaves_cluster_head_empty():
+    workflows = ROOT / ".github" / "workflows"
+    # A review job restores the default branch's workflows (gha#598, gha#765).
+    if (workflows / ".restored-from-default-branch").is_file():
+        pytest.skip("workflows restored from the default branch")
+    workflow = yaml.safe_load(
+        (workflows / "quarto-publish.yml").read_text(encoding="utf-8")
+    )
+    assert workflow[True]["workflow_call"]["inputs"]["cluster-head"]["default"] == ""

@@ -3,11 +3,17 @@ title: "check-function-graphs.yml"
 ---
 
 Diff-scoped check that flags a definition of a function of one or two inputs
-with no graph of that function.
-The lab's rule (Ezra, 2026-11-10) is that
+when no example after it graphs a specific instance of that function.
+The lab's rule began (Ezra, 2026-11-10) as
 every definition for a function of one or two inputs
 includes a graph of that function,
 in 2D for one input and in 3D for two inputs.
+On 2026-12-01 Ezra moved the graph out of the definition:
+definitions need examples with figures.
+A graph has to plot one specific function,
+so a graph in the definition either narrows the definition
+or is a vague schematic.
+The example right after the definition graphs a specific instance instead.
 This implements
 [gha#1838](https://github.com/Morrison-Lab/gha/issues/1838);
 the writing rule is in
@@ -35,12 +41,17 @@ Any `=` counts as defining,
 so a first equation that states a property of a named function,
 such as `\log(x) = y`, makes the div a candidate.
 
-A candidate passes when its div holds a graph,
+A candidate passes when the first example (`#exm-`) after it holds a graph,
 which is anything `check-exm-figures` counts as a figure:
 an image, a `fig-` labelled chunk, a `fig-` labelled div, an `@fig-` reference,
 or an include of a `_fig` subfile.
-A figure after the div does not count;
-the graph goes inside the definition, after the defining equation.
+The check finds that example as `check-geometric-figures` does:
+it follows `include` shortcodes,
+in the definition's own file or after its include in a parent page,
+and stops at the next definition, result, exercise, or solution.
+A definition with no example after it is flagged too.
+A graph inside the definition may stay, as a schematic of the general idea,
+but it does not satisfy the check.
 
 A div holding an HTML comment `<!-- no-graph: reason -->`
 with a non-empty reason is exempt,

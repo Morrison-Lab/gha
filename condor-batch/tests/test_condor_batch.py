@@ -6,6 +6,7 @@ condor_wait record their calls, so the real remote logic is exercised.
 
 import os
 import signal
+import socket
 import stat
 from pathlib import Path
 import subprocess
@@ -17,8 +18,14 @@ SSH_STUB = """\
 echo "ssh $*" >> "$STUB_LOG"
 [ -z "${STUB_SSH_RC:-}" ] || exit "$STUB_SSH_RC"
 case " $* " in *" ${STUB_SSH_FAIL_HOST:-none-} "*) exit 255 ;; esac
-while [ $# -gt 0 ] && [ "$1" != bash ] && [ "$1" != true ]; do shift; done
+# A call naming STUB_SSH_FAIL_PATH fails, so it is recorded and never run here.
+case " $* " in *"${STUB_SSH_FAIL_PATH:-//none//}"*) exit 255 ;; esac
+host=
+while [ $# -gt 0 ] && [ "$1" != bash ] && [ "$1" != true ]; do host="$1"; shift; done
+export STUB_HOST="$host"
 [ "${1:-}" != true ] || exit 0
+# Real ssh starts the remote shell in the login home.
+[ -z "${STUB_SSH_HOME:-}" ] || cd "$STUB_SSH_HOME"
 # Real ssh joins its arguments into one command string that the remote shell
 # splits again, so an empty argument vanishes; eval reproduces that.
 args="$*"
@@ -28,8 +35,10 @@ eval "exec $args"
 RSYNC_STUB = """\
 echo "rsync $*" >> "$STUB_LOG"
 [ -z "${STUB_RSYNC_RC:-}" ] || exit "$STUB_RSYNC_RC"
-dest="${@: -1}"; dest="${dest#*:}"
-src="${@: -2:1}"; src="${src#*:}"
+dest="${@: -1}"; src="${@: -2:1}"
+# A remote path relative to the login home (STUB_SSH_HOME, as for the ssh stub).
+home_rel() { case "$1" in *:/*|*:) echo "${1#*:}" ;; *:*) echo "${STUB_SSH_HOME:+$STUB_SSH_HOME/}${1#*:}" ;; *) echo "$1" ;; esac; }
+dest=$(home_rel "$dest"); src=$(home_rel "$src")
 if [ -f "$src" ]; then mkdir -p "$(dirname "$dest")"; cp "$src" "$dest"
 else mkdir -p "$dest"; fi
 """
@@ -39,14 +48,41 @@ echo "condor_submit $*" >> "$STUB_LOG"
 echo "1 job(s) submitted to cluster 77."
 cp .condor.sub "$STUB_LOG.sub"
 cp .condor-run.sh "$STUB_LOG.run"
+stat -c '%a %n' . .. .condor.sub .condor-run.sh .head > "$STUB_LOG.modes"
 tar -tzf checkout.tar.gz > "$STUB_LOG.tar"
+if [ -n "${STUB_QUEUE_LOG:-}" ]; then
+  echo "000 (077.000.000) 2026-11-17 10:00:00 Job submitted from host: <1.2.3.4>" >> condor.log
+  echo "001 (077.000.000) 2026-11-17 10:03:20 Job executing on host: <5.6.7.8>" >> condor.log
+fi
 """
 
 WAIT_STUB = """\
 echo "condor_wait $*" >> "$STUB_LOG"
 [ -z "${STUB_WAIT_SLEEP:-}" ] || sleep "$STUB_WAIT_SLEEP"
-if [ -n "${STUB_RV:-}" ]; then
-  echo "004 (1.0) Job terminated. (1) Normal termination (return value $STUB_RV)" >> condor.log
+w=$(cat "$STUB_LOG.wn" 2>/dev/null || echo 0); w=$((w + 1)); echo "$w" > "$STUB_LOG.wn"
+if [ "${STUB_RESOURCES:-}" = evicted-aborted ]; then
+  # Evicted, then removed: no job-terminated event follows.
+  echo "004 (077.000.000) 2026-11-17 10:05:00 Job was evicted." >> condor.log
+  printf '\\tPartitionable Resources :    Usage  Request Allocated\\n' >> condor.log
+  printf '\\t   Cpus                 :     9.90        4         4\\n' >> condor.log
+  echo "..." >> condor.log
+  echo "009 (077.000.000) 2026-11-17 10:09:00 Job was aborted." >> condor.log
+fi
+if [ -n "${STUB_RV:-}" ] && [ "$w" -ge "${STUB_RV_FROM_WAIT:-1}" ]; then
+  if [ "${STUB_RESOURCES:-}" = evicted ]; then
+    # An eviction carries a table for one earlier run of the job.
+    echo "004 (077.000.000) 2026-11-17 10:05:00 Job was evicted." >> condor.log
+    printf '\\tPartitionable Resources :    Usage  Request Allocated\\n' >> condor.log
+    printf '\\t   Cpus                 :     9.90        4         4\\n' >> condor.log
+    echo "..." >> condor.log
+  fi
+  echo "005 (1.0) Job terminated. (1) Normal termination (return value $STUB_RV)" >> condor.log
+  if [ -n "${STUB_RESOURCES:-}" ]; then
+    printf '\\tPartitionable Resources :    Usage  Request Allocated\\n' >> condor.log
+    printf '\\t   Cpus                 :     6.20        4         4\\n' >> condor.log
+    printf '\\t   Memory (MB)          :     3000     8192      8192\\n' >> condor.log
+    echo "..." >> condor.log
+  fi
 fi
 [ -z "${STUB_MADE:-}" ] || tar -czf output.tar.gz -C "$STUB_MADE" _site
 exit "${STUB_WAIT_RC:-0}"
@@ -55,13 +91,69 @@ exit "${STUB_WAIT_RC:-0}"
 
 RM_STUB = 'echo "condor_rm $*" >> "$STUB_LOG"\n'
 
+Q_STUB = """\
+echo "condor_q $*" >> "$STUB_LOG"
+case " $* " in *" -af UserLog "*)
+  # The sweep asks for one cluster's log: STUB_QUEUED="id:log ..." lists the queued ones.
+  [ -z "${STUB_Q_ID_RC:-}" ] || exit "$STUB_Q_ID_RC"
+  for q in ${STUB_QUEUED:-}; do [ "${q%%:*}" != "$1" ] || echo "${q#*:}"; done
+  exit 0 ;;
+esac
+case " $* " in *" -af ClusterId UserLog "*)
+  # The sweep lists the queue once: each STUB_QUEUED entry is one queued job.
+  [ -z "${STUB_Q_ID_RC:-}" ] || exit "$STUB_Q_ID_RC"
+  [ -z "${STUB_QUEUED_FILE:-}" ] || cat "$STUB_QUEUED_FILE"
+  for q in ${STUB_QUEUED:-}; do echo "${q%%:*} ${q#*:}"; done
+  exit 0 ;;
+esac
+case " $* " in *" -af ClusterId "*)
+  # The head probe: STUB_IDLE="host=count ..." gives each head's idle jobs.
+  [ "$STUB_HOST" != "${STUB_Q_FAIL_HOST:-none-}" ] || exit 1
+  [ "$STUB_HOST" != "${STUB_Q_SLOW_HOST:-none-}" ] || sleep 5
+  for kv in ${STUB_IDLE:-}; do [ "${kv%%=*}" != "$STUB_HOST" ] || seq 1 "${kv#*=}"; done
+  exit 0 ;;
+esac
+case " $* " in *" -af JobStatus "*)
+  # STUB_Q_STATUSES gives one status per call, in order; then STUB_Q_STATUS.
+  n=$(cat "$STUB_LOG.qn" 2>/dev/null || echo 0); echo $((n + 1)) > "$STUB_LOG.qn"
+  read -ra seq <<< "${STUB_Q_STATUSES:-}"
+  echo "${seq[$n]-${STUB_Q_STATUS-2}}"; exit "${STUB_Q_RC:-0}" ;;
+esac
+echo "analysis of $*: no machine matches the requirements"
+[ -z "${STUB_Q_LINES:-}" ] || seq 1 "$STUB_Q_LINES"
+[ -z "${STUB_Q_RC:-}" ] || exit "$STUB_Q_RC"
+"""
+
+STATUS_STUB = """\
+echo "condor_status $*" >> "$STUB_LOG"
+case " $* " in *" -af Cpus Memory Disk "*)
+  # The head probe: STUB_SLOTS="host:cpus:mb:kib ..." gives each unclaimed slot.
+  for slot in ${STUB_SLOTS:-}; do
+    IFS=: read -r h c m d <<< "$slot"
+    [ "$h" != "$STUB_HOST" ] || echo "$c $m $d"
+  done
+  exit 0 ;;
+esac
+echo "pool totals: 0 machines available"
+"""
+
 
 def _stub(path: Path, body: str) -> None:
     path.write_text("#!/usr/bin/env bash\n" + body)
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
-def _run(tmp_path: Path, steps: list[str], **extra_env: str):
+def _git_checkout(checkout: Path) -> None:
+    """Make checkout a real git work tree with one committed file, tools/run.sh."""
+    git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]  # phi-allow
+    subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+    (checkout / "tools").mkdir()
+    (checkout / "tools" / "run.sh").write_text("x")
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "init"], check=True)
+
+
+def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: str):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "calls.log"
@@ -70,13 +162,26 @@ def _run(tmp_path: Path, steps: list[str], **extra_env: str):
     _stub(bin_dir / "condor_submit", SUBMIT_STUB)
     _stub(bin_dir / "condor_wait", WAIT_STUB)
     _stub(bin_dir / "condor_rm", RM_STUB)
+    _stub(bin_dir / "condor_q", Q_STUB)
+    _stub(bin_dir / "condor_status", STATUS_STUB)
+    if extra_env.pop("STUB_FLOCK_FAIL", ""):
+        # A flock that cannot lock at all, as on an NFS root without locking.
+        _stub(bin_dir / "flock", 'echo "flock: No locks available" >&2\nexit 1\n')
     checkout = tmp_path / "checkout"
     checkout.mkdir()
-    (checkout / ".git").mkdir()
-    (checkout / ".git" / "pack").write_text("x")
+    if git_repo:
+        _git_checkout(checkout)
+        if extra_env.pop("DELETE_TRACKED", ""):
+            (checkout / "tools" / "run.sh").unlink()
+    else:
+        (checkout / ".git").mkdir()
+        (checkout / ".git" / "pack").write_text("x")
     (checkout / "node_modules").mkdir()
     (checkout / "node_modules" / "m.js").write_text("x")
     (checkout / "keep.txt").write_text("x")
+    big = extra_env.pop("BIG_FILE", "")
+    if big:
+        (checkout / "big.bin").write_bytes(Path(big).read_bytes())
     steps_file = tmp_path / "steps.txt"
     steps_file.write_text("\n".join(steps) + "\n")
     env = {
@@ -84,12 +189,18 @@ def _run(tmp_path: Path, steps: list[str], **extra_env: str):
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "RUN_ID": "42",
         "CLUSTER_CI_ROOT": str(tmp_path / "ci"),
+        # Never the real default, /academic/dem-courses: a test that wants it
+        # passes CONDOR_DESKTOP_ROOT="" itself.
+        "CONDOR_DESKTOP_ROOT": str(tmp_path / "desk-ci"),
         "STUB_LOG": str(log),
         **extra_env,
     }
+    # A fixed, permissive umask, so the file modes a test reads come from the
+    # script and not from the umask of whoever runs the tests.
     proc = subprocess.run(
         ["bash", str(SCRIPT), str(checkout), str(steps_file)],
         env=env, capture_output=True, text=True, check=False,
+        preexec_fn=lambda: os.umask(0o022),
     )
     calls = log.read_text().splitlines() if log.exists() else []
     return proc, calls
@@ -97,6 +208,12 @@ def _run(tmp_path: Path, steps: list[str], **extra_env: str):
 
 def _count(calls: list[str], prefix: str) -> int:
     return sum(line.startswith(prefix) for line in calls)
+
+
+def _submits(calls: list[str]) -> list[str]:
+    """The ssh calls that submit a job; the head probes set ConnectTimeout."""
+    return [c for c in calls
+            if c.startswith("ssh ") and " bash " in c and "ConnectTimeout" not in c]
 
 
 def test_five_steps_make_exactly_one_submission(tmp_path):
@@ -129,11 +246,78 @@ def test_job_return_value_becomes_the_exit_code(tmp_path):
 
 
 def test_step_exit_codes_that_look_like_infrastructure_become_1(tmp_path):
-    for rv in ("70", "71", "255"):
+    for rv in ("70", "71", "73", "75", "255"):
         case_dir = tmp_path / rv
         case_dir.mkdir()
         proc, _ = _run(case_dir, ["a", "b"], STUB_RV=rv)
         assert proc.returncode == 1, rv
+
+
+def test_job_that_could_not_extract_the_checkout_exits_70(tmp_path):
+    # lds#3285: return value 74 is the job's own "the checkout did not arrive",
+    # an infrastructure failure the runner reruns, never a step's failure.
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="74")
+    assert proc.returncode == 70
+    assert "did not receive the whole checkout" in proc.stderr
+
+
+def test_checkout_missing_tracked_files_stops_before_the_cluster(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], git_repo=True, STUB_RV="0", DELETE_TRACKED="1")
+    assert proc.returncode == 75, proc.stderr
+    assert "missing 1 tracked file(s)" in proc.stderr
+    assert "tools/run.sh" in proc.stderr
+    assert _count(calls, "condor_submit") == 0
+    assert _submits(calls) == []
+
+
+def test_complete_git_checkout_is_submitted(tmp_path):
+    # The control for the case above: the same work tree with nothing deleted.
+    proc, calls = _run(tmp_path, ["a", "b"], git_repo=True, STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_submit") == 1
+    assert "tools/run.sh" in (tmp_path / "calls.log.tar").read_text()
+
+
+def _run_job_script(tmp_path: Path, tarball_ok: bool, steps: str, env: dict | None = None):
+    """Run the generated .condor-run.sh in a scratch dir, as an execute node would."""
+    _run(tmp_path, ["a", "b"], STUB_RV="0")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / ".condor-steps").write_text(steps)
+    if tarball_ok:
+        seed = tmp_path / "seed"
+        seed.mkdir()
+        (seed / "seed.txt").write_text("x")
+        subprocess.run(["tar", "-czf", str(work / "checkout.tar.gz"), "-C", str(seed), "."], check=True)
+    else:
+        (work / "checkout.tar.gz").write_bytes(b"not a tarball")
+    return subprocess.run(
+        ["bash", str(tmp_path / "calls.log.run")],
+        cwd=work, capture_output=True, text=True, check=False,
+        env={**os.environ, **(env or {})},
+    ), work / "work"
+
+
+def test_job_exits_74_without_running_steps_when_extraction_fails(tmp_path):
+    proc, work = _run_job_script(tmp_path, False, "touch ran.txt\n")
+    assert proc.returncode == 74, proc.stdout
+    assert "could not extract the checkout" in proc.stdout
+    assert not (work / "ran.txt").exists()
+    assert not (work.parent / "output.tar.gz").exists()
+
+
+def test_failed_extraction_still_writes_the_output_tarball_for_a_returned_path(tmp_path):
+    # transfer_output_files names output.tar.gz, so a missing one holds the job.
+    proc, work = _run_job_script(tmp_path, False, "touch ran.txt\n", {"CONDOR_OUTPUT": "_site"})
+    assert proc.returncode == 74, proc.stdout
+    assert (work.parent / "output.tar.gz").is_file()
+    assert not (work / "ran.txt").exists()
+
+
+def test_step_exit_74_in_the_job_is_reported_as_1(tmp_path):
+    proc, work = _run_job_script(tmp_path, True, "exit 74\n")
+    assert proc.returncode == 1, proc.stdout
+    assert (work / "seed.txt").exists()
 
 
 def test_failed_ssh_exits_70(tmp_path):
@@ -161,6 +345,358 @@ def test_failed_copy_sweeps_only_old_run_directories_then_retries(tmp_path):
     assert not (ci / "1").exists()
     assert (ci / "99").exists()
     assert (ci / "image").exists()
+
+
+HOST = socket.gethostname()
+
+
+def _old_run_dir(ci: Path, name: str, cluster: str = "", age: int = 1_000_000_000,
+                 head: str = HOST) -> Path:
+    """A run directory last changed at `age` (seconds since the epoch), made on `head`."""
+    d = ci / name
+    d.mkdir(parents=True)
+    if cluster:
+        (d / ".cluster-id").write_text(cluster + "\n")
+    if head:
+        (d / ".head").write_text(head + "\n")
+    os.utime(d, (age, age))
+    return d
+
+
+def _queued(d: Path, cluster: str) -> str:
+    """A STUB_QUEUED entry: this schedd has `cluster`, logging to `d`."""
+    return f"{cluster}:{d}/condor.log"
+
+
+def _trash_gone(ci: Path, timeout: float = 10.0) -> bool:
+    """Wait for the detached deleter to remove every renamed directory."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if not list(ci.glob(".condor-trash-*")):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def test_every_job_sweeps_stale_run_directories_whose_job_is_gone(tmp_path):
+    ci = tmp_path / "ci"
+    two_hours_ago = int(time.time()) - 2 * 3600
+    gone = _old_run_dir(ci, "1")
+    ended = _old_run_dir(ci, "2", "5")
+    ended2 = _old_run_dir(ci, "4", "8")
+    running = _old_run_dir(ci, "3", "6", two_hours_ago)
+    fresh = _old_run_dir(ci, "99", "", int(time.time()))
+    image = _old_run_dir(ci, "image")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(running, "6"))
+    assert proc.returncode == 0, proc.stderr
+    assert not gone.exists() and not ended.exists() and not ended2.exists()
+    assert running.exists() and fresh.exists() and image.exists()
+    assert not any(c.startswith("condor_rm") for c in calls), calls
+    # The queue is listed once per sweep, not once per directory.
+    assert _count(calls, "condor_q -af ClusterId UserLog") == 1
+    # The renamed directories are deleted, not only moved aside.
+    assert _trash_gone(ci)
+    # The sweep runs in the submitting ssh call: still one ssh per job.
+    assert _count(calls, "ssh ") == 1
+
+
+def test_sweep_deletes_trash_left_by_an_earlier_sweep(tmp_path):
+    ci = tmp_path / "ci"
+    leftover = ci / ".condor-trash-7-123"
+    (leftover / "sub").mkdir(parents=True)
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert _trash_gone(ci)
+
+
+def test_run_records_its_head(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_WAIT_RC="1")
+    assert proc.returncode == 70
+    assert (tmp_path / "ci" / "42" / ".head").read_text().strip() == HOST
+
+
+def test_sweep_leaves_another_heads_recent_runs_alone(tmp_path):
+    # cse-head and csci-head share one root: a job idle on the other head is
+    # not in this schedd's queue, and must not lose its directory.
+    ci = tmp_path / "ci"
+    other = _old_run_dir(ci, "3", "28183", int(time.time()) - 2 * 3600, head="other-head.example")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert other.exists()
+    assert not any(c.startswith("condor_rm") for c in calls), calls
+
+
+def test_sweep_frees_another_heads_abandoned_runs(tmp_path):
+    # Without this, runs of a head that gets no more jobs would hold the quota.
+    ci = tmp_path / "ci"
+    two_hours_ago = int(time.time()) - 2 * 3600
+    unsubmitted = _old_run_dir(ci, "3", "", two_hours_ago, head="other-head.example")
+    orphan = _old_run_dir(ci, "4", "28183", head="other-head.example")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert not unsubmitted.exists() and not orphan.exists()
+    # This schedd cannot see the other head's queue, so it removes no job.
+    assert not any(c.startswith("condor_rm") for c in calls), calls
+
+
+def test_another_heads_run_waits_until_its_owner_had_its_turn(tmp_path):
+    # Past the orphan limit the owner condor_rm's the job at its next sweep;
+    # another head waits until twice the limit to give that sweep time to run.
+    ci = tmp_path / "ci"
+    ninety_minutes_ago = int(time.time()) - 90 * 60
+    other = _old_run_dir(ci, "3", "28183", ninety_minutes_ago, head="other-head.example")
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_ORPHAN_HOURS="1")
+    assert proc.returncode == 0, proc.stderr
+    assert other.exists()
+
+
+def test_sweep_survives_a_queue_listing_longer_than_a_pipe(tmp_path):
+    # The id matches on the first line of a listing much larger than a pipe
+    # buffer: an awk that exits early would SIGPIPE printf, and pipefail would
+    # end the script. Measured: 280 KB did not trip it here, 2.5 MB does.
+    ci = tmp_path / "ci"
+    d = _old_run_dir(ci, "3", "1")
+    listing = tmp_path / "listing.txt"
+    listing.write_text("1 /elsewhere/condor.log\n"
+                       + "".join(f"{n} /x/{n}/condor.log\n" for n in range(2, 100_000)))
+    assert listing.stat().st_size > 2_000_000
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED_FILE=str(listing))
+    assert proc.returncode == 0, proc.stderr
+    assert not d.exists()
+
+
+def test_sweep_skips_a_run_whose_files_cannot_be_read(tmp_path):
+    # A concurrent removal makes head fail after the -s test; here .head is a
+    # directory, which head cannot read. The sweep must skip it, not exit.
+    ci = tmp_path / "ci"
+    d = _old_run_dir(ci, "3", "6", head="")
+    (d / ".head").mkdir()
+    (d / ".head" / "x").write_text("x")
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert d.exists()
+
+
+def test_a_second_deleter_leaves_trash_to_the_lock_holder(tmp_path):
+    import fcntl
+
+    ci = tmp_path / "ci"
+    leftover = ci / ".condor-trash-7-123"
+    leftover.mkdir(parents=True)
+    with open(ci / ".condor-trash.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0")
+        assert proc.returncode == 0, proc.stderr
+        time.sleep(1)
+        assert leftover.exists()
+
+
+def test_trash_is_deleted_when_locking_fails(tmp_path):
+    # flock failing for another reason (no NFS locking) must not stop deletion.
+    ci = tmp_path / "ci"
+    leftover = ci / ".condor-trash-7-123"
+    leftover.mkdir(parents=True)
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_FLOCK_FAIL="1")
+    assert proc.returncode == 0, proc.stderr
+    assert _trash_gone(ci)
+
+
+def test_sweep_ignores_a_reused_cluster_id_with_another_log(tmp_path):
+    # This schedd has cluster 28183, but for another directory: not this run's job.
+    ci = tmp_path / "ci"
+    d = _old_run_dir(ci, "3", "28183")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0",
+                       STUB_QUEUED="28183:/elsewhere/condor.log")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" not in calls
+    assert not d.exists()
+
+
+def test_sweep_waits_out_the_orphan_limit_for_a_run_with_no_head(tmp_path):
+    # Runs from before .head was recorded may be another head's.
+    ci = tmp_path / "ci"
+    two_hours_ago = int(time.time()) - 2 * 3600
+    recent = _old_run_dir(ci, "3", "6", two_hours_ago, head="")
+    legacy = _old_run_dir(ci, "4", "7", head="")
+    unsubmitted = _old_run_dir(ci, "5", head="")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(legacy, "7"))
+    assert proc.returncode == 0, proc.stderr
+    assert recent.exists()
+    assert "condor_rm 7" in calls
+    assert not legacy.exists() and not unsubmitted.exists()
+
+
+def test_sweep_matches_a_queued_log_through_a_symlinked_root(tmp_path):
+    # The schedd may report the log under another spelling of the same directory.
+    ci = tmp_path / "ci"
+    running = _old_run_dir(ci, "3", "6", int(time.time()) - 2 * 3600)
+    alias = tmp_path / "alias"
+    alias.symlink_to(ci)
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=f"6:{alias}/3/condor.log")
+    assert proc.returncode == 0, proc.stderr
+    assert running.exists()
+    assert "condor_rm 6" not in calls
+
+
+def test_sweep_removes_a_job_queued_past_the_orphan_limit(tmp_path):
+    ci = tmp_path / "ci"
+    orphan = _old_run_dir(ci, "3", "28183")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(orphan, "28183"))
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" in calls
+    assert not orphan.exists()
+    assert "queued from" in proc.stderr
+
+
+def test_orphan_limit_zero_never_removes_a_queued_job(tmp_path):
+    ci = tmp_path / "ci"
+    queued = _old_run_dir(ci, "3", "28183")
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUED=_queued(queued, "28183"),
+                       CONDOR_ORPHAN_HOURS="0")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" not in calls
+    assert queued.exists()
+
+
+def test_sweep_keeps_a_directory_whose_queue_cannot_be_read(tmp_path):
+    ci = tmp_path / "ci"
+    unknown = _old_run_dir(ci, "2", "5")
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_Q_ID_RC="1")
+    assert proc.returncode == 0, proc.stderr
+    assert unknown.exists()
+
+
+def test_malformed_sweep_settings_exit_64(tmp_path):
+    for name, value in (("STALE_MINUTES", "soon"), ("STALE_MINUTES", "0"),
+                        ("CONDOR_ORPHAN_HOURS", "-1")):
+        case_dir = tmp_path / f"{name}-{value}"
+        case_dir.mkdir()
+        proc, calls = _run(case_dir, ["a", "b"], **{name: value})
+        assert proc.returncode == 64, (name, value, proc.stderr)
+        assert calls == []
+
+
+def test_desktop_run_directory_is_removed_from_the_login_home(tmp_path):
+    # The desktop root is relative to the login home; the cleanup removed
+    # nothing there when it changed to / first, and ~/lds-ci reached 3.6 TB.
+    home = tmp_path / "home"
+    home.mkdir()
+    made = tmp_path / "made"
+    (made / "_site").mkdir(parents=True)
+    (made / "_site" / "index.html").write_text("x")
+    proc, _ = _desktop_run(tmp_path, CONDOR_OUTPUT="_site", STUB_MADE=str(made),
+                           STUB_SSH_HOME=str(home))
+    assert proc.returncode == 0, proc.stderr
+    assert (home / "lds-ci").is_dir()
+    assert not (home / "lds-ci" / "42").exists()
+    assert (tmp_path / "checkout" / "_site" / "index.html").exists()
+
+
+def test_desktop_sweep_runs_in_the_login_home(tmp_path):
+    home = tmp_path / "home"
+    stale = _old_run_dir(home / "lds-ci", "7")
+    proc, _ = _desktop_run(tmp_path, STUB_SSH_HOME=str(home))
+    assert proc.returncode == 0, proc.stderr
+    assert not stale.exists()
+
+
+def test_state_file_is_removed_once_the_job_has_ended(tmp_path):
+    state = tmp_path / "state"
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_STATE_DIR=str(state))
+    assert proc.returncode == 0, proc.stderr
+    assert state.is_dir()
+    assert list(state.iterdir()) == []
+
+
+def test_dropped_connection_keeps_the_state_file_for_the_cancel_step(tmp_path):
+    state = tmp_path / "state"
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_SSH_RC="255", CONDOR_STATE_DIR=str(state),
+                   CONDOR_HEAD="h.example:922")
+    assert proc.returncode == 70
+    lines = (state / "42.state").read_text().splitlines()
+    assert lines == ["h.example", "922", str(tmp_path / "ci" / "42")]
+
+
+def _cancel(tmp_path: Path, state: Path, **extra_env: str):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    log = tmp_path / "calls.log"
+    _stub(bin_dir / "ssh", SSH_STUB)
+    _stub(bin_dir / "condor_rm", RM_STUB)
+    _stub(bin_dir / "condor_q", Q_STUB)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(log), **extra_env}
+    proc = subprocess.run(["bash", str(SCRIPT), "--cancel", str(state)],
+                          env=env, capture_output=True, text=True, check=False)
+    calls = log.read_text().splitlines() if log.exists() else []
+    return proc, calls
+
+
+def test_cancel_removes_each_recorded_job_and_its_directory(tmp_path):
+    home = tmp_path / "home"
+    run_dir = home / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    proc, calls = _cancel(tmp_path, state, STUB_SSH_HOME=str(home),
+                          STUB_QUEUED=_queued(run_dir, "28183"))
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" in calls
+    assert any("-p 922" in c and "desk.example" in c for c in calls if c.startswith("ssh ")), calls
+    assert not run_dir.exists()
+    assert (home / "lds-ci").is_dir()
+    assert not (state / "42.state").exists()
+
+
+def test_cancel_leaves_a_reused_cluster_id_alone(tmp_path):
+    # The schedd's job 28183 logs elsewhere: another run's job, not this one.
+    home = tmp_path / "home"
+    run_dir = home / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    proc, calls = _cancel(tmp_path, state, STUB_SSH_HOME=str(home),
+                          STUB_QUEUED="28183:/elsewhere/condor.log")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" not in calls
+    assert not run_dir.exists()
+
+
+def test_cancel_keeps_the_record_when_the_queue_cannot_be_read(tmp_path):
+    # Deleting the directory and the record without condor_rm would lose the job.
+    home = tmp_path / "home"
+    run_dir = home / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    proc, calls = _cancel(tmp_path, state, STUB_SSH_HOME=str(home), STUB_Q_ID_RC="1")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" not in calls
+    assert run_dir.exists()
+    assert (state / "42.state").exists()
+
+
+def test_cancel_keeps_the_record_when_the_head_does_not_answer(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n\n/x/42\n")
+    proc, _ = _cancel(tmp_path, state, STUB_SSH_RC="255")
+    assert proc.returncode == 0
+    assert (state / "42.state").exists()
+    assert "could not reach desk.example" in proc.stderr
+
+
+def test_cancel_with_no_records_does_nothing(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    proc, calls = _cancel(tmp_path, state)
+    assert proc.returncode == 0
+    assert calls == []
 
 
 def _tar_listing(tmp_path: Path) -> str:
@@ -197,11 +733,40 @@ def test_job_uses_file_transfer_and_runs_in_scratch(tmp_path):
     sub = (tmp_path / "calls.log.sub").read_text()
     assert "should_transfer_files = YES" in sub
     assert "transfer_input_files = " in sub and "checkout.tar.gz" in sub
-    assert "request_disk = 20GB" in sub
+    # A tiny checkout needs less than the 20GB floor, given in KiB.
+    assert f"request_disk = {20 * 1024 * 1024}" in sub
+    assert "periodic_remove = JobStatus == 5" in sub
     run = (tmp_path / "calls.log.run").read_text()
     assert 'scratch=$PWD' in run
     assert "tar -xzf checkout.tar.gz" in run
     assert 'cd "$1"' not in run
+
+
+def test_disk_request_grows_with_the_checkout_and_headroom(tmp_path):
+    # 2 MiB of incompressible data: the request covers the tarball, the unpacked
+    # checkout and the headroom, above a floor set below that sum.
+    seed = tmp_path / "big"
+    seed.write_bytes(os.urandom(2 * 1024 * 1024))
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", REQUEST_DISK="1M",
+                   CONDOR_DISK_HEADROOM="1M", BIG_FILE=str(seed))
+    assert proc.returncode == 0, proc.stderr
+    sub = (tmp_path / "calls.log.sub").read_text()
+    disk = int(next(line for line in sub.splitlines() if line.startswith("request_disk")).split()[-1])
+    assert 5 * 1024 <= disk < 6 * 1024, disk
+    assert "MiB unpacked" in proc.stderr
+
+
+def test_unreadable_disk_request_is_passed_as_given(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", REQUEST_DISK="lots")
+    assert proc.returncode == 0, proc.stderr
+    assert "request_disk = lots" in (tmp_path / "calls.log.sub").read_text()
+
+
+def test_job_deletes_the_tarball_once_it_is_unpacked(tmp_path):
+    proc, work = _run_job_script(tmp_path, True, "ls ../checkout.tar.gz > seen.txt 2>&1 || true\n")
+    assert proc.returncode == 0, proc.stdout
+    assert not (work.parent / "checkout.tar.gz").exists()
+    assert "No such file" in (work / "seen.txt").read_text()
 
 
 def test_held_or_aborted_job_exits_70(tmp_path):
@@ -209,6 +774,174 @@ def test_held_or_aborted_job_exits_70(tmp_path):
     proc, _ = _run(tmp_path, ["a", "b"], STUB_WAIT_RC="1")
     assert proc.returncode == 70
     assert "did not end normally" in proc.stderr
+
+
+def test_wait_limit_is_passed_to_condor_wait_and_a_late_job_is_removed(tmp_path):
+    # condor_wait -wait expired with no "return value" line: the job is removed
+    # and the script exits 70, so the action reruns the steps on the runner.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="15", STUB_WAIT_RC="1"
+    )
+    assert proc.returncode == 70
+    assert "condor_wait -wait 900 condor.log" in calls
+    assert "condor_rm 77" in calls
+    assert "did not end within 15 minutes" in proc.stderr
+
+
+def test_a_late_job_is_explained_in_the_log_before_it_is_removed(tmp_path):
+    # gha#2041: the queue entry is gone after condor_rm, so the analysis, the
+    # pool totals and the tail of condor.log are printed first.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="15", STUB_WAIT_RC="1"
+    )
+    assert proc.returncode == 70
+    assert "condor_q -better-analyze 77" in calls
+    assert "condor_status -total" in calls
+    assert calls.index("condor_q -better-analyze 77") < calls.index("condor_rm 77")
+    assert "no machine matches the requirements" in proc.stderr
+    assert "pool totals: 0 machines available" in proc.stderr
+    assert "--- tail of condor.log" in proc.stderr
+
+
+def test_a_failing_diagnostic_does_not_stop_the_fallback(tmp_path):
+    # condor_q failing must not skip condor_status, condor_rm or exit 70.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="15", STUB_WAIT_RC="1", STUB_Q_RC="3"
+    )
+    assert proc.returncode == 70
+    assert "condor_status -total" in calls
+    assert "condor_rm 77" in calls
+    assert "did not end within 15 minutes" in proc.stderr
+
+
+def test_long_diagnostics_are_cut_and_do_not_stop_the_fallback(tmp_path):
+    # head closes the pipe after 150 lines and the group gets SIGPIPE; under
+    # set -eo pipefail the script must still remove the job and exit 70.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="15", STUB_WAIT_RC="1", STUB_Q_LINES="400"
+    )
+    assert proc.returncode == 70
+    assert "condor_rm 77" in calls
+    lines = proc.stderr.splitlines()
+    assert "399" not in lines
+    assert "did not end normally" in proc.stderr
+
+
+def test_no_diagnostics_for_a_job_that_ended_or_without_a_limit(tmp_path):
+    ended, ended_calls = _run(tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="15", STUB_RV="0")
+    assert ended.returncode == 0, ended.stderr
+    assert _count(ended_calls, "condor_q") == 0
+    sub = tmp_path / "unbounded"
+    sub.mkdir()
+    proc, calls = _run(sub, ["a", "b"], STUB_WAIT_RC="1")
+    assert proc.returncode == 70
+    assert _count(calls, "condor_q") == 0
+    assert _count(calls, "condor_status") == 0
+
+
+def test_no_wait_limit_by_default(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_WAIT_RC="1")
+    assert proc.returncode == 70
+    assert "condor_wait condor.log" in calls
+    # condor_wait itself failed, so the job may still be queued, and the run
+    # ends here with nobody waiting for it: it is removed.
+    assert calls.count("condor_rm 77") == 1
+
+
+def test_wait_limit_does_not_remove_a_job_that_ended(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="08", STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_wait -wait 480 condor.log" in calls
+    assert _count(calls, "condor_rm") == 0
+
+
+def test_wait_limit_does_not_remove_a_job_that_ended_without_a_value(tmp_path):
+    # condor_wait returned 0 (the job ended, e.g. aborted) with no return
+    # value: exit 70 without condor_rm or the timeout wording.
+    proc, calls = _run(tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="15")
+    assert proc.returncode == 70
+    assert _count(calls, "condor_rm") == 0
+    assert "did not end within" not in proc.stderr
+
+
+def test_a_job_still_idle_after_the_idle_limit_is_explained_and_removed(tmp_path):
+    # gha#2085: the job never started, so the runner takes over after the
+    # idle limit instead of waiting until the job timeout.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1",
+        STUB_Q_STATUS="1",
+    )
+    assert proc.returncode == 70
+    assert "condor_wait -wait 1200 condor.log" in calls
+    assert "condor_q 77 -af JobStatus" in calls
+    assert calls.index("condor_q -better-analyze 77") < calls.index("condor_rm 77")
+    assert _count(calls, "condor_wait") == 1
+    assert "did not start within 20 minutes" in proc.stderr
+    assert "no machine matches the requirements" in proc.stderr
+
+
+def test_a_job_that_started_is_not_removed_by_the_idle_limit(tmp_path):
+    # Running (JobStatus 2) when the idle limit passes: wait on, unbounded.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1",
+        STUB_Q_STATUS="2", STUB_RV="0",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_wait -wait 1200 condor.log" in calls
+    assert "condor_wait condor.log" in calls
+    assert _count(calls, "condor_rm") == 0
+
+
+def test_an_unknown_job_status_does_not_remove_the_job(tmp_path):
+    # condor_q failing says nothing about the job, so it is not removed.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1",
+        STUB_Q_RC="3", STUB_Q_STATUS="", STUB_RV="0",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_rm") == 0
+
+
+def test_the_wait_limit_still_counts_from_submission(tmp_path):
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_IDLE_MINUTES="20", CONDOR_WAIT_MINUTES="90",
+        STUB_WAIT_RC="1", STUB_Q_STATUS="2",
+    )
+    assert proc.returncode == 70
+    assert "condor_wait -wait 4200 condor.log" in calls
+    assert "condor_rm 77" in calls
+    assert "did not end within 90 minutes" in proc.stderr
+
+
+def test_a_job_that_ends_inside_the_idle_window_is_waited_for_once(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], CONDOR_IDLE_MINUTES="20", STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_wait") == 1
+    assert _count(calls, "condor_q") == 0
+
+
+def test_no_idle_limit_by_default(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert calls.count("condor_wait condor.log") == 1
+
+
+def test_malformed_idle_limit_is_refused(tmp_path):
+    for bad in ["0", "-5", "1.5", "ten"]:
+        sub = tmp_path / bad.replace(".", "_")
+        sub.mkdir()
+        proc, calls = _run(sub, ["a", "b"], CONDOR_IDLE_MINUTES=bad)
+        assert proc.returncode == 64, bad
+        assert calls == [], bad
+
+
+def test_malformed_wait_limit_is_refused(tmp_path):
+    for bad in ["0", "00", "000", "-5", "1.5", "ten", "15 "]:
+        sub = tmp_path / bad.replace(" ", "_").replace(".", "_")
+        sub.mkdir()
+        proc, calls = _run(sub, ["a", "b"], CONDOR_WAIT_MINUTES=bad)
+        assert proc.returncode == 64, bad
+        assert calls == [], bad
 
 
 def test_ssh_key_with_whitespace_is_refused(tmp_path):
@@ -267,6 +1000,8 @@ def test_image_is_passed_to_the_job_and_used_by_the_run_script(tmp_path):
     run = (tmp_path / "calls.log.run").read_text()
     assert "apptainer exec --containall" in run
     assert "--pwd /work --home /work/.home" in run
+    # The image's TeX tree is read-only, so LuaLaTeX needs a writable cache (gha#2012).
+    assert "--env TEXMFVAR=/tmp --env TEXMFCACHE=/tmp" in run
 
 
 def test_image_steps_execute_through_apptainer(tmp_path):
@@ -312,7 +1047,7 @@ def test_cancelled_run_removes_its_cluster_job_and_directory(tmp_path):
     bin_dir.mkdir()
     log = tmp_path / "calls.log"
     for name, body in [("ssh", SSH_STUB), ("rsync", RSYNC_STUB), ("condor_submit", SUBMIT_STUB),
-                       ("condor_wait", WAIT_STUB), ("condor_rm", RM_STUB)]:
+                       ("condor_wait", WAIT_STUB), ("condor_rm", RM_STUB), ("condor_q", Q_STUB)]:
         _stub(bin_dir / name, body)
     checkout = tmp_path / "checkout"
     checkout.mkdir()
@@ -323,8 +1058,12 @@ def test_cancelled_run_removes_its_cluster_job_and_directory(tmp_path):
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "RUN_ID": "42",
         "CLUSTER_CI_ROOT": str(tmp_path / "ci"),
+        # Never the real default, /academic/dem-courses: a test that wants it
+        # passes CONDOR_DESKTOP_ROOT="" itself.
+        "CONDOR_DESKTOP_ROOT": str(tmp_path / "desk-ci"),
         "STUB_LOG": str(log),
         "STUB_WAIT_SLEEP": "30",
+        "STUB_QUEUED": f"77:{tmp_path}/ci/42/condor.log",
     }
     proc = subprocess.Popen(
         ["bash", str(SCRIPT), str(checkout), str(steps_file)],
@@ -345,7 +1084,7 @@ def test_cancelled_run_removes_its_cluster_job_and_directory(tmp_path):
 ACTION = Path(__file__).resolve().parents[2] / ".github/actions/condor-batch/action.yml"
 
 
-def _run_action(tmp_path: Path, script_rc: int):
+def _run_action(tmp_path: Path, script_rc: int, **extra):
     import yaml
 
     action = yaml.safe_load(ACTION.read_text())
@@ -363,6 +1102,12 @@ def _run_action(tmp_path: Path, script_rc: int):
         "SCRIPT": str(script),
         "CONDOR_SSH_KEY": str(key),
         "RUNNER_TEMP": str(tmp_path),
+        # The fallback takes a render slot (gha#2062); keep its locks here.
+        "SLOT_SCRIPT": str(ACTION.parents[3] / "scripts" / "with-render-slot.sh"),
+        "RUNNER_ENVIRONMENT": "self-hosted",
+        "RENDER_SLOTS": "1",
+        "RENDER_SLOT_DIR": str(tmp_path / "slots"),
+        **extra,
     }
     # GitHub runs `shell: bash` as this command line, with errexit on.
     cmd = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", run]
@@ -370,12 +1115,41 @@ def _run_action(tmp_path: Path, script_rc: int):
     return proc.returncode, marker.exists()
 
 
+def test_composite_removes_a_recorded_job_in_an_always_step():
+    import yaml
+
+    action = yaml.safe_load(ACTION.read_text())
+    steps = action["runs"]["steps"]
+    run_env = steps[0]["env"]
+    cancel = steps[-1]
+    assert cancel["if"] == "always()"
+    assert "--cancel" in cancel["run"]
+    assert cancel["env"]["CONDOR_STATE_DIR"] == run_env["CONDOR_STATE_DIR"]
+    assert run_env["RSYNC_EXCLUDE"] == "${{ inputs.exclude || env.RSYNC_EXCLUDE }}"
+
+
 def test_composite_reruns_locally_only_for_infrastructure_codes(tmp_path):
-    for rc, reruns, final in [(70, True, 0), (71, True, 0), (0, False, 0), (2, False, 2), (3, False, 3), (255, False, 255)]:
+    for rc, reruns, final in [(70, True, 0), (71, True, 0), (0, False, 0), (2, False, 2), (3, False, 3), (75, False, 75), (255, False, 255)]:
         case_dir = tmp_path / str(rc)
         case_dir.mkdir()
         code, ran_locally = _run_action(case_dir, rc)
         assert (code, ran_locally) == (final, reruns), rc
+
+
+def test_composite_never_runs_locally_when_fallback_is_disabled(tmp_path):
+    # gha#2108: a render composite passes allow-local-fallback 'false', so on a
+    # self-hosted runner a cluster failure fails the step instead of
+    # rendering there. A GitHub-hosted runner still falls back.
+    for env, rc, final, local in [
+        ("self-hosted", 70, 1, False), ("self-hosted", 71, 1, False),
+        ("self-hosted", 0, 0, False), ("self-hosted", 2, 2, False),
+        ("github-hosted", 70, 0, True), ("github-hosted", 71, 0, True),
+    ]:
+        case_dir = tmp_path / f"{env}-{rc}"
+        case_dir.mkdir()
+        code, ran_locally = _run_action(
+            case_dir, rc, ALLOW_LOCAL_FALLBACK="false", RUNNER_ENVIRONMENT=env)
+        assert (code, ran_locally) == (final, local), (env, rc)
 
 
 def test_head_list_is_spread_by_run_number(tmp_path):
@@ -386,9 +1160,59 @@ def test_head_list_is_spread_by_run_number(tmp_path):
             case_dir, ["a", "b"], STUB_RV="0", RUN_ID=run,
             CONDOR_HEAD="a.example,b.example",
         )
-        submit_ssh = [c for c in calls if c.startswith("ssh ") and " bash " in c]
+        submit_ssh = [c for c in _submits(calls) if " -- " in c and "/ci/" in c]
         assert len(submit_ssh) == 1
         assert expected in submit_ssh[0], (run, submit_ssh)
+
+
+def test_fallback_head_is_never_chosen_by_the_spreading(tmp_path):
+    # gha#2091: whatever the run number, the job starts on a CONDOR_HEAD head.
+    for run in ("42", "43"):
+        case_dir = tmp_path / run
+        case_dir.mkdir()
+        _, calls = _run(
+            case_dir, ["a", "b"], STUB_RV="0", RUN_ID=run,
+            CONDOR_HEAD="a.example", CONDOR_FALLBACK_HEAD="z.example",
+        )
+        submit_ssh = [c for c in _submits(calls) if " -- " in c and "/ci/" in c]
+        assert len(submit_ssh) == 1
+        assert "a.example" in submit_ssh[0], (run, submit_ssh)
+
+
+def test_fallback_head_takes_a_job_idle_everywhere_else(tmp_path):
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example",
+        CONDOR_FALLBACK_HEAD="z.example",
+        CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1", STUB_Q_STATUSES="1 2",
+        STUB_RV="0", STUB_RV_FROM_WAIT="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    submits = [c for c in _submits(calls) if "/ci/" in c]
+    assert "a.example" in submits[0] and "z.example" in submits[-1], submits
+    assert "head a.example did not start the job; trying z.example" in proc.stderr
+
+
+def test_fallback_head_is_tried_once(tmp_path):
+    # The retry gets the untried heads as CONDOR_HEAD and no fallback, so the
+    # fallback head is not appended a second time.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example",
+        CONDOR_FALLBACK_HEAD="z.example",
+        CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1", STUB_Q_STATUS="1",
+    )
+    assert proc.returncode == 70
+    assert _count(calls, "condor_submit") == 2
+
+
+def test_fallback_head_already_listed_is_not_tried_twice(tmp_path):
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example z.example",
+        CONDOR_FALLBACK_HEAD="z.example",
+        CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1", STUB_Q_STATUS="1",
+    )
+    assert proc.returncode == 70
+    assert _count(calls, "condor_submit") == 2
 
 
 def test_unreachable_head_falls_back_to_the_next(tmp_path):
@@ -399,7 +1223,94 @@ def test_unreachable_head_falls_back_to_the_next(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert "a.example did not answer" in proc.stderr
     assert _count(calls, "condor_submit") == 1
-    assert any("b.example bash" in c for c in calls)
+    assert any("b.example bash" in c for c in _submits(calls))
+
+
+def test_a_job_idle_on_one_head_moves_to_the_next(tmp_path):
+    # gha#2087: idle on a.example, started on b.example.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example b.example",
+        CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1", STUB_Q_STATUSES="1 2",
+        STUB_RV="0", STUB_RV_FROM_WAIT="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    submits = [c for c in _submits(calls) if "/ci/" in c]
+    assert "a.example" in submits[0] and "b.example" in submits[-1], submits
+    assert "head a.example did not start the job; trying b.example" in proc.stderr
+    assert any("b.example:" in c and "/42-h2/" in c for c in calls), calls
+    assert not (tmp_path / "ci" / "42").exists()
+
+
+def test_no_head_starting_the_job_falls_back_to_the_runner(tmp_path):
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example b.example c.example",
+        CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1", STUB_Q_STATUS="1",
+    )
+    assert proc.returncode == 70
+    assert _count(calls, "condor_submit") == 3
+    assert calls.count("condor_rm 77") == 3
+    assert "no cluster head started the job within 20 minutes" in proc.stderr
+    assert not any(p.name.startswith("42") for p in (tmp_path / "ci").iterdir())
+
+
+def test_an_idle_job_with_output_still_moves_to_the_next_head(tmp_path):
+    # The first head removed its run directory, so there is nothing to fetch
+    # there; the output comes back from the head that ran the job.
+    made = _site_stub(tmp_path)
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example b.example",
+        CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1", STUB_Q_STATUSES="1 2",
+        STUB_RV="0", STUB_RV_FROM_WAIT="2", CONDOR_OUTPUT="_site", STUB_MADE=made,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    assert "could not bring" not in proc.stderr
+    assert not any("a.example:" in c and "output.tar.gz" in c for c in calls), calls
+    assert (tmp_path / "checkout" / "_site" / "index.html").read_text() == "built"
+
+
+def test_a_step_exiting_73_is_not_read_as_an_idle_job(tmp_path):
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example b.example", STUB_RV="73",
+    )
+    assert proc.returncode == 1
+    assert _count(calls, "condor_submit") == 1
+
+
+def test_queue_time_is_logged_with_the_head(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1")
+    assert proc.returncode == 0, proc.stderr
+    assert "started the job after 200 s in the queue" in proc.stderr
+
+
+def test_resource_use_is_logged_against_the_request(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_RESOURCES="1")
+    assert proc.returncode == 0, proc.stderr
+    assert "resources used by the job" in proc.stderr
+    assert "Cpus                 :     6.20        4         4" in proc.stderr
+    assert "Memory (MB)" in proc.stderr
+    tail = proc.stderr.split("resources used by the job", 1)[1]
+    assert "..." not in tail.splitlines()[1:4]
+
+
+def test_an_eviction_table_is_not_read_as_the_jobs_use(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_RESOURCES="evicted")
+    assert proc.returncode == 0, proc.stderr
+    assert "6.20" in proc.stderr
+    assert "9.90" not in proc.stderr
+
+
+def test_a_removed_jobs_eviction_table_is_not_read_as_its_use(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RESOURCES="evicted-aborted")
+    assert proc.returncode == 70, proc.stderr
+    assert "resources used by the job" not in proc.stderr
+
+
+def test_no_resource_table_means_no_resource_line(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0")
+    assert proc.returncode == 0, proc.stderr
+    assert "resources used by the job" not in proc.stderr
 
 
 def test_no_head_answering_exits_70(tmp_path):
@@ -414,6 +1325,10 @@ def test_no_head_answering_exits_70(tmp_path):
 def _desktop_run(tmp_path: Path, **extra_env: str):
     image = tmp_path / "lds-ci.sif"
     image.write_text("sif")
+    # A relative desktop root is under the login home; keep it out of the test's
+    # own cwd, and away from the default root, /academic/dem-courses.
+    extra_env.setdefault("STUB_SSH_HOME", str(tmp_path))
+    extra_env.setdefault("CONDOR_DESKTOP_ROOT", "lds-ci")
     return _run(
         tmp_path, ["a", "b"], STUB_RV="0", CONDOR_HEAD="desk.example:922",
         CONDOR_DESKTOP_HEADS="desk.example", CONDOR_IMAGE_FILE=str(image), **extra_env,
@@ -438,6 +1353,60 @@ def test_desktop_head_requests_the_desktop_pool_and_a_home_relative_root(tmp_pat
     assert proc.returncode == 0, proc.stderr
     assert "+CSCI_GrpDesktop = True" in _submit_lines(tmp_path)
     assert any("desk.example:lds-ci/42/checkout.tar.gz" in c for c in calls), calls
+
+
+def test_desktop_head_stages_in_the_shared_course_directory_by_default(tmp_path):
+    # Ezra, 2026-11-30 (gha#2247): stage desktop runs in /academic/dem-courses,
+    # which every csci-lab machine mounts, not in the NFS login home. The copy
+    # fails, and the sweep it triggers is recorded but not run, so nothing here
+    # touches a real /academic.
+    proc, calls = _desktop_run(tmp_path, CONDOR_DESKTOP_ROOT="", STUB_RSYNC_RC="1",
+                               STUB_SSH_FAIL_PATH="/academic/")
+    assert proc.returncode == 70
+    dest = "desk.example:/academic/dem-courses/lds-ci/42/checkout.tar.gz"
+    assert any(dest in c for c in calls if c.startswith("rsync ")), calls
+    sweeps = [c for c in calls if c.startswith("ssh ") and " /academic/dem-courses/lds-ci " in c + " "]
+    assert sweeps, calls
+    assert _count(calls, "condor_submit") == 0
+
+
+def test_staged_files_are_owner_only(tmp_path):
+    # The tarball is a private repository's checkout in a shared directory.
+    proc, calls = _desktop_run(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    copies = [c for c in calls if c.startswith("rsync ") and "desk.example:" in c.split()[-1]]
+    assert len(copies) == 3, calls
+    for call in copies:
+        assert "--rsync-path=umask 077 && rsync" in call, call
+        assert "--chmod=D700,F600" in call, call
+    # The run directory, its root and the files the head writes are owner-only
+    # too, under the permissive umask _run sets.
+    modes = dict(line.split(" ", 1)[::-1] for line in
+                 (tmp_path / "calls.log.modes").read_text().splitlines())
+    assert modes == {".": "700", "..": "700", ".condor.sub": "600",
+                     ".condor-run.sh": "700", ".head": "600"}, modes
+
+
+def test_desktop_job_sweeps_the_old_home_root(tmp_path):
+    # Ezra, 2026-11-30: do not flood the home directory again, and leave no
+    # orphan jobs. Runs left in ~/lds-ci before the move are still swept.
+    old = tmp_path / "lds-ci"
+    gone = _old_run_dir(old, "1")
+    orphan = _old_run_dir(old, "3", "28183")
+    proc, calls = _desktop_run(tmp_path, CONDOR_DESKTOP_ROOT="new-ci",
+                               STUB_QUEUED=_queued(orphan, "28183"))
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" in calls
+    assert not gone.exists() and not orphan.exists()
+    assert _trash_gone(old)
+
+
+def test_cluster_head_does_not_sweep_a_home_root(tmp_path):
+    old = tmp_path / "lds-ci"
+    kept = _old_run_dir(old, "1")
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_SSH_HOME=str(tmp_path))
+    assert proc.returncode == 0, proc.stderr
+    assert kept.exists()
 
 
 def test_desktop_head_transfers_the_image_with_the_job(tmp_path):
@@ -480,7 +1449,7 @@ def test_unreachable_desktop_head_falls_back_with_its_port_probed(tmp_path):
         CONDOR_HEAD="a.example desk.example:922", CONDOR_DESKTOP_HEADS="desk.example",
     )
     assert proc.returncode == 0, proc.stderr
-    probe = next(c for c in calls if c.endswith(" true") and "desk.example" in c)
+    probe = next(c for c in calls if "ConnectTimeout" in c and "desk.example" in c)
     assert "-p 922" in probe, probe
 
 
@@ -580,3 +1549,102 @@ def test_jobs_of_one_run_get_different_run_directories(tmp_path):
         assert len(copied) == 1
         dirs.add(copied[0].rsplit(":", 1)[1].split("/ci/", 1)[1])
     assert len(dirs) == 2, dirs
+
+
+# gha#2093: with several heads, each head's queue decides the order.
+SLOT = "8:16384:52428800"  # 2 copies of the default 4 CPU, 8GB, 20GB request
+
+
+def _head_run(tmp_path: Path, **extra_env: str):
+    return _run(tmp_path, ["a", "b"], STUB_RV="0", **extra_env)
+
+
+def test_a_head_with_room_is_chosen_over_the_spread_order(tmp_path):
+    # Run 42 starts the spread at a.example, but only b.example has room.
+    proc, calls = _head_run(
+        tmp_path, CONDOR_HEAD="a.example b.example",
+        STUB_IDLE="a.example=5", STUB_SLOTS=f"b.example:{SLOT}",
+    )
+    assert proc.returncode == 0, proc.stderr
+    submits = [c for c in _submits(calls) if "/ci/" in c]
+    assert len(submits) == 1 and "b.example" in submits[0], submits
+    assert "head a.example: 5 idle job(s) in the queue; 0 copies" in proc.stderr
+    assert "head b.example: 0 idle job(s) in the queue; 2 copies" in proc.stderr
+    assert "chose head b.example (order: b.example a.example)" in proc.stderr
+
+
+def test_fit_counts_copies_of_the_request_not_free_slots(tmp_path):
+    # b.example has more free slots, but none fits 4 CPUs; a.example's one
+    # slot fits two copies against one idle job.
+    proc, _ = _head_run(
+        tmp_path, RUN_ID="43", CONDOR_HEAD="a.example b.example",
+        STUB_IDLE="a.example=1",
+        STUB_SLOTS=f"a.example:{SLOT} b.example:2:65536:99999999 b.example:3:65536:99999999",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "head b.example: 0 idle job(s) in the queue; 0 copies" in proc.stderr
+    assert "chose head a.example (order: a.example b.example)" in proc.stderr
+
+
+def test_a_bare_memory_request_is_read_as_megabytes(tmp_path):
+    proc, _ = _head_run(
+        tmp_path, CONDOR_HEAD="a.example b.example", REQUEST_MEMORY="16384",
+        STUB_SLOTS=f"b.example:{SLOT}",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "head b.example: 0 idle job(s) in the queue; 1 copies" in proc.stderr
+
+
+def test_more_room_wins_and_ties_keep_the_order(tmp_path):
+    proc, _ = _head_run(
+        tmp_path, CONDOR_HEAD="a.example b.example c.example",
+        STUB_SLOTS=f"a.example:{SLOT} b.example:{SLOT} b.example:{SLOT} c.example:{SLOT}",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "(order: b.example a.example c.example)" in proc.stderr
+
+
+def test_a_fallback_head_with_room_goes_first(tmp_path):
+    proc, calls = _head_run(
+        tmp_path, CONDOR_HEAD="a.example", CONDOR_FALLBACK_HEAD="z.example",
+        STUB_SLOTS=f"z.example:{SLOT}",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "chose head z.example (order: z.example a.example)" in proc.stderr
+
+
+def test_without_room_anywhere_the_fallback_stays_last(tmp_path):
+    proc, _ = _head_run(
+        tmp_path, CONDOR_HEAD="a.example", CONDOR_FALLBACK_HEAD="z.example",
+        STUB_IDLE="z.example=3", STUB_SLOTS=f"z.example:{SLOT}",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "chose head a.example (order: a.example z.example)" in proc.stderr
+
+
+def test_a_head_whose_queue_cannot_be_read_keeps_its_place(tmp_path):
+    proc, _ = _head_run(
+        tmp_path, CONDOR_HEAD="a.example b.example c.example",
+        STUB_Q_FAIL_HOST="a.example", STUB_SLOTS=f"c.example:{SLOT}",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "head a.example: queue could not be read" in proc.stderr
+    assert "(order: c.example a.example b.example)" in proc.stderr
+
+
+def test_one_head_is_not_probed(tmp_path):
+    proc, calls = _head_run(tmp_path, CONDOR_HEAD="a.example")
+    assert proc.returncode == 0, proc.stderr
+    assert not any("-af ClusterId" in c for c in calls)
+    assert "chose head" not in proc.stderr
+
+
+def test_a_head_that_reports_too_slowly_keeps_its_place(tmp_path):
+    proc, _ = _head_run(
+        tmp_path, CONDOR_HEAD="a.example b.example c.example",
+        CONDOR_PROBE_SECONDS="1", STUB_Q_SLOW_HOST="a.example",
+        STUB_SLOTS=f"c.example:{SLOT}",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "head a.example did not report within 1s" in proc.stderr
+    assert "(order: c.example a.example b.example)" in proc.stderr

@@ -164,7 +164,7 @@ def test_paths_ignore_and_globs_exclude_the_file(tmp_path):
     base = _conflicting_merge(tmp_path)
     _git(tmp_path, "checkout", "--ours", "chapter.qmd")
     _commit_merge(tmp_path)
-    ignores = cmd.compile_ignores(["chapter.qmd"])
+    ignores = cmd.diffscope.compile_ignores(["chapter.qmd"])
     assert _find(tmp_path, base, ignores=ignores)[0] == []
     assert _find(tmp_path, base, globs=["*.md"])[0] == []
 
@@ -297,6 +297,132 @@ def test_near_twin_does_not_mask_dropped_line_from_other_branch(tmp_path):
     assert "Branch one adds this unique paragraph about topic one here." in drops[0].lines
 
 
+def _list_merge(tmp_path, main_line: str, feature_line: str) -> str:
+    """Base lists two tools; main and feature each rewrite the list line."""
+    head = "# Tools\n\nThe intro line of the tools page, shared by both sides.\n\n"
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _write(tmp_path, "tools.md", head + "Checkers (`alpha.py`, `beta.py`, `gamma.py`),\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-qb", "feature")
+    _write(tmp_path, "tools.md", head + feature_line + "\n")
+    _git(tmp_path, "commit", "-qam", "feature list")
+    _git(tmp_path, "checkout", "-q", "main")
+    _write(tmp_path, "tools.md", head + main_line + "\n")
+    _git(tmp_path, "commit", "-qam", "main list")
+    _git(tmp_path, "checkout", "-q", "feature")
+    _git(tmp_path, "merge", "-q", "main", check=False)
+    _git(tmp_path, "checkout", "--ours", "tools.md")
+    _commit_merge(tmp_path)
+    return base
+
+
+def test_line_superseded_by_a_longer_version_is_not_reported(tmp_path):
+    """Main adds one item; the feature side's line already has it plus one more."""
+    base = _list_merge(
+        tmp_path,
+        main_line="Checkers (`alpha.py`, `beta.py`, `order.py`, `gamma.py`),",
+        feature_line="Checkers (`alpha.py`, `beta.py`, `order.py`, `preview.py`, `gamma.py`),",
+    )
+    drops, examined, _ = _find(tmp_path, base, similarity=1.0)
+    assert examined == 1
+    assert drops == []
+
+
+def test_kept_line_missing_a_word_of_the_dropped_line_is_reported(tmp_path):
+    """The kept line lacks the item main added, so main's item was lost."""
+    base = _list_merge(
+        tmp_path,
+        main_line="Checkers (`alpha.py`, `beta.py`, `order.py`, `gamma.py`),",
+        feature_line="Checkers (`alpha.py`, `beta.py`, `preview.py`, `delta.py`, `gamma.py`),",
+    )
+    drops, _, _ = _find(tmp_path, base, similarity=1.0)
+    assert [d.lines for d in drops] == [["Checkers (`alpha.py`, `beta.py`, `order.py`, `gamma.py`),"]]
+
+
+def _keep_feature_merge(tmp_path, base_text: str, main_text: str, feature_text: str) -> str:
+    """Base, main and feature versions of one file; the merge keeps feature's."""
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _write(tmp_path, "notes.md", base_text)
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-qb", "feature")
+    _write(tmp_path, "notes.md", feature_text)
+    _git(tmp_path, "commit", "-qam", "feature edit")
+    _git(tmp_path, "checkout", "-q", "main")
+    _write(tmp_path, "notes.md", main_text)
+    _git(tmp_path, "commit", "-qam", "main edit")
+    _git(tmp_path, "checkout", "-q", "feature")
+    _git(tmp_path, "merge", "-q", "main", check=False)
+    _git(tmp_path, "checkout", "--ours", "notes.md")
+    _commit_merge(tmp_path)
+    return base
+
+
+def test_unchanged_longer_line_elsewhere_does_not_supersede(tmp_path):
+    """A base line nobody touched holds the dropped words, but only by chance."""
+    shared = "# Notes\n\nalpha one beta two gamma three delta four epsilon five\n\n"
+    dropped = "alpha beta gamma delta epsilon"
+    base = _keep_feature_merge(
+        tmp_path,
+        base_text=shared + "The closing line, shared by both sides.\n",
+        main_text=shared + dropped + "\n\nThe closing line, shared by both sides.\n",
+        feature_text=shared + "The closing line, edited on the feature side.\n",
+    )
+    drops, _, _ = _find(tmp_path, base, similarity=1.0)
+    assert [d.lines for d in drops] == [[dropped]]
+
+
+def test_short_dropped_line_is_never_superseded(tmp_path):
+    """Three words recur inside unrelated longer lines, so they are not exempt."""
+    shared = "# Notes\n\nThe opening line, shared by both sides.\n"
+    dropped = "alphabetical betamaxes gammarays"
+    base = _keep_feature_merge(
+        tmp_path,
+        base_text=shared,
+        main_text=shared + dropped + "\n",
+        feature_text=shared + "alphabetical one betamaxes two gammarays three\n",
+    )
+    drops, _, _ = _find(tmp_path, base, similarity=1.0)
+    assert [d.lines for d in drops] == [[dropped]]
+
+
+def test_has_superset_allows_one_contiguous_insertion():
+    """The dropped words must be a prefix plus a suffix of the longer line."""
+    assert cmd.has_superset("a b c d", {"a b x c d"})
+    assert cmd.has_superset("a b c d", {"x y a b c d"})
+    assert cmd.has_superset("a b c d", {"a b c d x y"})
+    assert not cmd.has_superset("a b c d", {"a x b c y d"})  # two separate insertions
+    assert not cmd.has_superset("a b c d", {"d c b a x y"})
+    assert not cmd.has_superset("a b c d", {"a b c d"})  # not strictly longer
+
+
+def test_has_superset_rejects_an_inserted_negation():
+    """An inserted negation reverses the line, so the longer line does not cover it."""
+    assert not cmd.has_superset("The check must pass here", {"The check must not pass here"})
+    assert not cmd.has_superset("Run the step with the cache", {"Run the step, never with the cache"})
+
+
+FILLER = [f"Unchanged filler line number {n} of the notes." for n in range(1, 9)]
+
+
+def test_longer_line_in_another_hunk_does_not_supersede(tmp_path):
+    """A longer line the other side added far away is not a counterpart."""
+    dropped = "Checkers alpha beta gamma delta"
+    top, rest = FILLER[:2], FILLER[2:]
+    base = _keep_feature_merge(
+        tmp_path,
+        base_text="\n".join(["# Notes", *top, *rest]) + "\n",
+        # Both sides retitle the page, so the merge conflicts and keeps one side.
+        main_text="\n".join(["# Notes (main)", *top, dropped, *rest]) + "\n",
+        feature_text="\n".join(["# Notes (feature)", *top, *rest, "Checkers alpha beta extra gamma delta"]) + "\n",
+    )
+    drops, _, _ = _find(tmp_path, base, similarity=1.0)
+    assert [d.lines for d in drops] == [[dropped]]
+
+
 def test_octopus_merge_three_parents_drops_reported(tmp_path):
     """An octopus merge attributing drops to parents 2 and 3."""
     _git(tmp_path, "init", "-q", "-b", "main")
@@ -376,3 +502,240 @@ def test_paragraph_split_into_bullets_is_not_reported(tmp_path):
     drops, examined, unreadable = _find(tmp_path, base)
     assert examined == 1 and unreadable == []
     assert drops == []
+
+
+# ── a kept deletion (modify/delete resolved as delete) ───────────────────────
+
+RENAME_BASE = "".join(
+    f"Line {n} of the long chapter, holding enough words to compare by bytes.\n"
+    for n in range(1, 11)
+)
+
+
+def _modify_delete_merge(repo: Path, path: str = "chapter.qmd", deleter: str = "feature",
+                         base_text: str = INTRO, rename_to: str = "",
+                         renamed_text: str = "") -> str:
+    """One side deletes (or renames) ``path``; the other appends MAIN_PARA to it.
+
+    ``deleter`` names the side that deletes: ``feature`` (the merge's first
+    parent) or ``main`` (its second). With ``rename_to``, that side moves the
+    file there and writes ``renamed_text`` into it instead of deleting it.
+    Returns the base commit. Leaves the repo mid-merge on ``feature``, with
+    ``path`` conflicted.
+    """
+    modifier = "main" if deleter == "feature" else "feature"
+    _git(repo, "init", "-q", "-b", "main")
+    _write(repo, path, base_text)
+    _write(repo, "notes.md", "# Notes\n\nNothing here yet, just a placeholder line.\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "feature")
+    _git(repo, "checkout", "-q", deleter)
+    if rename_to:
+        _git(repo, "mv", path, rename_to)
+        _write(repo, rename_to, renamed_text)
+        _git(repo, "add", "-A")
+    else:
+        _git(repo, "rm", "-q", path)
+    _git(repo, "commit", "-qm", "move the chapter elsewhere")
+    _git(repo, "checkout", "-q", modifier)
+    _write(repo, path, base_text + "\n" + MAIN_PARA)
+    _git(repo, "commit", "-qam", "main history")
+    _git(repo, "checkout", "-q", "feature")
+    # modify/delete, by construction; a detected rename may merge cleanly instead
+    _git(repo, "merge", "-q", "--no-commit", "main", check=False)
+    if not rename_to:
+        assert path in _git(repo, "diff", "--name-only", "--diff-filter=U")
+    return base
+
+
+def _drop_the_renamed_file_paragraph(repo: Path, path: str, rename_to: str,
+                                     renamed_text: str) -> None:
+    """Resolve as the rename alone: no ``path``, and ``rename_to`` without MAIN_PARA."""
+    _git(repo, "rm", "-qf", "--ignore-unmatch", path)
+    _write(repo, rename_to, renamed_text)
+    _commit_merge(repo)
+
+
+@pytest.mark.parametrize("path, deleter", [
+    ("chapter.qmd", "feature"),  # lds#2678: the merge kept the branch's deletion
+    ("chapters/_subfiles/chapter.qmd", "main"),  # main (parent 2) deletes
+])
+def test_kept_deletion_is_not_reported(tmp_path, path, deleter):
+    base = _modify_delete_merge(tmp_path, path=path, deleter=deleter)
+    _git(tmp_path, "rm", "-q", path)
+    _commit_merge(tmp_path)
+    drops, examined, unreadable = _find(tmp_path, base)
+    assert (drops, examined, unreadable) == ([], 1, [])
+
+
+def test_kept_modification_that_drops_the_paragraph_is_reported(tmp_path):
+    # Same conflict, resolved by keeping the file but without main's paragraph.
+    base = _modify_delete_merge(tmp_path)
+    _write(tmp_path, "chapter.qmd", INTRO)
+    _commit_merge(tmp_path)
+    drops, _, _ = _find(tmp_path, base)
+    assert len(drops) == 1 and drops[0].path == "chapter.qmd"
+    assert MAIN_LINE in drops[0].lines
+
+
+def test_file_deleted_only_by_the_merge_is_reported(tmp_path):
+    # Both parents still have chapter.qmd; the merge alone deletes it.
+    base = _conflicting_merge(tmp_path)
+    _git(tmp_path, "rm", "-qf", "chapter.qmd")
+    _commit_merge(tmp_path)
+    drops, _, _ = _find(tmp_path, base)
+    by_parent = {d.parent_index: d for d in drops}
+    assert set(by_parent) == {1, 2}
+    assert MAIN_LINE in by_parent[2].lines
+
+
+def test_skip_is_per_path(tmp_path):
+    # The merge keeps one file's deletion and also drops a file nobody deleted.
+    base = _modify_delete_merge(tmp_path)
+    _git(tmp_path, "rm", "-q", "chapter.qmd")
+    _git(tmp_path, "commit", "-qm", "Merge main into feature")
+    _git(tmp_path, "checkout", "-q", "main")
+    _write(tmp_path, "notes.md", "# Notes\n\n" + MAIN_PARA)
+    _git(tmp_path, "commit", "-qam", "main notes")
+    _git(tmp_path, "checkout", "-q", "feature")
+    _git(tmp_path, "merge", "-q", "--no-commit", "-s", "ours", "main")
+    _commit_merge(tmp_path)
+    drops, examined, unreadable = _find(tmp_path, base)
+    assert examined == 2 and unreadable == []
+    assert [d.path for d in drops] == ["notes.md"]
+    assert MAIN_LINE in drops[0].lines
+
+
+def test_detected_rename_that_drops_the_paragraph_is_reported(tmp_path):
+    # The branch renames the file with light edits; the merge keeps only the
+    # renamed copy, without main's paragraph. A rename is not a deletion.
+    renamed = RENAME_BASE.replace("Line 1 ", "Line one ")
+    base = _modify_delete_merge(tmp_path, base_text=RENAME_BASE,
+                                rename_to="moved.qmd", renamed_text=renamed)
+    _drop_the_renamed_file_paragraph(tmp_path, "chapter.qmd", "moved.qmd", renamed)
+    drops, _, _ = _find(tmp_path, base)
+    assert [d.path for d in drops] == ["chapter.qmd"]
+    assert MAIN_LINE in drops[0].lines
+
+
+@pytest.mark.parametrize("kept_lines, reported", [(4, True), (1, False)])
+def test_heavily_edited_rename(tmp_path, kept_lines, reported):
+    # 4 of 10 lines kept sits below git's default 50% but above the check's
+    # 30%, so the rename still pairs and the drop is reported. 1 of 10 is the
+    # documented limit: it reads as a deletion, so nothing is reported.
+    lines = RENAME_BASE.splitlines(keepends=True)
+    renamed = "".join(lines[:kept_lines]) + "".join(
+        f"Rewritten text number {n}, different from the original lines.\n"
+        for n in range(10 - kept_lines)
+    )
+    base = _modify_delete_merge(tmp_path, base_text=RENAME_BASE,
+                                rename_to="moved.qmd", renamed_text=renamed)
+    _drop_the_renamed_file_paragraph(tmp_path, "chapter.qmd", "moved.qmd", renamed)
+    as_deleted = _git(tmp_path, "diff", "--name-only", "--diff-filter=D", "-M", base, "HEAD^1")
+    assert as_deleted == "chapter.qmd", "fixture must sit below git's default threshold"
+    drops, _, _ = _find(tmp_path, base)
+    assert [d.path for d in drops] == (["chapter.qmd"] if reported else [])
+
+
+def test_merge_that_moves_the_file_and_drops_the_paragraph_is_reported(tmp_path):
+    # main deletes chapter.qmd; the branch adds a paragraph; the merge moves
+    # the branch's copy to elsewhere.qmd without that paragraph. Not a kept
+    # deletion: the merge renamed the file itself.
+    base = _modify_delete_merge(tmp_path, deleter="main", base_text=RENAME_BASE)
+    _git(tmp_path, "rm", "-qf", "chapter.qmd")
+    _write(tmp_path, "elsewhere.qmd", RENAME_BASE)
+    _commit_merge(tmp_path)
+    drops, _, _ = _find(tmp_path, base)
+    assert [(d.path, d.parent_index) for d in drops] == [("chapter.qmd", 1)]
+    assert MAIN_LINE in drops[0].lines
+
+
+def test_rename_delete_resolved_as_delete_is_reported(tmp_path):
+    # The documented gap: the renaming side deleted nothing, so the skip
+    # does not arm, and main's paragraph is reported.
+    renamed = RENAME_BASE.replace("Line 1 ", "Line one ")
+    base = _modify_delete_merge(tmp_path, base_text=RENAME_BASE,
+                                rename_to="moved.qmd", renamed_text=renamed)
+    _git(tmp_path, "rm", "-qf", "--ignore-unmatch", "chapter.qmd", "moved.qmd")
+    _commit_merge(tmp_path)
+    drops, _, _ = _find(tmp_path, base)
+    assert "chapter.qmd" in [d.path for d in drops]
+    assert any(MAIN_LINE in d.lines for d in drops if d.path == "chapter.qmd")
+
+
+def test_rename_limit_does_not_turn_a_rename_into_a_deletion(tmp_path):
+    # With diff.renameLimit=1 and two renames, git stops pairing them unless
+    # the check lifts the limit; the rename would then read as a deletion.
+    renamed = RENAME_BASE.replace("Line 1 ", "Line one ")
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "config", "diff.renameLimit", "1")
+    _write(tmp_path, "chapter.qmd", RENAME_BASE)
+    _write(tmp_path, "other.txt", RENAME_BASE.replace("Line", "Row"))
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-qb", "feature")
+    _git(tmp_path, "mv", "chapter.qmd", "moved.qmd")
+    _write(tmp_path, "moved.qmd", renamed)
+    _git(tmp_path, "mv", "other.txt", "other2.txt")
+    _write(tmp_path, "other2.txt",
+           RENAME_BASE.replace("Line", "Row").replace("Row 1 ", "Row one "))
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "move two files")
+    _git(tmp_path, "checkout", "-q", "main")
+    _write(tmp_path, "chapter.qmd", RENAME_BASE + "\n" + MAIN_PARA)
+    _git(tmp_path, "commit", "-qam", "main history")
+    _git(tmp_path, "checkout", "-q", "feature")
+    _git(tmp_path, "merge", "-q", "--no-commit", "main", check=False)
+    _drop_the_renamed_file_paragraph(tmp_path, "chapter.qmd", "moved.qmd", renamed)
+    drops, _, _ = _find(tmp_path, base)
+    assert [d.path for d in drops] == ["chapter.qmd"]
+
+
+@pytest.mark.parametrize("failing", ["exists", "deletion-list", "moved"])
+def test_a_git_failure_marks_the_merge_unreadable(tmp_path, monkeypatch, failing):
+    base = _modify_delete_merge(tmp_path)
+    _git(tmp_path, "rm", "-q", "chapter.qmd")
+    _commit_merge(tmp_path)
+    real = cmd._git
+    if failing == "exists":
+        monkeypatch.setattr(cmd, "_exists", lambda *a, **k: None)
+    else:
+        flag = "--diff-filter=D" if failing == "deletion-list" else "--diff-filter=R"
+        monkeypatch.setattr(cmd, "_git", lambda args, cwd=None: (
+            None if flag in args else real(args, cwd=cwd)))
+    drops, _, unreadable = _find(tmp_path, base)
+    assert drops == [] and len(unreadable) == 1
+
+
+def _remove_loose_object(repo: Path, sha: str) -> None:
+    (repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+
+
+@pytest.mark.parametrize("missing", ["blob", "tree"])
+def test_an_unreadable_object_marks_the_merge_unreadable(tmp_path, missing):
+    # A clone missing the merge's copy of the file read it as empty, so every
+    # line either side added there was reported as dropped (Morrison-Lab/lds#3319,
+    # on a cluster job whose checkout arrived incomplete, Morrison-Lab/lds#3285).
+    base = _conflicting_merge(tmp_path)
+    _write(tmp_path, "chapter.qmd", INTRO + "\n" + BRANCH_PARA + "\n" + MAIN_PARA)
+    _commit_merge(tmp_path)
+    assert _find(tmp_path, base)[0] == []
+    spec = "HEAD:chapter.qmd" if missing == "blob" else "HEAD^{tree}"
+    _remove_loose_object(tmp_path, _git(tmp_path, "rev-parse", spec))
+    drops, examined, unreadable = _find(tmp_path, base)
+    assert drops == [] and examined == 1
+    assert unreadable == [_git(tmp_path, "rev-parse", "HEAD")]
+
+
+def test_a_submodule_entry_is_not_an_unreadable_blob(tmp_path):
+    base = _conflicting_merge(tmp_path)
+    _write(tmp_path, "chapter.qmd", INTRO + "\n" + BRANCH_PARA + "\n" + MAIN_PARA)
+    _git(tmp_path, "add", "-A")
+    head = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "update-index", "--add", "--cacheinfo", f"160000,{head},vendored")
+    _git(tmp_path, "commit", "-qm", "Merge main into feature")
+    drops, _, unreadable = _find(tmp_path, base)
+    assert drops == [] and unreadable == []
