@@ -6,5 +6,5 @@
   it dispatches each named workflow with no started run on the head, on the PR's branch with the PR's number as `pr_number`,
   and comments once per head.
   It dispatches only workflows that declare that input,
-  and never for a fork, a bot's or an outside author's PR, a PR that edits a workflow file, or a conflicting PR.
+  and never for a fork, a bot's PR, an outside author's PR, a PR that edits a workflow file, or a conflicting PR.
   Those are reported in the comment instead, and a failed read stops the run.

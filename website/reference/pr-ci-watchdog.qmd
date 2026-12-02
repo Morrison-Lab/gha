@@ -15,11 +15,11 @@ Call it from a scheduled stub; see `examples/pr-ci-watchdog.yml`.
   the head's earliest check suite, and the PR's latest force push.
 - A workflow counts as run when any run of it, from any event,
   exists for the head commit and did not end in `startup_failure`.
-  A queued, skipped or cancelled run counts.
+  A queued, skipped, or cancelled run counts.
 - Each missing workflow is dispatched on the PR's branch,
   with the PR's number as the `pr_number` input.
 - Nothing is dispatched for a PR whose branch is in a fork,
-  whose author is a bot or not an owner, member or collaborator,
+  whose author is a bot or not an owner, member, or collaborator,
   or which edits a workflow file,
   since a dispatched run gets secrets those PRs' own runs do not.
   The comment says why instead.

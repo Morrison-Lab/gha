@@ -263,7 +263,7 @@ check("a refused dispatch is reported", "Could not dispatch `ci.yml`" in body an
 check("a refused dispatch does not stop the other", "`lint.yml`." in body)
 
 # A failed comment does not stop the next PR, and fails the run at the end.
-api = FakeApi([pr(25, "af" * 20), pr(26, "ba" * 20)], files=FILES, fail_comment=[25])
+api = FakeApi([pr(25, "af" * 20), pr(26, "bc" * 20)], files=FILES, fail_comment=[25])
 lines, ok = wd.run(api, REPO, REQUIRED, 20, NOW, dry_run=False)
 check("failed comment: the next PR is still handled", len(api.comment_bodies()) == 1)
 check("failed comment: the run reports failure", not ok and "COMMENT FAILED" in lines[1])
