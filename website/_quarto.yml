@@ -156,6 +156,7 @@ website:
           - reference/check-iterate-subscripts.qmd
           - reference/check-ball-neighborhoods.qmd
           - reference/check-index-parens.qmd
+          - reference/check-number-sets.qmd
           - reference/check-precedence-parens.qmd
           - reference/check-double-inequalities.qmd
           - reference/check-r-head.qmd

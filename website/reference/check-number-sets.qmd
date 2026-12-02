@@ -1,0 +1,138 @@
+---
+title: "check-number-sets.yml"
+---
+
+Diff-scoped check that flags the natural numbers in math,
+in any spelling,
+and the integers with a `+` script.
+Sources disagree about whether these sets include 0:
+ISO 80000-2 includes it in the natural numbers,
+and many analysis and number-theory texts start at 1.
+The lab writes `\nonnegints` (the set of 0, 1, 2, and so on)
+or `\posints` (the set of 1, 2, 3, and so on) instead,
+from the Morrison-Lab/macros library.
+The rule is in the "The nonnegative and positive integers" entry
+of the macros repository's `notation-choices.qmd`.
+
+The check reads the lines a pull request adds
+to `.qmd`, `.Rmd`, and `.md` files.
+It flags these forms:
+
+- the natural numbers in math:
+  `\mathbb{N}`, `\mathbb N`, `\Nat`, `\bbN`, `\N`, or `\naturals`,
+  with or without a script,
+  so `\mathbb{N}_0`, `\mathbb{N}_1`, `\mathbb{N}^*`, and `\mathbb{N}^+` too;
+- the integers with a `+` subscript or superscript in math:
+  `\mathbb{Z}^+`, `\mathbb{Z}_{+}`, `\bbZ^{+}`, `\Z^+`, or `\integers^+`;
+- the double-struck N character (U+2115),
+  and the double-struck Z character (U+2124)
+  followed by a superscript or subscript plus,
+  anywhere outside code.
+
+Each finding reports the file, the line, and the expression,
+and names the two macros to write instead.
+
+## What passes
+
+The check does not flag:
+
+- `\bbZ` or `\mathbb{Z}` with no `+` script;
+- `\mathbb{Z}_{\geq 0}` spelled out,
+  which `check-macro-expansions` reports with the macro that prints it;
+- a longer macro name that shares a prefix, such as `\Nu` or `\Nabla`;
+- a LaTeX command outside math;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-number-sets: allow: <reason> -->`.
+  The reason is required.
+  A passage that compares notations,
+  or the definition that introduces the natural numbers,
+  is the expected use.
+
+## Why it blocks
+
+Measured 2026-12-01 with `whole-tree: true` over the default inputs:
+
+| Repository | Hits | What they are |
+| ---------- | ---- | ------------- |
+| mcs | 33 | the natural numbers' definition and its convention note, and examples that use them |
+| mds | 12 | sequences, sums, and measure-theory examples indexed by the natural numbers |
+| pds | 4 | the Poisson distribution's support |
+| psw | 3 | the shared-macros table and a notation comparison |
+| lds | 2 | a notation comparison in `AUTHORING.md` |
+| sds | 1 | a count's range |
+| rme | 0 | |
+
+The hits are few, and each needs a reading of which set the passage means,
+so they convert when someone edits them.
+The check blocks lines a pull request adds,
+so no new ambiguous use lands meanwhile.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- A repository macro with another name for the natural numbers is not found.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when an ambiguous number set is found. Set `false` to warn only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-number-sets.yml in your repo.
+# Diff-scoped check: flags the natural numbers (`\mathbb{N}`, `\Nat`,
+# `\mathbb{N}_0`, ...) and the integers with a + script (`\mathbb{Z}^+`) on
+# lines a PR adds, and suggests `\nonnegints` or `\posints` from the macros
+# library, since sources disagree about whether those sets include 0.
+# Blocks by default; existing pages never block, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check ambiguous natural-number sets
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-number-sets.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-number-sets.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-number-sets.yml)
+for the full caller stub.
