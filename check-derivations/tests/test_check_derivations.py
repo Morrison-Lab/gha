@@ -160,6 +160,10 @@ class CheckDerivationsTest(unittest.TestCase):
             str(pair(r"\sqf{\estmeanf{x} - \truemeanf{x}}",
                      r"\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}} + \Expfc{\trainset}{\estmeanf{x}} - \truemeanf{x}}")),
             "E(muhat(x), T)")
+        # Multiplying out a product shows cross terms that cancel; nothing was added and subtracted.
+        self.assertIsNone(pair(
+            r"(\estmeanf{x} - \truemeanf{x})(\estmeanf{x} + \truemeanf{x})",
+            r"\estmeanf{x}\estmeanf{x} + \estmeanf{x}\truemeanf{x} - \truemeanf{x}\estmeanf{x} - \truemeanf{x}\truemeanf{x}"))
         # Hiding the pair in parentheses does not help.
         self.assertEqual(str(pair(r"\estmeanf{x}", r"\truemeanf{x} + (\estmeanf{x} - \truemeanf{x})")), "mu(x)")
         # The other direction passes: the left side holds the term, and the step regroups it, then cancels it.

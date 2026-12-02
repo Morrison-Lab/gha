@@ -319,6 +319,32 @@ def sign_free(term: sp.Expr) -> sp.Expr:
     return -term if term.could_extract_minus_sign() else term
 
 
+MAX_PARTIAL_PRODUCTS = 256
+
+
+def partial_products(expr: sp.Expr) -> set[sp.Expr]:
+    """The sign-free terms that multiplying out each product or small power in expr produces.
+
+    For (x - y)(x + y) these are x^2, xy and y^2, before any of them cancel.
+    """
+    found: set[sp.Expr] = set()
+    for node in sp.preorder_traversal(expr):
+        if node.is_Mul:
+            factors = list(node.args)
+        elif node.is_Pow and node.base.is_Add and node.exp.is_Integer and 1 < node.exp <= 4:
+            factors = [node.base] * int(node.exp)
+        else:
+            continue
+        options = [sp.Add.make_args(factor) for factor in factors]
+        count = 1
+        for terms in options:
+            count *= len(terms)
+        if count < 2 or count > MAX_PARTIAL_PRODUCTS:
+            continue
+        found |= {sign_free(sp.Mul(*combo)) for combo in itertools.product(*options)}
+    return found
+
+
 def is_e(node: sp.Basic) -> bool:
     return isinstance(node, sp.Function) and node.func == E
 
@@ -492,9 +518,13 @@ class Checker:
         Y = Y - mu + mu and Y = mu + (Y - mu) both fail.
         A step whose left side already holds the term passes, such as expanding a definition
         in mu + eps to mu + (Y - mu), regrouping, or cancelling.
+        So does multiplying out a product on the left, as (x - y)(x + y) to x^2 + xy - xy - y^2:
+        each cross term there is one of the left side's partial products.
         """
+        parsed = self.parse(left)
         had = {sign_free(term) for group in self.sums(left) for term in group}
-        had.add(sign_free(self.parse(left)))
+        had.add(sign_free(parsed))
+        had |= partial_products(parsed)
         for group in self.sums(right):
             for a, b in itertools.combinations(group, 2):
                 if sp.expand(a) != 0 and sp.expand(a + b) == 0 and sign_free(a) not in had:
