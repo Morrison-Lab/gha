@@ -40,6 +40,14 @@ The check flags a result div whose statement has no display formula
 (``$$ ... $$`` or a raw ``equation``/``align``-style environment), and one
 whose statement has no line of prose: a line with at least ``MIN_PROSE_WORDS``
 words once math, links' targets and code are removed.
+The prose must also state the conclusion (Ezra, 2026-12-02, on
+Morrison-Lab/pds#565, where "For a random variable $X$ ... and a constant
+$c$:" led into the only statement of the result, a display).
+A sentence counts when it has a verb outside math after its first word,
+unless it only names hypotheses: it opens with "let", "suppose", "assume",
+"given" and the like with no "then", or it opens with "for", "if" or "when"
+and its main clause after the first comma has no verb.
+A conclusion written only in math ("Then $f(x) = 0$.") does not count.
 Whether the prose says what the title says needs the meaning of both, so it
 is left to review.
 A statement that is rightly all prose (a result about an algorithm, say) takes
@@ -151,7 +159,7 @@ beat cancel carry cause choose classify coincide commute compute contain
 converge correspond create decompose decrease define depend determine differ divide
 diverge dominate encourage equal exceed exist explain extend fail favor
 flip follow generalize generate give grow hold hurt imply improve include
-increase inherit interpolate invert keep lie lose make minimize maximize
+increase inherit integrate interpolate invert keep lie lose make minimize maximize
 move multiply negate outperform overfit penalize predict preserve produce
 raise recover reduce regularize remain reproduce require rescale rotate
 satisfy separate shrink simplify solve stay succeed take tend transform
@@ -388,8 +396,71 @@ def statement_gaps(statement: List[Tuple[int, str]]) -> List[str]:
     has_prose = any(
         len(WORD_RE.findall(LINE_MARKER_RE.sub("", line))) >= MIN_PROSE_WORDS
         for line in text.split("\n"))
-    return [gap for gap, ok in (("prose", has_prose), ("formula", has_formula))
+    gaps = [gap for gap, ok in (("prose", has_prose), ("formula", has_formula))
             if not ok]
+    if has_prose and not states_conclusion_in_words(statement):
+        gaps.append("conclusion")
+    return gaps
+
+
+# Sentences that open with one of these words name a hypothesis, not the
+# result's conclusion, unless a "then" follows. "For", "if", "when" and
+# "whenever" open a clause that ends at the first comma, and the main clause
+# after it can still state the conclusion.
+HYPOTHESIS_OPENERS = frozenset("""
+let suppose assume assuming given consider fix take
+""".split())
+COMMA_OPENERS = frozenset("for if when whenever".split())
+THEN_RE = re.compile(r"\bthen\b", re.I)
+# Base forms that a plural subject takes in a conclusion ("the deviations sum
+# to zero"). They stay out of VERBS, where they would read noun titles such as
+# "Sums of squares" as sentences.
+PLURAL_VERBS = frozenset("sum".split())
+PROSE_SENTENCE_RE = re.compile(r"[.!?:;](?=\s|$)|\n\s*\n")
+
+
+def states_conclusion_in_words(statement: List[Tuple[int, str]]) -> bool:
+    """Whether some sentence of ``statement`` states a conclusion in words.
+
+    A conclusion is a sentence with a verb outside math after its first word.
+    A sentence that only names hypotheses ("Let $X$ be a random variable",
+    "For a random variable $X$ and a constant $c$:") does not count, and
+    neither does a conclusion written only in math ("Then $f(x) = 0$.").
+    """
+    text = "\n".join(line for _, line in statement)
+    # A display stands in for a noun inside its sentence, so a sentence that
+    # resumes after it ("with the step size $$...$$ lowers the loss") keeps
+    # its verb. A capital letter after the display starts a new sentence.
+    text = DISPLAY_BLOCK_RE.sub(" X ", text)
+    text = re.sub(r" X (\s*(?:\{#[^}]*\})?\s*)(?=[A-Z])", r" X .\1", text)
+    text = re.sub(r"\{#[^}]*\}", " ", text)
+    text = MATH_RE.sub(" X ", text)
+    text = LINK_RE.sub(r"\1", text)
+    text = CODE_RE.sub(" X ", text)
+    text = "\n".join(LINE_MARKER_RE.sub("", line) for line in text.split("\n"))
+    for sentence in PROSE_SENTENCE_RE.split(text):
+        sentence = " ".join(sentence.split())
+        thens = list(THEN_RE.finditer(sentence))
+        if thens:
+            sentence = sentence[thens[-1].end():]
+        words = [w.lower() for w in WORD_RE.findall(sentence)]
+        if not words:
+            continue
+        if not thens and words[0] in HYPOTHESIS_OPENERS:
+            continue
+        if not thens and words[0] in COMMA_OPENERS:
+            if "," not in sentence:
+                continue
+            sentence = sentence.split(",", 1)[1]
+            words = [w.lower() for w in WORD_RE.findall(sentence)]
+        # A verb inside a relative clause counts too ("the probability that
+        # all of them occur is ..."): cutting at "that" read such a sentence,
+        # whose main verb follows the clause, as verbless.
+        if any(w in AUXILIARIES or w in VERBS or w in PLURAL_VERBS
+               or w.endswith("n't")
+               for w in words[1:]):
+            return True
+    return False
 
 
 def symbolic_hypotheses(statement: List[Tuple[int, str]]) -> List[str]:
@@ -452,7 +523,10 @@ def scan_file(path: str, prefixes: List[str]) -> List[Finding]:
         if not gaps:
             continue
         missing = " and no ".join(
-            {"prose": "sentence in words", "formula": "display formula"}[g]
+            {"prose": "sentence in words", "formula": "display formula",
+             "conclusion": ("sentence that states its conclusion in words "
+                            "(a lead-in that only names the hypotheses does "
+                            "not count)")}[g]
             for g in gaps)
         found.append(Finding(path, div.title_line or div.start, "statement-forms",
                              f"The statement of #{div.ident} has no {missing}. "
