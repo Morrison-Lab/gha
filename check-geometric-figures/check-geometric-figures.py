@@ -297,7 +297,7 @@ def _tracked_path(path: str) -> str:
 
     A path that resolves outside the working directory is kept as written.
     """
-    real = os.path.relpath(os.path.realpath(path))
+    real = os.path.relpath(os.path.realpath(path), os.path.realpath(os.curdir))
     if real == os.pardir or real.startswith(os.pardir + os.sep):
         return path
     return real
