@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Fail an exam whose student PDF leaves too little room to write after a question.
 
 An exam's source can ask for room (Morrison-Lab/answer-space adds a `\\vspace`
