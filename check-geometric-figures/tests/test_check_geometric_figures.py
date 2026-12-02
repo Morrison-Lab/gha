@@ -115,6 +115,59 @@ def test_non_geometric_definition_is_ignored():
     assert def_findings({"a.qmd": d + "\n" + EXM_TABLE}) == []
 
 
+def test_all_mode_checks_a_non_geometric_definition():
+    """Ezra, 2026-12-01: every definition is followed by a figured example."""
+    d = DEF.replace("Precision-recall curve", "Precision").replace(
+        "precision-recall curve", "precision")
+    corpus = {"a.qmd": (d + "\n" + EXM_TABLE).split("\n")}
+    found, seen = geo.check_definitions(corpus, None, True)
+    assert seen == 1 and len(found) == 1
+    assert "Definition def-pr-curve is followed" in found[0][2]
+    corpus = {"a.qmd": (d + "\n" + EXM_FIG).split("\n")}
+    assert geo.check_definitions(corpus, None, True)[0] == []
+
+
+def test_all_mode_keeps_the_geometric_wording_for_a_geometric_term():
+    corpus = {"a.qmd": (DEF + "\n" + EXM_TABLE).split("\n")}
+    found, _ = geo.check_definitions(corpus, None, True)
+    assert "geometric term (\"curve\")" in found[0][2]
+
+
+def test_main_reads_the_definitions_mode(tmp_path, monkeypatch, capsys):
+    import subprocess
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@example.com")  # phi-allow: synthetic test address
+    git("config", "user.name", "t")
+    d = DEF.replace("Precision-recall curve", "Precision").replace(
+        "precision-recall curve", "precision")
+    (tmp_path / "a.qmd").write_text(d + "\n" + EXM_TABLE, encoding="utf-8")
+    git("add", "a.qmd")
+    git("commit", "-q", "-m", "c")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GEOM_WHOLE_TREE", "true")
+    monkeypatch.setenv("GEOM_FAIL", "true")
+    assert geo.main() == 0
+    capsys.readouterr()
+    monkeypatch.setenv("GEOM_DEFINITIONS", "all")
+    assert geo.main() == 1
+    assert "Definition def-pr-curve" in capsys.readouterr().out
+    monkeypatch.setenv("GEOM_DEFINITIONS", "bogus")
+    assert geo.main() == 0
+    assert "neither 'geometric' nor 'all'" in capsys.readouterr().out
+
+
+def test_definitions_default_agrees_across_action_and_workflow():
+    action = (_DIR / "action.yml").read_text(encoding="utf-8")
+    workflow = (_DIR.parent / ".github" / "workflows"
+                / "check-geometric-figures.yml").read_text(encoding="utf-8")
+    assert "default: 'geometric'" in action.split("  definitions:")[1].split("  fail:")[0]
+    assert "default: 'geometric'" in workflow.split("      definitions:")[1].split("      fail:")[0]
+    assert "GEOM_DEFINITIONS: ${{ inputs.definitions }}" in action
+
+
 def test_link_target_in_bold_term_does_not_count():
     d = ("::: {#def-dm}\n\n#### Design matrix\n\n"
          "The **[design matrix](https://x.org/projections.html#d)** is X.\n\n:::\n")

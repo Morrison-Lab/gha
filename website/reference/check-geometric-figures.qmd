@@ -42,11 +42,18 @@ or that example.
 The example's own `no-figure` marker does not excuse the definition;
 `<!-- no-figure: reason -->` inside the definition does.
 
+Ezra widened the definition rule on 2026-12-01:
+every definition is followed by at least one example with a figure,
+and the definition itself stays general.
+Set `definitions: all` to check every `#def-` div this way.
+The default, `geometric`, keeps the narrower set above.
+
 ```yaml
 jobs:
   check:
     uses: Morrison-Lab/gha/.github/workflows/check-geometric-figures.yml@v3
     # with:
+    #   definitions: all    # every definition needs a figured example
     #   window: 40          # lines either side searched for a figure
     #   fail: true          # set false to warn only (defaults to true)
 ```

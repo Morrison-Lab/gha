@@ -35,6 +35,13 @@ on:
         description: Lines either side of a claim searched for a figure.
         type: number
         default: 40
+      definitions:
+        description: >-
+          Which definitions must be followed by an example with a figure:
+          'geometric' (a definition naming a geometric object) or 'all'
+          (every `#def-` div).
+        type: string
+        default: 'geometric'
       fail:
         description: >-
           Fail the workflow when a geometric claim has no figure nearby
@@ -63,6 +70,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           window: ${{ inputs.window }}
+          definitions: ${{ inputs.definitions }}
           fail: ${{ inputs.fail }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.

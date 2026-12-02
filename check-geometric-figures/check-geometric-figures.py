@@ -26,6 +26,11 @@ figure can show; the reason is required.
 A second rule (Ezra, 2026-11-22): a ``#def-`` div whose title or bold term
 names a geometric object (``GEOM_TERM_RE``: curve, plane, distance, margin,
 boundary, region and the rest) is followed by an example with a figure.
+Ezra widened the rule to every definition on 2026-12-01: definitions need
+examples with figures, rather than figures inside the definitions, so a
+definition stays general and the picture goes where the specifics are.
+``GEOM_DEFINITIONS=all`` checks every ``#def-`` div; the default,
+``geometric``, keeps the narrower set for callers that have not opted in.
 ``check_definitions`` finds the next ``#exm-`` div after the definition,
 following ``include`` shortcodes in the definition's file and, for a
 subfile, in each parent page after its include. It stops at the next
@@ -55,6 +60,8 @@ Configuration (environment variables, set by the composite action):
   GEOM_FAIL          "false" => warn only; default "true".
   GEOM_WHOLE_TREE    "true" => scan every tracked matching file in full.
   GEOM_WINDOW        Lines either side of a claim searched for a figure.
+  GEOM_DEFINITIONS   "geometric" (default) => only a definition of a geometric
+                     term needs a figured example; "all" => every definition.
 """
 
 import importlib.util
@@ -207,8 +214,8 @@ RESULT_PREFIXES = ("def-", "thm-", "lem-", "prp-", "cor-", "exr-", "sol-",
 ID_RE = re.compile(r"#([a-z]+-[\w:.-]+)")
 
 DEF_ADVICE = (
-    "add a figure that draws the object to the example after the definition "
-    "(a plot, a diagram, or a `_fig` include), or add "
+    "add a figure to the example after the definition that draws its specific "
+    "instance (a plot, a diagram, or a `_fig` include), or add "
     "<!-- no-figure: reason --> inside the definition if nothing can show it"
 )
 
@@ -346,9 +353,12 @@ def touched(keep: Optional[Set[int]], start: int, end: int) -> bool:
 
 
 def check_definitions(files: Dict[str, List[str]],
-                      wanted: Optional[Dict[str, Optional[Set[int]]]]
+                      wanted: Optional[Dict[str, Optional[Set[int]]]],
+                      all_definitions: bool = False,
                       ) -> Tuple[List[Tuple[str, int, str]], int]:
-    """Geometric definitions whose next example has no figure.
+    """Definitions whose next example has no figure.
+
+    Only definitions of a geometric term, unless ``all_definitions``.
 
     ``files`` maps every scanned path to its lines; ``wanted`` maps the paths
     a diff touched to their added lines (None for the whole tree). A
@@ -388,7 +398,7 @@ def check_definitions(files: Dict[str, List[str]],
             if not div_id(d.attrs).startswith("def-"):
                 continue
             word = geometric_term(content, d)
-            if word is None:
+            if word is None and not all_definitions:
                 continue
             seen += 1
             body = content[d.start - 1:d.end]
@@ -406,8 +416,10 @@ def check_definitions(files: Dict[str, List[str]],
                 continue
             if exf.has_figure(example.lines[ex.start - 1:ex.end]):
                 continue
+            what = (f"Definition of a geometric term (\"{word}\")" if word
+                    else f"Definition {div_id(d.attrs)}")
             findings.append((rel, d.start, (
-                f"Definition of a geometric term (\"{word}\") is followed by "
+                f"{what} is followed by "
                 f"an example ({div_id(ex.attrs)}, {example.path}) with no "
                 f"figure. Fix: {DEF_ADVICE}")))
     return findings, seen
@@ -431,7 +443,8 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: list,
-              whole_tree: bool, window: int) -> Report:
+              whole_tree: bool, window: int,
+              all_definitions: bool = False) -> Report:
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
         out = diffscope.git_paths(["ls-files", "--", *globs])
@@ -477,7 +490,8 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             got = diffscope.read_lines(rel)
             if got is not None:
                 corpus[rel] = got
-    defs, geo_defs = check_definitions(corpus, None if whole_tree else wanted)
+    defs, geo_defs = check_definitions(corpus, None if whole_tree else wanted,
+                                       all_definitions)
     return Report(findings, files, lines, claims, False, defs, geo_defs)
 
 
@@ -493,7 +507,15 @@ def main() -> int:
     except ValueError:
         window = DEFAULT_WINDOW
 
-    report = run_check(base_ref, globs, ignores, whole_tree, window)
+    mode = os.environ.get("GEOM_DEFINITIONS", "geometric").strip().lower()
+    if mode not in ("geometric", "all"):
+        print(f"::warning::GEOM_DEFINITIONS='{mode}' is neither 'geometric' "
+              "nor 'all'; using 'geometric'.")
+        mode = "geometric"
+    all_definitions = mode == "all"
+
+    report = run_check(base_ref, globs, ignores, whole_tree, window,
+                       all_definitions)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -506,7 +528,8 @@ def main() -> int:
     print(f"Examined {report.lines} line(s) across {report.files} file(s), "
           f"{report.claims} geometric claim line(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
-    print(f"Found {report.geometric_defs} definition(s) of a geometric term.")
+    kind = "" if all_definitions else " of a geometric term"
+    print(f"Found {report.geometric_defs} definition(s){kind}.")
     for rel, line, text in report.findings:
         print(f"::{severity} file={rel},line={line}::{format_message(text)}")
     for rel, line, message in report.definitions:
