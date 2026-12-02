@@ -47,7 +47,7 @@ runs:
         set -euo pipefail
         python3 -m venv "$RUNNER_TEMP/check-derivations-venv"
         "$RUNNER_TEMP/check-derivations-venv/bin/python" -m pip install --quiet \
-          sympy==1.14.0 pyyaml==6.0.4 numpy==2.5.5
+          -r "$GITHUB_ACTION_PATH/requirements.txt"
 
     - name: Check the derivations
       shell: bash
