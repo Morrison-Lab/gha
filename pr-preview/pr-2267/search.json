@@ -6028,7 +6028,7 @@
     "href": "reference/check-answer-space.html#example",
     "title": "check-answer-space.yml",
     "section": "Example",
-    "text": "Example\nname: Check answer space\n\non:\n  pull_request:\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: true\n\npermissions:\n  contents: read\n\njobs:\n  answer-space:\n    uses: Morrison-Lab/gha/.github/workflows/check-answer-space.yml@v3\n    # with:\n    #   student-render: quarto render --to pdf\n    #   key-render: quarto render --to pdf --profile solution\n    #   student-dir: _output/assign\n    #   key-dir: _output/solution\n    #   files: Exams/**/*.pdf\n    #   min-space: 2in\n    #   ratio: '1.5'",
+    "text": "Example\nname: Check answer space\n\non:\n  pull_request:\n\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n  cancel-in-progress: true\n\npermissions:\n  contents: read\n\njobs:\n  answer-space:\n    uses: Morrison-Lab/gha/.github/workflows/check-answer-space.yml@v3\n    # with:\n    #   files: Exams/**/*.pdf\n    #   min-space: 2in\n    #   ratio: '1.5'",
     "crumbs": [
       "Overview",
       "Reference",
