@@ -1417,7 +1417,7 @@ cookieconsent.run({
 <li>the answer’s length is the question’s inked height in the key, minus its inked height in the student copy, where the key’s question ends at a line opening with a <code>key-stop</code> word, such as a grading rubric’s “Grading”, since a student writes no rubric.</li>
 </ul>
 <p>A question fails when its room is below <code>min-space</code>, or below <code>ratio</code> times its answer’s length. A need larger than a fresh page holds below the question’s own text is capped at that, so a long answer asks for a page to itself. A question whose own text fills its page gets no cap and fails, since no page leaves room below it. The room counts only the page the question ends on.</p>
-<p>The check exits 2, whatever <code>fail</code> says, when no student PDF matches, a key is missing, a PDF holds no question heading, or a key lacks a question the student copy has, because a check over nothing must not read as a pass.</p>
+<p>The check exits 2, whatever <code>fail</code> says, when a <code>files</code> glob matches no student PDF, a key is missing, a PDF holds no question heading, or a key lacks a question the student copy has, because a check over nothing must not read as a pass.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1548,7 +1548,6 @@ cookieconsent.run({
 <section id="running-it-locally" class="level2">
 <h2 class="anchored" data-anchor-id="running-it-locally">Running it locally</h2>
 <p>After rendering both profiles, <code>python3 check-answer-space/check_answer_space.py</code> reads the same settings from <code>CAS_</code>-prefixed environment variables (<code>CAS_MIN_SPACE=1.5in</code>), and <code>--student midterm.pdf --key midterm-key.pdf</code> checks one pair.</p>
-<p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-answer-space.yml"><code>examples/check-answer-space.yml</code></a> for the caller stub.</p>
 
 
 </section>
