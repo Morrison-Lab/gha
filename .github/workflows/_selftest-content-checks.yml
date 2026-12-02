@@ -7797,3 +7797,64 @@ jobs:
           student-dir: ${{ runner.temp }}/cas/crowded/assign
           key-dir: ${{ runner.temp }}/cas/crowded/solution
           fail: 'false'
+
+  derivations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Install SymPy, PyYAML, NumPy and pytest
+        shell: bash
+        run: python3 -m pip install --quiet sympy==1.14.0 pyyaml==6.0.4 numpy==2.5.5 pytest
+      - name: Run check-derivations unit tests
+        shell: bash
+        run: python3 -m pytest check-derivations/tests -q
+      - name: Write the fixture repositories
+        shell: bash
+        run: python3 check-derivations/tests/make_fixture.py "$RUNNER_TEMP/cdv"
+      - name: Check a correct proof
+        uses: ./check-derivations
+        with:
+          python-version: ''
+          working-directory: ${{ runner.temp }}/cdv/good
+      - name: Check a proof with a step that does not follow, expecting a failure
+        id: derivations-expected-failure
+        continue-on-error: true
+        uses: ./check-derivations
+        with:
+          python-version: ''
+          working-directory: ${{ runner.temp }}/cdv/bad
+      - name: Check a subfile named in paths that has no sidecar, expecting a failure
+        id: derivations-missing-sidecar
+        continue-on-error: true
+        uses: ./check-derivations
+        with:
+          python-version: ''
+          working-directory: ${{ runner.temp }}/cdv/good
+          paths: chapters/_subfiles/_thm-none.qmd
+      - name: Assert the failing calls actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.derivations-expected-failure.outcome }}
+          MISSING: ${{ steps.derivations-missing-sidecar.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ] || [ "$MISSING" != "failure" ]; then
+            echo "::error::expected check-derivations to fail on a broken step and on a missing sidecar, got '$OUTCOME' and '$MISSING'"
+            exit 1
+          fi
+      - name: Check the broken proof with fail off
+        uses: ./check-derivations
+        with:
+          python-version: ''
+          working-directory: ${{ runner.temp }}/cdv/bad
+          fail: 'false'

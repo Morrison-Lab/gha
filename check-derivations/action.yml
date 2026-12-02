@@ -1,0 +1,64 @@
+name: Check derivations
+description: >-
+  Check that each step of a displayed derivation follows from the line before
+  it by the rules its justification names, with SymPy, and that every line is
+  true under a simulated regression model. A subfile opts in with a
+  <subfile>.derivations.yml sidecar naming its displays. Installs pinned
+  SymPy, PyYAML and NumPy in a virtual environment under the runner's temp
+  directory.
+inputs:
+  python-version:
+    description: Python version to set up; empty uses the runner's python3.
+    default: '3.x'
+  working-directory:
+    description: The repository root; the other paths are relative to it.
+    default: '.'
+  dirs:
+    description: >-
+      Space-separated directories searched for *.derivations.yml sidecars,
+      leaving out hidden directories and _site, _freeze, _book, _output and
+      node_modules.
+    default: '.'
+  paths:
+    description: >-
+      Space-separated sidecars or subfiles to check instead of searching dirs.
+      One with no sidecar fails the check.
+    default: ''
+  notation:
+    description: >-
+      Space-separated YAML files of macros, symbols and rules, merged over the
+      bundled derivations/notation.yml and derivations/rules.yml.
+    default: ''
+  fail:
+    description: Fail on a step that does not follow (else warning annotations only).
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      if: inputs.python-version != ''
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install SymPy, PyYAML and NumPy
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 -m venv "$RUNNER_TEMP/check-derivations-venv"
+        "$RUNNER_TEMP/check-derivations-venv/bin/python" -m pip install --quiet \
+          sympy==1.14.0 pyyaml==6.0.4 numpy==2.5.5
+
+    - name: Check the derivations
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CDV_DIRS: ${{ inputs.dirs }}
+        CDV_NOTATION: ${{ inputs.notation }}
+        CDV_FAIL: ${{ inputs.fail }}
+        CDV_PATHS: ${{ inputs.paths }}
+      run: |
+        set -euo pipefail
+        read -r -a paths <<< "$CDV_PATHS"
+        "$RUNNER_TEMP/check-derivations-venv/bin/python" -u \
+          "$GITHUB_ACTION_PATH/check_derivations.py" "${paths[@]}"

@@ -1,0 +1,141 @@
+---
+title: "check-derivations.yml"
+---
+
+Check that each step of a displayed derivation follows from the line before it,
+by the rules its justification names,
+and that every line of it is true.
+A review of the bias and variance proofs in Morrison-Lab/lds (lds#3523)
+found steps that did not follow from the line before,
+expectations that had dropped what they average over,
+and a proof whose steps ran in the wrong order.
+None of these breaks a render, and no other check reads the math for them.
+The check was built in lds and moved here so that every notes repository can call it.
+
+## What a derivation looks like
+
+A derivation is an `aligned` display whose rows are a chain of `&=` steps,
+each with its justification after `&&`:
+
+```latex
+$$
+\begin{aligned}
+\Var{\estmeanf{x}}
+&= \Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}} && (\href{...#def-variance}{\text{variance}}) \\
+&= \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\text{deviation from the mean}) .
+\end{aligned}
+$$ {#eq-variance-steps}
+```
+
+A subfile opts in with a sidecar, `<subfile>.derivations.yml` beside it,
+which names the displays to check:
+
+```yaml
+displays:
+  eq-variance-steps:          # by its eq- label
+  display-2:                  # or as the 2nd $$ display of the file,
+    lhs: '\bias{\predval}'    # with its first left-hand side, so it cannot silently move
+  eq-bias-variance:
+    identity: true            # an equation to check by simulation alone
+```
+
+A sidecar may also add `macros`, `sources`, `constants`, `operators`, `targets` and `rules` of its own,
+and may list a step as an expected failure,
+with a reason and the step's right-hand side, which pins the entry to its step:
+
+```yaml
+displays:
+  display-2:
+    lhs: '\erf{\predval} - \bias{\predval}'
+    expect-fail:
+      1:
+        reason: "writes the average fit as its definition without citing it"
+        rhs: '\paren{\predval - \truemeanf{\predvar}} - \paren{\Epredval - \truemeanf{\predvar}}'
+```
+
+An expected failure that passes is an error, so the list only shrinks.
+
+## What it checks
+
+Each step is checked with SymPy.
+Both sides are rewritten with the rules the step's justification names, plus plain algebra,
+and must then agree.
+
+- A justification linked with `\href` is matched to a rule by its link target,
+  and otherwise by its words.
+  Words that fit several rules are tried with each,
+  and the step passes if one reading makes it follow.
+- A justification that names no known rule fails,
+  and so does a step that needs a rule its justification does not name.
+- Expectations are function symbols `E(body, *sources)`,
+  where the sources are the random quantities averaged over
+  (the training set `T` and the new outcome `Y`).
+  An expectation drops the sources its body does not depend on,
+  and one over no remaining source is its body;
+  every other move, linearity included, needs a named rule.
+- Every symbol must be declared random, with its sources, or constant,
+  and a macro of the input keeps its argument,
+  so a step that changes the input fails.
+
+Every display it checks is also evaluated under a simulated model:
+regression at one input value with a biased straight-line fit,
+simulated training sets crossed with new outcomes.
+The simulation expands only the rules marked `definition: true`,
+so a wrong rule, or a line a rule lets through that is false, fails there.
+
+The bundled notation and rules,
+in `check-derivations/derivations/notation.yml` and `check-derivations/derivations/rules.yml`,
+cover the lab's shared macros for prediction, bias and variance.
+A macro or justification the checker does not know is an error naming where to add it:
+the sidecar, a file passed as `notation`, or the bundled files here.
+When a step fails, fix the step or name the rule it needs;
+do not add a rule broader than the step's citation.
+A step the checker passes still needs a reviewer to confirm that its justification matches the cited source.
+
+A repository with no sidecar passes with a notice.
+A sidecar or subfile named in `paths` that has no sidecar exits 2,
+whatever `fail` says,
+because a check over nothing must not read as a pass.
+
+## Inputs
+
+| Input | Type | Default | Description |
+|---|---|---|---|
+| `dirs` | string | `'.'` | Space-separated directories searched for sidecars, leaving out hidden directories and `_site`, `_freeze`, `_book`, `_output` and `node_modules`. |
+| `paths` | string | `''` | Space-separated sidecars or subfiles to check instead of searching `dirs` (composite action only). |
+| `notation` | string | `''` | Space-separated YAML files of notation and rules, merged over the bundled ones. |
+| `fail` | boolean | `true` | Fail on a finding; false gives warning annotations only. |
+| `runs-on` | string | `''` | Runner label; empty uses `CI_RUNNER` in a private repository, else `ubuntu-latest` (reusable workflow only). |
+| `python-version` | string | `'3.x'` | Python version to set up; empty uses the runner's `python3` (composite action only). |
+| `working-directory` | string | `'.'` | The repository root (composite action only). |
+
+The action installs pinned SymPy, PyYAML and NumPy in a virtual environment under the runner's temp directory.
+
+## Example
+
+```yaml
+name: Check derivations
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-derivations.yml@v3
+    # with:
+    #   dirs: chapters
+    #   notation: tools/derivations-notation.yml
+```
+
+## Running it locally
+
+With SymPy, PyYAML and NumPy installed,
+`python3 ../gha/check-derivations/check_derivations.py` checks every sidecar under the current directory,
+and `--dirs`, `--notation` and `--no-fail` match the inputs
+(or set `CDV_DIRS`, `CDV_NOTATION` and `CDV_FAIL`).
+Name a subfile or sidecar to check it alone.
+The self-test is `python3 -m pytest check-derivations/tests -q`.
