@@ -1389,6 +1389,8 @@ cookieconsent.run({
   <ul>
   <li><a href="#what-a-derivation-looks-like" id="toc-what-a-derivation-looks-like" class="nav-link active" data-scroll-target="#what-a-derivation-looks-like">What a derivation looks like</a></li>
   <li><a href="#what-it-checks" id="toc-what-it-checks" class="nav-link" data-scroll-target="#what-it-checks">What it checks</a></li>
+  <li><a href="#definition-steps" id="toc-definition-steps" class="nav-link" data-scroll-target="#definition-steps">Definition steps</a></li>
+  <li><a href="#the-simulated-model-and-the-bundled-rules" id="toc-the-simulated-model-and-the-bundled-rules" class="nav-link" data-scroll-target="#the-simulated-model-and-the-bundled-rules">The simulated model and the bundled rules</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
   <li><a href="#running-it-locally" id="toc-running-it-locally" class="nav-link" data-scroll-target="#running-it-locally">Running it locally</a></li>
@@ -1425,8 +1427,8 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode latex code-with-copy"><code class="sourceCode latex"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ss">$$</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">\begin</span>{<span class="ex">aligned</span>}</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="sc">\Var</span><span class="ss">{</span><span class="sc">\estmeanf</span><span class="ss">{x}}</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ss">&amp;= </span><span class="sc">\Expfc</span><span class="ss">{</span><span class="sc">\trainset</span><span class="ss">}{</span><span class="sc">\sqf</span><span class="ss">{</span><span class="sc">\devn</span><span class="ss">(</span><span class="sc">\estmeanf</span><span class="ss">{x})}} &amp;&amp; (</span><span class="sc">\href</span><span class="ss">{...#def-variance}{</span><span class="sc">\text</span>{variance}<span class="ss">}) </span><span class="sc">\\</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ss">&amp;= </span><span class="sc">\Expfc</span><span class="ss">{</span><span class="sc">\trainset</span><span class="ss">}{</span><span class="sc">\sqf</span><span class="ss">{</span><span class="sc">\estmeanf</span><span class="ss">{x} - </span><span class="sc">\Expfc</span><span class="ss">{</span><span class="sc">\trainset</span><span class="ss">}{</span><span class="sc">\estmeanf</span><span class="ss">{x}}}} &amp;&amp; (</span><span class="sc">\text</span>{deviation from the mean}<span class="ss">) .</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ss">&amp;= </span><span class="sc">\Expfc</span><span class="ss">{</span><span class="sc">\trainset</span><span class="ss">}{</span><span class="sc">\sqf</span><span class="ss">{</span><span class="sc">\devn</span><span class="ss">(</span><span class="sc">\estmeanf</span><span class="ss">{x})}} &amp;&amp; (</span><span class="sc">\href</span><span class="ss">{...#def-variance}{</span><span class="sc">\text</span>{definition of variance}<span class="ss">}) </span><span class="sc">\\</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ss">&amp;= </span><span class="sc">\Expfc</span><span class="ss">{</span><span class="sc">\trainset</span><span class="ss">}{</span><span class="sc">\sqf</span><span class="ss">{</span><span class="sc">\estmeanf</span><span class="ss">{x} - </span><span class="sc">\Expfc</span><span class="ss">{</span><span class="sc">\trainset</span><span class="ss">}{</span><span class="sc">\estmeanf</span><span class="ss">{x}}}} &amp;&amp; (</span><span class="sc">\href</span><span class="ss">{...#def-deviation-pop-mean}{</span><span class="sc">\text</span>{definition of deviation from the mean}<span class="ss">}) .</span></span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="kw">\end</span>{<span class="ex">aligned</span>}</span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ss">$$</span> {#eq-variance-steps}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A subfile opts in with a sidecar, <code>&lt;subfile&gt;.derivations.yml</code> beside it, which names the displays to check:</p>
@@ -1456,6 +1458,26 @@ cookieconsent.run({
 <li>Expectations are function symbols <code>E(body, *sources)</code>, where the sources are the random quantities averaged over (the training set <code>T</code> and the new outcome <code>Y</code>). An expectation drops the sources its body does not depend on, and one over no remaining source is its body; every other move, linearity included, needs a named rule.</li>
 <li>Every symbol must be declared random, with its sources, or constant, and a macro of the input keeps its argument, so a step that changes the input fails.</li>
 </ul>
+</section>
+<section id="definition-steps" class="level2">
+<h2 class="anchored" data-anchor-id="definition-steps">Definition steps</h2>
+<p>A step that applies a definition says so, and applies it in the form the notes give it (Morrison-Lab/lds#3581; Ezra Morrison, 2026-12-02). A step needs a definition, a rule marked <code>definition: true</code>, when it no longer follows without it. Each definition it needs must pass three tests.</p>
+<ul>
+<li>Its justification says “definition of” the term, such as <code>definition of variance</code>. The words “definition of X” match a definition whose own names hold X.</li>
+<li>The justification links the definition, a URL ending in one of the rule’s anchors, such as <code>pds/variance-covariance.html#def-variance</code>.</li>
+<li>The side the definition expands into gains the definition’s glyphs. The variance is the expectation of the squared deviation, so a step citing it writes <code>\devn</code>, and expands the deviation in a step of its own, rather than going straight to a squared difference. The glyphs are each function the rule’s rewrite writes that another definition defines, unless the rule lists its own <code>glyphs</code>. A definition <code>uses</code> the definitions of its glyphs, so a step that skips the form still follows, and is reported for skipping it. A definition a step reaches through another rule’s <code>uses</code> is held to the same tests, so citing the variance alone does not excuse expanding the deviation. Read the other way, a step that folds a definition back into its notation must show the glyphs on the line before.</li>
+</ul>
+<p>A rule with <code>restates: &lt;rule&gt;</code> states a definition in another form, such as <code>variance-of-prediction</code>, lds’s squared difference. A step that needs it fails, and the message names the definition to cite instead.</p>
+<p>Steps written before the rule go in the display’s <code>definition-exempt</code> list, pinned to the step by its right-hand side, like <code>expect-fail</code>. An exempt step that now meets the rule is an error, so the list only shrinks, and new content meets the rule as it opts in.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">displays</span><span class="kw">:</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">eq-variance-steps</span><span class="kw">:</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">definition-exempt</span><span class="kw">:</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">1</span><span class="kw">:</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">reason</span><span class="kw">:</span><span class="at"> </span><span class="st">"written before lds#3581"</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">rhs</span><span class="kw">:</span><span class="at"> </span><span class="st">'\Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}}'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="the-simulated-model-and-the-bundled-rules" class="level2">
+<h2 class="anchored" data-anchor-id="the-simulated-model-and-the-bundled-rules">The simulated model and the bundled rules</h2>
 <p>Every display it checks is also evaluated under a simulated model: regression at one input value with a biased straight-line fit, simulated training sets crossed with new outcomes. The simulation expands only the rules marked <code>definition: true</code>, so a wrong rule, or a line a rule lets through that is false, fails there.</p>
 <p>The bundled files <code>check-derivations/derivations/notation.yml</code> and <code>check-derivations/derivations/rules.yml</code> cover the lab’s shared macros for prediction, bias, and variance. A macro or justification the checker does not know is an error, which names where to add it: the sidecar, a file passed as <code>notation</code>, or the bundled files here. When a step fails, fix the step or name the rule it needs; do not add a rule broader than the step’s citation. A step the checker passes still needs a reviewer, to confirm that its justification matches the cited source.</p>
 <p>A repository with no sidecar passes with a notice. A sidecar or subfile named in <code>paths</code> that has no sidecar exits 2, whatever <code>fail</code> says, because a check over nothing must not read as a pass.</p>
@@ -1526,21 +1548,21 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check derivations</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> main</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-derivations.yml@v3</span></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="co">    #   dirs: chapters</span></span>
-<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="co">    #   notation: tools/derivations-notation.yml</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check derivations</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> main</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-derivations.yml@v3</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="co">    #   dirs: chapters</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="co">    #   notation: tools/derivations-notation.yml</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="running-it-locally" class="level2">
 <h2 class="anchored" data-anchor-id="running-it-locally">Running it locally</h2>
