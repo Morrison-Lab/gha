@@ -1,7 +1,7 @@
 - `claude-code-review`: each review round now settles the previous round's findings (gha#2270).
   The prior review context asks the reviewer to list each finding of the last round
   that was not clean under `### Earlier findings`,
-  and to mark it fixed, rebutted or still open, judged against the head.
+  and to mark it fixed, rebutted, or still open, judged against the head.
   The context now carries the last five replies from people with write access,
   so a rebuttal posted as a PR comment reaches the reviewer.
   `classify-review-verdict.sh` reads a CLEAN review that admits it left earlier findings unsettled

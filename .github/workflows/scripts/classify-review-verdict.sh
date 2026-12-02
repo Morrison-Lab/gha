@@ -124,9 +124,9 @@ def _has_no_diff_claim():
 # them against the current head ... they remain for the author to settle" and
 # "Whether the earlier findings are still open is not settled by this review.",
 # then gave the verdict CLEAN, and require-clean-verdict passed. The prompt now
-# asks each round to mark every earlier finding fixed, rebutted or still open;
+# asks each round to mark every earlier finding fixed, rebutted, or still open;
 # this guard fails closed when the review's own words say it did not.
-# Matched over the whole review, outside quotes, code, fences and blockquotes,
+# Matched over the whole review, outside quotes, code, fences, and blockquotes,
 # because the admission sat in the body as well as under the verdict.
 _PRIOR = r"(?:earlier|prior|previous|last\s+round(?:['’]s)?|open)"
 _UNSETTLED_PRIOR_RE = re.compile(
