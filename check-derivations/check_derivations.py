@@ -60,6 +60,7 @@ when a sidecar or subfile named on the command line has no sidecar, since a chec
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import itertools
 import os
 import re
@@ -653,6 +654,11 @@ def glyph_macros(notation: Notation, glyph: str) -> str:
     return " or ".join(names) if names else glyph
 
 
+def links_to(url: str, anchor: str) -> bool:
+    """Whether a link's target is the anchor, as a whole path segment: x/pds/... but not x/xpds/..."""
+    return url == anchor or url.endswith("/" + anchor)
+
+
 def term_of(rule: Rule) -> str:
     return definition_term(rule.names[0]) if rule.names else rule.rule_id
 
@@ -666,11 +672,19 @@ def passing_readings(checker: Checker, step: Step, left: sp.Expr, right: sp.Expr
 
 
 def applied_rules(checker: Checker, reading: tuple[Rule, ...], left: sp.Expr, right: sp.Expr) -> list[Rule]:
-    """The definitions (and restatements of one) a step needs: without the rule, it no longer follows."""
+    """The definitions (and restatements of one) a step needs: without the rule, it no longer follows.
+
+    A definition the reading reaches through another rule's `uses`, such as the deviation
+    the variance uses, counts too, so citing the variance does not excuse expanding the deviation.
+    """
     algebra = [r for r in checker.notation.rules.values() if r.algebra]
+    full = checker.closure(list(reading))
     needed = []
-    for rule in {r.rule_id: r for r in reading if r.definition or r.restates}.values():
-        rest = [r for r in reading if r.rule_id != rule.rule_id]
+    for rule in full:
+        if not (rule.definition or rule.restates):
+            continue
+        # The closure already taken, minus this rule, with no `uses` left to bring it back.
+        rest = [dataclasses.replace(r, uses=[]) for r in full if r.rule_id != rule.rule_id]
         if checker.difference(left, right, algebra + rest) != 0:
             needed.append(rule)
     return needed
@@ -689,7 +703,7 @@ def rule_problem(checker: Checker, step: Step, rule: Rule, left: sp.Expr, right:
     cited = [(name, url) for name, url in step.justification if rule in notation.rules_for(name, url)]
     if not any(says_definition(name) for name, _ in cited):
         problems.append(f"applies the definition of {term}, so its justification should say (definition of {term}){where}")
-    elif rule.anchors and not any(url and any(url.endswith(a) for a in rule.anchors) for _, url in cited):
+    elif rule.anchors and not any(url and any(links_to(url, a) for a in rule.anchors) for _, url in cited):
         problems.append(f"applies the definition of {term}, so link (definition of {term}) to {rule.anchors[0]}")
     head = rule_head(rule)
     for glyph in definition_glyphs(notation, rule):
@@ -715,7 +729,7 @@ def definition_problem(checker: Checker, step: Step) -> str | None:
             found = [p for p in found if p]
             if not found:
                 return None
-            problems.append(found[0])
+            problems.append("; and it ".join(found))
     except ParseError:
         return None  # check_step reports a step it cannot read
     return problems[0] if problems else None

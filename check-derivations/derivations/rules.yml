@@ -8,7 +8,7 @@
 # restates: the definition a rule states in another form; a step that needs the rule fails,
 #   since it applies the definition in a form the definition does not give.
 # A step that needs a definition (or a restatement of one) must cite it as "definition of X",
-#   linked to its first anchor, and its expanded side must gain the glyphs (lds#3581).
+#   linked to one of its anchors, and its expanded side must gain the glyphs (lds#3581).
 # linearity: true lets an expectation split over sums and pull out non-random factors.
 # uses: the rules a result follows from, such as a theorem proved by linearity alone.
 # definition: true marks a definition, the only rules simulate_derivations.py expands.

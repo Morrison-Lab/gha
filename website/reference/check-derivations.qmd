@@ -94,7 +94,7 @@ Each definition it needs must pass three tests.
   such as `definition of variance`.
   The words "definition of X" match a definition whose own names hold X.
 - The justification links the definition,
-  a URL ending in the rule's first anchor,
+  a URL ending in one of the rule's anchors,
   such as `pds/variance-covariance.html#def-variance`.
 - The side the definition expands into gains the definition's glyphs.
   The variance is the expectation of the squared deviation,
@@ -107,6 +107,8 @@ Each definition it needs must pass three tests.
   A definition `uses` the definitions of its glyphs,
   so a step that skips the form still follows,
   and is reported for skipping it.
+  A definition a step reaches through another rule's `uses` is held to the same tests,
+  so citing the variance alone does not excuse expanding the deviation.
   Read the other way, a step that folds a definition back into its notation
   must show the glyphs on the line before.
 

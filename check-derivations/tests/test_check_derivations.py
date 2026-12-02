@@ -368,6 +368,29 @@ class CheckDerivationsTest(unittest.TestCase):
         code, out = run(unlabeled, exempt.replace("      1:", "      2:"))
         self.assertIn("step 2 is no longer the step its definition-exempt entry names", out)
 
+    def test_a_definition_another_rule_uses_is_still_checked(self):
+        # The squared estimation error uses the estimation error, so citing both must not hide
+        # an unlabeled, unlinked expansion of the estimation error (review of gha#2282).
+        display = (
+            "$$\n\\begin{aligned}\n\\Expfc{\\trainset}{\\sqf{\\erf{\\estmeanf{x}}}}\n"
+            "&= \\Expfc{\\trainset}{\\sqf{\\estmeanf{x} - \\truemeanf{x}}} && "
+            "\\text{(expected squared estimation error; estimation error)} .\n"
+            "\\end{aligned}\n$$ {#eq-two}\n"
+        )
+        code, out = run(display, "displays:\n  eq-two:\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("eq-two, step 1: applies the definition of estimation error, so its justification should say", out)
+        # And the variance cited alone cannot expand the deviation it uses.
+        code, out = self.skip_display(r"\Var{\estmeanf{x}}",
+                                      r"\Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}}",
+                                      "definition of variance", f"{PDS}variance-covariance.html#def-variance")
+        self.assertIn("applies the definition of deviation from the mean, so its justification should say", out)
+
+    def test_a_link_must_end_in_a_whole_anchor(self):
+        code, out = run(mutate(rf"\href{{{PDS}variance-covariance.html#def-variance}}",
+                               r"\href{https://example.org/xpds/variance-covariance.html#def-variance}"))
+        self.assertIn("eq-steps, step 1: applies the definition of variance, so link", out)
+
     def test_a_cited_definition_the_step_does_not_need_is_not_checked(self):
         # Only a definition the step needs (it no longer follows without it) is held to the rule.
         code, out = run(mutate(r"\text{(linearity of expectation)}", r"\text{(linearity of expectation; prediction error)}"))
