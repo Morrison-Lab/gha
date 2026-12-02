@@ -1,12 +1,14 @@
 name: Check function graphs
 description: >-
   Diff-scoped, warn-only check that flags a definition div (`#def-`) of a
-  function of one or two inputs with no graph inside it, when the diff adds
-  a line to the div. Every definition for a function of one or two inputs
-  includes a graph of that function, in 2D or 3D (Ezra, 2026-11-10;
-  Morrison-Lab/psw#574). A candidate is a definition whose first display
-  equation defines `name(a)` or `name(a, b)` with scalar arguments; a graph
-  is what check-exm-figures counts as a figure; an
+  function of one or two inputs when no example after it graphs a specific
+  instance, when the diff adds a line to the div. The rule (Ezra,
+  2026-11-10, Morrison-Lab/psw#574; moved from the definition to its
+  example on 2026-12-01) is a graph in 2D or 3D. A candidate is a
+  definition whose first display equation defines `name(a)` or
+  `name(a, b)` with scalar arguments; the example is the first `#exm-` div
+  after it, found through includes as check-geometric-figures finds it; a
+  graph is what check-exm-figures counts as a figure; an
   `<!-- no-graph: reason -->` comment in the div is a justified exception.
   Warn-only by default, because spotting a function definition is a
   heuristic.

@@ -28,9 +28,18 @@ NO_GRAPH = (
 )
 
 
+EXAMPLE_WITH_GRAPH = (
+    "\n::: {#exm-sigmoid}\n#### A sigmoid\n\n"
+    "```{r}\n#| label: fig-sigmoid\ncurve(plogis, -5, 5)\n```\n\n:::\n"
+)
+
+
 def missing(text: str):
-    """(opening line, arity) of each candidate with no graph."""
-    found, _ = fng.scan_file(text.split("\n"), None)
+    """(opening line, arity) of each candidate whose example has no graph."""
+    lines = text.split("\n")
+    finder = fng.example_finder({"page.qmd": lines})
+    found, _ = fng.scan_file(lines, None,
+                             lambda d: finder("page.qmd", lines, d))
     return [(d.start, d.arity) for d in found]
 
 
@@ -109,13 +118,33 @@ def test_only_the_first_display_equation_counts():
     "```{r}\n#| label: fig-sigmoid\ncurve(plogis, -5, 5)\n```",
     "See @fig-sigmoid.",
 ])
-def test_figure_in_the_div_is_a_graph(figure):
+def test_figure_in_the_next_example_is_a_graph(figure):
+    example = f"\n::: {{#exm-s}}\nFor instance:\n\n{figure}\n\n:::\n"
+    assert missing(NO_GRAPH + example) == []
+
+
+@pytest.mark.parametrize("figure", [
+    "![Graph of the sigmoid](images/sigmoid.png)",
+    "See @fig-sigmoid.",
+])
+def test_figure_in_the_definition_alone_does_not_count(figure):
+    """Ezra, 2026-12-01: definitions need examples with figures."""
     doc = NO_GRAPH.replace("\n\n:::\n", f"\n\n{figure}\n\n:::\n")
-    assert missing(doc) == []
+    assert missing(doc) == [(1, 1)]
 
 
-def test_figure_after_the_div_does_not_count():
+def test_figure_after_the_div_but_outside_an_example_does_not_count():
     assert missing(NO_GRAPH + "\n![Graph](a.png)\n") == [(1, 1)]
+
+
+def test_example_without_a_graph_is_flagged():
+    example = "\n::: {#exm-s}\nThe sigmoid of 0 is 1/2.\n:::\n"
+    assert missing(NO_GRAPH + example) == [(1, 1)]
+
+
+def test_a_result_between_ends_the_search_for_the_example():
+    between = "\n::: {#thm-t}\nA theorem.\n:::\n"
+    assert missing(NO_GRAPH + between + EXAMPLE_WITH_GRAPH) == [(1, 1)]
 
 
 def test_no_graph_comment_with_a_reason_exempts():
@@ -132,6 +161,7 @@ def test_message_names_the_id_and_the_inputs():
     found, _ = fng.scan_file(def_with("f(x, y) = x y").split("\n"), None)
     msg = fng.format_message(found[0])
     assert "#def-a" in msg and "two inputs" in msg and "no-graph" in msg
+    assert "example" in msg
 
 
 # -- git: diff scoping end to end --------------------------------------------
@@ -183,6 +213,22 @@ def test_touching_an_old_definition_flags_it(repo):
     _commit(repo, "old.qmd", NO_GRAPH)
     _write(repo, "old.qmd", NO_GRAPH.replace("The **sigmoid**", "The **logistic sigmoid**"))
     assert [f for f, _ in _run("HEAD").findings] == ["old.qmd"]
+
+
+def test_new_definition_followed_by_a_graphed_example_passes(repo):
+    _commit(repo, "x.qmd", "text\n")
+    _write(repo, "new.qmd", NO_GRAPH + EXAMPLE_WITH_GRAPH)
+    assert _run("HEAD").findings == []
+
+
+def test_subfile_definition_finds_the_example_in_its_parent_page(repo):
+    _commit(repo, "x.qmd", "text\n")
+    _write(repo, "_subfiles/_def-sigmoid.qmd", NO_GRAPH)
+    _write(repo, "_subfiles/_exm-sigmoid.qmd", EXAMPLE_WITH_GRAPH)
+    _write(repo, "page.qmd",
+           "{{< include _subfiles/_def-sigmoid.qmd >}}\n\n"
+           "{{< include _subfiles/_exm-sigmoid.qmd >}}\n")
+    assert _run("HEAD").findings == []
 
 
 def test_no_base_ref_skips_instead_of_scanning_the_tree(repo):
