@@ -266,6 +266,13 @@ def test_a_mention_mid_line_is_not_a_heading(tmp_path):
     assert list(cas.analyze(student, {"Question"})) == ["1"]
 
 
+def test_a_tall_question_heading_is_not_a_section_heading(tmp_path):
+    body = [text(160 + 20 * i, "Body text of the second question.") for i in range(3)]
+    page = [[text(100, "Question 1", size=18), text(130, "Question 2", size=18), *body, footer(1)]]
+    got = cas.analyze(write_pdf(tmp_path / "s.pdf", page), {"Question"})
+    assert got["1"].room == pytest.approx(130 - 118, abs=6)
+
+
 def test_bad_settings_exit_2(tmp_path, monkeypatch, capsys):
     page = two_questions(400)
     for name, value in [("CAS_MIN_SPACE", "2 inches"), ("CAS_RATIO", "lots"), ("CAS_FAIL", "yes")]:

@@ -220,7 +220,7 @@ def find_questions(
             seen.add(number)
             above = ordered[pos - 1] if pos > 0 else None
             top = line.y0
-            if above is not None and above.word_height > HEADING_SCALE * median:
+            if above and above.word_height > HEADING_SCALE * median and heading_number(above, labels) is None:
                 mask.append((above.y0, above.y1))
                 top = above.y0
             questions.append(Question(number, index, line.y0, top))
