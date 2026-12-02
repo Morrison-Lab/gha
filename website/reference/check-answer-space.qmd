@@ -1,0 +1,122 @@
+---
+title: "check-answer-space"
+---
+
+Fail an exam whose rendered student PDF leaves too little room to write
+after a question.
+It reads the PDFs rather than the source,
+because a source can ask for room and still print without it:
+LaTeX drops a `\vspace` at a page break,
+so on Midterm 3 of Morrison-Lab/mlg (2026-12-01)
+two questions printed with about an inch of room
+although the source asked for two.
+
+It is a composite action, run after the renders,
+in the workflow that makes them.
+It needs poppler's `pdftotext` and `pdftoppm` on the runner.
+
+## What it measures
+
+For each student PDF matching `files` under `student-dir`,
+the answer key is the PDF at the same relative path under `key-dir`.
+For each question in it:
+
+- the heading is a line opening with a word from `labels` and a number,
+  such as "Question 3", found with `pdftotext -bbox-layout`;
+- each page is rasterized at 72 dpi, so one pixel row is one point,
+  and the question's last inked row is found,
+  so a figure counts as content;
+- the room is the blank space from that row to the next question,
+  or the section heading right above it, on the same page,
+  or else to the page's foot, above the page number;
+- the answer's length is the question's inked height in the key,
+  minus its inked height in the student copy,
+  where the key's question ends at a line opening with a `key-stop` word,
+  such as a grading rubric's "Grading", since a student writes no rubric.
+
+A question fails when its room is below `min-space`,
+or below `ratio` times its answer's length.
+A need larger than a fresh page holds below the question's own text
+is capped at that, so a long answer asks for a page to itself.
+The room counts only the page the question ends on.
+
+The check exits 2, whatever `fail` says,
+when no student PDF matches, a key is missing,
+a PDF holds no question heading,
+or a key lacks a question the student copy has,
+because a check over nothing must not read as a pass.
+
+## Inputs
+
+| Input | Type | Default | Description |
+|---|---|---|---|
+| `python-version` | string | `'3.x'` | Python version to set up; empty uses the runner's `python3`. |
+| `working-directory` | string | `'.'` | Directory the other paths are relative to. |
+| `student-dir` | string | `'_output/assign'` | The student-copy render directory. |
+| `key-dir` | string | `'_output/solution'` | The answer-key render directory. |
+| `files` | string | `'Exams/**/*.pdf'` | Space-separated globs of student PDFs, relative to `student-dir`. |
+| `labels` | string | `'Question'` | Space-separated words that open a question heading. |
+| `key-stop` | string | `'Grading'` | Space-separated words that open the line where a key's answer ends. |
+| `min-space` | string | `'2in'` | The least room after any question, as a TeX length. |
+| `ratio` | string | `'1.5'` | Room needed per unit of the key's answer length. |
+| `fail` | string | `'true'` | Fail on a finding; `'false'` gives warning annotations only. |
+
+The step summary carries a table per PDF:
+each question's page, room, key answer length, and need.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-answer-space.yml in your repo, or add the
+# last two steps to the workflow that already renders your student copy and
+# answer key (as Morrison-Lab/mlg's check-student-copy.yml does).
+name: Check answer space
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  answer-space:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Quarto with TinyTeX
+        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
+        with:
+          tinytex: true
+
+      - name: Render the student copy and the answer key
+        run: |
+          quarto render --to pdf
+          quarto render --to pdf --profile solution
+
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
+      - name: Check the room to write after each question
+        uses: Morrison-Lab/gha/check-answer-space@v3
+        with:
+          student-dir: _output/assign
+          key-dir: _output/solution
+          files: Exams/**/*.pdf
+```
+
+## Running it locally
+
+After rendering both profiles,
+`python3 check-answer-space/check_answer_space.py` reads the same settings
+from `CAS_`-prefixed environment variables (`CAS_MIN_SPACE=1.5in`),
+and `--student midterm.pdf --key midterm-key.pdf` checks one pair.
+
+See `check-answer-space.yml` in
+[`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
+for the caller stub.

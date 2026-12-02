@@ -690,6 +690,12 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It takes its git helpers from `check-common/diffscope.py` and its masking from `check-common/mdmask.py`, so keep `check-common` beside it.
   The allow comment needs a reason, on the opening line or the line before: `<!-- check-equation-labels: allow: <reason> -->`.
   Its env vars use the `CEL_` prefix.
+- `check-answer-space/` (Python, stdlib plus poppler, gha#2266) fails an exam whose rendered student PDF leaves too little room after a question: less than `min-space`, or less than `ratio` times that question's answer length in the key PDF.
+  It reads PDFs, not source, because LaTeX drops a `\vspace` at a page break (Midterm 3 of Morrison-Lab/mlg, 2026-12-01).
+  It is whole-render rather than diff-scoped, and exits 2 when no student PDF matches, a key is missing, or a PDF holds no question heading.
+  A question's room ends at the next question or the section heading above it, a figure counts as content, and the key's answer ends at a `key-stop` line (a grading rubric).
+  Its tests write PDFs with a stdlib writer, and the selftest sets `CAS_REQUIRE_POPPLER` so a runner without poppler fails rather than skips.
+  Its env vars use the `CAS_` prefix.
 - `check-r-head/` (Python, stdlib only, gha#2122) flags an R statement that prints a dataset through `head()` in a data div:
   every `{r}` chunk of a file whose base name matches `data-files` (default `_dat-*`), and every `{r}` chunk inside a `#dat-` div.
   Ezra's rule (2026-11-19) is "just not to print data in data divs": `head()` anywhere else, or with its result assigned or used, is fine, <!-- check-avoided-words: allow -->

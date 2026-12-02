@@ -1,0 +1,41 @@
+# Copy to .github/workflows/check-answer-space.yml in your repo, or add the
+# last two steps to the workflow that already renders your student copy and
+# answer key (as Morrison-Lab/mlg's check-student-copy.yml does).
+name: Check answer space
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  answer-space:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Quarto with TinyTeX
+        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
+        with:
+          tinytex: true
+
+      - name: Render the student copy and the answer key
+        run: |
+          quarto render --to pdf
+          quarto render --to pdf --profile solution
+
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
+      - name: Check the room to write after each question
+        uses: Morrison-Lab/gha/check-answer-space@v3
+        with:
+          student-dir: _output/assign
+          key-dir: _output/solution
+          files: Exams/**/*.pdf
