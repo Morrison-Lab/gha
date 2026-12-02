@@ -9,18 +9,37 @@ a separate-agent review posted as a PR comment. This script reports whether
 such a comment exists for the CURRENT head and states a clean verdict.
 
 A comment counts only when all of these hold:
-  - its author_association is OWNER, MEMBER or COLLABORATOR, so it has the
-    standing of someone who can already merge. The PR author's own comment
+  - its author_association is OWNER, MEMBER or COLLABORATOR. That shows a
+    tie to the repository, not write access: an org member or collaborator
+    without push rights also qualifies, and the agent marker below is plain
+    text anyone can type (gha#1229). The PR author's own comment
     counts: the lab's agent sessions post under the account holder's login,
-    so excluding the author would reject the real fallback review;
+    so excluding the author would reject the real fallback review.
+    A CONTRIBUTOR comment also counts when the collaborator-permission API
+    reports write, maintain or admin for its author: an admin whose org
+    membership is private shows up as CONTRIBUTOR (gha#2032). The lookup
+    needs $REPO (owner/name) and `gh`; with either missing, or on an API
+    error, the commenter is not trusted;
   - it carries the agent-authorship marker, so a human note is not mistaken
     for a review;
-  - it names the full 40-character head sha in a "Reviewed-Commit:" (or
-    "Reviewed commit:") line, so a push retires it with no extra logic;
+  - the LAST "Reviewed-Commit:" (or "Reviewed commit:") line of its own
+    prose names the full 40-character head sha, so a push retires it with no
+    extra logic, and a comment listing several commits counts only for the
+    one it ends on (gha#1229);
   - the marker and the sha line sit in the comment's own prose, not in a
     fenced code block, a blockquote or an indented code block, so quoting
     another review does not count as posting one;
-  - the classifier reads its verdict as clean.
+  - the classifier reads its verdict as clean. The newest qualifying
+    comment decides, so a classifier that fails on it ends the search with
+    no fallback and a warning. Skipping to an older clean review instead
+    would accept a verdict the newest one may withdraw (gha#1229).
+
+The head sha is the commit the review run was for, which the caller passes,
+not the live PR head, so re-running an older run cannot go green on a
+fallback recorded for a newer head (gha#1229).
+
+Each comment's decision is logged to stderr, with the reason it did or did
+not count, so a miss in CI can be read from the job log (gha#1288).
 
 Prints found=true|false and url=<comment html_url> to stdout, and to
 $GITHUB_OUTPUT when set. Exits 0 either way: the caller decides what a miss
@@ -35,6 +54,8 @@ import tempfile
 
 TRUSTED_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}
 MARKER = "not written by a human"
+WRITE_PERMISSIONS = {"write", "maintain", "admin"}
+PERMISSION_CHECKED = {"CONTRIBUTOR"}
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -98,6 +119,24 @@ def is_clean(body, head_sha, classifier):
     return "clean=true" in result.stdout.splitlines()
 
 
+def has_write_access(login):
+    """Return True when the collaborator-permission API reports write access (gha#2032)."""
+    repo = os.environ.get("REPO", "")
+    if not repo or not login:
+        return False
+    try:
+        result = subprocess.run(
+            ["gh", "api", f"repos/{repo}/collaborators/{login}/permission", "--jq", ".permission"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"find-fallback-verdict: permission lookup for {login} failed: {error}", file=sys.stderr)
+        return False
+    return result.stdout.strip() in WRITE_PERMISSIONS
+
+
 def find(comments, head_sha, classifier):
     """Return the html_url of the newest review of this head if it is clean, else "".
 
@@ -106,16 +145,46 @@ def find(comments, head_sha, classifier):
     """
     for comment in sorted(comments, key=lambda c: c.get("created_at", ""), reverse=True):
         body = comment.get("body") or ""
-        if comment.get("author_association") not in TRUSTED_ASSOCIATIONS:
-            continue
+        association = comment.get("author_association")
+        if association not in TRUSTED_ASSOCIATIONS:
+            login = (comment.get("user") or {}).get("login")
+            if association in PERMISSION_CHECKED and has_write_access(login):
+                log(comment, f"trusted: {association} {login} has write access to the repository")
+            else:
+                log(comment, f"skipped: author_association {association} is not OWNER, MEMBER or COLLABORATOR")
+                continue
         if MARKER not in own_prose(body).lower():
+            log(comment, f"skipped: {association} comment has no agent marker in its own prose")
             continue
-        if head_sha not in reviewed_commits(body):
+        commits = reviewed_commits(body)
+        if not commits:
+            log(comment, "skipped: no Reviewed-Commit line in its own prose")
             continue
-        if is_clean(body, head_sha, classifier):
+        if commits[-1] != head_sha:
+            log(comment, f"skipped: its last Reviewed-Commit line names {commits[-1]}, not the head")
+            continue
+        try:
+            clean = is_clean(body, head_sha, classifier)
+        except subprocess.CalledProcessError as error:
+            log(comment, f"decides: the classifier exited {error.returncode}, so no fallback counts")
+            print(
+                f"::warning::find-fallback-verdict: the classifier failed on {comment.get('html_url')}; no fallback review accepted.",
+                file=sys.stderr,
+            )
+            return ""
+        if clean:
+            log(comment, "counts: a clean review of the head")
             return comment.get("html_url") or "unknown"
+        log(comment, "decides: a not-clean review of the head, which withdraws any older clean one")
         return ""
+    print("find-fallback-verdict: no trusted, marked review of the head counts", file=sys.stderr)
     return ""
+
+
+def log(comment, decision):
+    """Write one comment's decision to stderr, for the job log (gha#1288)."""
+    where = comment.get("html_url") or "a comment without a URL"
+    print(f"find-fallback-verdict: {where}: {decision}", file=sys.stderr)
 
 
 def main(argv):

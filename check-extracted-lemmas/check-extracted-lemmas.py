@@ -24,7 +24,7 @@ when the body cites no result
 theorem is meant to be general.
 
 The check follows ``{{< include ... >}}`` lines, so a page is read in the order a
-reader sees it. It is a heuristic: it is warn-only by default, and
+reader sees it. It is a heuristic that blocks by default (gha#1480), and
 ``<!-- lemma-ok: reason -->`` in the body exempts it.
 
 A body is checked when the diff adds a line inside it, or always with
@@ -34,16 +34,20 @@ Configuration (environment variables, set by the composite action):
   EL_BASE_REF      Git ref/SHA to diff against; empty and not whole-tree => skip.
   EL_GLOBS         Space-separated git pathspecs (default: '*.qmd').
   EL_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
-  EL_FAIL          "true" => blocking; default "false" (warning annotations).
+  EL_FAIL          "true" (default) => blocking; "false" => warning annotations.
   EL_WHOLE_TREE    "true" => check every body in the tree.
 """
 
 import os
 import posixpath
 import re
-import subprocess
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -53,7 +57,7 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 DEFAULT_GLOBS = "*.qmd"
-_DEFAULT_FAIL = False
+_DEFAULT_FAIL = True
 RESULT_KINDS = ("thm", "lem", "cor", "prp")
 
 ADVICE = (
@@ -66,7 +70,6 @@ DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ID_RE = re.compile(r"#((?:sol|exm|thm|lem|cor|prp)-[A-Za-z0-9_-]+)")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
 ALLOW_RE = re.compile(r"<!--\s*lemma-ok\b", re.IGNORECASE)
-COMMENT_RE = re.compile(r"<!--.*?--!?>", re.DOTALL)
 OBJECTS = (
     "random variable", "random vector", "real number", "natural number", "integer",
     "scalar", "vector", "matrix", "matrices", "function", "set", "subset", "distribution",
@@ -78,7 +81,10 @@ GENERAL_RE = re.compile(
     + "|".join(OBJECTS) + r")(?:s|es)?\b",
     re.IGNORECASE,
 )
-INLINE_CODE_RE = re.compile(r"`[^`]*`")
+NEGATION_RE = re.compile(r"(?:not|no|never|cannot|\w+n['’]t)", re.IGNORECASE)
+NEGATION_WINDOW = 4
+INLINE_MATH_TOKEN_RE = re.compile(r"\$[^$]*\$")
+EDGE_PUNCT_RE = re.compile(r"^[\W_]+|[\W_]+$")
 CITES_RESULT_RE = re.compile(r"(?:@|#)(?:thm|lem|cor|prp)-")
 PROOF_OPEN_RE = re.compile(r"^ {0,3}:{3,}\s*\{[^}]*\.proof\b")
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
@@ -159,7 +165,7 @@ def prose(body: Tuple[str, ...]) -> str:
     fence = False
     display = False
     for raw in body:
-        raw = COMMENT_RE.sub("", raw)
+        raw = mdmask.replace_comments(raw, bang=True)
         if FENCE_RE.match(raw):
             fence = not fence
             continue
@@ -173,10 +179,26 @@ def prose(body: Tuple[str, ...]) -> str:
     return " ".join(out)
 
 
+def _negated(sentence: str, start: int) -> bool:
+    """Whether a negation sits in the few words before a quantifier.
+
+    "not a floor for any particular function" denies a universal claim rather
+    than making one, so it states no fact a lemma could hold (gha#1480).
+    """
+    # Inline math counts as one word, however it is spaced, and a word keeps
+    # no surrounding punctuation, quotes or emphasis ("**not**").
+    head = INLINE_MATH_TOKEN_RE.sub(" MATH ", sentence[:start])
+    before = head.split()[-NEGATION_WINDOW:]
+    return any(NEGATION_RE.fullmatch(EDGE_PUNCT_RE.sub("", word))
+               for word in before)
+
+
 def states_general_fact(text: str) -> bool:
     """A sentence with 'for any/every/all' that also holds inline math."""
-    for sentence in SENTENCE_END_RE.split(INLINE_CODE_RE.sub(" ", text)):
-        if GENERAL_RE.search(sentence) and "$" in sentence:
+    for sentence in SENTENCE_END_RE.split(mdmask.PARAGRAPH_CODE_SPAN_RE.sub(" ", text)):
+        if "$" not in sentence:
+            continue
+        if any(not _negated(sentence, m.start()) for m in GENERAL_RE.finditer(sentence)):
             return True
     return False
 
@@ -246,99 +268,11 @@ def check_page(stream: Stream, touched: Optional[Dict[str, Set[int]]]) -> List[F
 
 # -- Git plumbing ------------------------------------------------------------
 
-def _run_git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(
-        ["git", "-c", "core.quotepath=false", *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace",
-    )
-    return res.stdout if res.returncode == 0 else None
-
-
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-
-
-def parse_diff(diff: str) -> Dict[str, Set[int]]:
+def added_nonblank(diff: str) -> Dict[str, Set[int]]:
     """Added, non-blank line numbers per path."""
-    added: Dict[str, Set[int]] = {}
-    path: Optional[str] = None
-    old_left = new_left = new_line = 0
-    for line in diff.splitlines():
-        if old_left > 0 or new_left > 0:
-            if line.startswith("+"):
-                if path is not None and line[1:].strip():
-                    added[path].add(new_line)
-                new_line += 1
-                new_left -= 1
-            elif line.startswith("-"):
-                old_left -= 1
-            continue
-        if line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else (
-                target[2:] if target.startswith("b/") else target)
-            if path is not None:
-                added.setdefault(path, set())
-            continue
-        m = _HUNK_RE.match(line)
-        if m:
-            old_left = int(m.group(1)) if m.group(1) is not None else 1
-            new_line = int(m.group(2))
-            new_left = int(m.group(3)) if m.group(3) is not None else 1
-    return added
-
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _split_list(value: str) -> List[str]:
-    return [p.strip() for p in re.split(r"[,\n]", value) if p.strip()]
-
-
-def _env_flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    return default if not value else value in ("1", "true", "yes", "on")
-
-
-def _read_lines(path: str) -> Optional[List[str]]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
-        return None
-    if lines and lines[-1] == "":
-        lines.pop()
-    return lines
+    added, _deleted = diffscope.parse_diff(diff)
+    return {path: {n for n, text in lines.items() if text.strip()}
+            for path, lines in added.items()}
 
 
 class Report(NamedTuple):
@@ -348,26 +282,25 @@ class Report(NamedTuple):
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool) -> Report:
-    out = _run_git(["ls-files", "--", *globs])
-    if out is None:
+    paths = diffscope.git_paths(["ls-files", "--", *globs])
+    if paths is None:
         return Report([], True)
-    names = [r for r in out.splitlines()
-             if r and not any(g.match(r) for g in ignores)]
+    names = [r for r in paths if not diffscope.ignored(r, ignores)]
     touched: Optional[Dict[str, Set[int]]] = None
     if not whole_tree:
         if not base_ref:
             return Report([], True)
-        base = _run_git(["merge-base", base_ref, "HEAD"])
+        base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], True)
-        diff = _run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
-                         base.strip(), "--", *globs])
+        diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
+                                  base.strip(), "--", *globs])
         if diff is None:
             return Report([], True)
-        touched = parse_diff(diff)
+        touched = added_nonblank(diff)
     files: Dict[str, List[str]] = {}
     for rel in names:
-        content = _read_lines(rel)
+        content = diffscope.read_lines(rel)
         if content is not None:
             files[rel] = content
     included: Set[str] = set()
@@ -385,9 +318,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
 def main() -> int:
     base_ref = os.environ.get("EL_BASE_REF", "").strip()
     globs = os.environ.get("EL_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
-    ignores = compile_ignores(_split_list(os.environ.get("EL_PATHS_IGNORE", "")))
-    fail = _env_flag("EL_FAIL", _DEFAULT_FAIL)
-    whole_tree = _env_flag("EL_WHOLE_TREE", False)
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("EL_PATHS_IGNORE", "")))
+    fail = diffscope.env_flag("EL_FAIL", _DEFAULT_FAIL)
+    whole_tree = diffscope.env_flag("EL_WHOLE_TREE", False)
     report = run_check(base_ref, globs, ignores, whole_tree)
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"

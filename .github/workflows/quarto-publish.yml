@@ -55,7 +55,8 @@ on:
           The runner already provides R, Quarto, TinyTeX and Julia and has no
           sudo (a self-hosted runner). Skip the steps that install them and
           install `r-packages` with pak. See the composite's input.
-          `cluster-render: true` implies it, since `cluster-render` needs a lab runner (gha#1642).
+          `cluster-render: true` implies it on a self-hosted runner (gha#1642),
+          but not on a GitHub-hosted one, which has no R and renders on the runner.
         type: boolean
         default: false
       setup-julia:
@@ -98,6 +99,25 @@ on:
           List the other formats in `formats` so the normal pass skips these.
         type: string
         default: ''
+      parallel-formats:
+        description: >-
+          Render each entry of `formats`, and `per-file-shards` shares of the
+          `per-file-formats` pass, in parallel jobs, then merge their outputs
+          into one site before the deploy (gha#1420). The wall time is then the
+          slowest job's rather than the sum. Where two jobs write the same
+          file, the job of the format listed first in `formats` wins, so html
+          must come first (the plan job refuses otherwise). With
+          `freeze-cache`, every job restores the cache and the merge job saves
+          the union of their `_freeze` directories, so a failed job means no
+          save. Cannot be combined with `incremental-cache`.
+        type: boolean
+        default: false
+      per-file-shards:
+        description: >-
+          Number of parallel jobs that share the `per-file-formats` pass when
+          `parallel-formats` is true. Each takes every Nth file.
+        type: number
+        default: 4
       freeze-cache:
         description: Restore and save Quarto _freeze directory via actions/cache keyed on renv.lock and commit SHA.
         type: boolean
@@ -139,18 +159,22 @@ on:
           ssh key (`runs-on`); the setup steps still run on the runner, and
           `lds-ci.sif` has no renv and no Chromium. Falls back to the runner
           when the cluster cannot run the job.
+          False still renders on the cluster in a private repository whose
+          `CI_CLUSTER_RENDER` variable is `true` (gha#2007); set the repository's
+          own `CI_CLUSTER_RENDER` to `false` to opt out. The variable never applies
+          with `use-renv` or `setup-chrome`, which the image lacks.
         type: boolean
         default: false
       cluster-head:
-        description: Cluster head (or list of heads) for `cluster-render`.
+        description: Cluster head (or list of heads) for `cluster-render`. Empty spreads jobs over every cluster head the image reaches; see the composite's input.
         type: string
-        default: cse-head.cluster.cs.wwu.edu
+        default: ''
       cluster-image:
-        description: Apptainer image on the cluster home that `cluster-render` runs in. Required with `cluster-render`.
+        description: Apptainer image on the cluster home that `cluster-render` runs in. Empty falls back to the caller's `CI_CLUSTER_IMAGE` variable (gha#1658). Required with `cluster-render`.
         type: string
         default: ''
       cluster-image-file:
-        description: The same image on the runner, for heads without the cluster home.
+        description: The same image on the runner, for heads without the cluster home. Empty falls back to the caller's `CI_CLUSTER_IMAGE_FILE` variable.
         type: string
         default: ''
       timeout-minutes:
@@ -189,16 +213,95 @@ on:
         required: false
 
 jobs:
+  # With parallel-formats, list the render jobs (gha#1420): one per entry of
+  # `formats`, then `per-file-shards` jobs for the per-file pass. No render job
+  # saves the freeze cache: each stages its `_freeze`, and the merge job saves
+  # their union, since Quarto keeps execute results per format. The merge job
+  # also lets the earlier jobs win where two outputs share a path, so html must
+  # come first. Skipped otherwise, and `build` then runs once, as before.
+  plan:
+    if: inputs.parallel-formats
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Plan the parallel render jobs
+        id: plan
+        shell: bash
+        env:
+          FORMATS: ${{ inputs.formats }}
+          PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+          SHARDS: ${{ inputs.per-file-shards }}
+          INCREMENTAL: ${{ inputs.incremental-cache }}
+        run: |
+          set -euo pipefail
+          case "$SHARDS" in
+            '' | *[!0-9]* | 0)
+              echo "::error::per-file-shards must be a positive whole number, got '$SHARDS'."
+              exit 1
+              ;;
+          esac
+          # The incremental cache holds one job's output directory, which in a
+          # parallel publish is one format's part of the site.
+          if [ "$INCREMENTAL" = "true" ]; then
+            echo "::error::parallel-formats cannot be combined with incremental-cache."
+            exit 1
+          fi
+          per_file=$(tr -s '[:space:]' ' ' <<< "$PER_FILE_FORMATS" | sed 's/^ //; s/ $//')
+          read -r -a format_list <<< "$(tr -s '[:space:]' ' ' <<< "$FORMATS")"
+          # The first format's copy of a shared file (search.json, sitemap.xml)
+          # is the one the merge keeps, so it must be html's.
+          for fmt in "${format_list[@]:1}"; do
+            if [ "$fmt" = "html" ]; then
+              echo "::error::List html first in formats under parallel-formats; its search.json and sitemap.xml must win the merge."
+              exit 1
+            fi
+          done
+          entries=()
+          for fmt in "${format_list[@]}"; do
+            entries+=("$(jq -cn --arg fmt "$fmt" \
+              '{name: $fmt, formats: $fmt, "per-file-formats": "", "per-file-shard": "",
+                "skip-project-render": "false", "save-cache": false,
+                artifact: ("quarto-publish-part-" + $fmt)}')")
+          done
+          if [ -n "$per_file" ]; then
+            for i in $(seq 1 "$SHARDS"); do
+              entries+=("$(jq -cn --arg pf "$per_file" --arg i "$i" --arg n "$SHARDS" \
+                '{name: ("per-file-" + $i), formats: "", "per-file-formats": $pf,
+                  "per-file-shard": ($i + "/" + $n), "skip-project-render": "true",
+                  "save-cache": false, artifact: ("quarto-publish-part-per-file-" + $i)}')")
+            done
+          fi
+          if [ "${#entries[@]}" -eq 0 ]; then
+            echo "::error::parallel-formats needs formats or per-file-formats to split into jobs."
+            exit 1
+          fi
+          matrix=$(printf '%s\n' "${entries[@]}" | jq -cs .)
+          echo "$matrix" | jq .
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   # Render the site and stage it as an artifact. Held to contents:read so the
   # render step never has write access — even though the caller grants
   # contents:write (a reusable workflow's caller must grant write because the
   # deploy job below declares it, even when deploy is false). Only the deploy
-  # job actually uses the write token.
+  # job actually uses the write token. Without parallel-formats the matrix is
+  # one entry built from the inputs, named so the job keeps the name `build`.
   build:
-    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER_HEAVY) || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    name: ${{ matrix.shard.name == 'site' && 'build' || format('build ({0})', matrix.shard.name) }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result != 'failure' }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && vars.CI_RUNNER_CLUSTER) || (github.event.repository.private && vars.CI_RUNNER_HEAVY) || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
       contents: read
+    strategy:
+      # Let the other jobs finish when one fails, so a re-run of the failed
+      # job alone can complete the publish.
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix || format('[{{"name":"site","formats":{0},"per-file-formats":{1},"per-file-shard":"","skip-project-render":"false","save-cache":true,"artifact":"quarto-publish-site"}}]', toJSON(inputs.formats), toJSON(inputs.per-file-formats))) }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -235,37 +338,130 @@ jobs:
           setup-chrome: ${{ inputs.setup-chrome }}
           tinytex: ${{ inputs.tinytex }}
           setup-julia: ${{ inputs.setup-julia }}
-          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || inputs.cluster-render }}
+          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || ((inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome)) && runner.environment == 'self-hosted') }}
           julia-version: ${{ inputs.julia-version }}
           apt-packages: ${{ inputs.apt-packages }}
           output-dir: ${{ inputs.output-dir }}
           render-profile: ${{ inputs.render-profile }}
-          formats: ${{ inputs.formats }}
-          per-file-formats: ${{ inputs.per-file-formats }}
+          formats: ${{ matrix.shard.formats }}
+          per-file-formats: ${{ matrix.shard.per-file-formats }}
+          per-file-shard: ${{ matrix.shard.per-file-shard }}
+          skip-project-render: ${{ matrix.shard.skip-project-render }}
           freeze-cache: ${{ inputs.freeze-cache }}
+          freeze-cache-save: ${{ matrix.shard.save-cache }}
           incremental-cache: ${{ inputs.incremental-cache }}
           freeze-cache-save-on-failure: ${{ inputs.freeze-cache-save-on-failure }}
           deno-v8-options: ${{ inputs.deno-v8-options }}
           fail-on-render-warning: ${{ inputs.fail-on-render-warning }}
           forbid-log-patterns: ${{ inputs.forbid-log-patterns }}
           timezone: ${{ inputs.timezone }}
-          cluster-render: ${{ inputs.cluster-render }}
+          cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome) }}
           cluster-head: ${{ inputs.cluster-head }}
-          cluster-image: ${{ inputs.cluster-image }}
-          cluster-image-file: ${{ inputs.cluster-image-file }}
+          cluster-image: ${{ inputs.cluster-image || vars.CI_CLUSTER_IMAGE }}
+          cluster-image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_IMAGE_FILE }}
 
       - name: Stage rendered site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: quarto-publish-site
+          name: ${{ matrix.shard.artifact }}
           path: ${{ inputs.path }}/${{ inputs.output-dir }}
           retention-days: 1
+          # A per-file job dealt no file has nothing to stage, and the merge
+          # job expects that; a warning would fail an annotation gate.
+          if-no-files-found: ${{ matrix.shard.skip-project-render == 'true' && 'ignore' || 'warn' }}
+
+      # Quarto keeps execute results per format (`execute-results/html.json`,
+      # `tex.json`, ...), so in a parallel publish each job's `_freeze` holds
+      # results no other job has. The merge job saves their union.
+      - name: Stage the freeze results
+        if: inputs.parallel-formats && inputs.freeze-cache
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quarto-publish-freeze-${{ matrix.shard.name }}
+          path: ${{ inputs.path }}/_freeze
+          retention-days: 1
+          if-no-files-found: ignore
+
+  # With parallel-formats, put the parallel jobs' outputs together into the
+  # one staged site the deploy job reads (gha#1420). The parts are copied in
+  # the reverse of the plan's order, so where two parts hold the same path
+  # (`search.json`, `sitemap.xml`, a post-render index) the first-listed
+  # format's copy is the one kept, and `site_libs` ends up the union of every
+  # format's files.
+  merge:
+    needs: [plan, build]
+    if: inputs.parallel-formats
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # First, since a checkout empties the workspace. It is for hashFiles(),
+      # so the freeze key below matches the one the composite restores from.
+      - name: Check out repository
+        if: inputs.freeze-cache
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: ${{ inputs.path }}/renv.lock
+          sparse-checkout-cone-mode: false
+
+      - name: Download the parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: quarto-publish-part-*
+          path: _quarto_publish_parts
+
+      - name: Merge the parts into one site
+        shell: bash
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          mkdir -p _quarto_publish_site
+          # A per-file job dealt no file renders nothing and uploads no part,
+          # so only a missing whole-project part is an error.
+          while IFS=$'\t' read -r part per_file_only; do
+            dir="_quarto_publish_parts/$part"
+            if [ ! -d "$dir" ]; then
+              if [ "$per_file_only" = "true" ]; then
+                echo "No files from $part; its job was dealt no file to render."
+                continue
+              fi
+              echo "::error::The render job for $part uploaded no site."
+              exit 1
+            fi
+            echo "Copying $part ($(find "$dir" -type f | wc -l) files)"
+            cp -a "$dir/." _quarto_publish_site/
+          done < <(jq -r 'reverse | .[] | [.artifact, ."skip-project-render"] | @tsv' <<< "$MATRIX")
+          echo "Merged site: $(find _quarto_publish_site -type f | wc -l) files"
+
+      - name: Stage merged site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quarto-publish-site
+          path: _quarto_publish_site
+          retention-days: 1
+
+      - name: Download the freeze results
+        if: inputs.freeze-cache
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: quarto-publish-freeze-*
+          merge-multiple: true
+          path: ${{ inputs.path }}/_freeze
+
+      - name: Save Quarto freeze
+        if: inputs.freeze-cache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ inputs.path }}/_freeze
+          key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
 
   # Push the staged site to gh-pages. Only this job needs contents:write, and
   # it is skipped entirely when deploy is false.
   deploy:
-    needs: build
-    if: inputs.deploy
+    needs: [build, merge]
+    if: ${{ !cancelled() && inputs.deploy && needs.build.result == 'success' && needs.merge.result != 'failure' }}
     runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 45
     # This group holds main-site publishes only. GitHub keeps one pending job

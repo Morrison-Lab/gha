@@ -75,7 +75,8 @@ on:
           The runner already provides R, Quarto, TinyTeX and Julia and has no
           sudo (a self-hosted runner). Skip the steps that install them and
           install `r-packages` with pak. See the composite's input.
-          `cluster-render: true` implies it, since `cluster-render` needs a lab runner (gha#1642).
+          `cluster-render: true` implies it on a self-hosted runner (gha#1642),
+          but not on a GitHub-hosted one, which has no R and renders on the runner.
         type: boolean
         default: false
       julia-version:
@@ -116,6 +117,17 @@ on:
           unaffected.
         type: string
         default: ''
+      per-file-formats:
+        description: >-
+          Space-separated formats (for example 'pdf') to render one file at a
+          time, each in its own Quarto process, after the whole-project render,
+          as quarto-publish does (gha#2241). Leave them out of the
+          whole-project render with an explicit `formats` list. pdf and
+          revealjs render only when the PR carries their `preview:` label,
+          and docx only with `preview:docx` or `skip-docx: false`. Empty
+          (default) renders none.
+        type: string
+        default: ''
       incremental:
         description: >-
           Render only the pages a PR can affect, from a cached `_site` and
@@ -133,20 +145,32 @@ on:
           with it empty the steps run bare on the execute node, which has no
           Quarto. Falls back to the
           runner when the cluster cannot run the job.
+          False still renders on the cluster in a private repository whose
+          `CI_CLUSTER_RENDER` variable is `true` (gha#2007); set the repository's
+          own `CI_CLUSTER_RENDER` to `false` to opt out. The variable never applies
+          with `use-renv` or `setup-chrome`, which the image lacks. A PR labelled `preview:runner` also
+          renders on the runner.
         type: boolean
         default: false
       cluster-head:
-        description: Cluster head (or list of heads) for `cluster-render`.
+        description: Cluster head (or list of heads) for `cluster-render`. Empty spreads jobs over every cluster head the image reaches; see the composite's input.
         type: string
-        default: cse-head.cluster.cs.wwu.edu
+        default: ''
       cluster-image:
-        description: Apptainer image on the cluster home that `cluster-render` runs in.
+        description: Apptainer image on the cluster home that `cluster-render` runs in. Empty falls back to the caller's `CI_CLUSTER_IMAGE` variable (gha#1658).
         type: string
         default: ''
       cluster-image-file:
-        description: The same image on the runner, for heads without the cluster home.
+        description: The same image on the runner, for heads without the cluster home. Empty falls back to the caller's `CI_CLUSTER_IMAGE_FILE` variable.
         type: string
         default: ''
+      cluster-idle-minutes:
+        description: >-
+          Minutes the cluster job may wait in the queue before it starts. A job
+          still idle then is removed and the render runs on the runner (gha#2085);
+          a job that has started is never cut off. Empty waits as long as the queue takes.
+        type: string
+        default: '20'
       extra-preview-labels:
         description: >-
           JSON array string of additional PR label names that trigger a preview
@@ -294,16 +318,27 @@ jobs:
       (github.event.action != 'closed' ||
       github.event.pull_request.head.repo.full_name != github.repository) &&
       ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
-      contains(fromJSON('["clear freezer", "preview:pdf", "preview:docx", "preview:revealjs"]'), github.event.label.name) ||
+      contains(fromJSON('["clear freezer", "preview:pdf", "preview:docx", "preview:revealjs", "preview:runner"]'), github.event.label.name) ||
       (inputs.extra-preview-labels != '' && inputs.extra-preview-labels != '[]' && contains(fromJSON(inputs.extra-preview-labels), github.event.label.name)))
-    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER_HEAVY) || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner') && vars.CI_RUNNER_CLUSTER) || (github.event.repository.private && vars.CI_RUNNER_HEAVY) || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     # Cancel an in-progress preview build when a newer commit on the same ref
     # supersedes it. Without cancel-in-progress the default is false, so a fresh
     # push QUEUES behind the stale run and the up-to-date preview is delayed
     # until the obsolete one finishes (see d-morrison/rme#812).
+    # A label event for a label the build does not read takes a group of its
+    # own, suffixed with the run id, so it can neither cancel the PR's build
+    # nor be cancelled by it (gha#1998). The label list here must match the
+    # one in the job `if:` above; run-preview-workflow-tests.py pins that.
+    # Callers need no workflow-level concurrency group: one that copies this
+    # list goes stale when gha adds a build label (Morrison-Lab/lds#2490).
     concurrency:
-      group: preview-${{ github.ref }}
+      group: >-
+        preview-${{ github.ref }}${{
+        (github.event.action == 'labeled' || github.event.action == 'unlabeled') &&
+        !contains(fromJSON('["clear freezer", "preview:pdf", "preview:docx", "preview:revealjs", "preview:runner"]'), github.event.label.name) &&
+        !(inputs.extra-preview-labels != '' && inputs.extra-preview-labels != '[]' && contains(fromJSON(inputs.extra-preview-labels), github.event.label.name)) &&
+        format('-label-{0}', github.run_id) || '' }}
       cancel-in-progress: true
     # Read-only: this job runs in the fork's restricted context and must never
     # write to the base repo. All writes are handled by preview-deploy.yml,
@@ -336,7 +371,7 @@ jobs:
           setup-chrome: ${{ inputs.setup-chrome }}
           tinytex: ${{ inputs.tinytex }}
           setup-julia: ${{ inputs.setup-julia }}
-          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || inputs.cluster-render }}
+          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || ((inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner'))) && runner.environment == 'self-hosted') }}
           julia-version: ${{ inputs.julia-version }}
           submodules: ${{ inputs.submodules }}
           render-profile: ${{ inputs.render-profile }}
@@ -344,11 +379,13 @@ jobs:
           formats: ${{ inputs.formats }}
           skip-docx: ${{ inputs.skip-docx }}
           skip-formats: ${{ inputs.skip-formats }}
+          per-file-formats: ${{ inputs.per-file-formats }}
           incremental: ${{ inputs.incremental }}
-          cluster-render: ${{ inputs.cluster-render }}
+          cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner')) }}
           cluster-head: ${{ inputs.cluster-head }}
-          cluster-image: ${{ inputs.cluster-image }}
-          cluster-image-file: ${{ inputs.cluster-image-file }}
+          cluster-image: ${{ inputs.cluster-image || vars.CI_CLUSTER_IMAGE }}
+          cluster-image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_IMAGE_FILE }}
+          cluster-idle-minutes: ${{ inputs.cluster-idle-minutes }}
           fail-on-render-warning: ${{ inputs.fail-on-render-warning }}
           forbid-log-patterns: ${{ inputs.forbid-log-patterns }}
           timezone: ${{ inputs.timezone }}

@@ -1,0 +1,141 @@
+# What each justification lets a derivation step do, for check_derivations.py (lds#3523),
+# whose docstring says how a justification is matched to a rule (`anchors` first, then `names`).
+# rewrites: [from, to] pairs applied to both sides; A and B are wildcards, src(A) in an
+#   expectation's sources is whatever A depends on, and target(A) is what A estimates.
+# linearity: true lets an expectation split over sums and pull out non-random factors.
+# uses: the rules a result follows from, such as a theorem proved by linearity alone.
+# definition: true marks a definition, the only rules simulate_derivations.py expands.
+
+rules:
+  algebra:
+    # Plain algebra, which every step may use.
+    algebra: true
+    names:
+      - reorder
+      - reordering
+      - removing parentheses
+      - a number minus itself is zero
+      - adding zero changes nothing
+      - adding and subtracting
+      - sign flip
+
+  expectation-of-constant:
+    # The checker drops an expectation of what does not depend on its sources
+    # in every step, so this rule only lets a step say so.
+    names: [expectation of a constant]
+
+  linearity-of-expectation:
+    names: [linearity of expectation]
+    anchors: [pds/expectation.html#thm-linearity-expectation]
+    linearity: true
+
+  variance:
+    definition: true
+    names: [variance, definition of variance]
+    anchors: [pds/variance-covariance.html#def-variance]
+    rewrites:
+      - ["Var(A)", "E(dev(A)**2, src(A))"]
+
+  variance-of-prediction:
+    # lds def-variance (eq-variance) states the deviation from the average fit in the same display.
+    names: [variance, definition of variance, "@eq-variance"]
+    anchors: [bias-variance.html#def-variance, bias-variance.html#eq-variance]
+    rewrites:
+      - ["Var(A)", "E((A - E(A, src(A)))**2, src(A))"]
+
+  deviation-from-mean:
+    definition: true
+    names: [deviation from the mean]
+    anchors: [pds/variance-covariance.html#def-deviation-pop-mean]
+    rewrites:
+      - ["dev(A)", "A - E(A, src(A))"]
+
+  bias-of-estimator:
+    definition: true
+    # sds def-bias, the mean estimation error, for the fitted model's value as an estimator.
+    # Not for a prediction, whose bias the lds definition gives (bias-of-prediction).
+    names: [bias of an estimator, bias]
+    anchors: [sds/estimation.html#def-bias]
+    rewrites:
+      - ["Bias(muhat(B))", "E(muhat(B) - mu(B), T)"]
+
+  bias-of-prediction:
+    definition: true
+    # lds def-bias: the mean prediction error over training sets and new outcomes
+    names: [definition of bias, bias]
+    anchors: [bias-variance.html#def-bias, big-ideas.html#def-bias]
+    rewrites:
+      - ["Bias(Yhat(B))", "E(prederr(Yhat(B)), T, Y)"]
+
+  prediction-error:
+    definition: true
+    # sds def-prediction-error: the prediction minus the outcome
+    names: [definition of prediction error, prediction error]
+    anchors: [sds/prediction.html#def-prediction-error]
+    rewrites:
+      - ["prederr(A)", "A - Y"]
+
+  noise-mean-zero:
+    # lds first-model.qmd, eq-truth-plus-noise: the new outcome's mean is the true mean
+    names: [the noise has mean zero, "@thm-noise-mean-zero"]
+    rewrites:
+      - ["E(Y, Y)", "mu(x)"]
+
+  average-fit:
+    definition: true
+    names: [average fit, definition of the average fit, "@eq-average-fit"]
+    anchors: [bias-variance.html#def-average-fit]
+    rewrites:
+      - ["avgfit(B)", "E(Yhat(B), T)"]
+
+  prediction-is-fitted-value:
+    names: [the prediction is the fitted value]
+    anchors: [course-overview.html#eq-course-overview-predicted-value]
+    rewrites:
+      - ["Yhat(B)", "muhat(B)"]
+
+  estimation-error:
+    definition: true
+    names: [estimation error, definition of estimation error]
+    anchors: [sds/estimation.html#def-estimation-error]
+    rewrites:
+      - ["err(A)", "A - target(A)"]
+
+  expected-squared-estimation-error:
+    definition: true
+    names: [expected squared estimation error]
+    anchors: [sds/estimation.html#def-mse]
+    rewrites:
+      - ["ESEE(A)", "E(err(A)**2, src(A))"]
+
+  expected-squared-error:
+    definition: true
+    names: [expected squared error, definition of expected squared error]
+    anchors: [sds/model-validation.html#def-epe]
+    rewrites:
+      - ["ESE(Yhat(B))", "E((Y - Yhat(B))**2, T, Y)"]
+
+  constant-prediction-decompose:
+    # Follows from linearity of expectation alone, so citing it allows what linearity allows:
+    # the checker cannot tell a step that uses this result from one that uses linearity directly.
+    names: [expected squared error of a constant prediction, separating the bias]
+    anchors: [pds/loss-risk.html#thm-constant-prediction-decompose, sds/model-validation.html#sol-epe-split-bias]
+    uses: [linearity-of-expectation]
+
+  bias-average-fit:
+    names: [bias and the average fit, bias, "@thm-bias-average-fit"]
+    anchors: [bias-variance.html#thm-bias-average-fit]
+    rewrites:
+      - ["Bias(Yhat(B))", "avgfit(B) - mu(B)"]
+
+  split-bias:
+    names: [separating the bias, "@thm-bias-variance-split-bias", "@eq-bv-split-bias"]
+    anchors: [bias-variance.html#thm-bias-variance-split-bias]
+    rewrites:
+      - ["ESEE(muhat(B))", "Bias(muhat(B))**2 + Var(muhat(B))"]
+
+  split-noise:
+    names: [separating the noise, "@thm-bias-variance-split-noise", "@eq-bv-split-noise"]
+    anchors: [bias-variance.html#thm-bias-variance-split-noise]
+    rewrites:
+      - ["ESE(Yhat(B))", "sigma2 + ESEE(muhat(B))"]

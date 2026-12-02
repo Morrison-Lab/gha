@@ -1,0 +1,71 @@
+name: Check answer space
+description: >-
+  Fail an exam whose rendered student PDF leaves too little room to write
+  after a question: less than min-space, or less than ratio times the length
+  of that question's answer in the answer-key PDF. It reads the PDFs, not the
+  source, because LaTeX drops a vspace at a page break. Needs poppler's
+  pdftotext and pdftoppm on the runner, and the two renders already made.
+inputs:
+  python-version:
+    description: Python version to set up; empty uses the runner's python3.
+    default: '3.x'
+  working-directory:
+    description: Directory the other paths are relative to.
+    default: '.'
+  student-dir:
+    description: The student-copy render directory.
+    default: '_output/assign'
+  key-dir:
+    description: >-
+      The answer-key render directory; each student PDF's key is the file at
+      the same relative path under it.
+    default: '_output/solution'
+  files:
+    description: >-
+      Space-separated globs of student PDFs, relative to student-dir (`**`
+      matches any depth). One that matches nothing fails the check.
+    default: 'Exams/**/*.pdf'
+  labels:
+    description: >-
+      Space-separated words that open a question heading in the PDF, followed
+      by its number, such as Question in "Question 3".
+    default: 'Question'
+  key-stop:
+    description: >-
+      Space-separated words that open the line where an answer in the key
+      ends, such as a grading rubric's Grading; the rubric below it does not
+      count toward the room a student needs.
+    default: 'Grading'
+  min-space:
+    description: The least room after any question, as a TeX length.
+    default: '2in'
+  ratio:
+    description: >-
+      Room needed per unit of the key's answer length. A need larger than a
+      page holds is capped at a page.
+    default: '1.5'
+  fail:
+    description: Fail on a question with too little room (else warning annotations only).
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      if: inputs.python-version != ''
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check the room to write after each question
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CAS_STUDENT_DIR: ${{ inputs.student-dir }}
+        CAS_KEY_DIR: ${{ inputs.key-dir }}
+        CAS_FILES: ${{ inputs.files }}
+        CAS_LABELS: ${{ inputs.labels }}
+        CAS_KEY_STOP: ${{ inputs.key-stop }}
+        CAS_MIN_SPACE: ${{ inputs.min-space }}
+        CAS_RATIO: ${{ inputs.ratio }}
+        CAS_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check_answer_space.py"
