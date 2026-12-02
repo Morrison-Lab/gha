@@ -235,3 +235,22 @@ def test_in_place_union_indexes_the_link_free_forms():
 
 def test_spelling_only_lines_ignores_link_only_changes():
     assert diffscope.spelling_only_lines(LINK_DIFF) == {"a.qmd": set()}
+
+
+@pytest.mark.parametrize("old,new", [
+    (r"$$\E[Y \mid X = x]$$", r"$$\condE{Y}{X = x}$$"),
+    (r"$\Pr(A \mid B)$", r"$\condPr{A}{B}$"),
+    (r"$\{x \mid x > 0\}$", r"$\setbuild{x}{x > 0}$"),
+    (r"$f(y \mid x)$", r"$f(y \given x)$"),
+])
+def test_a_mid_rewrite_reads_as_moved(old, new):
+    deleted = diffscope.DeletedTexts()
+    deleted.add(old)
+    assert new in deleted
+
+
+def test_a_mid_rewrite_with_changed_content_is_not_moved():
+    deleted = diffscope.DeletedTexts()
+    deleted.add(r"$\E[Y \mid X = x]$")
+    assert r"$\condE{Z}{X = x}$" not in deleted
+    assert r"$\E[Y] + 1$" not in deleted

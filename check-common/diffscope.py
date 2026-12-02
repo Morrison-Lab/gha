@@ -127,9 +127,38 @@ def strip_links(text: str) -> str:
     return _LINK_RE.sub(r"\1", text)
 
 
+# The conditioning macros and the bar they replace, and the wrappers whose
+# delimiters change with them (``\E[Y \mid X]`` to ``\condE{Y}{X}``).
+_COND_TOKEN_RE = re.compile(
+    r"\\(?:mid|given|setbuild|cond(?:E|Var|Cov|Pr|pmf|pdf|cdf))(?![A-Za-z])"
+)
+_COND_WRAPPER_RE = re.compile(
+    r"\\(?:E|Var|Cov|Pr|hPr|set|sb|cb|paren|left|right"
+    r"|[Bb]ig[lr]?|[Bb]iggl?r?)(?![A-Za-z])"
+)
+_COND_DELIMS_RE = re.compile(r"\\(?=[{}])|[\s{}\[\]()|]")
+
+
+def condition_free(text: str) -> str:
+    """``text`` with conditioning notation and its delimiters removed.
+
+    Two lines that agree here differ only in how they write a conditioning bar:
+    a bare ``\\mid`` or ``|`` against ``\\condE``, ``\\given`` and the like
+    (Morrison-Lab/pds#556).
+    """
+    text = _COND_TOKEN_RE.sub("", text)
+    text = _COND_WRAPPER_RE.sub("", text)
+    return _COND_DELIMS_RE.sub("", text)
+
+
+def _has_cond_token(text: str) -> bool:
+    return _COND_TOKEN_RE.search(text) is not None
+
+
 class DeletedTexts(set):
     """The deleted texts of a diff, where membership also passes a line whose
-    only change is to its links (gha#2133).
+    only change is to its links (gha#2133), or to how it writes a conditioning
+    bar (a ``\\mid`` rewritten with ``\\condE``, ``\\given`` and the like).
 
     Repointing ``old.qmd#id`` to ``new.qmd#id`` after a page split, or wrapping
     an existing word in a link, leaves the prose as it was, so a diff-scoped
@@ -141,10 +170,13 @@ class DeletedTexts(set):
     def __init__(self, *args):
         super().__init__(*args)
         self._link_free = {strip_links(t) for t in self}
+        self._cond_free = {condition_free(t) for t in self if "\\mid" in t}
 
     def add(self, text):
         super().add(text)
         self._link_free.add(strip_links(text))
+        if "\\mid" in text:
+            self._cond_free.add(condition_free(text))
 
     def update(self, *others):
         for other in others:
@@ -158,7 +190,12 @@ class DeletedTexts(set):
     def __contains__(self, text):
         if super().__contains__(text):
             return True
-        return isinstance(text, str) and strip_links(text) in self._link_free
+        if not isinstance(text, str):
+            return False
+        if strip_links(text) in self._link_free:
+            return True
+        return (_has_cond_token(text)
+                and condition_free(strip_links(text)) in self._cond_free)
 
 
 def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
