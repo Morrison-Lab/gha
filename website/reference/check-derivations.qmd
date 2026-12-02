@@ -22,8 +22,8 @@ each with its justification after `&&`:
 $$
 \begin{aligned}
 \Var{\estmeanf{x}}
-&= \Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}} && (\href{...#def-variance}{\text{variance}}) \\
-&= \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\text{deviation from the mean}) .
+&= \Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}} && (\href{...#def-variance}{\text{definition of variance}}) \\
+&= \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\href{...#def-deviation-pop-mean}{\text{definition of deviation from the mean}}) .
 \end{aligned}
 $$ {#eq-variance-steps}
 ```
@@ -93,6 +93,59 @@ and must then agree.
 - Every symbol must be declared random, with its sources, or constant,
   and a macro of the input keeps its argument,
   so a step that changes the input fails.
+
+## Definition steps
+
+A step that applies a definition says so,
+and applies it in the form the notes give it
+(Morrison-Lab/lds#3581; Ezra Morrison, 2026-12-02).
+A step needs a definition, a rule marked `definition: true`,
+when it no longer follows without it.
+Each definition it needs must pass three tests.
+
+- Its justification says "definition of" the term,
+  such as `definition of variance`.
+  The words "definition of X" match a definition whose own names hold X.
+- The justification links the definition,
+  a URL ending in one of the rule's anchors,
+  such as `pds/variance-covariance.html#def-variance`.
+- The side the definition expands into gains the definition's glyphs.
+  The variance is the expectation of the squared deviation,
+  so a step citing it writes `\devn`,
+  and expands the deviation in a step of its own,
+  rather than going straight to a squared difference.
+  The glyphs are each function the rule's rewrite writes
+  that another definition defines,
+  unless the rule lists its own `glyphs`.
+  A definition `uses` the definitions of its glyphs,
+  so a step that skips the form still follows,
+  and is reported for skipping it.
+  A definition a step reaches through another rule's `uses`
+  is held to the same tests,
+  so citing the variance alone does not excuse expanding the deviation.
+  Read the other way, a step that folds a definition back into its notation
+  must show the glyphs on the line before.
+
+A rule with `restates: <rule>` states a definition in another form,
+such as `variance-of-prediction`, lds's squared difference.
+A step that needs it fails,
+and the message names the definition to cite instead.
+
+Steps written before the rule go in the display's `definition-exempt` list,
+pinned to the step by its right-hand side, like `expect-fail`.
+An exempt step that now meets the rule is an error,
+so the list only shrinks, and new content meets the rule as it opts in.
+
+```yaml
+displays:
+  eq-variance-steps:
+    definition-exempt:
+      1:
+        reason: "written before lds#3581"
+        rhs: '\Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}}'
+```
+
+## The simulated model and the bundled rules
 
 Every display it checks is also evaluated under a simulated model:
 regression at one input value with a biased straight-line fit,

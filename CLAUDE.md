@@ -710,6 +710,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The action pins the three packages and installs them in a virtual environment under `$RUNNER_TEMP`, since a self-hosted runner's `python3` may refuse a system-wide `pip install`.
   Its tests copy a real lds proof and pin each defect class the lds reviews found, so keep them when changing the parser or the normalizations.
   A path named in `paths` with no sidecar, or a missing `notation` file, exits 2 whatever `fail` says.
+  A step that needs a `definition: true` rule must cite it as "definition of X", link one of its anchors, and write its glyphs (lds#3581);
+  a sidecar's `definition-exempt` list holds older steps, and an old checker ignores that key, so a caller adds the list before the tag slides.
   Its env vars use the `CDV_` prefix.
 - `check-r-head/` (Python, stdlib only, gha#2122) flags an R statement that prints a dataset through `head()` in a data div:
   every `{r}` chunk of a file whose base name matches `data-files` (default `_dat-*`), and every `{r}` chunk inside a `#dat-` div.
