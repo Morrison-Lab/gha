@@ -35,6 +35,7 @@ DEFAULT = [
     r"^running the steps on the runner: the cluster job did not run normally$",
     r"^Failed to restore: Aborting cache download as the download time exceeded the timeout\.$",
     r"^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$",
+    r'^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.',
 ]
 
 
@@ -310,6 +311,27 @@ def test_other_equation_render_notices_stay_gated():
         "Error: equation-render crawl skipped on a self-hosted runner (gha#2108)",
     ):
         assert g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_copilot_unknown_ccr_setting_warning_is_allowed():
+    # GitHub's copilot-pull-request-reviewer check warns about review settings
+    # its service does not know; no repository file sets them (gha#2258,
+    # seen on Morrison-Lab/mcs#217).
+    for key in ("ProgressiveRecencySuppression", "EnableRestrictedResultPublication", "ClassifyAllSeveritiesForRecency"):
+        msg = (
+            f'CCR setting for "{key}" does not exist and will be ignored. '
+            "Valid keys are: maxPromptTokens, splitLinesMaxGap, contextLines"
+        )
+        assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_ccr_messages_stay_gated():
+    for msg in (
+        'CCR setting for "maxPromptTokens" is invalid',
+        'Error: CCR setting for "X" does not exist and will be ignored.',
+        'CCR setting for "a b" does not exist and will be ignored.',
+    ):
+        assert g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_other_cache_restore_failures_stay_gated():

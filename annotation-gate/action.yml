@@ -37,7 +37,10 @@ inputs:
       `check-equation-renders` emits when it skips its browser crawl on a
       self-hosted runner, where CI rendering is banned (gha#2108): the skip
       is standing policy, so gating on it failed every commit whose equation
-      check ran on those runners.
+      check ran on those runners, and the warnings GitHub's Copilot review
+      service emits about review settings it does not recognize
+      (`CCR setting for "<key>" does not exist and will be ignored`): no
+      repository file sets those keys, so no caller can fix them (gha#2258).
     default: |
       The ubuntu-latest label will migrate to
       Node\.js \d+ is deprecated\. The following actions target Node
@@ -66,6 +69,7 @@ inputs:
       ^running the steps on the runner: the cluster job did not run normally$
       ^Failed to restore: Aborting cache download as the download time exceeded the timeout\.$
       ^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$
+      ^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.
   job-name:
     description: >-
       Optional extra name prefix of a job to skip. The gate's own job is always
