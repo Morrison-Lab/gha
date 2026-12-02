@@ -310,6 +310,54 @@ def test_non_prose_is_skipped(body):
     assert run_text(page, {"d.qmd": RISK_DEF}) == []
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Here $risk = `r 0.5`$ holds.\n",
+        "Here $`r 0.5` = risk$ holds.\n",
+        # A span that opens on a letter may close right before inline code.
+        "Here $risk$`r y` holds.\n",
+        "Here $risk$`code` and more.\n",
+        # Inline R both inside the span and right after it.
+        "Here $risk = `r a`$`r b` holds.\n",
+    ],
+)
+def test_inline_r_next_to_a_math_delimiter_keeps_the_math_masked(body):
+    # gha#1143: blanking the code span with spaces left whitespace at the
+    # `$`, so the math span no longer matched and its contents read as prose.
+    page = "::: {#exm-a}\n\n" + body + "\n:::\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # Two currency dollars: the second opens on held code, so it cannot close.
+        "The fee is $`r a` for the risk ($`r b` in total).\n",
+        # A currency dollar before real math: the `$` before `x` follows a space,
+        # so it cannot close the currency dollar's span.
+        "The fee is $`r fee` for the risk, where $x$ is small.\n",
+    ],
+)
+def test_currency_dollar_before_inline_r_keeps_the_prose_unmasked(body):
+    # A `$` before `` `r ...` `` is currency once knitr runs, so the words
+    # after it stay prose and an unlinked term is reported.
+    page = "::: {#exm-a}\n\n" + body + "\n:::\n"
+    assert rules(run_text(page, {"d.qmd": RISK_DEF})) == [("unlinked-first-use", "risk")]
+
+
+def test_inline_code_outside_math_is_still_blank():
+    masked, _ = ctl.preprocess(["A `risk` and $x$ here."])
+    assert masked == ["A        and $x$ here."]
+
+
+def test_inline_code_inside_math_keeps_the_line_length():
+    masked, _ = ctl.preprocess(["$p = `r 1`$ and `x`"])
+    assert len(masked[0]) == len("$p = `r 1`$ and `x`")
+    assert "\0" not in masked[0]
+    assert ctl.mask_inline(masked[0]).strip() == "and"
+
+
 @pytest.mark.parametrize("body", ["A ` risk `` here.\n", "A `` risk ` here.\n"])
 def test_unequal_backtick_runs_open_no_code_span(body):
     # A run closes a span only on a run of the same length (gha#1856), so
