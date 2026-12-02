@@ -7596,3 +7596,69 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-qmd-chunks || true
           rm -rf _ci-qmd-chunks
+
+  answer-space:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Install poppler-utils and pytest
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          python3 -m pip install --quiet pytest
+      - name: Run check-answer-space unit tests
+        shell: bash
+        env:
+          CAS_REQUIRE_POPPLER: '1'
+        run: python3 -m pytest check-answer-space/tests -q
+      - name: Write the fixture renders
+        shell: bash
+        run: python3 check-answer-space/tests/make_fixture.py "$RUNNER_TEMP/cas"
+      - name: Check an exam with enough room
+        uses: ./check-answer-space
+        with:
+          python-version: ''
+          student-dir: ${{ runner.temp }}/cas/roomy/assign
+          key-dir: ${{ runner.temp }}/cas/roomy/solution
+      - name: Check a crowded exam, expecting a failure
+        id: answer-space-expected-failure
+        continue-on-error: true
+        uses: ./check-answer-space
+        with:
+          python-version: ''
+          student-dir: ${{ runner.temp }}/cas/crowded/assign
+          key-dir: ${{ runner.temp }}/cas/crowded/solution
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.answer-space-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-answer-space to fail on a crowded exam, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check the crowded exam with a smaller minimum
+        uses: ./check-answer-space
+        with:
+          python-version: ''
+          student-dir: ${{ runner.temp }}/cas/crowded/assign
+          key-dir: ${{ runner.temp }}/cas/crowded/solution
+          min-space: 1in
+      - name: Check the crowded exam with fail off
+        uses: ./check-answer-space
+        with:
+          python-version: ''
+          student-dir: ${{ runner.temp }}/cas/crowded/assign
+          key-dir: ${{ runner.temp }}/cas/crowded/solution
+          fail: 'false'
