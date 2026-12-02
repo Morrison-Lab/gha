@@ -452,10 +452,11 @@ class CheckDerivationsTest(unittest.TestCase):
 
     def test_variance_shift_drops_a_constant_only(self):
         # The proof of lds thm-variance-average-fit cites pds thm-variance-shift.
+        # Citing the theorem excuses the definitions its proof uses (variance, deviation from the mean).
         shift = r"""$$
 \begin{aligned}
 \Var{\erf{\predvalf{\predvar}}}
-&= \Var{\devof{\predvalf{\predvar}}{\truemeanf{\predvar}}} && (\href{https://example.org}{\text{estimation error}}) \\
+&= \Var{\devof{\predvalf{\predvar}}{\truemeanf{\predvar}}} && (\href{""" + SDS + r"""estimation.html#def-estimation-error}{\text{definition of estimation error}}) \\
 &= \Var{\predvalf{\predvar}} && (\href{https://morrison-lab.github.io/pds/variance-covariance.html#thm-variance-shift}{\text{variance of a random variable plus a constant}}) .
 \end{aligned}
 $$ {#eq-shift}
