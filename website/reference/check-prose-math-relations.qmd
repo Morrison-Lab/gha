@@ -65,7 +65,7 @@ An alias of one, such as `\simiid` for `\siid`, counts too.
   which completes the relation in the prose
   (`a polynomial of degree at most $d$`, `more than \$250,000`).
 - A phrase inside a bold term being defined
-  ("**at least as flexible**").
+  (`**at least as flexible**`).
 - A difference: a clause with "by which" or "by how much",
   or one ending "than ... by",
   whose display is the amount rather than the comparison.
