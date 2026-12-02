@@ -1528,7 +1528,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `claude-code-review.yml` and `claude.yml` call it before any model call,
   with `CLAUDE_CODE_OAUTH_TOKEN` (which may hold several tokens, one per line)
   followed by the optional `CLAUDE_CODE_OAUTH_TOKEN_2` to `_5`.
-  Two things constrain any change to it.
+  Two rules constrain any change to it.
   **It must not be able to block a run that would have worked without it.**
   One candidate is returned with no probe, and when no candidate answers, the
   first is returned, so the worst case is the behavior from before it existed.
