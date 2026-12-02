@@ -79,6 +79,18 @@ def test_a_title_attribute_is_checked_too():
     assert [r for _, r, _ in found(text)] == ["title"]
 
 
+def test_a_title_saying_equals_over_an_approximation_is_flagged():
+    text = ("::: {#prp-x}\n#### The error equals the bias\n\n"
+            "It reads\n\n$$e \\approx b$$\n\n:::\n")
+    assert found(text) == [(2, "title", "equals")]
+
+
+def test_a_title_over_math_with_no_relation_passes():
+    text = ("::: {#def-x}\n#### A bound at most the variance\n\n"
+            "It is\n\n$$\\frac{a}{b}$$\n\n:::\n")
+    assert found(text) == []
+
+
 # -- what passes -------------------------------------------------------------
 
 @pytest.mark.parametrize("sentence, display", [

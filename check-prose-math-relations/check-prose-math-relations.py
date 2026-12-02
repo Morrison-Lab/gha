@@ -329,9 +329,16 @@ def _live(pattern: "re.Pattern[str]", clause: str) -> List["re.Match[str]"]:
 
 def check_sentence(sentence: str, maths: List[str], body: str) -> List[Tuple[str, str, str]]:
     """``(relation, phrase, wanted symbol)`` for each mismatch in one sentence."""
+    return relation_mismatches(last_clause(sentence), maths, body)
+
+
+def relation_mismatches(clause: str, maths: List[str], body: str) -> List[Tuple[str, str, str]]:
+    """The test a sentence's last clause and a result title share.
+
+    ``body`` is the display math; ``maths`` is the inline math beside it.
+    """
     if not ANY_RELATION.search(body):
         return []
-    clause = last_clause(sentence)
     found: List[Tuple[str, str, str]] = []
     shown = body + " " + " ".join(maths)
     for rel in RELATIONS:
@@ -388,14 +395,10 @@ def check_titles(lines: List[str], masked: List[str], prose: List[str],
         bodies = [d.body for d in displays if first <= d.start <= last]
         if not bodies:
             continue
-        shown = " ".join(bodies) + " " + " ".join(
-            m for i in range(first, last + 1) for m in inline[i - 1])
+        maths = [m for i in range(first, last + 1) for m in inline[i - 1]]
         title_text = title.replace("$", MATH_MARK)
-        for rel in RELATIONS:
-            hits = _live(rel.phrase, title_text)
-            if hits and not rel.symbols.search(shown):
-                found.append(Finding(title_line, title_line, title_line, "title",
-                                     " ".join(hits[0].group(0).split()), rel.says))
+        for _, phrase, says in relation_mismatches(title_text, maths, " ".join(bodies)):
+            found.append(Finding(title_line, title_line, title_line, "title", phrase, says))
     return found
 
 
