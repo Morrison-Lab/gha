@@ -18,6 +18,37 @@ def missing(text, window=40, keep=None):
     return geo.check_lines(text.split("\n"), keep, window)[0]
 
 
+def test_resolve_include_tries_each_ancestor_then_the_root(tmp_path, monkeypatch):
+    # Quarto resolves a nested include from the top-level page, which sits in
+    # the subfile's directory or an ancestor of it (gha#2264).
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "chapters/_subfiles").mkdir(parents=True)
+    (tmp_path / "chapters/_subfiles/_b.qmd").write_text("b\n")
+    (tmp_path / "_root.qmd").write_text("r\n")
+    assert geo.resolve_include("chapters/_subfiles/_a.qmd",
+                               "_subfiles/_b.qmd") == "chapters/_subfiles/_b.qmd"
+    assert geo.resolve_include("chapters/_subfiles/_a.qmd",
+                               "_root.qmd") == "_root.qmd"
+    # Nothing on disk: the nearest candidate, as before.
+    assert geo.resolve_include("chapters/_subfiles/_a.qmd",
+                               "_nope.qmd") == "chapters/_subfiles/_nope.qmd"
+
+
+def test_resolve_include_stops_at_the_root_of_an_absolute_path(tmp_path, monkeypatch):
+    # "/" is its own parent, so the ancestor walk must stop there.
+    monkeypatch.chdir(tmp_path)
+    assert geo.resolve_include("/x/y/_a.qmd", "_nope.qmd") == "/x/y/_nope.qmd"
+
+
+def test_resolve_include_follows_a_symlink_to_the_tracked_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mds").symlink_to(".")
+    (tmp_path / "_subfiles").mkdir()
+    (tmp_path / "_subfiles/_d.qmd").write_text("d\n")
+    assert geo.resolve_include("_subfiles/_s.qmd",
+                               "mds/_subfiles/_d.qmd") == "_subfiles/_d.qmd"
+
+
 def test_claim_without_figure_is_flagged():
     assert missing(CLAIM) == [1]
 
