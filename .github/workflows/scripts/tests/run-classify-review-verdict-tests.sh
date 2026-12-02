@@ -2814,6 +2814,12 @@ run_test "gha#2270: an answered Whether clause stays clean" \
 **Ready for merge.** Whether the earlier findings are fixed: yes, all three." \
 "true" "ready-for-merge"
 
+run_test "gha#2270: an answered open-predicate Whether clause stays clean" \
+"### Verdict
+
+**Ready for merge.** Whether the earlier findings are still open: no, all three are fixed." \
+"true" "ready-for-merge"
+
 run_test "gha#2270: a quoted admission is not the review's own" \
 "## Review
 

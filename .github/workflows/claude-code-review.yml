@@ -441,8 +441,10 @@ jobs:
           # rebuttal posted as a PR comment has no review thread to resolve,
           # and without these the reviewer set the earlier findings aside as
           # unsettled and still said CLEAN (gha#2270, Morrison-Lab/lds#3507).
-          # Only people with write access, so that a drive-by commenter on a
-          # public repository cannot put text into the reviewer's prompt.
+          # Only the repository's owners, members, and collaborators (a
+          # collaborator may hold only read or triage access), so that a
+          # drive-by commenter on a public repository cannot put text into
+          # the reviewer's prompt.
           REPLIES=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
             --jq '.[] | select(.user.type != "Bot" and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")) | {created_at, html_url, login: .user.login, body}' \
             2>/dev/null | jq -rs '.[-5:] |

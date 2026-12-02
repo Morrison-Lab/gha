@@ -149,6 +149,9 @@ _UNSETTLED_PRIOR_RE = re.compile(
     r"[^,:;.!?\n]*?\b(?:is|are|was|were|remains?)\s+(?:still\s+|yet\s+)?"
     r"(?:not\s+(?:yet\s+)?(?:settled|known|clear|decided|determined|resolved|verified|checked)"
     r"|unsettled|unclear|unknown|undecided|unresolved|unverified|unchecked|open|an\s+open\s+question)\b"
+    # ...and not answered at once: "Whether the earlier findings are still
+    # open: no, all three are fixed." passes.
+    r"(?!\s*[:?])"
     r")",
     re.MULTILINE,
 )

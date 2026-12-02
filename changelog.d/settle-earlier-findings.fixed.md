@@ -2,7 +2,7 @@
   The prior review context asks the reviewer to list each finding of the last round
   that was not clean under `### Earlier findings`,
   and to mark it fixed, rebutted, or still open, judged against the head.
-  The context now carries the last five replies from people with write access,
+  The context now carries the last five replies from the repository's owners, members, and collaborators,
   so a rebuttal posted as a PR comment reaches the reviewer.
   `classify-review-verdict.sh` reads a CLEAN review that admits it left earlier findings unsettled
   ("I did not recheck them", "Whether the earlier findings are still open is not settled by this review")
