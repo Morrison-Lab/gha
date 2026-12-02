@@ -254,3 +254,13 @@ def test_a_mid_rewrite_with_changed_content_is_not_moved():
     deleted.add(r"$\E[Y \mid X = x]$")
     assert r"$\condE{Z}{X = x}$" not in deleted
     assert r"$\E[Y] + 1$" not in deleted
+
+
+@pytest.mark.parametrize("new", [
+    r"$\condVar{Y}{X = x}$",
+    r"$\Pr(Y \given X = x)$",
+])
+def test_a_mid_rewrite_that_changes_the_operator_is_not_moved(new):
+    deleted = diffscope.DeletedTexts()
+    deleted.add(r"$\E[Y \mid X = x]$")
+    assert new not in deleted

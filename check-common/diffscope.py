@@ -132,20 +132,26 @@ def strip_links(text: str) -> str:
 _COND_TOKEN_RE = re.compile(
     r"\\(?:mid|given|setbuild|cond(?:E|Var|Cov|Pr|pmf|pdf|cdf))(?![A-Za-z])"
 )
+# The operator a conditioning macro applies, kept in the key so that a line
+# changed from an expectation to a variance is not read as moved.
+_COND_OPERATOR_RE = re.compile(r"\\(?:cond)?(E|Var|Cov|Pr)(?![A-Za-z])")
 _COND_WRAPPER_RE = re.compile(
-    r"\\(?:E|Var|Cov|Pr|hPr|set|sb|cb|paren|left|right"
+    r"\\(?:hPr|set|sb|cb|paren|left|right"
     r"|[Bb]ig[lr]?|[Bb]iggl?r?)(?![A-Za-z])"
 )
 _COND_DELIMS_RE = re.compile(r"\\(?=[{}])|[\s{}\[\]()|]")
 
 
 def condition_free(text: str) -> str:
-    """``text`` with conditioning notation and its delimiters removed.
+    """``text`` with the conditioning bar and its delimiters removed.
 
-    Two lines that agree here differ only in how they write a conditioning bar:
-    a bare ``\\mid`` or ``|`` against ``\\condE``, ``\\given`` and the like
+    Two lines that agree here differ only in how they write a conditioning
+    bar: a bare ``\\mid`` against ``\\condE``, ``\\given`` and the like
     (Morrison-Lab/pds#556).
+    The operator (``E``, ``Var``, ``Cov``, ``Pr``) stays in the key, whether
+    written ``\\E`` or ``\\condE``.
     """
+    text = _COND_OPERATOR_RE.sub(lambda m: "@" + m.group(1) + "@", text)
     text = _COND_TOKEN_RE.sub("", text)
     text = _COND_WRAPPER_RE.sub("", text)
     return _COND_DELIMS_RE.sub("", text)
