@@ -71,7 +71,7 @@ def test_bold_colon_definition_flagged():
     content = [
         "## Variables",
         "",
-        "**Random variable**: a measurable function from sample space to real numbers.",
+        "We call it a **Random variable**: a measurable function from sample space to real numbers.",
     ]
     findings = scan_file_lines(Path("test.qmd"), content)
     assert len(findings) == 1
@@ -106,7 +106,7 @@ def test_naming_sentence_before_display_math_flagged():
     content = [
         "## Variance",
         "",
-        "The variance of a discrete random variable is:",
+        "The **variance** of a discrete random variable is:",
         "$$",
         "\\mathrm{Var}(X) = \\sum (x - \\mu)^2 p(x)",
         "$$",
@@ -359,6 +359,18 @@ The check flags:
     assert len(findings) == 0
 
 
+def test_unequal_backtick_runs_open_no_code_span():
+    # A run closes a span only on a run of the same length (gha#1856), so
+    # this line holds no span and its definition is prose.
+    content = """
+# Methods
+
+A ` **widget** is defined as a small gadget ``.
+"""
+    findings = scan_file_lines(Path("ref.qmd"), content.splitlines())
+    assert len(findings) == 1
+
+
 def test_nested_subsection_under_notation_remains_exempt():
     # Finding 6 reproduction: subsection under Notation remains exempt
     content = """
@@ -408,9 +420,59 @@ def test_non_definition_question_with_is_this_not_flagged():
 
 def test_compile_ignores_and_matching():
     # Finding 7 reproduction: anchored ignore matching
-    ignores = check_defs.compile_ignores(["tests", "vendor/**", "_site"])
-    assert check_defs._ignored("tests/foo.qmd", ignores)
-    assert check_defs._ignored("vendor/lib/doc.qmd", ignores)
-    assert check_defs._ignored("_site/index.qmd", ignores)
-    assert not check_defs._ignored("content/test-page.qmd", ignores)
-    assert not check_defs._ignored("scratch-notes.qmd", ignores)
+    ignores = check_defs.diffscope.compile_ignores(["tests", "vendor/**", "_site"])
+    assert check_defs.diffscope.ignored("tests/foo.qmd", ignores)
+    assert check_defs.diffscope.ignored("vendor/lib/doc.qmd", ignores)
+    assert check_defs.diffscope.ignored("_site/index.qmd", ignores)
+    assert not check_defs.diffscope.ignored("content/test-page.qmd", ignores)
+    assert not check_defs.diffscope.ignored("scratch-notes.qmd", ignores)
+
+
+# gha#1482: shapes that are not informal definitions.
+@pytest.mark.parametrize("content", [
+    # A bold label opening a line or list item.
+    ["**Improvement**: The citation is to a current survey."],
+    ["- **A shared axis**: the panels must line up on one scale."],
+    # A local abbreviation inside an argument.
+    ["Let $S_n \\eqdef \\sum_i X_i$ be the partial sum."],
+    # Notation, not a definition.
+    ["**Expectation** is denoted $\\E{X}$ here."],
+    # "X is:" before display math with no naming cue computes a value.
+    ["The inner derivative is:", "$$", "f'(x) = 2x", "$$"],
+])
+def test_gha1482_non_definitions_pass(content):
+    assert scan_file_lines(Path("test.qmd"), ["## S", ""] + content) == []
+
+
+def test_eqdef_inside_proof_div_passes():
+    content = ["::: {.proof}", "Then $m \\eqdef 2$ and so on.", ":::"]
+    assert scan_file_lines(Path("test.qmd"), content) == []
+
+
+def test_eqdef_outside_proof_still_flagged():
+    content = ["## S", "", "The rate $m \\eqdef 2$ is fixed."]
+    assert [f.rule for f in scan_file_lines(Path("test.qmd"), content)] == ["eqdef-outside-div"]
+
+
+def test_bare_class_proof_div_is_tracked():
+    # "::: proof" (no braces) nested in a theorem opens a div, so its closer
+    # ends the proof and leaves the theorem open for the line after it.
+    content = [
+        "::: {#thm-a}", "Statement.", "",
+        "::: proof", "Then $k \\eqdef 2$.", ":::", "",
+        "Hence $j \\eqdef 3$ in the statement.", ":::", "",
+        "## After", "", "The rate $m \\eqdef 2$ is fixed.",
+    ]
+    findings = scan_file_lines(Path("test.qmd"), content)
+    assert [(f.rule, f.line) for f in findings] == [("eqdef-outside-div", 13)]
+
+
+def test_leading_bold_label_is_not_a_naming_cue():
+    content = ["**Note**: the inner derivative is:", "", "$$", "f'(x) = 2x", "$$"]
+    assert scan_file_lines(Path("test.qmd"), content) == []
+
+
+def test_bold_term_after_a_leading_label_is_still_a_naming_cue():
+    content = ["**Note**: the **variance** is:", "", "$$", "V = 1", "$$"]
+    rules = [f.rule for f in scan_file_lines(Path("test.qmd"), content)]
+    assert rules == ["naming-sentence-display-math"]

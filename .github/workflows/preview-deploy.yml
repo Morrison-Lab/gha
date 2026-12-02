@@ -30,17 +30,22 @@ on:
           pr-preview-action.
         type: string
         default: ''
+      pages-build-wait-minutes:
+        description: >-
+          Before pushing to gh-pages, wait up to this many minutes for a
+          running GitHub Pages build to finish, so the push does not cancel
+          it. `0` turns the wait off.
+        type: number
+        default: 15
 
 # One deploy per PR at a time, and the newest head wins (gha#1827).
 # An old head's preview is overwritten by the new head's deploy anyway, so
 # finishing it only holds a runner and the gh-pages queue: on lds#2297 an
 # old-head deploy stuck in rsync on an I/O-starved runner kept the current
 # head's deploy waiting behind it.
-# A reusable workflow's top-level block applies to the calling job, so this
-# group nests OUTSIDE the deploy job's own `group: gh-pages`
-# (cancel-in-progress: false), which still serializes pushes across PRs and
-# the main-site publish.
-# Only runs for the SAME PR cancel each other; quarto-publish.yml is untouched.
+# A reusable workflow's top-level block applies to the calling job.
+# Only runs for the SAME PR cancel each other; deploys for different PRs run
+# side by side (see the deploy job's note on why it has no `gh-pages` group).
 # The key is the PR number from the workflow_run event. A fork PR's event
 # carries no pull_requests entry, so it falls back to the head repository and
 # branch, with the repository included so two forks' same-named branches do
@@ -100,14 +105,22 @@ jobs:
     if: needs.gate.outputs.has-artifact == 'true' || needs.gate.outputs.remove-pr != ''
     runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 45
-    # Serialize deploys to gh-pages so main-site publishes, PR previews, and
-    # preview cleanups queue rather than race or clobber each other's commits.
-    # Note: GitHub Actions only retains *one* pending run per concurrency group
-    # (superseding older pending runs in the queue), rather than buffering
-    # unbounded pending runs. cancel-in-progress: false queues rather than kills.
-    concurrency:
-      group: gh-pages
-      cancel-in-progress: false
+    # No `gh-pages` concurrency group here, on purpose (gha#1759).
+    # GitHub keeps one pending job per group and cancels an older pending one
+    # when a newer one arrives, even with cancel-in-progress: false.
+    # In a group shared by every PR, a burst of deploys therefore cancelled
+    # each other before they got a runner, and their previews stayed at 404:
+    # lds run 46208469374 for lds#3341 was cancelled that way twice, on
+    # 2026-11-29 at 00:59 and 01:45 UTC, while the Pages-build wait below
+    # kept the running deploy in the group for minutes.
+    # Pushes do not need the group to be safe.
+    # Each PR writes only its own `pr-preview/pr-<N>/` directory, and
+    # the push step below never forces, so a push rejected because
+    # another deploy landed first fetches again and retries instead of
+    # overwriting a commit pushed in between.
+    # quarto-publish.yml took the same step for the main site (`gh-pages-main`),
+    # and cleanup-pr-previews.yml compacts with --force-with-lease.
+    # The workflow-level group above still keeps one deploy per PR.
     # This job runs in the base-repo context (not the fork), so the
     # GITHUB_TOKEN has write access to push to gh-pages and comment on PRs.
     permissions:
@@ -202,26 +215,158 @@ jobs:
           echo "pr-number=$pr_number" >> "$GITHUB_OUTPUT"
           echo "action=$action" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy PR Preview
-        if: steps.meta.outputs.action == 'deploy'
+      # A push to gh-pages cancels the GitHub Pages build already running.
+      # A large site's build takes minutes, so on a busy day each preview
+      # push cancelled the build before it, and the main site's publish never
+      # went live: on Morrison-Lab/lds, the build for one publish and the next
+      # two were cancelled by preview pushes within ten minutes, and a page
+      # fixed on gh-pages kept serving its old copy (gha#2192).
+      # Waiting here lets each running build finish; the next build then
+      # carries this push too.
+      # The wait is bounded, and a timeout is a notice rather than a failure,
+      # since a late preview is better than none.
+      - name: Wait for a running Pages build to finish
+        if: >-
+          inputs.pages-build-wait-minutes > 0 &&
+          (steps.meta.outputs.action == 'deploy' || steps.meta.outputs.action == 'remove')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT_MINUTES: ${{ inputs.pages-build-wait-minutes }}
+        run: |
+          set -euo pipefail
+          deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
+          while :; do
+            running=0
+            for status in queued in_progress; do
+              n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=dynamic&status=${status}&per_page=100" \
+                --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment")] | length')
+              running=$(( running + n ))
+            done
+            if [ "$running" -eq 0 ]; then
+              echo "No Pages build is running; deploying."
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::notice::A Pages build was still running after ${WAIT_MINUTES} minutes; deploying anyway, which cancels it."
+              exit 0
+            fi
+            echo "Waiting for ${running} running Pages build(s) to finish."
+            sleep 20
+          done
+
+      # pr-preview-action is kept only for the preview URL and the version
+      # the comment names: `action: none` computes those outputs and pushes
+      # nothing. The push itself is the next step.
+      - name: Resolve preview URL
+        if: steps.meta.outputs.action == 'deploy' || steps.meta.outputs.action == 'remove'
         uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
         id: preview
         with:
-          source-dir: _preview_download/site/
           pr-number: ${{ steps.meta.outputs.pr-number }}
           comment: false
-          action: deploy
+          action: none
           pages-base-url: ${{ inputs.pages-base-url }}
           pages-base-path: ${{ inputs.pages-base-path }}
 
-      - name: Remove PR Preview
-        if: steps.meta.outputs.action == 'remove'
-        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
-        id: preview-remove
-        with:
-          pr-number: ${{ steps.meta.outputs.pr-number }}
-          comment: false
-          action: remove
+      # pr-preview-action's deploy checks out the whole gh-pages tree.
+      # With 21 open previews that is about 37,000 files, and on a slow
+      # runner disk the checkout alone took about 9 minutes, so every deploy
+      # hit the 10-minute step limit (lds runs 46254761347 and 46256124538,
+      # 2026-11-29, gha#2226).
+      # This step fetches gh-pages with no history and no file contents
+      # (a partial clone), and checks out only `pr-preview/pr-<N>/`,
+      # so its cost follows the size of one preview, not of the site.
+      # Against lds's gh-pages it took 26 s.
+      # It commits on the fetched tip and pushes without force; when another
+      # deploy pushed in between, the push is rejected, and it fetches again
+      # and redoes the copy, up to 5 times.
+      # The step limit still turns a hang into a failure whose log can be
+      # read, rather than one that holds the runner for the whole job
+      # (gha#2222).
+      - name: Deploy or remove PR preview
+        if: steps.meta.outputs.action == 'deploy' || steps.meta.outputs.action == 'remove'
+        id: push
+        timeout-minutes: 10
+        env:
+          ACTION: ${{ steps.meta.outputs.action }}
+          PR_NUMBER: ${{ steps.meta.outputs.pr-number }}
+          SOURCE_DIR: ${{ github.workspace }}/_preview_download/site
+          GH_TOKEN: ${{ github.token }}
+          # Ignore the runner user's ~/.gitconfig: on a self-hosted runner a
+          # global commit.gpgsign, excludesFile or extraheader would fail or
+          # change this push. The job's GIT_CONFIG_COUNT settings still apply.
+          GIT_CONFIG_GLOBAL: /dev/null
+        run: |
+          set -euo pipefail
+          target="pr-preview/pr-${PR_NUMBER}"
+          work="${RUNNER_TEMP}/gh-pages-sparse"
+          rm -rf "$work"
+          git init -q "$work"
+          cd "$work"
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::${auth}"
+          git config "http.${GITHUB_SERVER_URL}/.extraheader" "AUTHORIZATION: basic ${auth}"
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git sparse-checkout set --no-cone "/${target}/"
+          if [ "$ACTION" = deploy ]; then
+            message="Deploy preview for PR ${PR_NUMBER} 🛫"
+          else
+            message="Remove preview for PR ${PR_NUMBER} 🛬"
+          fi
+          push_log="${RUNNER_TEMP}/gh-pages-push.log"
+          for attempt in 1 2 3 4 5; do
+            if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+              git fetch -q --depth=1 --filter=blob:none origin gh-pages
+              # The tree is clean here: the first pass has no HEAD yet,
+              # and a retry follows the commit of the pass before.
+              git checkout -q -B gh-pages FETCH_HEAD
+            elif [ "$ACTION" = remove ]; then
+              echo "There is no gh-pages branch, so there is no preview to remove."
+              exit 0
+            else
+              # The repository's first preview: start gh-pages here.
+              git checkout -q --orphan gh-pages
+            fi
+            rm -rf "$target"
+            if [ "$ACTION" = deploy ]; then
+              mkdir -p "$target"
+              # The artifact is untrusted, so leave out anything git would
+              # read as repository metadata, as pr-preview-action did.
+              cp -a "${SOURCE_DIR}/." "$target/"
+              chmod -R u+w "$target"
+              find "$target" \( -name .git -o -name .github -o -name .gitignore \) \
+                -prune -exec rm -rf {} +
+            fi
+            # A remove of a preview that is already gone has nothing to stage,
+            # and `git add` on a pathspec that matches nothing fails.
+            if [ -e "$target" ] || [ -n "$(git ls-files -- "$target")" ]; then
+              git add -A -- "$target"
+            fi
+            if git diff --cached --quiet; then
+              echo "gh-pages already holds this ${target}; nothing to push."
+              exit 0
+            fi
+            git commit -q -m "$message"
+            if git push -q origin HEAD:refs/heads/gh-pages 2> "$push_log"; then
+              echo "Pushed $(git rev-parse --short HEAD) to gh-pages (attempt ${attempt})."
+              exit 0
+            fi
+            cat "$push_log" >&2
+            # Retry only when another deploy moved gh-pages; any other
+            # rejection (permissions, protection, file size) fails now.
+            if ! grep -qE 'non-fast-forward|fetch first|cannot lock ref' "$push_log"; then
+              echo "::error::Push of ${target} to gh-pages was rejected; see the git output above."
+              exit 1
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "Push rejected because gh-pages moved; fetching again (attempt ${attempt}/5)."
+              sleep $(( attempt * 5 ))
+            fi
+          done
+          echo "::error::Could not push ${target} to gh-pages after 5 attempts."
+          exit 1
 
       # Delete any existing pr-preview sticky comment(s) so the fresh comment
       # posted below lands at the BOTTOM of the conversation instead of being
@@ -232,7 +377,7 @@ jobs:
       # Deleting explicitly via the API (paginated, keyed on the PR number) is
       # deterministic regardless of thread length.
       - name: Bump preview comment to the bottom (remove stale copies)
-        if: steps.meta.outputs.action == 'deploy' && steps.preview.outputs.deployment-action != 'none'
+        if: steps.meta.outputs.action == 'deploy' && steps.push.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -255,7 +400,7 @@ jobs:
 
       - name: Comment with preview link
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: steps.meta.outputs.action == 'deploy' && steps.preview.outputs.deployment-action != 'none'
+        if: steps.meta.outputs.action == 'deploy' && steps.push.outcome == 'success'
         continue-on-error: true
         with:
           header: pr-preview
@@ -274,14 +419,14 @@ jobs:
 
       - name: Remove preview comment
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: steps.meta.outputs.action == 'remove' && steps.preview-remove.outputs.deployment-action == 'remove'
+        if: steps.meta.outputs.action == 'remove' && steps.push.outcome == 'success'
         continue-on-error: true
         with:
           header: pr-preview
           number: ${{ steps.meta.outputs.pr-number }}
           message: |
-            [PR Preview Action](https://github.com/rossjrw/pr-preview-action) ${{ steps.preview-remove.outputs.action-version }}
+            [PR Preview Action](https://github.com/rossjrw/pr-preview-action) ${{ steps.preview.outputs.action-version }}
             :---:
             Preview removed because the pull request was closed.
 
-            <sub>${{ steps.preview-remove.outputs.action-start-time }}</sub>
+            <sub>${{ steps.preview.outputs.action-start-time }}</sub>

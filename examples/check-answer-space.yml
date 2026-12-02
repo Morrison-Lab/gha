@@ -1,0 +1,27 @@
+# Copy to .github/workflows/check-answer-space.yml in your repo. A repository
+# whose workflow already renders the student copy and answer key can instead
+# add the composite action Morrison-Lab/gha/check-answer-space@v3 after those
+# renders (as Morrison-Lab/mlg's check-student-copy.yml does).
+name: Check answer space
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  answer-space:
+    uses: Morrison-Lab/gha/.github/workflows/check-answer-space.yml@v3
+    # with:
+    #   student-render: quarto render --to pdf
+    #   key-render: quarto render --to pdf --profile solution
+    #   student-dir: _output/assign
+    #   key-dir: _output/solution
+    #   files: Exams/**/*.pdf
+    #   min-space: 2in
+    #   ratio: '1.5'

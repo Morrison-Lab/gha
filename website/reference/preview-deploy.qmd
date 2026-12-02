@@ -16,6 +16,7 @@ code never holds write permissions. The deploy stub's
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for every job. Use a self-hosted label only for a private repository, never a public one. A self-hosted runner without root cannot run steps that call apt or sudo, such as `apt-packages`. |
 | `pages-base-url` | string | `''` | Custom Pages base URL (e.g. `'org.github.io'` or a custom domain) to override automatic URL guessing by `pr-preview-action`. |
 | `pages-base-path` | string | `''` | Custom Pages base path prefix to override automatic path guessing by `pr-preview-action`. |
+| `pages-build-wait-minutes` | number | `15` | Before pushing to `gh-pages`, wait up to this many minutes for a running GitHub Pages build to finish, so the push does not cancel it (gha#2192). `0` turns the wait off. |
 
 ## Partial adoption and artifact contract
 
@@ -55,13 +56,15 @@ workflow -- neither a top-level block nor one on the calling job, which
 deadlock identically.
 Any other group name is fine, and is how you serialize the caller's own
 runs.
-`preview-deploy.yml` serializes gh-pages deploys internally on its `deploy`
-job (`group: gh-pages`).
-A caller-level block with the same group name deadlocks GitHub Actions
-against the nested job: `deploy` fails with no runner, no steps, and no log,
-and PR previews silently stop updating -- the published site itself is
-unaffected, since this workflow deploys only under `pr-preview/`
-([gha#809](https://github.com/Morrison-Lab/gha/issues/809)).
+The `deploy` job of `preview-deploy.yml` joins no `gh-pages` group,
+so deploys for different PRs do not cancel each other while they wait
+([gha#1759](https://github.com/Morrison-Lab/gha/issues/1759)).
+GitHub keeps one pending job per concurrency group,
+so a caller-level `gh-pages` group would let a burst of deploys cancel all
+but the newest, and their previews would stay at 404.
+Pushes stay safe without the group:
+each PR writes only `pr-preview/pr-<N>/`,
+and the deploy rebases and retries a rejected push rather than forcing it.
 
 A newer head's deploy cancels the same PR's older deploy, even one already running
 ([gha#1827](https://github.com/Morrison-Lab/gha/issues/1827)),
@@ -100,6 +103,7 @@ jobs:
     # with:
     #   pages-base-url: 'example.org' # custom Pages base URL or custom domain
     #   pages-base-path: 'docs'       # custom Pages base path prefix
+    #   pages-build-wait-minutes: 15  # wait for a running Pages build; 0 = off
 ```
 
 See

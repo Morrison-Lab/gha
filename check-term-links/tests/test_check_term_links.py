@@ -62,13 +62,38 @@ def test_unlinked_first_use_in_div_is_flagged():
     assert rules(run_text(page, {"d.qmd": RISK_DEF})) == [("unlinked-first-use", "risk")]
 
 
+def test_findings_say_to_keep_and_link_the_term():
+    # Ezra, 2026-11-20: never delete a flagged term to quiet the check; link it.
+    page = "::: {#exm-a}\n\nThe risk is large. The **frobnication** grows.\n\n:::\n"
+    found = run_text(page, {"d.qmd": RISK_DEF})
+    assert {f.rule for f in found} == {"unlinked-first-use", "no-definition"}
+    for f in found:
+        assert "Never delete or replace the term" in f.message
+
+
 def test_linked_first_use_passes_even_when_a_later_use_is_bare():
     page = "::: {#exm-a}\n\nThe [risk](#def-risk) is large; the risk shrinks.\n\n:::\n"
     assert run_text(page, {"d.qmd": RISK_DEF}) == []
 
 
-def test_crossref_counts_as_a_link():
+def test_trailing_crossref_is_reported_not_counted_as_a_link():
     page = "::: {#exm-a}\n\nThe risk (@def-risk) is large.\n\n:::\n"
+    found = run_text(page, {"d.qmd": RISK_DEF})
+    assert [f.rule for f in found] == ["trailing-crossref"]
+    assert "link the term itself" in found[0].message
+
+
+def test_trailing_crossref_counts_as_the_first_use():
+    page = (
+        "::: {#exm-a}\n\nThe risk (@def-risk) is large.\n"
+        "The risk is small.\n\n:::\n"
+    )
+    found = run_text(page, {"d.qmd": RISK_DEF})
+    assert [f.rule for f in found] == ["trailing-crossref"]
+
+
+def test_linked_term_passes():
+    page = "::: {#exm-a}\n\nThe [risk](d.qmd#def-risk) is large.\n\n:::\n"
     assert run_text(page, {"d.qmd": RISK_DEF}) == []
 
 
@@ -86,9 +111,110 @@ def test_each_div_starts_over():
     assert [f.line for f in found] == [9]
 
 
-def test_each_paragraph_outside_a_div_starts_over():
+def test_paragraphs_outside_divs_share_one_scope_until_the_next_heading():
+    # psw's rule: a passage is the prose outside divs between one heading and the next (gha#1283).
     page = "The [risk](#def-risk) is large.\n\nThe risk is small.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_heading_starts_a_new_scope_outside_divs():
+    page = "## One\n\nThe [risk](#def-risk) is large.\n\n## Two\n\nThe risk is small.\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [7]
+
+
+def test_an_unlinked_use_is_reported_once_per_section():
+    page = "The risk is large.\n\nThe risk is small.\n"
+    found = run_text(page, {"d.qmd": RISK_DEF})
+    assert [f.line for f in found] == [1]
+    assert "section" in found[0].message
+
+
+def test_a_div_inside_a_section_does_not_split_the_prose_around_it():
+    page = (
+        "The [risk](#def-risk) is large.\n\n"
+        "::: {.callout-note}\n\nAn aside.\n\n:::\n\n"
+        "The risk is small.\n"
+    )
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_div_keeps_its_own_scope_inside_a_section():
+    page = "The [risk](#def-risk) is large.\n\n::: {#exm-a}\n\nThe risk is small.\n\n:::\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [5]
+
+
+def test_a_link_inside_a_div_does_not_cover_the_prose_around_it():
+    page = "::: {#exm-a}\n\nThe [risk](#def-risk) is large.\n\n:::\n\nThe risk is small.\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [7]
+
+
+def test_a_heading_inside_a_div_does_not_start_a_new_section():
+    page = (
+        "The [risk](#def-risk) is large.\n\n"
+        "::: {.callout-note}\n\n## Aside\n\nText.\n\n:::\n\n"
+        "The risk is small.\n"
+    )
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+@pytest.mark.parametrize("underline", ["===", "---", "-"])
+def test_a_setext_heading_starts_a_new_scope_outside_divs(underline):
+    page = f"One\n{underline}\n\nThe [risk](#def-risk) is large.\n\nTwo\n{underline}\n\nThe risk is small.\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [9]
+
+
+def test_a_setext_title_is_not_prose():
+    page = "The risk\n===\n\nText.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+@pytest.mark.parametrize("before", ["\n", "- an item\n", "| a | b |\n"])
+def test_a_rule_that_is_not_an_underline_does_not_start_a_section(before):
+    page = f"The [risk](#def-risk) is large.\n\n{before}---\n\nThe risk is small.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_an_underline_after_a_longer_paragraph_is_not_a_heading():
+    # Pandoc reads `one\ntwo\n---` as one paragraph, so no new section starts
+    # and the last line is still prose.
+    page = "The [risk](#def-risk) is large.\nMore text\n---\n\nThe risk is small.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+    page = "Some text.\nThe risk is small.\n---\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [2]
+
+
+def test_an_underline_after_a_list_continuation_is_not_a_heading():
+    page = "- The [risk](#def-risk) is large.\n  more\n---\n\nThe risk is small.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_setext_heading_right_after_a_div_opens_is_a_heading():
+    page = "::: {.callout-note}\nThe risk\n---\n\nText.\n\n:::\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_setext_heading_right_after_an_atx_heading_is_a_heading():
+    page = "# One\nThe risk\n===\n\nThe [risk](#def-risk) is large.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_rule_after_a_blank_line_in_a_div_keeps_the_paragraph_above_it():
+    page = "::: {#exm-a}\n\nThe risk is large.\n\n---\n\nText.\n\n:::\n"
     assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [3]
+
+
+def test_an_opted_out_use_does_not_count_as_the_first_use():
+    page = (
+        "The risk table label. <!-- check-term-links: allow: table label -->\n\n"
+        "The risk is small.\n"
+    )
+    assert [(f.line, f.rule) for f in run_text(page, {"d.qmd": RISK_DEF})] == [(3, "unlinked-first-use")]
+
+
+def test_a_plural_link_covers_the_singular_in_later_paragraphs():
+    term_def = "::: {#def-term}\n\n#### Term\n\nA **term** is a word.\n\n:::\n"
+    page = "The [terms](#def-term) matter.\n\nEach term counts.\n"
+    assert run_text(page, {"d.qmd": term_def}) == []
 
 
 def test_a_terms_own_def_div_is_skipped():
@@ -170,6 +296,7 @@ def test_a_word_inside_another_word_or_hyphenated_name_is_not_a_use():
     "body",
     [
         "Inline code `risk` here.\n",
+        "Inline code ``a ` risk ` b`` here.\n",
         "Math $\\text{risk}$ here.\n",
         "<!-- risk -->\n",
         "```r\nrisk <- 1\n```\n",
@@ -188,6 +315,11 @@ def test_non_prose_is_skipped(body):
     [
         "Here $risk = `r 0.5`$ holds.\n",
         "Here $`r 0.5` = risk$ holds.\n",
+        # A span that opens on a letter may close right before inline code.
+        "Here $risk$`r y` holds.\n",
+        "Here $risk$`code` and more.\n",
+        # Inline R both inside the span and right after it.
+        "Here $risk = `r a`$`r b` holds.\n",
     ],
 )
 def test_inline_r_next_to_a_math_delimiter_keeps_the_math_masked(body):
@@ -197,23 +329,41 @@ def test_inline_r_next_to_a_math_delimiter_keeps_the_math_masked(body):
     assert run_text(page, {"d.qmd": RISK_DEF}) == []
 
 
-def test_currency_dollar_before_inline_r_keeps_the_prose_unmasked():
+@pytest.mark.parametrize(
+    "body",
+    [
+        # Two currency dollars: the second opens on held code, so it cannot close.
+        "The fee is $`r a` for the risk ($`r b` in total).\n",
+        # A currency dollar before real math: the `$` before `x` follows a space,
+        # so it cannot close the currency dollar's span.
+        "The fee is $`r fee` for the risk, where $x$ is small.\n",
+    ],
+)
+def test_currency_dollar_before_inline_r_keeps_the_prose_unmasked(body):
     # A `$` before `` `r ...` `` is currency once knitr runs, so the words
-    # between two such dollars stay prose and an unlinked term is reported.
-    masked = ctl.mask_inline("The fee is $`r a` for the risk ($`r b` in total).")
-    assert "for the risk (" in masked
-
-
-def test_url_stops_at_inline_code():
-    masked = ctl.mask_inline("see https://a.org`x`risk now")
-    assert "risk now" in masked
+    # after it stay prose and an unlinked term is reported.
+    page = "::: {#exm-a}\n\n" + body + "\n:::\n"
+    assert rules(run_text(page, {"d.qmd": RISK_DEF})) == [("unlinked-first-use", "risk")]
 
 
 def test_inline_code_outside_math_is_still_blank():
-    masked = ctl.mask_inline("A `risk` and $x$ here.")
-    assert "risk" not in masked
-    assert "\0" not in masked
-    assert len(masked) == len("A `risk` and $x$ here.")
+    masked, _ = ctl.preprocess(["A `risk` and $x$ here."])
+    assert masked == ["A        and $x$ here."]
+
+
+def test_inline_code_inside_math_keeps_the_line_length():
+    masked, _ = ctl.preprocess(["$p = `r 1`$ and `x`"])
+    assert len(masked[0]) == len("$p = `r 1`$ and `x`")
+    assert "\0" not in masked[0]
+    assert ctl.mask_inline(masked[0]).strip() == "and"
+
+
+@pytest.mark.parametrize("body", ["A ` risk `` here.\n", "A `` risk ` here.\n"])
+def test_unequal_backtick_runs_open_no_code_span(body):
+    # A run closes a span only on a run of the same length (gha#1856), so
+    # these lines hold no span and the term is prose.
+    page = "::: {#exm-a}\n\n" + body + "\n:::\n"
+    assert rules(run_text(page, {"d.qmd": RISK_DEF})) == [("unlinked-first-use", "risk")]
 
 
 def test_bare_allow_is_flagged_but_still_suppresses():
@@ -275,10 +425,29 @@ def test_only_added_lines_are_reported():
     assert len(run_text(page, {"d.qmd": RISK_DEF}, added={3})) == 1
 
 
-def test_glob_to_regex_matches_nested_paths():
-    rx = ctl.glob_to_regex("chapters/outtakes/**")
-    assert rx.match("chapters/outtakes/_a.qmd")
-    assert not rx.match("chapters/a.qmd")
+def test_ignore_regexes_match_nested_paths():
+    rxs = ctl.ignore_regexes("chapters/outtakes/**")
+    assert any(rx.match("chapters/outtakes/_a.qmd") for rx in rxs)
+    assert not any(rx.match("chapters/a.qmd") for rx in rxs)
+
+
+def test_ignore_regexes_reach_under_a_wildcard_and_a_bare_directory():
+    # paths-ignore has always ignored what is under any pattern, not only a bare directory.
+    rxs = ctl.ignore_regexes("chapters/*, /outtakes/")
+    assert any(rx.match("chapters/a/b.qmd") for rx in rxs)
+    assert any(rx.match("outtakes/x.qmd") for rx in rxs)
+    assert not any(rx.match("other/chapters/a.qmd") for rx in rxs)
+
+
+def test_cli_name_with_a_quote_is_scoped_to_its_added_lines(repo):
+    # git quotes this name in a diff header; read unquoted, its first use is flagged (gha#1923).
+    (repo / 'q"a.qmd').write_text("::: {#exm-q}\n\nThe risk is quoted.\n\n:::\n")
+    (repo / "é.qmd").write_text("::: {#exm-e}\n\nThe risk is accented.\n\n:::\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "names")
+    res = run_cli(repo, BASE_REF="main", FAIL="true")
+    assert 'q"a.qmd:3' in res.stdout
+    assert "é.qmd:3" in res.stdout
 
 
 def test_defaults_agree_across_script_action_and_workflow():
@@ -663,6 +832,74 @@ def test_following_word_outside_target_title_is_clean():
     assert rules(run_text(page, {"d.qmd": MARGINAL_DEF})) == []
 
 
+CV_DEF = """
+::: {#def-cross-validation}
+
+#### $k$-fold cross-validation
+
+**$k$-fold cross-validation** splits the pairs into $k$ folds.
+
+:::
+"""
+
+
+@pytest.mark.parametrize("prefix", ["10-fold", "ten-fold", "$K$-fold", "Five-fold"])
+def test_word_before_link_from_target_title_is_partial_link(prefix):
+    page = f"Estimate it by {prefix} [cross-validation](d.qmd#def-cross-validation).\n"
+    found = run_text(page, {"d.qmd": CV_DEF})
+    assert rules(found) == [("partial-link", "cross validation")]
+    assert f"'{prefix} cross-validation'" in found[0].message
+
+
+def test_whole_phrase_with_number_linked_is_clean():
+    page = "Estimate it by [10-fold cross-validation](d.qmd#def-cross-validation).\n"
+    assert rules(run_text(page, {"d.qmd": CV_DEF})) == []
+
+
+def test_word_before_link_outside_target_title_is_clean():
+    page = "Estimate it by repeated [cross-validation](d.qmd#def-cross-validation).\n"
+    assert rules(run_text(page, {"d.qmd": CV_DEF})) == []
+
+
+def test_function_word_before_link_is_clean():
+    # "over" is a word of this title, but a function word never extends a term.
+    mixture = "::: {#def-mixture}\n\n#### Mixture over components\n\nA **mixture** averages.\n\n:::\n"
+    page = "Averaged over [components](d.qmd#def-mixture) here.\n"
+    assert rules(run_text(page, {"d.qmd": mixture})) == []
+
+
+def test_link_over_math_only_is_clean():
+    mean = "::: {#def-sample-mean}\n\n#### Sample mean\n\nThe **sample mean** averages.\n\n:::\n"
+    page = "Compute the sample [$\\bar x$](d.qmd#def-sample-mean) now.\n"
+    assert rules(run_text(page, {"d.qmd": mean})) == []
+
+
+def test_word_before_link_already_in_the_link_is_clean():
+    page = "Use validation [cross-validation](d.qmd#def-cross-validation) here.\n"
+    assert rules(run_text(page, {"d.qmd": CV_DEF})) == []
+
+
+def test_defined_longer_phrase_before_link_is_reported_once():
+    page = "We fit a logistic [regression](#def-logistic-regression).\n"
+    assert rules(run_text(page, {"d.qmd": LOGISTIC_DEFS})) == [("partial-link", "logistic regression")]
+
+
+def test_prefix_on_the_previous_line_is_not_read():
+    page = "Estimate it by 10-fold \n[cross-validation](d.qmd#def-cross-validation).\n"
+    assert rules(run_text(page, {"d.qmd": CV_DEF})) == []
+
+
+def test_message_does_not_take_punctuation_before_the_count():
+    page = "Estimate it (10-fold [cross-validation](d.qmd#def-cross-validation)).\n"
+    found = run_text(page, {"d.qmd": CV_DEF})
+    assert "'10-fold cross-validation'" in found[0].message
+
+
+def test_word_before_link_reported_only_on_added_line():
+    page = "Estimate it by 10-fold [cross-validation](d.qmd#def-cross-validation).\n"
+    assert rules(run_text(page, {"d.qmd": CV_DEF}, added={5})) == []
+
+
 def test_partial_link_on_untouched_line_is_not_reported():
     page = "A [marginal](d.qmd#def-marginal-density) density estimate is used.\n"
     assert rules(run_text(page, {"d.qmd": MARGINAL_DEF}, added={5})) == []
@@ -681,3 +918,172 @@ def test_common_word_from_def_title_is_still_a_term():
 def test_uncommon_one_word_link_term_is_still_learned():
     masked, _ = ctl.preprocess("See the [estimator](https://x.io/m.html#def-estimator).\n".splitlines())
     assert "estimator" in ctl.harvest_terms(masked, set())
+
+
+FENCE = "`" * 3
+
+
+def test_a_code_fence_is_not_prose():
+    page = f"{FENCE}\nThe risk is code.\n{FENCE}\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+@pytest.mark.parametrize("prefix", ["> ", ">", "> > ", "  > "])
+def test_a_code_fence_inside_a_blockquote_is_not_prose(prefix):
+    # gha#1905: the quote marker hid the fence, so the code was read as prose.
+    page = f"{prefix}{FENCE}\n{prefix}The risk is code.\n{prefix}{FENCE}\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_lazy_line_stays_inside_a_quoted_fence():
+    # Pandoc carries an unquoted line into a quoted fence as a lazy continuation,
+    # so the fence still closes at the next quoted fence and the prose after it is read.
+    page = f"> {FENCE}\n> code\nlazy\n> {FENCE}\n> The risk is prose.\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [5]
+
+
+def test_a_blank_line_ends_a_quoted_fence():
+    # The blank line ends the blockquote and clears the fence, so line 4 is prose,
+    # even though a later unquoted fence pair follows.
+    page = f"> {FENCE}\n> code\n\nThe risk is prose.\n\n{FENCE}\nx\n{FENCE}\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [4]
+
+
+def test_a_line_blank_inside_a_shallower_quote_ends_a_quoted_fence():
+    # ">" alone ends the inner ">>" quote and clears its fence, so line 3 is prose.
+    page = f">> {FENCE}\n>\n>> The risk is prose.\n>> {FENCE}\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [3]
+
+
+def test_a_line_blank_at_the_fence_depth_stays_code():
+    # ">" alone inside a ">" fence is a blank code line, not the end of the quote.
+    page = f"> {FENCE}\n>\n> The risk is code.\n> {FENCE}\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_quote_marker_inside_an_unquoted_fence_does_not_end_it():
+    page = f"{FENCE}\ncode\n\nThe risk is code.\n> quoted code\n{FENCE}\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_a_quoted_fence_line_inside_an_unquoted_fence_does_not_close_it():
+    # Pandoc keeps `> ```` inside an unquoted block as code.
+    page = f"{FENCE}\ncode\n> {FENCE}\nThe risk is code.\n{FENCE}\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def test_an_unquoted_fence_closes_a_quoted_one():
+    # Pandoc reads a bare fence as closing a quoted one, so the next line is prose.
+    page = f"> {FENCE}\n> code\n{FENCE}\nThe risk is after.\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [4]
+
+
+TILDES = "~" * 3
+
+
+@pytest.mark.parametrize("prefix", ["", "> "])
+def test_a_tilde_fence_is_not_prose(prefix):
+    page = f"{prefix}{TILDES}\n{prefix}The risk is code.\n{prefix}{TILDES}\n{prefix}The risk is prose.\n"
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [4]
+
+
+@pytest.mark.parametrize("prefix", ["", "> "])
+def test_a_backtick_line_does_not_close_a_tilde_fence(prefix):
+    # A closer must use the opener's character, so the backtick line is code.
+    page = (f"{prefix}{TILDES}\n{prefix}{FENCE}\n{prefix}The risk is code.\n"
+            f"{prefix}{TILDES}\n{prefix}The risk is prose.\n")
+    assert [f.line for f in run_text(page, {"d.qmd": RISK_DEF})] == [5]
+
+
+def test_a_setext_heading_right_after_a_div_closes_is_a_heading():
+    # Flash review of gha#1906: the title after a closing fence is a heading, not prose.
+    page = "::: {#exm-a}\nbody\n:::\nThe risk\n---\n\nText.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+TABSET_DEF = """\
+::: {#def-curve}
+
+#### Curve
+
+A **curve** is a plotted function.
+
+::: {.panel-tabset group="language"}
+
+### R
+
+R code.
+
+### Python
+
+Python code.
+
+:::
+
+:::
+"""
+
+
+def _harvest(text):
+    masked, _ = ctl.preprocess(text.splitlines())
+    return ctl.harvest_terms(masked, set())
+
+
+def test_a_tab_heading_inside_a_definition_is_not_a_term():
+    # lds#2355: "### Python" in a def div's code tabset made every "Python" a term.
+    terms = _harvest(TABSET_DEF)
+    assert "curve" in terms
+    assert "python" not in terms
+    assert "r" not in terms
+
+
+def test_a_tab_heading_does_not_enter_the_def_words():
+    masked, _ = ctl.preprocess(TABSET_DEF.splitlines())
+    assert ctl.harvest_def_words(masked)["def-curve"] == {"curve"}
+
+
+def test_a_heading_after_the_tabset_closes_is_still_a_term():
+    text = (
+        "::: {#def-curve}\n\n#### Curve\n\n"
+        "::: {.panel-tabset}\n\n### Python\n\nCode.\n\n:::\n\n"
+        "#### Plot\n\n:::\n"
+    )
+    terms = _harvest(text)
+    assert "plot" in terms
+    assert "python" not in terms
+
+
+VARIANCE_DEF = """
+::: {#def-variance}
+
+#### Variance of a random variable
+
+The **variance of** a random variable is its expected squared deviation.
+
+:::
+"""
+
+
+def test_preposition_before_link_is_clean():
+    page = "The class of [variance](d.qmd#def-variance) 1 wins.\n"
+    assert rules(run_text(page, {"d.qmd": VARIANCE_DEF})) == []
+
+
+def test_hyphenated_word_before_link_that_is_not_a_count_is_clean():
+    page = "The in-sample [mean squared error](d.qmd#def-mse) falls.\n"
+    mse = "::: {#def-mse}\n\n#### Sample mean squared error\n\nThe **sample mean squared error** is an average.\n\n:::\n"
+    assert rules(run_text(page, {"d.qmd": mse})) == []
+
+
+def test_unlinked_first_use_names_the_whole_counted_phrase():
+    page = "See [cross-validation](d.qmd#def-cross-validation).\n\n## Next\n\nUse 5-fold cross-validation here.\n"
+    found = [f for f in run_text(page, {"d.qmd": CV_DEF}) if f.rule == "unlinked-first-use"]
+    assert len(found) == 1
+    assert "'5-fold cross-validation' is a defined term" in found[0].message
+    assert "the whole phrase" in found[0].message
+
+
+def test_function_word_after_link_from_target_title_is_clean():
+    lasso = "::: {#def-lasso}\n\n#### Lasso (least absolute shrinkage and selection operator)\n\nThe **lasso** penalizes.\n\n:::\n"
+    page = "Fit the [lasso](d.qmd#def-lasso) and ridge regression.\n"
+    assert rules(run_text(page, {"d.qmd": lasso})) == []

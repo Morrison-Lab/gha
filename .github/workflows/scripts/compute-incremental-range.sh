@@ -613,4 +613,6 @@ printf '%s\n' \
   ${BASE_NOTE[@]+"${BASE_NOTE[@]}"} \
   ${INCOMPLETE_NOTE[@]+"${INCOMPLETE_NOTE[@]}"} \
   '' \
-  "**Mandatory review requirement:** $COMMIT_COUNT unreviewed commit(s) exist in this range (${PRIOR:0:8}..${HEAD_NOW:0:8}). You MUST examine these commits and the diff above. Every commit in this range must be thoroughly reviewed."
+  "**Mandatory review requirement:** $COMMIT_COUNT unreviewed commit(s) exist in this range (${PRIOR:0:8}..${HEAD_NOW:0:8}). You MUST examine these commits and the diff above. Every commit in this range must be thoroughly reviewed." \
+  '' \
+  "**The range is not the whole review (gha#2270):** your verdict covers this PR's head, not only these commits. Settle every finding of the previous round against the head, as the prior review context says, even when no commit in this range touches its file."

@@ -11,6 +11,7 @@ load it by path -- same pattern as check-phi/tests/test_detectors.py.
 
 import importlib.util
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -267,6 +268,347 @@ def test_single_letter_initial_before_lowercase_does_not_split():
     so the two-lowercase-letter lookbehind refuses the split."""
     text = "It is used across the U.S. economy at large."
     assert nlb.split_sentences(text) == [text]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It reached the U.S. Supreme Court in the end.",
+        "She worked at the U.K. Dept of Health for years.",
+        "Maps from the U.S. Geological Survey were used.",
+    ],
+)
+def test_initialism_before_proper_noun_follower_does_not_split(text):
+    """An initialism followed by a listed institution word continues the noun
+    phrase, so its final dot is protected from the uppercase branch (gha#1927).
+    Removing the `_protect_initialisms` call from `split_sentences` splits each."""
+    assert nlb.split_sentences(text) == [text]
+
+
+def test_initialism_before_other_capital_still_splits():
+    """A capitalized word that is not a listed follower starts a new sentence."""
+    text = "It moved to the U.S. Then it grew quickly."
+    assert nlb.split_sentences(text) == [
+        "It moved to the U.S.",
+        "Then it grew quickly.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "text, first",
+    [
+        ("Prices rose in the U.S. First, wages fell.", "Prices rose in the U.S."),
+        ("We met at 5 p.m. First, we reviewed the logs.", "We met at 5 p.m."),
+        ("The hearing began at 9 a.m. Court reporters were present.", "The hearing began at 9 a.m."),
+        ("He flew back to the U.K. Court records show he lied.", "He flew back to the U.K."),
+        ("Our office is in the U.S. Congress has not acted yet.", "Our office is in the U.S."),
+        ("It reached the U.S. Deptford is next on the list.", "It reached the U.S."),
+    ],
+)
+def test_initialism_before_a_sentence_opener_still_splits(text, first):
+    """A word that often opens a sentence is not a follower, a follower must
+    end at a word boundary (`Deptford`), and a lowercase initialism is never
+    protected, so each of these still splits (gha#1927)."""
+    assert nlb.split_sentences(text)[0] == first
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'See <img src="fig.png" alt="Fig. 1. The model"> for the layout.',
+        'Click <a href="x.html" title="Done! Next step">here</a> to go on.',
+        "Read <?php echo 'A. B'; ?> carefully before use.",
+        "See <abbr title='Fig. 1. The'>this</abbr> for the layout.",
+        'See <IMG ALT="Fig. 1. The model"> for the layout.',
+        'See <my-widget title="Fig. 1. The model"> for the layout.',
+        'Draw <circle r="1" title="Fig. 1. A circle"/> for the layout.',
+    ],
+)
+def test_punctuation_inside_inline_html_tag_does_not_split(text):
+    """A dot, `!` or `?` inside a tag or attribute is markup, not a sentence
+    end (gha#1927, ported from gla). Removing the `_INLINE_HTML_TAG_RE` line
+    from `split_sentences` splits each of these."""
+    assert nlb.split_sentences(text) == [text]
+
+
+def test_sentence_end_outside_inline_html_tag_still_splits():
+    """Protecting a tag's punctuation leaves the prose around it alone."""
+    text = 'It ends <span class="x">here</span>. Then more follows.'
+    assert nlb.split_sentences(text) == [
+        'It ends <span class="x">here</span>.',
+        "Then more follows.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<https://example.com/a.b>",
+        "<http://x.org>",
+        "a < b. Then c > d",
+        "n<k holds. Then m>k",
+        "i<p holds. Then q>i",
+        "<!DOCTYPE x. Y>",
+        "<![CDATA[A. B]]>",
+    ],
+)
+def test_autolink_and_comparison_are_not_inline_html_tags(markup):
+    """An autolink has `:` after its name, a comparison has a space after `<`
+    or a dotted word Pandoc rejects as an attribute name, and Pandoc reads a
+    declaration or CDATA section as text, so none of these is a tag."""
+    assert nlb._INLINE_HTML_TAG_RE.search(markup) is None
+
+
+def test_semicolon_inside_inline_html_attribute_is_not_a_clause_break():
+    """A `;` in a `style` attribute is markup, so strip_inline_markup drops the
+    tag and a long line carrying only that `;` is not flagged."""
+    text = (
+        '<span style="color: red; margin: 0">This sentence is long enough '
+        "to pass the length gate on its own words.</span>"
+    )
+    assert ";" not in nlb.strip_inline_markup(text)
+    assert not nlb.has_late_semicolon(text)
+
+
+def test_semicolon_after_inline_html_tag_is_still_a_clause_break():
+    """Stripping a tag keeps the prose `;` that follows it."""
+    text = (
+        'Read the <abbr title="a.k.a.">notes</abbr> first; then run every '
+        "check the guide lists before you push anything."
+    )
+    assert "first; then" in nlb.strip_inline_markup(text)
+    assert nlb.has_late_semicolon(text)
+
+
+@pytest.mark.parametrize(
+    "text, first",
+    [
+        ("We assume n<k holds. Then m>k is false.", "We assume n<k holds."),
+        ("We assume i<p holds. Then q>i is false.", "We assume i<p holds."),
+        ("Read <!DOCTYPE x. Y> before use.", "Read <!DOCTYPE x."),
+        ("Read <![CDATA[A. B]]> before use.", "Read <![CDATA[A."),
+    ],
+)
+def test_text_pandoc_does_not_read_as_html_still_splits(text, first):
+    """Pandoc's markdown reader renders each of these as text (a dotted word
+    is not an attribute name, and it has no declarations or CDATA), so the
+    check must still see the sentence break inside it."""
+    assert nlb.split_sentences(text)[0] == first
+
+
+def test_inline_html_tags_do_not_count_toward_the_length_gate():
+    """Tags are markup (rule 13), so they do not count toward the length gate.
+    The prose is under the gate, and keeping the closing tag alone would put
+    it over, so this also pins the closing-tag alternative."""
+    text = (
+        "Read the <span>guide</span> first; then run every check that it "
+        "lists before you push."
+    )
+    prose = (
+        "Read the guide first; then run every check that it lists before "
+        "you push."
+    )
+    assert nlb.strip_inline_markup(text) == prose
+    assert len(prose) < nlb._DEFAULT_CLAUSE_MIN_LENGTH
+    assert len(prose) + len("</span>") >= nlb._DEFAULT_CLAUSE_MIN_LENGTH
+    assert not nlb.has_late_semicolon(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'See [the guide](https://x.org/a.html "Fig. 1. The guide") for it.',
+        "See [the guide](https://x.org/a.html 'Fig. 1. The guide') for it.",
+        "See [the guide](https://x.org/a.html (Fig. 1. The guide)) for it.",
+        "See [the guide](<https://x.org/a b.html?Q. R>) for details.",
+        "See [the page](https://x.org/A_(b. C)) for it.",
+        "See [the page](https://x.org/O'Brien. Then) for details.",
+        "See [the page](https://x.org/a. B) for details.",
+        "See [x](u\\) b. C) for details.",
+        'See [x](u "a) b. C") for details.',
+        "See [x](u 'a. B' ) for details.",
+        'See [x](u "a \\"b. C\\" d") for details.',
+        "See [x](<a)b. C>) for details.",
+        'See [x](<a b> "T. U") for details.',
+        "See [x](<a\\>b. C>) for details.",
+        "See [a [b] c](u. C) for details.",
+        "See [`x]`](u. C) for details.",
+    ],
+)
+def test_punctuation_inside_link_target_does_not_split(text):
+    """A link target is URL or title text, never a sentence boundary
+    (gha#1927, ported from gla). Each case is one Pandoc link: a title with
+    `. `, an angle-bracket destination, balanced parentheses, an apostrophe
+    with no space before it, an escaped `)`, and a `)` inside a title."""
+    assert nlb.split_sentences(text) == [text]
+
+
+@pytest.mark.parametrize(
+    "text, spans",
+    [
+        ("See [x](u. Then go.", []),
+        ('See [x](u "a. B) c. D ok.', []),
+        ('See [x](u "a" b) c. D ok.', []),
+        ("[a](b) one. Two [c](d \"T. U\") three.", ["](b)", '](d "T. U")']),
+        ("See [x]( u ) ok.", ["]( u )"]),
+        # A quote inside nested parentheses is destination text, not a title.
+        ('See [x](u_(a "b) c. D) ok.', ['](u_(a "b) c. D)']),
+        # A backslash escapes a quote inside a title.
+        ('See [x](u "a \\"b. C\\" d") ok.', ['](u "a \\"b. C\\" d")']),
+        # An angle-bracket destination runs to its `>`.
+        ("See [x](<a)b. C>) ok.", ["](<a)b. C>)"]),
+        ('See [x](<a b> "T. U") ok.', ['](<a b> "T. U")']),
+        ("See [x](<a b>c) ok.", []),
+        ("See [x](<a b ok.", []),
+        # An escaped `]` closes no link text.
+        ("See [x\\](u. C) ok.", []),
+        # An escaped `>` does not end an angle-bracket destination.
+        ("See [x](<a\\>b. C>) ok.", ["](<a\\>b. C>)"]),
+        # Link text may hold balanced brackets, and a code span holding `]`.
+        ("See [a [b] c](u. C) ok.", ["](u. C)"]),
+        ("See [`x]`](u. C) ok.", ["](u. C)"]),
+        # A `]` that closes no `[` ends link text wrapped from the line before,
+        # unless a `[` comes earlier on the line. Reading a half-open interval
+        # such as `(a, b](c. D)` as a link is the accepted cost.
+        ("continued](u. C) here.", ["](u. C)"]),
+        ("The pair (a, b](c. Then d) is half-open.", ["](c. Then d)"]),
+        ("See x](u. Then y) more.", ["](u. Then y)"]),
+        ("See \\[x](u. Then y) more.", []),
+        # A `]` that closes a footnote reference ends no link.
+        ("See [a](b](u. C) ok.", []),
+        ("See [^1](u. C) ok.", []),
+        # Pandoc reads `^[a note](u)` as a `^` and then a link.
+        ("See ^[a note](here. There) ok.", ["](here. There)"]),
+        # A quote followed by a letter or digit opens a nested quotation,
+        # which must close before the title can.
+        ('See [a](u "a "b" c. D") ok.', ['](u "a "b" c. D")']),
+        ('See [a](u "t."x") ok.', []),
+        ('See [a](u "t" ) ok.', ['](u "t" )']),
+        # An escaped quote before a space does not close the title.
+        ('See [x](u "a\\" b. C") ok.', ['](u "a\\" b. C")']),
+        # An angle destination needs no space before its title.
+        ('See [x](<u>"t. T") ok.', ['](<u>"t. T")']),
+        # A reference link followed by text: Pandoc reads no link.
+        ("See [x][r](u. B) ok.", []),
+        ("See [x][](u. B) ok.", []),
+        # An unmatched `]` before the `[` does not make a reference link.
+        ("[a]][b](u. B)", ["](u. B)"]),
+        # A `[` inside a code span does not block a wrapped link target.
+        ("the `a[0]` value continued](u. Then y) ok.", ["](u. Then y)"]),
+        # Only a well-formed note label makes a footnote reference.
+        ("See [^1](u. C) ok.", []),
+        ("See [^x-y](u. C) ok.", []),
+        ("See [^a b](u. C) ok.", ["](u. C)"]),
+        ("See [^](u. C) ok.", ["](u. C)"]),
+        ("See [^x^](u. C) ok.", ["](u. C)"]),
+        # An unclosed `<` is ordinary destination text.
+        ("See [x](<a b. C) ok.", ["](<a b. C)"]),
+        ('See [x](<a b. C "t") ok.', ['](<a b. C "t")']),
+    ],
+)
+def test_link_target_spans_match_pandoc(text, spans):
+    """Each expected span is what `quarto pandoc -t json` (Pandoc 3.10)
+    reads as a link, except the rows marked as wrapped links.
+    Those record the one-line heuristic for link text wrapped from the
+    line before, where Pandoc, given the line alone, reads no link.
+    An unclosed `](`, an unclosed title, and a title followed by more
+    text are not links, so their text stays prose."""
+    skip = nlb._LINK_SKIP
+    assert [text[a:b] for a, b in nlb.link_target_spans(text, skip)] == spans
+
+
+@pytest.mark.parametrize(
+    "text, first",
+    [
+        ('See [x](u "a. B) c. D ok.', 'See [x](u "a.'),
+        ('See [x](u "a" b) c. D ok.', 'See [x](u "a" b) c.'),
+        ("Read [it](x.html). Then go.", "Read [it](x.html)."),
+        ("See [x](<a b>c) ok. Then go.", "See [x](<a b>c) ok."),
+        # A `](` inside a code span, an HTML tag or comment, or math
+        # opens no link, so it cannot hide the sentence end after it.
+        ("See `[x](y` now. Then z) more.", "See `[x](y` now."),
+        ('Use <a href="[x](y">here</a> now. Then z) more.',
+         'Use <a href="[x](y">here</a> now.'),
+        ("Map $[f](x$ now. Then z) more.", "Map $[f](x$ now."),
+        ("A <!-- [x](y --> b. C) d ok.", "A <!-- [x](y --> b."),
+        ("See \\[x](u. Then y) more.", "See \\[x](u."),
+        ("See [a](b](u. C) ok.", "See [a](b](u."),
+        ("See [^1](u. C) ok.", "See [^1](u."),
+    ],
+)
+def test_sentence_end_outside_link_target_still_splits(text, first):
+    """Prose around a link, and text that only looks like a link, still
+    splits at its sentence ends."""
+    assert nlb.split_sentences(text)[0] == first
+
+
+def test_wrapped_link_target_is_stripped():
+    """A link whose text began on the line before still has its target
+    stripped, so a long relative path is not a clause or length finding
+    (gha#1927 review)."""
+    text = ("continued](../chapters/a-very-long/relative/path/name.qmd"
+            "#sec-a-long-anchor) holds here; then more.")
+    assert nlb.strip_inline_markup(text) == "continued] holds here; then more."
+
+
+def test_markup_holding_link_opener_keeps_its_clause_break():
+    """strip_inline_markup reads no link from a `](` inside an HTML tag or
+    comment, or math, so a `;` after it is still a clause break."""
+    for opener in ('<a href="[x](y">', "<!-- [x](y -->", "$[f](x$"):
+        text = "Use " + opener + " here; then z) goes on for a long while."
+        assert ";" in nlb.strip_inline_markup(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["[x](" * 8000, "[x](a(" * 8000 + ")", "[x](a " * 8000,
+     "[x](" + "(" * 8000 + ")" * 8000,
+     "[x](<a" * 8000 + ">" + " " * 32000 + "x",
+     "[" * 8000 + "x](" * 8000,
+     '[x](u "a"b' * 8000, "[x](u 'a'b" * 8000],
+)
+def test_link_target_scan_is_linear(text):
+    """A line of many `](` openers is scanned quickly; the first port took
+    seconds on such lines (gha#1927 review). Each opens its link text with
+    `[`, or the scan would skip it before walking anything."""
+    start = time.perf_counter()
+    nlb.split_sentences(text)
+    nlb.strip_inline_markup(text)
+    assert time.perf_counter() - start < 1.0
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["<!--" * 8000, "<!--" * 8000 + "[x](u)",
+     "`" * 8000 + "[x](u)", "` `` " * 3000 + "[x](u)"],
+)
+def test_link_skip_spans_are_linear(text):
+    """The skip spans are found only on a line with a `](`, and by scans
+    that read the line once, so an unclosed `<!--` or a long backtick run
+    stays fast (gha#1927 review)."""
+    start = time.perf_counter()
+    nlb.split_sentences(text)
+    nlb.link_target_spans(text, nlb._LINK_SKIP)
+    assert time.perf_counter() - start < 1.0
+
+
+def test_skip_spans_keep_the_two_callers_in_step():
+    """split_sentences keeps code spans and strip_inline_markup drops them,
+    but both read the same wrapped link target past a `[` in code."""
+    text = "the `a[0]` value continued](u. Then y) ok."
+    assert nlb.split_sentences(text) == [text]
+    assert nlb.strip_inline_markup(text) == "the  value continued] ok."
+
+
+def test_link_target_with_parentheses_and_title_is_stripped_whole():
+    """strip_inline_markup drops the whole target, so a `;` inside a
+    parenthesized destination or a quoted title is not a clause break."""
+    for target in ('(https://x.org/a_(b;c).html)',
+                   '(https://x.org/a.html "Step 1; then step 2")'):
+        text = "Open [the setup guide]" + target + " before you edit it."
+        assert nlb.strip_inline_markup(text) == (
+            "Open [the setup guide] before you edit it."
+        )
 
 
 def test_dotted_abbreviation_before_lowercase_does_not_split():
@@ -911,6 +1253,76 @@ def test_same_violation_committed_is_the_control(tmp_path):
     assert [v.reason for v in violations] == ["sentence"]
 
 
+# -- C-quoted and unusual file names (gha#1927) --------------------------------
+#
+# git C-quotes a name holding a quote, backslash or tab even under
+# core.quotepath=false, and ends a diff header with a tab when the name holds
+# a space. Before gha#1927 the diff parser sliced the raw header, so such a
+# file was recorded under a garbage path whose content could not be read, and
+# its violations were never reported.
+
+@pytest.mark.parametrize("name", [
+    'say "hi".md',
+    "back\\slash.md",
+    "with space.md",
+    "tab\there.md",
+    "caf\u00e9.md",
+])
+@pytest.mark.parametrize("committed", [True, False])
+def test_unusual_file_name_is_flagged_under_its_real_path(tmp_path, name, committed):
+    _init_repo(tmp_path)
+    (tmp_path / "base.md").write_text("# Base\n")
+    _commit(tmp_path, "base")
+    (tmp_path / name).write_text("# Notes\n\n- Two sentences. On one line.\n")
+    subprocess.run(["git", "add", "--", name], cwd=tmp_path, check=True)
+    if committed:
+        _commit(tmp_path, "add the violation")
+
+    violations, skipped = _find(tmp_path, base_ref="HEAD~1" if committed else "HEAD")
+    assert not skipped
+    assert [(v.path, v.line) for v in violations] == [(name, 3)]
+
+
+def test_status_path_decodes_a_quoted_name():
+    assert nlb._status_path(' M "say \\"hi\\".md"') == 'say "hi".md'
+    assert nlb._status_path('R  old.md -> "back\\\\slash.md"') == "back\\slash.md"
+    assert nlb._status_path(" M plain.md") == "plain.md"
+    assert nlb._status_path(' M "tab\\there.md"') == "tab\there.md"
+    # git 2.43 C-quotes a name with a space in porcelain status even under
+    # core.quotepath=false; a non-ASCII name is left bare.
+    assert nlb._status_path(' M "with space.md"') == "with space.md"
+    assert nlb._status_path(" M café.md") == "café.md"
+
+
+@pytest.mark.parametrize("name", ['say "hi".md', "with space.md"])
+def test_an_ignored_quoted_name_does_not_widen_scope(tmp_path, monkeypatch, name):
+    # `git status` quotes these names, so the ignore glob matches only if
+    # _status_path decodes them; undecoded, the edit would widen the scope.
+    _init_repo(tmp_path)
+    (tmp_path / name).write_text("# Notes\n")
+    _commit(tmp_path, "base")
+    (tmp_path / name).write_text("# Notes\n\nEdited.\n")
+    monkeypatch.chdir(tmp_path)
+
+    ignores = nlb.diffscope.compile_ignores([name])
+    assert not nlb._has_uncommitted_changes(["*.md"], ignores)
+    assert nlb._has_uncommitted_changes(["*.md"], [])
+
+
+@pytest.mark.parametrize("name", ['say "hi".md', "with space.md", "café.md"])
+def test_unstaged_edit_to_an_unusual_name_is_flagged(tmp_path, name):
+    # A tracked file edited but not staged is read from the working-tree
+    # diff, whose header names the path the same way the committed one does.
+    _init_repo(tmp_path)
+    (tmp_path / name).write_text("# Notes\n")
+    _commit(tmp_path, "base")
+    (tmp_path / name).write_text("# Notes\n\n- Two sentences. On one line.\n")
+
+    violations, skipped = _find(tmp_path, base_ref="HEAD")
+    assert not skipped
+    assert [(v.path, v.line) for v in violations] == [(name, 3)]
+
+
 def test_clean_dirty_tree_reports_examined_count(tmp_path, capsys):
     _init_repo(tmp_path)
     (tmp_path / "notes.md").write_text("# Notes\n\n- A short bullet.\n")
@@ -1397,6 +1809,20 @@ def test_a_backtick_inside_a_multi_backtick_span_does_not_end_it():
     assert nlb.strip_inline_markup("use ``a `b` c`` here") == "use  here"
 
 
+def test_code_span_removal_is_linear():
+    """A line of thousands of backticks is stripped quickly; the old
+    backreferencing regex took over ten seconds on 8000 (gha#1944 review)."""
+    start = time.perf_counter()
+    nlb.strip_inline_markup("`" * 8000)
+    assert time.perf_counter() - start < 1.0
+
+
+def test_an_unclosed_backtick_run_is_literal_text():
+    # CommonMark: a run with no later run of its own length opens nothing,
+    # so no span starts partway through it.
+    assert nlb.strip_inline_markup("``a` b") == "``a` b"
+
+
 def test_a_leading_semicolon_does_not_mask_a_later_interior_one():
     # Self-caught while reviewing the fix above: rejecting index 0 after a
     # plain find(';') threw away the whole line, so a leading semicolon hid a
@@ -1742,3 +2168,86 @@ def test_leading_semicolon_with_and_without_a_space_agree():
     spaced = "`code` ; " + _PADDING
     tight = "`code`; " + _PADDING
     assert nlb.has_late_semicolon(spaced) == nlb.has_late_semicolon(tight)
+
+
+# ── table cells (opt-in, NLB_TABLE_CELLS) ───────────────────────────────────
+
+def test_table_cells_split_on_unescaped_pipes_outside_code():
+    assert nlb.table_cells("| a | `x | y` | b |") == [" a ", " `x | y` ", " b "]
+
+
+def test_table_cell_with_two_sentences_is_flagged():
+    row = "| `f.qmd` | Practice exam. It was posted on Monday. |"
+    assert nlb.table_cell_reason(row) == "table-cell"
+
+
+def test_table_row_with_one_sentence_per_cell_passes():
+    row = "| `f.qmd` | Practice exam for Midterm 3. | Posted Monday. |"
+    assert nlb.table_cell_reason(row) is None
+
+
+def test_table_delimiter_row_passes():
+    assert nlb.table_cell_reason("|---|:---:|--:|") is None
+
+
+def _find_tables(tmp_path: Path, table_cells_check: bool):
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        return nlb.find_violations(
+            "HEAD~1", ["*.md"], [],
+            nlb._DEFAULT_CLAUSE_BREAKS, nlb._DEFAULT_CLAUSE_MIN_LENGTH,
+            "auto", table_cells_check,
+        )
+    finally:
+        os.chdir(cwd)
+
+
+def test_added_table_row_flagged_only_when_opted_in(tmp_path):
+    _init_repo(tmp_path)
+    base = "| File | About |\n|---|---|\n| `a.qmd` | One sentence. |\n"
+    (tmp_path / "README.md").write_text(base)
+    _commit(tmp_path, "base")
+    (tmp_path / "README.md").write_text(
+        base + "| `b.qmd` | First sentence. Second sentence. |\n"
+    )
+    _commit(tmp_path, "add packed row")
+
+    violations, skipped = _find_tables(tmp_path, True)
+    assert not skipped
+    assert [(v.line, v.reason) for v in violations] == [(4, "table-cell")]
+
+    # Control: the default (off) leaves table rows alone, as before.
+    violations, skipped = _find_tables(tmp_path, False)
+    assert not skipped
+    assert violations == []
+
+
+def test_pre_existing_packed_table_row_not_reflagged(tmp_path):
+    _init_repo(tmp_path)
+    base = "| File | About |\n|---|---|\n| `a.qmd` | Old. Packed. |\n"
+    (tmp_path / "README.md").write_text(base)
+    _commit(tmp_path, "base")
+    (tmp_path / "README.md").write_text(base + "| `b.qmd` | One sentence. |\n")
+    _commit(tmp_path, "add clean row")
+
+    violations, _ = _find_tables(tmp_path, True)
+    assert violations == []
+
+
+def test_table_cells_default_agrees_across_yaml():
+    root = Path(__file__).resolve().parents[2]
+    # The review job swaps in the default branch's workflows and drops this
+    # marker (gha#765); that copy predates any input a PR adds.
+    if (root / ".github/workflows/.restored-from-default-branch").is_file():
+        pytest.skip("workflows restored from the default branch")
+    for rel in ("check-new-line-breaks/action.yml",
+                ".github/workflows/check-new-line-breaks.yml"):
+        text = (root / rel).read_text()
+        idx = text.index("table-cells:")
+        default_line = next(
+            ln for ln in text[idx:].splitlines() if ln.strip().startswith("default:")
+        )
+        value = default_line.split(":", 1)[1].strip().strip("'\"").lower()
+        assert value == str(nlb._DEFAULT_TABLE_CELLS).lower(), rel

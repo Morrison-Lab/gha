@@ -54,16 +54,30 @@ Configuration (environment variables, set by the composite action):
                         and does not exist locally is not reported; the match
                         is on the target with leading ``./`` and ``../``
                         removed, so ``algebra.qmd`` matches ``../algebra.qmd``.
+  QL_SITE_URLS          Comma/newline-separated URL prefixes of published
+                        sites (such as ``https://morrison-lab.github.io/mds/``)
+                        whose anchors to verify. Each absolute link that starts
+                        with one and carries a ``#fragment`` has its page
+                        fetched once, and the fragment must be an ``id`` (or
+                        ``name``) on that page. A page that cannot be fetched
+                        is reported as unchecked, never as a dead anchor.
+                        Empty (the default) checks no absolute link.
   QL_FAIL               Only an explicit 'false' makes findings non-blocking.
 """
 
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path, PurePosixPath
-from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Set
+from typing import Callable, Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
+from urllib.error import URLError
 from urllib.parse import unquote
+from urllib.request import Request, urlopen
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd *.md *.Rmd"
 DEFAULT_TARGET_EXTENSIONS = ".qmd, .md, .Rmd, .ipynb"
@@ -87,8 +101,6 @@ _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
 _QUOTE_RE = re.compile(r"^(?:[ ]{0,3}>[ ]?)+")
 _LIST_ITEM_RE = re.compile(r"^\s{0,3}(?:[-*+]|[0-9]+[.)])(?:\s|$)")
 _FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
-_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-_CODE_SPAN_RE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
 class Finding(NamedTuple):
@@ -100,50 +112,6 @@ class Finding(NamedTuple):
     base: str = "."
     # Set when the page exists but does not define this #fragment.
     fragment: str = ""
-
-
-def _run_git(args: List[str], cwd: Optional[Path] = None) -> Optional[str]:
-    try:
-        return subprocess.run(
-            ["git", *args], capture_output=True, check=True,
-            encoding="utf-8", errors="replace", cwd=cwd,
-        ).stdout
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return None
-
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    """Translate a path glob to an anchored regex; supports ``**``, ``*``, ``?``."""
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: Iterable[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
 
 
 def split_list(value: str) -> List[str]:
@@ -182,10 +150,13 @@ def blank_non_prose(text: str) -> str:
     Newlines are kept, so an offset into the result maps to the same line
     number as in the original.
     """
-    def _blank(m: "re.Match[str]") -> str:
-        return re.sub(r"[^\n]", " ", m.group(0))
+    def _blank_text(s: str) -> str:
+        return re.sub(r"[^\n]", " ", s)
 
-    text = _COMMENT_RE.sub(_blank, text)
+    def _blank(m: "re.Match[str]") -> str:
+        return _blank_text(m.group(0))
+
+    text = mdmask.replace_comments(text, _blank_text)
     lines = text.split("\n")
     fence: Optional[str] = None
     in_indented = False
@@ -220,7 +191,7 @@ def blank_non_prose(text: str) -> str:
                 fence = None
             lines[i] = " " * len(raw_line)
     text = "\n".join(lines)
-    return _CODE_SPAN_RE.sub(_blank, text)
+    return mdmask.CODE_SPAN_RE.sub(_blank, text)
 
 
 def extract_links(text: str) -> List[tuple]:
@@ -488,12 +459,80 @@ def find_dead_links(
     return findings
 
 
-def tracked_files(globs: List[str], ignores: List["re.Pattern[str]"]) -> Optional[List[str]]:
-    out = _run_git(["ls-files", "-z", "--", *globs])
-    if out is None:
+FETCH_TIMEOUT = 30
+
+
+def fetch_page_ids(url: str) -> Optional[Set[str]]:
+    """The ``id``/``name`` values on the page at ``url``, or None if unreadable."""
+    req = Request(url, headers={"User-Agent": "Morrison-Lab-gha-check-quarto-links"})
+    # One retry: a fetch of a Pages site failed once and then succeeded
+    # seconds later (measured against lds's links, 2026-11-15).
+    for attempt in range(2):
+        try:
+            with urlopen(req, timeout=FETCH_TIMEOUT) as resp:  # noqa: S310 (listed prefixes only)
+                html = resp.read().decode("utf-8", errors="replace")
+        except (URLError, OSError, ValueError):
+            if attempt:
+                return None
+            continue
+        return set(_ATTR_ID_RE.findall(html))
+    return None
+
+
+def site_link(raw: str, prefixes: Sequence[str]) -> Optional[Tuple[str, str]]:
+    """``(page_url, fragment)`` when ``raw`` is a link into a listed site with a fragment."""
+    target = raw.strip()
+    if target.startswith("<") and target.endswith(">"):
+        target = target[1:-1].strip()
+    if "#" not in target or any(tok in target for tok in ("{{", "{%", "${", "`r ")):
         return None
-    files = [f for f in out.split("\0") if f]
-    return sorted(f for f in files if not any(r.match(f) for r in ignores))
+    if not any(target.startswith(p) for p in prefixes):
+        return None
+    page, frag = target.split("#", 1)
+    frag = unquote(frag)
+    if not frag:
+        return None
+    return page, frag
+
+
+def find_dead_site_anchors(
+    root: Path,
+    files: Sequence[str],
+    prefixes: Sequence[str],
+    fetch: Callable[[str], Optional[Set[str]]] = fetch_page_ids,
+) -> Tuple[List[Finding], List[str], int]:
+    """Absolute links into ``prefixes`` whose #fragment the live page lacks.
+
+    Returns the findings, the page URLs that could not be fetched (unchecked,
+    not dead), and the number of distinct pages examined. Each page is
+    fetched once however many links point at it.
+    """
+    ids_cache: Dict[str, Optional[Set[str]]] = {}
+    findings: List[Finding] = []
+    for rel in files:
+        try:
+            text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line, raw in extract_links(text):
+            hit = site_link(raw, prefixes)
+            if hit is None:
+                continue
+            page, frag = hit
+            if page not in ids_cache:
+                ids_cache[page] = fetch(page)
+            ids = ids_cache[page]
+            if ids is not None and frag not in ids:
+                findings.append(Finding(rel, line, raw.strip(), page, frag))
+    unreadable = sorted(p for p, ids in ids_cache.items() if ids is None)
+    return findings, unreadable, len(ids_cache)
+
+
+def tracked_files(globs: List[str], ignores: List["re.Pattern[str]"]) -> Optional[List[str]]:
+    files = diffscope.git_paths(["ls-files", "--", *globs])
+    if files is None:
+        return None
+    return sorted(f for f in files if not diffscope.ignored(f, ignores))
 
 
 def _escape_annotation(s: str) -> str:
@@ -506,14 +545,14 @@ def main() -> int:
     if not exts:
         print("::error::check-quarto-links: `target-extensions` is empty, so nothing would be checked.")
         return 1
-    ignores = compile_ignores(
-        t.strip() for t in re.split(r"[,\n]", os.environ.get("QL_PATHS_IGNORE", "")) if t.strip()
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("QL_PATHS_IGNORE", ""))
     )
-    partials = compile_ignores(
-        t.strip() for t in re.split(r"[,\n]", os.environ.get("QL_PARTIAL_GLOBS", "")) if t.strip()
+    partials = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("QL_PARTIAL_GLOBS", ""))
     )
-    externals = compile_ignores(
-        t.strip() for t in re.split(r"[,\n]", os.environ.get("QL_EXTERNAL_TARGETS", "")) if t.strip()
+    externals = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("QL_EXTERNAL_TARGETS", ""))
     )
     fail = os.environ.get("QL_FAIL", "true").strip().lower() != "false"
 
@@ -521,8 +560,7 @@ def main() -> int:
     if files is None:
         print("::error::check-quarto-links: `git ls-files` failed; is this a git checkout?")
         return 1
-    all_out = _run_git(["ls-files", "-z"]) or ""
-    all_tracked = {f for f in all_out.split("\0") if f}
+    all_tracked = set(diffscope.git_paths(["ls-files"]) or [])
     skipped: List[str] = []
     check_fragments = os.environ.get("QL_CHECK_FRAGMENTS", DEFAULT_CHECK_FRAGMENTS).strip().lower() == "true"
     findings = find_dead_links(Path("."), files, exts, all_tracked, skipped, check_fragments, partials, externals)
@@ -531,6 +569,21 @@ def main() -> int:
         f"Examined {len(files) - len(skipped)} file(s) matching {' '.join(globs)} "
         f"for links to {', '.join(sorted(exts))} targets."
     )
+    site_prefixes = diffscope.split_list(os.environ.get("QL_SITE_URLS", ""))
+    if site_prefixes:
+        rendered = [f for f in files if os.path.normpath(f) not in set(skipped)]
+        site_findings, unreadable, n_pages = find_dead_site_anchors(
+            Path("."), rendered, site_prefixes, fetch_page_ids)
+        findings.extend(site_findings)
+        print(
+            f"Fetched {n_pages} page(s) under {', '.join(site_prefixes)} "
+            "to check the #fragments of links into them."
+        )
+        for page in unreadable:
+            print(
+                f"::warning title=Anchors not checked::{_escape_annotation(page)} could "
+                "not be fetched, so the #fragments of links to it were not checked."
+            )
     if skipped:
         print(
             f"Skipped {len(skipped)} `_`-prefixed file(s) that no scanned page "
@@ -538,6 +591,14 @@ def main() -> int:
         )
     level = "error" if fail else "warning"
     for f in findings:
+        if f.fragment and f.base.startswith(("https://", "http://")):
+            print(
+                f"::{level} file={f.path},line={f.line},title=Link to a missing anchor::"
+                f"{_escape_annotation(f.target)} points at #{_escape_annotation(f.fragment)}, "
+                f"which the published page {_escape_annotation(f.base)} does not define "
+                "(did the anchor move or get renamed?)"
+            )
+            continue
         if f.fragment:
             title = "Link to a missing anchor"
             detail = (f"points at #{_escape_annotation(f.fragment)}, which that page "

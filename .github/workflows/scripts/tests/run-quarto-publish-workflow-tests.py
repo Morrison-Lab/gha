@@ -96,6 +96,35 @@ def check_quarto_publish(
         errors.append("quarto-publish.yml build job does not read CI_RUNNER_HEAVY")
     if "CI_RUNNER_HEAVY" in deploy_runs_on:
         errors.append("quarto-publish.yml deploy job must not read CI_RUNNER_HEAVY")
+    # The cluster runner label wins over the heavy one when the org switch is on,
+    # and only for the build job, which is the one that renders (gha#2007).
+    if not (
+        "vars.CI_RUNNER_CLUSTER" in build_runs_on
+        and build_runs_on.index("vars.CI_RUNNER_CLUSTER") < build_runs_on.index("vars.CI_RUNNER_HEAVY")
+    ):
+        errors.append("quarto-publish.yml build job does not read CI_RUNNER_CLUSTER before CI_RUNNER_HEAVY")
+    if "CI_RUNNER_CLUSTER" in deploy_runs_on:
+        errors.append("quarto-publish.yml deploy job must not read CI_RUNNER_CLUSTER")
+    # runs-on, cluster-render and preinstalled-toolchain must apply the org switch
+    # under the same exclusions (gha#2009 review).
+    guards = (
+        "github.event.repository.private",
+        "vars.CI_CLUSTER_RENDER == 'true'",
+        "!inputs.use-renv",
+        "!inputs.setup-chrome",
+    )
+    switch_exprs = {"runs-on": build_runs_on}
+    for step in jobs.get("build", {}).get("steps", []):
+        for key in ("cluster-render", "preinstalled-toolchain"):
+            value = str((step.get("with") or {}).get(key, ""))
+            if "CI_CLUSTER_RENDER" in value:
+                switch_exprs[key] = value
+    if set(switch_exprs) != {"runs-on", "cluster-render", "preinstalled-toolchain"}:
+        errors.append(f"quarto-publish.yml: CI_CLUSTER_RENDER is read only in {sorted(switch_exprs)}")
+    for key, value in switch_exprs.items():
+        for guard in guards:
+            if guard not in value:
+                errors.append(f"quarto-publish.yml: {key} applies CI_CLUSTER_RENDER without {guard}")
 
     # 3. Check default agreement for setup-julia and julia-version
     if (
@@ -190,6 +219,127 @@ def check_quarto_publish(
             "quarto-publish/action.yml JuliaCall setup step must create <depot>/conda/3/<arch> before julia_setup (gha#1023)"
         )
 
+    errors.extend(check_parallel_jobs(jobs))
+    return errors
+
+
+def run_plan(plan_run: str, formats: str, per_file: str, shards: str,
+             incremental: str = "false") -> tuple[int, list]:
+    """Run the plan job's script; return (exit code, parsed matrix or [])."""
+    import json
+    import os
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out = pathlib.Path(tmpdir) / "out"
+        out.write_text("", encoding="utf-8")
+        env = {**os.environ, "FORMATS": formats, "PER_FILE_FORMATS": per_file,
+               "SHARDS": shards, "INCREMENTAL": incremental, "GITHUB_OUTPUT": str(out)}
+        result = subprocess.run(["bash", "-c", plan_run], env=env,
+                                capture_output=True, text=True, check=False)
+        line = next((ln for ln in out.read_text(encoding="utf-8").splitlines()
+                     if ln.startswith("matrix=")), "")
+        return result.returncode, json.loads(line[len("matrix="):]) if line else []
+
+
+def run_merge(merge_run: str, matrix: list, parts: dict) -> tuple[int, dict]:
+    """Run the merge job's script over `parts` ({artifact: {path: text}}).
+
+    Return (exit code, {path: text} of the merged site).
+    """
+    import json
+    import os
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = pathlib.Path(tmpdir)
+        for artifact, files in parts.items():
+            for rel, text in files.items():
+                path = root / "_quarto_publish_parts" / artifact / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+        env = {**os.environ, "MATRIX": json.dumps(matrix)}
+        result = subprocess.run(["bash", "-c", merge_run], cwd=root, env=env,
+                                capture_output=True, text=True, check=False)
+        site = root / "_quarto_publish_site"
+        merged = {p.relative_to(site).as_posix(): p.read_text(encoding="utf-8")
+                  for p in site.rglob("*") if p.is_file()} if site.is_dir() else {}
+        return result.returncode, merged
+
+
+def check_merge(merge_run: str, matrix: list) -> list[str]:
+    """Pin the merge: first-listed format wins, an idle per-file part is allowed."""
+    if len(matrix) != 4:
+        return ["merge check needs the four-job plan"]
+    html, slides, pf1, _idle = (e["artifact"] for e in matrix)
+    parts = {
+        html: {"index.html": "page", "search.json": "html", "site_libs/a.js": "a"},
+        slides: {"index-slides.html": "deck", "search.json": "slides", "site_libs/b.js": "b"},
+        pf1: {"index.pdf": "pdf", "search.json": "pdf"},
+    }
+    errors: list[str] = []
+    code, site = run_merge(merge_run, matrix, parts)
+    want = {"index.html": "page", "index-slides.html": "deck", "index.pdf": "pdf",
+            "search.json": "html", "site_libs/a.js": "a", "site_libs/b.js": "b"}
+    if code != 0 or site != want:
+        errors.append(f"merge must keep the first format's copy of a shared path and every part's files "
+                      f"(an idle per-file part allowed): exit {code}, {site}")
+    missing_format = {k: v for k, v in parts.items() if k != slides}
+    if run_merge(merge_run, matrix, missing_format)[0] == 0:
+        errors.append("merge must fail when a whole-project format's part is missing")
+    return errors
+
+
+FREEZE_KEY = ("quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}"
+              "-${{ github.sha }}-${{ github.run_attempt }}")
+
+
+def check_parallel_jobs(jobs: dict) -> list[str]:
+    """Pin the parallel-formats plan, merge order and deploy gate (gha#1420)."""
+    errors: list[str] = []
+    plan = jobs.get("plan", {})
+    if str(plan.get("if", "")) != "inputs.parallel-formats":
+        errors.append("quarto-publish.yml plan job must run only with parallel-formats")
+    plan_run = str(((plan.get("steps") or [{}])[0]).get("run", ""))
+    code, matrix = run_plan(plan_run, "html revealjs", "pdf\n", "2")
+    names = [e.get("name") for e in matrix]
+    if code != 0 or names != ["html", "revealjs", "per-file-1", "per-file-2"]:
+        errors.append(f"plan job made the wrong jobs for 'html revealjs' + pdf x2: {code}, {names}")
+    else:
+        saves = [e.get("save-cache") for e in matrix]
+        if saves != [False, False, False, False]:
+            errors.append(f"no parallel build job may save the freeze cache (merge saves the union), got {saves}")
+        shard = matrix[3]
+        if (shard.get("per-file-shard"), shard.get("skip-project-render"),
+                shard.get("per-file-formats")) != ("2/2", "true", "pdf"):
+            errors.append(f"plan job's per-file shard entry is wrong: {shard}")
+        if len({e.get("artifact") for e in matrix}) != len(matrix):
+            errors.append("parallel jobs must upload artifacts with distinct names")
+    for bad in ("0", "x", ""):
+        if run_plan(plan_run, "html", "", bad)[0] == 0:
+            errors.append(f"plan job accepted per-file-shards={bad!r}")
+    if run_plan(plan_run, "", "", "4")[0] == 0:
+        errors.append("plan job accepted no formats and no per-file-formats")
+    if run_plan(plan_run, "revealjs html", "", "1")[0] == 0:
+        errors.append("plan job accepted html after another format")
+    if run_plan(plan_run, "html", "", "1", incremental="true")[0] == 0:
+        errors.append("plan job accepted incremental-cache")
+
+    build = jobs.get("build", {})
+    shard_expr = str(((build.get("strategy") or {}).get("matrix") or {}).get("shard", ""))
+    if "needs.plan.outputs.matrix" not in shard_expr or '"name":"site"' not in shard_expr \
+            or '"artifact":"quarto-publish-site"' not in shard_expr:
+        errors.append("build job's matrix must fall back to one 'site' entry uploading quarto-publish-site")
+    merge_steps = jobs.get("merge", {}).get("steps", [])
+    merge_run = "\n".join(str(s.get("run", "")) for s in merge_steps)
+    save = next((s for s in merge_steps if str(s.get("uses", "")).startswith("actions/cache/save")), None)
+    if save is None or str((save.get("with") or {}).get("key", "")) != FREEZE_KEY:
+        errors.append(f"merge job must save the merged freeze cache under the composite's key {FREEZE_KEY}")
+    errors.extend(check_merge(merge_run, matrix))
+    deploy = jobs.get("deploy", {})
+    if sorted(deploy.get("needs") or []) != ["build", "merge"] \
+            or "needs.merge.result != 'failure'" not in str(deploy.get("if", "")):
+        errors.append("deploy job must wait for merge and skip when it fails")
     return errors
 
 
@@ -199,6 +349,26 @@ def run_self_test() -> int:
     baseline_workflow = DEFAULT_WORKFLOW.read_text(encoding="utf-8")
 
     mutations = [
+        (
+            "drop the private-repository guard from cluster-render",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(
+                "cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && ",
+                "cluster-render: ${{ inputs.cluster-render || (",
+            ),
+        ),
+        (
+            "read CI_CLUSTER_RENDER as truthy in runs-on",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(
+                "runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && ",
+                "runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_CLUSTER_RENDER && ",
+            ),
+        ),
         (
             "drop setup-julia input in action.yml",
             DEFAULT_COMPOSITE,
@@ -263,6 +433,56 @@ def run_self_test() -> int:
             baseline_composite.replace("save-always: false", "save-always: true"),
             DEFAULT_WORKFLOW,
             baseline_workflow,
+        ),
+        (
+            "accept html after another format",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace('if [ "$fmt" = "html" ]; then', "if false; then"),
+        ),
+        (
+            "let a parallel build job save the freeze cache",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace('"skip-project-render": "false", "save-cache": false,',
+                                      '"skip-project-render": "false", "save-cache": true,'),
+        ),
+        (
+            "accept incremental-cache under parallel-formats",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace('if [ "$INCREMENTAL" = "true" ]; then', "if false; then"),
+        ),
+        (
+            "save the merged freeze under another key",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("-${{ github.sha }}-${{ github.run_attempt }}", "-${{ github.sha }}"),
+        ),
+        (
+            "merge the parallel parts in plan order",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("jq -r 'reverse | .[] |", "jq -r '.[] |"),
+        ),
+        (
+            "fail the merge on an idle per-file part",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace('if [ "$per_file_only" = "true" ]; then', "if false; then"),
+        ),
+        (
+            "deploy without waiting for the merge",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("needs: [build, merge]", "needs: build"),
         ),
         (
             "drop setup-julia condition from julia cache in action.yml",

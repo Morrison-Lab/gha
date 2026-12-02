@@ -1,0 +1,117 @@
+name: Check observation indices written in parentheses (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      whole-tree:
+        description: >-
+          Scan every tracked file the globs match, in full, instead of only the
+          lines a pull request adds. Use it to measure a corpus.
+        type: boolean
+        default: false
+      indices:
+        description: >-
+          Space- or comma-separated index letters or macros.
+        type: string
+        default: 'i j \iobs'
+      symbols:
+        description: >-
+          Space- or comma-separated data symbols whose application to an
+          index is flagged. Empty uses the script's default list.
+        type: string
+        default: ''
+      functions:
+        description: >-
+          Space- or comma-separated f-form macros that are functions of an
+          integer, exempt from the f-form rule.
+        type: string
+        default: '\foldof'
+      macros-file:
+        description: >-
+          Macros file whose one-argument macros that parenthesize their
+          argument count as f forms.
+        type: string
+        default: 'latex-macros/macros.qmd'
+      globs:
+        description: >-
+          Space-separated git pathspecs of tracked files to check (recursive
+          by default).
+        type: string
+        default: '*.qmd *.Rmd *.md'
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) to skip.
+        type: string
+        default: ''
+      submodules:
+        description: >-
+          Passed to actions/checkout as its submodules input ('true',
+          'recursive' or 'false'), so the latex-macros submodule is available.
+        type: string
+        default: 'true'
+      submodule-paths:
+        description: >-
+          Whitespace-separated submodule paths to initialize, for example
+          `latex-macros`, instead of the `submodules` input. Use it when the
+          repository has a private submodule beside the public one this check
+          needs, so a full checkout would fail. Empty (the default) uses
+          `submodules`.
+        type: string
+        default: ''
+      fail:
+        description: >-
+          Fail the workflow when an index written in parentheses is found
+          (else non-blocking). Defaults to true.
+        type: boolean
+        default: true
+
+jobs:
+  check-index-parens:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so PR runs can diff added lines against the base.
+          fetch-depth: 0
+          # The f-form rule reads the macros submodule.
+          submodules: ${{ inputs.submodule-paths == '' && inputs.submodules || 'false' }}
+
+      - name: Check out only the named submodules
+        if: inputs.submodule-paths != ''
+        uses: Morrison-Lab/gha/.github/actions/checkout-submodules@v3
+        with:
+          paths: ${{ inputs.submodule-paths }}
+
+      - name: Check observation indices written in parentheses
+        uses: Morrison-Lab/gha/check-index-parens@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          whole-tree: ${{ inputs.whole-tree }}
+          indices: ${{ inputs.indices }}
+          symbols: ${{ inputs.symbols }}
+          functions: ${{ inputs.functions }}
+          macros-file: ${{ inputs.macros-file }}
+          globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          fail: ${{ inputs.fail }}
+          # On PRs, check only lines added relative to the base; otherwise
+          # (push) there is no base to diff against, so the check is skipped.
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
+          # it was built on. The payload's pull_request.base.sha can lag that tip,
+          # counting the base's newer commits as added by the PR (gha#1007).
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
