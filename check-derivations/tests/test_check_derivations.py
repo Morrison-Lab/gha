@@ -311,6 +311,26 @@ class CheckDerivationsTest(unittest.TestCase):
         code, out = run(renamed, args=("--notation", "notation/extra.yml"), files=extra)
         self.assertEqual(code, 0, out)
 
+    def test_variance_shift_drops_a_constant_only(self):
+        # The proof of lds thm-variance-average-fit cites pds thm-variance-shift.
+        shift = r"""$$
+\begin{aligned}
+\Var{\erf{\predvalf{\predvar}}}
+&= \Var{\devof{\predvalf{\predvar}}{\truemeanf{\predvar}}} && (\href{https://example.org}{\text{estimation error}}) \\
+&= \Var{\predvalf{\predvar}} && (\href{https://morrison-lab.github.io/pds/variance-covariance.html#thm-variance-shift}{\text{variance of a random variable plus a constant}}) .
+\end{aligned}
+$$ {#eq-shift}
+"""
+        sidecar = "displays:\n  eq-shift:\n    lhs: '\\Var{\\erf{\\predvalf{\\predvar}}}'\n"
+        code, out = run(shift, sidecar)
+        self.assertEqual(code, 0, out)
+        self.assertIn("2 steps", out)
+        scaled = shift.replace(r"&= \Var{\predvalf{\predvar}} &&", r"&= \Var{2 \predvalf{\predvar}} &&", 1)
+        self.assertNotEqual(scaled, shift)
+        code, out = run(scaled, sidecar)
+        self.assertEqual(code, 1, out)
+        self.assertIn("eq-shift, step 2", out)
+
     def test_missing_notation_file_exits_2(self):
         code, out = run(PROOF, args=("--notation", "nope.yml"))
         self.assertEqual(code, 2, out)
