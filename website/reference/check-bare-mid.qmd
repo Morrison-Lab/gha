@@ -1,0 +1,111 @@
+---
+title: "check-bare-mid.yml"
+---
+
+Diff-scoped check that flags a bare `\mid` in math.
+The lab writes conditioning with macros from the Morrison-Lab/macros library,
+so a page says what is conditioned on what,
+and the bar is styled in one place:
+
+- `\condE{A}{B}`, `\condVar{A}{B}`, `\condCov{A}{B}{C}`, and `\condPr{A}{B}`
+  for a conditional expectation, variance, covariance, and probability;
+- `\condpmf{A}{B}`, `\condpdf{A}{B}`, and `\condcdf{A}{B}`
+  for a conditional mass function, density, and distribution function;
+- `\given`, which expands to `\mid`, for any other conditioning bar;
+- `\setbuild{element}{condition}` for set-builder notation.
+
+The rule is in the "Conditioning has macros" section
+of the ai-config `use-math-macros` skill,
+and the sweep that applied it is
+[pds#556](https://github.com/Morrison-Lab/pds/issues/556).
+
+The check reads the lines a pull request adds
+to `.qmd`, `.Rmd`, and `.md` files,
+and reports each `\mid` inside a math span.
+Each finding names the file and the line.
+
+## What passes
+
+The check does not flag:
+
+- a longer command that shares the prefix, such as `\midpoint`;
+- a `\mid` outside math;
+- a line that defines a macro,
+  with `\def`, `\newcommand`, `\renewcommand`, `\providecommand`,
+  or `\DeclareMathOperator`;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-bare-mid: allow: <reason> -->`.
+  The reason is required.
+  A passage that discusses the notation itself, such as a symbol table,
+  is the expected use.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- A macro-only edit that rewrites an old line counts as an added line,
+  so the other diff-scoped checks judge that line again.
+  Sweep old uses in batches and expect findings on the lines you touch.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a bare mid is found. Set `false` to warn only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-bare-mid.yml in your repo.
+# Diff-scoped check: flags a bare `\mid` in math on lines a PR adds, and
+# suggests `\condE`, `\condVar`, `\condCov`, `\condPr`, `\condpmf`, `\given` or
+# `\setbuild` from the macros library.
+# Blocks by default; existing pages never block, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check bare mid in math
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-bare-mid.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-bare-mid.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-bare-mid.yml)
+for the full caller stub.
