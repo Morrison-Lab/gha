@@ -5130,6 +5130,10 @@ job's own dispatch runs under `GITHUB_TOKEN`, so it re-enters as
 
 - **Do:** post a `/review` comment from an agent session, and read the
   acknowledgement's link to the dispatch run.
+  A PR that edits top-level workflow YAML gets no acknowledgment and no run,
+  because the dispatch is skipped for such PRs (gha#921) while its job still ends green.
+  Re-run all jobs of that PR's last `pull_request` review run instead
+  (`POST .../actions/runs/<id>/rerun`), as gha#2272 needed after a quota failure.
 
 - **Don't:** dispatch `claude-review.yml` directly from one --- the run
   starts, costs nothing, and fails.
