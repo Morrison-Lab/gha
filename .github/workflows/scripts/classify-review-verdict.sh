@@ -130,7 +130,7 @@ def _has_no_diff_claim():
 # because the admission sat in the body as well as under the verdict.
 _PRIOR = r"(?:earlier|prior|previous|last\s+round(?:['’]s)?|open)"
 _UNSETTLED_PRIOR_RE = re.compile(
-    r"(?i)(?<!\bno\s)(?<!\bnone\sof\s)(?:"
+    r"(?i)(?<!\bno\s)(?<!\bnone\sof\s)(?<!\bnone\sof\sthe\s)(?:"
     # "not settled by this review", "is not settled in this round"
     r"\bnot\s+(?:been\s+)?settled\s+(?:by|in)\s+this\s+(?:review|round)\b|"
     # "I did not recheck them", "did not re-verify the earlier findings"
