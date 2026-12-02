@@ -15,7 +15,7 @@ inputs:
     required: true
 outputs:
   result:
-    description: "`passed`, `failed` (a check step failed) or `missing` (a named check has no step outcome)."
+    description: "`passed`, `failed` (a check step failed) or `missing` (a named check has no step outcome); `missing` when both apply."
     value: ${{ steps.report.outputs.result }}
 runs:
   using: composite

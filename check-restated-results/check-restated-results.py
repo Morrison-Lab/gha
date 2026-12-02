@@ -18,7 +18,8 @@ A ``#sol-`` div is *a derivation* when
 The check follows ``{{< include ... >}}`` lines, so a page is read in the order a
 reader sees it. After a derivation solution, a theorem-type div has to appear
 before the next exercise of a different group (a group is the exercise slug
-with a trailing ``-partK`` removed). The check is a heuristic: it is
+with a trailing ``-partK`` or ``-partKb`` removed, and an exercise whose slug
+extends the group's continues it). The check is a heuristic: it is
 warn-only by default, and ``<!-- restated-ok: reason -->`` in the solution
 exempts it.
 
@@ -44,10 +45,14 @@ import importlib.util
 import os
 import posixpath
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -75,10 +80,9 @@ FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ID_RE = re.compile(r"#((?:exr|sol|thm|lem|cor|prp)-[A-Za-z0-9_-]+)")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
-PART_RE = re.compile(r"-part\d+$")
+PART_RE = re.compile(r"-part\d+[a-z]?$", re.IGNORECASE)
 HEADING_RE = re.compile(r"^ {0,3}#{1,6}\s")
 ALLOW_RE = re.compile(r"<!--\s*restated-ok\b", re.IGNORECASE)
-COMMENT_RE = re.compile(r"<!--.*?--!?>", re.DOTALL)
 DERIVE_RE = re.compile(
     r"\b(?:derive|derivation|prove|show\s+that|show\s+how|solve\s+for|simplify|"
     r"express|closed\s+form|(?:find|obtain|give|write\s+down)\s+(?:an?\s+|the\s+)?"
@@ -102,8 +106,39 @@ class Div(NamedTuple):
 Stream = List[Tuple[str, int, str]]  # (path, 1-based line, text)
 
 
-def flatten(path: str, files: Dict[str, List[str]], seen: Tuple[str, ...] = ()) -> Stream:
-    """The lines of ``path`` with each include expanded in place."""
+def resolve_include(target: str, top: str, files: Dict[str, List[str]]) -> Optional[str]:
+    """The tracked path an include names, or None when it names no file read.
+
+    Quarto resolves every include, nested ones too, from the top-level page's
+    directory (measured with Quarto 1.10: a nested include relative to the
+    including subfile fails with "could not find file"), and a leading ``/``
+    from the project root.
+    The path is also tried through the file system, so an include that passes
+    through a symlink, such as sds's ``sds -> .``, reaches the tracked file
+    behind it (gha#1478).
+    """
+    if target.startswith("/"):
+        cand = target.lstrip("/")
+    else:
+        cand = posixpath.join(posixpath.dirname(top), target)
+    cand = posixpath.normpath(cand)
+    if cand in files:
+        return cand
+    real = os.path.relpath(os.path.realpath(cand), os.path.realpath("."))
+    real = real.replace(os.sep, "/")
+    return real if real in files else None
+
+
+def flatten(path: str, files: Dict[str, List[str]], seen: Tuple[str, ...] = (),
+            top: Optional[str] = None, reached: Optional[Set[str]] = None) -> Stream:
+    """The lines of ``path`` with each include expanded in place.
+
+    ``reached`` collects every file an include names, expanded or not: a wrapper
+    that emits no line of its own, and the target of a commented-out include
+    (an outtake no page renders), are still subfiles rather than pages.
+    """
+    top = path if top is None else top
+    reached = set() if reached is None else reached
     out: Stream = []
     fence: Optional[Tuple[str, int]] = None
     for n, raw in enumerate(files.get(path, []), 1):
@@ -118,11 +153,14 @@ def flatten(path: str, files: Dict[str, List[str]], seen: Tuple[str, ...] = ()) 
             fence = (m.group(1)[0], len(m.group(1)))
             out.append((path, n, raw))
             continue
-        inc = INCLUDE_RE.search(raw) if not raw.lstrip().startswith("<!--") else None
+        inc = INCLUDE_RE.search(raw)
         if inc:
-            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), inc.group(1)))
-            if target in files and target not in seen:
-                out.extend(flatten(target, files, seen + (path,)))
+            target = resolve_include(inc.group(1), top, files)
+            if target is not None:
+                reached.add(target)
+            if (target is not None and target != path and target not in seen
+                    and not raw.lstrip().startswith("<!--")):
+                out.extend(flatten(target, files, seen + (path,), top, reached))
                 continue
         out.append((path, n, raw))
     return out
@@ -165,7 +203,7 @@ def prose(body: Tuple[str, ...]) -> str:
     out: List[str] = []
     fence = False
     for raw in body:
-        raw = COMMENT_RE.sub("", raw)
+        raw = mdmask.replace_comments(raw, bang=True)
         if FENCE_RE.match(raw):
             fence = not fence
             continue
@@ -185,6 +223,15 @@ def slug(ident: str) -> str:
 
 def group_of(ident: str) -> str:
     return PART_RE.sub("", slug(ident))
+
+
+def same_group(other: str, group: str) -> bool:
+    """Whether an exercise continues a group, as ``a-deviation`` continues ``a``.
+
+    A follow-up exercise often extends the slug it builds on, and the theorem
+    that restates the result may follow the follow-up (gha#1478).
+    """
+    return other == group or other.startswith(group + "-")
 
 
 def is_derivation(sol: Div, exr: Div) -> bool:
@@ -274,7 +321,7 @@ def check_page(stream: Stream, touched: Optional[Dict[str, Set[int]]]) -> List[F
                 restated = True
                 findings.extend(check_proof(stream, nxt, touched))
                 break
-            if kind == "exr" and group_of(nxt.ident) != group:
+            if kind == "exr" and not same_group(group_of(nxt.ident), group):
                 break
         if not restated and hit(d, exr):
             path, line, _ = stream[d.start]
@@ -286,13 +333,8 @@ def check_page(stream: Stream, touched: Optional[Dict[str, Set[int]]]) -> List[F
 
 # -- Git plumbing ------------------------------------------------------------
 
-def _run_git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(
-        ["git", "-c", "core.quotepath=false", *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace",
-    )
-    return res.stdout if res.returncode == 0 else None
+# The git, file, and path-ignore helpers live in check-common/diffscope.py
+# (gha#1856); the diff arguments and parser come from check-write-idiom's engine.
 
 
 def parse_diff(diff: str) -> Dict[str, Set[int]]:
@@ -302,59 +344,6 @@ def parse_diff(diff: str) -> Dict[str, Set[int]]:
             for path, numbered in added.items()}
 
 
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _split_list(value: str) -> List[str]:
-    return [p.strip() for p in re.split(r"[,\n]", value) if p.strip()]
-
-
-def _env_flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    return default if not value else value in ("1", "true", "yes", "on")
-
-
-def _read_lines(path: str) -> Optional[List[str]]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
-        return None
-    if lines and lines[-1] == "":
-        lines.pop()
-    return lines
-
-
 class Report(NamedTuple):
     findings: List[Finding]
     skipped: bool
@@ -362,45 +351,57 @@ class Report(NamedTuple):
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool) -> Report:
-    out = _run_git(["ls-files", "--", *globs])
-    if out is None:
+    paths = diffscope.git_paths(["ls-files", "--", *globs])
+    if paths is None:
         return Report([], True)
-    names = [r for r in out.splitlines()
-             if r and not any(g.match(r) for g in ignores)]
+    names = [r for r in paths if r and not diffscope.ignored(r, ignores)]
     touched: Optional[Dict[str, Set[int]]] = None
     if not whole_tree:
         if not base_ref:
             return Report([], True)
-        base = _run_git(["merge-base", base_ref, "HEAD"])
+        base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], True)
-        diff = _run_git([*engine.GIT_DIFF_ARGS, base.strip(), "--", *globs])
+        diff = diffscope.run_git([*engine.GIT_DIFF_ARGS, base.strip(), "--", *globs])
         if diff is None:
             return Report([], True)
         touched = parse_diff(diff)
     files: Dict[str, List[str]] = {}
     for rel in names:
-        content = _read_lines(rel)
+        content = diffscope.read_lines(rel)
         if content is not None:
             files[rel] = content
-    included: Set[str] = set()
-    for rel, lines in files.items():
-        for raw in lines:
-            for inc in INCLUDE_RE.findall(raw):
-                included.add(posixpath.normpath(posixpath.join(posixpath.dirname(rel), inc)))
-    findings: Set[Finding] = set()
+    streams: Dict[str, Stream] = {}
+    reach: Dict[str, Set[str]] = {}
     for rel in files:
-        if rel not in included:
-            findings.update(check_page(flatten(rel, files), touched))
+        reached: Set[str] = set()
+        streams[rel] = flatten(rel, files, reached=reached)
+        reach[rel] = reached - {rel}
+    findings: Set[Finding] = set()
+    for rel, stream in streams.items():
+        if not is_included(rel, reach):
+            findings.update(check_page(stream, touched))
     return Report(sorted(findings), False)
+
+
+def is_included(rel: str, reach: Dict[str, Set[str]]) -> bool:
+    """Whether another page reads ``rel`` as part of itself, so it is no page.
+
+    A file is a subfile when some page reaches it through its includes,
+    directly or nested, and it does not reach that page back: two files that
+    include each other (a cycle Quarto cannot render) are both still checked.
+    """
+    return any(rel in seen and other not in reach[rel]
+               for other, seen in reach.items() if other != rel)
 
 
 def main() -> int:
     base_ref = os.environ.get("RR_BASE_REF", "").strip()
     globs = os.environ.get("RR_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
-    ignores = compile_ignores(_split_list(os.environ.get("RR_PATHS_IGNORE", "")))
-    fail = _env_flag("RR_FAIL", _DEFAULT_FAIL)
-    whole_tree = _env_flag("RR_WHOLE_TREE", False)
+    ignore_list = diffscope.split_list(os.environ.get("RR_PATHS_IGNORE", ""))
+    ignores = diffscope.compile_ignores(ignore_list)
+    fail = diffscope.env_flag("RR_FAIL", _DEFAULT_FAIL)
+    whole_tree = diffscope.env_flag("RR_WHOLE_TREE", False)
     report = run_check(base_ref, globs, ignores, whole_tree)
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"

@@ -108,6 +108,18 @@ inputs:
       and `docx-tracked-changes: true` keeps docx. Empty (default) removes
       nothing. The publish build is unaffected.
     default: ''
+  per-file-formats:
+    description: >-
+      Space-separated formats (for example 'pdf') to render one file at a
+      time, each in its own Quarto process, after the whole-project render,
+      as `quarto-publish` does (gha#2241). A long PDF build in one process
+      can exhaust Quarto's heap. Leave these formats out of the
+      whole-project render yourself, with an explicit `formats` list. A
+      preview renders pdf and revealjs here only when the PR carries
+      `preview:pdf` or `preview:revealjs`, and docx only with
+      `preview:docx` or `skip-docx: false`. An incremental preview renders
+      each changed page in these formats. Empty (default) renders none.
+    default: ''
   fail-on-render-warning:
     description: Fail the build if Quarto emits any render warnings (WARN in the render log).
     default: 'false'
@@ -242,14 +254,27 @@ inputs:
       `RSYNC_EXCLUDE` environment variable (`set-mtimes-from-git.py` needs it).
     default: 'false'
   cluster-head:
-    description: Cluster head (or list of heads) for `cluster-render`; see `condor-batch` `head`.
-    default: cse-head.cluster.cs.wwu.edu
+    description: >-
+      Cluster head (or list of heads) for `cluster-render`; see `condor-batch` `head`.
+      Empty sends jobs to csci-head,
+      spread with the csci-lab desktop pool (port 922) when `cluster-image-file` is set,
+      since that pool has no cluster home to read `cluster-image` from (gha#1518),
+      and tries cse-head only after those heads, because its queue often holds a job for hours (gha#2091).
+    default: ''
   cluster-image:
     description: Apptainer image on the cluster home that `cluster-render` runs in (`condor-batch` `image`).
     default: ''
   cluster-image-file:
     description: The same image on the runner, for heads without the cluster home (`condor-batch` `image-file`).
     default: ''
+  cluster-idle-minutes:
+    description: >-
+      Minutes the cluster job may wait in the queue before it starts
+      (`condor-batch` `idle-minutes`). A job still idle then is removed and the
+      render runs on the runner, so a busy pool costs this long rather than
+      the whole job timeout (gha#2085). A job that has started is never cut
+      off. Empty waits as long as the queue takes.
+    default: '20'
 outputs:
   changed-chapters:
     description: >-
@@ -287,6 +312,15 @@ outputs:
 runs:
   using: composite
   steps:
+    # CI rendering on the self-hosted runners (cf463-01, cf463-02) and on
+    # Ezra's Mac is banned (Ezra, 2026-11-17; gha#2108). A self-hosted runner
+    # may only submit the render to the cluster, so fail before any setup.
+    - name: Refuse a render on a self-hosted runner
+      if: github.event.action != 'closed' && runner.environment == 'self-hosted' && inputs.cluster-render != 'true'
+      shell: bash
+      run: |
+        echo "::error::CI rendering on self-hosted runners is banned (gha#2108). Set cluster-render: true, or run this job on a GitHub-hosted runner."
+        exit 1
     - name: Check out repository
       if: github.event.action != 'closed'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -753,8 +787,12 @@ runs:
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/../quarto-publish/redirect-stubs.py
+        PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_SCRIPT: ${{ github.action_path }}/../quarto-publish/render-per-file.py
         RENDER_SCRIPT: ${{ github.action_path }}/render-site.sh
-      run: bash "$RENDER_SCRIPT"
+        # A slot caps the renders running at once on a self-hosted host (gha#2062).
+        SLOT_SCRIPT: ${{ github.action_path }}/../scripts/with-render-slot.sh
+      run: bash "$SLOT_SCRIPT" bash "$RENDER_SCRIPT"
 
     # The job has no runner environment, so the render's inputs travel as
     # assignments on the command line, quoted with printf %q.
@@ -776,17 +814,22 @@ runs:
         SETUP_JULIA: ${{ inputs.setup-julia }}
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
+        PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        R_PACKAGES: ${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}
       run: bash "$GITHUB_ACTION_PATH/plan-cluster-render.sh"
 
     - name: Render Quarto site on the cluster
       if: github.event.action != 'closed' && inputs.cluster-render == 'true'
       uses: Morrison-Lab/gha/.github/actions/condor-batch@v3
       with:
-        head: ${{ inputs.cluster-head }}
+        head: ${{ inputs.cluster-head || (inputs.cluster-image-file != '' && 'csci-head.cluster.cs.wwu.edu csci-lab-head.cs.wwu.edu:922' || 'csci-head.cluster.cs.wwu.edu') }}
+        fallback-head: ${{ inputs.cluster-head == '' && 'cse-head.cluster.cs.wwu.edu' || '' }}
         image: ${{ inputs.cluster-image }}
         image-file: ${{ inputs.cluster-image-file }}
         steps: ${{ steps.cluster-plan.outputs.steps }}
         output: ${{ inputs.path }}/${{ inputs.output-dir }},${{ inputs.path }}/_freeze,${{ inputs.path }}/.quarto,_quarto_preview_render.log
+        idle-minutes: ${{ inputs.cluster-idle-minutes }}
+        allow-local-fallback: 'false'
 
     - name: Verify render warnings and forbidden log patterns
       if: github.event.action != 'closed'

@@ -1,0 +1,63 @@
+# What each math macro means to check_derivations.py (lds#3523).
+#
+# macros: name (no backslash) -> SymPy text; `args` braced arguments fill {1}, {2} ...,
+#   `subscript` fills {sub} from _{...}, and `function` marks a name applied to a following (...).
+#   \predval, with no argument, stands for the prediction at the input x.
+# sources: the random quantities (T the training set, Y the new outcome) each name depends on;
+#   a symbol in neither `sources` nor `constants` is an error.
+# operators: functions whose value is a number whatever their argument, such as a variance.
+# targets: what each estimator estimates. A sidecar, or a caller's notation file, can add or override any entry.
+
+macros:
+  # Grouping
+  paren: {args: 1, to: "({1})"}
+  sb: {args: 1, to: "({1})"}
+  sqf: {args: 1, to: "(({1}))**2"}
+  devof: {args: 2, to: "(({1}) - ({2}))"}
+
+  # Random sources, written in an expectation's subscript, and the input
+  trainset: "T"
+  Outvar: "Y"
+  predvar: "x"
+
+  # Expectation, variance and their named forms
+  Expfc: {args: 2, to: "E({2}, {1})"}
+  Ep: {args: 1, subscript: true, to: "E({1}, {sub})"}
+  Var: {args: 1, to: "Var({1})"}
+  varsymf: {args: 1, to: "Var({1})"}
+  devn: {to: "dev", function: true}
+  popdevf: {args: 1, to: "dev({1})"}
+  bias: {args: 1, to: "Bias({1})"}
+  biassymf: {args: 1, to: "Bias({1})"}
+  erf: {args: 1, to: "err({1})"}
+  ESE: {args: 1, to: "ESE({1})"}
+  ESEE: {args: 1, to: "ESEE({1})"}
+
+  # The model and its predictions
+  truemeanf: {args: 1, to: "mu({1})"}
+  estmeanf: {args: 1, to: "muhat({1})"}
+  predval: "Yhat(x)"
+  predvalf: {args: 1, to: "Yhat({1})"}
+  prederr: "prederr(Yhat(x))"
+  avgfitf: {args: 1, to: "avgfit({1})"}
+  Epredval: "E(Yhat(x), T)"
+  Epredvalf: {args: 1, to: "E(Yhat({1}), T)"}
+  # The noise variance; \resvarf{x} drops its argument, since no rule yet
+  # distinguishes a noise variance that changes with the input from one that does not.
+  varpar: "sigma2"
+  resvarf: {args: 1, to: "sigma2"}
+
+sources:
+  muhat: [T]
+  Yhat: [T]
+  Y: [Y]
+  # The prediction error depends on the new outcome as well as on its argument.
+  prederr: [Y]
+
+constants: [x, T, sigma2, mu, dev, err, avgfit]
+
+operators: [Var, Bias, ESE, ESEE]
+
+targets:
+  muhat: mu
+  Yhat: mu

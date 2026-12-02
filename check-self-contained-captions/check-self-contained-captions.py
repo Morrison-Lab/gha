@@ -72,6 +72,13 @@ def _load_sibling(name: str):
 
 ods = _load_sibling("check-one-div-per-subfile")
 
+# The git and file helpers come from check-common (gha#1856);
+# the div and fence parsing still comes from check-one-div-per-subfile.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
+
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
 MIN_WORDS = 4
@@ -88,13 +95,11 @@ ADVICE = (
 
 FLOAT_RE = re.compile(r"#(?:fig|tbl)-")
 EXEMPT_RE = re.compile(r"<!--\s*caption-ref:\s*(?:(?!-->)\W)*\w")
-INLINE_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 CAPTION_OPTION_RE = re.compile(r"^\s*#\|\s*(fig|tbl)-cap:\s*(.*)$")
 PIPE_CAPTION_RE = re.compile(r"^\s*:\s+(.*?)\s*\{[^}]*#tbl-[^}]*\}\s*$")
 
 BLOCK_SCALAR_RE = re.compile(r"^[>|][+-]?\d*$")
 BLOCK_LINE_RE = re.compile(r"^\s*#\|\s{2,}(\S.*)$")
-INLINE_CODE_RE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 LINK_RE = re.compile(
     r"\[((?:[^\[\]]|\[[^\]]*\])*)\]\((?:[^()]|\([^)]*\))*\)")
 # Only a reference to a div or section counts; a bare citation key does not.
@@ -150,7 +155,7 @@ def _block_scalar_text(lines: List[str], idx: int) -> str:
 def first_sentence_problem(text: str, table: bool = False) -> Optional[str]:
     """Why the caption's first sentence only points elsewhere, else None."""
     flat = " ".join(text.split())
-    flat = INLINE_CODE_RE.sub(" ", flat)
+    flat = mdmask.CODE_SPAN_RE.sub(" ", flat)
     flat = REF_SHORTCODE_RE.sub("@ref", flat)
     flat = SHORTCODE_RE.sub(" shortcode ", flat)
     flat = LINK_RE.sub(r"\1", flat)
@@ -195,7 +200,7 @@ def scan_floats(lines: List[str]) -> List[Tuple[int, int, str, Optional[Caption]
             else:
                 om = CAPTION_OPTION_RE.match(raw)
                 if om:
-                    text = INLINE_COMMENT_RE.sub("", om.group(2)).strip().strip("\"'")
+                    text = mdmask.replace_comments(om.group(2)).strip().strip("\"'")
                     if BLOCK_SCALAR_RE.match(text):
                         text = _block_scalar_text(lines, idx + 1)
                     found.append((idx + 1, idx + 1, om.group(1) + "-cap chunk option",
@@ -232,7 +237,7 @@ def _last_paragraph(lines: List[str], start: int, end: int) -> Optional[Caption]
     """The paragraph just above the closing fence of lines[start-1:end]."""
     # A comment closed on its own line is not prose, so a trailing note
     # neither hides the caption above it nor becomes part of it.
-    clean = [INLINE_COMMENT_RE.sub("", s) for s in lines[:end]]
+    clean = [mdmask.replace_comments(s) for s in lines[:end]]
     i = end - 2  # 0-based index of the line above the closing fence
     while i >= start and not clean[i].strip():
         i -= 1
@@ -302,25 +307,25 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
               whole_tree: bool) -> Report:
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
-        out = ods._run_git(["ls-files", "--", *globs])
+        out = diffscope.git_paths(["ls-files", "--", *globs])
         if out is None:
             return Report([], 0, 0, 0, True)
-        for rel in out.splitlines():
-            if rel and not ods._ignored(rel, ignores):
+        for rel in out:
+            if rel and not diffscope.ignored(rel, ignores):
                 wanted[rel] = None
     else:
         if not base_ref:
             return Report([], 0, 0, 0, True)
-        base = ods._run_git(["merge-base", base_ref, "HEAD"])
+        base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], 0, 0, 0, True)
-        diff = ods._run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
+        diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
                              base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, 0, 0, True)
-        added, deleted = ods.parse_diff(diff)
+        added, deleted = diffscope.parse_diff(diff)
         for rel, numbered in added.items():
-            if ods._ignored(rel, ignores):
+            if diffscope.ignored(rel, ignores):
                 continue
             wanted[rel] = {n for n, text in numbered.items()
                            if text.strip() and text not in deleted}
@@ -328,7 +333,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
     findings: List[Tuple[str, int, str, str]] = []
     files = lines = captions = 0
     for rel in sorted(wanted):
-        content = ods._read_lines(rel)
+        content = diffscope.read_lines(rel)
         if content is None:
             continue
         files += 1
@@ -343,9 +348,10 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
 def main() -> int:
     base_ref = os.environ.get("SCC_BASE_REF", "").strip()
     globs = os.environ.get("SCC_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
-    ignores = ods.compile_ignores(ods._split_list(os.environ.get("SCC_PATHS_IGNORE", "")))
-    fail = ods._env_flag("SCC_FAIL", _DEFAULT_FAIL)
-    whole_tree = ods._env_flag("SCC_WHOLE_TREE", False)
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("SCC_PATHS_IGNORE", "")))
+    fail = diffscope.env_flag("SCC_FAIL", _DEFAULT_FAIL)
+    whole_tree = diffscope.env_flag("SCC_WHOLE_TREE", False)
 
     report = run_check(base_ref, globs, ignores, whole_tree)
 

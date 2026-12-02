@@ -7,7 +7,9 @@ each step's `outcome`, which continue-on-error leaves as `failure`,
 from STEPS (the job's `toJSON(steps)`) and CHECKS (the JSON list of
 bundled checks). A check whose step is missing from STEPS
 is an error, since then nothing says whether it ran. The `result`
-output (`passed`, `failed` or `missing`) tells those apart.
+output (`passed`, `failed` or `missing`) tells those apart; when checks
+are both missing and failed, both are reported and `result` names the
+more severe, `missing`.
 """
 
 import json
@@ -22,6 +24,7 @@ def summarize(steps, checks):
         step = steps.get(name)
         if step is None:
             missing.append(name)
+            rows.append((name, "missing"))
             continue
         outcome = step.get("outcome") or "unknown"
         rows.append((name, outcome))
@@ -49,13 +52,14 @@ def main():
         with open(summary, "a", encoding="utf-8") as out:
             out.write("## Bundled content checks\n\n" + "\n".join(lines) + "\n")
     print("\n".join(lines))
+    if failed:
+        print("::error::Check steps failed (a blocking finding or an error): " + ", ".join(failed))
     if missing:
-        write_result("missing")
         print("::error::No step outcome for: " + ", ".join(missing))
+        write_result("missing")
         return 2
     if failed:
         write_result("failed")
-        print("::error::Check steps failed (a blocking finding or an error): " + ", ".join(failed))
         return 1
     write_result("passed")
     print(f"All {len(rows)} check steps passed or were skipped.")

@@ -1,0 +1,11 @@
+# The checker's pinned dependencies, read by action.yml and by callers that
+# run the script directly, such as lds's Cluster checks lines.
+# The WWU CS cluster's python3 is older than 3.10 (pip found no PyYAML 6.0.4
+# for it, lds#3579), and NumPy dropped Python versions as it went, so NumPy is
+# pinned per Python version; each pin is the last release
+# with wheels for that range. PyYAML 6.0.3 has wheels for 3.8 to 3.14.
+sympy==1.14.0
+pyyaml==6.0.3
+numpy==2.0.2; python_version < "3.10"
+numpy==2.2.6; python_version >= "3.10" and python_version < "3.12"
+numpy==2.5.5; python_version >= "3.12"

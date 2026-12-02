@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-number-sets.yml in your repo.
+# Diff-scoped check: flags the natural numbers (`\mathbb{N}`, `\Nat`,
+# `\mathbb{N}_0`, ...) and the integers with a + script (`\mathbb{Z}^+`) on
+# lines a PR adds, and suggests `\nonnegints` or `\posints` from the macros
+# library, since sources disagree about whether those sets include 0.
+# Blocks by default; existing pages never block, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check ambiguous natural-number sets
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-number-sets.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)

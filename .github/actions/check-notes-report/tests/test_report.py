@@ -58,7 +58,37 @@ def test_main_passes_when_all_pass_or_skip(tmp_path):
     assert result.output == "result=passed\n"
 
 
+def test_cancelled_step_fails():
+    _, failed, _ = report.summarize({"a": {"outcome": "cancelled"}}, ["a"])
+    assert failed == ["a"]
+
+
+def test_step_with_no_outcome_key_fails_as_unknown():
+    rows, failed, missing = report.summarize({"a": {"conclusion": "success"}}, ["a"])
+    assert rows == [("a", "unknown")]
+    assert failed == ["a"] and missing == []
+
+
 def test_main_errors_on_a_missing_step(tmp_path):
-    result, _ = run_main(tmp_path, {}, ["a"])
+    result, summary = run_main(tmp_path, {}, ["a"])
     assert result.returncode == 2
     assert result.output == "result=missing\n"
+    assert "| `a` | missing |" in summary
+
+
+def test_main_reports_both_failed_and_missing(tmp_path):
+    result, summary = run_main(tmp_path, {"a": {"outcome": "failure"}}, ["a", "b"])
+    assert result.returncode == 2
+    assert result.output == "result=missing\n"
+    assert "Check steps failed (a blocking finding or an error): a" in result.stdout
+    assert "No step outcome for: b" in result.stdout
+    assert "| `a` | failure |" in summary
+    assert "| `b` | missing |" in summary
+
+
+def test_summary_table_lists_every_check(tmp_path):
+    result, summary = run_main(
+        tmp_path, {"a": {"outcome": "success"}, "b": {"outcome": "skipped"}}, ["a", "b"])
+    assert result.returncode == 0
+    assert summary == ("## Bundled content checks\n\n| Check | Outcome |\n| --- | --- |\n"
+                       "| `a` | success |\n| `b` | skipped |\n")

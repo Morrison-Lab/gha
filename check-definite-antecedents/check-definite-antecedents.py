@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag unlinked definite openers of divs, and bare demonstrative pronouns.
+Flag unlinked definite openers of divs, pronoun openers, and bare demonstratives.
 
-Two findings share this check, both enforcing psw's pages on definite
-references (psw#291; grammar/demonstrative-pronouns):
+Three findings share this check, all enforcing psw's pages on definite
+references (psw#291, psw#608; grammar/demonstrative-pronouns):
 
 - ``opener``: a div whose first sentence opens with an unlinked definite phrase.
+- ``pronoun``: a div whose first sentence opens with a personal pronoun
+  ("It", "Its", "They", "Them", "Their"), as in a solution part that begins
+  "It fails." (gha#1955). Nothing earlier in the div can be the referent, and
+  a link elsewhere in the sentence does not supply one, so no link exempts it.
+  A pronoun later in the sentence ("between them") is out of reach: most such
+  pronouns have an antecedent earlier in the same sentence, so it is left to
+  review. An expletive "It is easy to ..." is reported too; reword it or use
+  the allow comment.
 - ``demonstrative``: ``this``, ``these``, ``those`` or ``that`` standing alone
   as a pronoun ("make this precise", "This is because", "avoids this."),
   which leaves the reader to search backward for the referent. Follow it with
@@ -47,9 +55,13 @@ Configuration (environment variables, set by the composite action):
 
 import os
 import re
-import subprocess
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -71,6 +83,7 @@ FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 LIST_MARKER_RE = re.compile(r"^(?:[-*+]\s+|\d+[.)]\s+)")
 DEFINITE_RE = re.compile(r"^(The|These|Those|This|That)\s+(?!\*\*)(\S+)")
+PRONOUN_RE = re.compile(r"^[*_]*(It|Its|They|Them|Their)(?![\w'’-])")
 LINKED_RE = re.compile(r"\]\(|(?<!\w)@[A-Za-z]+-|\{\{<")
 
 
@@ -79,8 +92,6 @@ class Hit(NamedTuple):
     phrase: str
     kind: str = "opener"
 
-
-CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
 
 DEMO_RE = re.compile(r"(?<![\w'’-])(this|these|those|that)(?![\w'’-])", re.I)
 VERBS = frozenset(
@@ -114,7 +125,7 @@ XREF_RE = re.compile(r"@[A-Za-z][\w-]*")
 
 def mask_prose(raw: str) -> str:
     """One prose line with code, math, link targets, tags and emphasis removed."""
-    text = CODE_SPAN_RE.sub(" CODE ", raw)
+    text = mdmask.CODE_SPAN_RE.sub(" CODE ", raw)
     text = MATH_RE.sub(" MATH ", text)
     text = TAG_RE.sub(" ", text)
     text = LINK_RE.sub(r"\1", text)
@@ -162,12 +173,7 @@ def bare_demonstratives(masked: str) -> List[str]:
 
 def drop_closed_comments(text: str) -> str:
     """Remove each ``<!-- ... -->`` pair from one line, leaving an open one."""
-    while True:
-        start = text.find("<!--")
-        end = text.find("-->", start + 4) if start >= 0 else -1
-        if end < 0:
-            return text
-        text = text[:start] + text[end + 3:]
+    return mdmask.replace_comments(text)
 
 
 def strip_comments(raw: str, in_comment: bool) -> Tuple[str, bool]:
@@ -182,7 +188,7 @@ def strip_comments(raw: str, in_comment: bool) -> Tuple[str, bool]:
             return "", True
         raw = raw[end + 3:]
     spans: List[str] = []
-    raw = CODE_SPAN_RE.sub(lambda m: spans.append(m.group(0)) or "\0", raw)
+    raw = mdmask.CODE_SPAN_RE.sub(lambda m: spans.append(m.group(0)) or "\0", raw)
     raw = drop_closed_comments(raw)
     start = raw.find("<!--")
     opened = start >= 0
@@ -250,6 +256,9 @@ def scan_file(lines: List[str]) -> Tuple[List[Hit], int]:
         if (opener and not LINKED_RE.search(sentence)
                 and not ALLOW_RE.search(lines[idx])):
             hits.append(Hit(idx + 1, f"{opener.group(1)} {opener.group(2)}"))
+        pronoun = PRONOUN_RE.match(sentence)
+        if pronoun and not ALLOW_RE.search(lines[idx]):
+            hits.append(Hit(idx + 1, pronoun.group(1), "pronoun"))
     return hits, examined
 
 
@@ -260,7 +269,17 @@ DEMO_ADVICE = (
 )
 
 
+PRONOUN_ADVICE = (
+    "name the referent in this div instead of the pronoun, for example "
+    "'The loss is never negative.' instead of 'It is never negative.'"
+)
+
+
 def format_message(phrase: str, kind: str = "opener") -> str:
+    if kind == "pronoun":
+        return (f"This div opens with the pronoun '{phrase}', and no earlier "
+                f"text in the div can be its antecedent. "
+                f"Fix: {PRONOUN_ADVICE}")
     if kind == "demonstrative":
         return (f"A demonstrative stands alone as a pronoun in '{phrase}', so "
                 f"the reader must search backward for its referent. "
@@ -272,100 +291,7 @@ def format_message(phrase: str, kind: str = "opener") -> str:
 
 # -- Git plumbing ------------------------------------------------------------
 
-def _run_git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(
-        ["git", "-c", "core.quotepath=false", *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace",
-    )
-    return res.stdout if res.returncode == 0 else None
-
-
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-
-
-def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
-    """Added ``{path: {line_number: text}}`` and the set of deleted texts.
-
-    Hunk header counts decide where a hunk ends, so an added line that begins
-    with two plus signs is never mistaken for a ``+++`` file header.
-    """
-    added: Dict[str, Dict[int, str]] = {}
-    deleted: Set[str] = set()
-    path: Optional[str] = None
-    old_left = new_left = new_line = 0
-    for line in diff.splitlines():
-        if old_left > 0 or new_left > 0:
-            if line.startswith("+"):
-                if path is not None:
-                    added[path][new_line] = line[1:]
-                new_line += 1
-                new_left -= 1
-            elif line.startswith("-"):
-                deleted.add(line[1:])
-                old_left -= 1
-            continue
-        if line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
-            if path is not None:
-                added.setdefault(path, {})
-            continue
-        m = _HUNK_RE.match(line)
-        if m:
-            old_left = int(m.group(1)) if m.group(1) is not None else 1
-            new_line = int(m.group(2))
-            new_left = int(m.group(3)) if m.group(3) is not None else 1
-    return added, deleted
-
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    """Translate a path glob to an anchored regex; supports ``**``, ``*``, ``?``."""
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _ignored(rel: str, ignores: List["re.Pattern[str]"]) -> bool:
-    return any(r.match(rel) for r in ignores)
-
-
-def _split_list(value: str) -> List[str]:
-    return [p.strip() for p in re.split(r"[,\n]", value) if p.strip()]
-
-
-def _env_flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    if not value:
-        return default
-    return value in ("1", "true", "yes", "on")
+compile_ignores = diffscope.compile_ignores
 
 
 class Report(NamedTuple):
@@ -376,41 +302,30 @@ class Report(NamedTuple):
     skipped: bool
 
 
-def _read_lines(path: str) -> Optional[List[str]]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
-        return None
-    if lines and lines[-1] == "":
-        lines.pop()  # the newline ending the file does not start a line
-    return lines
-
-
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool) -> Report:
     """Scan files with an added line since ``base_ref``, or all when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
-        out = _run_git(["ls-files", "--", *globs])
-        if out is None:
+        paths = diffscope.git_paths(["ls-files", "--", *globs])
+        if paths is None:
             return Report([], 0, 0, 0, True)
-        for rel in out.splitlines():
-            if rel and not _ignored(rel, ignores):
+        for rel in paths:
+            if not diffscope.ignored(rel, ignores):
                 wanted[rel] = None
     else:
         if not base_ref:
             return Report([], 0, 0, 0, True)
-        base = _run_git(["merge-base", base_ref, "HEAD"])
+        base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], 0, 0, 0, True)
-        diff = _run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
-                         base.strip(), "--", *globs])
+        diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
+                                  base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, 0, 0, True)
-        added, deleted = parse_diff(diff)
+        added, deleted = diffscope.parse_diff(diff)
         for rel, numbered in added.items():
-            if _ignored(rel, ignores):
+            if diffscope.ignored(rel, ignores):
                 continue
             wanted[rel] = {n for n, text in numbered.items()
                            if text.strip() and text not in deleted}
@@ -418,7 +333,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     findings: List[Tuple[str, int, str, str]] = []
     files = lines = divs = 0
     for rel in sorted(wanted):
-        content = _read_lines(rel)
+        content = diffscope.read_lines(rel)
         if content is None:
             continue
         files += 1
@@ -435,9 +350,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
 def main() -> int:
     base_ref = os.environ.get("ODA_BASE_REF", "").strip()
     globs = os.environ.get("ODA_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
-    ignores = compile_ignores(_split_list(os.environ.get("ODA_PATHS_IGNORE", "")))
-    fail = _env_flag("ODA_FAIL", _DEFAULT_FAIL)
-    whole_tree = _env_flag("ODA_WHOLE_TREE", False)
+    ignores = compile_ignores(
+        diffscope.split_list(os.environ.get("ODA_PATHS_IGNORE", "")))
+    fail = diffscope.env_flag("ODA_FAIL", _DEFAULT_FAIL)
+    whole_tree = diffscope.env_flag("ODA_WHOLE_TREE", False)
 
     report = run_check(base_ref, globs, ignores, whole_tree)
 
@@ -461,9 +377,10 @@ def main() -> int:
     for rel, line, phrase, kind in report.findings:
         print(f"::{severity} file={rel},line={line}::{format_message(phrase, kind)}")
     if not report.findings:
-        print("No unlinked definite opener or bare demonstrative.")
+        print("No unlinked definite opener, pronoun opener or bare demonstrative.")
         return 0
-    print(f"\n{len(report.findings)} unlinked definite opener(s) or bare demonstrative(s).")
+    print(f"\n{len(report.findings)} unlinked definite opener(s), pronoun opener(s) "
+          f"or bare demonstrative(s).")
     return 1 if fail else 0
 
 

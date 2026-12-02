@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-index-parens.yml in your repo.
+# Diff-scoped check: flags an observation index written in parentheses, such as
+# `y_{(i)}` or `\hat{y}(i)`, on lines a PR adds, and suggests a plain
+# subscript, `y_i`, keeping parentheses for a function's input, `\hat{y}(x_i)`.
+# Blocks by default; existing pages never block, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check observation indices written in parentheses
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-index-parens.yml@v3
+    # with:
+    #   indices: 'i j \iobs'                    # index letters or macros
+    #   macros-file: 'latex-macros/macros.qmd'  # where the f forms are defined
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions

@@ -9,13 +9,14 @@
 # the reusable workflow's own top-level group uses that prefix
 # to cancel a PR's older deploy when a newer head's deploy starts
 # ([gha#1827](https://github.com/Morrison-Lab/gha/issues/1827)).
-# The reusable workflow serializes gh-pages deploys internally
-# on its `deploy` job (`group: gh-pages`).
-# A caller-level block with the same group name deadlocks GitHub Actions
-# against the nested job:
-# the job fails with no runner, no steps, and no log, so PR previews
-# silently stop updating -- the published site itself is unaffected, since
-# this workflow deploys only under `pr-preview/`
+# The reusable workflow's `deploy` job joins no `gh-pages` group, so
+# deploys for different PRs do not cancel each other while they wait
+# ([gha#1759](https://github.com/Morrison-Lab/gha/issues/1759)).
+# A caller-level `gh-pages` group would bring that back: GitHub keeps one
+# pending job per group, so a burst of deploys cancels all but the newest
+# and their previews stay at 404.
+# `cleanup-pr-previews.yml` still declares `group: gh-pages`, and a caller
+# reusing that name there deadlocks
 # ([gha#809](https://github.com/Morrison-Lab/gha/issues/809)).
 #
 # Deploy half of the PR-preview family: triggered when the build workflow
@@ -43,3 +44,4 @@ jobs:
     # with:
     #   pages-base-url: 'example.org' # custom Pages base URL or custom domain
     #   pages-base-path: 'docs'       # custom Pages base path prefix
+    #   pages-build-wait-minutes: 15  # wait for a running Pages build; 0 = off
