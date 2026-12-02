@@ -1,7 +1,7 @@
 # Copy to .github/workflows/check-bare-mid.yml in your repo.
 # Diff-scoped check: flags a bare `\mid` in math on lines a PR adds, and
-# suggests `\condE`, `\condVar`, `\condCov`, `\condPr`, `\condpmf`, `\given` or
-# `\setbuild` from the macros library.
+# suggests `\condE`, `\condVar`, `\condCov`, `\condPr`, `\condpmf`, `\condpdf`,
+# `\condcdf`, `\given` or `\setbuild` from the macros library.
 # Blocks by default; existing pages never block, since only added lines count.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check bare mid in math

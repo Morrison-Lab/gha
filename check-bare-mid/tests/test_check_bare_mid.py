@@ -115,3 +115,29 @@ def test_whole_tree_finds_existing(repo):
     result = run(repo, {"CBM_WHOLE_TREE": "true"})
     assert result.returncode == 1
     assert "line=1" in result.stdout
+
+
+CONDITIONING_MACROS = [
+    r"\condE", r"\condVar", r"\condCov", r"\condPr",
+    r"\condpmf", r"\condpdf", r"\condcdf", r"\given", r"\setbuild",
+]
+ROOT = HERE.parents[1]
+
+
+@pytest.mark.parametrize("path", [
+    "check-bare-mid/check-bare-mid.py",
+    "check-bare-mid/action.yml",
+    "examples/check-bare-mid.yml",
+    "website/reference/check-bare-mid.qmd",
+    "changelog.d/check-bare-mid.added.md",
+    "README.md",
+    "CLAUDE.md",
+])
+def test_each_list_names_every_conditioning_macro(path):
+    text = (ROOT / path).read_text(encoding="utf-8")
+    if path in ("README.md", "CLAUDE.md"):
+        text = "\n".join(line for line in text.splitlines() if "check-bare-mid" in line)
+    # Wrapped comment lines put a macro first on a line, so join the lines.
+    flat = " ".join(text.replace("#", " ").split())
+    missing = [m for m in CONDITIONING_MACROS if m not in flat]
+    assert not missing, f"{path} does not name {missing}"
