@@ -783,17 +783,34 @@ def passing_readings(checker: Checker, step: Step, left: sp.Expr, right: sp.Expr
     return [reading for reading in readings if checker.difference(left, right, algebra + list(reading)) == 0]
 
 
+def exposed_ids(checker: Checker, reading: tuple[Rule, ...]) -> set[str]:
+    """The rules of the reading, and the rules a definition or restatement among them uses, transitively."""
+    seen: set[str] = set()
+    stack = list(reading)
+    while stack:
+        rule = stack.pop()
+        if rule.rule_id in seen:
+            continue
+        seen.add(rule.rule_id)
+        if rule.definition or rule.restates:
+            stack.extend(checker.notation.rules[u] for u in rule.uses)
+    return seen
+
+
 def applied_rules(checker: Checker, reading: tuple[Rule, ...], left: sp.Expr, right: sp.Expr) -> list[Rule]:
     """The definitions (and restatements of one) a step needs: without the rule, it no longer follows.
 
     A definition the reading reaches through another rule's `uses`, such as the deviation
     the variance uses, counts too, so citing the variance does not excuse expanding the deviation.
+    A definition reached only through a theorem's `uses` is not tested: citing the theorem
+    applies it, and its proof, not the step, applies the definitions it uses.
     """
     algebra = [r for r in checker.notation.rules.values() if r.algebra]
     full = checker.closure(list(reading))
+    exposed = exposed_ids(checker, reading)
     needed = []
     for rule in full:
-        if not (rule.definition or rule.restates):
+        if not (rule.definition or rule.restates) or rule.rule_id not in exposed:
             continue
         # The closure already taken, minus this rule, with no `uses` left to bring it back.
         rest = [dataclasses.replace(r, uses=[]) for r in full if r.rule_id != rule.rule_id]

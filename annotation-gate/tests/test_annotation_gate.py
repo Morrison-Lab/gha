@@ -34,6 +34,7 @@ DEFAULT = [
     r"^the remote end hung up unexpectedly$",
     r"^running the steps on the runner: the cluster job did not run normally$",
     r"^Failed to restore: Aborting cache download as the download time exceeded the timeout\.$",
+    r"^Timed out waiting for analysis to finish processing\. Continuing\.$",
     r"^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$",
     r'^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.',
 ]
@@ -292,6 +293,23 @@ def test_codeql_cache_download_timeout_is_allowed():
     # analyzes without the cache; its run cannot be re-run (gha#2167).
     msg = "Failed to restore: Aborting cache download as the download time exceeded the timeout."
     assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_codeql_processing_timeout_is_allowed():
+    # CodeQL's default setup warns when GitHub has not finished processing an
+    # uploaded analysis; the upload succeeded and the CodeQL check reports any
+    # alert on its own (gha#2284, seen on Morrison-Lab/psw#740).
+    msg = "Timed out waiting for analysis to finish processing. Continuing."
+    assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_codeql_processing_messages_stay_gated():
+    for msg in (
+        "Timed out waiting for analysis to finish processing.",
+        "Error: Timed out waiting for analysis to finish processing. Continuing.",
+        "Timed out waiting for analysis to finish processing. Continuing. Upload failed",
+    ):
+        assert g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_equation_render_crawl_skip_notice_is_allowed():
