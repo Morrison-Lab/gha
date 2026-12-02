@@ -270,6 +270,20 @@ on:
       # (which already skips fork PRs) can run. With it optional, fork PRs
       # skip cleanly instead of red-X'ing. Same-repo runs still pass it.
       CLAUDE_CODE_OAUTH_TOKEN:
+        description: >-
+          Claude OAuth token. It may hold several tokens, one per line, in
+          priority order; the review uses the first one that still answers
+          (gha#2297).
+        required: false
+      # Further tokens, tried after every token in CLAUDE_CODE_OAUTH_TOKEN, in
+      # number order (gha#2297). Optional, so declaring them breaks no caller.
+      CLAUDE_CODE_OAUTH_TOKEN_2:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_3:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_4:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_5:
         required: false
       ANTHROPIC_API_KEY:
         required: false
@@ -1126,11 +1140,23 @@ jobs:
       # (gha#396). If no secret is configured or pre-check indicates quota
       # exhaustion, mark quota_exhausted=true early so the workflow can post
       # a graceful notice and skip without wasting runner time.
+      # gha#2297: a repository may hold several Claude OAuth tokens, packed one
+      # per line in CLAUDE_CODE_OAUTH_TOKEN or in the numbered secrets. Pick the
+      # first that still answers, so a token at its usage limit no longer
+      # stops every review until someone swaps the secret by hand. With one
+      # token this returns it without a probe; it never fails the job.
+      - name: Select Claude OAuth token
+        id: select-token
+        if: steps.selfmod.outputs.self_mod != 'true'
+        uses: Morrison-Lab/gha/.github/actions/select-claude-token@v3
+        with:
+          tokens: ${{ format('{0} {1} {2} {3} {4}', secrets.CLAUDE_CODE_OAUTH_TOKEN, secrets.CLAUDE_CODE_OAUTH_TOKEN_2, secrets.CLAUDE_CODE_OAUTH_TOKEN_3, secrets.CLAUDE_CODE_OAUTH_TOKEN_4, secrets.CLAUDE_CODE_OAUTH_TOKEN_5) }}
+
       - name: Pre-flight account status and quota check
         id: preflight-quota
         if: steps.selfmod.outputs.self_mod != 'true'
         env:
-          HAS_OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_OAUTH: ${{ steps.select-token.outputs.token != '' }}
           HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         run: |
           set -euo pipefail
@@ -1155,7 +1181,7 @@ jobs:
         if: steps.selfmod.outputs.self_mod != 'true' && steps.preflight-quota.outputs.quota_exhausted != 'true'
         uses: Morrison-Lab/gha/.github/actions/check-credential-shape@v3
         with:
-          oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          oauth-token: ${{ steps.select-token.outputs.token }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 
       # Export requested consumer secrets into the reviewer environment (gha#618).
@@ -1265,7 +1291,7 @@ jobs:
         continue-on-error: true
         uses: Morrison-Lab/gha/.github/actions/run-claude-review-attempt@v3
         with:
-          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude-code-oauth-token: ${{ steps.select-token.outputs.token }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           pr-number: ${{ github.event.pull_request.number || inputs.pr-number }}
           prior-context: ${{ needs.gather-context.outputs.prior-context }}
@@ -1386,7 +1412,7 @@ jobs:
         continue-on-error: true
         uses: Morrison-Lab/gha/.github/actions/run-claude-review-attempt@v3
         with:
-          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude-code-oauth-token: ${{ steps.select-token.outputs.token }}
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           pr-number: ${{ github.event.pull_request.number || inputs.pr-number }}
           prior-context: ${{ needs.gather-context.outputs.prior-context }}
