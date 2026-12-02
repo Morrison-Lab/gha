@@ -2,9 +2,11 @@
 # PR CI sometimes never starts (gha#2293).
 #
 # List workflow FILE names that run on every pull request, with no path
-# filters, and that declare `workflow_dispatch`. A head older than
-# `min-age-minutes` with no run of one of them gets it dispatched on its
-# branch, and one comment saying so.
+# filters. Each must declare a `workflow_dispatch` input named `pr_number`
+# and, when dispatched with it, check that PR as its `pull_request` run does
+# (for example, diff against the PR's base rather than an empty base ref).
+# A head pushed more than `min-age-minutes` ago with no run of one of them
+# gets it dispatched on its branch, and one comment saying so.
 name: PR CI watchdog
 
 on:
@@ -23,10 +25,11 @@ jobs:
     permissions:
       actions: write
       issues: write
+      checks: read
       pull-requests: read
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/pr-ci-watchdog.yml@v3
     with:
-      workflows: cluster-checks.yml # replace with your always-on PR workflows
+      workflows: ci.yml # replace with your always-on PR workflows
     #   min-age-minutes: 20
     #   dry-run: true

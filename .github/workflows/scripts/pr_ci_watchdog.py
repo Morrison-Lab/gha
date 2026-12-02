@@ -7,15 +7,30 @@ carries no run of a workflow that should have run on it
 Such a head cannot be re-run, since there is no run, and the agent rules
 forbid an empty commit or a close and reopen to restart CI.
 
-For each open, non-draft PR whose head is older than `--min-age` minutes,
-this script compares the workflows named in `--workflows` with the runs that
-exist for the head commit.
+For each open, non-draft PR whose head was pushed at least `--min-age`
+minutes ago, this script compares the workflows named in `--workflows` with
+the runs that exist for the head commit.
 A workflow counts as run when any run of it, from any event, exists for that
-commit and did not end in `startup_failure`.
-For each missing workflow it dispatches the workflow on the PR's branch, when
-the branch is in this repository and the workflow file at the head declares
-`workflow_dispatch`, so its check runs attach to the same commit.
-It then comments once per head commit, naming what it dispatched and what it
+commit and did not end in `startup_failure`; a queued, skipped or cancelled
+run counts.
+
+A dispatched run is a `workflow_dispatch` run, not a `pull_request` one:
+`github.event.pull_request` is empty, so a workflow that diffs against the
+PR's base, or gates a job on the event, does something else when dispatched.
+So a workflow is dispatched only when its file at the head declares a
+`workflow_dispatch` input named `pr_number`, the contract that says it
+reproduces its PR behaviour from that number; the script passes the PR's
+number in it.
+It dispatches only on a PR whose branch is in this repository, whose author
+is a human owner, member or collaborator, and which edits no workflow file,
+since a dispatched run gets the repository's secrets where a `pull_request`
+run from a bot does not (gha#598, gha#921).
+It skips a PR that conflicts with its base, where GitHub runs no PR
+workflows at all (gha#859), and says so instead.
+It re-reads the PR just before dispatching, and dispatches nothing when the
+head moved.
+
+It comments once per head commit, naming what it dispatched and what it
 could not, so the PR's owner is told by a PR event.
 A head that already carries that comment is left alone, so each head gets
 one attempt.
@@ -23,6 +38,8 @@ one attempt.
 Every GitHub read and write goes through `gh api`.
 A read that fails stops the run with exit 2, since a watchdog that cannot
 read a PR has not checked it.
+A comment that cannot be posted is reported and the run goes on to the next
+PR, then exits 1.
 """
 
 import argparse
@@ -33,10 +50,15 @@ import os
 import re
 import subprocess
 import sys
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+import yaml
 
 MARKER = "<!-- pr-ci-watchdog: {sha} -->"
-DISPATCH_RE = re.compile(r"^[^#\n]*\bworkflow_dispatch\b", re.MULTILINE)
+INPUT = "pr_number"
+TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
+WORKFLOW_FILE_RE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+FILES_CAP = 3000
 
 Api = Callable[..., Any]
 
@@ -77,12 +99,27 @@ def parse_time(stamp: str) -> dt.datetime:
     return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
 
-def head_age_minutes(api: Api, repo: str, pr: Dict[str, Any], now: dt.datetime) -> float:
-    """Minutes since the later of the PR's creation and its head commit."""
-    commit = api(f"repos/{repo}/commits/{pr['head']['sha']}")
-    committed = parse_time(commit["commit"]["committer"]["date"])
-    latest = max(committed, parse_time(pr["created_at"]))
-    return (now - latest).total_seconds() / 60
+def head_pushed_at(api: Api, repo: str, pr: Dict[str, Any]) -> dt.datetime:
+    """The latest evidence of when the head arrived.
+
+    A commit's committer date is when it was made, not pushed, so a commit
+    made an hour before its push would read as an hour old.
+    The PR's creation, the head's earliest check suite (created at the push
+    when any app reacts to it) and the PR's latest force push each bound the
+    push time from below, so the latest of them is used.
+    """
+    sha = pr["head"]["sha"]
+    stamps = [parse_time(pr["created_at"])]
+    commit = api(f"repos/{repo}/commits/{sha}")
+    stamps.append(parse_time(commit["commit"]["committer"]["date"]))
+    suites = get_all(api, f"repos/{repo}/commits/{sha}/check-suites", key="check_suites")
+    suite_times = [parse_time(s["created_at"]) for s in suites if s.get("created_at")]
+    if suite_times:
+        stamps.append(min(suite_times))
+    events = get_all(api, f"repos/{repo}/issues/{pr['number']}/timeline")
+    stamps += [parse_time(e["created_at"]) for e in events
+               if e.get("event") == "head_ref_force_pushed" and e.get("created_at")]
+    return max(stamps)
 
 
 def workflows_run(api: Api, repo: str, sha: str) -> set:
@@ -90,6 +127,25 @@ def workflows_run(api: Api, repo: str, sha: str) -> set:
     runs = get_all(api, f"repos/{repo}/actions/runs?head_sha={sha}", key="workflow_runs")
     return {os.path.basename(r.get("path") or "") for r in runs
             if r.get("conclusion") != "startup_failure"}
+
+
+def dispatch_inputs(text: str) -> Optional[Dict[str, Any]]:
+    """The `workflow_dispatch` inputs a workflow declares, or None without the trigger.
+
+    YAML 1.1 reads a bare `on` key as the boolean True, so both are tried.
+    """
+    doc = yaml.safe_load(text)
+    if not isinstance(doc, dict):
+        return None
+    on = doc.get("on", doc.get(True))
+    if on == "workflow_dispatch":
+        return {}
+    if isinstance(on, list):
+        return {} if "workflow_dispatch" in on else None
+    if isinstance(on, dict) and "workflow_dispatch" in on:
+        spec = on["workflow_dispatch"] or {}
+        return (spec.get("inputs") or {}) if isinstance(spec, dict) else {}
+    return None
 
 
 def undispatchable(api: Api, repo: str, workflow: str, sha: str) -> Optional[str]:
@@ -103,8 +159,43 @@ def undispatchable(api: Api, repo: str, workflow: str, sha: str) -> Optional[str
     except WatchdogError as exc:
         return f"its file could not be read at this head ({exc})"
     text = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
-    if not DISPATCH_RE.search(text):
+    try:
+        inputs = dispatch_inputs(text)
+    except yaml.YAMLError:
+        return "its file is not valid YAML at this head"
+    if inputs is None:
         return "it has no `workflow_dispatch` trigger at this head"
+    if INPUT not in inputs:
+        return (f"its `workflow_dispatch` declares no `{INPUT}` input, so a dispatched run "
+                "would not check this PR the way its `pull_request` run does")
+    others = [name for name, spec in inputs.items() if name != INPUT
+              and isinstance(spec, dict) and spec.get("required") and "default" not in spec]
+    if others:
+        return "its `workflow_dispatch` requires other inputs: " + ", ".join(sorted(others))
+    return None
+
+
+def edits_workflows(api: Api, repo: str, number: int) -> Optional[bool]:
+    """Whether the PR edits a top-level workflow file; None when the list is incomplete."""
+    files = get_all(api, f"repos/{repo}/pulls/{number}/files")
+    if len(files) >= FILES_CAP:
+        return None
+    return any(WORKFLOW_FILE_RE.match(f.get("filename") or "") for f in files)
+
+
+def pr_reason(api: Api, repo: str, pr: Dict[str, Any]) -> Optional[str]:
+    """Why nothing may be dispatched for this PR, or None."""
+    if (pr["head"].get("repo") or {}).get("full_name") != repo:
+        return "the branch is in a fork"
+    if (pr.get("user") or {}).get("type") != "User":
+        return "the PR's author is a bot, and a dispatched run would get secrets its own run does not"
+    if pr.get("author_association") not in TRUSTED:
+        return "the PR's author is not an owner, member or collaborator of this repository"
+    edits = edits_workflows(api, repo, pr["number"])
+    if edits is None:
+        return "its changed-file list is too long to check for workflow edits"
+    if edits:
+        return "it edits a workflow file, and a dispatch would run that unreviewed file with secrets"
     return None
 
 
@@ -114,73 +205,108 @@ def already_handled(api: Api, repo: str, number: int, sha: str) -> bool:
     return any(marker in (c.get("body") or "") for c in comments)
 
 
-def dispatch(api: Api, repo: str, workflow: str, branch: str) -> Optional[str]:
-    """Dispatch *workflow* on *branch*; the error text, or None on success."""
+def dispatch(api: Api, repo: str, workflow: str, branch: str, number: int) -> Optional[str]:
+    """Dispatch *workflow* on *branch* for PR *number*; the error text, or None."""
     try:
-        api(f"repos/{repo}/actions/workflows/{workflow}/dispatches",
-            method="POST", body={"ref": branch})
+        api(f"repos/{repo}/actions/workflows/{workflow}/dispatches", method="POST",
+            body={"ref": f"refs/heads/{branch}", "inputs": {INPUT: str(number)}})
     except WatchdogError as exc:
         return str(exc)
     return None
 
 
-def comment_body(sha: str, dispatched: Sequence[str], failed: Dict[str, str]) -> str:
+def comment_body(sha: str, number: int, dispatched: Sequence[str],
+                 failed: Dict[str, str], note: Optional[str]) -> str:
     lines = [MARKER.format(sha=sha),
              f"No run of these workflows had started on head `{sha[:12]}`."]
+    if note:
+        lines.append(note)
     if dispatched:
-        lines.append("Dispatched on this branch: " + ", ".join(f"`{w}`" for w in dispatched) + ".")
+        lines.append(f"Dispatched as `workflow_dispatch` runs with `{INPUT}: {number}`: "
+                     + ", ".join(f"`{w}`" for w in dispatched) + ".")
     for workflow, reason in failed.items():
         lines.append(f"Could not dispatch `{workflow}`: {reason}.")
-    if failed:
+    if failed and not note:
         lines.append("Start those by hand, for example by merging the base branch.")
     lines.append("")
     lines.append("_Posted by the `pr-ci-watchdog` workflow (gha#2293), once per head._")
     return "\n".join(lines)
 
 
-def handle_pr(api: Api, repo: str, pr: Dict[str, Any], required: Sequence[str],
-              dry_run: bool) -> Optional[str]:
-    """Act on one PR whose head is old enough; a summary line, or None."""
+def plan(api: Api, repo: str, pr: Dict[str, Any], missing: Sequence[str],
+         dry_run: bool) -> Tuple[List[str], Dict[str, str], Optional[str]]:
+    """Dispatch what may be dispatched; (dispatched, failed, note)."""
     sha = pr["head"]["sha"]
-    missing = [w for w in required if w not in workflows_run(api, repo, sha)]
-    if not missing or already_handled(api, repo, pr["number"], sha):
-        return None
-    same_repo = (pr["head"].get("repo") or {}).get("full_name") == repo
+    fresh = api(f"repos/{repo}/pulls/{pr['number']}")
+    if fresh["head"]["sha"] != sha:
+        return [], {}, None
+    if fresh.get("mergeable_state") == "dirty":
+        note = ("This PR conflicts with its base, and GitHub runs no PR workflows until "
+                "the conflict is resolved, so nothing was dispatched.")
+        return [], {}, note
+    reason = pr_reason(api, repo, pr)
     dispatched: List[str] = []
     failed: Dict[str, str] = {}
     for workflow in missing:
-        reason = ("the branch is in a fork" if not same_repo
-                  else undispatchable(api, repo, workflow, sha))
-        if reason:
-            failed[workflow] = reason
+        why = reason or undispatchable(api, repo, workflow, sha)
+        if why:
+            failed[workflow] = why
         elif dry_run:
             dispatched.append(workflow)
         else:
-            error = dispatch(api, repo, workflow, pr["head"]["ref"])
+            error = dispatch(api, repo, workflow, pr["head"]["ref"], pr["number"])
             if error:
                 failed[workflow] = error
             else:
                 dispatched.append(workflow)
+    return dispatched, failed, None
+
+
+def handle_pr(api: Api, repo: str, pr: Dict[str, Any], required: Sequence[str],
+              dry_run: bool) -> Tuple[Optional[str], bool]:
+    """Act on one PR whose head is old enough; (summary line or None, posted ok)."""
+    sha = pr["head"]["sha"]
+    missing = [w for w in required if w not in workflows_run(api, repo, sha)]
+    if not missing or already_handled(api, repo, pr["number"], sha):
+        return None, True
+    dispatched, failed, note = plan(api, repo, pr, missing, dry_run)
+    if not (dispatched or failed or note):
+        return f"#{pr['number']}: head moved past {sha[:12]} before dispatch; left for the next run", True
+    ok = True
     if not dry_run:
-        api(f"repos/{repo}/issues/{pr['number']}/comments", method="POST",
-            body={"body": comment_body(sha, dispatched, failed)})
+        try:
+            api(f"repos/{repo}/issues/{pr['number']}/comments", method="POST",
+                body={"body": comment_body(sha, pr["number"], dispatched, failed, note)})
+        except WatchdogError as exc:
+            print(f"::warning::could not comment on #{pr['number']}: {exc}")
+            ok = False
     verb = "would dispatch" if dry_run else "dispatched"
-    return (f"#{pr['number']} at {sha[:12]}: missing {', '.join(missing)}; "
+    line = (f"#{pr['number']} at {sha[:12]}: missing {', '.join(missing)}; "
             f"{verb} {', '.join(dispatched) or 'none'}; not dispatchable: "
             f"{', '.join(failed) or 'none'}")
+    if note:
+        line += "; conflicts with its base"
+    if not ok:
+        line += "; COMMENT FAILED"
+    return line, ok
 
 
 def run(api: Api, repo: str, required: Sequence[str], min_age: float,
-        now: dt.datetime, dry_run: bool) -> List[str]:
-    """Summary lines for every PR acted on; the first line counts what was examined."""
+        now: dt.datetime, dry_run: bool) -> Tuple[List[str], bool]:
+    """(summary lines, every comment posted); the first line counts what was examined."""
     prs = get_all(api, f"repos/{repo}/pulls?state=open")
     eligible = [p for p in prs if not p.get("draft")
-                and head_age_minutes(api, repo, p, now) >= min_age]
-    acted = [line for line in (handle_pr(api, repo, p, required, dry_run) for p in eligible)
-             if line]
+                and (now - head_pushed_at(api, repo, p)).total_seconds() / 60 >= min_age]
+    acted: List[str] = []
+    all_ok = True
+    for p in eligible:
+        line, ok = handle_pr(api, repo, p, required, dry_run)
+        all_ok = all_ok and ok
+        if line:
+            acted.append(line)
     header = (f"Examined {len(eligible)} of {len(prs)} open PR(s) "
-              f"(non-draft, head at least {min_age:g} minutes old); acted on {len(acted)}.")
-    return [header] + acted
+              f"(non-draft, head pushed at least {min_age:g} minutes ago); acted on {len(acted)}.")
+    return [header] + acted, all_ok
 
 
 def split_workflows(raw: str) -> List[str]:
@@ -212,8 +338,8 @@ def main(argv: Sequence[str]) -> int:
         print("::error::--workflows named no workflow")
         return 2
     try:
-        lines = run(gh_api, args.repo, required, args.min_age,
-                    dt.datetime.now(dt.timezone.utc), args.dry_run)
+        lines, all_ok = run(gh_api, args.repo, required, args.min_age,
+                            dt.datetime.now(dt.timezone.utc), args.dry_run)
     except WatchdogError as exc:
         print(f"::error::{exc}")
         return 2
@@ -222,6 +348,9 @@ def main(argv: Sequence[str]) -> int:
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
             fh.write("## PR CI watchdog\n\n" + "\n".join(f"- {line}" for line in lines) + "\n")
+    if not all_ok:
+        print("::error::at least one PR's comment could not be posted; see the warnings")
+        return 1
     return 0
 
 

@@ -5,19 +5,24 @@ name: PR CI watchdog (reusable)
 #
 # GitHub sometimes delivers no `pull_request` event for a push, so a head
 # carries no run of a workflow that should have run on it, and such a head
-# cannot be re-run. For each open, non-draft PR whose head is at least
-# `min-age-minutes` old, `pr_ci_watchdog.py` dispatches each workflow named in
+# cannot be re-run. For each open, non-draft PR whose head was pushed at least
+# `min-age-minutes` ago, `pr_ci_watchdog.py` dispatches each workflow named in
 # `workflows` that has no started run on the head commit, on the PR's branch,
-# when the branch is in this repository and the workflow declares
-# `workflow_dispatch`. It comments once per head, naming what it dispatched
-# and what it could not.
+# with the PR's number as the `pr_number` input. It dispatches only a workflow
+# that declares that `workflow_dispatch` input, on a same-repository branch of
+# a human owner, member or collaborator, in a PR that edits no workflow file
+# and does not conflict with its base. It comments once per head, naming what
+# it dispatched and what it could not.
 #
-# Name only workflows that run on every PR: a workflow with path filters has
-# no run on a head that touches none of its paths, and would be dispatched.
+# A dispatched run is a `workflow_dispatch` run, so a listed workflow must
+# reproduce its `pull_request` behaviour from `pr_number`. Name only
+# workflows that run on every PR: a workflow with path filters has no run on
+# a head that touches none of its paths, and would be dispatched.
 #
 # Permissions: `actions: write` to dispatch, `issues: write` to comment,
-# `pull-requests: read` and `contents: read` to read PRs and workflow files.
-# The caller must grant all four.
+# `checks: read` to read the head's check suites, and `pull-requests: read`
+# and `contents: read` to read PRs and workflow files. The caller must grant
+# all five.
 
 on:
   workflow_call:
@@ -30,8 +35,8 @@ on:
         required: true
       min-age-minutes:
         description: >-
-          Minutes a head must have existed before a missing run counts, so a
-          workflow that is merely queued is not dispatched twice.
+          Minutes since the head was pushed before a missing run counts, which
+          leaves time for a late `pull_request` event to start its run.
         type: number
         default: 20
       dry-run:
@@ -46,6 +51,7 @@ jobs:
     permissions:
       actions: write
       issues: write
+      checks: read
       pull-requests: read
       contents: read
     steps:
@@ -54,6 +60,14 @@ jobs:
         uses: Morrison-Lab/gha/.github/actions/install-gha-scripts@v3
         with:
           scripts: pr_ci_watchdog.py
+
+      # A virtual environment, since a self-hosted runner's python3 may refuse
+      # a system-wide pip install.
+      - name: Install PyYAML
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pr-ci-watchdog-venv"
+          "$RUNNER_TEMP/pr-ci-watchdog-venv/bin/python" -m pip install --quiet pyyaml==6.0.2
 
       - name: Dispatch missing PR CI
         env:
@@ -68,4 +82,4 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then
             args+=(--dry-run)
           fi
-          python3 "$SCRIPTS_DIR/pr_ci_watchdog.py" "${args[@]}"
+          "$RUNNER_TEMP/pr-ci-watchdog-venv/bin/python" "$SCRIPTS_DIR/pr_ci_watchdog.py" "${args[@]}"
