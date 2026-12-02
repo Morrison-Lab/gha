@@ -43,6 +43,12 @@ rules:
     rewrites:
       - ["Var(A)", "E((A - E(A, src(A)))**2, src(A))"]
 
+  variance-shift:
+    # pds thm-variance-shift, Var(X + c) = Var(X): checked from the definitions it is proved from.
+    names: [variance of a random variable plus a constant]
+    anchors: [pds/variance-covariance.html#thm-variance-shift]
+    uses: [variance, deviation-from-mean, linearity-of-expectation, expectation-of-constant]
+
   deviation-from-mean:
     definition: true
     names: [deviation from the mean]
