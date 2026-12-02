@@ -2,36 +2,9 @@
 # check-one-function-per-file: allow-multiple
 """Fail an exam whose student PDF leaves too little room to write after a question.
 
-An exam's source can ask for room (Morrison-Lab/answer-space adds a `\\vspace`
-after each question) and still print without it: LaTeX drops a `\\vspace` at a
-page break, so on Midterm 3 of Morrison-Lab/mlg (2026-12-01) two questions
-printed with about an inch of room although the source asked for two.
-Only the rendered PDF shows that, so this check reads the PDF.
-
-For each student PDF it takes the answer key's PDF at the same relative path,
-and for each question (a line opening with a label from `labels` and a number,
-such as "Question 3"):
-
-- it finds the question's heading in each PDF with `pdftotext -bbox-layout`;
-- it rasterizes each page with `pdftoppm` at 72 dpi, so one pixel row is one
-  point, and finds the question's last inked row, so a figure counts as content;
-- the room to write is the blank space from that row to the next question (or
-  the section heading right above it) on the same page, or to the page's foot
-  (above a page-number footer);
-- the answer's length is the question's inked height in the key minus its
-  inked height in the student copy, where the key's question ends at a line
-  opening with a word from `key-stop` (a grading rubric's "Grading"), since a
-  student writes no rubric;
-- the question fails when its room is below `min-space`, or below `ratio`
-  times the answer's length.
-  A requirement a page cannot meet is capped at what a fresh page holds below
-  the question's own text, so a long answer asks for a page to itself, not more.
-
-The room counts only the page the question ends on: the next page is not room
-for this question, because another question, or nothing a student is told to
-use, sits there.
-A section heading just above a question (`# Model selection`) and a page
-number are not content: they are masked before the last inked row is found.
+It reads the rendered PDFs, because LaTeX drops a `\\vspace` at a page break
+(Midterm 3 of Morrison-Lab/mlg, 2026-12-01).
+What it measures, and why, is in `website/reference/check-answer-space.qmd`.
 
 Environment (the composite action sets these from its inputs):
 
@@ -70,6 +43,9 @@ PAGE_RE = re.compile(r'<page width="([\d.]+)" height="([\d.]+)">')
 LINE_RE = re.compile(r'<line xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">')
 WORD_RE = re.compile(r'<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">(.*?)</word>')
 DPI = 72
+# The four constants below were set on the eight Fall 2026 exams of
+# Morrison-Lab/mlg (Quarto 1.10 PDFs, letter paper), the ones the PR that
+# added this check measured; re-check them on those renders before a retune.
 INK = 200  # a gray level (of 255) below this is ink
 FOOTER_ZONE = 0.85  # a page-number line starts below this fraction of the page height
 # A line whose median word is this much taller than the median word is a heading.

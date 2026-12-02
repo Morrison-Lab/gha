@@ -1,8 +1,4 @@
-- **New `check-answer-space` composite action** fails an exam whose rendered
-  student PDF leaves too little room to write after a question:
-  less than `min-space` (default `2in`),
-  or less than `ratio` (default 1.5) times the length of that question's
-  answer in the answer-key PDF.
-  It reads the PDFs with poppler rather than the source,
-  because LaTeX drops a `\vspace` at a page break.
-  Run it after the renders, in the workflow that makes them (gha#2266).
+- **New `check-answer-space` composite action and reusable workflow** fail an exam
+  whose rendered student PDF leaves less than `min-space` (default `2in`) after a question,
+  or less than `ratio` (default 1.5) times that question's answer length in the key PDF.
+  It reads the PDFs with poppler, because LaTeX drops a `\vspace` at a page break (gha#2266).
