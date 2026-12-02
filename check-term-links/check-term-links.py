@@ -28,6 +28,13 @@ Findings:
 - `partial-link`: a link covers only part of a longer defined phrase, such as
   "logistic [regression](#def-regression)" when "logistic regression" is defined.
   The whole phrase is the link (Ezra, 2026-10-24, lds#1375; gha#1219).
+  A link whose text is part of its target's title also fires when the next word,
+  or the word before it, is another title word: "[marginal] density" (gha#1787),
+  and "10-fold [cross-validation]" for "$k$-fold cross-validation", where a count
+  stands in for the title's symbol (Ezra, 2026-11-26).
+- `trailing-crossref`: the first occurrence is followed by `(@def-...)`, as in
+  "affine map (@def-affine-map)". The term itself is the link (Ezra, 2026-11-02
+  and 2026-11-23); this form was counted as linked before.
 - `no-definition`: a bold term in a passage that is not a def div, and that
   matches no known term, so it is introduced as technical with no definition
   anywhere in the corpus. Give it a `#def-` div.
@@ -56,14 +63,17 @@ skips with a warning rather than widening to the whole tree.
 """
 
 import argparse
-import fnmatch
 import os
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -74,6 +84,11 @@ for _stream in (sys.stdout, sys.stderr):
 
 DEFAULT_GLOBS = "*.qmd"
 DEFAULT_PATHS_IGNORE = ""
+# Deleting the flagged word quiets this check and loses the term (Ezra, 2026-11-20).
+KEEP_TERM = (
+    "Never delete or replace the term to quiet this check; "
+    "if no definition exists, write one and link to it."
+)
 
 # A code fence, also inside a blockquote (`> ```` `), which CommonMark allows (gha#1905).
 # Each quote marker is one ">" and the spaces after it; no two parts can match the same
@@ -83,6 +98,7 @@ QUOTE_PREFIX_RE = re.compile(r"^[ \t]*(?:>[ \t]*)*")
 DIV_OPEN_RE = re.compile(r"^(?P<fence>:{3,})\s*(?P<attrs>\{[^}]*\}|\S.*)?$")
 DIV_CLOSE_RE = re.compile(r"^(?P<fence>:{3,})\s*$")
 DEF_ID_RE = re.compile(r"#(?P<id>def-[A-Za-z0-9_-]+)")
+PANEL_TABSET_RE = re.compile(r"(?<![\w-])\.panel-tabset(?![\w-])")
 HEADING_RE = re.compile(r"^#{1,6}\s+(?P<title>.+?)\s*(?:\{[^}]*\})?\s*$")
 # A setext heading's underline (at most three spaces of indentation), and a list item,
 # whose next-line `---` is a thematic break rather than an underline.
@@ -95,8 +111,6 @@ LINE_OPT_OUT_RE = re.compile(
 # The same pragma with nothing after `allow`: it gives no reason (gha#1772).
 BARE_OPT_OUT_RE = re.compile(r"<!--\s*check-term-links:\s*(?:allow|ignore)(?:\s*:)?\s*-->", re.I)
 
-COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
 DISPLAY_MATH_RE = re.compile(r"\$\$.*?\$\$", re.S)
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$(?![\d$])")
 SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}", re.S)
@@ -143,6 +157,17 @@ FUNCTION_WORDS = frozenset({
     "computed", "computing", "use", "uses", "used", "using", "given", "gives", "give",
 })
 GENERIC_NOUNS = frozenset({"number", "numbers", "value", "values"})
+# The token right before a link: letters, digits and hyphens, after blanked math
+# ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
+# Short words that sit before a link without belonging to its term ("the class of
+# [variance](#def-variance)"), beyond FUNCTION_WORDS.
+PREPOSITIONS = frozenset({"a", "of", "in","on", "at", "by", "to", "as", "or", "is", "be", "with", "per", "via"})
+# Counts that replace a title's symbol in front of its word ("ten-fold" for "$k$-fold").
+NUMBER_WORDS = frozenset({
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "hundred", "n", "k",
+})
+PRECEDING_TOKEN_RE = re.compile(r"(?<![\w\-])(?P<tok>[\w\-]+)[ \t]+\Z")
 # Ordinary English words that a link to a `#def-` anchor often wraps inside a sentence
 # ("a [linear](...) map").  As a one-word term learned only from such a link they flag
 # every ordinary use, so they count as terms only when a def-div title or bold term
@@ -271,7 +296,8 @@ def mask_inline(text: str) -> str:
     def blank(m: "re.Match[str]") -> str:
         return re.sub(r"[^\n]", " ", m.group(0))
 
-    for rx in (COMMENT_RE, DISPLAY_MATH_RE, INLINE_CODE_RE, INLINE_MATH_RE,
+    # Comments and code spans are already blank: `preprocess` masks them.
+    for rx in (DISPLAY_MATH_RE, INLINE_MATH_RE,
                SHORTCODE_RE, IMAGE_RE, URL_RE):
         text = rx.sub(blank, text)
     # `ATTR_RE` last: `{...}` after a link or a header is markup, never prose.
@@ -323,20 +349,8 @@ def preprocess(lines: Sequence[str]) -> Tuple[List[str], Set[int]]:
             continue
         if LINE_OPT_OUT_RE.search(raw):
             opted.add(idx)
-        line = raw
-        if in_comment:
-            end = line.find("-->")
-            if end == -1:
-                out.append("")
-                continue
-            line = " " * (end + 3) + line[end + 3:]
-            in_comment = False
-        # Drop closed comments, then an unterminated one that runs to the end of the line.
-        line = COMMENT_RE.sub(lambda mm: " " * len(mm.group(0)), line)
-        start = line.find("<!--")
-        if start != -1:
-            line = line[:start]
-            in_comment = True
+        # Blank comments and code spans; a comment left open runs on to later lines.
+        line, in_comment = mdmask.mask_markdown_line(raw, in_comment)
         out.append(line)
     return out, opted
 
@@ -442,6 +456,7 @@ def harvest_terms(
                 terms.setdefault(key, set()).add(def_id)
 
     stack: List[Tuple[int, Optional[str]]] = []
+    tabs: List[bool] = []  # parallel to stack: is the div a .panel-tabset
     for line in masked:
         s = line.strip()
         m_close = DIV_CLOSE_RE.match(s)
@@ -449,15 +464,19 @@ def harvest_terms(
         if m_open:
             d = DEF_ID_RE.search(m_open.group("attrs") or "")
             stack.append((len(m_open.group("fence")), d.group("id") if d else None))
+            tabs.append(PANEL_TABSET_RE.search(m_open.group("attrs") or "") is not None)
             continue
         if m_close:
             if stack and len(m_close.group("fence")) >= stack[-1][0]:
                 stack.pop()
+                tabs.pop()
             continue
         def_id = next((d for _, d in reversed(stack) if d), None)
         if def_id:
             h = HEADING_RE.match(s)
-            if h:
+            if h and any(tabs):
+                pass  # a tab label names a tab, not a term (gha: panel-tabset headings)
+            elif h:
                 add(mask_inline(h.group("title")), def_id)
             else:
                 for b in BOLD_RE.finditer(mask_inline(line)):
@@ -483,6 +502,7 @@ def harvest_def_words(masked: Sequence[str]) -> Dict[str, Set[str]]:
             words.setdefault(def_id, set()).add(w)
 
     stack: List[Tuple[int, Optional[str]]] = []
+    tabs: List[bool] = []  # parallel to stack: is the div a .panel-tabset
     for line in masked:
         s = line.strip()
         m_close = DIV_CLOSE_RE.match(s)
@@ -490,15 +510,19 @@ def harvest_def_words(masked: Sequence[str]) -> Dict[str, Set[str]]:
         if m_open:
             d = DEF_ID_RE.search(m_open.group("attrs") or "")
             stack.append((len(m_open.group("fence")), d.group("id") if d else None))
+            tabs.append(PANEL_TABSET_RE.search(m_open.group("attrs") or "") is not None)
             continue
         if m_close:
             if stack and len(m_close.group("fence")) >= stack[-1][0]:
                 stack.pop()
+                tabs.pop()
             continue
         def_id = next((d for _, d in reversed(stack) if d), None)
         if not def_id:
             continue
         h = HEADING_RE.match(s)
+        if h and any(tabs):
+            continue
         if h:
             add(mask_inline(h.group("title")), def_id)
         else:
@@ -521,6 +545,37 @@ def term_regex(keys: Sequence[str]) -> "re.Pattern[str]":
     )
 
 
+def title_prefix(
+    text: str, raw: str, pos: int, title_words: Set[str], own_words: Set[str]
+) -> Optional[Tuple[int, str]]:
+    """The token before `pos` that completes a definition's title, as (start, raw text), or None.
+
+    The token's last word must be a title word that `own_words` lacks; anything before
+    it in the token must be a count ("10-fold", "ten-fold" for "$k$-fold").  `text` has
+    math blanked, so "$K$-fold" reads "-fold"; the raw text returned widens back over it.
+    """
+    # A bounded window: the token sits right before `pos`, and a search from the start
+    # of a long passage for every link grows with the square of its length.
+    prev = PRECEDING_TOKEN_RE.search(text, max(0, pos - 200), pos)
+    if not prev:
+        return None
+    before = term_key(prev.group("tok")).split()
+    last = before[-1] if before else ""
+    if not last.isalpha() or last in FUNCTION_WORDS or last in PREPOSITIONS:
+        return None
+    # "in-sample" before a link to "sample mean squared error" is another word, not a count.
+    if not all(w.isdigit() or w in NUMBER_WORDS for w in before[:-1]):
+        return None
+    if last not in title_words or last in own_words:
+        return None
+    # Widen back over masked math only ("$K$" in "$K$-fold"), never over punctuation
+    # such as the "(" of "(10-fold".
+    start = prev.start("tok")
+    while start > 0 and text[start - 1] == " " and not raw[start - 1].isspace():
+        start -= 1
+    return start, raw[start:prev.end("tok")]
+
+
 def scan_passage(
     path: Path,
     passage: Passage,
@@ -540,7 +595,8 @@ def scan_passage(
     for n, text in passage.lines:
         chunks.append(text + "\n")
         line_of.extend([n] * (len(text) + 1))
-    text = mask_inline("".join(chunks))
+    raw = "".join(chunks)
+    text = mask_inline(raw)
 
     def line_at(offset: int) -> int:
         return line_of[min(offset, len(line_of) - 1)]
@@ -577,6 +633,10 @@ def scan_passage(
         whole = term_key(f"{lm.group('text')} {nxt.group(1)}")
         if whole in terms:
             continue  # a defined phrase: the check below reports it
+        # "[lasso](#def-lasso) and ridge": "and" is in the title "least absolute
+        # shrinkage and selection operator", but a connective never extends a term.
+        if word in FUNCTION_WORDS or word in PREPOSITIONS:
+            continue
         if link_words <= title_words and word in title_words and word not in link_words:
             n = line_at(lm.start())
             if reportable(n):
@@ -587,6 +647,32 @@ def scan_passage(
                         f"link the whole phrase '{lm.group('text')} {nxt.group(1)}' to its definition."
                     ),
                 ))
+
+    # The same, with the missing word before the link: "10-fold [cross-validation](#def-cross-validation)"
+    # when the title is "$k$-fold cross-validation" (Ezra, 2026-11-26).
+    for lm in LINK_RE.finditer(text):
+        frag = re.search(r"#(def-[A-Za-z0-9_-]+)$", lm.group("url") or "")
+        title_words = (def_words or {}).get(frag.group(1), set()) if frag else set()
+        link_words = set(term_key(lm.group("text")).split())
+        # A link over math only ("[$\bar x$](#def-sample-mean)") has no words to extend.
+        if not title_words or not link_words or not link_words <= title_words:
+            continue
+        found = title_prefix(text, raw, lm.start(), title_words, link_words)
+        if found is None:
+            continue
+        pstart, shown = found
+        if lookup(f"{shown} {lm.group('text')}", terms) is not None:
+            continue  # a defined phrase: the term scan below reports it
+        n = line_at(pstart)
+        # One report per link: the forward scan above may already name it.
+        if reportable(n) and not any(f.rule == "partial-link" and f.line == n for f in findings):
+            findings.append(Finding(
+                file=path, line=n, rule="partial-link", term=term_key(lm.group("text")),
+                message=(
+                    f"'{lm.group('text')}' links part of a defined phrase; link the whole "
+                    f"phrase '{shown} {lm.group('text')}' to its definition, number or symbol included."
+                ),
+            ))
 
     if seen is None:
         seen = set()
@@ -618,20 +704,38 @@ def scan_passage(
                         ),
                     ))
                 continue
-            # "term (@def-term)" links the term it follows.
-            if FOLLOWING_CROSSREF_RE.match(prose, m.end()):
-                continue
             n = line_at(start)
+            # "term (@def-term)" points at the definition but leaves the term
+            # itself unlinked: link the term (Ezra, 2026-11-02 and 2026-11-23).
+            if FOLLOWING_CROSSREF_RE.match(prose, m.end()):
+                if reportable(n):
+                    findings.append(Finding(
+                        file=path, line=n, rule="trailing-crossref", term=key,
+                        message=(
+                            f"'{m.group(0)}' is followed by a crossref to its "
+                            "definition; link the term itself, as "
+                            f"[{m.group(0)}](#def-...), and drop the "
+                            "parenthetical, which renders as \"(Definition N)\"."
+                        ),
+                    ))
+                continue
             if not reportable(n):
                 if n in opted:
                     # An opted-out use is exempt, not a first use: the next use is (gha#1283 review).
                     seen.discard(key)
                 continue
+            # Name the whole phrase when a count before the term completes its title
+            # ("5-fold cross-validation"), so the link covers all of it (Ezra, 2026-11-26).
+            title_words = set().union(*((def_words or {}).get(d, set()) for d in terms[key]))
+            ahead = title_prefix(text, raw, start, title_words, set(key.split()))
+            phrase = f"{ahead[1]} {m.group(0)}" if ahead else m.group(0)
             findings.append(Finding(
                 file=path, line=n, rule="unlinked-first-use", term=key,
                 message=(
-                    f"'{m.group(0)}' is a defined term; link its first use in this "
-                    f"{'div' if passage.in_div else 'section'} to its definition."
+                    f"'{phrase}' is a defined term; link its first use in this "
+                    f"{'div' if passage.in_div else 'section'} to its definition"
+                    f"{', the whole phrase' if ahead else ''}. "
+                    f"{KEEP_TERM}"
                 ),
             ))
 
@@ -652,7 +756,8 @@ def scan_passage(
                 file=path, line=n, rule="no-definition", term=key,
                 message=(
                     f"Bold term '{term.strip()}' has no definition div anywhere in "
-                    "the corpus; give it a `#def-` div and link to it."
+                    "the corpus; give it a `#def-` div and link to it. "
+                    f"{KEEP_TERM}"
                 ),
             ))
     return findings
@@ -708,32 +813,14 @@ def parse_added_lines(diff_text: str, repo_root: Path) -> Dict[Path, Set[int]]:
     diff also deletes is moved, not new, and is left out, so splitting a file
     does not reflag the first uses it already carried.
     """
-    added: Dict[Path, Dict[int, str]] = {}
-    deleted: Set[str] = set()
-    current: Optional[Path] = None
-    new_n = old_left = new_left = 0
-    for line in diff_text.splitlines():
-        # Hunk counts say how many body lines follow, so a body line that
-        # starts with "++" or "--" is never read as a file header.
-        if line.startswith("+") and new_left > 0 and current is not None:
-            added[current][new_n] = line[1:].strip()
-            new_n += 1
-            new_left -= 1
-        elif line.startswith("-") and old_left > 0:
-            deleted.add(line[1:].strip())
-            old_left -= 1
-        elif line.startswith("+++ b/"):
-            current = repo_root / line[6:].strip()
-            added.setdefault(current, {})
-        elif line.startswith("@@ ") and current is not None:
-            m = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
-            if m:
-                old_left = int(m.group(1)) if m.group(1) is not None else 1
-                new_n = int(m.group(2))
-                new_left = int(m.group(3)) if m.group(3) is not None else 1
+    added, deleted_raw = diffscope.parse_diff(diff_text)
+    deleted = {text.strip() for text in deleted_raw}
     return {
-        f: {n for n, text in lines.items() if not text or text not in deleted}
-        for f, lines in added.items()
+        repo_root / path: {
+            n for n, text in lines.items()
+            if not text.strip() or text.strip() not in deleted
+        }
+        for path, lines in added.items()
     }
 
 
@@ -741,19 +828,13 @@ def diff_added_lines(
     base_ref: str, repo_root: Path, globs: Sequence[str]
 ) -> Optional[Dict[Path, Set[int]]]:
     """Lines added between the merge base with `base_ref` and the working tree, or None if git cannot say."""
-    mb = subprocess.run(
-        ["git", "merge-base", base_ref, "HEAD"], cwd=repo_root,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-    )
-    if mb.returncode != 0 or not mb.stdout.strip():
+    mb = diffscope.run_git(["-C", str(repo_root), "merge-base", base_ref, "HEAD"])
+    if mb is None or not mb.strip():
         return None
-    diff = subprocess.run(
-        ["git", "diff", "-U0", mb.stdout.strip(), "--", *globs], cwd=repo_root,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-    )
-    if diff.returncode != 0:
+    diff = diffscope.run_git(["-C", str(repo_root), "diff", "-U0", mb.strip(), "--", *globs])
+    if diff is None:
         return None
-    return drop_sibling_moves(parse_added_lines(diff.stdout, repo_root))
+    return drop_sibling_moves(parse_added_lines(diff, repo_root))
 
 
 LIST_MARKER_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
@@ -804,27 +885,17 @@ def drop_sibling_moves(added: Dict[Path, Set[int]]) -> Dict[Path, Set[int]]:
     return out
 
 
-def glob_to_regex(pat: str) -> "re.Pattern[str]":
-    pat = pat.strip().strip("/")
-    out = ""
-    i = 0
-    while i < len(pat):
-        if pat.startswith("**/", i):
-            out += "(?:.*/)?"
-            i += 3
-        elif pat.startswith("**", i):
-            out += ".*"
-            i += 2
-        elif pat[i] == "*":
-            out += "[^/]*"
-            i += 1
-        elif pat[i] == "?":
-            out += "[^/]"
-            i += 1
-        else:
-            out += re.escape(pat[i])
-            i += 1
-    return re.compile(r"^" + out + r"(?:/.*)?$")
+def ignore_regexes(value: str) -> List["re.Pattern[str]"]:
+    """Regexes for ``paths-ignore``; every pattern also ignores what is under it.
+
+    That reach is wider than ``diffscope.compile_ignores``, which extends only a
+    bare directory: here ``docs/*`` ignores ``docs/a/b.qmd`` too, as it always has.
+    """
+    out: List["re.Pattern[str]"] = []
+    for pat in diffscope.split_list(value):
+        pat = pat.strip("/")
+        out += [diffscope.glob_to_regex(pat), diffscope.glob_to_regex(pat + "/**")]
+    return out
 
 
 def read_term_list(path: str) -> Set[str]:
@@ -868,15 +939,10 @@ def harvest_dirs(dirs: Sequence[str], allowed_out: Set[str]) -> Dict[str, Set[st
 
 
 def tracked_files(root: Path, globs: Sequence[str]) -> List[Path]:
-    res = subprocess.run(
-        ["git", "ls-files", "-z", "--", *globs], cwd=root,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-    )
-    if res.returncode == 0:
-        return [
-            (root / raw.decode("utf-8", "replace")).resolve()
-            for raw in res.stdout.split(b"\0") if raw
-        ]
+    # ``main`` passes the working directory as ``root``, where git runs.
+    listed = diffscope.git_paths(["ls-files", "--", *globs])
+    if listed is not None:
+        return [(root / p).resolve() for p in listed]
     return [p.resolve() for g in globs for p in root.rglob(g) if p.is_file()]
 
 
@@ -900,7 +966,7 @@ def main() -> int:
 
     root = Path.cwd()
     globs = args.globs.split()
-    ignores = [glob_to_regex(p) for p in re.split(r"[,\n]+", args.paths_ignore) if p.strip()]
+    ignores = ignore_regexes(args.paths_ignore)
     should_fail = truthy(args.fail)
 
     files = [

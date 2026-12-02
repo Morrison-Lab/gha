@@ -24,6 +24,26 @@ macros.  A lone font wrapper such as ``\mathcal{H}`` or ``\operatorname{rank}``
 has two tokens and is never flagged, because the same glyphs are often a
 different concept; ``\sum_{i=1}^n`` (``\sumin``) has seven and is.
 
+A transpose product is structured enough at any size.  The self outer product
+``#1 \tp{#1}`` (``\soprod``), the outer product ``#1 \tp{#2}`` (``\oprod``) and
+the cross product ``\tp{#1} #2`` (``\tprod``, ``\ccprod``) have three tokens
+each, below ``MIN_TOKENS``, yet a ``\tp`` between two arguments is never a
+font wrapper: it is the product the macro names (Ezra, 2026-11-20, pds#478,
+where hand-written ``\vX \tp{\vX}`` and ``\tp{\va}\vX`` went unflagged).  So a
+body that holds ``\tp`` and at least two placeholders is always kept.
+
+A body that is one call of a transpose product defined in the same file, such
+as ``\stprod``'s ``\ccprod{#1}{#1}``, is also read as that product's body with
+the arguments put in, so the Gram matrix ``\tp{\mX} \mX`` is matched as
+``\stprod`` as well as ``\ccprod``.
+
+An argument is a macro, or a letter or number with an optional subscript.  In
+a transpose product it may also be a macro other than ``\tp`` applied to one
+braced group, such as ``\paren{\vX - \Expp\vX}``, so a product of
+parenthesized factors is matched as a whole.  Other macros keep the narrow
+argument, because a braced one there turns ordinary notation such as
+``\paren{1 - p}`` into findings.
+
 What is flagged: in ``.qmd``, ``.md`` and ``.Rmd`` files, inside ``$...$`` and
 ``$$...$$`` math, text that matches a macro's expansion, on a line where that
 macro is not already used.  When several macros match overlapping text, only
@@ -64,7 +84,6 @@ Configuration (environment variables, set by the composite action):
 import importlib.util
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
@@ -74,6 +93,11 @@ _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGI
 assert _spec is not None and _spec.loader is not None
 engine = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(engine)
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -87,9 +111,7 @@ DEFAULT_MACROS_FILE = "latex-macros/macros.qmd"
 _DEFAULT_FAIL = False
 MIN_TOKENS = 4
 
-FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*(\S*)")
 ALLOW_RE = re.compile(r"<!--\s*check-macro-expansions:\s*allow\s*-->")
-CODE_SPAN_RE = re.compile(r"(`+).+?\1")
 
 # A single-line macro definition; the body is the rest of the line.
 DEF_RE = re.compile(
@@ -99,9 +121,33 @@ DEF_RE = re.compile(
 )
 TOKEN_RE = re.compile(r"\\[A-Za-z]+|\\.|#\d|[A-Za-z]+|\d+|[^\sA-Za-z\d{}]")
 # What an argument may be: a macro, or a letter or number with an optional
-# subscript.  Anything longer is left to a human.
-ARG_PATTERN = (r"(?:\\[A-Za-z]+|[A-Za-z0-9]+)"
-               r"(?:_(?:[A-Za-z0-9]|\{[^{}]*\}))?")
+# subscript.  Anything longer is left to a human.  A macro name must end where
+# the name ends, so \vX is never split into \v and X.
+# Text, spacing, environment and delimiter commands (\text, \quad, \begin,
+# \left, ...) are never an argument: \tp{\va} \text{, with } is not a product.
+_NOT_ARGS = ("text|textrm|textit|textbf|mbox|quad|qquad|tp"
+             "|begin|end|left|right")
+_MACRO_ARG = (r"\\(?!(?:" + _NOT_ARGS + r")(?![A-Za-z]))"
+              r"[A-Za-z]+(?![A-Za-z])")
+_SUBSCRIPT = r"(?:_(?:[A-Za-z0-9]|\{[^{}]*\}))?"
+ARG_PATTERN = r"(?:(?:" + _MACRO_ARG + r"|[A-Za-z0-9]+)" + _SUBSCRIPT + ")"
+# A transpose product's argument may also be a macro applied to one braced
+# group, such as \paren{\vX - \vmu}, other than \tp itself: \tp{a} \tp{b} is
+# not an outer product of a and b.  It may not be a number: 2\tp{\vd} is a
+# scalar multiple, and the 1 of ^{-1}\tp{\mQ} is an exponent.  Other macros keep
+# the narrow pattern, since a braced argument there turns ordinary notation,
+# such as \paren{1 - p} for \devof, into findings.
+#
+# A bare macro is an argument only when no braced group follows it, so
+# \tp{\matr{Q}} is not read as \matr times Q, and a bare letter only when it
+# stands alone, so the "out" of \text{factor out } is not one.  Any argument
+# may carry a subscript and a superscript, as \matr{\Omega}_{11} and
+# \matr{\Eigvals}^{-1} do.
+_SUPERSCRIPT = r"(?:\^(?:[A-Za-z0-9]|\{[^{}]*\}))?"
+PRODUCT_ARG_PATTERN = (r"(?:(?:" + _MACRO_ARG + r"\{(?:[^{}]|\{[^{}]*\})*\}"
+                       r"|" + _MACRO_ARG + r"(?!\s*\{)"
+                       r"|(?<![A-Za-z])[A-Za-z](?![A-Za-z]))"
+                       + _SUBSCRIPT + _SUPERSCRIPT + ")")
 
 
 class Expansion(NamedTuple):
@@ -133,22 +179,81 @@ def _is_alias(tokens: List[str]) -> bool:
     return all(t.startswith("\\") and t[1:].isalpha() for t in tokens)
 
 
+def _is_transpose_product(tokens: List[str]) -> bool:
+    """A ``\\tp`` between two arguments, as in ``#1 \\tp{#2}``."""
+    placeholders = [t for t in tokens if re.fullmatch(r"#\d", t)]
+    return "\\tp" in tokens and len(placeholders) >= 2
+
+
+CALL_RE = re.compile(r"\\([A-Za-z]+)((?:\{[^{}]*\})+)")
+
+
+def _expand_call(body: str, bodies: Dict[str, str]) -> str:
+    """The body of the macro a body calls whole, with its arguments put in.
+
+    ``\\ccprod{#1}{#1}`` becomes ``\\tp{#1} #1``.  A body that is anything but
+    one call of a macro defined with arguments is returned unchanged.
+    """
+    m = CALL_RE.fullmatch(body.strip())
+    if not m or m.group(1) not in bodies:
+        return body
+    args = re.findall(r"\{([^{}]*)\}", m.group(2))
+    inner = bodies[m.group(1)]
+    used = {int(d) for d in re.findall(r"#(\d)", inner)}
+    if not used or max(used) != len(args):
+        return body
+    return re.sub(r"#(\d)", lambda d: args[int(d.group(1)) - 1], inner)
+
+
 def _to_regex(body: str) -> "re.Pattern[str]":
     """Regex matching the body with its placeholders as wildcards."""
     seen: Set[str] = set()
     parts: List[str] = []
-    for token in TOKEN_RE.findall(body):
+    tokens = TOKEN_RE.findall(body)
+    arg = PRODUCT_ARG_PATTERN if _is_transpose_product(tokens) else ARG_PATTERN
+    for token in tokens:
         if re.fullmatch(r"#\d", token):
             if token in seen:
                 parts.append("(?P=a" + token[1] + ")")
             else:
                 seen.add(token)
-                parts.append("(?P<a" + token[1] + ">" + ARG_PATTERN + ")")
+                parts.append("(?P<a" + token[1] + ">" + arg + ")")
         elif re.fullmatch(r"\\?[A-Za-z]+", token):
             parts.append(re.escape(token) + r"(?![A-Za-z])")
         else:
             parts.append(re.escape(token))
     return re.compile(r"(?<![A-Za-z\\])" + r"(?:\s|[{}])*".join(parts))
+
+
+def _opens_on_factor(body: str) -> bool:
+    """A transpose product whose body starts with an argument, as \\oprod's."""
+    tokens = TOKEN_RE.findall(body)
+    return (_is_transpose_product(tokens) and bool(tokens)
+            and re.fullmatch(r"#\d", tokens[0]) is not None)
+
+
+def _mid_product(math: str, m: "re.Match[str]") -> bool:
+    """Whether a match of a product that opens on a factor starts mid-product.
+
+    In ``\\matr{Q}\\matr{\\Eigvals}\\tp{\\matr{Q}}`` the last two factors are
+    the middle of a longer product, so a factor (a letter, a digit or a closing
+    brace) just before the match rules it out.  So does an opening brace whose
+    group closes right after the first factor, as the ``\\Eigvals`` of
+    ``\\matr{\\Eigvals}`` is the inside of one factor, and an enclosing
+    ``\\tp{``, as in ``\\tp{\\va} \\tp{\\vb}``.  An opening brace whose group
+    goes on, as in ``\\E{\\vX \\tp{\\vX}}``, starts a product.
+    """
+    before = math[:m.start()].rstrip()
+    if not before:
+        return False
+    if before[-1].isalnum() or before[-1] == "}":
+        return True
+    if before[-1] == "{":
+        if re.search(r"\\tp\s*$", before[:-1]):
+            return True
+        after = math[m.end("a1"):].lstrip()
+        return after.startswith("}")
+    return False
 
 
 def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
@@ -158,57 +263,39 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
             text = handle.read()
     except OSError:
         return None
-    by_body: Dict[str, List[str]] = {}
+    bodies: Dict[str, str] = {}
     for line in text.splitlines():
         m = DEF_RE.match(line)
-        if not m:
-            continue
-        name = m.group("n1") or m.group("n2")
+        if m:
+            name = m.group("n1") or m.group("n2")
+            bodies.setdefault(
+                name, _strip_outer_braces(_strip_outer_braces(m.group("body"))))
+    by_body: Dict[str, List[str]] = {}
+    for name, body in bodies.items():
         if name in exclude:
             continue
-        body = _strip_outer_braces(_strip_outer_braces(m.group("body")))
-        tokens = TOKEN_RE.findall(body)
-        if len(tokens) < MIN_TOKENS or _is_alias(tokens):
-            continue
-        key = " ".join(tokens)
-        if name not in by_body.setdefault(key, []):
-            by_body[key].append(name)
+        # Both spellings: the body as written, and, when that is one call of a
+        # transpose product, the product's body (\stprod's \ccprod{#1}{#1} is
+        # \tp{#1} #1).  Other calls are left as written, as before.
+        expanded = _expand_call(body, bodies)
+        for form in dict.fromkeys((body, expanded)):
+            tokens = TOKEN_RE.findall(form)
+            if _is_alias(tokens):
+                continue
+            product = _is_transpose_product(tokens)
+            if form is expanded and form != body and not product:
+                continue
+            if len(tokens) < MIN_TOKENS and not product:
+                continue
+            key = " ".join(tokens)
+            if name not in by_body.setdefault(key, []):
+                by_body[key].append(name)
     return [Expansion(tuple(names), key, _to_regex(key))
             for key, names in by_body.items()]
 
 
-def _math_spans(line: str, in_display: bool) -> Tuple[List[Tuple[int, int]], bool]:
-    """Character spans of ``line`` that are math, and the display state after it."""
-    spans: List[Tuple[int, int]] = []
-    pos, start = 0, 0 if in_display else None
-    n = len(line)
-    while pos < n:
-        ch = line[pos]
-        if ch == "\\":
-            pos += 2
-            continue
-        if ch == "$":
-            double = line.startswith("$$", pos)
-            if double:
-                if start is not None and in_display:
-                    spans.append((start, pos))
-                    in_display, start = False, None
-                elif start is None:
-                    in_display, start = True, pos + 2
-                pos += 2
-                continue
-            if in_display:
-                pos += 1
-                continue
-            if start is None:
-                start = pos + 1
-            else:
-                spans.append((start, pos))
-                start = None
-        pos += 1
-    if start is not None:
-        spans.append((start, n))  # an unclosed inline $ ends with the line
-    return spans, in_display
+# The math-span scanner lives in check-common (shared with check-precedence-parens).
+_math_spans = mdmask.math_spans
 
 
 def expansion_hits(math: str, expansions: List[Expansion]
@@ -218,7 +305,10 @@ def expansion_hits(math: str, expansions: List[Expansion]
     for exp in expansions:
         if any("\\" + n in math for n in exp.names):
             continue
+        check_start = _opens_on_factor(exp.body)
         for m in exp.regex.finditer(math):
+            if check_start and _mid_product(math, m):
+                continue
             found.append((m.start(), m.end(), exp.names))
     found.sort(key=lambda f: (-(f[1] - f[0]), f[0]))
     kept: Dict[Tuple[int, int], Tuple[str, ...]] = {}
@@ -229,37 +319,6 @@ def expansion_hits(math: str, expansions: List[Expansion]
         elif all(end <= s or start >= e for s, e in kept):
             kept[(start, end)] = names
     return [(names, math[s:e]) for (s, e), names in sorted(kept.items())]
-
-
-def _blank_closed_comments(line: str) -> str:
-    """Blank each ``<!-- ... -->`` that opens and closes on this line."""
-    out = line
-    pos = 0
-    while True:
-        start = out.find("<!--", pos)
-        if start < 0:
-            return out
-        end = out.find("-->", start + 4)
-        if end < 0:
-            return out
-        out = out[:start] + " " * (end + 3 - start) + out[end + 3:]
-        pos = end + 3
-
-
-def _mask_markdown_line(line: str, in_comment: bool) -> Tuple[str, bool]:
-    """Blank code spans and HTML comments; track a comment open across lines."""
-    out = line
-    if in_comment:
-        end = out.find("-->")
-        if end < 0:
-            return "", True
-        out, in_comment = " " * (end + 3) + out[end + 3:], False
-    out = _blank_closed_comments(out)
-    start = out.find("<!--")
-    if start >= 0:
-        out, in_comment = out[:start], True
-    out = CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), out)
-    return out, in_comment
 
 
 def scan_file(lines: List[str], expansions: List[Expansion]
@@ -277,7 +336,7 @@ def scan_file(lines: List[str], expansions: List[Expansion]
             if number > 1 and raw.strip() in ("---", "..."):
                 in_front = False
             continue
-        m = FENCE_RE.match(raw)
+        m = mdmask.FENCE_RE.match(raw)
         if fence is None and m and not in_comment:
             fence = (m.group(1)[0], len(m.group(1)))
             continue
@@ -286,7 +345,7 @@ def scan_file(lines: List[str], expansions: List[Expansion]
                     and not m.group(2):
                 fence = None
             continue
-        masked, in_comment = _mask_markdown_line(raw, in_comment)
+        masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
         spans, in_display = _math_spans(masked, in_display)
         allowed = ALLOW_RE.search(raw) or (
             number > 1 and ALLOW_RE.search(lines[number - 2]))
@@ -305,68 +364,6 @@ def format_message(finding: Finding) -> str:
             f"derivation step with <!-- check-macro-expansions: allow -->.")
 
 
-def _run_git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(
-        ["git", "-c", "core.quotepath=false", *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace",
-    )
-    return res.stdout if res.returncode == 0 else None
-
-
-# The diff parser is the shared engine's: one copy, so a fix to it reaches every check.
-parse_diff = engine.parse_diff
-
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    """Translate a path glob to an anchored regex; supports ``**``, ``*``, ``?``."""
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_globs(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _matches(rel: str, globs: List["re.Pattern[str]"]) -> bool:
-    return any(r.match(rel) for r in globs)
-
-
-def _split_list(value: str) -> List[str]:
-    return [p.strip() for p in re.split(r"[,\n]", value) if p.strip()]
-
-
-def _env_flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    if not value:
-        return default
-    return value in ("1", "true", "yes", "on")
-
-
 class Report(NamedTuple):
     findings: List[Tuple[str, Finding]]
     files: int
@@ -374,40 +371,29 @@ class Report(NamedTuple):
     skipped: bool
 
 
-def _read_lines(path: str) -> Optional[List[str]]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
-        return None
-    if lines and lines[-1] == "":
-        lines.pop()
-    return lines
-
-
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               expansions: List[Expansion], whole_tree: bool) -> Report:
     """Scan the added lines since ``base_ref``, or every line when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
-        out = _run_git(["ls-files", "--", *globs])
-        if out is None:
+        paths = diffscope.git_paths(["ls-files", "--", *globs])
+        if paths is None:
             return Report([], 0, 0, True)
-        for rel in out.splitlines():
-            if rel and not _matches(rel, ignores):
+        for rel in paths:
+            if not diffscope.ignored(rel, ignores):
                 wanted[rel] = None
     else:
         if not base_ref:
             return Report([], 0, 0, True)
-        base = _run_git(["merge-base", base_ref, "HEAD"])
+        base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], 0, 0, True)
-        diff = _run_git([*engine.GIT_DIFF_ARGS, base.strip(), "--", *globs])
+        diff = diffscope.run_git([*engine.GIT_DIFF_ARGS, base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, 0, True)
-        added, deleted = parse_diff(diff)
+        added, deleted = diffscope.parse_diff(diff)
         for rel, numbered in added.items():
-            if _matches(rel, ignores):
+            if diffscope.ignored(rel, ignores):
                 continue
             wanted[rel] = {n for n, text in numbered.items()
                            if not (text.strip() and text in deleted)}
@@ -415,7 +401,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     findings: List[Tuple[str, Finding]] = []
     files = lines = 0
     for rel in sorted(wanted):
-        content = _read_lines(rel)
+        content = diffscope.read_lines(rel)
         if content is None:
             continue
         files += 1
@@ -432,10 +418,11 @@ def main() -> int:
     macros_file = (os.environ.get("CME_MACROS_FILE", "").strip()
                    or DEFAULT_MACROS_FILE)
     globs = os.environ.get("CME_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
-    ignores = compile_globs(_split_list(os.environ.get("CME_PATHS_IGNORE", "")))
-    exclude = {n.lstrip("\\") for n in _split_list(os.environ.get("CME_EXCLUDE", ""))}
-    fail = _env_flag("CME_FAIL", _DEFAULT_FAIL)
-    whole_tree = _env_flag("CME_WHOLE_TREE", False)
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("CME_PATHS_IGNORE", "")))
+    exclude = {n.lstrip("\\") for n in diffscope.split_list(os.environ.get("CME_EXCLUDE", ""))}
+    fail = diffscope.env_flag("CME_FAIL", _DEFAULT_FAIL)
+    whole_tree = diffscope.env_flag("CME_WHOLE_TREE", False)
 
     expansions = load_expansions(macros_file, exclude)
     if expansions is None:

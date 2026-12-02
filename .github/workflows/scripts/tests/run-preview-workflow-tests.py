@@ -133,6 +133,35 @@ def check_preview(
     build_job = workflow_doc.get("jobs", {}).get("build", {})
     if "vars.CI_RUNNER_HEAVY" not in str(build_job.get("runs-on", "")):
         errors.append(".github/workflows/preview.yml build job does not read CI_RUNNER_HEAVY")
+    # The cluster runner label wins over the heavy one when the org switch is on (gha#2007).
+    preview_runs_on = str(build_job.get("runs-on", ""))
+    if not (
+        "vars.CI_RUNNER_CLUSTER" in preview_runs_on
+        and preview_runs_on.index("vars.CI_RUNNER_CLUSTER") < preview_runs_on.index("vars.CI_RUNNER_HEAVY")
+    ):
+        errors.append(".github/workflows/preview.yml build job does not read CI_RUNNER_CLUSTER before CI_RUNNER_HEAVY")
+    # runs-on, cluster-render and preinstalled-toolchain must apply the org switch
+    # under the same exclusions, or a labelled PR lands on a submit-only runner
+    # without the cluster render (gha#2009 review).
+    guards = (
+        "github.event.repository.private",
+        "vars.CI_CLUSTER_RENDER == 'true'",
+        "!inputs.use-renv",
+        "!inputs.setup-chrome",
+        "'preview:runner'",
+    )
+    switch_exprs = {"runs-on": preview_runs_on}
+    for step in build_job.get("steps", []):
+        for key in ("cluster-render", "preinstalled-toolchain"):
+            value = str((step.get("with") or {}).get(key, ""))
+            if "CI_CLUSTER_RENDER" in value:
+                switch_exprs[key] = value
+    if set(switch_exprs) != {"runs-on", "cluster-render", "preinstalled-toolchain"}:
+        errors.append(f".github/workflows/preview.yml: CI_CLUSTER_RENDER is read only in {sorted(switch_exprs)}")
+    for key, value in switch_exprs.items():
+        for guard in guards:
+            if guard not in value:
+                errors.append(f".github/workflows/preview.yml: {key} applies CI_CLUSTER_RENDER without {guard}")
     steps = build_job.get("steps", [])
     build_step = None
     for step in steps:
@@ -194,6 +223,38 @@ def check_preview(
     if "contains(fromJSON(inputs.extra-preview-labels), github.event.label.name)" not in job_if:
         errors.append(
             ".github/workflows/preview.yml build job 'if' condition does not parse extra-preview-labels with fromJSON"
+        )
+
+    # 7b. A label the build does not read gets its own concurrency group, and
+    # the group's label list matches the `if:` list (gha#1998). The build's
+    # runs-on reads preview:runner, so that label is a build label too.
+    group = str((build_job.get("concurrency") or {}).get("group", ""))
+    label_list_re = re.compile(r"fromJSON\('(\[[^']*\])'\)")
+    if_lists = label_list_re.findall(job_if)
+    group_lists = label_list_re.findall(group)
+    if len(if_lists) != 1 or len(group_lists) != 1:
+        errors.append(
+            ".github/workflows/preview.yml build job 'if' and concurrency group must each hold one fromJSON label list"
+        )
+    else:
+        if_labels = sorted(yaml.safe_load(if_lists[0]))
+        group_labels = sorted(yaml.safe_load(group_lists[0]))
+        if if_labels != group_labels:
+            errors.append(
+                ".github/workflows/preview.yml build job 'if' labels "
+                f"{if_labels} differ from its concurrency group labels {group_labels}"
+            )
+        if "preview:runner" not in if_labels:
+            errors.append(
+                ".github/workflows/preview.yml build-label list omits preview:runner, which runs-on reads"
+            )
+    if "contains(fromJSON(inputs.extra-preview-labels), github.event.label.name)" not in group:
+        errors.append(
+            ".github/workflows/preview.yml build concurrency group does not read extra-preview-labels"
+        )
+    if "format('-label-{0}', github.run_id)" not in group:
+        errors.append(
+            ".github/workflows/preview.yml build concurrency group gives an unrelated label no group of its own"
         )
 
     # 8. Ensure TinyTeX repository is not repointed via tlmgr_repo (gha#907)
@@ -270,6 +331,26 @@ def run_self_test() -> int:
 
     mutations = [
         (
+            "drop the private-repository guard from cluster-render",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(
+                "cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && ",
+                "cluster-render: ${{ inputs.cluster-render || (",
+            ),
+        ),
+        (
+            "read CI_CLUSTER_RENDER as truthy in runs-on",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(
+                "runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && ",
+                "runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_CLUSTER_RENDER && ",
+            ),
+        ),
+        (
             "drop tinytex OR condition in Quarto setup",
             DEFAULT_COMPOSITE,
             baseline_composite.replace("inputs.tinytex == 'true' || ", ""),
@@ -321,6 +402,30 @@ def run_self_test() -> int:
             baseline_composite,
             DEFAULT_WORKFLOW,
             baseline_workflow.replace("fromJSON(inputs.extra-preview-labels)", "inputs.extra-preview-labels"),
+        ),
+        (
+            "drift the concurrency group's label list from the if: list in preview.yml",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(
+                "!contains(fromJSON('[\"clear freezer\", \"preview:pdf\", ",
+                "!contains(fromJSON('[\"preview:pdf\", ",
+            ),
+        ),
+        (
+            "drop preview:runner from both build-label lists in preview.yml",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(', "preview:runner"]', "]"),
+        ),
+        (
+            "drop the per-run label group from preview.yml",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("format('-label-{0}', github.run_id)", "''"),
         ),
         (
             "declare extra-preview-labels on action.yml",

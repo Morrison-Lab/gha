@@ -16,6 +16,15 @@ names an engine, such as ``{r}``, ``{python}`` or ``{julia}``. A plain fence
 has no options. A ``code-fold: false`` anywhere else, such as in front matter,
 is not examined.
 
+With ``CCF_REQUIRE_SUMMARY=true`` (off by default) it also flags a new
+executed chunk whose code folds but that sets no ``code-summary``, so the
+toggle says what the hidden code does rather than a site-wide "Show code"
+(lds#2849). A chunk folds when it sets ``code-fold: true`` or ``show``, or
+sets no ``code-fold`` while ``CCF_DEFAULT_FOLD`` is true (the project's own
+``code-fold`` default). A chunk with ``echo: false`` or ``include: false``
+shows no code and is skipped. A chunk counts as new when the diff adds its
+opening fence line.
+
 Diff-scoped like check-bare-yes-no: only an added line is reported, an
 untouched chunk keeps its option, and with no base ref the check skips rather
 than scanning the whole tree. ``CCF_WHOLE_TREE=true`` measures a corpus.
@@ -25,13 +34,18 @@ Configuration (environment variables, set by the composite action):
   CCF_GLOBS       Space-separated git pathspecs (default: '*.qmd').
   CCF_FAIL        "false" => warnings only; default "true" => exit 1.
   CCF_WHOLE_TREE  "true" => scan every tracked matching file in full.
+  CCF_REQUIRE_SUMMARY  "true" => also flag a new folded chunk with no code-summary.
+  CCF_DEFAULT_FOLD     "true" => a chunk with no code-fold option folds (default "false").
 """
 
 import os
 import re
-import subprocess
 import sys
 from typing import Dict, List, Optional, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 ADVICE = ("set `#| code-fold: show` when the prose mentions the code, "
@@ -39,9 +53,13 @@ ADVICE = ("set `#| code-fold: show` when the prose mentions the code, "
 
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 ENGINE_RE = re.compile(r"^\s*\{[ \t]*[A-Za-z][\w-]*[ \t,}]")
-OPTION_RE = re.compile(r"^[ \t]*#\|(.*)$")
+# An option line starts with the engine's comment prefix and a bar:
+# `#|` for R, Python and Julia, and `//|` for an `{ojs}` chunk.
+OPTION_RE = re.compile(r"^[ \t]*(?:#|//)\|(.*)$")
 FOLD_FALSE_RE = re.compile(r"^\s*code-fold\s*:\s*[\"']?false[\"']?\s*$", re.IGNORECASE)
-HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+OPTION_KV_RE = re.compile(r"^\s*([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$")
+SUMMARY_ADVICE = ('add `#| code-summary: "Code: <what the code does>"` so the '
+                  'toggle says what the hidden code does')
 
 
 def fold_false_options(lines: List[str]) -> List[Tuple[int, str]]:
@@ -74,51 +92,81 @@ def fold_false_options(lines: List[str]) -> List[Tuple[int, str]]:
     return found
 
 
+def _option_value(value: str) -> str:
+    """An option value without quotes, in lower case."""
+    return value.strip().strip("\"'").strip().lower()
+
+
+def chunk_options(lines: List[str]) -> List[Tuple[int, Dict[str, str]]]:
+    """``(fence line number, options)`` for each executed chunk.
+
+    The options are the ``#|`` lines at the top of the chunk, keyed by name;
+    a later value for the same key wins, as knitr reads it.
+    """
+    chunks: List[Tuple[int, Dict[str, str]]] = []
+    fence: Optional[str] = None
+    options: Optional[Dict[str, str]] = None
+    for idx, raw in enumerate(lines):
+        fm = FENCE_RE.match(raw)
+        if fence is None:
+            if fm:
+                fence = fm.group(1)[0]
+                if ENGINE_RE.match(fm.group(2)):
+                    options = {}
+                    chunks.append((idx + 1, options))
+            continue
+        if fm and fm.group(1)[0] == fence and not fm.group(2).strip():
+            fence = None
+            options = None
+            continue
+        if options is None:
+            continue
+        om = OPTION_RE.match(raw)
+        if not om:
+            options = None
+            continue
+        kv = OPTION_KV_RE.match(om.group(1))
+        if kv:
+            options[kv.group(1).lower()] = _option_value(kv.group(2))
+    return chunks
+
+
+def missing_summaries(lines: List[str], default_fold: bool) -> List[int]:
+    """Fence line numbers of executed chunks that fold but set no code-summary."""
+    found: List[int] = []
+    for number, options in chunk_options(lines):
+        if options.get("echo") == "false" or options.get("include") == "false":
+            continue
+        fold = options.get("code-fold")
+        folds = fold in ("true", "show") if fold is not None else default_fold
+        if folds and not options.get("code-summary"):
+            found.append(number)
+    return found
+
+
 def added_lines(diff: str) -> Dict[str, Set[int]]:
     """Added line numbers per path from ``git diff -U0`` output."""
-    added: Dict[str, Set[int]] = {}
-    path: Optional[str] = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else target.removeprefix("b/")
-            if path is not None:
-                added.setdefault(path, set())
-            continue
-        m = HUNK_RE.match(line)
-        if m and path is not None:
-            start = int(m.group(1))
-            count = 1 if m.group(2) is None else int(m.group(2))
-            added[path].update(range(start, start + count))
-    return added
-
-
-def _git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(["git", "-c", "core.quotepath=false", *args],
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, encoding="utf-8", errors="replace")
-    return res.stdout if res.returncode == 0 else None
+    added, _deleted = diffscope.parse_diff(diff)
+    return {path: set(numbered) for path, numbered in added.items()}
 
 
 def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
                  ) -> Optional[Dict[str, Optional[Set[int]]]]:
     """Files to scan, each with its added lines (None = every line)."""
     if whole_tree:
-        out = _git(["ls-files", "--", *globs])
-        return None if out is None else {p: None for p in out.splitlines() if p}
+        paths = diffscope.git_paths(["ls-files", "--", *globs])
+        return None if paths is None else {p: None for p in paths}
     if not base_ref:
         return None
-    base = _git(["merge-base", base_ref, "HEAD"])
+    base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     if not base or not base.strip():
         return None
-    diff = _git(["diff", "-U0", "--no-color", "--no-ext-diff", base.strip(),
-                 "--", *globs])
-    return None if diff is None else dict(added_lines(diff))
+    diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
+                              base.strip(), "--", *globs])
+    return None if diff is None else added_lines(diff)
 
 
-def _flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    return default if not value else value in ("1", "true", "yes", "on")
+_flag = diffscope.env_flag
 
 
 def main() -> int:
@@ -126,6 +174,8 @@ def main() -> int:
     globs = os.environ.get("CCF_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = _flag("CCF_FAIL", True)
     whole = _flag("CCF_WHOLE_TREE", False)
+    require_summary = _flag("CCF_REQUIRE_SUMMARY", False)
+    default_fold = _flag("CCF_DEFAULT_FOLD", False)
     wanted = wanted_lines(base_ref, globs, whole)
     if wanted is None:
         level = "::warning::" if base_ref else ""
@@ -146,7 +196,14 @@ def main() -> int:
                 findings += 1
                 print(f"::{severity} file={rel},line={number}::Chunk sets "
                       f"'{text[:40]}'. Fix: {ADVICE}.")
-    print(f"Examined {len(wanted)} file(s); {findings} code-fold: false option(s) flagged.")
+        if not require_summary:
+            continue
+        for number in missing_summaries(lines, default_fold):
+            if keep is None or number in keep:
+                findings += 1
+                print(f"::{severity} file={rel},line={number}::New chunk folds its "
+                      f"code but sets no code-summary. Fix: {SUMMARY_ADVICE}.")
+    print(f"Examined {len(wanted)} file(s); {findings} code-fold finding(s) flagged.")
     return 1 if findings and fail else 0
 
 

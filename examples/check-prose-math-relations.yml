@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-prose-math-relations.yml in your repo.
+# Diff-scoped check: flags a sentence whose relation word disagrees with the
+# display it introduces, such as "proportional to" before a display with no
+# \propto, or "approximately" before one with no \approx.
+# Warns by default; existing pages never warn, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check that prose names the relation its math shows
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-prose-math-relations.yml@v3
+    # with:
+    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+    #   paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths
+    #   macros-file: latex-macros/macros.qmd    # relation macros such as \dsim
+    #   submodule-paths: latex-macros           # only this submodule, beside a private one
+    #   fail: true                              # block instead of warn (defaults to false)
+    #   whole-tree: true                        # scan every line, not just a PR's additions

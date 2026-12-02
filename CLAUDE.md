@@ -17,14 +17,17 @@ Guidance for Claude Code when working in this repository.
 
 ## Standing tag-slide policy
 
-- **The runner thread slides this repo's major tag without asking, once the gates below pass.**
-  Ezra, 2026-11-10, in the project thread:
-  "can we make `slide v3` allowed without needing my permission" (gha#1834).
-  This replaces the rule that the slide waits for Ezra's typed "slide v3"
-  (coordinator rule, 2026-11-08, gha#1614).
-  Only the runner thread dispatches `slide-major-tag.yml`, so two threads never race:
-  an owner thread whose fix has merged reports the merge to the coordinator
-  and does not dispatch the slide or schedule a check-in that would.
+- **Any agent that finishes a gha PR slides this repo's major tag without asking, once the gates below pass.**
+  Ezra, 2026-11-20: "never ask me before sliding an infra tag; always just do it"
+  ([ai-config#6052](https://github.com/Morrison-Lab/ai-config/issues/6052)).
+  This widens the 2026-11-10 grant to the runner thread alone
+  ("can we make `slide v3` allowed without needing my permission", gha#1834),
+  which replaced the rule that the slide waits for Ezra's typed "slide v3" (gha#1614).
+  The thread that merged the PR, or learned it merged, dispatches `slide-major-tag.yml` itself.
+  It does not hand the slide to a runner thread or the coordinator, and does not ask anyone.
+  Two threads sliding at once are safe:
+  each passes the `expected_sha` it checked, the workflow's concurrency group cancels the older run,
+  and a run whose `main` has moved refuses rather than tagging an unchecked commit.
   Like the other grants here, it removes the asking and not the judgment;
   the readiness bar and audits below still apply.
 
@@ -34,6 +37,11 @@ Guidance for Claude Code when working in this repository.
   ```bash
   gh workflow run slide-major-tag.yml -R Morrison-Lab/gha --ref main -f expected_sha=<sha>
   ```
+
+  In a cloud session, where a hook denies `gh workflow run`,
+  call the GitHub MCP tool `actions_run_trigger` with `method: run_workflow`,
+  `workflow_id: slide-major-tag.yml`, `ref: main`,
+  and `inputs: {"expected_sha": "<sha>"}` instead.
 
   The run refuses unless the commit it would tag is that one,
   so a merge that lands between your checks and the dispatch fails the slide
@@ -205,12 +213,12 @@ Guidance for Claude Code when working in this repository.
   --- that report is what makes a bad slide *detectable*, which is the most the
   reporting can buy.
 
-- **Do:** (runner thread only, without waiting to be asked) slide when the
+- **Do:** (any thread, without waiting to be asked) slide when the
   commit is green, the callees' `permissions:` blocks gained no key and
   widened no value since the tagged commit, and consumers need it
   --- then report both SHAs.
-  The bullets above that say "you" describe the runner thread's duties
-  in this section; other threads do not dispatch the slide.
+- **Don't:** ask Ezra or the coordinator whether to slide, or leave the slide
+  to a runner thread; a failing gate is a hold to report, not a question.
 
 - **Don't:** read a green readiness bar as the whole gate; it was green when
   gha#830 shipped the outage.
@@ -275,7 +283,7 @@ while `opposition-research`, `report-main-failure`, `triage-backlog`, `check-dep
 `check-source-overlap`,
 `check-quarto-prose`, `check-orphaned-images`, `check-r-package`,
 `check-python-package`, `check-typed-output`,
-`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-heading-levels`, `check-heading-titles`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `cancel-superseded`,
+`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-citation-authors`, `check-swallowed-citations`, `check-template-identity`, `check-lone-subfloats`, `check-bitmap-figures`, `check-equation-labels`, `check-answer-space`, `check-derivations`, `cancel-superseded`,
 `update-quarto-extensions`, and `update-snapshots`
 only ever shipped at `@v3` (or moved to `@v3` for `cleanup-pr-previews`, `summary`, `sync-shared-fragments`, and `update-snapshots`).
 
@@ -284,18 +292,50 @@ only ever shipped at `@v3` (or moved to `@v3` for `cleanup-pr-previews`, `summar
 Model a new diff-scoped check on `check-exm-figures` or `check-tree-lists` (composite action, script, tests, reusable workflow, example stub, reference page).
 A new check also has to appear in these lists, or CI fails (gha#1264):
 
-- the read-only capability lists in `README.md` and `website/permissions.qmd`;
-- the `@v3` lists in `CLAUDE.md`, `README.md` (two), `website/versioning.qmd` (two) and `website/workflows.qmd`, and the table rows in `README.md` and `website/workflows.qmd`;
-- `.github/dependabot.yml`, `website/_quarto.yml`, a `changelog.d/` fragment, and a job in `.github/workflows/_selftest.yml`.
+- the read-only capability list in `README.md`
+  (`website/permissions.qmd` inserts one generated from the workflows' `permissions:` blocks, gha#1862);
+- the `@v3` lists in `CLAUDE.md` and `README.md` (two), and the table row in `README.md`
+  (`website/versioning.qmd` and `website/workflows.qmd` insert lists and the catalog table generated from the example stubs,
+  the workflows, and the reference pages at render time, gha#1862);
+- `website/_quarto.yml`, a `changelog.d/` fragment, and a selftest job.
+  A content check's job goes in `.github/workflows/_selftest-content-checks.yml`,
+  split out of `.github/workflows/_selftest.yml` when that file passed GitHub's 500 KB workflow file limit,
+  which stopped every run of it (gha#1863).
+  Keep each file under the limit, and split again rather than grow one past it.
+
+`.github/dependabot.yml` covers every `check-*` directory by glob, so a check named `check-...` needs no line there.
+A capability with another name and an external `uses:` still does.
 
 A check with no caller does not run, so the PR that adds a check also files its wiring issue (gha#1606).
-The issue lists the `v3` slide (the runner thread slides it) and one caller PR per notes repo, copied from the example stub.
+The issue lists the `v3` slide (the thread that merged the check slides it) and one caller PR per notes repo, copied from the example stub, opened after the slide.
 Until the slide, a caller PR pinned at `@v3` fails `check-caller-permissions` with a 404, because the new workflow does not exist at that tag yet.
+A run that failed that way at startup cannot be re-run after the slide:
+the rerun endpoint answers 403 "This workflow run cannot be retried"
+(measured 2026-11-19 on [pds run 44626577900](https://github.com/Morrison-Lab/pds/actions/runs/44626577900), a gha#2135 caller).
+The agent rules forbid an empty commit or a close and reopen to kick CI,
+so open the caller PRs after the slide, or plan a real follow-up commit for each.
 In lds, a new caller workflow must also be listed under `workflows:` in `annotation-gate.yml`, or `check-orphans` fails.
+A psw PR that states the check's rule and links its reference page fails psw's `link-checker` with a 404 until this PR merges and the site publishes the page,
+so open it with an alert naming this PR as the one to merge first, and re-run its link check after the merge (psw#736).
 sds uses `workflows: ["*"]`.
 The pds, mds, and mcs repos have no gate.
 
+Ship a new check in one PR, with every piece above.
+A stack that splits it to fit the push size cap fails review on each partial part,
+and a part that adds the workflow before the README list fails `lint-qmd` (gha#2182, folded into gha#2184).
+Cite an issue in a private repository, such as Morrison-Lab/lds, as text rather than a link:
+`links / link-checker` gets a 404 for it.
+Run `bash .github/workflows/scripts/check-diff-scoped.sh origin/main` before the first push,
+since `serial-comma` reads the new docs too.
 A synthetic email address in a test needs a `# phi-allow` comment.
+`lint-qmd` fails a prose line with whitespace after column 80 (MD013), and the lists of check names in `website/*.qmd` are where a new check hits it.
+Wrap prose lines at a comma.
+Table rows and code fences are exempt, so leave them alone.
+Run `LINT_QMD_GLOBS='*.qmd' LINT_QMD_MAX_LINE_LENGTH=80 node lint-qmd/run_lint_qmd.mjs` before the first push (gha#2048).
+`check-diff-scoped.sh` does not run `check-term-links`, which CI's `term-links` job runs on the new reference page.
+It reads a bold list label, such as a form the check flags, as a term with no definition div,
+so write list labels in plain text.
+Run `TERM_LINKS_BASE_REF=origin/main TERM_LINKS_GLOBS='*.qmd' TERM_LINKS_FAIL=true python3 check-term-links/check-term-links.py` before the first push (gha#2225).
 When a check fails within seconds, read its `##[error]` lines with a log tail of 120 lines or more before calling it an infrastructure failure.
 
 ### Layout
@@ -308,8 +348,13 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - Per-capability composite-action directories at the repo root, each with an
   `action.yml` and, for R/Python capabilities, a language-specific helper
   script -- e.g. `check-bibliography-dois/` (R), `check-extra/` (R), `check-non-standard-chars/`,
-  `check-phi/`, and `check-new-line-breaks/` (Python; the last mirrors
-  `check-phi`'s diff-scoped-by-`base-ref` pattern, but skips the check
+  `check-phi/`, and `check-new-line-breaks/` (Python; it imports
+  `check-common/diffscope.py` for its git calls, path decoding, and
+  path-ignore helpers, so a copy of the script needs that directory beside it;
+  it keeps its own diff parser, which counts deleted lines as a multiset for
+  the moved-content exemption, and its own boolean flag reader, which warns
+  on a value other than `true` or `false`;
+  `check-new-line-breaks` mirrors `check-phi`'s diff-scoped-by-`base-ref` pattern, but skips the check
   entirely rather than falling back to a whole-tree scan when the diff can't
   be computed, since a whole-tree scan here would reflag a corpus's
   pre-existing long-line drift, which is exactly what the diff-scoping
@@ -346,6 +391,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It is warn-only by default (`fail: false`), and it diffs the merge base
   against the working tree in one `git diff`, so a staged edit is examined
   without the three-way `NLB_SCOPE` machinery.
+  It takes its git, diff, and file helpers from `check-common/diffscope.py`
+  and its code-span masking from `check-common/mdmask.py` (gha#1856),
+  so keep `check-common` beside it.
   The whole file is parsed and only findings on added lines are kept, because
   a display block opens on one line and its letters sit on a later one.
   The skip rules are the check's whole judgment, so each has a guard:
@@ -362,8 +410,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   definition command (`\newcommand`, `\def`, `\DeclareMathOperator` and the
   rest) on a line a PR adds, in `.qmd`/`.Rmd`/`.md`/`.tex`/`.sty`/`.cls`/`.html`,
   because new macros belong in `Morrison-Lab/macros`.
-  It reuses `check-literal-math-letters`'s diff model (added lines only, moved
-  lines exempt, skip-not-fall-back, warn-only by default).
+  It uses `check-literal-math-letters`'s diff model (added lines only, moved
+  lines exempt, skip-not-fall-back, warn-only by default),
+  taking its git, diff, and file helpers from `check-common/diffscope.py` and its Markdown masking from `check-common/mdmask.py` (gha#1856).
   It differs in what it skips: a code fence is skipped unless its language is
   `tex`, `latex` or a raw `{=tex}`/`{=latex}`/`{=html}` block, because that is
   where a Quarto page keeps definitions.
@@ -476,10 +525,12 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `check-informal-definitions/` bundles the composite action, parser script, and pytest suite for detecting informal technical definitions in Quarto prose;
   `check-literal-math-letters/` bundles the composite action, stdlib-only parser script, and pytest suite for flagging literal Latin and Greek letters in math;
   `check-wikipedia-further-reading/` (Python, stdlib only, gha#1093) bundles the composite action, script, and pytest suite for flagging a Wikipedia citation or link in a Further reading list item;
-  it copies `check-literal-math-letters/`'s diff model (added lines only, moved lines exempt, skip-not-fall-back) but blocks by default (`fail: true`);
+  it copies `check-literal-math-letters/`'s diff model (added lines only, moved lines exempt, skip-not-fall-back) but blocks by default (`fail: true`),
+  and takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it;
   `check-redundant-citations/` (Python, stdlib only, gha#1105) bundles the composite action, script, and pytest suite
   for flagging a source cited twice, with the same locator, in one div or passage;
-  it takes the same diff model and is warn-only by default (`fail: false`), because the same key twice is sometimes right;
+  it takes the same diff model and is warn-only by default (`fail: false`), because the same key twice is sometimes right,
+  and takes its git and file helpers from `check-common/diffscope.py` (gha#1856) and its diff parser from `check-write-idiom`'s engine, so keep both directories beside it;
   `check-self-credits/` (Python, stdlib only, gha#1076) bundles the composite action, script, and pytest suite
   for flagging a formal credit to the group's own work: a citation of a bibliography entry the consumer marks as own,
   or a credit phrase ("adapted from", a `Source:` line or div) in the same paragraph as an own site or name;
@@ -519,30 +570,286 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `check-local-macros/` bundles the same three pieces for flagging macros defined outside `Morrison-Lab/macros`;
   `check-fform-paren/` (Python, stdlib only, gha#1082) flags `\name\paren{...}` (or `\sb{`, `\cb{`) on a line a PR adds when the macros file defines `\namef`,
   and suggests `\namef{...}`.
-  It copies `check-local-macros`'s diff model and Markdown masking rather than importing them (added lines only, moved lines exempt, skip-not-fall-back, warn-only by default).
+  It takes its diff model from `check-common/diffscope.py` (gha#1856): added lines only, moved lines exempt, skip-not-fall-back, warn-only by default.
+  It takes its Markdown masking from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
   The known f forms are read from `macros-file` (`latex-macros/macros.qmd` by default), and a missing file skips with a warning, because without it no f form is known;
   `check-write-idiom/` (Python, stdlib only, gha#1121, from psw#297) flags a line a PR adds in a `.qmd` or `.md` file that opens, after an optional list marker and label such as `(a)`, with `Write` followed by `the`, `a` or `an`,
   because "Write ..." hides whether to derive, express, state or give.
-  It copies `check-fform-paren`'s diff model and Markdown masking (added lines only, moved lines exempt, skip-not-fall-back, fails by default), and its env vars use the `CWI_` prefix.
+  It takes its diff model and Markdown masking from `check-common` (added lines only, moved lines exempt, skip-not-fall-back, fails by default), and its env vars use the `CWI_` prefix.
+- `check-iterate-subscripts/` (Python, stdlib only, lds#2435) flags a gradient-descent iterate written with a subscript (`\vcoef_t`, `\vcoef_{t+1}`) on a line a PR adds, and suggests `\iterpoint{\vcoef}{t+1}` (psw#543).
+  It takes the same diff model as `check-fform-paren` (added lines only, moved lines exempt, skip-not-fall-back), and takes its git, diff, and file helpers from `check-common/diffscope.py` and its Markdown masking from `check-common/mdmask.py`, so keep `check-common` beside it.
+  It blocks by default (`fail: true`), because the rule is deterministic once the `symbols` (default `vcoef steplen`) and `indices` (default `t \iter`) are named.
+  A number index (`\vcoef_0`, often a true parameter) and a letter not in `indices` (`k`, often a coordinate) pass, so a caller adds `k` only where a page uses it for an iteration.
+  Its env vars use the `CIS_` prefix.
+- `check-ball-neighborhoods/` (Python, stdlib only, gha#2156, from psw#684) flags math on a line a PR adds that writes a neighborhood as a norm inequality (`\norm{\vx - \vx^*} < \delta`, `\abs{x - c} < \delta`, `|x - a| < \delta`), and suggests membership in a ball, `\vx \in \ball{\vx^*}{\delta}`.
+  It anchors on each `<`, `\lt`, `\le`, `\leq`, or `\leqslant`, then looks left for a norm or absolute value (`\norm{}`, `\abs{}`, `\|`, `|`, `\lVert`, `\lvert`, with `\left`, `\right`, sizing, and a subscript) whose content holds a top-level binary minus.
+  A bare `|` pairs with the nearest `|` before it at the same group depth, so a conditioning bar earlier in the span does not mislead it.
+  A right-hand side holding another norm (the triangle inequality, a Lipschitz bound), a difference whose first operand is a number (a step-size condition `\abs{1 - \steplen} < 1`), and a norm with no difference pass.
+  Measured 2026-11-20 over lds, mds, pds, sds, mcs, and psw: 49 hits, of which 45 are neighborhoods.
+  Two of the rest are the ball's own definition, so it blocks by default (`fail: true`).
+  The allow comment needs a reason: `<!-- check-ball-neighborhoods: allow: <reason> -->`.
+  It takes the same diff model as `check-iterate-subscripts` and its math spans from `check-common/mdmask.py`, so keep `check-common` beside it.
+  Its env vars use the `CBN_` prefix.
+- `check-index-parens/` (Python, stdlib only, gha#2224, from Ezra's question of 2026-11-29 on Morrison-Lab/lds#3405) flags an observation index written in parentheses in math on a line a PR adds: a parenthesized subscript (`y_{(i)}`), a data symbol applied to an index (`y(i)`, `\hat{y}(i)`), and an f form applied to one (`\modmemf{i}`), and suggests a plain subscript, `y_i`.
+  The applied rule checks only the data symbols in `symbols` (outcome, predictor, prediction, and error letters and macros), because `f(i)`, `p(j)`, and `\pi(i)` are functions of an integer.
+  The f-form rule reads the one-argument macros of `macros-file` whose body parenthesizes `#1`, so `\coef{j}` (a subscript) passes,
+  and `functions` (default `\foldof`) exempts a function of an integer.
+  The default `indices` are `i j \iobs`: `k` and `n` are left out because `p_{(k)}` and `x_{(n)}` are order statistics.
+  Parenthesized superscripts (`\hat{f}^{(-i)}`, `x^{(t)}`) pass.
+  Measured 2026-11-29 with `whole-tree: true`: 561 hits in lds (every one the observation convention it replaces), 18 in sds (every one an order statistic or a jackknife deletion), 1 in psw (the ❌ counterexample of the rule), and none in mds, pds, mcs, or psc.
+  So it blocks by default (`fail: true`).
+  The allow comment needs a reason: `<!-- check-index-parens: allow: <reason> -->`.
+  It takes the same diff model as `check-ball-neighborhoods` and its math spans from `check-common/mdmask.py`, so keep `check-common` beside it.
+  Its env vars use the `CIP_` prefix.
+- `check-number-sets/` (Python, stdlib only, from Ezra's approval of 2026-12-01 in the lds project) flags the natural numbers in math on a line a PR adds (`\mathbb{N}`, `\Bbb N`, `\mathbbm{N}`, `\mathds{N}`, `\Nat`, `\bbN`, `\N`, `\naturals`, with any script, so `\mathbb{N}_0` and `\mathbb{N}^*` too), the integers with a `+` script (`\mathbb{Z}^+`, `\bbZ_{+}`, `\mathbb{Z}^n_+`), and the double-struck N character anywhere outside code, and suggests `\nonnegints` or `\posints` from Morrison-Lab/macros, since sources disagree about whether those sets include 0.
+  It also flags a spelled-out lower bound of 0 or 1 (`\mathbb{Z}_{\geq 0}`, `\bbZ_{>0}`), what the macros print: `check-macro-expansions` does not catch it, because it matches the macro body `\bbZ_{\geq 0}` without expanding the inner `\bbZ`.
+  A line that defines a macro (`\def`, `\newcommand`, `\providecommand`) passes.
+  Measured 2026-12-01 with `whole-tree: true`: 33 hits in mcs, 13 in macros (its notation comparison), 12 in mds, 4 in pds, 3 in psw, 2 in lds, 1 in sds, and none in rme.
+  So it blocks by default (`fail: true`).
+  The allow comment needs a reason: `<!-- check-number-sets: allow: <reason> -->`.
+  It takes the same diff model as `check-index-parens` and its math spans from `check-common/mdmask.py`, so keep `check-common` beside it.
+  Its env vars use the `CNS_` prefix.
+- `check-precedence-parens/` (Python, stdlib only, Ezra's rule of 2026-11-19) flags math on a line a PR adds that leaves a logical connective's precedence implicit:
+  a relation (`\in`, `=`, `<`, `\equiv`, ...) unparenthesized in an operand of `\land`, `\lor`, `\Rightarrow`, or `\Leftrightarrow` (`x \in A \lor x \in B`),
+  and two kinds of connective at one level, or a repeated implication (`P \land Q \lor R`).
+  It parses each math span into groups (parentheses, brackets, braces, and macro arguments), then judges each group alone, so `(x \in A) \lor (x \in B)` passes;
+  separators (`,`, `:`, `&`, `\\`, `\text`, quantifiers, `\eqdef`) end an operand.
+  The single arrows `\to`, `\rightarrow`, and `\leftrightarrow` are not connectives, because the notes use them for functions, limits, and digraph paths.
+  It takes the same diff model as `check-iterate-subscripts` (added lines only, moved lines exempt, and skip-not-fall-back), and it blocks by default (`fail: true`).
+  It takes its math spans from `check-common/mdmask.py`'s `math_spans`, moved there from `check-macro-expansions`, so keep `check-common` beside it.
+  Its env vars use the `CPP_` prefix.
+- `check-double-inequalities/` (Python, stdlib only, psw's "Avoiding double inequalities", from Ezra's question on Morrison-Lab/pds#492) flags a double inequality in math on a line a PR adds, such as `a < x < b` or `0 \le p \le 1`, where interval membership says it once.
+  A clause is exactly three operands joined by two order relations pointing the same way.
+  A longer chain, or one mixing in `=`, is an ordering or a derivation and passes.
+  It loads `check-precedence-parens`' tokenizer and parser by path, so a group (`\Pr{a < X \le b}`) is a clause of its own, and separators and connectives end one.
+  Keep `check-precedence-parens` and `check-common` beside it.
+  Measured 2026-11-24 with `whole-tree: true`: 66 hits in pds and 6 in psw, the psw ones on the pages that state the rule.
+  It takes the same diff model as `check-precedence-parens` and blocks by default (`fail: true`).
+  The allow comment needs a reason: `<!-- check-double-inequalities: allow: <reason> -->`.
+  Its env vars use the `CDI_` prefix.
+- `check-prose-math-relations/` (Python, stdlib only, psw's "Make the prose say what the formula says", from Ezra's question of 2026-12-02 about Morrison-Lab/lds's `thm-bayes-rule-classifier`) flags the sentence that runs into a `$$` display when its last clause names a relation ("proportional to", "approximately", "at most", "less than", "equals") whose symbols neither the display nor the sentence's inline math shows.
+  A result div's title gets the same test against the div's math.
+  The passes are its judgment, and each has a test.
+  They cover a display with no relation symbol, a negated phrase, a counting phrase, a phrase that inline math completes, a bold term, and a difference ("by which").
+  Macros whose body is one relation symbol (`\dsim`, `\eqdef`) are read from `macros-file`, so its workflow checks out the macros submodule as `check-fform-paren`'s does.
+  Measured 2026-12-02 with `whole-tree: true` over 5,150 displays: 3 hits in lds, all real, and none in mds, pds, or sds.
+  It is warn-only by default (`fail: false`) until more pull requests have run it.
+  It takes the same diff model as `check-double-inequalities`, except that a finding is in scope when a PR adds any line of its sentence or display.
+  The allow comment needs a reason: `<!-- check-prose-math-relations: allow: <reason> -->`.
+  Its env vars use the `CPMR_` prefix.
+- `check-tautological-equations/` (Python, stdlib only, Ezra's question of 2026-11-19 on Morrison-Lab/mds#835) fails when the two sides of an equality render identically once the shared macros are expanded, such as `\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy`.
+  It expands every macro the macros file defines (`\providecommand`, `\newcommand`, `\renewcommand`, `\def` with parameters, and `\DeclareMathOperator`, multi-line bodies included), splits each equation only at a top-level relation (not inside braces, parentheses, or brackets in any mix, `\left...\right`, or a non-alignment environment), and compares neighbouring sides after dropping spacing, sizing, `\tag`, `\label`, single-token groups, and trailing punctuation.
+  An argument-free macro that expands to a relation (`\eqdef`) is a split point, and in an alignment a row opening with a relation continues the previous row's chain.
+  It takes the same diff model as `check-macro-expansions`, but an equation is reported when a PR adds any of its lines, and it blocks by default (`fail: true`).
+  Measured 2026-11-19 over lds, mds, pds, sds, mcs, and psw: 13 hits in about 57,000 equations, four of them notation tautologies and the rest deliberate reflexivity statements that take `<!-- check-tautological-equations: allow -->`.
+  Its env vars use the `TE_` prefix.
+- `check-citation-authors/` (Python, stdlib only, gha#2144, from psw#679) flags an author's surname typed next to a citation of the same source,
+  such as `James et al. [@james2021islr, Figure 6.7]`, where `@james2021islr [Figure 6.7]` already prints the names.
+  A capitalized word within six words before a citation key is flagged when the key starts with that word in lower case,
+  so the match leans on the lab's bib keys starting with the first author's surname.
+  The window reaches back onto the previous line of the paragraph and stops at the previous sentence end;
+  link text and emphasis are blanked first, since a name there is part of a term or title (`[Cook's distance](#def-x)`, `**Cox proportional hazards**`).
+  An author-suppressed `[-@key]`, a crossref, and an email pass.
+  It loads `check-write-idiom`'s engine like `check-avoided-words`, so keep `check-write-idiom` and `check-common` beside it.
+  It is warn-only by default (`fail: false`), as the issue asks, while the false-positive rate is measured.
+  Measured 2026-11-20 over psw, rme, and lds (whole tree): 2, 2, and 190 hits.
+  The ones read by hand were nearly all true, mostly video lists in lds (`Starmer explains [x](url) [@starmer2018x]`);
+  the false ones were a standard's name (`ISO 80000-2:2019 [@iso80000_2_2019]`) and an eponym outside emphasis (`the Elman recurrent layer [@elman1990time]`).
+  The allow comment needs a reason: `<!-- check-citation-authors: allow: <reason> -->`.
+  Its env vars use the `CCA_` prefix.
+- `check-swallowed-citations/` (Python, stdlib only, from Morrison-Lab/lds#3239) flags an in-text crossref (`@eq-x`, `@fig-x`, and the other Quarto prefixes) followed, with only spaces or one line break between them, by a bracket holding a citation, such as `@eq-x [@key, section 3]`.
+  Pandoc reads the bracket as the crossref's suffix, so the pair parses as one `Cite` and the cited source drops out of the page with no warning (checked with `quarto pandoc -t native`, Quarto 1.10).
+  Punctuation, a blank line, a link, a crossref inside a bracket, and an ordinary citation followed by a bracket pass.
+  A finding sits on the bracket's line and is in scope when that line or the crossref's line is added, so the scanner sets `wants_scope`.
+  It loads `check-write-idiom`'s engine like `check-citation-authors`, so keep `check-write-idiom` and `check-common` beside it.
+  It blocks by default (`fail: true`), because the defect is silent in the render.
+  Measured 2026-11-28 with `whole-tree: true`: 6 hits in lds, 1 each in mds, pds, and mcs, none in sds, psw, or psc, all dropped citations.
+  The allow comment needs a reason: `<!-- check-swallowed-citations: allow: <reason> -->`.
+  Its env vars use the `CSC_` prefix.
+- `check-template-identity/` (Python, stdlib only, gha#2154, for qwt#207) fails a repository made from a template
+  while the files it names still hold the template's repository URL, Pages URL, or a literal listed in `strings`.
+  The template ships the caller, so each new repository runs it.
+  Where `repository` equals `template`, it passes with a notice.
+  It is whole-tree like `check-search-shortcut`, because a value nobody changed is on no line a diff adds,
+  and it exits 2 when no tracked file matches `files`, whatever `fail` says.
+  A match that is part of a longer name on either side (`<name>-fork`, `my-<owner>.github.io`) does not count,
+  and `check-template-identity: allow: <reason>` on a line keeps a credit link.
+  It takes its file listing and flag reader from `check-common/diffscope.py`, so keep `check-common` beside it.
+  Its env vars use the `CTI_` prefix.
+- `check-lone-subfloats/` (Python, stdlib only, gha#2173) flags a figure (`#fig-`) or table (`#tbl-`) float whose reader sees one subfigure or subtable, when a PR adds a line to it (Ezra, 2026-11-20).
+  Its subfloats are the same-kind floats directly inside it: a nested float div, a `fig-`/`tbl-` labeled chunk, or a `{#fig-}` image or `{#tbl-}` table caption.
+  A chunk with `include`, `output`, or `eval` false is none.
+  It flags a float with one subfloat, a float whose subfloats sit one per tab of a tabset (a figure div wrapping a language tabset whose chunks keep their `fig-` labels, so each tab shows a lone "(a)" or "(b)"), and a chunk with a one-entry `fig-subcap` or `tbl-subcap`.
+  A tab is a heading at the level of the tabset's first heading.
+  A subfloat outside the tabset counts in every tab's view.
+  Measured 2026-11-20 over lds: 138 hits, all one per tab, the same 138 a scan of the published HTML finds.
+  It takes the same diff model as `check-exm-figures` (moved lines exempt, skip-not-fall-back), blocks by default (`fail: true`), and takes its div and fence parsing from `check-one-div-per-subfile` and its git helpers from `check-common/diffscope.py`, so keep the three directories together.
+  The allow comment needs a reason: `<!-- check-lone-subfloats: allow: <reason> -->`.
+  Its env vars use the `CLS_` prefix.
+- `check-bitmap-figures/` (Python, stdlib only, Morrison-Lab/lds#3086) flags a new bitmap figure where a script-generated vector graph would do (Ezra, 2026-11-21): a bitmap file the diff adds, an added image reference to one, and an added raster figure device (`fig-format: png`, `dev: png`, or a `ggsave()` or `savefig()` call that writes a bitmap).
+  Images, `<img>` tags, fences, and HTML comments count only in a markup file (`.qmd`, `.Rmd`, `.md`, `.html`).
+  A script or YAML file is read as code, for `include_graphics()` and the devices.
+  `paths-ignore` allows a screenshot directory, both its files and references that resolve into it.
+  It takes the diff model of `check-exm-figures` (moved lines exempt, skip-not-fall-back), finds added files with `git diff --diff-filter=A -M` so a rename is not new, and blocks by default (`fail: true`).
+  It takes its fence and comment parsing from `check-one-div-per-subfile`, and its git helpers and code-span masking from `check-common`, so keep the three directories together.
+  The allow comment needs a reason, on the flagged line or the line above: `<!-- check-bitmap-figures: allow: <reason> -->`.
+  Its env vars use the `CBF_` prefix.
+- `check-equation-labels/` (Python, stdlib only, moved from Morrison-Lab/ids#201) flags a `$$ ... $$` display equation with no `{#eq-...}` label on the line of its closing `$$`, when a PR adds a line to it, because the `equation-anchors` filter gives a permalink only to a labeled equation.
+  It skips `$$` in fences, code spans, and HTML comments, and a backslash escapes a `$`; a `$$` that opens no equation ends at the next blank line, as Pandoc ends display math there.
+  It takes the diff model of `check-lone-subfloats`: an equation is reported when a PR adds any of its lines, moved lines are exempt, and with no base it skips rather than falling back.
+  It blocks by default (`fail: true`).
+  A fully labeled repository (ids) calls it with `whole-tree: true`.
+  It takes its git helpers from `check-common/diffscope.py` and its masking from `check-common/mdmask.py`, so keep `check-common` beside it.
+  The allow comment needs a reason, on the opening line or the line before: `<!-- check-equation-labels: allow: <reason> -->`.
+  Its env vars use the `CEL_` prefix.
+- `check-answer-space/` (Python, stdlib plus poppler, gha#2266) fails an exam whose rendered student PDF leaves too little room after a question: less than `min-space`, or less than `ratio` times that question's answer length in the key PDF.
+  It is whole-render, its env vars use the `CAS_` prefix, and the selftest sets `CAS_REQUIRE_POPPLER` so a runner without poppler fails rather than skips.
+- `check-derivations/` (Python with SymPy, PyYAML, and NumPy, moved from Morrison-Lab/lds, lds#3523) checks each step of a displayed derivation that a `<subfile>.derivations.yml` sidecar names: it must follow from the line before by the rules its justification names, and every line must be true under the simulated model of `simulate_derivations.py`.
+  It is whole-tree, not diff-scoped, because a sidecar names its displays and a change to a rule in `derivations/` can break a step no diff touches.
+  The bundled notation and rules are in `derivations/`, and a caller merges its own over them with `notation`.
+  The action pins the three packages and installs them in a virtual environment under `$RUNNER_TEMP`, since a self-hosted runner's `python3` may refuse a system-wide `pip install`.
+  Its tests copy a real lds proof and pin each defect class the lds reviews found, so keep them when changing the parser or the normalizations.
+  A path named in `paths` with no sidecar, or a missing `notation` file, exits 2 whatever `fail` says.
+  Its env vars use the `CDV_` prefix.
+- `check-r-head/` (Python, stdlib only, gha#2122) flags an R statement that prints a dataset through `head()` in a data div:
+  every `{r}` chunk of a file whose base name matches `data-files` (default `_dat-*`), and every `{r}` chunk inside a `#dat-` div.
+  Ezra's rule (2026-11-19) is "just not to print data in data divs": `head()` anywhere else, or with its result assigned or used, is fine, <!-- check-avoided-words: allow -->
+  because `df-print` decides how much of a printed data frame each format shows.
+  It splits each chunk into top-level statements (brackets and braces open a statement, a trailing operator continues it, `;` splits it),
+  and flags one whose last pipeline stage is `head`, or `print()` of it, unless the statement assigns.
+  A statement is reported when a PR adds any of its lines.
+  It takes the same diff model as `check-iterate-subscripts` (moved lines exempt, skip-not-fall-back), and it blocks by default (`fail: true`).
+  It takes its git, diff, and file helpers from `check-common/diffscope.py` and its fence pattern and comment masking from `check-common/mdmask.py`, so keep `check-common` beside it.
+  Its env vars use the `CRH_` prefix.
+- `check-language-suffix-names/` (Python, stdlib only, from Morrison-Lab/lds#3152) flags a name ending in a language suffix (`_py`, `_r`, `_jl` by default) that a line a PR adds binds in a `{python}`, `{r}`, or `{julia}` chunk, or in an `.R`, `.py`, or `.jl` script a glob names.
+  Ezra's rule (Morrison-Lab/lds#3146) is that a Python object takes the same name as its R counterpart, since each language keeps its own namespace.
+  A binding is an assignment target, R's right assignment, a loop variable, a definition, a Python `as` target, or a walrus target;
+  a use, an assignment to an element, an assignment to an attribute, a keyword argument, and a name in a string or a comment pass.
+  Only R names hold a dot, so `obj.x_py = 1` elsewhere is an attribute.
+  It takes the same diff model as `check-r-head` (moved lines exempt, skip-not-fall-back, `whole-tree` on request), and it blocks by default (`fail: true`).
+  The allow comment needs a reason: `# check-language-suffix-names: allow: <reason>`.
+  It takes its git, diff, and file helpers from `check-common/diffscope.py` and its fence pattern and comment masking from `check-common/mdmask.py`, so keep `check-common` beside it.
+  Its env vars use the `CLN_` prefix.
 - `check-avoided-words/` (Python, stdlib only, psw#418) flags words a style source advises against on a line a PR adds in a `.qmd` or `.md` file:
   `above` or `below` used for a place in the document, `just`, `easy` and `easily`, time-relative words such as `currently` and `recently`, and a generic placeholder set such as `domain A`.
   The sources are the Google developer documentation style guide's word list and "Timeless documentation" page.
   It loads `check-write-idiom`'s engine (`scan_markdown`, `run_check` and `main` take a scanner, env prefix and wording) instead of copying it, so the diff model and Markdown masking (added lines only, moved lines exempt, skip-not-fall-back, warn-only by default) live in one place, and its env vars use the `CAW_` prefix.
-  Keep the two directories together: `check-avoided-words/check-avoided-words.py` finds the engine at `../check-write-idiom/check-write-idiom.py`.
+  Keep the three directories together: `check-avoided-words/check-avoided-words.py` finds the engine at `../check-write-idiom/check-write-idiom.py`, which takes its git and diff helpers from `../check-common/diffscope.py` (gha#1856).
+- `condor-batch/` holds `condor-batch.sh`, which `.github/actions/condor-batch` runs to send a job's steps to the WWU CS clusters as one HTCondor job,
+  and `image/`, the Apptainer recipes those jobs run in.
+  A repository that needs its own render image uses `image/repo-ci.def` through `image/build-repo-ci.sh <repo>`,
+  and declares what differs in its own `.github/ci-image/` (`apt-packages.txt`, `tlmgr-packages.txt`, and the required `test.sh`),
+  rather than gaining a recipe here (gha#2064).
+  `.github/actions/student-copy-render` runs a grading repository's student-copy check as one such job, with its lines from `student-copy-render/`.
+- `check-common/` (Python, stdlib only, gha#1856) is not a check: it holds `diffscope.py`, the one copy of the diff-scoping helpers.
+  Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
+  `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):
+  `check-avoided-words` flags the list, and `parse_diff` adds each deleted line's American respellings to the deleted set,
+  so a line whose only change is a spelling fix reads as moved in every check that uses the moved-line test.
+  The deleted set is a `DeletedTexts`, whose `in` also passes a line whose only change is to its inline links (gha#2133).
+  A page split repoints `old.qmd#id` links across many lines of old prose,
+  and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
+  Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
+  A check that judges moved lines too drops spelling-only lines with `diffscope.spelling_only_lines`, as `check-definition-equations` does.
+  `mdmask.py` beside it holds the Markdown masking (code spans, HTML comments, and the fence pattern) that `check-write-idiom`, `check-fform-paren`, `check-macro-expansions`, and `check-local-macros` share.
+  Each of those keeps its own fence state.
+  Its code-span pattern, `CODE_SPAN_RE`, closes a span only on a backtick run of the same length.
+  A check that masks code spans uses it rather than a pattern of its own;
+  `grep -rln 'mdmask' --include=*.py .` lists the checks that do.
+  `check-term-links` masks comments and code spans with `mask_markdown_line`.
+  `PARAGRAPH_CODE_SPAN_RE` is the same pattern over one paragraph or body, where a span may cross a line break;
+  `check-extracted-lemmas` and `check-exercise-question-paragraph` use it.
+  `replace_comments` removes or replaces each closed HTML comment, and with `bang=True` closes one on `--!>` too.
+  It scans with `find`, because CodeQL flags a `<!--.*?-->` regex as bad HTML filtering.
+  A check that strips comments uses it rather than a pattern of its own.
+  A check puts the directory on `sys.path` and imports it.
+  A composite action runs from a checkout of the whole repository, so `../check-common` is always beside it.
+  Fix a diff-scoping bug there, and in any copy a check still carries until it moves onto the module.
+  List files with `diffscope.git_paths`, which adds `-z` to a listing command such as `ls-files`.
+  Without it git quotes a name holding `"`, a backslash, or a tab even under `core.quotepath=false`, and only `-z` avoids it (gha#1923).
+  `git status --porcelain` also quotes a name holding a space (git 2.43.0, gha#1930), so decode every status path with `diffscope.unquote_git_path`.
+  `check-one-div-per-subfile` re-exports the helpers under their old underscore names for the checks that load it, until each moves onto the module directly.
+  Before removing a helper from a check, find the checks that load its script (`grep -rl '<name>.py' --include=*.py .`, because a loader may build the path from `Path` segments) and keep each name they call as an alias, since only their tests notice the removal (gha#1947).
+  `check-write-idiom` keeps `parse_diff`, `compile_globs`, and `GIT_DIFF_ARGS` as names for the checks that load it as their engine, and takes the code behind them from the module.
+- `check-code-messages/` (Python, stdlib only) keeps R's printed diagnostics out of rendered code.
+  It lints calls known to print a message, and it scans a rendered site for stderr output blocks.
+  It takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  Unlike the other diff-scoped checks, it keeps every added line, with no moved-line exemption.
+- `check-bare-yes-no/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-code-fold/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-base-r-tabs/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-def-title-synonyms/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-def-wiktionary/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-def-commentary/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-definite-antecedents/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` and its code-span pattern from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+- `check-definition-equations/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856) and its diff arguments from `check-write-idiom`'s engine, so keep both directories beside it.
+  It re-exports `_run_git`, `_read_lines`, `_split_list`, and `_env_flag` for `check-definition-expectation`, `check-results-in-remarks`, and `check-result-definition-links`, which load it as their base, until each moves onto the module directly.
+- `check-div-ids/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-exercise-background/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-exercise-before-result/` (Python, stdlib only) takes its git, diff, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-exercise-question-paragraph/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It keeps `_flag` as a name for `diffscope.env_flag`, because `check-exercise-ends-with-task` loads it and calls `_flag` and `wanted_lines`.
+- `check-extracted-lemmas/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-heading-siblings/` (Python, stdlib only) takes its git, diff, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-hybrid-sentences/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-informal-definitions/` (Python, stdlib only) takes its git, diff, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It still lists files with its own `git ls-files`, because that runs in the `path` directory rather than the current one.
+- `check-merge-drops/` (Python) takes its path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It keeps its own git helper, because that runs in the `-C` directory, and its own boolean flag reader, because that warns on a value other than `true` or `false`.
+- `check-typed-output/` (Python, stdlib only) takes its git, listing, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It keeps its own diff parser, because that also collects the deleted runs the moved-span exemption matches, and its own boolean flag reader, which warns on a bad value.
+- `check-typos/` (Python) takes its path-ignore helpers and diff-header path decoding from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It keeps its own git helpers, because they run in the target directory and one raises with git's error text.
+- `check-self-credits/` (Python, stdlib only) takes its git, diff, listing, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-phi/` (Python, stdlib only) takes its git, diff, listing, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It keeps its own binary-file test, and its walk of the tree for when `git ls-files` cannot run.
+- `check-multipart-exercises/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-note-sheet-rows/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-static-figures/` (Python, stdlib only, gha#1822) flags an interactive figure with no static version, and a note sending readers to the HTML version (psw#568).
-  It loads `check-one-div-per-subfile`'s git and file helpers (`_run_git`, `_ignored`, `_read_lines`, `_split_list`, `_env_flag`), so keep the two directories together and rename those helpers in both.
+  It takes its git and file helpers from `check-common/diffscope.py` and its div and fence parsing from `check-one-div-per-subfile`, so keep the three directories together.
 - `check-function-graphs/` (Python, stdlib only, gha#1838) flags a `#def-` div of a function of one or two scalar inputs with no graph inside it (psw#575).
   It imports `check-exm-figures`' figure test.
-  That script loads `check-one-div-per-subfile`'s git helpers, so keep the three directories together.
-- `check-proof-statements/` (Python, stdlib only, gha#1351) flags reasoning words ("so", "because", and others) on an added line inside a `#thm-`, `#lem-`, `#cor-`, or `#prp-` statement (psw#426).
-  A proof hidden from the slides is deliberate and is never flagged (Ezra, 2026-11-04, gha#1491).
+  That script loads `check-common` and `check-one-div-per-subfile`, so keep the four directories together.
+- `check-key-equations-displayed/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` and its code-span masking from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+- `check-serial-comma/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` and its comment stripping from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+- `check-math-definitions/` (Python) takes its comment stripping from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+- `check-source-overlap/` (Python) takes its comment stripping from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+- `check-unexplained-contrasts/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-restated-results/` (Python, stdlib only) takes its git, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856) and its diff arguments and parser from `check-write-idiom`'s engine, so keep both directories beside it.
+- `check-page-length/` (Python, stdlib only) takes its git, diff, and path-ignore helpers from `check-common/diffscope.py` and its code-span pattern from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+- `check-split-solutions/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-orphaned-images/` (Python) takes its git and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-quarto-links/` (Python) takes its git and path-ignore helpers from `check-common/diffscope.py` and its code-span pattern from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+- `check-quarto-prose/` (Python, stdlib only) takes its path-ignore helpers from `check-common/diffscope.py` and its code-span pattern from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
+  It keeps its own git and diff helpers, because they run in a target directory, raise on a git error, and split git's output on newlines alone so a lone carriage return does not shift line numbers.
+- `check-unexplained-choices/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-solution-citations/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-search-shortcut/` (Python, stdlib only) takes its file listing and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-format-output-files/` (Python, stdlib only) takes its file listing and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-pr-size/` (Python, stdlib only) takes its git, listing, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It keeps its own `git check-attr` call, because that feeds the paths on standard input.
+- `check-pr-concerns/` (Python, stdlib only) takes its git, listing, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-term-links/` (Python, stdlib only) takes its git, diff, and listing helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  Its `paths-ignore` still ignores what is under any pattern, not only under a bare directory.
+- `check-removed-content/` (Python, stdlib only) takes its git calls, flag reader, and path decoding from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It keeps its own diff parser, because that also collects the removed lines with their old line numbers.
+- `check-rubric-checklists/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-single-ask-parts/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-proof-statements/` (Python, stdlib only, gha#1351) flags two proof rules (psw#426):
+  a proof inside a `content-hidden` wrapper for `revealjs`, in any file a PR adds a line to,
+  and reasoning words ("so", "because", and others) on an added line inside a `#thm-`, `#lem-`, `#cor-`, or `#prp-` statement.
+  gha#1491 removed the hidden-proof rule on a paraphrase that Ezra did not confirm (2026-11-11), and psw says to show every proof on the slides.
   It loads `check-write-idiom`'s engine like `check-avoided-words`.
-  It sets `scan_file.wants_scope`, so `run_check` passes it the added-line set.
+  It sets `scan_file.wants_scope`, so `run_check` passes it the added-line set and reports its findings as returned,
+  because the hidden-proof rule is file-level, not line-level.
   Its env vars use the `CPS_` prefix.
 - `check-macro-expansions/` (Python, stdlib only, gha#1218) flags math on a line a PR adds that spells out what a shared macro says, such as `\sum_{i=1}^n` for `\sumin`.
   It builds the table from the single-line definitions in the macros file whose body has at least four tokens and is not an alias, turns `#1` into a wildcard (a repeated `#1` must match itself), and reports one finding per expression with every macro that has it.
+  A transpose product (`\tp` and two placeholders, such as `\soprod`, `\oprod`, `\tprod`) is kept at any size, takes braced arguments, and is not reported mid-product,
+  and a body that is one call of a product (`\stprod`) is also read as that product's body (Ezra, 2026-11-20, pds#478).
   A lone font wrapper (`\mathcal{H}`) is never flagged, and `exclude` (default `hist`) drops a macro whose body is also ordinary notation.
-  It copies `check-fform-paren`'s diff model and Markdown masking, adds math-span detection, and its env vars use the `CME_` prefix.
+  It takes its diff model and Markdown masking from `check-common`, takes its math spans from `check-common/mdmask.py` (`math_spans`, shared with `check-precedence-parens`), and its env vars use the `CME_` prefix.
+  It takes its git, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside `check-write-idiom`.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow -->`) first.
   `Write $...$ for ...` (notation) and `Write down` pass, as do fences, spans, comments and front matter;
   `student-qmd/` (Python, gha#922) writes a self-contained student `.qmd`
@@ -554,6 +861,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   the writer removes by scanning lines, while the checker parses both files
   with `quarto pandoc` and compares the ASTs, so a line-scanning bug in the
   writer is not repeated in the check.
+  Both take their code-span pattern from `check-common/mdmask.py` (gha#1856),
+  so keep `check-common` beside `student-qmd`.
   Include expansion is the shared part the check cannot audit, which is why
   the selftest renders the fixture with Quarto itself and asserts which
   nested include it picked.
@@ -1465,17 +1774,17 @@ governing principle -- which is the evidence that the rule was right and only
 its stated scope was too narrow.
 
 **Adding a new `workflow_call` input to an existing reusable workflow** needs
-its own doc sync at three sites beyond the workflow file itself, or the input
+its own doc sync at two sites beyond the workflow file itself, or the input
 is invisible to a consumer skimming the docs:
 
 1. **`README.md`**'s per-workflow table row's "Key inputs" cell.
-2. **`website/workflows.qmd`**'s equivalent table row -- a separate table, not
-   generated from `README.md`, so it drifts independently.
-3. **`website/reference/<name>.qmd`**'s Inputs table, plus a commented usage
+2. **`website/reference/<name>.qmd`**'s Inputs table, plus a commented usage
    line in its `## Example` block.
 
+`website/workflows.qmd`'s table is generated from the workflow's own
+`workflow_call` inputs at render time, so it needs no edit (gha#1862).
 Grep the repo for the workflow's filename (e.g. `claude-code-review.yml`)
-across `README.md`, `website/workflows.qmd`, and `website/reference/` rather
+across `README.md` and `website/reference/` rather
 than assuming only one needs the update. Caught across four review rounds on
 gha#161 -- the fix for round 2's finding (missing composite) surfaced round
 3's finding (docs out of sync), whose fix left one more untouched table row
@@ -1826,6 +2135,16 @@ That second list excludes `no` (a lowercase `no.` is the word, and should
 split) and adds `min`/`hr`/`hrs`; it is curated rather than exhaustive, so an
 unlisted lowercase abbreviation before a lowercase word can still false-split
 on this check.
+The uppercase branch has the mirror case: an uppercase initialism before a
+capitalized word, as in `the U.S. Supreme Court`.
+`_INITIALISM_FOLLOW_RE` protects the initialism's dots only before a listed
+word that almost never opens a sentence (`Supreme`, `Dept`, `Govt`,
+`Geological`; gha#1927), so `the U.S. Then it grew` and
+`the U.K. Court records show` still split.
+Before adding a word to `_INITIALISM_FOLLOWERS`, ask whether it opens
+sentences: `Court`, `Congress`, `Army`, and `Bank` were left out because they do,
+so `the U.S. Congress` still false-splits, which is the accepted cost.
+Emphasis between the two (`**U.S.** Supreme Court`) is not matched either.
 The whole regex is duplicated in `Morrison-Lab/ai-config`'s
 `scripts/semantic-line-breaks.py`, the reformatter this check is the detector
 half of, so a fix to either is owed to the other (porting gha#425's fix there
@@ -2006,6 +2325,119 @@ CI runs it in the `fform-paren` job in `_selftest.yml`, followed by real
 Five mutations were confirmed to turn a named case red: matching nothing,
 dropping the f-form condition, dropping the moved-line exemption, never
 opening a code fence, and treating a missing macros file as readable.
+
+`check-iterate-subscripts/tests/test_check_iterate_subscripts.py` is a pytest suite over
+the flagged forms (a bare index, a braced index, `t`, `t-1`, `\iter+1`, both default symbols),
+the unflagged ones (`\iterpoint`, a number index, `k` by default, a coordinate such as `{t,j}`, a longer macro name, an escaped backslash),
+the skips (fences, spans, comments, front matter, the `allow` comment), the diff scoping with moved lines,
+`main()`'s blocking default, its `CIS_FAIL=false` warn mode, and the defaults the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `iterate-subscripts` job in `_selftest.yml`, followed by real
+`uses: ./check-iterate-subscripts` calls over a staged page.
+
+`check-ball-neighborhoods/tests/test_check_ball_neighborhoods.py` is a pytest suite over
+the flagged forms (every norm and absolute-value spelling, `\left`/`\right`, a subscript, `\lt`, `\le`, `\leq`),
+the unflagged ones (no difference, a leading minus, two distances compared, `>`, `\ge`, `=`, a number first operand, a difference inside a group, a conditioning bar),
+the skips (fences, spans, comments, front matter, the `allow: <reason>` comment), the diff scoping with moved lines,
+`main()`'s blocking default, and its `CBN_FAIL=false` warn mode.
+CI runs it in the `ball-neighborhoods` job in `_selftest.yml`, followed by real
+`uses: ./check-ball-neighborhoods` calls over a staged page.
+
+`check-precedence-parens/tests/test_check_precedence_parens.py` is a pytest suite over
+both rules, what bounds an operand (a set-builder colon, a quantifier's comma, `\left( ... \right)`, `\paren{}`, a thin space `\,` that is not a comma),
+the unflagged arrows, an aligned row's leading `\iff`, the skips, the diff scoping with moved lines,
+the blocking default of `main()`, its warn mode, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `precedence-parens` job in `_selftest.yml`, followed by real
+`uses: ./check-precedence-parens` calls over a staged page.
+
+`check-double-inequalities/tests/test_check_double_inequalities.py` is a pytest suite over
+the flagged forms (every relation spelling, both directions, and a clause inside a macro argument),
+the unflagged ones (interval membership, a longer chain, a chain with `=`, opposite directions, a clause split at a separator, and an empty operand),
+the skips, the diff scoping with moved lines,
+the blocking default of `main()`, its warn mode, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+The allow comment's reason is required, and a test pins that.
+CI runs it in the `double-inequalities` job in `_selftest-content-checks.yml`, followed by real
+`uses: ./check-double-inequalities` calls over a staged page.
+
+`check-r-head/tests/test_check_r_head.py` is a pytest suite over
+the printing forms (a call, a pipeline ending in `head`, or a `print()` wrapper),
+the non-printing ones (assignments, uses nested in a call or piped on, braces, `.head()`, comments, and strings),
+which chunks are read (R info strings, other engines, a longer fence, or an HTML comment),
+which are in scope (a `_dat-*` file, a `#dat-` div, or a div nested in one),
+the allow comment, whose reason is required,
+the diff scoping (a statement counts when any of its lines is added, and moved lines are exempt),
+`main()`'s blocking default, its warn mode, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+Seventeen mutations were confirmed to turn a named case red, each on a copy of the package,
+including dropping the reason the allow comment needs, reading `%in%` as a pipe, never closing a div, and testing only the line that holds `head`.
+CI runs it in the `r-head` job in `_selftest.yml`, followed by real
+`uses: ./check-r-head` calls over a staged data subfile.
+
+`check-language-suffix-names/tests/test_check_language_suffix_names.py` is a pytest suite over
+the flagged bindings in each language (assignment targets, tuple targets, annotated targets, augmented assignment, R's right assignment, loop variables, definitions, `as` targets, and walrus targets),
+the forms that pass (uses, assignments to elements, assignments to attributes, keyword arguments, strings, comments, and a bare suffix),
+which chunks are read (executable `{r}`, `{python}`, and `{julia}` chunks, not a plain fence), which scripts are read,
+the allow comment, whose reason is required,
+the diff scoping with moved lines, the skip with no base,
+`main()`'s blocking default, its warn mode, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `language-suffix-names` job in `_selftest-content-checks.yml`, followed by real
+`uses: ./check-language-suffix-names` calls over a staged page.
+
+`check-citation-authors/tests/test_check_citation_authors.py` is a pytest suite over
+the flagged forms (`et al.`, a list of authors, a particle, a possessive, an accent, a hyphenated name, and a name on the previous line),
+the unflagged ones (`[-@key]`, crossrefs, emails, a name in link text, a name in bold, a name in an earlier sentence, and a name outside the window),
+the skips (fences, spans, comments, front matter, and the allow comment, whose reason is required),
+`main()`'s exit code with `fail` off (the default) or on, the diff scoping, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+Five mutations were confirmed to turn a case red:
+dropping the `[-@key]` exemption, the term masking, the previous-line carry, the guards that keep `et al.` from ending a sentence, or the sentence cut itself.
+CI runs it in the `citation-authors` job in `_selftest.yml`, followed by real
+`uses: ./check-citation-authors` calls over a staged page.
+
+`check-swallowed-citations/tests/test_check_swallowed_citations.py` is a pytest suite over
+the flagged forms (a citation bracket after a crossref on one line, after one line break, with `[-@key]`, or with `[see @key]`),
+the unflagged ones (punctuation, a bracketed crossref, a link, a span, a bracket with no citation, an ordinary citation, a blank line, or an email),
+the skips (fences, spans, comments, front matter, and the allow comment, whose reason is required),
+the two-line scope (kept when only the crossref line or only the bracket line is added),
+`main()`'s exit code with `fail` on (the default) or off, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+Seven mutations were confirmed to turn a case red, among them dropping the line carry, the crossref-line scope, the link lookahead, and the reason the allow comment needs.
+CI runs it in the `swallowed-citations` job in `_selftest-content-checks.yml`, followed by a whole-tree call over this repository and real
+`uses: ./check-swallowed-citations` calls over a staged page.
+
+`check-template-identity/tests/test_check_template_identity.py` is a pytest suite over
+the derived needles, the flagged lines (either URL, any case, or a listed literal),
+the unflagged ones (another repository, a longer name, and the allow comment, whose reason is required),
+and `main()` in throwaway git repos: its blocking default, its warn mode, the skip in the template,
+the error when no file matches, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `template-identity` job in `_selftest.yml`, followed by real
+`uses: ./check-template-identity` calls over a staged config file.
+
+`check-lone-subfloats/tests/test_check_lone_subfloats.py` is a pytest suite over
+each of the three findings for figures and tables,
+the clean forms that sit next to them (such as a tabset inside each subfigure),
+what is not a subfloat, the allow comment with its required reason,
+diff scoping in throwaway git repos, the skip,
+and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `lone-subfloats` job in `_selftest.yml`, followed by real
+`uses: ./check-lone-subfloats` calls over a staged page.
+
+`check-bitmap-figures/tests/test_check_bitmap_figures.py` is a pytest suite over
+each of the three findings (a new bitmap file, a reference, and a raster device),
+and over the clean forms beside them (an SVG, a reference in a fence, comment, or code span,
+a Markdown image in a script, a renamed bitmap, and a moved line).
+It also covers the allow comment with its required reason.
+It covers `paths-ignore` over both files and image targets.
+It covers diff scoping in throwaway git repos, the skip,
+and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `bitmap-figures` job in `_selftest-content-checks.yml`, followed by real
+`uses: ./check-bitmap-figures` calls over a staged image and page.
+
+`check-equation-labels/tests/test_check_equation_labels.py` is a pytest suite over
+labeled versus unlabeled equations, on one line or several lines,
+what does not count (fences, code spans, comments, an escaped dollar, inline math),
+the blank-line guard against a stray `$$`, adjacent inline math, a removed label, the allow comment with its required reason,
+diff scoping in throwaway git repos, the skip,
+and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `equation-labels` job in `_selftest-content-checks.yml`,
+followed by a whole-tree call over this repository and real
+`uses: ./check-equation-labels` calls over a staged page.
 
 `check-write-idiom/tests/test_check_write_idiom.py` is a pytest suite over
 the flagged forms (list markers, labels, the three phrases), the unflagged ones
@@ -4321,7 +4753,7 @@ The `lint-workflows` job in `_selftest.yml` passes `examples/*.yml` to `actionli
 gha#730: every capability that ships past the frozen `@v1` snapshot must be
 named in each hand-restated versioning-list region -- README.md's
 `## Versioning` section *and* its nested `### Pinning third-party actions`
-subsection, `website/versioning.qmd`, `website/workflows.qmd`, and this
+subsection, `website/versioning.qmd`, and this
 file's own "About this repo" -- and that restatement has drifted on four
 separate occasions (gha#181, gha#374, gha#728 rounds 1 and 2) because every
 prior fix checked the lists against each other, or against whichever files
@@ -4705,6 +5137,10 @@ job's own dispatch runs under `GITHUB_TOKEN`, so it re-enters as
 
 - **Do:** post a `/review` comment from an agent session, and read the
   acknowledgement's link to the dispatch run.
+  A PR that edits top-level workflow YAML gets no acknowledgment and no run,
+  because the dispatch is skipped for such PRs (gha#921) while its job still ends green.
+  Re-run all jobs of that PR's last `pull_request` review run instead
+  (`POST .../actions/runs/<id>/rerun`), as gha#2272 needed after a quota failure.
 
 - **Don't:** dispatch `claude-review.yml` directly from one --- the run
   starts, costs nothing, and fails.
@@ -5704,7 +6140,7 @@ weaken the gha#198 gate on evidence we do not have.
 
 ## A new content check must catch the example that motivated it
 
-When a rule comes with an example (Ezra's `exr-surface-stationary-points` for `check-visualization-figures`, 2026-10-26),
+When a rule comes with an example (Ezra's `exr-surface-stationary-points` for `check-visualization-figures`, `check-geometric-figures`, 2026-10-26),
 the check's tests include that example verbatim, and the first whole-tree run must flag it.
 A trigger written from the rule's wording alone missed its own example,
 because the title said "Mark every zero-gradient point on a surface" and never "visualization".

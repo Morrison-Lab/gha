@@ -39,9 +39,10 @@ five letters, so "Maximizing" matches "maximum". Generic task verbs (find,
 compute, expand, classify, ...) are never reported. Math in the title, code
 fences and HTML comments are ignored.
 
-This is a heuristic. A title word that the body expresses only with a
-synonym or with notation is reported too, which is why the check warns by
-default. Say the word in the body, with its link, or reword the title.
+Whole-tree runs on lds, mds, pds, sds, and psw (gha#1481) left only titles
+that name a term the body never states, so the check fails by default.
+A title word that the body expresses only with a synonym or with notation is
+still reported: say the word in the body, with its link, or reword the title.
 
 Diff-scoped like check-bare-yes-no: a finding is reported only when the diff
 adds a line of the exercise, an untouched exercise keeps its form, and with no
@@ -51,17 +52,21 @@ base ref the check skips rather than scanning the whole tree.
 Configuration (environment variables, set by the composite action):
   EXB_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   EXB_GLOBS       Space-separated git pathspecs (default: '*.qmd').
-  EXB_FAIL        "true" => exit 1 on a finding; default "false" => warnings.
+  EXB_FAIL        default "true" => exit 1 on a finding; "false" => warnings.
   EXB_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
 
 import os
 import re
-import subprocess
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 DEFAULT_GLOBS = "*.qmd"
+DEFAULT_FAIL = True
 ADVICE = ("say it in the body and link its definition, "
           "or reword the title; give the background the title implies")
 
@@ -88,8 +93,8 @@ MACRO_WORDS = {
     "derivf": "derivative partial", "dif": "derivative", "difs": "derivative",
     "sigmoid": "logistic",
     "var": "variance", "cov": "covariance", "cor": "correlation",
-    "exp": "exponential", "log": "logarithm", "int": "integral",
-    "det": "determinant", "sum": "summation", "max": "maximum",
+    "exp": "exponential", "log": "log logarithm", "int": "integral",
+    "det": "determinant", "sum": "sum summation", "max": "maximum",
     "min": "minimum", "lim": "limit", "sup": "supremum", "inf": "infimum",
     "vec": "vector", "ker": "kernel", "dim": "dimension", "deg": "degree",
     "sin": "sine", "cos": "cosine", "tan": "tangent", "arg": "argument",
@@ -133,7 +138,6 @@ TEXT_ARG_RE = re.compile(
 SOL_RE = re.compile(r"#sol-|\.(?:sol|solution|answer)(?![\w-])")
 ATTR_TITLE_RE = re.compile(r'title="([^"]*)"')
 TITLE_RE = re.compile(r"^#{1,6}\s+(.*?)\s*(?:\{[^}]*\})?\s*$")
-HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 MATH_RE = re.compile(r"\$[^$]*\$")
 LINK_RE = re.compile(r"\]\([^)]*\)")
 WORD_RE = re.compile(r"[a-z]+")
@@ -183,20 +187,26 @@ def _stems(words: List[str]) -> Set[str]:
     return {w[:STEM] for w in words if len(w) >= 3}
 
 
+# Word endings whose singular and plural are the same (gha#1481).
+INVARIANT_PLURALS = ("series", "species")
+
+
 def _singular(word: str) -> str:
     """The singular of an English plural, or ``word`` unchanged.
 
     "probabilities" gives "probability", "processes" and "boxes" drop "es",
-    and a word ending in "ss", "us" or "is" ("loss", "radius", "analysis")
-    is left alone.
+    "biases" gives "bias", and a word ending in "ss", "us", "is" or "as"
+    ("loss", "radius", "analysis", "bias") is left alone, as is a word ending
+    in "series" or "species" ("subspecies").
     """
-    if len(word) <= 3 or not word.endswith("s"):
+    if (len(word) <= 3 or not word.endswith("s")
+            or word.endswith(INVARIANT_PLURALS)):
         return word
     if word.endswith("ies"):
         return word[:-3] + "y"
-    if word.endswith(("sses", "xes", "ches", "shes", "zzes")):
+    if word.endswith(("sses", "xes", "ches", "shes", "zzes", "iases")):
         return word[:-2]
-    if word.endswith(("ss", "us", "is")):
+    if word.endswith(("ss", "us", "is", "as")):
         return word
     return word[:-1]
 
@@ -207,27 +217,42 @@ PHRASE_SPLIT_RE = re.compile(
     r"[(),;:/]"
     r"|\b(?:also|often|sometimes|usually|commonly|simply)\s+"
     r"(?:called|known\s+as|named)\b"
-    r"|\bcalled\b|\bknown\s+as\b|\bor\b|\balso\b",
+    r"|\bcalled\b|\bknown\s+as\b|\balso\b",
     re.I,
 )
+OR_RE = re.compile(r"\bor\b", re.I)
+LEADING_OR_RE = re.compile(r"^\s*or\b", re.I)
 MAX_PHRASE = 6
 ARTICLES = {"a", "an", "the"}
+
+
+def _phrase_words(part: str) -> List[str]:
+    words = [_singular(w) for w in _words(part)]
+    while words and words[0] in ARTICLES:
+        words = words[1:]
+    return words
 
 
 def _phrases(title: str) -> Set[str]:
     """The defined terms a ``#def-`` title names, each as singular words.
 
     A title such as "Gradient (also called del)" names two terms, so it is
-    split at parentheses, commas, "or" and alias markers such as "called" or
-    "often known as", in any letter case, and a leading article is dropped.
+    split at parentheses, commas, semicolons and alias markers such as
+    "called" or "often known as", in any letter case, and a leading article
+    is dropped. Math is removed first, so the comma in ``$(X, Y)$`` splits
+    nothing. A part's leading "or" is dropped ("Gradient (or del)"), and an
+    "or" inside a part splits it only where words stand on both sides, so
+    "Loss or cost" names two terms and "Exclusive or" one.
     """
     out: Set[str] = set()
-    for part in PHRASE_SPLIT_RE.split(title):
-        words = [_singular(w) for w in _words(part)]
-        while words and words[0] in ARTICLES:
-            words = words[1:]
-        if 0 < len(words) <= MAX_PHRASE:
-            out.add(" ".join(words))
+    for part in PHRASE_SPLIT_RE.split(MATH_RE.sub(" ", title)):
+        part = LEADING_OR_RE.sub("", part)
+        pieces = [_phrase_words(piece) for piece in OR_RE.split(part)]
+        if not all(pieces):
+            pieces = [_phrase_words(part)]
+        for words in pieces:
+            if 0 < len(words) <= MAX_PHRASE:
+                out.add(" ".join(words))
     return out
 
 
@@ -486,53 +511,33 @@ def exercises(lines: List[str], defined: Optional[Set[str]] = None,
 
 def added_lines(diff: str) -> Dict[str, Set[int]]:
     """Added line numbers per path from ``git diff -U0`` output."""
-    added: Dict[str, Set[int]] = {}
-    path: Optional[str] = None
-    for line in diff.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else target.removeprefix("b/")
-            if path is not None:
-                added.setdefault(path, set())
-            continue
-        m = HUNK_RE.match(line)
-        if m and path is not None:
-            start = int(m.group(1))
-            count = 1 if m.group(2) is None else int(m.group(2))
-            added[path].update(range(start, start + count))
-    return added
-
-
-def _git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(["git", "-c", "core.quotepath=false", *args],
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, encoding="utf-8", errors="replace")
-    return res.stdout if res.returncode == 0 else None
+    added, _deleted = diffscope.parse_diff(diff)
+    return {path: set(lines) for path, lines in added.items()}
 
 
 def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
                  ) -> Optional[Dict[str, Optional[Set[int]]]]:
     """Files to scan, each with its added lines (None = every line)."""
     if whole_tree:
-        out = _git(["ls-files", "--", *globs])
-        return None if out is None else {p: None for p in out.splitlines() if p}
+        paths = diffscope.git_paths(["ls-files", "--", *globs])
+        return None if paths is None else {p: None for p in paths}
     if not base_ref:
         return None
-    base = _git(["merge-base", base_ref, "HEAD"])
+    base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     if not base or not base.strip():
         return None
-    diff = _git(["diff", "-U0", "--no-color", "--no-ext-diff", base.strip(),
-                 "--", *globs])
+    diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
+                              base.strip(), "--", *globs])
     return None if diff is None else dict(added_lines(diff))
 
 
 def corpus(globs: List[str]) -> Tuple[Set[str], Dict[str, str]]:
     """Defined-term stems, and the text of each cross-referenced div, from
     every tracked file the globs match."""
-    out = _git(["ls-files", "--", *globs]) or ""
+    paths = diffscope.git_paths(["ls-files", "--", *globs]) or []
     stems: Set[str] = set()
     index: Dict[str, str] = {}
-    for rel in out.splitlines():
+    for rel in paths:
         try:
             with open(rel, encoding="utf-8", errors="replace") as handle:
                 lines = handle.read().split("\n")
@@ -541,11 +546,6 @@ def corpus(globs: List[str]) -> Tuple[Set[str], Dict[str, str]]:
         stems |= defined_stems(lines)
         index.update(div_texts(lines))
     return stems, index
-
-
-def _flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    return default if not value else value in ("1", "true", "yes", "on")
 
 
 def touched(finding: Finding, keep: Optional[Set[int]]) -> bool:
@@ -558,8 +558,8 @@ def touched(finding: Finding, keep: Optional[Set[int]]) -> bool:
 def main() -> int:
     base_ref = os.environ.get("EXB_BASE_REF", "").strip()
     globs = os.environ.get("EXB_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
-    fail = _flag("EXB_FAIL", False)
-    whole = _flag("EXB_WHOLE_TREE", False)
+    fail = diffscope.env_flag("EXB_FAIL", DEFAULT_FAIL)
+    whole = diffscope.env_flag("EXB_WHOLE_TREE", False)
     wanted = wanted_lines(base_ref, globs, whole)
     if wanted is None:
         level = "::warning::" if base_ref else ""

@@ -103,7 +103,7 @@ and shows them under the `solution`, `solutions` and `rubric` profiles.
 | `index-title` | string | `''` | When set, also write an `index.html` in `output-dir` listing the files. |
 | `index-back-href` | string | `''` | A back link for that index page. |
 | `quarto-version` | string | `'release'` | Quarto version to install. |
-| `python-version` | string | `'3.x'` | Python version to set up. |
+| `python-version` | string | `'3.x'` | Python version to set up. With `3.x`, a runner that already has Python 3.10 or later uses it and skips `actions/setup-python`, which has no build for some self-hosted runners' distributions (Debian 13). |
 | `checkout-submodules` | boolean | `false` | Initialize the caller's git submodules first (for includes that live in one). |
 | `artifact-name` | string | `''` | When set, upload the student files as a workflow artifact with this name. |
 
