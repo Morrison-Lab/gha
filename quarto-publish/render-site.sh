@@ -21,7 +21,15 @@ done
 
 LOG_FILE=$(mktemp)
 
-if [ ${#FORMAT_LIST[@]} -eq 0 ]; then
+if [ "${SKIP_PROJECT_RENDER:-false}" = "true" ]; then
+  # A parallel publish gives the per-file pass a job of its own (gha#1420),
+  # so that job renders no whole-project format.
+  if [ -z "${PER_FILE_FORMATS:-}" ]; then
+    echo "::error::skip-project-render is true but per-file-formats is empty, so nothing would render."
+    exit 1
+  fi
+  echo "Skipping the whole-project render; rendering only $PER_FILE_FORMATS one file at a time."
+elif [ ${#FORMAT_LIST[@]} -eq 0 ]; then
   # Single render invocation
   quarto render "$PROJECT_PATH" "${PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" 2>&1 | tee "$LOG_FILE"
 else
@@ -36,14 +44,22 @@ else
   STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
   rm -f "$STUB_PROFILE_FILE"
   trap 'rm -f "$STUB_PROFILE_FILE"' EXIT
-  STUB_COUNT=$(python3 "$REDIRECT_STUBS_SCRIPT" "$PROJECT_PATH" "$STUB_PROFILE" "${RENDER_PROFILE:-}")
+  # An explicit --profile replaces QUARTO_PROFILE and the project's
+  # `profile: default:`, so the skip render names the active profiles too.
+  # Without them a project whose render list sits in its default profile
+  # (mds) rendered nothing in every non-html format, and exited 0.
+  if ACTIVE_PROFILES=$(python3 "$REDIRECT_STUBS_SCRIPT" --active "$PROJECT_PATH" "${RENDER_PROFILE:-}"); then
+    STUB_COUNT=$(python3 "$REDIRECT_STUBS_SCRIPT" "$PROJECT_PATH" "$STUB_PROFILE" "$ACTIVE_PROFILES")
+  else
+    STUB_COUNT=0
+  fi
   for fmt in "${FORMAT_LIST[@]}"; do
     # A page with `redirect-stub: true` or `html-only: true` builds html only (gha#1544):
     # leave it out of every other format's render.
     FMT_PROFILE_ARG=("${PROFILE_ARG[@]}")
     if [ "$fmt" != "html" ] && [ "$STUB_COUNT" != "0" ]; then
       echo "Skipping $STUB_COUNT redirect stub(s) in the $fmt render."
-      FMT_PROFILE_ARG=(--profile "${RENDER_PROFILE:+$RENDER_PROFILE,}$STUB_PROFILE")
+      FMT_PROFILE_ARG=(--profile "${ACTIVE_PROFILES:+$ACTIVE_PROFILES,}$STUB_PROFILE")
     fi
     if [ "$first" = true ]; then
       quarto render "$PROJECT_PATH" "${FMT_PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" --to "$fmt" 2>&1 | tee "$LOG_FILE"

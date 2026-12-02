@@ -3,7 +3,7 @@
 r"""
 Flag words and phrases that a style source advises against, in prose.
 
-Ten rules; the first three each have a source that was read (psw#418),
+Thirteen rules; the first three each have a source that was read (psw#418),
 and the rest are psw's own (psw#427, psw#442) or a lab reviewer's (gha#1402,
 gha#1568):
 
@@ -11,7 +11,9 @@ gha#1568):
   document, such as "the table above" or "as shown below". Refer to the
   result by its label instead. Source: Google developer documentation style
   guide, word list, entries "above" and "below" ("Don't use to refer to a
-  position in a document").
+  position in a document"). When the noun names code ("the code below",
+  "the chunk above"), the message also says how to label the chunk as a
+  Quarto listing and cite it with ``@lst-`` (lds#2847).
 - **effort words**: ``just``, ``easy``, ``easily``. Source: the same word
   list ("just": "Avoid. Usually, just is a filler word that you can delete
   without affecting your meaning"; "easy, easily": "Try eliminating this
@@ -31,7 +33,8 @@ gha#1568):
   deliberate abstract use takes the allow comment.
 
 - **back-references to a "setup"**: "the setup of @exr-x", "the same setup
-  as". Name the specific data, variables, or model the part reuses (psw#442).
+  as". Open the follow-up with "(Continuation of @exr-x.)", or name the
+  specific data, variables, or model the part reuses (psw#442).
   A finding only asks the author to check; a deliberate use takes the allow
   comment.
 
@@ -42,7 +45,15 @@ gha#1568):
 - **trailing parenthetical links**: a crossref such as "differentiable at $c$
   (@def-differentiable)" after a word, or a "([why](url))" link after a claim.
   Link the term itself, or make the whole claim the link text (gha#1402).
-  "(see @thm-x)" passes, since no word can carry that link.
+  A parenthetical that holds only a link, as in "gradient descent
+  ([Gradient Descent](gd.qmd))", is flagged too (gha#2034).
+  "(see @thm-x)" and "(see [the proof](url))" pass, since no word can carry
+  that link.
+
+- **definition crossrefs used as nouns**: "a", "an", "the", or a form of "be"
+  right before `@def-x`, as in "which is @def-affine-map with ...", which
+  renders "which is Definition 3 with ...". Name the term and link it.
+  "as in @def-x" passes. Warn-only while the rule is new (Ezra, 2026-11-23).
 
 - **"score" for a linear predictor**: "score" or "scores" on a line that
   also has `\eta`, "linear predictor", "log-odds", "logit", "sigmoid", or
@@ -65,6 +76,34 @@ gha#1568):
   "multivariate normal", "bivariate normal", "normally distributed" and
   "normal random variable" and "normal random vector". Not "normal equations", normal vectors or normal
   subgroups. Warn-only while the rule is new (psw#510, gha#1570).
+
+- **"denote", not "write", for notation**: "write $X$ for", "writes $X$ for",
+  "writing $X$ for" (and "... to mean", "to denote", "to stand for"), and
+  "is written $X$" or "are written as $X$". Name notation with "let $X$
+  denote ..." or "$X$ denotes ..."; "write" names a physical act (Ezra,
+  2026-11-16; psw#671). "Write the sum as $...$" (express) and "write
+  `\predval`" (typing a macro, in a code span) pass. Fails by default, like
+  the other rules: only added lines are read, so legacy uses do not trip it.
+
+- **British spellings**: "colour", "behaviour", "normalise", "analyse",
+  "centre", "modelling", "labelled" and the rest of an explicit list. The
+  notes use American spelling (Ezra, 2026-11-17; gha#2095). Quoted and
+  italic text (quotations and cited titles), link targets, URLs,
+  crossrefs and citation keys, ids and attribute blocks, inline math and
+  blockquote lines are skipped, besides the code the engine masks, so
+  ``colour =`` in R and a British book title pass.
+
+- **bare "intercept"**: "intercept" or "intercepts" with nothing saying
+  which concept it names. The intercept of a function $f$ is the value
+  $f(0)$; the intercept term of an expression is its constant term, such as
+  $\beta_0$ in $\beta_0 + \beta_1 x$. The two differ whenever another term
+  is nonzero at zero input, as in a model with a centered predictor, so the
+  notes always say which one they mean (Ezra, 2026-11-22; psw#701).
+  "intercept term(s)", "intercept(s) of", "y-intercept", "x intercept", a
+  link to ``#def-intercept`` or ``#def-intercept-term``, a hyphenated
+  compound or id ("intercept-only", ``@exr-rss-deriv-intercept``), code,
+  math, quotes, italics and blockquote lines pass. Warn-only while the rule
+  is new; where annotation-gate runs, the warning still fails the PR.
 
 What is flagged is deliberately narrow. ``above`` and ``below`` are flagged
 only in the position senses (after a document noun, after "as shown/noted/..."
@@ -160,6 +199,14 @@ VAGUE_RE = re.compile(
 PARENREF_RE = re.compile(
     r"(?i)[^\s(]\s+\(@(?:def|thm|lem|prp|cor)-[\w-]+\)"
     r"|\(\[(?:why|proof|here|details?)\]\([^)\s]+\)\)"
+    r"|[^\s(]\s+\(\[[^\]]+\]\([^)\s]+\)\)"
+)
+# A definition crossref used as a noun phrase, "an @def-x" or "which is
+# @def-x with b = 0": it renders "which is Definition 3 with b = 0", where the
+# term itself, linked, says what the thing is (Ezra, 2026-11-23). "as in
+# @def-x" and "by @def-x" name the definition as a whole and pass.
+NOUNREF_RE = re.compile(
+    r"(?i)(?<![\w-])(?P<phrase>(?:an?|the|is|are|was|were|be)\s+@def-[\w-]+)"
 )
 _LP_CONTEXT = (
     r"(?:\\eta\b|\u03b7|linear\s+predictors?|log-?odds|\blogits?\b|sigmoid|"
@@ -172,12 +219,61 @@ _LP_SCORE = (
 LINPRED_SCORE_RE = re.compile(
     r"(?i)^(?!.*#def-score)(?=.*" + _LP_CONTEXT + r").*?" + _LP_SCORE
 )
+# "write" as the verb that names notation (Ezra, 2026-11-16; psw#671): a math
+# span right after write/writes/writing and then "for" (or "to mean/denote/
+# stand for"), or a passive "is/are/be/been written (as) $". The math span may
+# not hold a dollar sign, so the match never spans two spans.
+NOTATION_WRITE_RE = re.compile(
+    r"(?<![\w-])(?P<phrase>(?i:writ(?:e|es|ing))\s+\$[^$]+\$\s+"
+    r"(?:for|to\s+(?:mean|denote|stand\s+for))\b"
+    r"|(?:is|are|be|been)\s+written\s+(?:as\s+)?\$)"
+)
+# British spellings (gha#2095): the word list lives in check-common/spelling.py,
+# which diffscope also uses to treat a spelling-only change as unchanged. The
+# engine above has put check-common on sys.path.
+from spelling import BRITISH_RE  # noqa: E402
+
+# Spans that keep their own spelling: quoted text and cited titles (quotes,
+# italics), link targets and bare URLs, crossrefs and citation keys, ids and
+# attribute blocks, and inline math.
+_BRITISH_MASK_RE = re.compile(
+    '"[^"]*"|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019'
+    r"|(?<![\w*])\*(?=\S)(?!\*)[^*]+\*(?!\*)|(?<![\w_])_(?!_)[^_]+_(?!\w)"
+    r"|\]\([^)]*\)|https?://\S+|@[\w:.\-]+|#[\w\-]+|\{[^}]*\}|\$[^$]*\$"
+)
+
+
+def _mask_british(masked: str) -> str:
+    """Blank what a British spelling may appear in legitimately."""
+    if masked.lstrip().startswith(">"):
+        return ""
+    return _BRITISH_MASK_RE.sub(lambda m: " " * len(m.group(0)), masked)
+
+
+# A bare "intercept" (Ezra, 2026-11-22): the word with no qualifier saying
+# whether it means the intercept of a function, f(0), or the intercept term of
+# an expression. A hyphen, id or path character on either side marks a
+# compound ("y-intercept", "intercept-only") or an id, so those pass.
+INTERCEPT_RE = re.compile(
+    r"(?i)(?<![\w\-#@/.])(?<!\b[xy] )(?P<phrase>intercepts?)(?![\w\-])"
+    r"(?!\s+(?:terms?|of)\b)"
+)
+# A link whose target is either definition already says which concept it is.
+_INTERCEPT_LINK_RE = re.compile(r"\[[^\]]*\]\([^)]*#def-intercept(?:-term)?\)")
+
+
+def _mask_intercept(masked: str) -> str:
+    """Blank links to the intercept definitions, then what british blanks."""
+    masked = _INTERCEPT_LINK_RE.sub(lambda m: " " * len(m.group(0)), masked)
+    return _mask_british(masked)
+
+
 # Rules that fail the run whatever CAW_FAIL says (gha#1402: Ezra asked for a
 # failing check; since gha#1473 every rule fails by default).
 ALWAYS_FAIL = frozenset({"parenref", "thing", "vague"})
 # Rules in their trial period: a finding is a warning and never fails the run
 # (gha#1570: warn-only first; promote after several PRs with no false positive).
-WARN_ONLY = frozenset({"gaussian", "optional"})
+WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref"})
 RULES = (
     ("position", POSITION_RE,
      'Refer to a place in the document by its label, not "above" or "below"; '
@@ -193,9 +289,9 @@ RULES = (
      'Name the specific set, such as "the range of X", instead of a '
      "generic placeholder; be as specific as feasible (psw#427)."),
     ("backref", BACKREF_RE,
-     'Name the data, variables, or model a back-reference reuses instead of '
-     '"the setup of ..."; write about content, not the structure of the '
-     "notes (psw#442)."),
+     'Instead of "the setup of ...", open a follow-up exercise with '
+     '"(Continuation of @exr-x.)", or name the data, variables, or model it '
+     "reuses (psw#442)."),
     ("thing", THING_RE,
      'Name the object, quantity, step or idea instead of "thing" or "things" '
      '(psw word-choice.qmd, "Say which thing"; Ezra, 2026-11-04; gha#1454). '
@@ -221,12 +317,39 @@ RULES = (
      'as "If you use a language other than R, ...", and say what a reader '
      "who skips it loses or does instead (psw#490, psw#493). A deliberate "
      "use takes the check-avoided-words allow comment."),
+    ("notation-write", NOTATION_WRITE_RE,
+     'Name notation with "denote", as in "let $L$ denote the number" or '
+     '"$L$ denotes the number", not "write $L$ for the number"; "write" names '
+     "a physical act (Ezra, 2026-11-16; psw#671). A deliberate use takes the "
+     "check-avoided-words allow comment."),
+    ("british", BRITISH_RE,
+     "Use American spelling, as the notes do: color, behavior, normalize, "
+     "analyze, center, modeling, labeled (Ezra, 2026-11-17; gha#2095). Quoted "
+     "text, italic titles, code, links and math are skipped; any other "
+     "deliberate use takes the check-avoided-words allow comment."),
+    ("intercept", INTERCEPT_RE,
+     'Say which intercept: "the intercept term" (or "the intercept term '
+     '$\\beta_0$") for the constant term of an expression, and "the intercept '
+     'of $f$", "$f(0)$", or "the y-intercept" for the value of a function at '
+     "zero; they differ whenever another term is nonzero at zero input "
+     "(Ezra, 2026-11-22; psw#701). A deliberate use takes the "
+     "check-avoided-words allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
      'trailing "(@def-x)" crossref or "([why](url))" link '
      "(Ezra, 2026-11-02; gha#1402). A deliberate use takes the "
      "check-avoided-words allow comment."),
+    ("nounref", NOUNREF_RE,
+     'Name the defined term and link it, as "which is an [affine map](#def-x) '
+     'with ...", instead of using a crossref as a noun ("which is @def-x", '
+     '"an @def-x"), which renders as "which is Definition 3" (Ezra, '
+     '2026-11-23). "as in @def-x" passes. A deliberate use takes the '
+     "check-avoided-words allow comment."),
 )
+
+
+# Rule-specific masking applied before a rule's pattern runs.
+_PREMASK = {"british": _mask_british, "intercept": _mask_intercept}
 
 
 class Finding(NamedTuple):
@@ -239,7 +362,7 @@ def _find(masked: str) -> List[Tuple[str, str]]:
     """``(rule, phrase)`` for the first match of each rule on a masked line."""
     out = []
     for rule, pattern, _message in RULES:
-        hit = pattern.search(masked)
+        hit = pattern.search(_PREMASK.get(rule, str)(masked))
         if hit:
             phrase = hit.group("phrase") if "phrase" in pattern.groupindex else hit.group(0)
             out.append((rule, phrase.strip()))
@@ -252,8 +375,21 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     return [Finding(number, rule, phrase) for number, (rule, phrase) in hits], examined
 
 
+# A position word whose noun names code gets a hint on how to label it
+# (lds#2847): a chunk is labelled as a Quarto listing and cited with @lst-.
+CODE_POSITION_RE = re.compile(r"(?i)\b(?:code|chunk|output)s?\b")
+CODE_POSITION_HINT = (
+    " For code, give the chunk `#| lst-label: lst-<name>` and `#| lst-cap:`, "
+    "or wrap a language tabset in a `::: {#lst-<name>}` div with a caption, "
+    "and cite it as @lst-<name>; a chunk that makes a figure is cited by its "
+    "fig- label instead (lds#2847)."
+)
+
+
 def format_message(finding: Finding) -> str:
     message = {rule: text for rule, _pattern, text in RULES}[finding.rule]
+    if finding.rule == "position" and CODE_POSITION_RE.search(finding.phrase):
+        message += CODE_POSITION_HINT
     return f'"{finding.phrase}": {message}'
 
 

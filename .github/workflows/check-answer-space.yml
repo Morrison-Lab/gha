@@ -1,0 +1,113 @@
+name: Check answer space (reusable)
+
+# Renders the student copy and the answer key to PDF, then fails an exam
+# whose student PDF leaves too little room after a question: less than
+# min-space, or less than ratio times that question's answer length in the
+# key. See website/reference/check-answer-space.qmd.
+
+on:
+  workflow_call:
+    inputs:
+      student-render:
+        description: Command that renders the student copy to PDF.
+        type: string
+        default: 'quarto render --to pdf'
+      key-render:
+        description: Command that renders the answer key to PDF.
+        type: string
+        default: 'quarto render --to pdf --profile solution'
+      working-directory:
+        description: Directory to render in; the other paths are relative to it.
+        type: string
+        default: '.'
+      student-dir:
+        description: The student-copy render directory.
+        type: string
+        default: '_output/assign'
+      key-dir:
+        description: The answer-key render directory.
+        type: string
+        default: '_output/solution'
+      files:
+        description: Space-separated globs of student PDFs, relative to student-dir.
+        type: string
+        default: 'Exams/**/*.pdf'
+      labels:
+        description: Space-separated words that open a question heading in the PDF.
+        type: string
+        default: 'Question'
+      key-stop:
+        description: Space-separated words that open the line where an answer in the key ends.
+        type: string
+        default: 'Grading'
+      min-space:
+        description: The least room after any question, as a TeX length.
+        type: string
+        default: '2in'
+      ratio:
+        description: Room needed per unit of the key's answer length.
+        type: string
+        default: '1.5'
+      fail:
+        description: Fail on a question with too little room (else warning annotations only).
+        type: boolean
+        default: true
+      checkout-submodules:
+        description: Initialize the caller's git submodules first (for includes that live in one).
+        type: boolean
+        default: false
+    secrets:
+      SUBMODULES_TOKEN:
+        description: Token with read access to private submodules (only needed when checkout-submodules is true).
+        required: false
+
+jobs:
+  check-answer-space:
+    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout submodules
+        if: inputs.checkout-submodules
+        uses: Morrison-Lab/gha/.github/actions/checkout-submodules@v3
+        with:
+          submodules-token: ${{ secrets.SUBMODULES_TOKEN }}
+
+      - name: Set up Quarto with TinyTeX
+        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
+        with:
+          tinytex: true
+
+      - name: Install poppler-utils
+        run: |
+          if command -v pdftotext >/dev/null && command -v pdftoppm >/dev/null; then
+            echo "poppler is already installed"
+          else
+            sudo apt-get update && sudo apt-get install -y poppler-utils
+          fi
+
+      - name: Render the student copy and the answer key
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          STUDENT_RENDER: ${{ inputs.student-render }}
+          KEY_RENDER: ${{ inputs.key-render }}
+        run: |
+          bash -c "$STUDENT_RENDER"
+          bash -c "$KEY_RENDER"
+
+      - name: Check the room to write after each question
+        uses: Morrison-Lab/gha/check-answer-space@v3
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          student-dir: ${{ inputs.student-dir }}
+          key-dir: ${{ inputs.key-dir }}
+          files: ${{ inputs.files }}
+          labels: ${{ inputs.labels }}
+          key-stop: ${{ inputs.key-stop }}
+          min-space: ${{ inputs.min-space }}
+          ratio: ${{ inputs.ratio }}
+          fail: ${{ inputs.fail }}

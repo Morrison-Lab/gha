@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 LEVELS_ALL = ("notice", "warning", "failure")
@@ -166,6 +167,56 @@ def unfinished_runs(runs, own_workflow):
     return [r for r in runs if r.get("name") != own_workflow and r.get("status") in ("queued", "in_progress")]
 
 
+def one_line(text):
+    """`text` with every whitespace run, line breaks included, as one space."""
+    return " ".join(str(text).split())
+
+
+def waiting_lines(waiting, now=None):
+    """One line per unfinished run: name, status, minutes since creation, link (gha#2151).
+
+    Whitespace runs in the name and link collapse to one space, so a line break
+    in a run name cannot split a job-summary list item or start new Markdown.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    lines = []
+    for r in waiting:
+        age = ""
+        created = r.get("created_at")
+        if created:
+            start = datetime.datetime.strptime(created, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+            age = f" for {int((now - start).total_seconds() // 60)} min"
+        link = f" ({one_line(r['html_url'])})" if r.get("html_url") else ""
+        lines.append(f"{one_line(r.get('name', '?'))}: {r.get('status')}{age}{link}")
+    return lines
+
+
+def command_data(text):
+    """Escape `text` for the data part of a workflow command, as GitHub's toolkit does.
+
+    A run name or URL holding `%`, CR or LF would otherwise end the command
+    early or start a new one.
+    """
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def report_deferral(head_sha, waiting, now=None):
+    """Report a deferred gate: count the waiting runs in the log, and name them in a notice and the job summary.
+
+    A deferred gate posts no check run, so without this a held-back gate reads
+    as one that never started (gha#2151).
+    """
+    lines = waiting_lines(waiting, now)
+    print(f"annotation-gate: deferred, {len(waiting)} run(s) on {head_sha[:7]} still queued or in progress; the last to finish gates the commit.")
+    print(f"::notice title=Annotation gate deferred::{head_sha[:7]} waits on: " + command_data("; ".join(lines)))
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"### Annotation gate deferred on {head_sha[:7]}\n\n")
+            fh.write("The last of these runs to finish will gate the commit:\n\n")
+            fh.writelines(f"- {line}\n" for line in lines)
+
+
 JOB_URL_RE = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 
 
@@ -277,7 +328,8 @@ def gate_commit(settings, head_sha, trigger_id="", trigger_attempt=""):
     own = settings["workflow"]
     waiting = unfinished_runs(runs, own)
     if settings["defer"] and waiting:
-        print(f"annotation-gate: deferred, {len(waiting)} run(s) on {head_sha[:7]} still queued or in progress; the last to finish gates the commit.")
+        settings["deferred"] = True
+        report_deferral(head_sha, waiting)
         return 0
     targets = gate_targets(runs, own, trigger_id, trigger_attempt)
     targets = current_attempts(base, repo, token, targets)
@@ -296,6 +348,62 @@ def backfill(settings):
     print(f"annotation-gate: backfill, {len(stale)} recent pull request commit(s) with no check run or an out-of-date one.")
     codes = [gate_commit(settings, sha) for sha in stale]
     return 1 if any(codes) else 0
+
+
+def recently_finished_heads(base, repo, token, names, hours, now=None):
+    """Commits whose run of a workflow in `names` finished in the last `hours` hours.
+
+    A re-run of such a workflow (a Claude review after its 429, gha#2072) may
+    never send the `workflow_run` event that starts a gate, so the commit keeps
+    the failure its first attempt posted. Only the runs of these workflows are
+    listed, a page or two a day, not every run in the repository.
+
+    A first attempt is skipped: its completion sends a `workflow_run` event of
+    its own, so the re-run case above is the one this pass is for. A first
+    attempt can still go ungated when that event is lost or its gate dies (an
+    API 403, a runner failure); the scheduled backfill covers those, as it did
+    before this pass existed. Checking every recently finished head instead
+    cost each gate two or more
+    API calls per head. On Morrison-Lab/lds, where about 60 gates an hour each
+    checked about 70 heads, that used up the repository's hourly
+    `GITHUB_TOKEN` quota within 20 minutes of each reset.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    # A re-run keeps its original created_at, so the creation window reaches a
+    # day further back than the finish window and grows with it.
+    since = (now - datetime.timedelta(hours=hours + 24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    recent = (now - datetime.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    heads = {}
+    for workflow in paged(f"{base}/repos/{repo}/actions/workflows", token, "workflows"):
+        if workflow.get("name") not in names:
+            continue
+        for run in paged(f"{base}/repos/{repo}/actions/workflows/{workflow['id']}/runs?status=completed&created=>={since}", token, "workflow_runs"):
+            if (run.get("run_attempt") or 1) > 1 and (run.get("updated_at") or "") >= recent:
+                heads[run["head_sha"]] = True
+    return list(heads)
+
+
+def repair(settings, exclude=""):
+    """Gate again each recent commit whose gate predates a finished run of a watched workflow.
+
+    Never fails the gate that called it: a commit's unallowed annotation fails
+    that commit's own check run, not this one, and an API error here only
+    leaves the commit to the scheduled backfill.
+    """
+    names = split_lines(os.environ.get("GATE_REPAIR_WORKFLOWS"))
+    hours = float(os.environ.get("GATE_REPAIR_HOURS") or 3)
+    if not names:
+        return 0
+    base, repo, token = settings["base"], settings["repo"], settings["token"]
+    try:
+        heads = [sha for sha in recently_finished_heads(base, repo, token, names, hours) if sha != exclude]
+        stale = [sha for sha in heads if gate_is_stale(base, repo, token, sha, settings["workflow"])]
+        print(f"annotation-gate: repair, {len(stale)} of {len(heads)} recently finished commit(s) have an out-of-date check.")
+        for sha in stale:
+            gate_commit({**settings, "defer": True}, sha)
+    except (urllib.error.URLError, OSError) as err:
+        print(f"annotation-gate: repair skipped: {err}")
+    return 0
 
 
 def main():
@@ -327,7 +435,10 @@ def main():
         print("::error::all-runs needs head-sha, the commit to gate.")
         return 2
     if all_runs:
-        return gate_commit(settings, head_sha, target_run, os.environ.get("GATE_RUN_ATTEMPT", ""))
+        code = gate_commit(settings, head_sha, target_run, os.environ.get("GATE_RUN_ATTEMPT", ""))
+        if not settings.get("deferred"):
+            repair(settings, head_sha)
+        return code
     annotations, checked = gate_jobs(base, repo, token, run_id, attempt, own_job, gate, {}, {})
     return report(settings, head_sha, [(run_id, attempt)], annotations, checked, bool(target_run and head_sha))
 
