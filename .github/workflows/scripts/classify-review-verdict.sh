@@ -142,8 +142,13 @@ _UNSETTLED_PRIOR_RE = re.compile(
     rf"\b{_PRIOR}\s+findings?\s+(?:remains?|are\s+still|is\s+still|stay|stays)\s+"
     r"(?:unsettled|unverified|unchecked|unconfirmed|undetermined|unknown)\b|"
     # a sentence opening "Whether the earlier findings are ...": the clause as
-    # subject that reports a question open instead of answering it
-    rf"(?:^[ \t>*_-]*|[.!?:][*_)]*\s+)whether\s+(?:the\s+|any\s+of\s+the\s+)?{_PRIOR}\s+findings?\s+(?:is|are|was|were|have|has)\b"
+    # subject that reports a question open instead of answering it. The open
+    # predicate must follow in the same clause, so a sentence that answers
+    # ("Whether the earlier findings are fixed: yes, all three.") passes.
+    rf"(?:^[ \t>*_-]*|[.!?:][*_)]*\s+)whether\s+(?:the\s+|any\s+of\s+the\s+)?{_PRIOR}\s+findings?\s"
+    r"[^,:;.!?\n]*?\b(?:is|are|was|were|remains?)\s+(?:still\s+|yet\s+)?"
+    r"(?:not\s+(?:yet\s+)?(?:settled|known|clear|decided|determined|resolved|verified|checked)"
+    r"|unsettled|unclear|unknown|undecided|unresolved|unverified|unchecked|open|an\s+open\s+question)\b"
     r")",
     re.MULTILINE,
 )

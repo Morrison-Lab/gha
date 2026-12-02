@@ -2806,6 +2806,14 @@ run_test "gha#2270: a negated admission stays clean" \
 **Ready for merge.** No earlier findings remain unverified: I rechecked all three." \
 "true" "ready-for-merge"
 
+# A Whether clause that the sentence answers is not an admission (review of
+# gha#2271 on 55ff027d).
+run_test "gha#2270: an answered Whether clause stays clean" \
+"### Verdict
+
+**Ready for merge.** Whether the earlier findings are fixed: yes, all three." \
+"true" "ready-for-merge"
+
 run_test "gha#2270: a quoted admission is not the review's own" \
 "## Review
 
