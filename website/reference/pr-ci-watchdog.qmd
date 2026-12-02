@@ -1,0 +1,69 @@
+---
+title: "pr-ci-watchdog.yml"
+---
+
+Start the CI that never started on an open pull request's head.
+GitHub sometimes delivers no `pull_request` event for a push,
+so a head carries no run of a workflow that should have run on it,
+and a run that does not exist cannot be re-run.
+Call it from a scheduled stub; see `examples/pr-ci-watchdog.yml`.
+
+- Only open, non-draft PRs are examined,
+  and only once the later of the head commit and the PR's creation is
+  `min-age-minutes` old,
+  so a workflow that is merely queued is not dispatched twice.
+- A workflow counts as run when any run of it, from any event,
+  exists for the head commit and did not end in `startup_failure`.
+- Each missing workflow is dispatched on the PR's branch,
+  so its check runs attach to the same commit,
+  when the branch is in this repository
+  and the workflow file at the head declares `workflow_dispatch`.
+- One comment per head names what was dispatched and what could not be,
+  and a head that already carries that comment is left alone.
+- A failed read stops the run with an error,
+  rather than reading as nothing missing.
+
+Name only workflows that run on every pull request.
+A workflow with path filters has no run on a head that touches none of its paths,
+and the watchdog would dispatch it.
+
+## Inputs
+
+| Input             | Type    | Default    | Description                                                                                  |
+| ----------------- | ------- | ---------- | -------------------------------------------------------------------------------------------- |
+| `workflows`       | string  | (required) | Comma- or space-separated workflow file names, such as `ci.yml, lint.yml`.                    |
+| `min-age-minutes` | number  | `20`       | Minutes a head must have existed before a missing run counts.                                 |
+| `dry-run`         | boolean | `false`    | Report what would be dispatched in the step summary, and dispatch and post nothing.           |
+
+## Permissions
+
+Grant `actions: write` to dispatch, `issues: write` to comment,
+and `pull-requests: read` and `contents: read`
+to read the PRs and the workflow files,
+on the calling job and nothing else.
+
+## Example
+
+```yaml
+name: PR CI watchdog
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watchdog:
+    permissions:
+      actions: write
+      issues: write
+      pull-requests: read
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/pr-ci-watchdog.yml@v3
+    with:
+      workflows: cluster-checks.yml
+      # min-age-minutes: 20
+      # dry-run: true
+```
