@@ -106,7 +106,7 @@ classify() {
   text="$(jq -r '(.result // "") | tostring' <<< "$result")"
   if [[ "$is_error" == "false" ]]; then
     echo available
-  elif [[ "$status" == "429" ]] || grep -qiE 'usage limit|limit reached|rate.?limit' <<< "$text"; then
+  elif [[ "$status" == "429" ]] || grep -qiE 'usage limit|limit reached|hit your limit|rate.?limit' <<< "$text"; then
     echo exhausted
   elif [[ "$status" == "401" || "$status" == "403" ]]; then
     echo invalid
@@ -128,14 +128,16 @@ for i in "${!candidates[@]}"; do
   # plugins or session state, and two runs on one shared runner home cannot
   # collide (gha#1704). ANTHROPIC_API_KEY is removed so the probe can only
   # authenticate with the candidate.
+  # The token is exported inside the subshell rather than given to `env` as
+  # NAME=value, which would put it on that process's argv.
   (
     cd "$home"
-    env -u ANTHROPIC_API_KEY \
-      HOME="$home" \
-      CLAUDE_CODE_OAUTH_TOKEN="${candidates[$i]}" \
-      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
-      timeout "$PROBE_TIMEOUT" "$CLAUDE_BIN" -p 'Reply with the single word OK.' \
-        --model "$PROBE_MODEL" --max-turns 1 --output-format json \
+    unset ANTHROPIC_API_KEY
+    export HOME="$home"
+    export CLAUDE_CODE_OAUTH_TOKEN="${candidates[$i]}"
+    export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+    timeout "$PROBE_TIMEOUT" "$CLAUDE_BIN" -p 'Reply with the single word OK.' \
+      --model "$PROBE_MODEL" --max-turns 1 --output-format json \
       > "$out" 2> "$workdir/probe-$n.err"
   ) || true
   verdict="$(classify "$out")"

@@ -32,6 +32,7 @@ case "$CLAUDE_CODE_OAUTH_TOKEN" in
   ok-*)   echo '{"type":"result","subtype":"success","is_error":false,"result":"OK"}' ;;
   lim-*)  echo '{"type":"result","is_error":true,"api_error_status":429,"result":"5-hour limit reached"}'; exit 1 ;;
   txt-*)  echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached|1764720000"}'; exit 1 ;;
+  hit-*)  echo '{"type":"result","is_error":true,"result":"You have hit your limit, resets 3pm"}'; exit 1 ;;
   bad-*)  echo '{"type":"result","is_error":true,"api_error_status":401,"result":"Not logged in"}'; exit 1 ;;
   net-*)  echo 'connect ECONNREFUSED' >&2; exit 1 ;;
   slow-*) sleep 5; echo '{"type":"result","is_error":false,"result":"OK"}' ;;
@@ -91,6 +92,8 @@ run "one token listed twice is still one" $'lim-a\nlim-a' 1 single ""
 run "first available wins and later ones are not probed" $'ok-a\nok-b' 1 available "ok-a"
 run "a 429 falls through to the next" $'lim-a\nok-b\nok-c' 2 available "lim-a ok-b"
 run "a usage-limit message without a status falls through" $'txt-a\nok-b' 2 available "txt-a ok-b"
+run "a hit-your-limit message counts as exhausted" $'hit-a\nnet-b\nok-c' 3 available "hit-a net-b ok-c"
+run "an exhausted token loses to a later inconclusive one" $'hit-a\nnet-b' 2 inconclusive "hit-a net-b"
 run "an auth rejection falls through" $'bad-a\nok-b' 2 available "bad-a ok-b"
 run "commas and spaces separate candidates too" "lim-a, ok-b" 2 available "lim-a ok-b"
 run "a duplicate is probed once" $'lim-a\nlim-a\nok-b' 2 available "lim-a ok-b"
