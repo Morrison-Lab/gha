@@ -91,10 +91,6 @@ jobs:
   answer-space:
     uses: Morrison-Lab/gha/.github/workflows/check-answer-space.yml@v3
     # with:
-    #   student-render: quarto render --to pdf
-    #   key-render: quarto render --to pdf --profile solution
-    #   student-dir: _output/assign
-    #   key-dir: _output/solution
     #   files: Exams/**/*.pdf
     #   min-space: 2in
     #   ratio: '1.5'

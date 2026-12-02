@@ -302,6 +302,8 @@ def test_a_pattern_matching_no_pdf_is_an_error(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CAS_FILES", "Exams/*.pdf Quizzes/*.pdf")
     assert cas.main([]) == 2
     assert "no student PDF matches Quizzes/*.pdf" in capsys.readouterr().out
+    monkeypatch.setenv("CAS_FILES", " ")
+    assert cas.main([]) == 2 and "CAS_FILES names no glob" in capsys.readouterr().out
 
 
 def test_a_missing_key_is_an_error(tmp_path, monkeypatch, capsys):

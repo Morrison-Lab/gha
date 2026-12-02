@@ -361,6 +361,8 @@ def pairs_from_env() -> list[tuple[Path, Path]]:
     student_dir = Path(os.environ.get("CAS_STUDENT_DIR", "_output/assign"))
     key_dir = Path(os.environ.get("CAS_KEY_DIR", "_output/solution"))
     patterns = os.environ.get("CAS_FILES", "Exams/**/*.pdf").split()
+    if not patterns:
+        raise UsageError("CAS_FILES names no glob")
     found: set[Path] = set()
     for pattern in patterns:
         matches = glob.glob(str(student_dir / pattern), recursive=True)
