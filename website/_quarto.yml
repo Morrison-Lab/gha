@@ -71,6 +71,7 @@ website:
           - reference/check-python-package.qmd
           - reference/student-qmd.qmd
           - reference/check-answer-space.qmd
+          - reference/check-derivations.qmd
           - reference/check-links.qmd
           - reference/check-quarto-links.qmd
           - reference/check-quarto-prose.qmd
