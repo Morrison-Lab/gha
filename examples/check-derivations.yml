@@ -1,0 +1,23 @@
+# Copy to .github/workflows/check-derivations.yml in your repo.
+# Whole-tree check: for every <subfile>.derivations.yml sidecar, each step of
+# the derivations it names must follow from the line before by the rules its
+# justification names (checked with SymPy), and every line must be true under
+# a simulated regression model. A repository with no sidecar passes with a notice.
+# Blocking by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check derivations
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-derivations.yml@v3
+    # with:
+    #   dirs: chapters                         # where to look for sidecars (default: the whole repository)
+    #   notation: tools/derivations-notation.yml  # your own macros and rules, merged over the bundled ones
+    #   fail: true                             # set false to warn only (defaults to true)
