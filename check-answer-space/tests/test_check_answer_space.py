@@ -220,14 +220,14 @@ def test_a_capped_answer_still_fails_a_crowded_page(tmp_path, monkeypatch, capsy
 
 
 def test_a_question_that_fills_its_page_fails(tmp_path, monkeypatch, capsys):
-    # The question's own figure runs to the page foot, so no page leaves room
-    # below it; the cap must not lower what it needs to nothing.
+    # The question's own figure runs near the page foot, so no page leaves
+    # min-space below it; the cap must not lower what it needs below that.
     page = [
-        [text(72, "Question 1 (Ten points). Read the figure."), box(90, 648), footer(1)],
+        [text(72, "Question 1 (Ten points). Read the figure."), box(90, 600), footer(1)],
         [text(72, "Question 2 (One point). Name the method."), footer(2)],
     ]
     student, _ = pair(tmp_path, page, page)
-    assert cas.analyze(student, {"Question"})["1"].capacity <= 0
+    assert 0 < cas.analyze(student, {"Question"})["1"].capacity < 2 * 72
     code, out = run(tmp_path, page, page, monkeypatch, capsys)
     assert code == 1, out
     assert "fills its page" in out

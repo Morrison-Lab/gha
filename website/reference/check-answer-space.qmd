@@ -41,8 +41,8 @@ A question fails when its room is below `min-space`,
 or below `ratio` times its answer's length.
 A need larger than a fresh page holds below the question's own text
 is capped at that, so a long answer asks for a page to itself.
-A question whose own text fills its page gets no cap and fails,
-since no page leaves room below it.
+A question whose own text leaves less than `min-space` on a fresh page
+gets no cap and fails, since no page leaves enough room below it.
 The room counts only the page the question ends on.
 
 The check exits 2, whatever `fail` says,

@@ -322,13 +322,13 @@ def check_pair(student: Path, key: Path, settings: Settings) -> tuple[list[str],
             reason = f"{ratio:g} times the key's {answer / 72:.2f}in answer"
         else:
             reason = f"the {min_space / 72:.2f}in minimum"
-        if needed > q.capacity > 0:
+        if needed > q.capacity >= min_space:
             needed = q.capacity
             reason += ", capped at what a page holds below the question"
-        elif q.capacity <= 0:
-            # No page can hold the question with room below it, so no cap
+        elif q.capacity < min_space:
+            # No page holds the question with min-space below it, so no cap
             # applies: the question is too long and has to be split or cut.
-            reason += "; the question fills its page, so no page leaves room below it"
+            reason += "; the question fills its page, so no page leaves min-space below it"
         ok = q.room + TOLERANCE >= needed
         status = "ok" if ok else "too little"
         report.append(
