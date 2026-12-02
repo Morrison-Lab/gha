@@ -36,9 +36,41 @@ INT = "\u2124"
     (r"k \in \bbZ^{ + }", r"\bbZ^{ + }"),
     (r"k \in \Z_+", r"\Z_+"),
     (r"k \in \integers^+", r"\integers^+"),
+    # Other blackboard-bold packages (review of gha#2260).
+    (r"n \in \Bbb N", r"\Bbb N"),
+    (r"n \in \Bbb{N}", r"\Bbb{N}"),
+    (r"n \in \mathbbm{N}", r"\mathbbm{N}"),
+    (r"n \in \mathds{N}", r"\mathds{N}"),
+    (r"k \in \mathbb Z^+", r"\mathbb Z^+"),
+    # A plus after another script, or double-braced.
+    (r"x \in \mathbb{Z}^{n}_{+}", r"\mathbb{Z}^{n}_{+}"),
+    (r"k \in \mathbb{Z}^{{+}}", r"\mathbb{Z}^{{+}}"),
+    # The double-struck Z character with an ASCII script.
+    ("k \\in " + INT + "^+", INT + "^+"),
+    ("k \\in " + INT + "_{+}", INT + "_{+}"),
+    # A lower bound spelled out: what the macros print.
+    (r"k \in \mathbb{Z}_{\geq 0}", r"\mathbb{Z}_{\geq 0}"),
+    (r"k \in \mathbb{Z}_{\ge 0}", r"\mathbb{Z}_{\ge 0}"),
+    (r"n \in \mathbb{Z}_{>0}", r"\mathbb{Z}_{>0}"),
+    (r"n \in \bbZ_{\geq 1}", r"\bbZ_{\geq 1}"),
+    ("n \\in " + INT + "_{\\geq 0}", INT + "_{\\geq 0}"),
 ])
 def test_flags(math, text):
     assert cns.number_sets(math) == [text]
+
+
+def test_spelled_bound_names_the_macro():
+    hits = cns.number_set_hits(r"\mathbb{Z}_{\geq 0}")
+    assert hits == [(r"\mathbb{Z}_{\geq 0}", "spelled")]
+    message = cns.format_message(cns.Finding(1, hits[0][0], hits[0][1]))
+    assert "spells out" in message and "\\nonnegints" in message
+
+
+def test_definition_lines_pass():
+    lines = [r"\def\nonnegints{{\bbZ_{\geq 0}}}",
+             r"$\providecommand{\Nat}{\mathbb{N}}$",
+             r"\def\Nat{\mathbb{N}}"]
+    assert cns.scan_file(lines)[0] == []
 
 
 @pytest.mark.parametrize("math", [
@@ -46,8 +78,10 @@ def test_flags(math, text):
     r"k \in \nonnegints",
     r"k \in \bbZ",
     r"k \in \mathbb{Z}",
-    r"k \in \mathbb{Z}_{\geq 0}",
+    r"k \in \mathbb{Z}_{\geq 2}",
+    r"k \in \mathbb{Z}_{\leq 0}",
     r"x \in \mathbb{R}^+",
+    r"x \in \Bbb R",
     r"\Nu + \Nabla + \Natural",
     r"\bbZ^n",
     r"N + Z^+",

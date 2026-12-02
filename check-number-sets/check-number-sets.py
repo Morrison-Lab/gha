@@ -14,17 +14,22 @@ and positive integers"; the agent rule is ai-config
 
 What is flagged, on lines a PR adds to ``.qmd``, ``.md`` and ``.Rmd`` files:
 
-- the natural numbers in math, in any spelling: ``\mathbb{N}``, ``\mathbb N``,
-  ``\Nat``, ``\bbN``, ``\N`` or ``\naturals``, with or without a script, so
-  ``\mathbb{N}_0``, ``\mathbb{N}_1``, ``\mathbb{N}^*`` and ``\mathbb{N}^+`` too;
-- the integers with a ``+`` subscript or superscript in math:
-  ``\mathbb{Z}^+``, ``\mathbb{Z}_{+}``, ``\bbZ^{+}``, ``\Z^+``, ``\integers^+``;
+- the natural numbers in math: ``\mathbb{N}``, ``\mathbb N``, ``\Bbb N``,
+  ``\mathbbm{N}``, ``\mathds{N}``, ``\Nat``, ``\bbN``, ``\N`` or ``\naturals``,
+  with or without a script, so ``\mathbb{N}_0``, ``\mathbb{N}_1``,
+  ``\mathbb{N}^*`` and ``\mathbb{N}^+`` too;
+- the integers with a ``+`` subscript or superscript in math, after any other
+  script: ``\mathbb{Z}^+``, ``\mathbb{Z}_{+}``, ``\bbZ^{+}``, ``\Z^+``,
+  ``\integers^+``, ``\mathbb{Z}^n_+``, and the double-struck Z character
+  followed by ``^+``;
+- the integers with a lower bound of 0 or 1 spelled out in math, such as
+  ``\mathbb{Z}_{\geq 0}`` or ``\bbZ_{>0}``, which is what the two macros print;
 - the character double-struck N (U+2115), and double-struck Z (U+2124)
   followed by a superscript or subscript plus, anywhere outside code.
 
-What is not flagged: ``\bbZ`` or ``\mathbb{Z}`` alone, ``\mathbb{Z}_{\geq 0}``
-(left to check-macro-expansions, which names the macro), longer macro names that
-share a prefix (``\Nu``, ``\Nabla``), code fences and code spans, HTML comments,
+What is not flagged: ``\bbZ`` or ``\mathbb{Z}`` alone, longer macro names that
+share a prefix (``\Nu``, ``\Nabla``), a line that defines a macro (``\def``,
+``\newcommand``, ``\providecommand``), code fences and code spans, HTML comments,
 YAML front matter, and a line carrying, or following,
 ``<!-- check-number-sets: allow: <reason> -->``, for a passage that compares
 notations or quotes another source.
@@ -65,36 +70,63 @@ _DEFAULT_FAIL = True
 
 ALLOW_RE = re.compile(r"<!--\s*check-number-sets:\s*allow:\s*\S.*?-->")
 
-# A script after a symbol: ``_0``, ``^*``, ``_{1}``, ``^{+}``.
-_SCRIPT = r"(?:\s*[_^]\s*(?:\{[^{}]*\}|\\[A-Za-z]+|[^\s{}\\]))?"
+# A line that defines a macro, such as the library's own ``\def\Nat{...}``.
+DEFINITION_RE = re.compile(
+    r"\\(?:def|newcommand|renewcommand|providecommand|DeclareMathOperator)\*?(?![A-Za-z])")
+
+# Blackboard-bold font commands: amssymb, amsfonts, bbm and dsfont.
+_FONT = r"(?:mathbb|mathbbm|mathds|Bbb)"
+
+
+def _letter(letter: str) -> str:
+    """A blackboard-bold ``letter``, braced or not: ``\\mathbb{N}``, ``\\Bbb N``."""
+    return rf"\\{_FONT}\s*(?:\{{\s*{letter}\s*\}}|{letter}(?![A-Za-z]))"
+
+
+# One script after a symbol: ``_0``, ``^*``, ``_{1}``, ``^{n}``, ``^{{+}}``.
+_ONE_SCRIPT = r"\s*[_^]\s*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|\\[A-Za-z]+|[^\s{}\\])"
 
 # The natural numbers, with any script attached.
-NATURALS_RE = re.compile(
-    r"\\(?:mathbb\s*\{\s*N\s*\}|mathbb\s*N(?![A-Za-z])|Nat(?![A-Za-z])"
-    r"|bbN(?![A-Za-z])|N(?![A-Za-z])|naturals(?![A-Za-z]))" + _SCRIPT)
+_NATURALS = rf"(?:{_letter('N')}|\\(?:Nat|bbN|N|naturals)(?![A-Za-z]))"
+NATURALS_RE = re.compile(_NATURALS + rf"(?:{_ONE_SCRIPT})?")
 
-# The integers with a ``+`` subscript or superscript.
+# The integers: a command, or the double-struck Z character (U+2124).
+_INTEGERS = rf"(?:{_letter('Z')}|\\(?:bbZ|Z|integers)(?![A-Za-z])|\u2124)"
+
+# The integers with a ``+`` subscript or superscript, possibly after another
+# script, as in ``\mathbb{Z}^n_+``.
 INTEGERS_PLUS_RE = re.compile(
-    r"\\(?:mathbb\s*\{\s*Z\s*\}|mathbb\s*Z(?![A-Za-z])|bbZ(?![A-Za-z])"
-    r"|Z(?![A-Za-z])|integers(?![A-Za-z]))"
-    r"\s*[_^]\s*(?:\+|\{\s*\+\s*\})")
+    _INTEGERS + rf"(?:{_ONE_SCRIPT})??"
+    r"\s*[_^]\s*(?:\+|\{\s*\{?\s*\+\s*\}?\s*\})")
+
+# The integers with a lower bound of 0 or 1 spelled out, as in
+# ``\mathbb{Z}_{\geq 0}`` or ``\mathbb{Z}_{>0}``: what the macros print.
+INTEGERS_BOUND_RE = re.compile(
+    _INTEGERS + r"\s*_\s*\{\s*(?:\\geqslant|\\geq|\\ge(?![A-Za-z])|>|\u2265)\s*[01]\s*\}")
 
 # Unicode forms, flagged anywhere outside code.
 #   U+2115 double-struck N, U+2124 double-struck Z, U+2080 and U+2081
 #   subscript 0 and 1, U+207A superscript plus, U+208A subscript plus.
-UNICODE_RE = re.compile("ℕ(?:\\s*[₀₁⁺₊*])?|ℤ\\s*[⁺₊]")
+UNICODE_RE = re.compile("\u2115(?:\\s*[\u2080\u2081\u207a\u208a*])?|\u2124\\s*[\u207a\u208a]")
 
 
 class Finding(NamedTuple):
     line: int
     text: str
+    kind: str = "ambiguous"  # "ambiguous" or "spelled" (a macro's expansion)
+
+
+def number_set_hits(math: str) -> List[Tuple[str, str]]:
+    """``(text, kind)`` for each flagged spelling in one math span, in order."""
+    hits = [(m.start(), m.group(0), "ambiguous") for m in NATURALS_RE.finditer(math)]
+    hits += [(m.start(), m.group(0), "ambiguous") for m in INTEGERS_PLUS_RE.finditer(math)]
+    hits += [(m.start(), m.group(0), "spelled") for m in INTEGERS_BOUND_RE.finditer(math)]
+    return [(" ".join(text.split()), kind) for _, text, kind in sorted(hits)]
 
 
 def number_sets(math: str) -> List[str]:
     """The flagged spellings in one math span, in order."""
-    hits = [(m.start(), m.group(0)) for m in NATURALS_RE.finditer(math)]
-    hits += [(m.start(), m.group(0)) for m in INTEGERS_PLUS_RE.finditer(math)]
-    return [" ".join(text.split()) for _, text in sorted(hits)]
+    return [text for text, _ in number_set_hits(math)]
 
 
 def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
@@ -124,13 +156,22 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
         spans, in_display = mdmask.math_spans(masked, in_display)
         if ALLOW_RE.search(raw) or (number > 1 and ALLOW_RE.search(lines[number - 2])):
             continue
+        if DEFINITION_RE.search(masked):
+            continue
         for start, end in spans:
-            found.extend(Finding(number, text) for text in number_sets(masked[start:end]))
+            found.extend(Finding(number, text, kind)
+                         for text, kind in number_set_hits(masked[start:end]))
         found.extend(Finding(number, m.group(0)) for m in UNICODE_RE.finditer(masked))
     return found, examined
 
 
 def format_message(finding: Finding) -> str:
+    if finding.kind == "spelled":
+        return (f"'{finding.text}' spells out what a shared macro prints. Write "
+                f"\\nonnegints (the integers at least 0) or \\posints (the integers "
+                f"greater than 0) from the macros library instead, so the symbol "
+                f"stays one concept (macros notation-choices, 'The nonnegative and "
+                f"positive integers').")
     return (f"'{finding.text}': sources disagree about whether the natural numbers, "
             f"or the integers with a + script, include 0. Write \\nonnegints "
             f"(prints Z_{{>=0}}, the set {{0, 1, 2, ...}}) or \\posints (prints "

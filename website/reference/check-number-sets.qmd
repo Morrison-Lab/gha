@@ -19,11 +19,17 @@ to `.qmd`, `.Rmd`, and `.md` files.
 It flags these forms:
 
 - the natural numbers in math:
-  `\mathbb{N}`, `\mathbb N`, `\Nat`, `\bbN`, `\N`, or `\naturals`,
+  `\mathbb{N}`, `\mathbb N`, `\Bbb N`, `\mathbbm{N}`, `\mathds{N}`,
+  `\Nat`, `\bbN`, `\N`, or `\naturals`,
   with or without a script,
   so `\mathbb{N}_0`, `\mathbb{N}_1`, `\mathbb{N}^*`, and `\mathbb{N}^+` too;
-- the integers with a `+` subscript or superscript in math:
-  `\mathbb{Z}^+`, `\mathbb{Z}_{+}`, `\bbZ^{+}`, `\Z^+`, or `\integers^+`;
+- the integers with a `+` subscript or superscript in math,
+  after any other script:
+  `\mathbb{Z}^+`, `\mathbb{Z}_{+}`, `\bbZ^{+}`, `\Z^+`, `\integers^+`,
+  or `\mathbb{Z}^n_+`;
+- the integers with a lower bound of 0 or 1 spelled out in math,
+  such as `\mathbb{Z}_{\geq 0}` or `\bbZ_{>0}`,
+  which is what the two macros print;
 - the double-struck N character (U+2115),
   and the double-struck Z character (U+2124)
   followed by a superscript or subscript plus,
@@ -36,10 +42,10 @@ and names the two macros to write instead.
 
 The check does not flag:
 
-- `\bbZ` or `\mathbb{Z}` with no `+` script;
-- `\mathbb{Z}_{\geq 0}` spelled out,
-  which `check-macro-expansions` reports with the macro that prints it;
+- `\bbZ` or `\mathbb{Z}` with no `+` script and no lower bound of 0 or 1;
 - a longer macro name that shares a prefix, such as `\Nu` or `\Nabla`;
+- a line that defines a macro,
+  with `\def`, `\newcommand`, or `\providecommand`;
 - a LaTeX command outside math;
 - code fences, code spans, HTML comments, and YAML front matter;
 - a line carrying, or following,
@@ -61,6 +67,7 @@ Measured 2026-12-01 with `whole-tree: true` over the default inputs:
 | psw | 3 | the shared-macros table and a notation comparison |
 | lds | 2 | a notation comparison in `AUTHORING.md` |
 | sds | 1 | a count's range |
+| macros | 13 | the `notation-choices.qmd` entry that compares notations |
 | rme | 0 | |
 
 The hits are few, and each needs a reading of which set the passage means,
