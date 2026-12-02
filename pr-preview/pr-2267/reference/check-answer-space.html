@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>check-answer-space – Morrison-Lab/gha</title>
+<title>check-answer-space.yml – Morrison-Lab/gha</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -367,7 +367,7 @@ cookieconsent.run({
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/check-ai-tells.html">Reference</a></li><li class="breadcrumb-item"><a href="../reference/check-answer-space.html">check-answer-space</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/check-ai-tells.html">Reference</a></li><li class="breadcrumb-item"><a href="../reference/check-answer-space.html">check-answer-space.yml</a></li></ol></nav>
         <a class="flex-grow-1" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -538,7 +538,7 @@ cookieconsent.run({
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/check-answer-space.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">check-answer-space</span></a>
+ <span class="menu-text">check-answer-space.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1386,9 +1386,9 @@ cookieconsent.run({
 <main class="content" id="quarto-document-content" tabindex="-1">
 
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/check-ai-tells.html">Reference</a></li><li class="breadcrumb-item"><a href="../reference/check-answer-space.html">check-answer-space</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="Breadcrumbs"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/check-ai-tells.html">Reference</a></li><li class="breadcrumb-item"><a href="../reference/check-answer-space.html">check-answer-space.yml</a></li></ol></nav>
 <div class="quarto-title">
-<h1 class="title">check-answer-space</h1>
+<h1 class="title">check-answer-space.yml</h1>
 </div>
 
 
@@ -1406,7 +1406,7 @@ cookieconsent.run({
 
 
 <p>Fail an exam whose rendered student PDF leaves too little room to write after a question. It reads the PDFs rather than the source, because a source can ask for room and still print without it: LaTeX drops a <code>\vspace</code> at a page break, so on Midterm 3 of Morrison-Lab/mlg (2026-12-01) two questions printed with about an inch of room although the source asked for two.</p>
-<p>It is a composite action, run after the renders, in the workflow that makes them. It needs poppler’s <code>pdftotext</code> and <code>pdftoppm</code> on the runner.</p>
+<p>The reusable workflow renders the student copy and the answer key to PDF, installs poppler, and runs the check. A repository whose workflow already makes both renders can instead add the composite action <code>Morrison-Lab/gha/check-answer-space@v3</code> after them, as Morrison-Lab/mlg’s <code>check-student-copy.yml</code> does. The action needs poppler’s <code>pdftotext</code> and <code>pdftoppm</code> on the runner.</p>
 <section id="what-it-measures" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-measures">What it measures</h2>
 <p>For each student PDF matching <code>files</code> under <code>student-dir</code>, the answer key is the PDF at the same relative path under <code>key-dir</code>. For each question in it:</p>
@@ -1416,7 +1416,7 @@ cookieconsent.run({
 <li>the room is the blank space from that row to the next question, or the section heading right above it, on the same page, or else to the page’s foot, above the page number;</li>
 <li>the answer’s length is the question’s inked height in the key, minus its inked height in the student copy, where the key’s question ends at a line opening with a <code>key-stop</code> word, such as a grading rubric’s “Grading”, since a student writes no rubric.</li>
 </ul>
-<p>A question fails when its room is below <code>min-space</code>, or below <code>ratio</code> times its answer’s length. A need larger than a fresh page holds below the question’s own text is capped at that, so a long answer asks for a page to itself. The room counts only the page the question ends on.</p>
+<p>A question fails when its room is below <code>min-space</code>, or below <code>ratio</code> times its answer’s length. A need larger than a fresh page holds below the question’s own text is capped at that, so a long answer asks for a page to itself. A question whose own text fills its page gets no cap and fails, since no page leaves room below it. The room counts only the page the question ends on.</p>
 <p>The check exits 2, whatever <code>fail</code> says, when no student PDF matches, a key is missing, a PDF holds no question heading, or a key lacks a question the student copy has, because a check over nothing must not read as a pass.</p>
 </section>
 <section id="inputs" class="level2">
@@ -1438,64 +1438,82 @@ cookieconsent.run({
 </thead>
 <tbody>
 <tr class="odd">
+<td><code>student-render</code></td>
+<td>string</td>
+<td><code>'quarto render --to pdf'</code></td>
+<td>Command that renders the student copy to PDF (reusable workflow only).</td>
+</tr>
+<tr class="even">
+<td><code>key-render</code></td>
+<td>string</td>
+<td><code>'quarto render --to pdf --profile solution'</code></td>
+<td>Command that renders the answer key to PDF (reusable workflow only).</td>
+</tr>
+<tr class="odd">
+<td><code>checkout-submodules</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Initialize the caller’s submodules first (reusable workflow only); pass <code>SUBMODULES_TOKEN</code> for private ones.</td>
+</tr>
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
-<td>Python version to set up; empty uses the runner’s <code>python3</code>.</td>
+<td>Python version to set up; empty uses the runner’s <code>python3</code> (composite action only).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>working-directory</code></td>
 <td>string</td>
 <td><code>'.'</code></td>
 <td>Directory the other paths are relative to.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>student-dir</code></td>
 <td>string</td>
 <td><code>'_output/assign'</code></td>
 <td>The student-copy render directory.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>key-dir</code></td>
 <td>string</td>
 <td><code>'_output/solution'</code></td>
 <td>The answer-key render directory.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>files</code></td>
 <td>string</td>
 <td><code>'Exams/**/*.pdf'</code></td>
 <td>Space-separated globs of student PDFs, relative to <code>student-dir</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>labels</code></td>
 <td>string</td>
 <td><code>'Question'</code></td>
 <td>Space-separated words that open a question heading.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>key-stop</code></td>
 <td>string</td>
 <td><code>'Grading'</code></td>
 <td>Space-separated words that open the line where a key’s answer ends.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>min-space</code></td>
 <td>string</td>
 <td><code>'2in'</code></td>
 <td>The least room after any question, as a TeX length.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>ratio</code></td>
 <td>string</td>
 <td><code>'1.5'</code></td>
 <td>Room needed per unit of the key’s answer length.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>fail</code></td>
-<td>string</td>
-<td><code>'true'</code></td>
-<td>Fail on a finding; <code>'false'</code> gives warning annotations only.</td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Fail on a finding; false gives warning annotations only.</td>
 </tr>
 </tbody>
 </table>
@@ -1503,52 +1521,34 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-answer-space.yml in your repo, or add the</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># last two steps to the workflow that already renders your student copy and</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># answer key (as Morrison-Lab/mlg's check-student-copy.yml does).</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check answer space</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check answer space</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">concurrency</span><span class="kw">:</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">group</span><span class="kw">:</span><span class="at"> ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">cancel-in-progress</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">concurrency</span><span class="kw">:</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">group</span><span class="kw">:</span><span class="at"> ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">cancel-in-progress</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">answer-space</span><span class="kw">:</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">runs-on</span><span class="kw">:</span><span class="at"> ubuntu-latest</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">steps</span><span class="kw">:</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> Checkout repository</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1</span><span class="co"> # v7.0.1</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> Set up Quarto with TinyTeX</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b</span><span class="co"> # v2.2.0</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">tinytex</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> Render the student copy and the answer key</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="fu">        run</span><span class="kw">: </span><span class="ch">|</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>          quarto render --to pdf</span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>          quarto render --to pdf --profile solution</span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> Install poppler-utils</span></span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">run</span><span class="kw">:</span><span class="at"> sudo apt-get update &amp;&amp; sudo apt-get install -y poppler-utils</span></span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> Check the room to write after each question</span></span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/check-answer-space@v3</span></span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">student-dir</span><span class="kw">:</span><span class="at"> _output/assign</span></span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">key-dir</span><span class="kw">:</span><span class="at"> _output/solution</span></span>
-<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">files</span><span class="kw">:</span><span class="at"> Exams/**/*.pdf</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">answer-space</span><span class="kw">:</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-answer-space.yml@v3</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="co">    #   student-render: quarto render --to pdf</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="co">    #   key-render: quarto render --to pdf --profile solution</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">    #   student-dir: _output/assign</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   key-dir: _output/solution</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   files: Exams/**/*.pdf</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   min-space: 2in</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   ratio: '1.5'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="running-it-locally" class="level2">
 <h2 class="anchored" data-anchor-id="running-it-locally">Running it locally</h2>
 <p>After rendering both profiles, <code>python3 check-answer-space/check_answer_space.py</code> reads the same settings from <code>CAS_</code>-prefixed environment variables (<code>CAS_MIN_SPACE=1.5in</code>), and <code>--student midterm.pdf --key midterm-key.pdf</code> checks one pair.</p>
-<p>See <code>check-answer-space.yml</code> in <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> for the caller stub.</p>
+<p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-answer-space.yml"><code>examples/check-answer-space.yml</code></a> for the caller stub.</p>
 
 
 </section>
