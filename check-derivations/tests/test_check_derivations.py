@@ -23,43 +23,50 @@ sys.path.insert(0, str(TOOLS))
 import check_derivations as cd  # noqa: E402
 import simulate_derivations as simulate  # noqa: E402
 
+# Each step that applies a definition cites it as "definition of X", linked to the definition,
+# and writes it in the form the notes give it (lds#3581): step 3 writes the bias with the
+# estimation error glyph, and step 4 expands that glyph.
+PDS = "https://morrison-lab.github.io/pds/"
+SDS = "https://morrison-lab.github.io/sds/"
+LDS = "https://morrison-lab.github.io/lds/chapters/"
 PROOF = r"""::: proof
 
 $$
 \begin{aligned}
 \sqf{\bias{\estmeanf{x}}} + \Var{\estmeanf{x}}
-&= \sqf{\bias{\estmeanf{x}}} + \Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}} && (\href{https://example.org}{\text{variance}}) \\
-&= \sqf{\bias{\estmeanf{x}}} + \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\href{https://example.org}{\text{deviation from the mean}}) \\
-&= \sqf{\Expfc{\trainset}{\estmeanf{x} - \truemeanf{x}}} + \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\href{https://example.org}{\text{bias of an estimator}}) \\
+&= \sqf{\bias{\estmeanf{x}}} + \Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}} && (\href{PDS:variance-covariance.html#def-variance}{\text{definition of variance}}) \\
+&= \sqf{\bias{\estmeanf{x}}} + \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\href{PDS:variance-covariance.html#def-deviation-pop-mean}{\text{definition of deviation from the mean}}) \\
+&= \sqf{\Expfc{\trainset}{\erf{\estmeanf{x}}}} + \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\href{SDS:estimation.html#def-bias}{\text{definition of bias of an estimator}}) \\
+&= \sqf{\Expfc{\trainset}{\estmeanf{x} - \truemeanf{x}}} + \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\href{SDS:estimation.html#def-estimation-error}{\text{definition of estimation error}}) \\
 &= \sqf{\Expfc{\trainset}{\estmeanf{x}} - \truemeanf{x}} + \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}} && (\href{https://example.org}{\text{linearity of expectation}}) \\
 &= \Expfc{\trainset}{\sqf{\estmeanf{x} - \truemeanf{x}}} && (\href{https://example.org}{\text{expected squared error of a constant prediction}}) \\
-&= \Expfc{\trainset}{\sqf{\erf{\estmeanf{x}}}} && (\href{https://example.org}{\text{estimation error}}) \\
-&= \ESEE{\estmeanf{x}} && (\href{https://example.org}{\text{expected squared estimation error}}) .
+&= \Expfc{\trainset}{\sqf{\erf{\estmeanf{x}}}} && (\href{SDS:estimation.html#def-estimation-error}{\text{definition of estimation error}}) \\
+&= \ESEE{\estmeanf{x}} && (\href{SDS:estimation.html#def-mse}{\text{definition of expected squared estimation error}}) .
 \end{aligned}
 $$ {#eq-steps}
 
 $$
 \begin{aligned}
 \bias{\predval}
-&= \Ep_{\trainset, \Outvar}\sb{\prederr} && \text{(definition of bias)} \\
-&= \Ep_{\trainset, \Outvar}\sb{\devof{\predval}{\Outvar}} && \text{(definition of prediction error)} \\
+&= \Ep_{\trainset, \Outvar}\sb{\prederr} && (\href{LDS:bias-variance.html#def-bias}{\text{definition of bias}}) \\
+&= \Ep_{\trainset, \Outvar}\sb{\devof{\predval}{\Outvar}} && (\href{SDS:prediction.html#def-prediction-error}{\text{definition of prediction error}}) \\
 &= \Epredval - \Ep_{\Outvar}\sb{\Outvar} && \text{(linearity of expectation)} \\
 &= \Epredval - \truemeanf{\predvar} && \text{(the noise has mean zero)} .
 \end{aligned}
 $$
 
 :::
-"""
+""".replace("PDS:", PDS).replace("SDS:", SDS).replace("LDS:", LDS)
 
 DISPLAY_2 = "  display-2:\n    lhs: '\\bias{\\predval}'\n"
 SIDECAR = "displays:\n  eq-steps:\n" + DISPLAY_2
-STEP_4_RHS = (
+STEP_5_RHS = (
     r"\sqf{\Expfc{\trainset}{\estmeanf{x}} - \truemeanf{x}}"
     r" + \Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}}"
 )
-EXPECT_4 = (
-    "displays:\n  eq-steps:\n    expect-fail:\n      4:\n        reason: test\n"
-    f"        rhs: '{STEP_4_RHS}'\n" + DISPLAY_2
+EXPECT_5 = (
+    "displays:\n  eq-steps:\n    expect-fail:\n      5:\n        reason: test\n"
+    f"        rhs: '{STEP_5_RHS}'\n" + DISPLAY_2
 )
 
 
@@ -89,7 +96,7 @@ class CheckDerivationsTest(unittest.TestCase):
     def test_correct_proof_passes(self):
         code, out = run(PROOF)
         self.assertEqual(code, 0, out)
-        self.assertIn("11 steps", out)
+        self.assertIn("12 steps", out)
 
     def test_wrong_sign_fails(self):
         code, out = run(mutate(
@@ -97,30 +104,28 @@ class CheckDerivationsTest(unittest.TestCase):
             r"\sqf{\Expfc{\trainset}{\estmeanf{x}} + \truemeanf{x}}",
         ))
         self.assertEqual(code, 1, out)
-        self.assertIn("eq-steps, step 4", out)
+        self.assertIn("eq-steps, step 5", out)
 
     def test_step_needing_an_unnamed_rule_fails(self):
         code, out = run(mutate(r"\text{linearity of expectation}", r"\text{reorder}"))
         self.assertEqual(code, 1, out)
-        self.assertIn("eq-steps, step 4: does not follow", out)
+        self.assertIn("eq-steps, step 5: does not follow", out)
 
     def test_wrong_rule_fails(self):
-        code, out = run(mutate(r"\text{bias of an estimator}", r"\text{variance}"))
+        code, out = run(mutate(rf"(\href{{{SDS}estimation.html#def-bias}}{{\text{{definition of bias of an estimator}}}})",
+                               r"\text{(definition of variance)}"))
         self.assertEqual(code, 1, out)
         self.assertIn("eq-steps, step 3", out)
 
     def test_unknown_rule_fails(self):
-        code, out = run(mutate(r"\text{estimation error}", r"\text{by inspection}"))
+        code, out = run(mutate(r"\text{linearity of expectation}", r"\text{by inspection}"))
         self.assertEqual(code, 1, out)
         self.assertIn("'by inspection' names no rule", out)
-        self.assertIn("has no justification", run(mutate(r"&& (\href{https://example.org}{\text{estimation error}}) \\", r"\\"))[1])
+        self.assertIn("has no justification", run(mutate(r"&& (\href{https://example.org}{\text{linearity of expectation}}) \\", r"\\"))[1])
 
     def test_dropped_conditioning_fails(self):
         # Averaging over the training set alone leaves the new outcome random.
-        code, out = run(mutate(
-            r"&= \Ep_{\trainset, \Outvar}\sb{\prederr} && \text{(definition of bias)}",
-            r"&= \Ep_{\trainset}\sb{\prederr} && \text{(definition of bias)}",
-        ))
+        code, out = run(mutate(r"&= \Ep_{\trainset, \Outvar}\sb{\prederr}", r"&= \Ep_{\trainset}\sb{\prederr}"))
         self.assertEqual(code, 1, out)
         self.assertIn("display-2, step 1", out)
 
@@ -131,24 +136,24 @@ class CheckDerivationsTest(unittest.TestCase):
 
     def test_expected_failure_is_not_an_error(self):
         broken = mutate(r"\text{linearity of expectation}", r"\text{reorder}")
-        code, out = run(broken, EXPECT_4)
+        code, out = run(broken, EXPECT_5)
         self.assertEqual(code, 0, out)
         self.assertIn("1 known failures", out)
 
     def test_expected_failure_that_passes_is_an_error(self):
-        code, out = run(PROOF, EXPECT_4)
+        code, out = run(PROOF, EXPECT_5)
         self.assertEqual(code, 1, out)
         self.assertIn("passes now", out)
 
     def test_expected_failure_cannot_move_to_another_step(self):
         broken = mutate(r"\text{linearity of expectation}", r"\text{reorder}")
-        code, out = run(broken, EXPECT_4.replace("      4:", "      3:"))
+        code, out = run(broken, EXPECT_5.replace("      5:", "      4:"))
         self.assertEqual(code, 1, out)
         self.assertIn("no longer the step", out)
 
     def test_expected_failure_key_must_be_a_step_number(self):
-        self.assertIn("needs a step number", run(PROOF, EXPECT_4.replace("      4:", "      four:"))[1])
-        self.assertIn("no longer the step", run(PROOF, EXPECT_4.replace("rhs: ", "rhs: [x]  # "))[1])
+        self.assertIn("needs a step number", run(PROOF, EXPECT_5.replace("      5:", "      five:"))[1])
+        self.assertIn("no longer the step", run(PROOF, EXPECT_5.replace("rhs: ", "rhs: [x]  # "))[1])
         self.assertIn("malformed sidecar", run(PROOF, "macros:\n  foo: {args: 1}\ndisplays:\n  eq-steps: [1]\n")[1])
         self.assertEqual(run(PROOF + "\n$$\n\\begin{aligned} a \\\\ b \\end{aligned}\n$$\n")[0], 0)  # an unnamed display
 
@@ -213,26 +218,24 @@ class CheckDerivationsTest(unittest.TestCase):
 
     def test_link_target_picks_the_rule(self):
         # The words say "variance", but the link is the definition of an estimator's bias.
-        linked = mutate(
-            r"(\href{https://example.org}{\text{bias of an estimator}})",
-            r"(\href{https://morrison-lab.github.io/sds/estimation.html#def-bias}{\text{variance}})",
-        )
+        linked = mutate(r"\text{definition of bias of an estimator}", r"\text{definition of variance}")
         code, out = run(linked)
         self.assertEqual(code, 0, out)
 
     def test_link_to_the_wrong_result_fails(self):
-        linked = mutate(
-            r"(\href{https://example.org}{\text{bias of an estimator}})",
-            r"(\href{https://morrison-lab.github.io/pds/variance-covariance.html#def-variance}{\text{bias of an estimator}})",
-        )
+        linked = mutate(rf"\href{{{SDS}estimation.html#def-bias}}", rf"\href{{{PDS}variance-covariance.html#def-variance}}")
         code, out = run(linked)
         self.assertEqual(code, 1, out)
         self.assertIn("eq-steps, step 3", out)
 
     def test_ambiguous_words_try_each_rule(self):
-        # "bias" fits several rules; the bias of an estimator is the one that makes step 3 follow.
-        code, out = run(mutate(r"\text{bias of an estimator}", r"\text{bias}"))
-        self.assertEqual(code, 0, out)
+        # "definition of bias", unlinked, fits several rules; the bias of an estimator is the one
+        # that makes step 3 follow, and only its missing link is reported.
+        code, out = run(mutate(rf"(\href{{{SDS}estimation.html#def-bias}}{{\text{{definition of bias of an estimator}}}})",
+                               r"\text{(definition of bias)}"))
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("does not follow", out)
+        self.assertIn("step 3: applies the definition of bias of an estimator, so link", out)
 
     def test_simulated_model_is_not_degenerate(self):
         # Bias, variance and noise all nonzero, so no term of a decomposition can be dropped unnoticed.
@@ -282,6 +285,142 @@ class CheckDerivationsTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("there is no display eq-nope", out)
 
+    # Definition steps (lds#3581): a step that applies a definition cites it as one, links it,
+    # and writes it in the form the notes give it.
+
+    def test_definition_without_its_label_fails(self):
+        code, out = run(mutate(r"\text{definition of variance}", r"\text{variance}"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("eq-steps, step 1: applies the definition of variance, so its justification should say "
+                      "(definition of variance) linked to pds/variance-covariance.html#def-variance", out)
+
+    def test_definition_without_its_link_fails(self):
+        code, out = run(mutate(rf"(\href{{{LDS}bias-variance.html#def-bias}}{{\text{{definition of bias}}}})",
+                               r"\text{(definition of bias)}"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("display-2, step 1: applies the definition of bias, so link (definition of bias) to bias-variance.html#def-bias", out)
+        code, out = run(mutate(rf"\href{{{PDS}variance-covariance.html#def-variance}}", r"\href{https://example.org}"))
+        self.assertIn("eq-steps, step 1: applies the definition of variance, so link", out)
+
+    def skip_display(self, lhs: str, rhs: str, label: str, url: str) -> tuple[int, str]:
+        display = (f"$$\n\\begin{{aligned}}\n{lhs}\n&= {rhs} && (\\href{{{url}}}{{\\text{{{label}}}}}) .\n"
+                   "\\end{aligned}\n$$ {#eq-skip}\n")
+        return run(display, "displays:\n  eq-skip:\n")
+
+    def test_variance_as_a_squared_difference_fails(self):
+        # Ezra's example: the variance goes through the squared deviation glyph first.
+        code, out = self.skip_display(r"\Var{\estmeanf{x}}",
+                                      r"\Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}}",
+                                      "definition of variance", f"{PDS}variance-covariance.html#def-variance")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("does not follow", out)
+        self.assertIn("eq-skip, step 1: applies the definition of variance without the form its definition gives: "
+                      "write it with \\devn", out)
+
+    def test_two_definitions_in_one_step_skip_the_form(self):
+        # Citing the deviation's definition too does not excuse writing the variance without its glyph.
+        display = (
+            "$$\n\\begin{aligned}\n\\Var{\\estmeanf{x}}\n"
+            "&= \\Expfc{\\trainset}{\\sqf{\\estmeanf{x} - \\Expfc{\\trainset}{\\estmeanf{x}}}} && "
+            f"(\\href{{{PDS}variance-covariance.html#def-variance}}{{\\text{{definition of variance}}}}; "
+            f"\\href{{{PDS}variance-covariance.html#def-deviation-pop-mean}}{{\\text{{definition of deviation from the mean}}}}) .\n"
+            "\\end{aligned}\n$$ {#eq-skip}\n"
+        )
+        code, out = run(display, "displays:\n  eq-skip:\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("eq-skip, step 1: applies the definition of variance without the form", out)
+
+    def test_bias_without_the_estimation_error_fails(self):
+        code, out = self.skip_display(r"\bias{\estmeanf{x}}", r"\Expfc{\trainset}{\estmeanf{x} - \truemeanf{x}}",
+                                      "definition of bias of an estimator", f"{SDS}estimation.html#def-bias")
+        self.assertEqual(code, 1, out)
+        self.assertIn("eq-skip, step 1: applies the definition of bias of an estimator without the form", out)
+        code, out = self.skip_display(r"\bias{\estmeanf{x}}", r"\Expfc{\trainset}{\erf{\estmeanf{x}}}",
+                                      "definition of bias of an estimator", f"{SDS}estimation.html#def-bias")
+        self.assertEqual(code, 0, out)
+
+    def test_folding_a_definition_needs_its_form_too(self):
+        # Read right to left, the line before the defined notation must show the glyph.
+        code, out = self.skip_display(r"\Expfc{\trainset}{\sqf{\estmeanf{x} - \truemeanf{x}}}", r"\ESEE{\estmeanf{x}}",
+                                      "definition of expected squared estimation error", f"{SDS}estimation.html#def-mse")
+        self.assertEqual(code, 1, out)
+        self.assertIn("applies the definition of expected squared estimation error without the form", out)
+
+    def test_a_restated_definition_fails(self):
+        # lds's eq-variance states the variance as a squared difference, which pds's definition does not.
+        code, out = self.skip_display(r"\Var{\estmeanf{x}}",
+                                      r"\Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}}",
+                                      "variance", f"{LDS}bias-variance.html#eq-variance")
+        self.assertEqual(code, 1, out)
+        self.assertIn("applies the definition of variance in a form other than the one its definition gives; "
+                      "cite (definition of variance) linked to pds/variance-covariance.html#def-variance", out)
+
+    def test_definition_exempt_is_a_ratchet(self):
+        unlabeled = mutate(r"\text{definition of variance}", r"\text{variance}")
+        rhs = r"\sqf{\bias{\estmeanf{x}}} + \Expfc{\trainset}{\sqf{\devn(\estmeanf{x})}}"
+        exempt = f"displays:\n  eq-steps:\n    definition-exempt:\n      1:\n        reason: test\n        rhs: '{rhs}'\n" + DISPLAY_2
+        code, out = run(unlabeled, exempt)
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 known failures", out)
+        code, out = run(PROOF, exempt)
+        self.assertEqual(code, 1, out)
+        self.assertIn("eq-steps, step 1 applies its definitions as given now; remove it from definition-exempt", out)
+        code, out = run(unlabeled, exempt.replace("      1:", "      2:"))
+        self.assertIn("step 2 is no longer the step its definition-exempt entry names", out)
+
+    def test_a_definition_another_rule_uses_is_still_checked(self):
+        # The squared estimation error uses the estimation error, so citing both must not hide
+        # an unlabeled, unlinked expansion of the estimation error (review of gha#2282).
+        display = (
+            "$$\n\\begin{aligned}\n\\Expfc{\\trainset}{\\sqf{\\erf{\\estmeanf{x}}}}\n"
+            "&= \\Expfc{\\trainset}{\\sqf{\\estmeanf{x} - \\truemeanf{x}}} && "
+            "\\text{(expected squared estimation error; estimation error)} .\n"
+            "\\end{aligned}\n$$ {#eq-two}\n"
+        )
+        code, out = run(display, "displays:\n  eq-two:\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("eq-two, step 1: applies the definition of estimation error, so its justification should say", out)
+        # And the variance cited alone cannot expand the deviation it uses.
+        code, out = self.skip_display(r"\Var{\estmeanf{x}}",
+                                      r"\Expfc{\trainset}{\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}}}}",
+                                      "definition of variance", f"{PDS}variance-covariance.html#def-variance")
+        self.assertIn("applies the definition of deviation from the mean, so its justification should say", out)
+
+    def test_a_link_must_end_in_a_whole_anchor(self):
+        code, out = run(mutate(rf"\href{{{PDS}variance-covariance.html#def-variance}}",
+                               r"\href{https://example.org/xpds/variance-covariance.html#def-variance}"))
+        self.assertIn("eq-steps, step 1: applies the definition of variance, so link", out)
+
+    def test_a_cited_definition_the_step_does_not_need_is_not_checked(self):
+        # Only a definition the step needs (it no longer follows without it) is held to the rule.
+        code, out = run(mutate(r"\text{(linearity of expectation)}", r"\text{(linearity of expectation; prediction error)}"))
+        self.assertEqual(code, 0, out)
+
+    def test_glyphs_are_inferred_from_the_definitions(self):
+        notation = cd.load_shared()
+        glyphs = {rule_id: cd.definition_glyphs(notation, notation.rules[rule_id]) for rule_id in
+                  ("variance", "bias-of-estimator", "expected-squared-estimation-error", "bias-of-prediction",
+                   "expected-squared-error", "deviation-from-mean", "average-fit")}
+        self.assertEqual(glyphs, {"variance": ["dev"], "bias-of-estimator": ["err"],
+                                  "expected-squared-estimation-error": ["err"], "bias-of-prediction": ["prederr"],
+                                  "expected-squared-error": ["prederr"], "deviation-from-mean": [], "average-fit": []})
+        # A definition uses the definitions of its glyphs, so a step that skips the form follows and is reported as a skip.
+        for rule_id, names in glyphs.items():
+            for glyph in names:
+                defines = [r.rule_id for r in notation.rules.values() if r.definition and cd.rule_head(r) == glyph]
+                self.assertTrue(set(defines) & set(notation.rules[rule_id].uses), (rule_id, glyph))
+        notation.merge({"rules": {"variance": {"definition": True, "glyphs": [],
+                                               "rewrites": [["Var(A)", "E(dev(A)**2, src(A))"]]}}})
+        self.assertEqual(cd.definition_glyphs(notation, notation.rules["variance"]), [])
+
+    def test_definition_label_matches_a_definition_by_its_term(self):
+        notation = cd.load_shared()
+        ids = {r.rule_id for r in notation.rules_for("the definition of deviation from the mean", None)}
+        self.assertEqual(ids, {"deviation-from-mean"})
+        # The prefix reaches definitions only: no theorem is a "definition of" anything.
+        self.assertNotIn("bias-average-fit", {r.rule_id for r in notation.rules_for("definition of bias", None)})
+        self.assertEqual(notation.rules_for("the noise has mean zero", None)[0].rule_id, "noise-mean-zero")
+
     # The inputs the move to gha added.
 
     def test_named_path_without_a_sidecar_exits_2(self):
@@ -291,7 +430,7 @@ class CheckDerivationsTest(unittest.TestCase):
         self.assertIn("no sidecar for chapters/_subfiles/_thm-y.qmd", out)
         code, out = run(PROOF, args=("chapters/_subfiles/_thm-x.qmd",))
         self.assertEqual(code, 0, out)
-        self.assertIn("11 steps in 1 sidecars", out)
+        self.assertIn("12 steps in 1 sidecars", out)
 
     def test_dirs_limit_the_search_and_skip_hidden_and_build_directories(self):
         hidden = {".git/x/_a.qmd": PROOF, ".git/x/_a.derivations.yml": "displays:\n  eq-nope:\n",

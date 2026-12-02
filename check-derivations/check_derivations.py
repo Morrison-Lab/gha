@@ -29,6 +29,11 @@ otherwise by its words, and words that fit several rules are tried with each.
 A justification that names no known rule fails,
 and so does a step that needs a rule its justification does not name,
 which is the "step does not follow from the line before" defect.
+A step that needs a definition (a rule with `definition: true`) must also cite it as
+"definition of X", linked to the definition, and write it in the form the definition gives:
+the side it expands into gains the definition's glyphs, such as the squared deviation
+in the variance, so (definition of variance) may not go straight to a squared difference (lds#3581).
+A sidecar's `definition-exempt` list, pinned like `expect-fail`, holds steps written before that rule.
 
 Every display it checks is also evaluated under the simulated model in
 simulate_derivations.py, which expands only definitions: every line must be true there,
@@ -55,6 +60,7 @@ when a sidecar or subfile named on the command line has no sidecar, since a chec
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import itertools
 import os
 import re
@@ -95,6 +101,8 @@ class Rule:
     anchors: list[str] = field(default_factory=list)
     rewrites: list[tuple[str, str]] = field(default_factory=list)
     uses: list[str] = field(default_factory=list)
+    glyphs: list[str] | None = None  # the notation a definition's form shows; None infers it (definition_glyphs)
+    restates: str = ""  # the definition rule this one states in another form, so a step may not cite it
     linearity: bool = False
     algebra: bool = False
     definition: bool = False  # the simulation expands these, and no other rule
@@ -136,7 +144,13 @@ class Notation:
             if by_anchor:
                 return by_anchor
         key = normalize_name(name)
-        return [r for r in self.rules.values() if key in r.names or key == normalize_name(r.rule_id)]
+        found = [r for r in self.rules.values() if key in r.names or key == normalize_name(r.rule_id)]
+        if says_definition(key):  # "definition of X" also names a definition whose own names hold X alone
+            term = definition_term(key)
+            found += [r for r in self.rules.values()
+                      if r not in found and (r.definition or r.restates)
+                      and any(definition_term(n) == term for n in r.names)]
+        return found
 
 
 def parse_macro(spec: dict | str) -> Macro:
@@ -157,6 +171,8 @@ def parse_rule(rule_id: str, spec: dict) -> Rule:
         anchors=[str(a) for a in spec.get("anchors", [])],
         rewrites=[(str(a), str(b)) for a, b in spec.get("rewrites", [])],
         uses=list(spec.get("uses", [])),
+        glyphs=None if spec.get("glyphs") is None else [str(g) for g in spec["glyphs"]],
+        restates=str(spec.get("restates", "")),
         linearity=bool(spec.get("linearity", False)),
         algebra=bool(spec.get("algebra", False)),
         definition=bool(spec.get("definition", False)),
@@ -166,6 +182,19 @@ def parse_rule(rule_id: str, spec: dict) -> Rule:
 def normalize_name(name: str) -> str:
     name = name.strip().strip("().,;: ").lower()
     return re.sub(r"\s+", " ", name)
+
+
+DEFINITION_LABEL_RE = re.compile(r"^(?:the )?definition of ")
+
+
+def says_definition(name: str) -> bool:
+    """Whether a normalized justification says it applies a definition, as "definition of X" does."""
+    return bool(DEFINITION_LABEL_RE.match(name))
+
+
+def definition_term(name: str) -> str:
+    """The term a normalized justification names, without "definition of" or a leading article."""
+    return re.sub(r"^(?:the|an?) ", "", DEFINITION_LABEL_RE.sub("", name))
 
 
 def load_yaml(path: Path) -> dict:
@@ -567,23 +596,143 @@ def squeeze(latex: str) -> str:
     return re.sub(r"\s+", "", latex)
 
 
-def expected_failures(qmd: Path, display: Display, spec: dict) -> tuple[dict[int, str], list[Result]]:
-    """The sidecar's expect-fail entries, each pinned to its step by the step's right-hand side,
-    so that inserting or removing a row cannot move an entry onto another step."""
+def expected_failures(qmd: Path, display: Display, spec: dict,
+                      key: str = "expect-fail") -> tuple[dict[int, str], list[Result]]:
+    """The sidecar's expect-fail (or definition-exempt) entries, each pinned to its step by the step's
+    right-hand side, so that inserting or removing a row cannot move an entry onto another step."""
     expect, problems = {}, []
-    for raw, entry in (spec.get("expect-fail") or {}).items():
+    for raw, entry in (spec.get(key) or {}).items():
         number = raw if type(raw) is int and raw > 0 else 0
         entry = entry if isinstance(entry, dict) else {}
         if not number or not entry.get("reason") or not entry.get("rhs"):
-            problems.append(Result(qmd, display.line, f"{display.key} expect-fail {raw!r} needs a step number, a reason and the step's rhs"))
+            problems.append(Result(qmd, display.line, f"{display.key} {key} {raw!r} needs a step number, a reason and the step's rhs"))
         elif number > len(display.steps):
-            problems.append(Result(qmd, display.line, f"{display.key} has no step {number} to expect to fail"))
+            problems.append(Result(qmd, display.line, f"{display.key} has no step {number} for its {key} entry"))
         elif squeeze(str(entry["rhs"])) != squeeze(display.steps[number - 1].right):
             problems.append(Result(qmd, display.steps[number - 1].line,
-                                   f"{display.key} step {number} is no longer the step its expect-fail entry names"))
+                                   f"{display.key} step {number} is no longer the step its {key} entry names"))
         else:
             expect[number] = str(entry["reason"])
     return expect, problems
+
+
+# Definition steps (lds#3581; Ezra, 2026-12-02): a step that applies a definition says so,
+# as "definition of X" linked to the definition, and writes the definition in the form
+# the notes give it, such as the variance as the expectation of a squared deviation,
+# with the deviation glyph, rather than a squared difference.
+
+HEAD_RE = re.compile(r"^\s*([A-Za-z_]\w*)\s*\(")
+CALL_RE = re.compile(r"([A-Za-z_]\w*)\s*\(")
+
+
+def rule_head(rule: Rule) -> str | None:
+    """The notation a rule defines: the function its first rewrite rewrites, such as Var."""
+    match = HEAD_RE.match(rule.rewrites[0][0]) if rule.rewrites else None
+    return match.group(1) if match else None
+
+
+def definition_glyphs(notation: Notation, rule: Rule) -> list[str]:
+    """The notation a definition's form shows: its `glyphs`, or else each function its rewrite
+    writes that another definition defines, such as dev in Var(A) = E(dev(A)**2, src(A))."""
+    if rule.glyphs is not None:
+        return rule.glyphs
+    heads = {rule_head(r) for r in notation.rules.values() if r.definition and r is not rule} - {None, rule_head(rule)}
+    found = [name for _, rhs in rule.rewrites for name in CALL_RE.findall(rhs)]
+    return list(dict.fromkeys(n for n in found if n in heads))
+
+
+def count_notation(expr: sp.Basic, name: str) -> int:
+    """How many times a function (or symbol) of that name appears in an expression."""
+    return sum(1 for node in sp.preorder_traversal(expr)
+               if type(node).__name__ == name or getattr(node, "name", None) == name)
+
+
+def glyph_macros(notation: Notation, glyph: str) -> str:
+    """The macros that print a glyph, such as \\devn for dev, for a message."""
+    names = [f"\\{m}" for m, spec in notation.macros.items() if HEAD_RE.match(spec.template + "(")
+             and HEAD_RE.match(spec.template + "(").group(1) == glyph]
+    return " or ".join(names) if names else glyph
+
+
+def links_to(url: str, anchor: str) -> bool:
+    """Whether a link's target is the anchor, as a whole path segment: x/pds/... but not x/xpds/..."""
+    return url == anchor or url.endswith("/" + anchor)
+
+
+def term_of(rule: Rule) -> str:
+    return definition_term(rule.names[0]) if rule.names else rule.rule_id
+
+
+def passing_readings(checker: Checker, step: Step, left: sp.Expr, right: sp.Expr) -> list[tuple[Rule, ...]]:
+    """The readings of a step's justification under which the step follows, as check_step tries them."""
+    algebra = [r for r in checker.notation.rules.values() if r.algebra]
+    choices = [checker.notation.rules_for(name, url) for name, url in step.justification]
+    readings = itertools.islice(itertools.product(*choices), MAX_READINGS)
+    return [reading for reading in readings if checker.difference(left, right, algebra + list(reading)) == 0]
+
+
+def applied_rules(checker: Checker, reading: tuple[Rule, ...], left: sp.Expr, right: sp.Expr) -> list[Rule]:
+    """The definitions (and restatements of one) a step needs: without the rule, it no longer follows.
+
+    A definition the reading reaches through another rule's `uses`, such as the deviation
+    the variance uses, counts too, so citing the variance does not excuse expanding the deviation.
+    """
+    algebra = [r for r in checker.notation.rules.values() if r.algebra]
+    full = checker.closure(list(reading))
+    needed = []
+    for rule in full:
+        if not (rule.definition or rule.restates):
+            continue
+        # The closure already taken, minus this rule, with no `uses` left to bring it back.
+        rest = [dataclasses.replace(r, uses=[]) for r in full if r.rule_id != rule.rule_id]
+        if checker.difference(left, right, algebra + rest) != 0:
+            needed.append(rule)
+    return needed
+
+
+def rule_problem(checker: Checker, step: Step, rule: Rule, left: sp.Expr, right: sp.Expr) -> str | None:
+    """Why a step applies one definition wrongly, every reason at once, or None."""
+    notation = checker.notation
+    canonical = notation.rules.get(rule.restates) if rule.restates else rule
+    term = term_of(canonical or rule)
+    where = f" linked to {canonical.anchors[0]}" if canonical and canonical.anchors else ""
+    if rule.restates:
+        return (f"applies the definition of {term} in a form other than the one its definition gives; "
+                f"cite (definition of {term}){where}, and write the definition as given")
+    problems = []
+    cited = [(name, url) for name, url in step.justification if rule in notation.rules_for(name, url)]
+    if not any(says_definition(name) for name, _ in cited):
+        problems.append(f"applies the definition of {term}, so its justification should say (definition of {term}){where}")
+    elif rule.anchors and not any(url and any(links_to(url, a) for a in rule.anchors) for _, url in cited):
+        problems.append(f"applies the definition of {term}, so link (definition of {term}) to {rule.anchors[0]}")
+    head = rule_head(rule)
+    for glyph in definition_glyphs(notation, rule):
+        # The side the definition expands into (the one with fewer of what it defines) must gain the glyph;
+        # a step that also expands the glyph, as Var(A) to E((A - E(A))**2), skips the form.
+        folds = head is not None and count_notation(left, head) < count_notation(right, head)
+        before, after = (right, left) if folds else (left, right)
+        if count_notation(after, glyph) <= count_notation(before, glyph):
+            problems.append(f"applies the definition of {term} without the form its definition gives: "
+                            f"write it with {glyph_macros(notation, glyph)} first, and expand that in a step of its own")
+    return "; and it ".join(problems) or None
+
+
+def definition_problem(checker: Checker, step: Step) -> str | None:
+    """None when every definition the step applies is cited as one, linked, and written in its own form.
+    A step whose justification can be read several ways passes when one reading meets the rule."""
+    try:
+        left, right = checker.parse(step.left), checker.parse(step.right)
+        readings = passing_readings(checker, step, left, right)
+        problems = []
+        for reading in readings:
+            found = [rule_problem(checker, step, rule, left, right) for rule in applied_rules(checker, reading, left, right)]
+            found = [p for p in found if p]
+            if not found:
+                return None
+            problems.append("; and it ".join(found))
+    except ParseError:
+        return None  # check_step reports a step it cannot read
+    return problems[0] if problems else None
 
 
 _EVALUATOR = None
@@ -617,7 +766,8 @@ def check_display(checker: Checker, qmd: Path, display: Display, spec: dict) -> 
     if spec.get("identity"):
         return results, 0
     expect, problems = expected_failures(qmd, display, spec)
-    results += problems
+    exempt, exempt_problems = expected_failures(qmd, display, spec, key="definition-exempt")
+    results += problems + exempt_problems
     for number, step in enumerate(display.steps, start=1):
         failure = check_step(checker, step)
         where = f"{display.key}, step {number}"
@@ -627,6 +777,15 @@ def check_display(checker: Checker, qmd: Path, display: Display, spec: dict) -> 
             results.append(Result(qmd, step.line, f"{where}: {failure} (known: {expect[number]})", expected=True))
         elif failure is not None:
             results.append(Result(qmd, step.line, f"{where}: {failure}"))
+        if failure is not None:
+            continue  # a step that does not follow is reported once, by the check above
+        problem = definition_problem(checker, step)
+        if number in exempt and problem is None:
+            results.append(Result(qmd, step.line, f"{where} applies its definitions as given now; remove it from definition-exempt in the sidecar"))
+        elif number in exempt:
+            results.append(Result(qmd, step.line, f"{where}: {problem} (known: {exempt[number]})", expected=True))
+        elif problem is not None:
+            results.append(Result(qmd, step.line, f"{where}: {problem}"))
     return results, len(display.steps)
 
 
