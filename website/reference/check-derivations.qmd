@@ -39,7 +39,7 @@ displays:
     identity: true            # an equation to check by simulation alone
 ```
 
-A sidecar may also add `macros`, `sources`, `constants`, `operators`, `targets` and `rules` of its own,
+A sidecar may also add `macros`, `sources`, `constants`, `operators`, `targets`, and `rules` of its own,
 and may list a step as an expected failure,
 with a reason and the step's right-hand side, which pins the entry to its step:
 
@@ -83,9 +83,9 @@ simulated training sets crossed with new outcomes.
 The simulation expands only the rules marked `definition: true`,
 so a wrong rule, or a line a rule lets through that is false, fails there.
 
-The bundled notation and rules,
-in `check-derivations/derivations/notation.yml` and `check-derivations/derivations/rules.yml`,
-cover the lab's shared macros for prediction, bias and variance.
+The bundled files `check-derivations/derivations/notation.yml`
+and `check-derivations/derivations/rules.yml`
+cover the lab's shared macros for prediction, bias, and variance.
 A macro or justification the checker does not know is an error naming where to add it:
 the sidecar, a file passed as `notation`, or the bundled files here.
 When a step fails, fix the step or name the rule it needs;
@@ -109,7 +109,7 @@ because a check over nothing must not read as a pass.
 | `python-version` | string | `'3.x'` | Python version to set up; empty uses the runner's `python3` (composite action only). |
 | `working-directory` | string | `'.'` | The repository root (composite action only). |
 
-The action installs pinned SymPy, PyYAML and NumPy in a virtual environment under the runner's temp directory.
+The action installs pinned SymPy, PyYAML, and NumPy in a virtual environment under the runner's temp directory.
 
 ## Example
 
@@ -133,9 +133,9 @@ jobs:
 
 ## Running it locally
 
-With SymPy, PyYAML and NumPy installed,
+With SymPy, PyYAML, and NumPy installed,
 `python3 ../gha/check-derivations/check_derivations.py` checks every sidecar under the current directory,
-and `--dirs`, `--notation` and `--no-fail` match the inputs
-(or set `CDV_DIRS`, `CDV_NOTATION` and `CDV_FAIL`).
+and `--dirs`, `--notation`, and `--no-fail` match the inputs
+(or set `CDV_DIRS`, `CDV_NOTATION`, and `CDV_FAIL`).
 Name a subfile or sidecar to check it alone.
 The self-test is `python3 -m pytest check-derivations/tests -q`.
