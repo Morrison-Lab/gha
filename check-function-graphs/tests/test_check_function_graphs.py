@@ -231,6 +231,44 @@ def test_subfile_definition_finds_the_example_in_its_parent_page(repo):
     assert _run("HEAD").findings == []
 
 
+EXP_DEF = (
+    "::: {#def-exponential-function}\n#### Exponential function\n\n"
+    "The **exponential function** is\n\n$$\nf(x) = e^x\n$$\n\n:::\n"
+)
+
+
+def _mds_layout(repo, example: str):
+    """mds's layout: an ``mds -> .`` symlink, and every include, nested ones
+    too, written from the project root as ``mds/_subfiles/...`` (gha#2264,
+    shaped on mds#942's exponential-function section)."""
+    (repo / "mds").symlink_to(".")
+    _git(repo, "add", "mds")
+    _commit(repo, "x.qmd", "text\n")
+    _write(repo, "_subfiles/algebra/_def-exponential-function.qmd", EXP_DEF)
+    _write(repo, "_subfiles/algebra/_sec_algebra_exponentials.qmd",
+           "{{< include mds/_subfiles/algebra/_def-exponential-function.qmd >}}\n"
+           + example)
+    _write(repo, "algebra.qmd",
+           "{{< include mds/_subfiles/algebra/_sec_algebra_exponentials.qmd >}}\n")
+
+
+def test_root_relative_nested_include_finds_the_example_in_its_section(repo):
+    _mds_layout(repo,
+                "\n::: {#exm-exponential-function}\n#### e to the x\n\n"
+                "```{r}\n#| label: fig-exponential-function\n"
+                "curve(exp, -2, 2)\n```\n\n:::\n")
+    assert _run("HEAD").findings == []
+
+
+def test_root_relative_nested_include_still_flags_an_example_with_no_graph(repo):
+    _mds_layout(repo,
+                "\n::: {#exm-exponential-function}\n#### e to the x\n\n"
+                "At $x = 1$ it is $e$.\n\n:::\n")
+    found = _run("HEAD").findings
+    assert [(rel, d.start) for rel, d in found] == [
+        ("_subfiles/algebra/_def-exponential-function.qmd", 1)]
+
+
 def test_no_base_ref_skips_instead_of_scanning_the_tree(repo):
     _commit(repo, "old.qmd", NO_GRAPH)
     report = _run("")
