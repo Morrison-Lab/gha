@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Check that each line of a displayed derivation follows from the line before it.
 
 Moved here from Morrison-Lab/lds (lds#3523, steps 1 to 3); the reference page is

@@ -1,3 +1,4 @@
+# check-one-function-per-file: allow-multiple
 """Check derivations and identities by simulation, for check_derivations.py (lds#3523, step 2).
 
 The step check asks whether each line follows from the one before by the rules it names.
