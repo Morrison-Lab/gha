@@ -1074,6 +1074,22 @@ runs:
           rather than leaving the PR thread silent. Still close with the
           explicit `### Verdict` status line required above — restating that
           the prior verdict stands is not itself the status line.
+          When the prior verdict was not clean, a confirming review still
+          settles each of its findings under `### Earlier findings`, as the
+          Prior review context says: fixed, rebutted, or still open (gha#2270).
+
+          **Write the review as the lab's style guide asks
+          ([psw](https://morrison-lab.github.io/psw/chapters/software-text.html)),
+          because people read it to decide what to do next.**
+          Use the active voice and name who acts: "I checked", "the author
+          fixed", "this commit adds". Make the actor the subject, never a
+          clause: write "I did not check X", not "Whether X holds is not
+          settled". Answer each question the review raises. When you can check
+          something, check it and state the result; when you cannot, say what
+          you did not check, why, and who will. A sentence that only reports
+          that a question is open, such as "Whether the earlier findings are
+          still open is not settled by this review", is a defect in the
+          review, and the verdict classifier reads it as NOT_CLEAN.
           ${{ inputs.workflow-fallback == 'true' && '**Workflow-file fallback (gha#598).** This checkout restored the entire `.github/workflows/` tree (YAML and `scripts/`) from the default branch so the review would not execute untrusted workflow YAML from the PR head. On-disk files there are therefore NOT the PR versions. Take those diffs from the saved PR diff file and from `gh pr diff`. Do not `git checkout` PR-head files under `.github/workflows/` back into this tree.' || '' }}
           ${{ inputs.prompt-addendum }}
         # Forced off. Tag mode posts a live tracking comment through the
