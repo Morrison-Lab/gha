@@ -2396,6 +2396,52 @@ jobs:
           fi
           echo "check-credential-shape wired through correctly: $BAD_DETAIL"
 
+  # gha#2297: the Claude OAuth token selector claude-code-review.yml and
+  # claude.yml run before every model call. The offline table drives the
+  # script with a fake CLI; the two `uses:` calls prove the composite's
+  # github.action_path wiring, and the second one installs the real CLI and
+  # probes two fake tokens, which the API rejects at the door for nothing.
+  select-claude-token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run select-claude-token tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-select-claude-token-tests.sh
+      - name: Exercise select-claude-token with one token
+        id: one
+        uses: ./.github/actions/select-claude-token
+        with:
+          tokens: 'not-a-real-token-one'
+      - name: Exercise select-claude-token with two rejected tokens
+        id: two
+        uses: ./.github/actions/select-claude-token
+        with:
+          tokens: 'not-a-real-token-a not-a-real-token-b'
+      - name: Assert the composite's outputs
+        shell: bash
+        env:
+          ONE_INDEX: ${{ steps.one.outputs.index }}
+          ONE_STATUS: ${{ steps.one.outputs.status }}
+          ONE_IS_SET: ${{ steps.one.outputs.token == 'not-a-real-token-one' }}
+          TWO_INDEX: ${{ steps.two.outputs.index }}
+          TWO_COUNT: ${{ steps.two.outputs.count }}
+          TWO_STATUS: ${{ steps.two.outputs.status }}
+          TWO_IS_FIRST: ${{ steps.two.outputs.token == 'not-a-real-token-a' }}
+        run: |
+          set -euo pipefail
+          fail=0
+          [[ "$ONE_INDEX" == 1 && "$ONE_STATUS" == single && "$ONE_IS_SET" == true ]] || { echo "::error::one token: index=$ONE_INDEX status=$ONE_STATUS token-set=$ONE_IS_SET"; fail=1; }
+          # Both fake tokens are rejected (401), so the selector must fall back
+          # to the first. `inconclusive` here would mean the CLI never ran,
+          # which is the install path this step exists to prove.
+          [[ "$TWO_INDEX" == 1 && "$TWO_COUNT" == 2 && "$TWO_STATUS" == none-available && "$TWO_IS_FIRST" == true ]] || { echo "::error::two tokens: index=$TWO_INDEX count=$TWO_COUNT status=$TWO_STATUS first=$TWO_IS_FIRST"; fail=1; }
+          exit "$fail"
+
   # gha#543: the review-failure comment claude-code-review.yml posts when a
   # review run finishes without a usable verdict. Kept as its own job rather
   # than folded into review-fail-check, so a failure here is attributable at a

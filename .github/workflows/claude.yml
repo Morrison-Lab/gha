@@ -315,6 +315,20 @@ on:
       # required secrets before this workflow's mention-filter `if:` can run.
       # The trusted-author `if:` already gates who can trigger a run.
       CLAUDE_CODE_OAUTH_TOKEN:
+        description: >-
+          Claude OAuth token. It may hold several tokens, one per line, in
+          priority order; the agent uses the first one that still answers
+          (gha#2297).
+        required: false
+      # Further tokens, tried after every token in CLAUDE_CODE_OAUTH_TOKEN, in
+      # number order (gha#2297). Optional, so declaring them breaks no caller.
+      CLAUDE_CODE_OAUTH_TOKEN_2:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_3:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_4:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_5:
         required: false
       ANTHROPIC_API_KEY:
         required: false
@@ -871,6 +885,16 @@ jobs:
           extra-secret-names: ${{ inputs.extra-secret-names }}
           secrets-json: ${{ toJson(secrets) }}
 
+      # gha#2297: use the first of the repository's Claude OAuth tokens that
+      # still answers. With one token this returns it without a probe, and it
+      # never fails the job.
+      - name: Select Claude OAuth token
+        id: select-token
+        if: steps.gate.outputs.skip != 'true'
+        uses: Morrison-Lab/gha/.github/actions/select-claude-token@v3
+        with:
+          tokens: ${{ format('{0} {1} {2} {3} {4}', secrets.CLAUDE_CODE_OAUTH_TOKEN, secrets.CLAUDE_CODE_OAUTH_TOKEN_2, secrets.CLAUDE_CODE_OAUTH_TOKEN_3, secrets.CLAUDE_CODE_OAUTH_TOKEN_4, secrets.CLAUDE_CODE_OAUTH_TOKEN_5) }}
+
       - name: Run Claude Code
         id: claude
         if: steps.gate.outputs.skip != 'true'
@@ -881,7 +905,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ steps.select-token.outputs.token }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           # Let Claude read CI results (check runs / job logs) on PRs.
           additional_permissions: |
