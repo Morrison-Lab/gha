@@ -2759,6 +2759,109 @@ CLASSIFY_UNFENCED_RERUN=1 run_test "gha#1021: a stray rerun variable in the envi
   '<!-- review-data: {"schema_version": "1.1", "commit_sha": "775e349aaaaa", "verdict": "CLEAN", "findings": []} -->')" \
 "true" "ready-for-merge" "0" "$fence_1021_head"
 
+# gha#2270: a round that leaves the earlier round's findings unsettled is not
+# clean, whatever its verdict line says. The first case is the
+# Morrison-Lab/lds#3507 review's own wording.
+run_test "gha#2270: CLEAN that did not recheck earlier findings fails closed" \
+"## Review
+
+The new commit only touches the calendar. The previous round raised three findings.
+I did not recheck them against the current head. I am not re-raising them here, and they remain for the author to settle.
+
+### Verdict
+
+**Ready for merge**
+
+Whether the earlier findings are still open is not settled by this review." \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2270: the clausal-subject admission alone fails closed" \
+"### Verdict
+
+**Ready for merge.** Whether the prior findings are fixed is not settled here." \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2270: earlier findings left unverified fails closed" \
+"### Verdict
+
+**Ready for merge** -- the earlier findings remain unverified." \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2270: settling each earlier finding stays clean" \
+"## Review
+
+Earlier findings, checked against the head:
+
+- chapters/a.qmd:12 -- fixed in 1a2b3c4.
+- chapters/b.qmd:40 -- rebutted; the author's comment shows the file matches main, and I accept it.
+
+### Verdict
+
+**Ready for merge**" \
+"true" "ready-for-merge"
+
+run_test "gha#2270: a negated admission stays clean" \
+"### Verdict
+
+**Ready for merge.** No earlier findings remain unverified: I rechecked all three." \
+"true" "ready-for-merge"
+
+run_test "gha#2270: a fenced admission is not the review's own" \
+"## Review
+
+The prior round closed with this line:
+
+\`\`\`text
+Whether the earlier findings are still open is not settled by this review.
+\`\`\`
+
+All three earlier findings are fixed.
+
+### Verdict
+
+**Ready for merge**" \
+"true" "ready-for-merge"
+
+run_test "gha#2270: a None-of-the negation stays clean" \
+"### Verdict
+
+**Ready for merge.** None of the earlier findings remain unverified: I rechecked all three." \
+"true" "ready-for-merge"
+
+# A Whether clause that the sentence answers is not an admission (review of
+# gha#2271 on 55ff027d).
+run_test "gha#2270: an answered Whether clause stays clean" \
+"### Verdict
+
+**Ready for merge.** Whether the earlier findings are fixed: yes, all three." \
+"true" "ready-for-merge"
+
+run_test "gha#2270: an answered open-predicate Whether clause stays clean" \
+"### Verdict
+
+**Ready for merge.** Whether the earlier findings are still open: no, all three are fixed." \
+"true" "ready-for-merge"
+
+run_test "gha#2270: a quoted admission is not the review's own" \
+"## Review
+
+The prior round closed with this line, which I now settle:
+
+> Whether the earlier findings are still open is not settled by this review.
+
+All three are fixed on the head.
+
+### Verdict
+
+**Ready for merge**" \
+"true" "ready-for-merge"
+
+run_test "gha#2270: a Needs-more-work review keeps its own slug" \
+"### Verdict
+
+**Needs more work.** I did not recheck the earlier findings." \
+"false" "needs-more-work"
+
 echo "classify-review-verdict tests: $passed passed, $failed failed."
 
 if (( failed > 0 )); then

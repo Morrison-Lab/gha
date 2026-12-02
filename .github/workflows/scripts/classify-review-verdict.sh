@@ -119,7 +119,54 @@ def _has_no_diff_claim():
         return True
     return False
 
+# gha#2270: a round that leaves an earlier round's findings unsettled is not
+# clean. On Morrison-Lab/lds#3507 a one-commit round wrote "I did not recheck
+# them against the current head ... they remain for the author to settle" and
+# "Whether the earlier findings are still open is not settled by this review.",
+# then gave the verdict CLEAN, and require-clean-verdict passed. The prompt now
+# asks each round to mark every earlier finding fixed, rebutted, or still open;
+# this guard fails closed when the review's own words say it did not.
+# Matched over the whole review, outside quotes, code, fences, and blockquotes,
+# because the admission sat in the body as well as under the verdict.
+_PRIOR = r"(?:earlier|prior|previous|last\s+round(?:['’]s)?|open)"
+_UNSETTLED_PRIOR_RE = re.compile(
+    r"(?i)(?<!\bno\s)(?<!\bnone\sof\s)(?<!\bnone\sof\sthe\s)(?:"
+    # "not settled by this review", "is not settled in this round"
+    r"\bnot\s+(?:been\s+)?settled\s+(?:by|in)\s+this\s+(?:review|round)\b|"
+    # "I did not recheck them", "did not re-verify the earlier findings"
+    r"\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+"
+    rf"(?:them|those|these|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
+    # "they remain for the author to settle"
+    r"\bremains?\s+for\s+the\s+(?:author|maintainer|reviewer)s?\s+to\s+(?:settle|resolve|verify|confirm|check)\b|"
+    # "the earlier findings remain unsettled / unverified / unchecked"
+    rf"\b{_PRIOR}\s+findings?\s+(?:remains?|are\s+still|is\s+still|stay|stays)\s+"
+    r"(?:unsettled|unverified|unchecked|unconfirmed|undetermined|unknown)\b|"
+    # a sentence opening "Whether the earlier findings are ...": the clause as
+    # subject that reports a question open instead of answering it. The open
+    # predicate must follow in the same clause, so a sentence that answers
+    # ("Whether the earlier findings are fixed: yes, all three.") passes.
+    rf"(?:^[ \t>*_-]*|[.!?:][*_)]*\s+)whether\s+(?:the\s+|any\s+of\s+the\s+)?{_PRIOR}\s+findings?\s"
+    r"[^,:;.!?\n]*?\b(?:is|are|was|were|remains?)\s+(?:still\s+|yet\s+)?"
+    r"(?:not\s+(?:yet\s+)?(?:settled|known|clear|decided|determined|resolved|verified|checked)"
+    r"|unsettled|unclear|unknown|undecided|unresolved|unverified|unchecked|open|an\s+open\s+question)\b"
+    # ...and not answered at once: "Whether the earlier findings are still
+    # open: no, all three are fixed." passes.
+    r"(?!\s*[:?])"
+    r")",
+    re.MULTILINE,
+)
+
+
+def _has_unsettled_prior_findings():
+    if not text:
+        return False
+    stripped_lines = strip_machine_payloads(strip_quoted_strings(strip_code_spans(text.splitlines())))
+    return bool(_UNSETTLED_PRIOR_RE.search("\n".join(stripped_lines)))
+
+
 def record(clean, slug):
+    if clean == "true" and _has_unsettled_prior_findings():
+        clean, slug = "false", "unsettled-prior-findings"
     if unreviewed_commits > 0:
         if slug == "skipped":
             clean, slug = "false", "unreviewed-commits-skipped"
