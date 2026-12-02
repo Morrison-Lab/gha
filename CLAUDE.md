@@ -743,7 +743,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   A page split repoints `old.qmd#id` links across many lines of old prose,
   and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
   Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
-  `DeletedTexts` also passes a line whose only change is a `\mid` rewritten with `\condE`, `\given` and the like (`condition_free`),
+  `DeletedTexts` also passes a line whose only change is a `\mid` rewritten with `\condE`, `\given`, and the like (`condition_free`),
   so a conditioning sweep does not reflag the old lines it touches (Morrison-Lab/pds#556).
   A check that judges moved lines too drops spelling-only lines with `diffscope.spelling_only_lines`, as `check-definition-equations` does.
   `mdmask.py` beside it holds the Markdown masking (code spans, HTML comments, and the fence pattern) that `check-write-idiom`, `check-fform-paren`, `check-macro-expansions`, and `check-local-macros` share.
