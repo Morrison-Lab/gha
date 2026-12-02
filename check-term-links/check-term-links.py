@@ -113,6 +113,21 @@ BARE_OPT_OUT_RE = re.compile(r"<!--\s*check-term-links:\s*(?:allow|ignore)(?:\s*
 
 DISPLAY_MATH_RE = re.compile(r"\$\$.*?\$\$", re.S)
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$(?![\d$])")
+# `INLINE_MATH_RE` over a line whose code spans are held as `HELD`, not blanked (gha#1143).
+# Inline R prints a number, so a `$` right before held code may be a currency
+# dollar, as knitr's `$12` is: pandoc never closes math at a `$` followed by a digit.
+# A span that opens on held code (`$`r fee` ...`) therefore does not close before held
+# code either, while a span that opens on anything else (`$x$` then `` `r y` ``) may.
+HELD = "\0"
+HELD_INLINE_MATH_RE = re.compile(
+    r"(?<![\\$])\$(?:"
+    r"(?![\s\0])(?:[^$\\\n]|\\.)+?(?<!\s)\$(?![\d$])"
+    r"|(?=\0)(?:[^$\\\n]|\\.)+?(?<!\s)\$(?![\d$\0])"
+    r")"
+)
+# What held code inside inline math becomes: not a space, so the math still
+# matches `INLINE_MATH_RE` in `mask_inline`, which then blanks it.
+HELD_IN_MATH = "0"
 SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}", re.S)
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)(?:\{[^}]*\})?")
 ATTR_RE = re.compile(r"\{[^{}\n]*\}")
@@ -304,6 +319,18 @@ def mask_inline(text: str) -> str:
     return ATTR_RE.sub(blank, text)
 
 
+def release_held_code(line: str) -> str:
+    """Turn held code spans into spaces, except inside inline math.
+
+    Blanking ``$p = `r 0.5`$``'s code span with spaces left a space before the
+    closing `$`, which `INLINE_MATH_RE` refuses, so the math read as prose
+    (gha#1143).  Code inside math is filled with `HELD_IN_MATH` instead, so
+    `mask_inline` still finds the math and blanks it.
+    """
+    line = HELD_INLINE_MATH_RE.sub(lambda m: m.group(0).replace(HELD, HELD_IN_MATH), line)
+    return line.replace(HELD, " ")
+
+
 def preprocess(lines: Sequence[str]) -> Tuple[List[str], Set[int]]:
     """Return each line with front matter, code fences and comments blanked, and the opted-out line numbers."""
     out: List[str] = []
@@ -350,8 +377,8 @@ def preprocess(lines: Sequence[str]) -> Tuple[List[str], Set[int]]:
         if LINE_OPT_OUT_RE.search(raw):
             opted.add(idx)
         # Blank comments and code spans; a comment left open runs on to later lines.
-        line, in_comment = mdmask.mask_markdown_line(raw, in_comment)
-        out.append(line)
+        line, in_comment = mdmask.mask_markdown_line(raw, in_comment, code_fill=HELD)
+        out.append(release_held_code(line))
     return out, opted
 
 
