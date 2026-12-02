@@ -107,7 +107,8 @@ Each definition it needs must pass three tests.
   A definition `uses` the definitions of its glyphs,
   so a step that skips the form still follows,
   and is reported for skipping it.
-  A definition a step reaches through another rule's `uses` is held to the same tests,
+  A definition a step reaches through another rule's `uses`
+  is held to the same tests,
   so citing the variance alone does not excuse expanding the deviation.
   Read the other way, a step that folds a definition back into its notation
   must show the glyphs on the line before.
