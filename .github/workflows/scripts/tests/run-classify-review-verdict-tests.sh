@@ -2806,6 +2806,22 @@ run_test "gha#2270: a negated admission stays clean" \
 **Ready for merge.** No earlier findings remain unverified: I rechecked all three." \
 "true" "ready-for-merge"
 
+run_test "gha#2270: a fenced admission is not the review's own" \
+"## Review
+
+The prior round closed with this line:
+
+\`\`\`text
+Whether the earlier findings are still open is not settled by this review.
+\`\`\`
+
+All three earlier findings are fixed.
+
+### Verdict
+
+**Ready for merge**" \
+"true" "ready-for-merge"
+
 run_test "gha#2270: a None-of-the negation stays clean" \
 "### Verdict
 
