@@ -1405,8 +1405,9 @@ cookieconsent.run({
 <p>Diff-scoped check that flags the natural numbers in math, in any spelling, and the integers with a <code>+</code> script. Sources disagree about whether these sets include 0: ISO 80000-2 includes it in the natural numbers, and many analysis and number-theory texts start at 1. The lab writes <code>\nonnegints</code> (the set of 0, 1, 2, and so on) or <code>\posints</code> (the set of 1, 2, 3, and so on) instead, from the Morrison-Lab/macros library. The rule is in the “The nonnegative and positive integers” entry of the macros repository’s <code>notation-choices.qmd</code>.</p>
 <p>The check reads the lines a pull request adds to <code>.qmd</code>, <code>.Rmd</code>, and <code>.md</code> files. It flags these forms:</p>
 <ul>
-<li>the natural numbers in math: <code>\mathbb{N}</code>, <code>\mathbb N</code>, <code>\Nat</code>, <code>\bbN</code>, <code>\N</code>, or <code>\naturals</code>, with or without a script, so <code>\mathbb{N}_0</code>, <code>\mathbb{N}_1</code>, <code>\mathbb{N}^*</code>, and <code>\mathbb{N}^+</code> too;</li>
-<li>the integers with a <code>+</code> subscript or superscript in math: <code>\mathbb{Z}^+</code>, <code>\mathbb{Z}_{+}</code>, <code>\bbZ^{+}</code>, <code>\Z^+</code>, or <code>\integers^+</code>;</li>
+<li>the natural numbers in math: <code>\mathbb{N}</code>, <code>\mathbb N</code>, <code>\Bbb N</code>, <code>\mathbbm{N}</code>, <code>\mathds{N}</code>, <code>\Nat</code>, <code>\bbN</code>, <code>\N</code>, or <code>\naturals</code>, with or without a script, so <code>\mathbb{N}_0</code>, <code>\mathbb{N}_1</code>, <code>\mathbb{N}^*</code>, and <code>\mathbb{N}^+</code> too;</li>
+<li>the integers with a <code>+</code> subscript or superscript in math, after any other script: <code>\mathbb{Z}^+</code>, <code>\mathbb{Z}_{+}</code>, <code>\bbZ^{+}</code>, <code>\Z^+</code>, <code>\integers^+</code>, or <code>\mathbb{Z}^n_+</code>;</li>
+<li>the integers with a lower bound of 0 or 1 spelled out in math, such as <code>\mathbb{Z}_{\geq 0}</code> or <code>\bbZ_{&gt;0}</code>, which is what the two macros print;</li>
 <li>the double-struck N character (U+2115), and the double-struck Z character (U+2124) followed by a superscript or subscript plus, anywhere outside code.</li>
 </ul>
 <p>Each finding reports the file, the line, and the expression, and names the two macros to write instead.</p>
@@ -1414,9 +1415,9 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="what-passes">What passes</h2>
 <p>The check does not flag:</p>
 <ul>
-<li><code>\bbZ</code> or <code>\mathbb{Z}</code> with no <code>+</code> script;</li>
-<li><code>\mathbb{Z}_{\geq 0}</code> spelled out, which <code>check-macro-expansions</code> reports with the macro that prints it;</li>
+<li><code>\bbZ</code> or <code>\mathbb{Z}</code> with no <code>+</code> script and no lower bound of 0 or 1;</li>
 <li>a longer macro name that shares a prefix, such as <code>\Nu</code> or <code>\Nabla</code>;</li>
+<li>a line that defines a macro, with <code>\def</code>, <code>\newcommand</code>, or <code>\providecommand</code>;</li>
 <li>a LaTeX command outside math;</li>
 <li>code fences, code spans, HTML comments, and YAML front matter;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-number-sets: allow: &lt;reason&gt; --&gt;</code>. The reason is required. A passage that compares notations, or the definition that introduces the natural numbers, is the expected use.</li>
@@ -1470,6 +1471,11 @@ cookieconsent.run({
 <td>a count’s range</td>
 </tr>
 <tr class="odd">
+<td>macros</td>
+<td>13</td>
+<td>the <code>notation-choices.qmd</code> entry that compares notations</td>
+</tr>
+<tr class="even">
 <td>rme</td>
 <td>0</td>
 <td></td>
