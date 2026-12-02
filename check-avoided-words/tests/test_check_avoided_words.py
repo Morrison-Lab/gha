@@ -178,6 +178,37 @@ def test_bare_intercept_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, c
     assert "intercept term" in out
 
 
+@pytest.mark.parametrize("text, phrase", [
+    ("&= Y_i - \\mu_i + \\mu_i && \\text{(add and subtract } \\mu_i\\text{)}", "add and subtract"),
+    ("Adding and subtracting the average fit splits the error.", "adding and subtracting"),
+    ("We subtract and then add $\\mu$.", "subtract and then add"),
+    ("Add zero in the form $\\mu - \\mu$.", "add zero in the form"),
+])
+def test_add_subtract_forms(text, phrase):
+    assert found(text) == {1: ("add-subtract", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "Add $\\mu_i$ to both sides of the equation.",
+    "Subtract the mean, then divide by the standard deviation.",
+    "Adding zero changes nothing.",
+    "Students add and subtract <!-- check-avoided-words: allow --> fractions.",
+])
+def test_add_subtract_passes_other_uses(text):
+    assert found(text) == {}
+
+
+def test_add_subtract_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nAdding and subtracting the mean gives the split.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 0
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=2::" in out
+    assert "Start from the side that simplifies" in out
+
+
 def test_optional_step_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
     repo, git = _repo(tmp_path)
     (repo / "page.qmd").write_text("prose\nOptionally, plot the fit.\n")

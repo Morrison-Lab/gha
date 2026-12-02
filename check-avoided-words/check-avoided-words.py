@@ -3,7 +3,7 @@
 r"""
 Flag words and phrases that a style source advises against, in prose.
 
-Thirteen rules; the first three each have a source that was read (psw#418),
+Fourteen rules; the first three each have a source that was read (psw#418),
 and the rest are psw's own (psw#427, psw#442) or a lab reviewer's (gha#1402,
 gha#1568):
 
@@ -104,6 +104,16 @@ gha#1568):
   compound or id ("intercept-only", ``@exr-rss-deriv-intercept``), code,
   math, quotes, italics and blockquote lines pass. Warn-only while the rule
   is new; where annotation-gate runs, the warning still fails the PR.
+
+- **add-and-subtract steps**: "add and subtract", "adding and subtracting",
+  "subtract and add", and "adding zero in the form", in prose or in a
+  derivation's justification. A term added and subtracted to turn one side
+  into the other comes out of nowhere; start from the other side and simplify
+  toward this one instead (psw's "Start from the side that simplifies"; Ezra,
+  2026-12-02). gha's ``check-derivations`` catches the step itself, under any
+  name, in the displays a sidecar names; this rule covers every other page.
+  Arithmetic that really adds and subtracts, such as "add and subtract
+  fractions", takes the allow comment. Warn-only while the rule is new.
 
 What is flagged is deliberately narrow. ``above`` and ``below`` are flagged
 only in the position senses (after a document noun, after "as shown/noted/..."
@@ -268,12 +278,23 @@ def _mask_intercept(masked: str) -> str:
     return _mask_british(masked)
 
 
+# A derivation step that adds and subtracts a term (Ezra, 2026-12-02): the
+# words that name it, in any order and tense, and "adding zero in the form".
+_ADD = r"add(?:s|ed|ing)?"
+_SUB = r"subtract(?:s|ed|ing)?"
+ADD_SUBTRACT_RE = re.compile(
+    r"(?i)\b(?P<phrase>" + _ADD + r"\s+and\s+(?:then\s+)?" + _SUB
+    + r"|" + _SUB + r"\s+and\s+(?:then\s+)?" + _ADD
+    + r"|" + _ADD + r"\s+zero\s+in\s+the\s+form)\b"
+)
+
+
 # Rules that fail the run whatever CAW_FAIL says (gha#1402: Ezra asked for a
 # failing check; since gha#1473 every rule fails by default).
 ALWAYS_FAIL = frozenset({"parenref", "thing", "vague"})
 # Rules in their trial period: a finding is a warning and never fails the run
 # (gha#1570: warn-only first; promote after several PRs with no false positive).
-WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref"})
+WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract"})
 RULES = (
     ("position", POSITION_RE,
      'Refer to a place in the document by its label, not "above" or "below"; '
@@ -334,6 +355,13 @@ RULES = (
      "zero; they differ whenever another term is nonzero at zero input "
      "(Ezra, 2026-11-22; psw#701). A deliberate use takes the "
      "check-avoided-words allow comment."),
+    ("add-subtract", ADD_SUBTRACT_RE,
+     "Do not add and subtract a term to turn one side of a derivation into "
+     "the other: the term comes out of nowhere. Start from the other side and "
+     "simplify toward this one, or solve a definition for the term you want "
+     '(psw, "Start from the side that simplifies"; Ezra, 2026-12-02). '
+     "Arithmetic that really adds and subtracts, such as adding and "
+     "subtracting fractions, takes the check-avoided-words allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
      'trailing "(@def-x)" crossref or "([why](url))" link '
