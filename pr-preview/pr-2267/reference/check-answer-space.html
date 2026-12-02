@@ -1416,7 +1416,7 @@ cookieconsent.run({
 <li>the room is the blank space from that row to the next question, or the section heading right above it, on the same page, or else to the page’s foot, above the page number;</li>
 <li>the answer’s length is the question’s inked height in the key, minus its inked height in the student copy, where the key’s question ends at a line opening with a <code>key-stop</code> word, such as a grading rubric’s “Grading”, since a student writes no rubric.</li>
 </ul>
-<p>A question fails when its room is below <code>min-space</code>, or below <code>ratio</code> times its answer’s length. A need larger than a fresh page holds below the question’s own text is capped at that, so a long answer asks for a page to itself. A question whose own text fills its page gets no cap and fails, since no page leaves room below it. The room counts only the page the question ends on.</p>
+<p>A question fails when its room is below <code>min-space</code>, or below <code>ratio</code> times its answer’s length. A need larger than a fresh page holds below the question’s own text is capped at that, so a long answer asks for a page to itself. A question whose own text leaves less than <code>min-space</code> on a fresh page gets no cap and fails, since no page leaves enough room below it. The room counts only the page the question ends on.</p>
 <p>The check exits 2, whatever <code>fail</code> says, when a <code>files</code> glob matches no student PDF, a key is missing, a PDF holds no question heading, or a key lacks a question the student copy has, because a check over nothing must not read as a pass.</p>
 </section>
 <section id="inputs" class="level2">
