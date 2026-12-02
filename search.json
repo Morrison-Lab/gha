@@ -4656,279 +4656,183 @@
     ]
   },
   {
-    "objectID": "reference/check-result-definition-links.html",
-    "href": "reference/check-result-definition-links.html",
-    "title": "check-result-definition-links.yml",
+    "objectID": "reference/check-quarto-manuscript.html",
+    "href": "reference/check-quarto-manuscript.html",
+    "title": "check-quarto-manuscript.yml",
     "section": "",
-    "text": "Diff-scoped, warn-only check for the lab’s rule (Ezra, 2026-11-09) that every result div links at least one definition. A reader of a theorem, lemma, corollary, or proposition can then reach the meaning of the terms it uses.\nThe check flags a #thm-, #lem-, #cor-, or #prp- div that holds no definition link. A definition link is either:\nA link inside a comment or a code fence does not count. A link in a nested proof does count. A result with no defined term to link, such as an identity between numbers, is exempt with &lt;!-- check-result-definition-links: allow: reason --&gt;.\nA div is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing results are fixed when someone edits them anyway. It only warns by default; set fail: true after a measured corpus shows no false positive.",
+    "text": "Bundles the standard check suite for Quarto manuscript and academic paper repositories (such as Morrison-Lab/qmt). Replaces individual workflow files with a single composite action or reusable workflow call.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-result-definition-links.yml"
+      "check-quarto-manuscript.yml"
     ]
   },
   {
-    "objectID": "reference/check-result-definition-links.html#inputs",
-    "href": "reference/check-result-definition-links.html#inputs",
-    "title": "check-result-definition-links.yml",
-    "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nfail\nfalse\nFail on a finding; false warns\n\n\nwhole-tree\nfalse\nCheck every result div, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-result-definition-links.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-result-definition-links.html#usage",
-    "href": "reference/check-result-definition-links.html#usage",
-    "title": "check-result-definition-links.yml",
-    "section": "Usage",
-    "text": "Usage\nCopy examples/check-result-definition-links.yml to .github/workflows/check-result-definition-links.yml.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-result-definition-links.yml"
-    ]
-  },
-  {
-    "objectID": "reference/lint-changed-lines.html",
-    "href": "reference/lint-changed-lines.html",
-    "title": "lint-changed-lines.yml",
-    "section": "",
-    "text": "Run lintr over the R files a pull request changes, but report only the lints on lines the PR actually added or modified – not whole changed files. This lets lint rules be adopted or tightened incrementally: new and edited code must comply, while untouched legacy code in the same file is left alone until a PR naturally edits it.\nContrast with a whole-file “lint changed files” gate, which fails on function definitions a PR never touched – forcing either a repo-wide reformat or disabling the linter. lint-changed-lines is the incremental alternative. The whole-file, whole-package, and whole-project forms live in lint-changed-files.yml, selected by a scope input; that capability does not fold this one in, because the added-lines diffing here is different machinery.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "lint-changed-lines.yml"
-    ]
-  },
-  {
-    "objectID": "reference/lint-changed-lines.html#how-it-works",
-    "href": "reference/lint-changed-lines.html#how-it-works",
-    "title": "lint-changed-lines.yml",
-    "section": "How it works",
-    "text": "How it works\nThe workflow checks out the PR head commit (not the default refs/pull/N/merge ref), sets up R, installs the package (so object_usage_linter can resolve the package’s own functions), then runs lintr on each changed R file and keeps only the lints whose line falls on a line the PR added or modified. Those changed lines are parsed from the GitHub “list PR files” API patch, whose line numbers are relative to the PR head – which is why the checkout is pinned to the head commit, so on-disk line numbers match.\nMust be triggered by pull_request (the changed-line set comes from the PR).\nA self-hosted runner that already has R keeps it: the workflow skips setup-r, whose apt-get step needs passwordless sudo.\nA repository with no DESCRIPTION in path, or with install-package: false, skips setup-r-dependencies: the workflow installs gh, lintr and any extra-packages from CRAN (plain package names only) and skips R CMD INSTALL. On Linux, when the runner sets no CRAN mirror, it installs Posit Package Manager binaries.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "lint-changed-lines.yml"
-    ]
-  },
-  {
-    "objectID": "reference/lint-changed-lines.html#inputs",
-    "href": "reference/lint-changed-lines.html#inputs",
-    "title": "lint-changed-lines.yml",
-    "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\npath\nstring\n'.'\nPath to the R package root (the directory holding DESCRIPTION, if any).\n\n\ninstall-quarto\nboolean\nfalse\nInstall Quarto when setting up R dependencies.\n\n\nuse-renv\nboolean\nfalse\nRestore dependencies with renv (setup-renv) instead of DESCRIPTION-based setup-r-dependencies.\n\n\nrenv-cache-version\nstring\n'1'\nCache version suffix passed to setup-renv.\n\n\napt-packages\nstring\n''\nExtra apt packages to install before setting up dependencies (space-separated).\n\n\nextra-packages\nstring\n''\nExtra R packages to install (space- or comma-separated; passed to setup-r-dependencies, or installed from CRAN under use-renv: true or when path holds no DESCRIPTION or install-package is false). gh and lintr are always installed.\n\n\ninstall-package\nboolean\ntrue\nRun R CMD INSTALL before linting so object_usage_linter can resolve the package’s own functions. Set false for a repo that is not an installable R package.\n\n\nfail\nboolean\ntrue\nFail the workflow when a lint is found on a changed line (rather than warn only).\n\n\nfile-pattern\nstring\n'[.][Rr]$'\nRegular expression matched against each changed file’s path; only matching files are linted. Use '[.]([Rr]\\|[Rr]md\\|[Qq]md)$' to also lint the R chunks in Quarto and R Markdown documents.\n\n\nlms-ref\nstring\n''\nCommit SHA (or tag) of Morrison-Lab/psc to install the lms package from. When set, changed lines are linted with lms::default_linters(nested_calls = TRUE) instead of the linters in the repository’s .lintr.R; the exclusions in .lintr.R still apply.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "lint-changed-lines.yml"
-    ]
-  },
-  {
-    "objectID": "reference/lint-changed-lines.html#permissions",
-    "href": "reference/lint-changed-lines.html#permissions",
-    "title": "lint-changed-lines.yml",
-    "section": "Permissions",
-    "text": "Permissions\ncontents: read and pull-requests: read (to read the PR’s changed-file patches).",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "lint-changed-lines.yml"
-    ]
-  },
-  {
-    "objectID": "reference/lint-changed-lines.html#example",
-    "href": "reference/lint-changed-lines.html#example",
-    "title": "lint-changed-lines.yml",
-    "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/lint-changed-lines.yml in your repo.\n# Lints only the lines a pull request adds or modifies (not whole changed\n# files), so lint rules can be adopted or tightened incrementally.\nname: lint-changed-lines\n\non:\n  pull_request:\n\njobs:\n  lint:\n    uses: Morrison-Lab/gha/.github/workflows/lint-changed-lines.yml@v2\n    # with:\n    #   path: '.'               # R package root (holding DESCRIPTION)\n    #   use-renv: false         # true to restore dependencies with setup-renv\n    #   renv-cache-version: '1' # bump to invalidate renv cache\n    #   apt-packages: ''        # system packages required for compilation\n    #   extra-packages: ''      # extra R deps (gh + lintr always installed)\n    #   install-package: false  # skip R CMD INSTALL for a non-package repo\n    #   fail: false             # warn instead of failing on lints\n    #   file-pattern: '[.]([Rr]|[Rr]md|[Qq]md)$'  # also lint R chunks in .qmd/.Rmd\n    #   lms-ref: &lt;commit SHA of Morrison-Lab/psc&gt;  # lint with lms::default_linters(nested_calls = TRUE)\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee the examples/ directory for the full caller stub (lint-changed-lines.yml).",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "lint-changed-lines.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-r-package.html",
-    "href": "reference/check-r-package.html",
-    "title": "check-r-package.yml",
-    "section": "",
-    "text": "Bundles the standard check suite for R package repositories (such as Morrison-Lab/rpt). Replaces individual hygiene and R code review checks with a single composite action or reusable workflow call.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-r-package.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-r-package.html#what-it-runs",
-    "href": "reference/check-r-package.html#what-it-runs",
-    "title": "check-r-package.yml",
+    "objectID": "reference/check-quarto-manuscript.html#what-it-runs",
+    "href": "reference/check-quarto-manuscript.html#what-it-runs",
+    "title": "check-quarto-manuscript.yml",
     "section": "What it runs",
-    "text": "What it runs\nRuns the full Morrison-Lab repository hygiene pass plus R package-specific checks:\n\ncheck-junk-files.yml: OS and editor detritus (.DS_Store, Thumbs.db, .Rhistory, etc.)\ncheck-secrets.yml: Gitleaks scan of git history for committed credentials and tokens\ncheck-non-standard-chars.yml: flags non-standard unicode characters, curly quotes, and smart dashes\ncheck-new-line-breaks.yml: enforces semantic line breaks on modified lines in diffs\ncheck-typos.yml: crate-ci/typos CLI scan for spelling errors on modified files\ncheck-ai-tells.yml: scans narrative prose (*.md, *.Rmd, *.qmd) for AI cliches and tells\nlint-yaml.yml: yamllint over tracked YAML files\nlint-workflows.yml: actionlint and zizmor over GitHub Actions workflows\nlint-markdown.yml: markdownlint-cli2 over tracked Markdown files\ncheck-duplicate-roxygen.yml: detects duplicated @param documentation across R/ files\ncheck-one-function-per-file.yml: enforces single function definition per file in R/\ncheck-formatting.yml: verifies R code formatting via Air (posit-dev/setup-air)\ncheck-extra.yml: runs extra checks (warnings as errors, readme freshness) when opt-in\n\nEvery check is enabled by default (except check-extra, which is opt-in). Opt out of any specific check by passing its boolean flag as false.\nPR metadata governance workflows that inspect pull request labels (check-news.yml, version-check.yml) remain dedicated standalone workflows because they require pull-requests: read permissions to inspect live labels from the GitHub API.",
+    "text": "What it runs\nRuns the full Morrison-Lab repository hygiene pass plus manuscript-specific checks:\n\ncheck-junk-files.yml: OS and editor detritus (.DS_Store, Thumbs.db, .Rhistory, etc.)\ncheck-secrets.yml: Gitleaks scan of git history for committed credentials and tokens\ncheck-non-standard-chars.yml: flags non-standard unicode characters, curly quotes, and smart dashes\ncheck-new-line-breaks.yml: enforces semantic line breaks on modified lines in diffs\ncheck-typos.yml: crate-ci/typos CLI scan for spelling errors on modified files\ncheck-ai-tells.yml: scans narrative prose (*.md, *.qmd) for AI cliches and tells\nlint-yaml.yml: yamllint over tracked YAML files\nlint-workflows.yml: actionlint and zizmor over GitHub Actions workflows\nlint-markdown.yml: markdownlint-cli2 over tracked Markdown files\nlint-qmd.yml: markdownlint over prose sections of tracked .qmd files\ncheck-links.yml: lychee link checker across manuscript sections, references, and external links\ncheck-quarto-links.yml: relative links from .qmd/.md/.Rmd sources to pages that do not exist, which Quarto only warns about and lychee does not read out of a .qmd\ncheck-orphaned-images.yml: tracked images that no source file references (warn-only by default)\ncheck-typed-output.yml: typed or faked code output in Quarto sources (warn-only by default)\ncheck-informal-definitions.yml: flags technical concepts defined in running prose rather than formal Quarto definition divs (::: {#def-...}) (warn-only by default)\ncheck-bibliography-dois.yml: validates BibTeX bibliography entries in .bib files\ncheck-equation-renders.yml: crawls rendered HTML manuscript pages to ensure MathJax typesets all equations without errors (active when equation-renders-site-dir is specified)\n\nEvery check is enabled by default. Opt out of any specific check by passing its boolean flag as false.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-r-package.yml"
+      "check-quarto-manuscript.yml"
     ]
   },
   {
-    "objectID": "reference/check-r-package.html#inputs",
-    "href": "reference/check-r-package.html#inputs",
-    "title": "check-r-package.yml",
+    "objectID": "reference/check-quarto-manuscript.html#inputs",
+    "href": "reference/check-quarto-manuscript.html#inputs",
+    "title": "check-quarto-manuscript.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nfail\nboolean\ntrue\nFail the job on findings (else warn only).\n\n\ncheck-junk-files\nboolean\ntrue\nEnable junk files check.\n\n\njunk-patterns\nstring\nsee check-junk-files.qmd\nGitignore patterns naming junk files.\n\n\njunk-paths-ignore\nstring\n''\nPaths to exempt from junk files scan.\n\n\ncheck-secrets\nboolean\ntrue\nEnable gitleaks secrets scan.\n\n\nsecrets-config\nstring\n''\nCustom gitleaks config file path.\n\n\nsecrets-paths-ignore\nstring\n''\nRegex paths to exempt from secrets scan.\n\n\ncheck-non-standard-chars\nboolean\ntrue\nEnable non-standard character check.\n\n\nnon-standard-chars-extensions\nstring\n'.R, .qmd, .md'\nFile extensions to check for non-standard characters.\n\n\ncheck-new-line-breaks\nboolean\ntrue\nEnable semantic line break check.\n\n\nnew-line-breaks-base-ref\nstring\n''\nBase ref for diff-scoping new line breaks.\n\n\nnew-line-breaks-globs\nstring\n''\nGlobs to check for new line breaks.\n\n\ncheck-typos\nboolean\ntrue\nEnable typos check.\n\n\ntypos-config\nstring\n''\nTypos configuration file path.\n\n\ntypos-base-ref\nstring\n''\nBase ref for diff-scoping typo checks.\n\n\ncheck-ai-tells\nboolean\ntrue\nEnable AI tells check on prose.\n\n\nai-tells-threshold\nstring\n'10'\nMaximum allowed tell density (per 1,000 words).\n\n\nai-tells-ignore\nstring\n''\nComma- or space-separated list of tells to ignore.\n\n\nlint-yaml\nboolean\ntrue\nEnable YAML linting.\n\n\nyaml-config-file\nstring\n''\nCustom yamllint config file path.\n\n\nyaml-paths-ignore\nstring\n''\nPatterns to exclude from YAML linting.\n\n\nlint-workflows\nboolean\ntrue\nEnable workflow linting.\n\n\nworkflows-path\nstring\n'.'\nPath to workflow files.\n\n\nlint-markdown\nboolean\ntrue\nEnable Markdown linting.\n\n\nmarkdown-config-file\nstring\n''\nMarkdownlint config file path.\n\n\nmarkdown-globs\nstring\n'*.md'\nGit pathspecs of Markdown files to lint.\n\n\nmarkdown-paths-ignore\nstring\n''\nPaths to exempt from Markdown linting.\n\n\nmarkdown-base-ref\nstring\n''\nBase ref for list-item splice checks.\n\n\ncheck-duplicate-roxygen\nboolean\ntrue\nEnable duplicate roxygen documentation check.\n\n\nduplicate-roxygen-path\nstring\n'.'\nDirectory path to scan for duplicate roxygen docs.\n\n\ncheck-one-function-per-file\nboolean\ntrue\nEnforce one function per file in R/.\n\n\none-function-per-file-path\nstring\n'R'\nPath to R directory.\n\n\ncheck-extra\nboolean\nfalse\nRun extra R checks (warnings, random-order, readme).\n\n\nextra-check\nstring\n'warnings'\nExtra check type to run.\n\n\ncheck-formatting\nboolean\ntrue\nEnable Air R code formatting check.\n\n\nair-version\nstring\n'0.11.0'\nAir release version to install.\n\n\nair-path\nstring\n'.'\nPath to format-check.",
+    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nfail\nboolean\ntrue\nFail the job on findings (else warn only).\n\n\ncheck-junk-files\nboolean\ntrue\nEnable junk files check.\n\n\njunk-patterns\nstring\nsee check-junk-files.qmd\nGitignore patterns naming junk files.\n\n\njunk-paths-ignore\nstring\n''\nPaths to exempt from junk files scan.\n\n\ncheck-secrets\nboolean\ntrue\nEnable gitleaks secrets scan.\n\n\nsecrets-config\nstring\n''\nCustom gitleaks config file path.\n\n\nsecrets-paths-ignore\nstring\n''\nRegex paths to exempt from secrets scan.\n\n\ncheck-non-standard-chars\nboolean\ntrue\nEnable non-standard character check.\n\n\nnon-standard-chars-extensions\nstring\n'.qmd, .md'\nFile extensions to check for non-standard characters.\n\n\ncheck-new-line-breaks\nboolean\ntrue\nEnable semantic line break check.\n\n\nnew-line-breaks-base-ref\nstring\n''\nBase ref for diff-scoping new line breaks.\n\n\nnew-line-breaks-globs\nstring\n''\nGlobs to check for new line breaks.\n\n\ncheck-typos\nboolean\ntrue\nEnable typos check.\n\n\ntypos-config\nstring\n''\nTypos configuration file path.\n\n\ntypos-base-ref\nstring\n''\nBase ref for diff-scoping typo checks.\n\n\ncheck-ai-tells\nboolean\ntrue\nEnable AI tells check on prose.\n\n\nai-tells-threshold\nstring\n'10'\nMaximum allowed tell density (per 1,000 words).\n\n\nai-tells-ignore\nstring\n''\nComma- or space-separated list of tells to ignore.\n\n\nlint-yaml\nboolean\ntrue\nEnable YAML linting.\n\n\nyaml-config-file\nstring\n''\nCustom yamllint config file path.\n\n\nyaml-paths-ignore\nstring\n''\nPatterns to exclude from YAML linting.\n\n\nlint-workflows\nboolean\ntrue\nEnable workflow linting.\n\n\nworkflows-path\nstring\n'.'\nPath to workflow files.\n\n\nlint-markdown\nboolean\ntrue\nEnable Markdown linting.\n\n\nmarkdown-config-file\nstring\n''\nMarkdownlint config file path.\n\n\nmarkdown-globs\nstring\n'*.md'\nGit pathspecs of Markdown files to lint.\n\n\nmarkdown-paths-ignore\nstring\n''\nPaths to exempt from Markdown linting.\n\n\nmarkdown-base-ref\nstring\n''\nBase ref for list-item splice checks.\n\n\nlint-qmd\nboolean\ntrue\nEnable QMD prose linting.\n\n\nqmd-config-file\nstring\n''\nMarkdownlint config file for QMD files.\n\n\nqmd-globs\nstring\n'*.qmd'\nPathspecs of QMD files to lint.\n\n\nqmd-paths-ignore\nstring\n''\nPatterns to skip for QMD linting.\n\n\ncheck-links\nboolean\ntrue\nEnable lychee link checker.\n\n\nlychee-config\nstring\n''\nPath to a custom lychee config file.\n\n\nlychee-args\nstring\n'--exclude-mail'\nCommand-line arguments for lychee. Do not pass --format or --output.\n\n\ncheck-quarto-links\nboolean\ntrue\nEnable the check for links to missing Quarto pages; blocking or not follows fail.\n\n\nquarto-links-paths-ignore\nstring\n''\nGlobs of source files to skip for the Quarto links check.\n\n\ncheck-orphaned-images\nboolean\ntrue\nEnable the orphaned-images report.\n\n\norphaned-images-paths-ignore\nstring\n''\nGlobs of images to skip.\n\n\norphaned-images-base-ref\nstring\n''\nBase ref so only images added since it are reported; empty examines every image.\n\n\norphaned-images-fail\nboolean\nfalse\nFail on an orphaned image; the report warns only by default, whatever fail says.\n\n\ncheck-typed-output\nboolean\ntrue\nEnable the check for typed or faked code output.\n\n\ntyped-output-globs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check.\n\n\ntyped-output-paths-ignore\nstring\n''\nPatterns to skip for typed output check.\n\n\ntyped-output-diff-scoped\nboolean\nfalse\nReport only findings on lines added since typed-output-base-ref.\n\n\ntyped-output-base-ref\nstring\n''\nBase ref for diff-scoped typed output check.\n\n\ntyped-output-fail\nboolean\nfalse\nFail on typed code output; the check warns only by default, whatever fail says.\n\n\ncheck-informal-definitions\nboolean\ntrue\nEnable check for informal definitions in prose.\n\n\ninformal-definitions-globs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check.\n\n\ninformal-definitions-paths-ignore\nstring\n''\nPatterns to skip for informal definitions check.\n\n\ninformal-definitions-diff-scoped\nboolean\nfalse\nReport only findings on lines added since informal-definitions-base-ref.\n\n\ninformal-definitions-base-ref\nstring\n''\nBase ref for diff-scoped informal definitions check.\n\n\ninformal-definitions-fail\nboolean\nfalse\nFail on informal definitions; the check warns only by default, whatever fail says.\n\n\ncheck-bibliography-dois\nboolean\ntrue\nEnable bibliography DOI validation.\n\n\nbib-exclude-keys\nstring\n''\nBibTeX keys to skip for DOI validation.\n\n\ncheck-equation-renders\nboolean\ntrue\nEnable equation render validation.\n\n\nequation-renders-site-dir\nstring\n''\nDirectory of built HTML pages to crawl.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-r-package.yml"
+      "check-quarto-manuscript.yml"
     ]
   },
   {
-    "objectID": "reference/check-r-package.html#example",
-    "href": "reference/check-r-package.html#example",
-    "title": "check-r-package.yml",
+    "objectID": "reference/check-quarto-manuscript.html#example",
+    "href": "reference/check-quarto-manuscript.html#example",
+    "title": "check-quarto-manuscript.yml",
     "section": "Example",
-    "text": "Example\nname: Check R package\n\non:\n  push:\n    branches: [main]\n  pull_request:\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-r-package.yml@v3",
+    "text": "Example\nname: Check Quarto manuscript\n\non:\n  push:\n    branches: [main]\n  pull_request:\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-quarto-manuscript.yml@v3",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-r-package.yml"
+      "check-quarto-manuscript.yml"
     ]
   },
   {
-    "objectID": "reference/check-geometric-figures.html",
-    "href": "reference/check-geometric-figures.html",
-    "title": "check-geometric-figures.yml",
+    "objectID": "reference/bump-submodule.html",
+    "href": "reference/bump-submodule.html",
+    "title": "bump-submodule.yml",
     "section": "",
-    "text": "Diff-scoped, blocking check that flags a geometric claim in prose with no figure nearby. The lab’s rule (Ezra, 2026-11-16) is that every geometric claim in course notes, such as “the loss term has elliptical contours”, is paired with a graphical illustration nearby.\nA line is a geometric claim when its prose (outside code, comments, and math) says contour, ellipse, circle, level set, level curve, tangent line, tangent plane, hyperplane, decision boundary, perpendicular, “projects onto”, “geometrically”, “geometric interpretation”, or right angle. The list is narrow on purpose: convex, angle, orthogonal, and projection alone are ordinary algebra.\nThe claim is paired when an image, a fig- chunk, a fig- div, an @fig- reference, or an include of a _fig subfile lies within window lines (default 40) or in a div that encloses the claim. &lt;!-- no-figure: reason --&gt; nearby exempts a claim no figure can show. Only claims on lines a pull request adds are reported, one per paragraph.\nThe check sees that a figure is near, not that it shows this claim, so the Claude review prompt carries the rule too.\nA definition of a geometric term needs a figure too (Ezra, 2026-11-22): a #def- div whose title or bold term names a geometric object (curve, surface, plane, hyperplane, half-space, distance, margin, boundary, region, contour, level set, circle, ellipse, sphere, ball, angle, polygon, polytope, convex hull, projection, line segment, simplex, cone, or manifold) is flagged when the next example after it has no figure. The check follows include shortcodes to find that example, in the definition’s own file or after its include in a parent page, and stops at the next definition, result, exercise, or solution. It reports the definition when a pull request touches the definition or that example. The example’s own no-figure marker does not excuse the definition; &lt;!-- no-figure: reason --&gt; inside the definition does.\nEzra widened the definition rule on 2026-12-01: every definition is followed by at least one example with a figure, and the definition itself stays general. Set definitions: all to check every #def- div this way. The default, geometric, keeps the narrower set above.\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-geometric-figures.yml@v3\n    # with:\n    #   definitions: all    # every definition needs a figured example\n    #   window: 40          # lines either side searched for a figure\n    #   fail: true          # set false to warn only (defaults to true)\nSee examples/check-geometric-figures.yml for the full caller stub.",
+    "text": "Update a named submodule to its upstream HEAD and open a PR when the pointer moves. Used by the side that vendors another repo as a git submodule (for example the lab manual tracking .ai-config).",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-geometric-figures.yml"
+      "bump-submodule.yml"
     ]
   },
   {
-    "objectID": "reference/check-wikipedia-further-reading.html",
-    "href": "reference/check-wikipedia-further-reading.html",
-    "title": "check-wikipedia-further-reading.yml",
-    "section": "",
-    "text": "Diff-scoped, blocking check that flags a Wikipedia citation or link in a list item of a Further reading section. The lab’s rule (Ezra, 2026-10-18) is that Wikipedia pages never appear in Further reading sections: they are citations only. This implements gha#1093.\nThe check flags a list item (starting with -, *, + or 1.) that contains a @wikipedia_&lt;key&gt; citation, a link or URL to wikipedia.org, or the words Wikipedia on, when the item is in a reading context:\nThe check does not flag a Wikipedia citation in ordinary prose, a list item outside a reading context, or anything in a code fence.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-wikipedia-further-reading.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-wikipedia-further-reading.html#scope",
-    "href": "reference/check-wikipedia-further-reading.html#scope",
-    "title": "check-wikipedia-further-reading.yml",
-    "section": "Scope",
-    "text": "Scope\nOnly lines a pull request adds are reported. The whole file is parsed, because the heading sits far above the item, and only items with an added line are kept. An added line whose exact text was also deleted in the same diff counts as moved rather than new.\nWith no base-ref, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set whole-tree: true to scan every tracked file in full on purpose. Every run prints how many lines, files and reading-context list items it examined.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-wikipedia-further-reading.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-wikipedia-further-reading.html#inputs",
-    "href": "reference/check-wikipedia-further-reading.html#inputs",
-    "title": "check-wikipedia-further-reading.yml",
+    "objectID": "reference/bump-submodule.html#inputs",
+    "href": "reference/bump-submodule.html#inputs",
+    "title": "bump-submodule.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nfail\nboolean\ntrue\nFail the workflow when Wikipedia is found in Further reading. Set false for warnings only.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
+    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nsubmodule-path\nstring\nrequired\nPath of the submodule to bump (for example .ai-config).\n\n\nremote-branch\nstring\n''\nUpstream branch to track. Empty follows the submodule’s configured branch, or its remote default branch.\n\n\nbase-branch\nstring\nmain\nBase branch to open the PR against.\n\n\npr-branch\nstring\nautomated/bump-submodule\nHead branch for the automation PR.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-wikipedia-further-reading.yml"
+      "bump-submodule.yml"
     ]
   },
   {
-    "objectID": "reference/check-wikipedia-further-reading.html#permissions",
-    "href": "reference/check-wikipedia-further-reading.html#permissions",
-    "title": "check-wikipedia-further-reading.yml",
+    "objectID": "reference/bump-submodule.html#secrets",
+    "href": "reference/bump-submodule.html#secrets",
+    "title": "bump-submodule.yml",
+    "section": "Secrets",
+    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nSUBMODULES_TOKEN\nno\nRead access to a private submodule.\n\n\nWORKFLOW_TOKEN\nno\nPAT or App token; needed only to push to a protected branch.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "bump-submodule.yml"
+    ]
+  },
+  {
+    "objectID": "reference/bump-submodule.html#permissions",
+    "href": "reference/bump-submodule.html#permissions",
+    "title": "bump-submodule.yml",
+    "section": "Permissions",
+    "text": "Permissions\nGrant contents: write and pull-requests: write, and enable Settings -&gt; Actions -&gt; General -&gt; “Allow GitHub Actions to create and approve pull requests”.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "bump-submodule.yml"
+    ]
+  },
+  {
+    "objectID": "reference/bump-submodule.html#example",
+    "href": "reference/bump-submodule.html#example",
+    "title": "bump-submodule.yml",
+    "section": "Example",
+    "text": "Example\n# Copy to .github/workflows/bump-submodule.yml in your repo.\n# Periodically bump a submodule to its upstream HEAD and open a PR when it moves.\n# Requires Settings -&gt; Actions -&gt; General -&gt; \"Allow GitHub Actions to create and\n# approve pull requests\" (the integrated GITHUB_TOKEN opens the PR).\nname: Bump submodule\n\non:\n  workflow_dispatch:\n  schedule:\n    - cron: \"0 6 * * 1\" # Weekly on Monday at 06:00 UTC\n\njobs:\n  bump:\n    permissions:\n      contents: write\n      pull-requests: write\n    uses: Morrison-Lab/gha/.github/workflows/bump-submodule.yml@v1\n    with:\n      submodule-path: .ai-config\n      # remote-branch: main        # defaults to the submodule's configured branch\n    secrets:\n      # Needed only for private submodules; omit for public ones.\n      SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}\n      # Set only if the bot must push to a protected branch; otherwise omit and\n      # the push falls back to GITHUB_TOKEN.\n      WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}\nSee examples/bump-submodule.yml for the full caller stub.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "bump-submodule.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-proof-statements.html",
+    "href": "reference/check-proof-statements.html",
+    "title": "check-proof-statements.yml",
+    "section": "",
+    "text": "Diff-scoped, failing-by-default check for two of the lab’s proof rules (psw#426, gha#1351).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-proof-statements.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-proof-statements.html#rules",
+    "href": "reference/check-proof-statements.html#rules",
+    "title": "check-proof-statements.yml",
+    "section": "Rules",
+    "text": "Rules\n\nProof hidden from slides. A proof div inside ::: {.content-hidden when-format=\"revealjs\"} (or .content-visible unless-format=\"revealjs\") is flagged on the proof’s opening line. An include of a _prf- or _proof- subfile there is flagged on the include line. Every proof is shown on slides. The finding is reported when the pull request adds any line to the file, not only the proof’s own lines.\nReasoning in a theorem statement. “so”, “because”, “hence”, “therefore”, “thus” or “since”, or an aside such as “without loss of generality”, “moreover” or “furthermore”, on an added line inside a #thm-, #lem-, #cor- or #prp- div, outside the proof the div holds. A statement gives the result and its hypotheses; the proof gives the reasoning. Heuristic: “so that” and “so-called” pass, and words inside math are not read.\n\nThe check does not read a code fence or code span, an HTML comment, YAML front matter, or a line carrying, or following, &lt;!-- check-proof-statements: allow --&gt;.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-proof-statements.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-proof-statements.html#scope",
+    "href": "reference/check-proof-statements.html#scope",
+    "title": "check-proof-statements.yml",
+    "section": "Scope",
+    "text": "Scope\nThere is no sweep: a file the pull request does not change is never reported, and the statement rule reports only lines the pull request adds. An added line whose exact text was also deleted in the same diff counts as moved rather than new.\nWith no base-ref, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set whole-tree: true to scan every tracked file in full on purpose.\nEvery run prints how many lines and files it examined.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-proof-statements.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-proof-statements.html#inputs",
+    "href": "reference/check-proof-statements.html#inputs",
+    "title": "check-proof-statements.yml",
+    "section": "Inputs",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nfail\nboolean\ntrue\nFail the workflow when a hidden proof or statement reasoning is found. Set false for warnings only.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-proof-statements.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-proof-statements.html#permissions",
+    "href": "reference/check-proof-statements.html#permissions",
+    "title": "check-proof-statements.yml",
     "section": "Permissions",
     "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-wikipedia-further-reading.yml"
+      "check-proof-statements.yml"
     ]
   },
   {
-    "objectID": "reference/check-wikipedia-further-reading.html#example",
-    "href": "reference/check-wikipedia-further-reading.html#example",
-    "title": "check-wikipedia-further-reading.yml",
+    "objectID": "reference/check-proof-statements.html#example",
+    "href": "reference/check-proof-statements.html#example",
+    "title": "check-proof-statements.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-wikipedia-further-reading.yml in your repo.\n# Diff-scoped check: flags a Wikipedia citation (`@wikipedia_&lt;key&gt;`) or link in a\n# Further reading list item on lines a PR adds. Wikipedia pages are citations\n# only and never belong in Further reading. Blocks by default; ordinary prose\n# citations are never flagged.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check Wikipedia in Further reading\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-wikipedia-further-reading.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                    # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   fail: false                            # warn instead of block (defaults to true)\n    #   whole-tree: true                       # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-wikipedia-further-reading.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-proof-statements.yml in your repo.\nname: Check proof statements\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-proof-statements.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-proof-statements.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-wikipedia-further-reading.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-exm-figures.html",
-    "href": "reference/check-exm-figures.html",
-    "title": "check-exm-figures.yml",
-    "section": "",
-    "text": "Diff-scoped, blocking check that flags an example div (#exm-) with no figure. The lab’s rule (Ezra, 2026-10-23) is that nearly every example gets a figure of its data, model or results. This implements gha#1193.\nA figure is any of these inside the example div:\nThe same run also flags a crossref div (#def-, #thm-, #exm-, and the other theorem-like prefixes) whose level 4 or deeper heading has a block ahead of it, such as an HTML comment. Quarto reads a heading as the div’s title only when it is the first block, so the title otherwise renders as a section heading (gha#1567). Move the comment after the title.\nA justified exception carries a reason: an HTML comment &lt;!-- no-figure: reason --&gt; inside the div exempts it. A comment with no reason does not. Use paths-ignore to exempt whole paths. The check does not count a div inside a code fence, an HTML comment or a blockquote, or the divs an include shortcode may pull in at render time.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-exm-figures.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-exm-figures.html#scope",
-    "href": "reference/check-exm-figures.html#scope",
-    "title": "check-exm-figures.yml",
-    "section": "Scope",
-    "text": "Scope\nOnly an example div that holds a line a pull request adds is reported, so existing examples are never reflagged. The whole file is parsed, since a div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved rather than new, and a blank added line is not content.\nWith no base-ref, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set whole-tree: true to scan every tracked file on purpose, which measures how many existing examples lack a figure. Every run prints how many lines, files and examples it examined.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-exm-figures.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-exm-figures.html#inputs",
-    "href": "reference/check-exm-figures.html#inputs",
-    "title": "check-exm-figures.yml",
-    "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nfail\nboolean\ntrue\nFail the workflow when an example has no figure. Set false for warning annotations only.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-exm-figures.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-exm-figures.html#permissions",
-    "href": "reference/check-exm-figures.html#permissions",
-    "title": "check-exm-figures.yml",
-    "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-exm-figures.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-exm-figures.html#example",
-    "href": "reference/check-exm-figures.html#example",
-    "title": "check-exm-figures.yml",
-    "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-exm-figures.yml in your repo.\n# Diff-scoped check: flags an example div (#exm-) with no figure when a PR\n# adds a line to it. Add a figure, or &lt;!-- no-figure: reason --&gt; in the div.\n# Blocking by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check example figures\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-exm-figures.yml@v3\n    # with:\n    #   globs: '*.qmd'                        # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   fail: true                             # set false to warn only (defaults to true)\n    #   whole-tree: true                       # scan every file, not just a PR's additions\nSee examples/check-exm-figures.yml for the full caller stub.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-exm-figures.yml"
+      "check-proof-statements.yml"
     ]
   },
   {
@@ -5028,183 +4932,375 @@
     ]
   },
   {
-    "objectID": "reference/check-proof-statements.html",
-    "href": "reference/check-proof-statements.html",
-    "title": "check-proof-statements.yml",
+    "objectID": "reference/check-exm-figures.html",
+    "href": "reference/check-exm-figures.html",
+    "title": "check-exm-figures.yml",
     "section": "",
-    "text": "Diff-scoped, failing-by-default check for two of the lab’s proof rules (psw#426, gha#1351).",
+    "text": "Diff-scoped, blocking check that flags an example div (#exm-) with no figure. The lab’s rule (Ezra, 2026-10-23) is that nearly every example gets a figure of its data, model or results. This implements gha#1193.\nA figure is any of these inside the example div:\nThe same run also flags a crossref div (#def-, #thm-, #exm-, and the other theorem-like prefixes) whose level 4 or deeper heading has a block ahead of it, such as an HTML comment. Quarto reads a heading as the div’s title only when it is the first block, so the title otherwise renders as a section heading (gha#1567). Move the comment after the title.\nA justified exception carries a reason: an HTML comment &lt;!-- no-figure: reason --&gt; inside the div exempts it. A comment with no reason does not. Use paths-ignore to exempt whole paths. The check does not count a div inside a code fence, an HTML comment or a blockquote, or the divs an include shortcode may pull in at render time.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-proof-statements.yml"
+      "check-exm-figures.yml"
     ]
   },
   {
-    "objectID": "reference/check-proof-statements.html#rules",
-    "href": "reference/check-proof-statements.html#rules",
-    "title": "check-proof-statements.yml",
-    "section": "Rules",
-    "text": "Rules\n\nProof hidden from slides. A proof div inside ::: {.content-hidden when-format=\"revealjs\"} (or .content-visible unless-format=\"revealjs\") is flagged on the proof’s opening line. An include of a _prf- or _proof- subfile there is flagged on the include line. Every proof is shown on slides. The finding is reported when the pull request adds any line to the file, not only the proof’s own lines.\nReasoning in a theorem statement. “so”, “because”, “hence”, “therefore”, “thus” or “since”, or an aside such as “without loss of generality”, “moreover” or “furthermore”, on an added line inside a #thm-, #lem-, #cor- or #prp- div, outside the proof the div holds. A statement gives the result and its hypotheses; the proof gives the reasoning. Heuristic: “so that” and “so-called” pass, and words inside math are not read.\n\nThe check does not read a code fence or code span, an HTML comment, YAML front matter, or a line carrying, or following, &lt;!-- check-proof-statements: allow --&gt;.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-proof-statements.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-proof-statements.html#scope",
-    "href": "reference/check-proof-statements.html#scope",
-    "title": "check-proof-statements.yml",
+    "objectID": "reference/check-exm-figures.html#scope",
+    "href": "reference/check-exm-figures.html#scope",
+    "title": "check-exm-figures.yml",
     "section": "Scope",
-    "text": "Scope\nThere is no sweep: a file the pull request does not change is never reported, and the statement rule reports only lines the pull request adds. An added line whose exact text was also deleted in the same diff counts as moved rather than new.\nWith no base-ref, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set whole-tree: true to scan every tracked file in full on purpose.\nEvery run prints how many lines and files it examined.",
+    "text": "Scope\nOnly an example div that holds a line a pull request adds is reported, so existing examples are never reflagged. The whole file is parsed, since a div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved rather than new, and a blank added line is not content.\nWith no base-ref, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set whole-tree: true to scan every tracked file on purpose, which measures how many existing examples lack a figure. Every run prints how many lines, files and examples it examined.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-proof-statements.yml"
+      "check-exm-figures.yml"
     ]
   },
   {
-    "objectID": "reference/check-proof-statements.html#inputs",
-    "href": "reference/check-proof-statements.html#inputs",
-    "title": "check-proof-statements.yml",
+    "objectID": "reference/check-exm-figures.html#inputs",
+    "href": "reference/check-exm-figures.html#inputs",
+    "title": "check-exm-figures.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nfail\nboolean\ntrue\nFail the workflow when a hidden proof or statement reasoning is found. Set false for warnings only.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nfail\nboolean\ntrue\nFail the workflow when an example has no figure. Set false for warning annotations only.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-proof-statements.yml"
+      "check-exm-figures.yml"
     ]
   },
   {
-    "objectID": "reference/check-proof-statements.html#permissions",
-    "href": "reference/check-proof-statements.html#permissions",
-    "title": "check-proof-statements.yml",
+    "objectID": "reference/check-exm-figures.html#permissions",
+    "href": "reference/check-exm-figures.html#permissions",
+    "title": "check-exm-figures.yml",
     "section": "Permissions",
     "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-proof-statements.yml"
+      "check-exm-figures.yml"
     ]
   },
   {
-    "objectID": "reference/check-proof-statements.html#example",
-    "href": "reference/check-proof-statements.html#example",
-    "title": "check-proof-statements.yml",
+    "objectID": "reference/check-exm-figures.html#example",
+    "href": "reference/check-exm-figures.html#example",
+    "title": "check-exm-figures.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-proof-statements.yml in your repo.\nname: Check proof statements\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-proof-statements.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-proof-statements.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-exm-figures.yml in your repo.\n# Diff-scoped check: flags an example div (#exm-) with no figure when a PR\n# adds a line to it. Add a figure, or &lt;!-- no-figure: reason --&gt; in the div.\n# Blocking by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check example figures\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-exm-figures.yml@v3\n    # with:\n    #   globs: '*.qmd'                        # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   fail: true                             # set false to warn only (defaults to true)\n    #   whole-tree: true                       # scan every file, not just a PR's additions\nSee examples/check-exm-figures.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-proof-statements.yml"
+      "check-exm-figures.yml"
     ]
   },
   {
-    "objectID": "reference/bump-submodule.html",
-    "href": "reference/bump-submodule.html",
-    "title": "bump-submodule.yml",
+    "objectID": "reference/check-wikipedia-further-reading.html",
+    "href": "reference/check-wikipedia-further-reading.html",
+    "title": "check-wikipedia-further-reading.yml",
     "section": "",
-    "text": "Update a named submodule to its upstream HEAD and open a PR when the pointer moves. Used by the side that vendors another repo as a git submodule (for example the lab manual tracking .ai-config).",
+    "text": "Diff-scoped, blocking check that flags a Wikipedia citation or link in a list item of a Further reading section. The lab’s rule (Ezra, 2026-10-18) is that Wikipedia pages never appear in Further reading sections: they are citations only. This implements gha#1093.\nThe check flags a list item (starting with -, *, + or 1.) that contains a @wikipedia_&lt;key&gt; citation, a link or URL to wikipedia.org, or the words Wikipedia on, when the item is in a reading context:\nThe check does not flag a Wikipedia citation in ordinary prose, a list item outside a reading context, or anything in a code fence.",
     "crumbs": [
       "Overview",
       "Reference",
-      "bump-submodule.yml"
+      "check-wikipedia-further-reading.yml"
     ]
   },
   {
-    "objectID": "reference/bump-submodule.html#inputs",
-    "href": "reference/bump-submodule.html#inputs",
-    "title": "bump-submodule.yml",
+    "objectID": "reference/check-wikipedia-further-reading.html#scope",
+    "href": "reference/check-wikipedia-further-reading.html#scope",
+    "title": "check-wikipedia-further-reading.yml",
+    "section": "Scope",
+    "text": "Scope\nOnly lines a pull request adds are reported. The whole file is parsed, because the heading sits far above the item, and only items with an added line are kept. An added line whose exact text was also deleted in the same diff counts as moved rather than new.\nWith no base-ref, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set whole-tree: true to scan every tracked file in full on purpose. Every run prints how many lines, files and reading-context list items it examined.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-wikipedia-further-reading.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-wikipedia-further-reading.html#inputs",
+    "href": "reference/check-wikipedia-further-reading.html#inputs",
+    "title": "check-wikipedia-further-reading.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nsubmodule-path\nstring\nrequired\nPath of the submodule to bump (for example .ai-config).\n\n\nremote-branch\nstring\n''\nUpstream branch to track. Empty follows the submodule’s configured branch, or its remote default branch.\n\n\nbase-branch\nstring\nmain\nBase branch to open the PR against.\n\n\npr-branch\nstring\nautomated/bump-submodule\nHead branch for the automation PR.",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nfail\nboolean\ntrue\nFail the workflow when Wikipedia is found in Further reading. Set false for warnings only.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
     "crumbs": [
       "Overview",
       "Reference",
-      "bump-submodule.yml"
+      "check-wikipedia-further-reading.yml"
     ]
   },
   {
-    "objectID": "reference/bump-submodule.html#secrets",
-    "href": "reference/bump-submodule.html#secrets",
-    "title": "bump-submodule.yml",
-    "section": "Secrets",
-    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nSUBMODULES_TOKEN\nno\nRead access to a private submodule.\n\n\nWORKFLOW_TOKEN\nno\nPAT or App token; needed only to push to a protected branch.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "bump-submodule.yml"
-    ]
-  },
-  {
-    "objectID": "reference/bump-submodule.html#permissions",
-    "href": "reference/bump-submodule.html#permissions",
-    "title": "bump-submodule.yml",
+    "objectID": "reference/check-wikipedia-further-reading.html#permissions",
+    "href": "reference/check-wikipedia-further-reading.html#permissions",
+    "title": "check-wikipedia-further-reading.yml",
     "section": "Permissions",
-    "text": "Permissions\nGrant contents: write and pull-requests: write, and enable Settings -&gt; Actions -&gt; General -&gt; “Allow GitHub Actions to create and approve pull requests”.",
+    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
     "crumbs": [
       "Overview",
       "Reference",
-      "bump-submodule.yml"
+      "check-wikipedia-further-reading.yml"
     ]
   },
   {
-    "objectID": "reference/bump-submodule.html#example",
-    "href": "reference/bump-submodule.html#example",
-    "title": "bump-submodule.yml",
+    "objectID": "reference/check-wikipedia-further-reading.html#example",
+    "href": "reference/check-wikipedia-further-reading.html#example",
+    "title": "check-wikipedia-further-reading.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/bump-submodule.yml in your repo.\n# Periodically bump a submodule to its upstream HEAD and open a PR when it moves.\n# Requires Settings -&gt; Actions -&gt; General -&gt; \"Allow GitHub Actions to create and\n# approve pull requests\" (the integrated GITHUB_TOKEN opens the PR).\nname: Bump submodule\n\non:\n  workflow_dispatch:\n  schedule:\n    - cron: \"0 6 * * 1\" # Weekly on Monday at 06:00 UTC\n\njobs:\n  bump:\n    permissions:\n      contents: write\n      pull-requests: write\n    uses: Morrison-Lab/gha/.github/workflows/bump-submodule.yml@v1\n    with:\n      submodule-path: .ai-config\n      # remote-branch: main        # defaults to the submodule's configured branch\n    secrets:\n      # Needed only for private submodules; omit for public ones.\n      SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}\n      # Set only if the bot must push to a protected branch; otherwise omit and\n      # the push falls back to GITHUB_TOKEN.\n      WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}\nSee examples/bump-submodule.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-wikipedia-further-reading.yml in your repo.\n# Diff-scoped check: flags a Wikipedia citation (`@wikipedia_&lt;key&gt;`) or link in a\n# Further reading list item on lines a PR adds. Wikipedia pages are citations\n# only and never belong in Further reading. Blocks by default; ordinary prose\n# citations are never flagged.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check Wikipedia in Further reading\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-wikipedia-further-reading.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                    # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   fail: false                            # warn instead of block (defaults to true)\n    #   whole-tree: true                       # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-wikipedia-further-reading.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
-      "bump-submodule.yml"
+      "check-wikipedia-further-reading.yml"
     ]
   },
   {
-    "objectID": "reference/check-quarto-manuscript.html",
-    "href": "reference/check-quarto-manuscript.html",
-    "title": "check-quarto-manuscript.yml",
+    "objectID": "reference/check-geometric-figures.html",
+    "href": "reference/check-geometric-figures.html",
+    "title": "check-geometric-figures.yml",
     "section": "",
-    "text": "Bundles the standard check suite for Quarto manuscript and academic paper repositories (such as Morrison-Lab/qmt). Replaces individual workflow files with a single composite action or reusable workflow call.",
+    "text": "Diff-scoped, blocking check that flags a geometric claim in prose with no figure nearby. The lab’s rule (Ezra, 2026-11-16) is that every geometric claim in course notes, such as “the loss term has elliptical contours”, is paired with a graphical illustration nearby.\nA line is a geometric claim when its prose (outside code, comments, and math) says contour, ellipse, circle, level set, level curve, tangent line, tangent plane, hyperplane, decision boundary, perpendicular, “projects onto”, “geometrically”, “geometric interpretation”, or right angle. The list is narrow on purpose: convex, angle, orthogonal, and projection alone are ordinary algebra.\nThe claim is paired when an image, a fig- chunk, a fig- div, an @fig- reference, or an include of a _fig subfile lies within window lines (default 40) or in a div that encloses the claim. &lt;!-- no-figure: reason --&gt; nearby exempts a claim no figure can show. Only claims on lines a pull request adds are reported, one per paragraph.\nThe check sees that a figure is near, not that it shows this claim, so the Claude review prompt carries the rule too.\nA definition of a geometric term needs a figure too (Ezra, 2026-11-22): a #def- div whose title or bold term names a geometric object (curve, surface, plane, hyperplane, half-space, distance, margin, boundary, region, contour, level set, circle, ellipse, sphere, ball, angle, polygon, polytope, convex hull, projection, line segment, simplex, cone, or manifold) is flagged when the next example after it has no figure. The check follows include shortcodes to find that example, in the definition’s own file or after its include in a parent page, and stops at the next definition, result, exercise, or solution. It reports the definition when a pull request touches the definition or that example. The example’s own no-figure marker does not excuse the definition; &lt;!-- no-figure: reason --&gt; inside the definition does.\nEzra widened the definition rule on 2026-12-01: every definition is followed by at least one example with a figure, and the definition itself stays general. Set definitions: all to check every #def- div this way. The default, geometric, keeps the narrower set above.\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-geometric-figures.yml@v3\n    # with:\n    #   definitions: all    # every definition needs a figured example\n    #   window: 40          # lines either side searched for a figure\n    #   fail: true          # set false to warn only (defaults to true)\nSee examples/check-geometric-figures.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-quarto-manuscript.yml"
+      "check-geometric-figures.yml"
     ]
   },
   {
-    "objectID": "reference/check-quarto-manuscript.html#what-it-runs",
-    "href": "reference/check-quarto-manuscript.html#what-it-runs",
-    "title": "check-quarto-manuscript.yml",
+    "objectID": "reference/check-r-package.html",
+    "href": "reference/check-r-package.html",
+    "title": "check-r-package.yml",
+    "section": "",
+    "text": "Bundles the standard check suite for R package repositories (such as Morrison-Lab/rpt). Replaces individual hygiene and R code review checks with a single composite action or reusable workflow call.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-r-package.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-r-package.html#what-it-runs",
+    "href": "reference/check-r-package.html#what-it-runs",
+    "title": "check-r-package.yml",
     "section": "What it runs",
-    "text": "What it runs\nRuns the full Morrison-Lab repository hygiene pass plus manuscript-specific checks:\n\ncheck-junk-files.yml: OS and editor detritus (.DS_Store, Thumbs.db, .Rhistory, etc.)\ncheck-secrets.yml: Gitleaks scan of git history for committed credentials and tokens\ncheck-non-standard-chars.yml: flags non-standard unicode characters, curly quotes, and smart dashes\ncheck-new-line-breaks.yml: enforces semantic line breaks on modified lines in diffs\ncheck-typos.yml: crate-ci/typos CLI scan for spelling errors on modified files\ncheck-ai-tells.yml: scans narrative prose (*.md, *.qmd) for AI cliches and tells\nlint-yaml.yml: yamllint over tracked YAML files\nlint-workflows.yml: actionlint and zizmor over GitHub Actions workflows\nlint-markdown.yml: markdownlint-cli2 over tracked Markdown files\nlint-qmd.yml: markdownlint over prose sections of tracked .qmd files\ncheck-links.yml: lychee link checker across manuscript sections, references, and external links\ncheck-quarto-links.yml: relative links from .qmd/.md/.Rmd sources to pages that do not exist, which Quarto only warns about and lychee does not read out of a .qmd\ncheck-orphaned-images.yml: tracked images that no source file references (warn-only by default)\ncheck-typed-output.yml: typed or faked code output in Quarto sources (warn-only by default)\ncheck-informal-definitions.yml: flags technical concepts defined in running prose rather than formal Quarto definition divs (::: {#def-...}) (warn-only by default)\ncheck-bibliography-dois.yml: validates BibTeX bibliography entries in .bib files\ncheck-equation-renders.yml: crawls rendered HTML manuscript pages to ensure MathJax typesets all equations without errors (active when equation-renders-site-dir is specified)\n\nEvery check is enabled by default. Opt out of any specific check by passing its boolean flag as false.",
+    "text": "What it runs\nRuns the full Morrison-Lab repository hygiene pass plus R package-specific checks:\n\ncheck-junk-files.yml: OS and editor detritus (.DS_Store, Thumbs.db, .Rhistory, etc.)\ncheck-secrets.yml: Gitleaks scan of git history for committed credentials and tokens\ncheck-non-standard-chars.yml: flags non-standard unicode characters, curly quotes, and smart dashes\ncheck-new-line-breaks.yml: enforces semantic line breaks on modified lines in diffs\ncheck-typos.yml: crate-ci/typos CLI scan for spelling errors on modified files\ncheck-ai-tells.yml: scans narrative prose (*.md, *.Rmd, *.qmd) for AI cliches and tells\nlint-yaml.yml: yamllint over tracked YAML files\nlint-workflows.yml: actionlint and zizmor over GitHub Actions workflows\nlint-markdown.yml: markdownlint-cli2 over tracked Markdown files\ncheck-duplicate-roxygen.yml: detects duplicated @param documentation across R/ files\ncheck-one-function-per-file.yml: enforces single function definition per file in R/\ncheck-formatting.yml: verifies R code formatting via Air (posit-dev/setup-air)\ncheck-extra.yml: runs extra checks (warnings as errors, readme freshness) when opt-in\n\nEvery check is enabled by default (except check-extra, which is opt-in). Opt out of any specific check by passing its boolean flag as false.\nPR metadata governance workflows that inspect pull request labels (check-news.yml, version-check.yml) remain dedicated standalone workflows because they require pull-requests: read permissions to inspect live labels from the GitHub API.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-quarto-manuscript.yml"
+      "check-r-package.yml"
     ]
   },
   {
-    "objectID": "reference/check-quarto-manuscript.html#inputs",
-    "href": "reference/check-quarto-manuscript.html#inputs",
-    "title": "check-quarto-manuscript.yml",
+    "objectID": "reference/check-r-package.html#inputs",
+    "href": "reference/check-r-package.html#inputs",
+    "title": "check-r-package.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nfail\nboolean\ntrue\nFail the job on findings (else warn only).\n\n\ncheck-junk-files\nboolean\ntrue\nEnable junk files check.\n\n\njunk-patterns\nstring\nsee check-junk-files.qmd\nGitignore patterns naming junk files.\n\n\njunk-paths-ignore\nstring\n''\nPaths to exempt from junk files scan.\n\n\ncheck-secrets\nboolean\ntrue\nEnable gitleaks secrets scan.\n\n\nsecrets-config\nstring\n''\nCustom gitleaks config file path.\n\n\nsecrets-paths-ignore\nstring\n''\nRegex paths to exempt from secrets scan.\n\n\ncheck-non-standard-chars\nboolean\ntrue\nEnable non-standard character check.\n\n\nnon-standard-chars-extensions\nstring\n'.qmd, .md'\nFile extensions to check for non-standard characters.\n\n\ncheck-new-line-breaks\nboolean\ntrue\nEnable semantic line break check.\n\n\nnew-line-breaks-base-ref\nstring\n''\nBase ref for diff-scoping new line breaks.\n\n\nnew-line-breaks-globs\nstring\n''\nGlobs to check for new line breaks.\n\n\ncheck-typos\nboolean\ntrue\nEnable typos check.\n\n\ntypos-config\nstring\n''\nTypos configuration file path.\n\n\ntypos-base-ref\nstring\n''\nBase ref for diff-scoping typo checks.\n\n\ncheck-ai-tells\nboolean\ntrue\nEnable AI tells check on prose.\n\n\nai-tells-threshold\nstring\n'10'\nMaximum allowed tell density (per 1,000 words).\n\n\nai-tells-ignore\nstring\n''\nComma- or space-separated list of tells to ignore.\n\n\nlint-yaml\nboolean\ntrue\nEnable YAML linting.\n\n\nyaml-config-file\nstring\n''\nCustom yamllint config file path.\n\n\nyaml-paths-ignore\nstring\n''\nPatterns to exclude from YAML linting.\n\n\nlint-workflows\nboolean\ntrue\nEnable workflow linting.\n\n\nworkflows-path\nstring\n'.'\nPath to workflow files.\n\n\nlint-markdown\nboolean\ntrue\nEnable Markdown linting.\n\n\nmarkdown-config-file\nstring\n''\nMarkdownlint config file path.\n\n\nmarkdown-globs\nstring\n'*.md'\nGit pathspecs of Markdown files to lint.\n\n\nmarkdown-paths-ignore\nstring\n''\nPaths to exempt from Markdown linting.\n\n\nmarkdown-base-ref\nstring\n''\nBase ref for list-item splice checks.\n\n\nlint-qmd\nboolean\ntrue\nEnable QMD prose linting.\n\n\nqmd-config-file\nstring\n''\nMarkdownlint config file for QMD files.\n\n\nqmd-globs\nstring\n'*.qmd'\nPathspecs of QMD files to lint.\n\n\nqmd-paths-ignore\nstring\n''\nPatterns to skip for QMD linting.\n\n\ncheck-links\nboolean\ntrue\nEnable lychee link checker.\n\n\nlychee-config\nstring\n''\nPath to a custom lychee config file.\n\n\nlychee-args\nstring\n'--exclude-mail'\nCommand-line arguments for lychee. Do not pass --format or --output.\n\n\ncheck-quarto-links\nboolean\ntrue\nEnable the check for links to missing Quarto pages; blocking or not follows fail.\n\n\nquarto-links-paths-ignore\nstring\n''\nGlobs of source files to skip for the Quarto links check.\n\n\ncheck-orphaned-images\nboolean\ntrue\nEnable the orphaned-images report.\n\n\norphaned-images-paths-ignore\nstring\n''\nGlobs of images to skip.\n\n\norphaned-images-base-ref\nstring\n''\nBase ref so only images added since it are reported; empty examines every image.\n\n\norphaned-images-fail\nboolean\nfalse\nFail on an orphaned image; the report warns only by default, whatever fail says.\n\n\ncheck-typed-output\nboolean\ntrue\nEnable the check for typed or faked code output.\n\n\ntyped-output-globs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check.\n\n\ntyped-output-paths-ignore\nstring\n''\nPatterns to skip for typed output check.\n\n\ntyped-output-diff-scoped\nboolean\nfalse\nReport only findings on lines added since typed-output-base-ref.\n\n\ntyped-output-base-ref\nstring\n''\nBase ref for diff-scoped typed output check.\n\n\ntyped-output-fail\nboolean\nfalse\nFail on typed code output; the check warns only by default, whatever fail says.\n\n\ncheck-informal-definitions\nboolean\ntrue\nEnable check for informal definitions in prose.\n\n\ninformal-definitions-globs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check.\n\n\ninformal-definitions-paths-ignore\nstring\n''\nPatterns to skip for informal definitions check.\n\n\ninformal-definitions-diff-scoped\nboolean\nfalse\nReport only findings on lines added since informal-definitions-base-ref.\n\n\ninformal-definitions-base-ref\nstring\n''\nBase ref for diff-scoped informal definitions check.\n\n\ninformal-definitions-fail\nboolean\nfalse\nFail on informal definitions; the check warns only by default, whatever fail says.\n\n\ncheck-bibliography-dois\nboolean\ntrue\nEnable bibliography DOI validation.\n\n\nbib-exclude-keys\nstring\n''\nBibTeX keys to skip for DOI validation.\n\n\ncheck-equation-renders\nboolean\ntrue\nEnable equation render validation.\n\n\nequation-renders-site-dir\nstring\n''\nDirectory of built HTML pages to crawl.",
+    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nfail\nboolean\ntrue\nFail the job on findings (else warn only).\n\n\ncheck-junk-files\nboolean\ntrue\nEnable junk files check.\n\n\njunk-patterns\nstring\nsee check-junk-files.qmd\nGitignore patterns naming junk files.\n\n\njunk-paths-ignore\nstring\n''\nPaths to exempt from junk files scan.\n\n\ncheck-secrets\nboolean\ntrue\nEnable gitleaks secrets scan.\n\n\nsecrets-config\nstring\n''\nCustom gitleaks config file path.\n\n\nsecrets-paths-ignore\nstring\n''\nRegex paths to exempt from secrets scan.\n\n\ncheck-non-standard-chars\nboolean\ntrue\nEnable non-standard character check.\n\n\nnon-standard-chars-extensions\nstring\n'.R, .qmd, .md'\nFile extensions to check for non-standard characters.\n\n\ncheck-new-line-breaks\nboolean\ntrue\nEnable semantic line break check.\n\n\nnew-line-breaks-base-ref\nstring\n''\nBase ref for diff-scoping new line breaks.\n\n\nnew-line-breaks-globs\nstring\n''\nGlobs to check for new line breaks.\n\n\ncheck-typos\nboolean\ntrue\nEnable typos check.\n\n\ntypos-config\nstring\n''\nTypos configuration file path.\n\n\ntypos-base-ref\nstring\n''\nBase ref for diff-scoping typo checks.\n\n\ncheck-ai-tells\nboolean\ntrue\nEnable AI tells check on prose.\n\n\nai-tells-threshold\nstring\n'10'\nMaximum allowed tell density (per 1,000 words).\n\n\nai-tells-ignore\nstring\n''\nComma- or space-separated list of tells to ignore.\n\n\nlint-yaml\nboolean\ntrue\nEnable YAML linting.\n\n\nyaml-config-file\nstring\n''\nCustom yamllint config file path.\n\n\nyaml-paths-ignore\nstring\n''\nPatterns to exclude from YAML linting.\n\n\nlint-workflows\nboolean\ntrue\nEnable workflow linting.\n\n\nworkflows-path\nstring\n'.'\nPath to workflow files.\n\n\nlint-markdown\nboolean\ntrue\nEnable Markdown linting.\n\n\nmarkdown-config-file\nstring\n''\nMarkdownlint config file path.\n\n\nmarkdown-globs\nstring\n'*.md'\nGit pathspecs of Markdown files to lint.\n\n\nmarkdown-paths-ignore\nstring\n''\nPaths to exempt from Markdown linting.\n\n\nmarkdown-base-ref\nstring\n''\nBase ref for list-item splice checks.\n\n\ncheck-duplicate-roxygen\nboolean\ntrue\nEnable duplicate roxygen documentation check.\n\n\nduplicate-roxygen-path\nstring\n'.'\nDirectory path to scan for duplicate roxygen docs.\n\n\ncheck-one-function-per-file\nboolean\ntrue\nEnforce one function per file in R/.\n\n\none-function-per-file-path\nstring\n'R'\nPath to R directory.\n\n\ncheck-extra\nboolean\nfalse\nRun extra R checks (warnings, random-order, readme).\n\n\nextra-check\nstring\n'warnings'\nExtra check type to run.\n\n\ncheck-formatting\nboolean\ntrue\nEnable Air R code formatting check.\n\n\nair-version\nstring\n'0.11.0'\nAir release version to install.\n\n\nair-path\nstring\n'.'\nPath to format-check.",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-quarto-manuscript.yml"
+      "check-r-package.yml"
     ]
   },
   {
-    "objectID": "reference/check-quarto-manuscript.html#example",
-    "href": "reference/check-quarto-manuscript.html#example",
-    "title": "check-quarto-manuscript.yml",
+    "objectID": "reference/check-r-package.html#example",
+    "href": "reference/check-r-package.html#example",
+    "title": "check-r-package.yml",
     "section": "Example",
-    "text": "Example\nname: Check Quarto manuscript\n\non:\n  push:\n    branches: [main]\n  pull_request:\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-quarto-manuscript.yml@v3",
+    "text": "Example\nname: Check R package\n\non:\n  push:\n    branches: [main]\n  pull_request:\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-r-package.yml@v3",
     "crumbs": [
       "Overview",
       "Reference",
-      "check-quarto-manuscript.yml"
+      "check-r-package.yml"
+    ]
+  },
+  {
+    "objectID": "reference/lint-changed-lines.html",
+    "href": "reference/lint-changed-lines.html",
+    "title": "lint-changed-lines.yml",
+    "section": "",
+    "text": "Run lintr over the R files a pull request changes, but report only the lints on lines the PR actually added or modified – not whole changed files. This lets lint rules be adopted or tightened incrementally: new and edited code must comply, while untouched legacy code in the same file is left alone until a PR naturally edits it.\nContrast with a whole-file “lint changed files” gate, which fails on function definitions a PR never touched – forcing either a repo-wide reformat or disabling the linter. lint-changed-lines is the incremental alternative. The whole-file, whole-package, and whole-project forms live in lint-changed-files.yml, selected by a scope input; that capability does not fold this one in, because the added-lines diffing here is different machinery.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-changed-lines.yml"
+    ]
+  },
+  {
+    "objectID": "reference/lint-changed-lines.html#how-it-works",
+    "href": "reference/lint-changed-lines.html#how-it-works",
+    "title": "lint-changed-lines.yml",
+    "section": "How it works",
+    "text": "How it works\nThe workflow checks out the PR head commit (not the default refs/pull/N/merge ref), sets up R, installs the package (so object_usage_linter can resolve the package’s own functions), then runs lintr on each changed R file and keeps only the lints whose line falls on a line the PR added or modified. Those changed lines are parsed from the GitHub “list PR files” API patch, whose line numbers are relative to the PR head – which is why the checkout is pinned to the head commit, so on-disk line numbers match.\nMust be triggered by pull_request (the changed-line set comes from the PR).\nA self-hosted runner that already has R keeps it: the workflow skips setup-r, whose apt-get step needs passwordless sudo.\nA repository with no DESCRIPTION in path, or with install-package: false, skips setup-r-dependencies: the workflow installs gh, lintr and any extra-packages from CRAN (plain package names only) and skips R CMD INSTALL. On Linux, when the runner sets no CRAN mirror, it installs Posit Package Manager binaries.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-changed-lines.yml"
+    ]
+  },
+  {
+    "objectID": "reference/lint-changed-lines.html#inputs",
+    "href": "reference/lint-changed-lines.html#inputs",
+    "title": "lint-changed-lines.yml",
+    "section": "Inputs",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\npath\nstring\n'.'\nPath to the R package root (the directory holding DESCRIPTION, if any).\n\n\ninstall-quarto\nboolean\nfalse\nInstall Quarto when setting up R dependencies.\n\n\nuse-renv\nboolean\nfalse\nRestore dependencies with renv (setup-renv) instead of DESCRIPTION-based setup-r-dependencies.\n\n\nrenv-cache-version\nstring\n'1'\nCache version suffix passed to setup-renv.\n\n\napt-packages\nstring\n''\nExtra apt packages to install before setting up dependencies (space-separated).\n\n\nextra-packages\nstring\n''\nExtra R packages to install (space- or comma-separated; passed to setup-r-dependencies, or installed from CRAN under use-renv: true or when path holds no DESCRIPTION or install-package is false). gh and lintr are always installed.\n\n\ninstall-package\nboolean\ntrue\nRun R CMD INSTALL before linting so object_usage_linter can resolve the package’s own functions. Set false for a repo that is not an installable R package.\n\n\nfail\nboolean\ntrue\nFail the workflow when a lint is found on a changed line (rather than warn only).\n\n\nfile-pattern\nstring\n'[.][Rr]$'\nRegular expression matched against each changed file’s path; only matching files are linted. Use '[.]([Rr]\\|[Rr]md\\|[Qq]md)$' to also lint the R chunks in Quarto and R Markdown documents.\n\n\nlms-ref\nstring\n''\nCommit SHA (or tag) of Morrison-Lab/psc to install the lms package from. When set, changed lines are linted with lms::default_linters(nested_calls = TRUE) instead of the linters in the repository’s .lintr.R; the exclusions in .lintr.R still apply.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-changed-lines.yml"
+    ]
+  },
+  {
+    "objectID": "reference/lint-changed-lines.html#permissions",
+    "href": "reference/lint-changed-lines.html#permissions",
+    "title": "lint-changed-lines.yml",
+    "section": "Permissions",
+    "text": "Permissions\ncontents: read and pull-requests: read (to read the PR’s changed-file patches).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-changed-lines.yml"
+    ]
+  },
+  {
+    "objectID": "reference/lint-changed-lines.html#example",
+    "href": "reference/lint-changed-lines.html#example",
+    "title": "lint-changed-lines.yml",
+    "section": "Example",
+    "text": "Example\n# Copy to .github/workflows/lint-changed-lines.yml in your repo.\n# Lints only the lines a pull request adds or modifies (not whole changed\n# files), so lint rules can be adopted or tightened incrementally.\nname: lint-changed-lines\n\non:\n  pull_request:\n\njobs:\n  lint:\n    uses: Morrison-Lab/gha/.github/workflows/lint-changed-lines.yml@v2\n    # with:\n    #   path: '.'               # R package root (holding DESCRIPTION)\n    #   use-renv: false         # true to restore dependencies with setup-renv\n    #   renv-cache-version: '1' # bump to invalidate renv cache\n    #   apt-packages: ''        # system packages required for compilation\n    #   extra-packages: ''      # extra R deps (gh + lintr always installed)\n    #   install-package: false  # skip R CMD INSTALL for a non-package repo\n    #   fail: false             # warn instead of failing on lints\n    #   file-pattern: '[.]([Rr]|[Rr]md|[Qq]md)$'  # also lint R chunks in .qmd/.Rmd\n    #   lms-ref: &lt;commit SHA of Morrison-Lab/psc&gt;  # lint with lms::default_linters(nested_calls = TRUE)\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee the examples/ directory for the full caller stub (lint-changed-lines.yml).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-changed-lines.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-result-definition-links.html",
+    "href": "reference/check-result-definition-links.html",
+    "title": "check-result-definition-links.yml",
+    "section": "",
+    "text": "Diff-scoped, warn-only check for the lab’s rule (Ezra, 2026-11-09) that every result div links at least one definition. A reader of a theorem, lemma, corollary, or proposition can then reach the meaning of the terms it uses.\nThe check flags a #thm-, #lem-, #cor-, or #prp- div that holds no definition link. A definition link is either:\nA link inside a comment or a code fence does not count. A link in a nested proof does count. A result with no defined term to link, such as an identity between numbers, is exempt with &lt;!-- check-result-definition-links: allow: reason --&gt;.\nA div is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing results are fixed when someone edits them anyway. It only warns by default; set fail: true after a measured corpus shows no false positive.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-result-definition-links.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-result-definition-links.html#inputs",
+    "href": "reference/check-result-definition-links.html#inputs",
+    "title": "check-result-definition-links.yml",
+    "section": "Inputs",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nfail\nfalse\nFail on a finding; false warns\n\n\nwhole-tree\nfalse\nCheck every result div, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-result-definition-links.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-result-definition-links.html#usage",
+    "href": "reference/check-result-definition-links.html#usage",
+    "title": "check-result-definition-links.yml",
+    "section": "Usage",
+    "text": "Usage\nCopy examples/check-result-definition-links.yml to .github/workflows/check-result-definition-links.yml.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-result-definition-links.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html",
+    "href": "reference/check-prose-math-relations.html",
+    "title": "check-prose-math-relations.yml",
+    "section": "",
+    "text": "Diff-scoped check that flags prose naming a relation that the math it introduces does not show. psw’s rule “Make the prose say what the formula says” asks that the relation a sentence names be the relation its display shows. The case that prompted it was a theorem whose sentence said the posterior “is proportional to” the prior times the class density, while its display showed the normalized equality.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html#what-is-checked",
+    "href": "reference/check-prose-math-relations.html#what-is-checked",
+    "title": "check-prose-math-relations.yml",
+    "section": "What is checked",
+    "text": "What is checked\nFor each $$ ... $$ display in a .qmd, .Rmd, or .md file, the check reads the sentence that introduces it: the last sentence of the paragraph just before the display, when that paragraph does not end with a full stop, question mark, or exclamation mark, so the display finishes the sentence. Within that sentence it reads the last clause, the text after the last comma, semicolon, or colon, or after “so”, “hence”, “thus”, “then”, or “therefore”, since that clause is the one that runs into the display. Each relation phrase there needs one of its symbols in the display or in the sentence’s own inline math:\n\n\n\n\n\n\n\nPhrase\nNeeds\n\n\n\n\nproportional to\n\\propto\n\n\napproximately, approximates, is approximated by\n\\approx, \\simeq, \\sim, \\doteq, or \\asymp\n\n\nat most, at least, no more than, no less than, bounded above by, bounded below by\n\\le, \\ge, &lt;, or &gt;\n\n\nless than, greater than, smaller than, larger than, more than, exceeds\n&lt; or &gt;\n\n\nequals, is equal to, is exactly\n=, \\eqdef, or \\equiv, when the display shows an approximation, a proportionality, or an inequality\n\n\n\nThe direction of an inequality is not checked, because “each term is at least the one before it” rightly introduces a_n \\le a_{n+1}.\nA theorem, lemma, corollary, proposition, or definition div (#thm-, #lem-, #cor-, #prp-, #def-) gets the same test for its title, the first heading in the div or its title attribute, against all of the div’s math.\nA macro in macros-file whose body is one relation symbol, after spacing, \\dot, \\stackrel, \\overset, \\text, and subscripts are dropped, counts as that symbol: \\dsim as \\sim and \\eqdef as =. An alias of one, such as \\simiid for \\siid, counts too.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html#what-passes",
+    "href": "reference/check-prose-math-relations.html#what-passes",
+    "title": "check-prose-math-relations.yml",
+    "section": "What passes",
+    "text": "What passes\n\nA display with no relation symbol at all, since the sentence states the relation (“every eigenvalue is at most” before a bound).\nA phrase with “not”, “never”, “no”, or the like among the three words before it.\nA counting phrase, followed by a number word or by inline math and a count noun (“at least two classes”, at most $k$ nonzero coefficients).\nA phrase followed at once by inline math, a digit, or a dollar amount, which completes the relation in the prose (a polynomial of degree at most $d$, more than \\$250,000).\nA phrase inside a bold term being defined (**at least as flexible**).\nA difference: a clause with “by which” or “by how much”, or one ending “than … by”, whose display is the amount rather than the comparison.\nA code fence or code span, an HTML comment, or YAML front matter.\nA sentence or display whose lines carry, or follow, &lt;!-- check-prose-math-relations: allow: &lt;reason&gt; --&gt;. The reason is required, so a bare allow does not exempt it.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html#scope",
+    "href": "reference/check-prose-math-relations.html#scope",
+    "title": "check-prose-math-relations.yml",
+    "section": "Scope",
+    "text": "Scope\nA finding is reported when a pull request adds any line of its sentence or its display, so existing pages never warn, and a page is checked when someone edits it. An added line whose exact text was also deleted in the same diff counts as moved rather than new.\nWith no base-ref, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set whole-tree: true to scan every tracked file in full on purpose. Measured 2026-12-02 with whole-tree: true, over 5,150 displays: 3 hits in Morrison-Lab/lds, all real mismatches, and none in Morrison-Lab/mds, Morrison-Lab/pds, or Morrison-Lab/sds. Before the passes listed above were added, the same corpora gave 20 hits, of which 3 were real. The check warns by default until more pull requests have run it.\nEvery run prints how many lines and files it examined.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html#limitations",
+    "href": "reference/check-prose-math-relations.html#limitations",
+    "title": "check-prose-math-relations.yml",
+    "section": "Limitations",
+    "text": "Limitations\n\nOnly the sentence before a display, and a result div’s title, are read. A sentence after a display (“which is approximately 0.3”) and a mismatch inside a sentence’s own inline math are not checked.\nA relation the prose names in other words (“scales with”, “is bounded by”, “is dominated by”) is not in the phrase list. The semantic cases belong to review: psw’s rule gives the reviewer instruction.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html#inputs",
+    "href": "reference/check-prose-math-relations.html#inputs",
+    "title": "check-prose-math-relations.yml",
+    "section": "Inputs",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd *.Rmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nmacros-file\nstring\n'latex-macros/macros.qmd'\nThe shared macros file, read for macros whose body is one relation symbol. Missing, the check reads plain symbols alone, and says so.\n\n\nsubmodules\nstring\n'true'\nPassed to actions/checkout, so the macros submodule is available.\n\n\nsubmodule-paths\nstring\n''\nSubmodule paths to initialize instead of submodules, for a repository with a private submodule beside the macros one.\n\n\nfail\nboolean\nfalse\nFail the workflow when a mismatch is found. Defaults to warning only.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it, as issue #1167 records.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html#permissions",
+    "href": "reference/check-prose-math-relations.html#permissions",
+    "title": "check-prose-math-relations.yml",
+    "section": "Permissions",
+    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-prose-math-relations.html#example",
+    "href": "reference/check-prose-math-relations.html#example",
+    "title": "check-prose-math-relations.yml",
+    "section": "Example",
+    "text": "Example\n# Copy to .github/workflows/check-prose-math-relations.yml in your repo.\n# Diff-scoped check: flags a sentence whose relation word disagrees with the\n# display it introduces, such as \"proportional to\" before a display with no\n# \\propto, or \"approximately\" before one with no \\approx.\n# Warns by default; existing pages never warn, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check that prose names the relation its math shows\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-prose-math-relations.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths\n    #   macros-file: latex-macros/macros.qmd    # relation macros such as \\dsim\n    #   submodule-paths: latex-macros           # only this submodule, beside a private one\n    #   fail: true                              # block instead of warn (defaults to false)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-prose-math-relations.yml for the full caller stub.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-prose-math-relations.yml"
     ]
   },
   {
@@ -9832,7 +9928,7 @@
     "href": "versioning.html",
     "title": "Versioning",
     "section": "",
-    "text": "Releases are tagged vX.Y.Z, and the vX major tag moves to the latest compatible release, following the r-lib/actions convention. @v1 was frozen at the pre-2.0.0 snapshot when the breaking quarto-publish change cut @v2, so it has picked up no fixes since - not even non-breaking ones.\nEach capability pins the major tag its own examples/ stub names, and these lists are generated from those stubs when the site renders.\nPin these capabilities to @v3:\nannotation-gate-run.yml, annotation-gate.yml, cancel-superseded.yml, check-answer-space.yml, check-avoided-words.yml, check-axis-titles.yml, check-ball-neighborhoods.yml, check-bare-yes-no.yml, check-base-r-tabs.yml, check-bitmap-figures.yml, check-caller-permissions.yml, check-citation-authors.yml, check-code-fold.yml, check-code-messages.yml, check-contour-3d.yml, check-corollary-sources.yml, check-def-commentary.yml, check-def-title-synonyms.yml, check-def-wiktionary.yml, check-definite-antecedents.yml, check-definition-equations.yml, check-definition-expectation.yml, check-dependency-graph.yml, check-dependency-updates.yml, check-div-ids.yml, check-double-inequalities.yml, check-duplicate-roxygen.yml, check-equation-labels.yml, check-exercise-background.yml, check-exercise-before-result.yml, check-exercise-ends-with-task.yml, check-exercise-question-paragraph.yml, check-exm-figures.yml, check-extracted-lemmas.yml, check-fform-paren.yml, check-figure-placement.yml, check-format-output-files.yml, check-function-graphs.yml, check-geometric-figures.yml, check-gradient-lhs.yml, check-heading-levels.yml, check-heading-siblings.yml, check-heading-titles.yml, check-hybrid-sentences.yml, check-index-parens.yml, check-informal-definitions.yml, check-iterate-subscripts.yml, check-key-equations-displayed.yml, check-lab-exposition.yml, check-language-suffix-names.yml, check-literal-math-letters.yml, check-local-macros.yml, check-lone-subfloats.yml, check-macro-expansions.yml, check-math-definitions.yml, check-merge-drops.yml, check-multipart-exercises.yml, check-note-sheet-rows.yml, check-number-sets.yml, check-one-div-per-subfile.yml, check-orphaned-images.yml, check-page-length.yml, check-paired-file-change.yml, check-pr-concerns.yml, check-pr-size.yml, check-precedence-parens.yml, check-proof-statements.yml, check-python-package.yml, check-python-qmd-chunks.yml, check-quarto-book.yml, check-quarto-links.yml, check-quarto-manuscript.yml, check-quarto-prose.yml, check-quarto-website.yml, check-r-head.yml, check-r-package.yml, check-redundant-citations.yml, check-removed-content.yml, check-repo-hygiene.yml, check-restated-results.yml, check-result-definition-links.yml, check-result-titles.yml, check-results-in-remarks.yml, check-rubric-checklists.yml, check-search-shortcut.yml, check-self-contained-captions.yml, check-self-credits.yml, check-self-reference.yml, check-serial-comma.yml, check-single-ask-parts.yml, check-solution-citations.yml, check-source-overlap.yml, check-split-solutions.yml, check-static-figures.yml, check-swallowed-citations.yml, check-tautological-equations.yml, check-template-identity.yml, check-term-links.yml, check-title-references.yml, check-tree-lists.yml, check-typed-output.yml, check-unexplained-choices.yml, check-unexplained-contrasts.yml, check-visualization-figures.yml, check-wikipedia-further-reading.yml, check-write-idiom.yml, cleanup-pr-previews.yml, opposition-research.yml, report-main-failure.yml, student-qmd.yml, summary.yml, sync-shared-fragments.yml, triage-backlog.yml, update-quarto-extensions.yml, update-snapshots.yml\nPin these capabilities to @v2:\nai-code-review.yml, altdoc-multiversion-docs.yml, antigravity-code-review.yml, bump-dev-version.yml, check-ai-tells.yml, check-bibliography-dois.yml, check-code-similarity.yml, check-equation-renders.yml, check-extra.yml, check-formatting.yml, check-junk-files.yml, check-links.yml, check-new-line-breaks.yml, check-news.yml, check-non-standard-chars.yml, check-one-function-per-file.yml, check-phi.yml, check-secrets.yml, check-typos.yml, claude-code-review.yml, claude-manage-project.yml, claude.yml, cursor-code-review.yml, gemini-code-review.yml, gemini.yml, lint-changed-files.yml, lint-changed-lines.yml, lint-markdown.yml, lint-qmd.yml, lint-workflows.yml, lint-yaml.yml, opencode-code-review.yml, preview-deploy.yml, preview.yml, quarto-publish.yml, r-cmd-check.yml, report-failure.yml, request-dependabot-review.yml, small-model-agent.yml, spellcheck.yml, sync-upstream.yml, test-coverage.yml, version-check.yml\nThese capabilities stay at @v1:\nbump-submodule.yml\ncleanup-pr-previews.yml, summary.yml, sync-shared-fragments.yml, and update-snapshots.yml shipped at an earlier tag and moved to @v3.\nSee Workflows for why each moved off @v1. Breaking changes bump the major tag (v2, and so on) with migration steps.",
+    "text": "Releases are tagged vX.Y.Z, and the vX major tag moves to the latest compatible release, following the r-lib/actions convention. @v1 was frozen at the pre-2.0.0 snapshot when the breaking quarto-publish change cut @v2, so it has picked up no fixes since - not even non-breaking ones.\nEach capability pins the major tag its own examples/ stub names, and these lists are generated from those stubs when the site renders.\nPin these capabilities to @v3:\nannotation-gate-run.yml, annotation-gate.yml, cancel-superseded.yml, check-answer-space.yml, check-avoided-words.yml, check-axis-titles.yml, check-ball-neighborhoods.yml, check-bare-yes-no.yml, check-base-r-tabs.yml, check-bitmap-figures.yml, check-caller-permissions.yml, check-citation-authors.yml, check-code-fold.yml, check-code-messages.yml, check-contour-3d.yml, check-corollary-sources.yml, check-def-commentary.yml, check-def-title-synonyms.yml, check-def-wiktionary.yml, check-definite-antecedents.yml, check-definition-equations.yml, check-definition-expectation.yml, check-dependency-graph.yml, check-dependency-updates.yml, check-div-ids.yml, check-double-inequalities.yml, check-duplicate-roxygen.yml, check-equation-labels.yml, check-exercise-background.yml, check-exercise-before-result.yml, check-exercise-ends-with-task.yml, check-exercise-question-paragraph.yml, check-exm-figures.yml, check-extracted-lemmas.yml, check-fform-paren.yml, check-figure-placement.yml, check-format-output-files.yml, check-function-graphs.yml, check-geometric-figures.yml, check-gradient-lhs.yml, check-heading-levels.yml, check-heading-siblings.yml, check-heading-titles.yml, check-hybrid-sentences.yml, check-index-parens.yml, check-informal-definitions.yml, check-iterate-subscripts.yml, check-key-equations-displayed.yml, check-lab-exposition.yml, check-language-suffix-names.yml, check-literal-math-letters.yml, check-local-macros.yml, check-lone-subfloats.yml, check-macro-expansions.yml, check-math-definitions.yml, check-merge-drops.yml, check-multipart-exercises.yml, check-note-sheet-rows.yml, check-number-sets.yml, check-one-div-per-subfile.yml, check-orphaned-images.yml, check-page-length.yml, check-paired-file-change.yml, check-pr-concerns.yml, check-pr-size.yml, check-precedence-parens.yml, check-proof-statements.yml, check-prose-math-relations.yml, check-python-package.yml, check-python-qmd-chunks.yml, check-quarto-book.yml, check-quarto-links.yml, check-quarto-manuscript.yml, check-quarto-prose.yml, check-quarto-website.yml, check-r-head.yml, check-r-package.yml, check-redundant-citations.yml, check-removed-content.yml, check-repo-hygiene.yml, check-restated-results.yml, check-result-definition-links.yml, check-result-titles.yml, check-results-in-remarks.yml, check-rubric-checklists.yml, check-search-shortcut.yml, check-self-contained-captions.yml, check-self-credits.yml, check-self-reference.yml, check-serial-comma.yml, check-single-ask-parts.yml, check-solution-citations.yml, check-source-overlap.yml, check-split-solutions.yml, check-static-figures.yml, check-swallowed-citations.yml, check-tautological-equations.yml, check-template-identity.yml, check-term-links.yml, check-title-references.yml, check-tree-lists.yml, check-typed-output.yml, check-unexplained-choices.yml, check-unexplained-contrasts.yml, check-visualization-figures.yml, check-wikipedia-further-reading.yml, check-write-idiom.yml, cleanup-pr-previews.yml, opposition-research.yml, report-main-failure.yml, student-qmd.yml, summary.yml, sync-shared-fragments.yml, triage-backlog.yml, update-quarto-extensions.yml, update-snapshots.yml\nPin these capabilities to @v2:\nai-code-review.yml, altdoc-multiversion-docs.yml, antigravity-code-review.yml, bump-dev-version.yml, check-ai-tells.yml, check-bibliography-dois.yml, check-code-similarity.yml, check-equation-renders.yml, check-extra.yml, check-formatting.yml, check-junk-files.yml, check-links.yml, check-new-line-breaks.yml, check-news.yml, check-non-standard-chars.yml, check-one-function-per-file.yml, check-phi.yml, check-secrets.yml, check-typos.yml, claude-code-review.yml, claude-manage-project.yml, claude.yml, cursor-code-review.yml, gemini-code-review.yml, gemini.yml, lint-changed-files.yml, lint-changed-lines.yml, lint-markdown.yml, lint-qmd.yml, lint-workflows.yml, lint-yaml.yml, opencode-code-review.yml, preview-deploy.yml, preview.yml, quarto-publish.yml, r-cmd-check.yml, report-failure.yml, request-dependabot-review.yml, small-model-agent.yml, spellcheck.yml, sync-upstream.yml, test-coverage.yml, version-check.yml\nThese capabilities stay at @v1:\nbump-submodule.yml\ncleanup-pr-previews.yml, summary.yml, sync-shared-fragments.yml, and update-snapshots.yml shipped at an earlier tag and moved to @v3.\nSee Workflows for why each moved off @v1. Breaking changes bump the major tag (v2, and so on) with migration steps.",
     "crumbs": [
       "Overview",
       "Versioning"
@@ -9898,7 +9994,7 @@
     "href": "permissions.html#per-workflow-grants",
     "title": "Permissions",
     "section": "Per-workflow grants",
-    "text": "Per-workflow grants\n\nannotation-gate, check-ai-tells, check-answer-space, check-avoided-words, check-axis-titles, check-ball-neighborhoods, check-bare-yes-no, check-base-r-tabs, check-bibliography-dois, check-bitmap-figures, check-caller-permissions, check-citation-authors, check-code-fold, check-code-messages, check-code-similarity, check-contour-3d, check-corollary-sources, check-def-commentary, check-def-title-synonyms, check-def-wiktionary, check-definite-antecedents, check-definition-equations, check-definition-expectation, check-dependency-graph, check-div-ids, check-double-inequalities, check-duplicate-roxygen, check-equation-labels, check-equation-renders, check-exercise-background, check-exercise-before-result, check-exercise-ends-with-task, check-exercise-question-paragraph, check-exm-figures, check-extra, check-extracted-lemmas, check-fform-paren, check-figure-placement, check-format-output-files, check-formatting, check-function-graphs, check-geometric-figures, check-gradient-lhs, check-heading-levels, check-heading-siblings, check-heading-titles, check-hybrid-sentences, check-index-parens, check-informal-definitions, check-iterate-subscripts, check-junk-files, check-key-equations-displayed, check-lab-exposition, check-language-suffix-names, check-literal-math-letters, check-local-macros, check-lone-subfloats, check-macro-expansions, check-math-definitions, check-merge-drops, check-multipart-exercises, check-new-line-breaks, check-news, check-non-standard-chars, check-note-sheet-rows, check-number-sets, check-one-div-per-subfile, check-one-function-per-file, check-orphaned-images, check-page-length, check-paired-file-change, check-phi, check-pr-concerns, check-pr-size, check-precedence-parens, check-proof-statements, check-python-package, check-python-qmd-chunks, check-quarto-book, check-quarto-links, check-quarto-manuscript, check-quarto-prose, check-quarto-website, check-r-head, check-r-package, check-redundant-citations, check-removed-content, check-repo-hygiene, check-restated-results, check-result-definition-links, check-result-titles, check-results-in-remarks, check-rubric-checklists, check-search-shortcut, check-secrets, check-self-contained-captions, check-self-credits, check-self-reference, check-serial-comma, check-single-ask-parts, check-solution-citations, check-source-overlap, check-split-solutions, check-static-figures, check-swallowed-citations, check-tautological-equations, check-template-identity, check-term-links, check-title-references, check-tree-lists, check-typed-output, check-typos, check-unexplained-choices, check-unexplained-contrasts, check-visualization-figures, check-wikipedia-further-reading, check-write-idiom, cursor-code-review, lint-changed-files, lint-changed-lines, lint-markdown, lint-qmd, lint-workflows, lint-yaml, preview, r-cmd-check, spellcheck, student-qmd, test-coverage, version-check need only contents: read (the default), so no permissions: block is needed. This list is generated from the workflows’ own permissions: blocks when the site renders.\ncheck-links opens an issue on main failures, so grant issues: write, pull-requests: read, contents: read.\nsummary comments on issues, so grant issues: write, contents: read.\ncancel-superseded cancels other runs of the pull request, so grant actions: write, pull-requests: read.\nupdate-snapshots pushes the snapshot-update commit back to the branch, so grant contents: write.\nquarto-publish deploys to the gh-pages branch, so grant contents: write, and set Settings -&gt; Pages -&gt; Source to “Deploy from a branch”, branch gh-pages / (root) once. Grant contents: write even with deploy: false: the deploy job is part of the workflow, so the caller must grant its permissions even when it is skipped.\npreview-deploy (deploy half) pushes gh-pages and comments, so grant contents: write, pull-requests: write, actions: read. The preview build half is read-only, above.\ncheck-equation-renders downloads the build artifact. It is read-only, above, but a caller that narrows below the read-only default token still needs actions: read alongside contents: read.\ncheck-news reads the PR’s labels live for its skip-label exemption. It is read-only, above, but a caller that narrows below the read-only default token still needs issues: read and pull-requests: read alongside contents: read.\nversion-check reads the PR’s labels live for its no version increment exemption. It is read-only, above, but a caller that narrows below the read-only default token still needs pull-requests: read alongside contents: read. Not issues: read: that scope alone returned 403 on the same call (gha#724), since GitHub authorizes a label read on an issue object that is a pull request against the pull-requests permission.\ncleanup-pr-previews commits deletions to gh-pages and queries workflow runs to verify deployment before pruning merged PR previews, so grant contents: write, pull-requests: read, actions: read.\nbump-submodule, sync-shared-fragments, sync-upstream, update-quarto-extensions open a PR, so grant contents: write, pull-requests: write, and enable Settings -&gt; Actions -&gt; General -&gt; “Allow GitHub Actions to create and approve pull requests”.\nreport-failure files or updates the issue tracking a failing workflow, so grant issues: write on the reporting job – and nothing else. It performs no checkout, so it needs no contents grant; the job it watches keeps its own permissions.\nreport-main-failure re-runs an infrastructure failure once and otherwise files or updates the issue tracking a failing workflow, so grant issues: write and actions: write on the reporting job – and nothing else.\ntriage-backlog adds priority labels to open issues, so grant issues: write. A dry run needs the grant too, because the job declares it. It performs no checkout, so it needs no contents grant.\nclaude pushes branches, opens PRs, and dispatches the review workflow, so grant contents: write, pull-requests: write, issues: write, id-token: write, actions: write, and add either the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret.\nclaude-code-review (read-only review) grants contents: read, pull-requests: write, issues: write, actions: read, checks: read (grant it; optional under @v2, which no longer requests it per gha#832, but required by the model job as of @v3), and either the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret. The model job’s GITHUB_TOKEN has no write scopes (contents / pull-requests / issues / actions / checks: read); write is confined to jobs that never run the model (gather-context and post-review) (gha#580). actions: read is required on the caller: a permissions: block sets unspecified scopes to none, and post-review needs it to download the packed artifact (the model job also uses it for the github_ci MCP server). Grant checks: read regardless of which tag you pin, but note what it does and does not buy. actions: read covers workflow runs but not GET .../commits/{ref}/check-runs, so without checks: read the reviewer’s check-status reads fail with HTTP 403 and a clean diff can be reported as blocked (ucdavis/bcs#964). The model job briefly lost this scope on @v2: a called workflow cannot request a permission its caller lacks, so the run ends in startup_failure before any job begins, and @v2’s original grant of checks: read on the model job broke startup for 17 of the 18 repositories pinning this workflow at @v2 that had not yet added the caller-side grant above (gha#831). Dropping the scope from the model job un-broke those callers but reopened the 403 for everyone – which is what v3 fixes by reinstating it there, now that the caller-side grant above is established practice. Keep granting checks: read regardless: it is optional under the currently-tagged @v2 (which no longer requests it, per gha#832) but required by the model job once you adopt @v3. A Dependabot bump from @v2 to @v3 is where a missing grant shows up, and it shows up as an absence: the bumped run ends in startup_failure, so the PR carries no review check at all rather than a red one. Add checks: read to the caller job in that same PR before merging it (gha#1006; measured on Morrison-Lab/mds#78).\ncursor-code-review queues a Cursor Bugbot review. It is read-only, above, but does need the CURSOR_API_KEY secret (Enterprise, admin:* scope).\nopencode-code-review is a read-only review that posts its own comment, so grant contents: read, pull-requests: write, issues: write, and set the OPENCODE_API_KEY secret (OpenCode Zen).\nai-code-review selects the first available AI reviewer and dispatches its review workflow, so grant contents: read, pull-requests: read, issues: read, actions: write, and pass the secrets of whichever agent review workflows are installed (see examples/ai-code-review.yml). issues: read is required since the delivery classifier’s comment scan landed (gha#638); a caller missing it fails at parse time with no API-visible diagnostic (gha#685).\ngemini pushes branches, opens PRs, and dispatches the review workflow, so grant contents: write, pull-requests: write, issues: write, id-token: write, actions: write, and add the GEMINI_API_KEY secret.\ngemini-code-review posts the Gemini review, so grant contents: read, pull-requests: write, issues: write, id-token: write, and the GEMINI_API_KEY secret.\nantigravity-code-review posts the Antigravity review, so grant contents: read, pull-requests: write, issues: write, id-token: write, and the GEMINI_API_KEY secret.\nsmall-model-agent posts the small-model agent’s PR comment, so grant contents: read, pull-requests: write.\nclaude-manage-project files issues and updates the project board, so grant contents: read, issues: write, repository-projects: write, and add the CLAUDE_CODE_OAUTH_TOKEN secret (required).\nopposition-research mines competitor feature demand and files opportunity issues, so grant contents: read, issues: write, and pass either CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.\ncheck-dependency-updates audits dependencies and files update issues, so grant contents: read, issues: write, and pass either CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.\naltdoc-multiversion-docs deploys to gh-pages, comments PR previews, and rewrites rendered links, so grant contents: write, pull-requests: write, and issues: write, and set Settings -&gt; Pages -&gt; Source to “Deploy from a branch”, branch gh-pages / (root) once.\nrequest-dependabot-review requests a reviewer on the PR, so grant pull-requests: write.\nbump-dev-version opens (or auto-merges) a PR, so grant contents: write, pull-requests: write, enable the same “Allow GitHub Actions to create and approve pull requests” setting as above, and (for its default auto-merge: true) “Allow auto-merge” too. Its version-check counterpart is read-only, above.",
+    "text": "Per-workflow grants\n\nannotation-gate, check-ai-tells, check-answer-space, check-avoided-words, check-axis-titles, check-ball-neighborhoods, check-bare-yes-no, check-base-r-tabs, check-bibliography-dois, check-bitmap-figures, check-caller-permissions, check-citation-authors, check-code-fold, check-code-messages, check-code-similarity, check-contour-3d, check-corollary-sources, check-def-commentary, check-def-title-synonyms, check-def-wiktionary, check-definite-antecedents, check-definition-equations, check-definition-expectation, check-dependency-graph, check-div-ids, check-double-inequalities, check-duplicate-roxygen, check-equation-labels, check-equation-renders, check-exercise-background, check-exercise-before-result, check-exercise-ends-with-task, check-exercise-question-paragraph, check-exm-figures, check-extra, check-extracted-lemmas, check-fform-paren, check-figure-placement, check-format-output-files, check-formatting, check-function-graphs, check-geometric-figures, check-gradient-lhs, check-heading-levels, check-heading-siblings, check-heading-titles, check-hybrid-sentences, check-index-parens, check-informal-definitions, check-iterate-subscripts, check-junk-files, check-key-equations-displayed, check-lab-exposition, check-language-suffix-names, check-literal-math-letters, check-local-macros, check-lone-subfloats, check-macro-expansions, check-math-definitions, check-merge-drops, check-multipart-exercises, check-new-line-breaks, check-news, check-non-standard-chars, check-note-sheet-rows, check-number-sets, check-one-div-per-subfile, check-one-function-per-file, check-orphaned-images, check-page-length, check-paired-file-change, check-phi, check-pr-concerns, check-pr-size, check-precedence-parens, check-proof-statements, check-prose-math-relations, check-python-package, check-python-qmd-chunks, check-quarto-book, check-quarto-links, check-quarto-manuscript, check-quarto-prose, check-quarto-website, check-r-head, check-r-package, check-redundant-citations, check-removed-content, check-repo-hygiene, check-restated-results, check-result-definition-links, check-result-titles, check-results-in-remarks, check-rubric-checklists, check-search-shortcut, check-secrets, check-self-contained-captions, check-self-credits, check-self-reference, check-serial-comma, check-single-ask-parts, check-solution-citations, check-source-overlap, check-split-solutions, check-static-figures, check-swallowed-citations, check-tautological-equations, check-template-identity, check-term-links, check-title-references, check-tree-lists, check-typed-output, check-typos, check-unexplained-choices, check-unexplained-contrasts, check-visualization-figures, check-wikipedia-further-reading, check-write-idiom, cursor-code-review, lint-changed-files, lint-changed-lines, lint-markdown, lint-qmd, lint-workflows, lint-yaml, preview, r-cmd-check, spellcheck, student-qmd, test-coverage, version-check need only contents: read (the default), so no permissions: block is needed. This list is generated from the workflows’ own permissions: blocks when the site renders.\ncheck-links opens an issue on main failures, so grant issues: write, pull-requests: read, contents: read.\nsummary comments on issues, so grant issues: write, contents: read.\ncancel-superseded cancels other runs of the pull request, so grant actions: write, pull-requests: read.\nupdate-snapshots pushes the snapshot-update commit back to the branch, so grant contents: write.\nquarto-publish deploys to the gh-pages branch, so grant contents: write, and set Settings -&gt; Pages -&gt; Source to “Deploy from a branch”, branch gh-pages / (root) once. Grant contents: write even with deploy: false: the deploy job is part of the workflow, so the caller must grant its permissions even when it is skipped.\npreview-deploy (deploy half) pushes gh-pages and comments, so grant contents: write, pull-requests: write, actions: read. The preview build half is read-only, above.\ncheck-equation-renders downloads the build artifact. It is read-only, above, but a caller that narrows below the read-only default token still needs actions: read alongside contents: read.\ncheck-news reads the PR’s labels live for its skip-label exemption. It is read-only, above, but a caller that narrows below the read-only default token still needs issues: read and pull-requests: read alongside contents: read.\nversion-check reads the PR’s labels live for its no version increment exemption. It is read-only, above, but a caller that narrows below the read-only default token still needs pull-requests: read alongside contents: read. Not issues: read: that scope alone returned 403 on the same call (gha#724), since GitHub authorizes a label read on an issue object that is a pull request against the pull-requests permission.\ncleanup-pr-previews commits deletions to gh-pages and queries workflow runs to verify deployment before pruning merged PR previews, so grant contents: write, pull-requests: read, actions: read.\nbump-submodule, sync-shared-fragments, sync-upstream, update-quarto-extensions open a PR, so grant contents: write, pull-requests: write, and enable Settings -&gt; Actions -&gt; General -&gt; “Allow GitHub Actions to create and approve pull requests”.\nreport-failure files or updates the issue tracking a failing workflow, so grant issues: write on the reporting job – and nothing else. It performs no checkout, so it needs no contents grant; the job it watches keeps its own permissions.\nreport-main-failure re-runs an infrastructure failure once and otherwise files or updates the issue tracking a failing workflow, so grant issues: write and actions: write on the reporting job – and nothing else.\ntriage-backlog adds priority labels to open issues, so grant issues: write. A dry run needs the grant too, because the job declares it. It performs no checkout, so it needs no contents grant.\nclaude pushes branches, opens PRs, and dispatches the review workflow, so grant contents: write, pull-requests: write, issues: write, id-token: write, actions: write, and add either the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret.\nclaude-code-review (read-only review) grants contents: read, pull-requests: write, issues: write, actions: read, checks: read (grant it; optional under @v2, which no longer requests it per gha#832, but required by the model job as of @v3), and either the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret. The model job’s GITHUB_TOKEN has no write scopes (contents / pull-requests / issues / actions / checks: read); write is confined to jobs that never run the model (gather-context and post-review) (gha#580). actions: read is required on the caller: a permissions: block sets unspecified scopes to none, and post-review needs it to download the packed artifact (the model job also uses it for the github_ci MCP server). Grant checks: read regardless of which tag you pin, but note what it does and does not buy. actions: read covers workflow runs but not GET .../commits/{ref}/check-runs, so without checks: read the reviewer’s check-status reads fail with HTTP 403 and a clean diff can be reported as blocked (ucdavis/bcs#964). The model job briefly lost this scope on @v2: a called workflow cannot request a permission its caller lacks, so the run ends in startup_failure before any job begins, and @v2’s original grant of checks: read on the model job broke startup for 17 of the 18 repositories pinning this workflow at @v2 that had not yet added the caller-side grant above (gha#831). Dropping the scope from the model job un-broke those callers but reopened the 403 for everyone – which is what v3 fixes by reinstating it there, now that the caller-side grant above is established practice. Keep granting checks: read regardless: it is optional under the currently-tagged @v2 (which no longer requests it, per gha#832) but required by the model job once you adopt @v3. A Dependabot bump from @v2 to @v3 is where a missing grant shows up, and it shows up as an absence: the bumped run ends in startup_failure, so the PR carries no review check at all rather than a red one. Add checks: read to the caller job in that same PR before merging it (gha#1006; measured on Morrison-Lab/mds#78).\ncursor-code-review queues a Cursor Bugbot review. It is read-only, above, but does need the CURSOR_API_KEY secret (Enterprise, admin:* scope).\nopencode-code-review is a read-only review that posts its own comment, so grant contents: read, pull-requests: write, issues: write, and set the OPENCODE_API_KEY secret (OpenCode Zen).\nai-code-review selects the first available AI reviewer and dispatches its review workflow, so grant contents: read, pull-requests: read, issues: read, actions: write, and pass the secrets of whichever agent review workflows are installed (see examples/ai-code-review.yml). issues: read is required since the delivery classifier’s comment scan landed (gha#638); a caller missing it fails at parse time with no API-visible diagnostic (gha#685).\ngemini pushes branches, opens PRs, and dispatches the review workflow, so grant contents: write, pull-requests: write, issues: write, id-token: write, actions: write, and add the GEMINI_API_KEY secret.\ngemini-code-review posts the Gemini review, so grant contents: read, pull-requests: write, issues: write, id-token: write, and the GEMINI_API_KEY secret.\nantigravity-code-review posts the Antigravity review, so grant contents: read, pull-requests: write, issues: write, id-token: write, and the GEMINI_API_KEY secret.\nsmall-model-agent posts the small-model agent’s PR comment, so grant contents: read, pull-requests: write.\nclaude-manage-project files issues and updates the project board, so grant contents: read, issues: write, repository-projects: write, and add the CLAUDE_CODE_OAUTH_TOKEN secret (required).\nopposition-research mines competitor feature demand and files opportunity issues, so grant contents: read, issues: write, and pass either CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.\ncheck-dependency-updates audits dependencies and files update issues, so grant contents: read, issues: write, and pass either CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY.\naltdoc-multiversion-docs deploys to gh-pages, comments PR previews, and rewrites rendered links, so grant contents: write, pull-requests: write, and issues: write, and set Settings -&gt; Pages -&gt; Source to “Deploy from a branch”, branch gh-pages / (root) once.\nrequest-dependabot-review requests a reviewer on the PR, so grant pull-requests: write.\nbump-dev-version opens (or auto-merges) a PR, so grant contents: write, pull-requests: write, enable the same “Allow GitHub Actions to create and approve pull requests” setting as above, and (for its default auto-merge: true) “Allow auto-merge” too. Its version-check counterpart is read-only, above.",
     "crumbs": [
       "Overview",
       "Permissions"
