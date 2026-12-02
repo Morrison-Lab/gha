@@ -2,6 +2,13 @@
 # whose docstring says how a justification is matched to a rule (`anchors` first, then `names`).
 # rewrites: [from, to] pairs applied to both sides; A and B are wildcards, src(A) in an
 #   expectation's sources is whatever A depends on, and target(A) is what A estimates.
+# glyphs: the notation a definition's form shows; by default, each function its rewrite writes
+#   that another definition defines, such as dev for the variance. A definition `uses` the
+#   definitions of its glyphs, so a step that skips the form still follows, and fails as skipping it.
+# restates: the definition a rule states in another form; a step that needs the rule fails,
+#   since it applies the definition in a form the definition does not give.
+# A step that needs a definition (or a restatement of one) must cite it as "definition of X",
+#   linked to its first anchor, and its expanded side must gain the glyphs (lds#3581).
 # linearity: true lets an expectation split over sums and pull out non-random factors.
 # uses: the rules a result follows from, such as a theorem proved by linearity alone.
 # definition: true marks a definition, the only rules simulate_derivations.py expands.
@@ -33,11 +40,14 @@ rules:
     definition: true
     names: [variance, definition of variance]
     anchors: [pds/variance-covariance.html#def-variance]
+    uses: [deviation-from-mean]
     rewrites:
       - ["Var(A)", "E(dev(A)**2, src(A))"]
 
   variance-of-prediction:
     # lds def-variance (eq-variance) states the deviation from the average fit in the same display.
+    # pds def-variance writes the squared deviation glyph instead, so a step may not use this form (lds#3581).
+    restates: variance
     names: [variance, definition of variance, "@eq-variance"]
     anchors: [bias-variance.html#def-variance, bias-variance.html#eq-variance]
     rewrites:
@@ -56,14 +66,16 @@ rules:
     # Not for a prediction, whose bias the lds definition gives (bias-of-prediction).
     names: [bias of an estimator, bias]
     anchors: [sds/estimation.html#def-bias]
+    uses: [estimation-error]
     rewrites:
-      - ["Bias(muhat(B))", "E(muhat(B) - mu(B), T)"]
+      - ["Bias(muhat(B))", "E(err(muhat(B)), T)"]
 
   bias-of-prediction:
     definition: true
     # lds def-bias: the mean prediction error over training sets and new outcomes
     names: [definition of bias, bias]
     anchors: [bias-variance.html#def-bias, big-ideas.html#def-bias]
+    uses: [prediction-error]
     rewrites:
       - ["Bias(Yhat(B))", "E(prederr(Yhat(B)), T, Y)"]
 
@@ -105,15 +117,18 @@ rules:
     definition: true
     names: [expected squared estimation error]
     anchors: [sds/estimation.html#def-mse]
+    uses: [estimation-error]
     rewrites:
       - ["ESEE(A)", "E(err(A)**2, src(A))"]
 
   expected-squared-error:
     definition: true
     names: [expected squared error, definition of expected squared error]
+    # sds def-epe: the expected value of the squared prediction error
     anchors: [sds/model-validation.html#def-epe]
+    uses: [prediction-error]
     rewrites:
-      - ["ESE(Yhat(B))", "E((Y - Yhat(B))**2, T, Y)"]
+      - ["ESE(Yhat(B))", "E(prederr(Yhat(B))**2, T, Y)"]
 
   constant-prediction-decompose:
     # Follows from linearity of expectation alone, so citing it allows what linearity allows:
