@@ -282,9 +282,11 @@ def resolve_include(including: str, target: str) -> str:
         directory = os.path.dirname(including)
         while True:
             candidates.append(os.path.join(directory, target))
-            if not directory:
+            parent = os.path.dirname(directory)
+            # An absolute path ends at "/", whose parent is itself.
+            if not directory or parent == directory:
                 break
-            directory = os.path.dirname(directory)
+            directory = parent
     for candidate in candidates:
         path = os.path.normpath(candidate)
         if os.path.isfile(path):

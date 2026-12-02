@@ -34,6 +34,12 @@ def test_resolve_include_tries_each_ancestor_then_the_root(tmp_path, monkeypatch
                                "_nope.qmd") == "chapters/_subfiles/_nope.qmd"
 
 
+def test_resolve_include_stops_at_the_root_of_an_absolute_path(tmp_path, monkeypatch):
+    # "/" is its own parent, so the ancestor walk must stop there.
+    monkeypatch.chdir(tmp_path)
+    assert geo.resolve_include("/x/y/_a.qmd", "_nope.qmd") == "/x/y/_nope.qmd"
+
+
 def test_resolve_include_follows_a_symlink_to_the_tracked_path(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "mds").symlink_to(".")
