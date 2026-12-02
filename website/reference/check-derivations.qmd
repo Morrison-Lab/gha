@@ -98,9 +98,11 @@ Each definition it needs must pass three tests.
   such as `pds/variance-covariance.html#def-variance`.
 - The side the definition expands into gains the definition's glyphs.
   The variance is the expectation of the squared deviation,
-  so a step citing it writes `\devn` and expands the deviation in a step of its own,
+  so a step citing it writes `\devn`,
+  and expands the deviation in a step of its own,
   rather than going straight to a squared difference.
-  The glyphs are each function the rule's rewrite writes that another definition defines,
+  The glyphs are each function the rule's rewrite writes
+  that another definition defines,
   unless the rule lists its own `glyphs`.
   A definition `uses` the definitions of its glyphs,
   so a step that skips the form still follows,
