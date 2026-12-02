@@ -1,0 +1,62 @@
+name: Check bare \mid in math
+description: >-
+  Diff-scoped check that flags a bare `\mid` in math in `.qmd`, `.Rmd` and `.md`
+  files. The lab writes conditioning with `\condE`, `\condVar`, `\condCov`,
+  `\condPr`, `\condpmf`, `\condpdf` and `\condcdf`, `\given` for any other
+  conditioning bar, and `\setbuild` for set-builder notation. Skips code fences
+  and spans, HTML comments, front matter and macro definitions. Scoped to lines
+  a diff adds (an added line whose exact text was also deleted in the same diff
+  counts as moved). Blocks by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every bare mid the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.Rmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a bare mid is found (else non-blocking).
+      Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check bare mid in math
+      shell: bash
+      env:
+        CBM_BASE_REF: ${{ inputs.base-ref }}
+        CBM_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CBM_GLOBS: ${{ inputs.globs }}
+        CBM_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CBM_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-bare-mid.py"

@@ -37,9 +37,9 @@ CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 PARAGRAPH_CODE_SPAN_RE = re.compile(CODE_SPAN_RE.pattern, re.S)
 
 
-def mask_code_spans(line: str) -> str:
-    """Blank every code span on one line, keeping the line's length."""
-    return CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), line)
+def mask_code_spans(line: str, fill: str = " ") -> str:
+    """Blank every code span on one line with ``fill``, keeping the line's length."""
+    return CODE_SPAN_RE.sub(lambda m: fill * len(m.group(0)), line)
 
 
 def replace_comments(
@@ -87,11 +87,15 @@ def blank_closed_comments(line: str) -> str:
     return replace_comments(line, lambda c: " " * len(c))
 
 
-def mask_markdown_line(line: str, in_comment: bool) -> Tuple[str, bool]:
+def mask_markdown_line(
+    line: str, in_comment: bool, code_fill: str = " "
+) -> Tuple[str, bool]:
     """Blank code spans and HTML comments; track a comment open across lines.
 
     Returns the masked line and whether an HTML comment is still open at its
     end.  A line inside a comment that does not close returns ``""``.
+    Code spans are filled with ``code_fill``, so a caller can hold them as a
+    character of its own and tell them apart from real spaces.
     """
     out = line
     if in_comment:
@@ -103,7 +107,7 @@ def mask_markdown_line(line: str, in_comment: bool) -> Tuple[str, bool]:
     start = out.find("<!--")
     if start >= 0:
         out, in_comment = out[:start], True
-    return mask_code_spans(out), in_comment
+    return mask_code_spans(out, code_fill), in_comment
 
 
 def math_spans(line: str, in_display: bool) -> Tuple[List[Tuple[int, int]], bool]:
