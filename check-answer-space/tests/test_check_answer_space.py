@@ -287,11 +287,14 @@ def test_directories_and_globs(tmp_path, monkeypatch, capsys):
     assert "Checked 1 PDF(s)" in capsys.readouterr().out
 
 
-def test_no_matching_pdf_is_an_error(tmp_path, monkeypatch, capsys):
+def test_a_pattern_matching_no_pdf_is_an_error(tmp_path, monkeypatch, capsys):
+    (tmp_path / "assign" / "Exams").mkdir(parents=True)
+    (tmp_path / "assign" / "Exams" / "midterm.pdf").touch()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("CAS_STUDENT_DIR", "assign")
+    monkeypatch.setenv("CAS_FILES", "Exams/*.pdf Quizzes/*.pdf")
     assert cas.main([]) == 2
-    assert "no student PDF matches" in capsys.readouterr().out
+    assert "no student PDF matches Quizzes/*.pdf" in capsys.readouterr().out
 
 
 def test_a_missing_key_is_an_error(tmp_path, monkeypatch, capsys):

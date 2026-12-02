@@ -46,7 +46,7 @@ since no page leaves room below it.
 The room counts only the page the question ends on.
 
 The check exits 2, whatever `fail` says,
-when no student PDF matches, a key is missing,
+when a `files` glob matches no student PDF, a key is missing,
 a PDF holds no question heading,
 or a key lacks a question the student copy has,
 because a check over nothing must not read as a pass.
@@ -106,7 +106,3 @@ After rendering both profiles,
 `python3 check-answer-space/check_answer_space.py` reads the same settings
 from `CAS_`-prefixed environment variables (`CAS_MIN_SPACE=1.5in`),
 and `--student midterm.pdf --key midterm-key.pdf` checks one pair.
-
-See
-[`examples/check-answer-space.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-answer-space.yml)
-for the caller stub.

@@ -363,9 +363,10 @@ def pairs_from_env() -> list[tuple[Path, Path]]:
     patterns = os.environ.get("CAS_FILES", "Exams/**/*.pdf").split()
     found: set[Path] = set()
     for pattern in patterns:
-        found.update(Path(name) for name in glob.glob(str(student_dir / pattern), recursive=True))
-    if not found:
-        raise UsageError(f"no student PDF matches {' '.join(patterns)} under {student_dir}")
+        matches = glob.glob(str(student_dir / pattern), recursive=True)
+        if not matches:
+            raise UsageError(f"no student PDF matches {pattern} under {student_dir}")
+        found.update(Path(name) for name in matches)
     pairs = []
     for student in sorted(found):
         key = key_dir / student.relative_to(student_dir)
