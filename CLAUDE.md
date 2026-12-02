@@ -315,6 +315,8 @@ the rerun endpoint answers 403 "This workflow run cannot be retried"
 The agent rules forbid an empty commit or a close and reopen to kick CI,
 so open the caller PRs after the slide, or plan a real follow-up commit for each.
 In lds, a new caller workflow must also be listed under `workflows:` in `annotation-gate.yml`, or `check-orphans` fails.
+A psw PR that states the check's rule and links its reference page fails psw's `link-checker` with a 404 until this PR merges and the site publishes the page,
+so open it with an alert naming this PR as the one to merge first, and re-run its link check after the merge (psw#736).
 sds uses `workflows: ["*"]`.
 The pds, mds, and mcs repos have no gate.
 
