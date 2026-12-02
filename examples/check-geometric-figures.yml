@@ -16,6 +16,7 @@ jobs:
   check:
     uses: Morrison-Lab/gha/.github/workflows/check-geometric-figures.yml@v3
     # with:
+    #   definitions: all                       # every definition needs a figured example (default: geometric)
     #   globs: '*.qmd'                        # pathspecs to check (recursive)
     #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
     #   fail: true                             # set false to warn only (defaults to true)

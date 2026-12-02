@@ -9,7 +9,9 @@ description: >-
   `<!-- no-figure: reason -->` nearby exempts a claim no figure can show.
   A `#def-` div whose title or bold term names a geometric object (curve,
   plane, distance, margin, boundary, region, ...) is also flagged when its
-  next example has no figure (Ezra, 2026-11-22).
+  next example has no figure (Ezra, 2026-11-22); with `definitions: all`,
+  every `#def-` div is (Ezra, 2026-12-01: definitions need examples with
+  figures).
   Blocking by default.
 inputs:
   python-version:
@@ -45,6 +47,12 @@ inputs:
   window:
     description: Lines either side of a claim searched for a figure.
     default: '40'
+  definitions:
+    description: >-
+      Which definitions must be followed by an example with a figure:
+      'geometric' (a definition whose title or bold term names a geometric
+      object) or 'all' (every `#def-` div).
+    default: 'geometric'
   fail:
     description: >-
       Fail the action when a geometric claim has no figure nearby (else
@@ -66,5 +74,6 @@ runs:
         GEOM_GLOBS: ${{ inputs.globs }}
         GEOM_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         GEOM_WINDOW: ${{ inputs.window }}
+        GEOM_DEFINITIONS: ${{ inputs.definitions }}
         GEOM_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-geometric-figures.py"
