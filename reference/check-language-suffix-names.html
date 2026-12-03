@@ -1462,6 +1462,7 @@ cookieconsent.run({
 <p>The check does not flag:</p>
 <ul>
 <li>a use of an existing name, such as <code>print(x_py)</code>;</li>
+<li>a binding of a name the same file already bound at the merge base, such as a new right-hand side for <code>x_py</code>, so changing how an existing object is built needs no allow comment, which readers would see in the rendered code;</li>
 <li>an assignment to an element, such as <code>x_py[0] = 1</code>;</li>
 <li>an assignment to an attribute, such as <code>obj.x_py = 1</code>;</li>
 <li>a keyword argument, such as <code>f(n_py = 1)</code>;</li>
