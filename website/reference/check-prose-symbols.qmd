@@ -1,0 +1,157 @@
+---
+title: "check-prose-symbols.yml"
+---
+
+Diff-scoped check that flags a mathematical quantity named in prose
+with no symbol beside it,
+inside a definition or result div.
+The rule is psw's "Pair each technical term with its mathematical symbol"
+([psw#748](https://github.com/Morrison-Lab/psw/issues/748)):
+when prose names a quantity in words,
+it writes the quantity's symbol right after the name,
+as in "the fitted model $\hat{f}$".
+
+The sentence that prompted the rule read
+"The variance of the prediction of the fitted model at $x$
+equals the variance of the estimation error of that prediction".
+Its only symbol names the input,
+so the reader cannot tell which expression in the display below it is "the prediction".
+The check reports the variance, the prediction, the fitted model, and the error in it.
+
+## What is flagged
+
+Inside a div whose id starts with one of `prefixes`
+(`def`, `thm`, `lem`, `prp`, and `cor` by default),
+the check reports a quantity noun that meets three tests:
+
+- it follows a determiner ("the", "a", "an", "its", or "their")
+  within three words;
+- it heads its phrase,
+  so the next token is punctuation, math, or a function word
+  such as "of", "at", "is", or "equals";
+- it is not paired with a symbol anywhere in the div.
+
+The nouns are prediction, estimate, estimator, variance, covariance,
+expectation, bias, risk, loss, residual, gradient, derivative,
+likelihood, probability, density, coefficient, slope, correlation, mean,
+error, fitted model, fitted value, predicted value, expected value,
+and standard deviation, with their plurals.
+A noun followed by another word,
+as in "the mean function" or "the prediction error",
+is a modifier and is not reported.
+Each unpaired noun is reported once per div, at its first mention.
+
+## What pairs a noun
+
+- Inline math right after it,
+  after an optional comma or opening parenthesis:
+  "the fitted model $\hat{f}$".
+- Inline math after a copula: "the prediction is $\hat{y}(x)$".
+- Inline math before it: "$\hat{y}(x)$ is the prediction", or "$\hat{f}$, the fitted model".
+- An "of" phrase that ends in a symbol: "the variance of $X$",
+  or "the variance of the prediction $\hat{y}$".
+- A symbol in apposition after an argument:
+  "the prediction at $x$, $\hat{y}(x)$".
+
+Math that only follows a preposition, as in "at $x$",
+names the argument and does not pair the noun.
+A noun after "that", "this", "these", "those", or "each"
+refers back, so it is never reported,
+and an "of" phrase that ends in it is paired
+when the same noun is paired elsewhere in the div.
+Display math pairs nothing,
+because the rule is that the prose names the symbol.
+
+## What is not examined
+
+- text outside the named divs;
+- a div title, which a reviewer judges instead;
+- blockquotes, where a quoted counter-example sits;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-prose-symbols: allow: <reason> -->`.
+  The reason is required.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never warn.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Measurement
+
+On 2026-12-03, a whole-tree run over Morrison-Lab/lds reported 150 findings.
+In a sample of 30 read by hand,
+most named a quantity with no symbol in a result or definition,
+as the rule forbids.
+The rest named a quantity in a general remark,
+such as "average pooling takes their mean".
+So the check is warn-only by default (`fail: false`).
+
+## Limitations
+
+- The noun list is fixed in the script.
+  A quantity named by another word is not checked.
+- A noun followed by a verb missing from the function-word list,
+  such as "the variance shrinks",
+  is read as a modifier and skipped.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `prefixes`       | string  | `'def thm lem prp cor'` | Space-separated div id prefixes whose divs are examined. |
+| `fail`           | boolean | `false` | Fail the workflow when a quantity is named without its symbol. Set `true` to block. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-prose-symbols.yml in your repo.
+# Diff-scoped check: flags a quantity named in prose with no symbol
+# (the prediction, the fitted model, the variance, ...) in a definition or
+# result div, on lines a PR adds (psw: pair each term with its symbol).
+# Warn-only by default; existing pages never warn, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check prose quantity names paired with symbols
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-prose-symbols.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   prefixes: 'def thm lem prp cor exm'     # div id prefixes to examine
+    #   fail: true                              # block instead of warn (defaults to false)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-prose-symbols.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-prose-symbols.yml)
+for the full caller stub.
