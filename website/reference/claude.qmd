@@ -89,6 +89,17 @@ an allowlisted `issues.assigned` event proceeds even with no mention.
 | `SUBMODULES_TOKEN`        | no       | Read access to private submodules.                                                                                                                              |
 | `WORKFLOW_TOKEN`          | no       | PAT or App token with `contents:write` plus `workflows:write`, needed only to push changes under `.github/workflows/`. Falls back to `GITHUB_TOKEN` when unset -- and when that fallback is rejected, the run reports an error naming this secret and posts the unpushed commits to the thread as a `git format-patch`. |
 
+`CLAUDE_CODE_OAUTH_TOKEN` may hold several tokens,
+one per line, in priority order,
+and the optional secrets `CLAUDE_CODE_OAUTH_TOKEN_2`
+to `CLAUDE_CODE_OAUTH_TOKEN_5` add more after them
+([#2297](https://github.com/Morrison-Lab/gha/issues/2297)).
+With more than one token,
+the `select-claude-token` composite action asks each, in order,
+for a one-word Haiku reply through the Claude Code CLI,
+and the agent runs on the first that answers.
+When none answers, it runs on the first, as it did before.
+
 ## Permissions
 
 Grant `contents: write`, `pull-requests: write`, `issues: write`,
