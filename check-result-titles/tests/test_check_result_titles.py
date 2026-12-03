@@ -276,6 +276,9 @@ def test_statement_missing_a_form_is_flagged(tmp_path, body, missing):
     "Let $X$ be a random variable and let $c$ be a constant.\n\n" + DISPLAY,
     "Let $X$ be a random variable.\nThen $\\Var{X + c} = \\Var{X}$:\n\n" + DISPLAY,
     "Suppose $X$ is a random variable with a finite variance:\n\n" + DISPLAY,
+    # A "given" or "assuming" clause with no verb after its comma.
+    "Given a random variable $X$ and a constant $c$:\n\n" + DISPLAY,
+    "Assuming $X$ and $Y$ are independent, and a constant $c$:\n\n" + DISPLAY,
 ])
 def test_statement_conclusion_only_in_symbols_is_flagged(tmp_path, body):
     path = tmp_path / "page.qmd"
@@ -293,6 +296,11 @@ def test_statement_conclusion_only_in_symbols_is_flagged(tmp_path, body):
      "the variance of $X + c$ equals the variance of $X$:\n\n" + DISPLAY),
     ("If $X$ is a random variable, then its variance is nonnegative:\n\n" + DISPLAY),
     ("Let $X$ be a random variable.\n\nIts variance is nonnegative:\n\n" + DISPLAY),
+    # "Given", "assume" and "assuming" clauses end at the comma, and the
+    # main clause after it states the conclusion.
+    ("Given $X$, the variance is nonnegative:\n\n" + DISPLAY),
+    ("Assuming independence, the covariance is zero:\n\n" + DISPLAY),
+    ("Assume $X$ is bounded, and its variance is finite:\n\n" + DISPLAY),
     # The sentence resumes after the display.
     ("Gradient descent with the step size\n\n$$ s < 1 $$\n\n"
      "lowers the loss at every step."),

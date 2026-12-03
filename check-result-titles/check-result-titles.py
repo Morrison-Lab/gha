@@ -44,9 +44,9 @@ The prose must also state the conclusion (Ezra, 2026-12-02, on
 Morrison-Lab/pds#565, where "For a random variable $X$ ... and a constant
 $c$:" led into the only statement of the result, a display).
 A sentence counts when it has a verb outside math after its first word,
-unless it only names hypotheses: it opens with "let", "suppose", "assume",
-"given" and the like with no "then", or it opens with "for", "if" or "when"
-and its main clause after the first comma has no verb.
+unless it only names hypotheses: it opens with "let", "suppose" and the like
+with no "then", or it opens with "for", "if", "when", "whenever", "given",
+"assume" or "assuming" and its main clause after the first comma has no verb.
 A conclusion written only in math ("Then $f(x) = 0$.") does not count.
 Whether the prose says what the title says needs the meaning of both, so it
 is left to review.
@@ -404,13 +404,16 @@ def statement_gaps(statement: List[Tuple[int, str]]) -> List[str]:
 
 
 # Sentences that open with one of these words name a hypothesis, not the
-# result's conclusion, unless a "then" follows. "For", "if", "when" and
-# "whenever" open a clause that ends at the first comma, and the main clause
-# after it can still state the conclusion.
+# result's conclusion, unless a "then" follows. "For", "if", "when",
+# "whenever", "given", "assume" and "assuming" open a clause that ends at the
+# first comma, and the main clause after it can still state the conclusion
+# ("Given $X$, the variance is nonnegative").
 HYPOTHESIS_OPENERS = frozenset("""
-let suppose assume assuming given consider fix take
+let suppose consider fix take
 """.split())
-COMMA_OPENERS = frozenset("for if when whenever".split())
+COMMA_OPENERS = frozenset("""
+for if when whenever given assume assuming
+""".split())
 THEN_RE = re.compile(r"\bthen\b", re.I)
 # Base forms that a plural subject takes in a conclusion ("the deviations sum
 # to zero"). They stay out of VERBS, where they would read noun titles such as

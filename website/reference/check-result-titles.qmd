@@ -65,8 +65,9 @@ So the check also flags a result div whose statement has
   on Morrison-Lab/pds#565).
   A sentence counts when it has a verb outside math after its first word.
   A sentence that only names hypotheses does not count:
-  one opening with "let", "suppose", "assume", or "given" and no "then",
-  or one opening with "for", "if", or "when"
+  one opening with "let" or "suppose" and no "then",
+  or one opening with "for", "if", "when", "whenever",
+  "given", "assume", or "assuming"
   whose main clause after the first comma has no verb.
   A conclusion written only in inline math after "Then" does not count either.
 
