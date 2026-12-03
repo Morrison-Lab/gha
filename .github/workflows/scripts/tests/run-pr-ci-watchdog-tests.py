@@ -11,7 +11,9 @@ A failed read must stop the run rather than read as "nothing missing".
 """
 
 import base64
+import contextlib
 import datetime as dt
+import io
 import importlib.util
 import sys
 from pathlib import Path
@@ -323,7 +325,11 @@ for bad in ("ci", ".github/workflows/ci.yml"):
     except ValueError:
         ok = True
     check(f"refuses {bad!r}", ok)
-check("main refuses an empty workflow list", wd.main(["--repo", REPO, "--workflows", " "]) == 2)
+# Mute the expected ::error:: line, so a passing run adds no annotation.
+with contextlib.redirect_stdout(io.StringIO()) as refused:
+    code = wd.main(["--repo", REPO, "--workflows", " "])
+check("main refuses an empty workflow list",
+      code == 2 and "named no workflow" in refused.getvalue())
 
 print(f"\n{passes} passed, {failures} failed")
 sys.exit(1 if failures else 0)
