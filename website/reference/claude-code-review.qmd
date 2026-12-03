@@ -60,6 +60,17 @@ variable unset while the agent is live, or the mention is answered twice.
 | `ANTHROPIC_API_KEY`       | no       | Direct Anthropic API key (or GitHub App via `/install-github-app`), used instead of `CLAUDE_CODE_OAUTH_TOKEN`. |
 | `SUBMODULES_TOKEN`        | no       | Read access to private submodules.                                                                             |
 
+`CLAUDE_CODE_OAUTH_TOKEN` may hold several tokens,
+one per line, in priority order,
+and the optional secrets `CLAUDE_CODE_OAUTH_TOKEN_2`
+to `CLAUDE_CODE_OAUTH_TOKEN_5` add more after them
+([#2297](https://github.com/Morrison-Lab/gha/issues/2297)).
+With more than one token,
+the `select-claude-token` composite action asks each, in order,
+for a one-word Haiku reply through the Claude Code CLI,
+and the review runs on the first that answers.
+When none answers, it runs on the first, as it did before.
+
 ## Variables
 
 | Variable                    | Required | Description                                                                                                                                                                                                                                                                       |
