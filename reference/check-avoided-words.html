@@ -1442,6 +1442,14 @@ cookieconsent.run({
 <li><p><strong>A bare “intercept”.</strong> “Intercept” or “intercepts” with nothing saying which concept it names. The intercept of a function is its value at zero input. The intercept term of an expression is its constant term. The two differ whenever another term is nonzero at zero input, as in a model with a centered predictor. These forms pass: “intercept term”, “intercept of”, “y-intercept”, and “x intercept”. So do a link to <code>#def-intercept</code> or <code>#def-intercept-term</code>, hyphenated compounds, and ids, as well as code, math, quotes, italics, and blockquote lines. Source: Ezra, 2026-11-22, and psw’s rule to tell the two apart (psw#701). This rule only warns, even with <code>fail</code> on, while it is new.</p></li>
 <li><p><strong>“Write” to name notation.</strong> A math span after “write”, “writes”, or “writing” and then “for” (or “to mean”, “to denote”, “to stand for”), as in <code>Write $L$ for that number</code>, and a passive such as <code>is written $f(x)$</code> or <code>are written as $A$</code>. Write <code>let $L$ denote that number</code> or <code>$L$ denotes that number</code> instead, since “write” names a physical act. <code>Write the sum as $S$</code> and <code>write $X$ in terms of $Y$</code> pass. Source: psw’s rule on the verb for each step (Ezra, 2026-11-16; psw#671). This rule fails by default, as the other rules do.</p></li>
 <li><p><strong>British spellings.</strong> “Colour”, “behaviour”, “neighbour”, “normalise”, “analyse”, “centre”, “modelling”, “labelled”, “grey”, “judgement”, and the rest of an explicit list. Use the American spelling, as the notes do. The list names each word or stem, so “otherwise”, “noise”, “exercise”, and the plural noun “analyses” pass. Quoted text, italic text such as a cited title, link targets, URLs, crossrefs, citation keys, ids, attribute blocks, inline math, and blockquote lines are skipped, so <code>colour =</code> in R code and a British book title pass. Source: Ezra, 2026-11-17 (gha#2095). This rule fails by default, as the other rules do.</p></li>
+<li><p><strong>Adding and subtracting a term.</strong> These four phrases, in prose or in a derivation’s justification:</p>
+<ul>
+<li><code>add and subtract</code>;</li>
+<li><code>adding and subtracting</code>;</li>
+<li><code>subtract and add</code>;</li>
+<li><code>adding zero in the form</code>.</li>
+</ul>
+<p>A term added and subtracted to turn one side of an equation into the other comes out of nowhere. Start from the other side and simplify toward this one, or solve a definition for the term you want. <a href="../reference/check-derivations.html"><code>check-derivations</code></a> catches the step itself, under any justification, in the displays a sidecar names; this rule covers every other page. Adding a term to both sides of an equation passes. Arithmetic that really adds and subtracts, such as the two ends of an interval written with plus or minus, takes the allow comment. Measured 2026-12-02 with <code>whole-tree: true</code>: 19 hits across mds, pds, sds, and rme, and 3 in psw. Of the 19, 16 are derivation steps, 2 are plus-or-minus intervals, and 1 states the rule. lds and mcs had none. Source: Ezra, 2026-12-02, and psw’s “Start from the side that simplifies”. This rule only warns, even with <code>fail</code> on, while it is new.</p></li>
 </ul>
 <p>The other rules fail by default; set <code>fail</code> to false to make them warn.</p>
 <p>The check does not flag a code fence or code span, an HTML comment, YAML front matter, or a line carrying, or following, <code>&lt;!-- check-avoided-words: allow --&gt;</code>. It reports at most one finding per rule per line.</p>
@@ -1480,7 +1488,7 @@ cookieconsent.run({
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
-<td>Fail the workflow when an avoided word is found. Set <code>false</code> for warnings only; a trailing parenthetical link and the words “thing” and “things” always fail, and the Gaussian, optional-step, bare-intercept, and crossref-as-noun rules only warn.</td>
+<td>Fail the workflow when an avoided word is found. Set <code>false</code> for warnings only; a trailing parenthetical link and the words “thing” and “things” always fail, and the Gaussian, optional-step, bare-intercept, crossref-as-noun, and add-and-subtract rules only warn.</td>
 </tr>
 <tr class="even">
 <td><code>whole-tree</code></td>
