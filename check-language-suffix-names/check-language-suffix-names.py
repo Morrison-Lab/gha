@@ -34,6 +34,11 @@ What is flagged there: a name ending in a suffix from ``CLN_SUFFIXES``
 What is not flagged:
 
 - a use of an existing name (``print(x_py)``), which the rename sweep owns;
+- in a diff-scoped run, a binding of a name that the file already bound at
+  the merge base, such as a new right-hand side
+  (``x_py = load_data("X")`` replacing ``x_py = pd.read_csv(...)``):
+  the name is not new, and renaming it is the rename sweep's job, so the
+  edit needs no allow comment, which readers would see in the rendered code;
 - an element or attribute assignment, ``x_py[0] = 1``, ``obj.x_py = 1``;
 - a keyword argument, ``f(n_py = 1)``;
 - a name inside a string or a comment;
@@ -228,12 +233,12 @@ def suffix_of(name: str, suffixes: List[str]) -> Optional[str]:
 
 
 def scan_code(lines: List[Tuple[int, str]], language: str,
-              suffixes: List[str]) -> List[Finding]:
+              suffixes: List[str], honor_allow: bool = True) -> List[Finding]:
     """Findings in ``(line number, text)`` pairs of one language's code."""
     found: List[Finding] = []
     previous_allows = False
     for number, raw in lines:
-        allows = bool(ALLOW_RE.search(raw))
+        allows = honor_allow and bool(ALLOW_RE.search(raw))
         code = strip_code_line(raw)
         if not code.strip():
             previous_allows = allows
@@ -251,8 +256,8 @@ def scan_code(lines: List[Tuple[int, str]], language: str,
     return found
 
 
-def scan_markdown(lines: List[str], suffixes: List[str]
-                  ) -> Tuple[List[Finding], int]:
+def scan_markdown(lines: List[str], suffixes: List[str],
+                  honor_allow: bool = True) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     found: List[Finding] = []
     fence: Optional[Tuple[str, int, Optional[str]]] = None  # marker, length, language
@@ -272,24 +277,35 @@ def scan_markdown(lines: List[str], suffixes: List[str]
         if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] \
                 and not m.group(2):
             if fence[2]:
-                found += scan_code(chunk, fence[2], suffixes)
+                found += scan_code(chunk, fence[2], suffixes, honor_allow)
             chunk = []
             fence = None
             continue
         if fence[2]:
             chunk.append((number, raw))
     if fence is not None and fence[2]:
-        found += scan_code(chunk, fence[2], suffixes)
+        found += scan_code(chunk, fence[2], suffixes, honor_allow)
     return found, len(lines)
 
 
-def scan_file(rel: str, lines: List[str], suffixes: List[str]
-              ) -> Tuple[List[Finding], int]:
+def scan_file(rel: str, lines: List[str], suffixes: List[str],
+              honor_allow: bool = True) -> Tuple[List[Finding], int]:
     """Findings for one file, read as a script or as Markdown by extension."""
     language = SCRIPT_LANGUAGES.get(os.path.splitext(rel)[1].lower())
     if language:
-        return scan_code(list(enumerate(lines, 1)), language, suffixes), len(lines)
-    return scan_markdown(lines, suffixes)
+        return (scan_code(list(enumerate(lines, 1)), language, suffixes,
+                          honor_allow), len(lines))
+    return scan_markdown(lines, suffixes, honor_allow)
+
+
+def names_bound_at(base: str, rel: str, suffixes: List[str]) -> Set[str]:
+    """Suffixed names that ``rel`` binds at commit ``base``; empty if absent."""
+    text = diffscope.run_git(["show", f"{base}:{rel}"])
+    if text is None:
+        return set()
+    lines = text.splitlines()
+    found = scan_file(rel, lines, suffixes, honor_allow=False)[0]
+    return {finding.name for finding in found}
 
 
 LANGUAGE_NAMES = {"_py": "Python", "_r": "R", "_jl": "Julia"}
@@ -321,6 +337,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     """Scan the added lines since ``base_ref``, or every line when whole-tree."""
     suffixes = DEFAULT_SUFFIXES.split() if suffixes is None else suffixes
     wanted: Dict[str, Optional[Set[int]]] = {}
+    base_sha: Optional[str] = None
     if whole_tree:
         paths = diffscope.git_paths(["ls-files", "--", *globs])
         if paths is None:
@@ -334,8 +351,9 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], 0, 0, True)
+        base_sha = base.strip()
         diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
-                                  base.strip(), "--", *globs])
+                                  base_sha, "--", *globs])
         if diff is None:
             return Report([], 0, 0, True)
         added, deleted = diffscope.parse_diff(diff)
@@ -354,7 +372,11 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
+        existing = (names_bound_at(base_sha, rel, suffixes)
+                    if base_sha is not None else set())
         for finding in scan_file(rel, content, suffixes)[0]:
+            if finding.name in existing:
+                continue  # a rebinding of a name the file already bound
             if keep is None or finding.line in keep:
                 findings.append((rel, finding))
     return Report(findings, files, lines, False)
