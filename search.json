@@ -352,7 +352,7 @@
     "href": "reference/report-main-failure.html#permissions",
     "title": "report-main-failure.yml",
     "section": "Permissions",
-    "text": "Permissions\nGrant issues: write to file the issue and actions: write to re-run the failed jobs, on the calling job and nothing else. The job performs no checkout, so it needs no contents grant.",
+    "text": "Permissions\nGrant issues: write to file and close the issue, and actions: write to re-run the failed jobs, on the calling job and nothing else. The job performs no checkout, so it needs no contents grant.",
     "crumbs": [
       "Overview",
       "Reference",
