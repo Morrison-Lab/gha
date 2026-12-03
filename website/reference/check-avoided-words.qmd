@@ -131,6 +131,32 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   and a British book title pass.
   Source: Ezra, 2026-11-17 (gha#2095).
   This rule fails by default, as the other rules do.
+- **Adding and subtracting a term.**
+  These four phrases, in prose or in a derivation's justification:
+
+  - `add and subtract`;
+  - `adding and subtracting`;
+  - `subtract and add`;
+  - `adding zero in the form`.
+
+  A term added and subtracted to turn one side of an equation into the other
+  comes out of nowhere.
+  Start from the other side and simplify toward this one,
+  or solve a definition for the term you want.
+  [`check-derivations`](check-derivations.qmd) catches the step itself,
+  under any justification, in the displays a sidecar names;
+  this rule covers every other page.
+  Adding a term to both sides of an equation passes.
+  Arithmetic that really adds and subtracts,
+  such as the two ends of an interval written with plus or minus,
+  takes the allow comment.
+  Measured 2026-12-02 with `whole-tree: true`:
+  19 hits across mds, pds, sds, and rme, and 3 in psw.
+  Of the 19, 16 are derivation steps, 2 are plus-or-minus intervals,
+  and 1 states the rule.
+  lds and mcs had none.
+  Source: Ezra, 2026-12-02, and psw's "Start from the side that simplifies".
+  This rule only warns, even with `fail` on, while it is new.
 
 The other rules fail by default; set `fail` to false to make them warn.
 
@@ -160,7 +186,7 @@ Every run prints how many lines and files it examined.
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `'*.qmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `fail`           | boolean | `true`  | Fail the workflow when an avoided word is found. Set `false` for warnings only; a trailing parenthetical link and the words "thing" and "things" always fail, and the Gaussian, optional-step, bare-intercept, and crossref-as-noun rules only warn. |
+| `fail`           | boolean | `true`  | Fail the workflow when an avoided word is found. Set `false` for warnings only; a trailing parenthetical link and the words "thing" and "things" always fail, and the Gaussian, optional-step, bare-intercept, crossref-as-noun, and add-and-subtract rules only warn. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |

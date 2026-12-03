@@ -129,6 +129,56 @@ class CheckDerivationsTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("display-2, step 1", out)
 
+    def test_add_and_subtract_step_fails_under_any_name(self):
+        # psw "Start from the side that simplifies": the added term comes out of nowhere.
+        last = (r"&= \ESEE{\estmeanf{x}} && (\href{SDS:estimation.html#def-mse}"
+                r"{\text{definition of expected squared estimation error}}) .").replace("SDS:", SDS)
+        for why, expected in [
+            (r"\text{(reorder)}", r"adds and subtracts mu(x)"),
+            (r"\text{(adding and subtracting)}", r"cites 'adding and subtracting'"),
+        ]:
+            extra = last[:-2] + r" \\" + "\n" + r"&= \ESEE{\estmeanf{x}} + \truemeanf{x} - \truemeanf{x} && " + why + " ."
+            code, out = run(mutate(last, extra))
+            self.assertEqual(code, 1, out)
+            self.assertIn("eq-steps, step 9", out)
+            self.assertIn(expected, out)
+            self.assertIn("Start from the side that simplifies", out)
+
+    def test_two_definitions_sharing_a_term_pass(self):
+        # lds _thm-variance-average-fit: err - bias = (fit - mu) - (avgfit - mu) holds by the two
+        # definitions, not by plain algebra, so the shared mu is not an add and subtract.
+        checker = cd.Checker(cd.load_shared())
+        step = cd.Step(
+            1,
+            r"\erf{\estmeanf{x}} - \bias{\estmeanf{x}}",
+            r"\paren{\estmeanf{x} - \truemeanf{x}} - \paren{\Expfc{\trainset}{\estmeanf{x}} - \truemeanf{x}}",
+            [("estimation error", None), ("bias of an estimator", None), ("linearity of expectation", None)],
+        )
+        self.assertEqual(str(checker.introduced_pair(step.left, step.right)), "mu(x)")
+        self.assertIsNone(cd.check_step(checker, step))
+
+    def test_introduced_pair_needs_a_new_term_in_one_sum(self):
+        checker = cd.Checker(cd.load_shared())
+        pair = checker.introduced_pair
+        self.assertEqual(str(pair(r"\estmeanf{x}", r"\estmeanf{x} - \truemeanf{x} + \truemeanf{x}")), "mu(x)")
+        # Inside a square, as the bias-variance decomposition's classic first step.
+        self.assertEqual(
+            str(pair(r"\sqf{\estmeanf{x} - \truemeanf{x}}",
+                     r"\sqf{\estmeanf{x} - \Expfc{\trainset}{\estmeanf{x}} + \Expfc{\trainset}{\estmeanf{x}} - \truemeanf{x}}")),
+            "E(muhat(x), T)")
+        # Multiplying out a product shows cross terms that cancel; nothing was added and subtracted.
+        self.assertIsNone(pair(
+            r"(\estmeanf{x} - \truemeanf{x})(\estmeanf{x} + \truemeanf{x})",
+            r"\estmeanf{x}\estmeanf{x} + \estmeanf{x}\truemeanf{x} - \truemeanf{x}\estmeanf{x} - \truemeanf{x}\truemeanf{x}"))
+        # Hiding the pair in parentheses does not help.
+        self.assertEqual(str(pair(r"\estmeanf{x}", r"\truemeanf{x} + (\estmeanf{x} - \truemeanf{x})")), "mu(x)")
+        # The other direction passes: the left side holds the term, and the step regroups it, then cancels it.
+        self.assertIsNone(pair(r"\truemeanf{x} + (\estmeanf{x} - \truemeanf{x})",
+                               r"\estmeanf{x} + \truemeanf{x} - \truemeanf{x}"))
+        self.assertIsNone(pair(r"\estmeanf{x} + \truemeanf{x} - \truemeanf{x}", r"\estmeanf{x}"))
+        # A pair in two different sums is not one sum's pair.
+        self.assertIsNone(pair(r"\estmeanf{x}", r"\truemeanf{x} + \sqf{\estmeanf{x} - \truemeanf{x}}"))
+
     def test_unknown_macro_fails(self):
         code, out = run(mutate(r"\ESEE{\estmeanf{x}} &&", r"\MSE{\estmeanf{x}} &&"))
         self.assertEqual(code, 1, out)
