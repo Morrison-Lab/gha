@@ -16,7 +16,8 @@ equals the variance of the estimation error of that prediction".
 Its only symbol names the input,
 so the reader cannot tell which expression in the display below it
 is "the prediction".
-The check reports the variance, the prediction, the fitted model, and the error in it.
+The check reports the variance, the prediction, the fitted model,
+and the error in it.
 
 ## What is flagged
 
