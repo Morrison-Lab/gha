@@ -42,7 +42,7 @@ as in "the mean function" or "the prediction error",
 is a modifier and is not reported.
 Each unpaired noun is reported once per div, at its first mention.
 
-## What pairs a noun
+### What pairs a noun
 
 - Inline math right after it,
   after an optional comma or opening parenthesis:
@@ -64,7 +64,7 @@ when the same noun is paired elsewhere in the div.
 Display math pairs nothing,
 because the rule is that the prose names the symbol.
 
-## What is not examined
+### What is not examined
 
 - text outside the named divs;
 - a div title, which a reviewer judges instead;
