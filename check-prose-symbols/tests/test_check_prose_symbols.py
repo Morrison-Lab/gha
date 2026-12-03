@@ -118,6 +118,19 @@ def test_nested_div_is_part_of_its_parent():
     assert nouns_flagged(text) == []
 
 
+def test_nested_examined_div_is_judged_on_its_own():
+    # a symbol in an inner result div does not pair the outer div's noun
+    inner = "::: {#lem-y}\nThe risk $R$ is low.\n:::"
+    text = in_div("The risk is high.\n\n" + inner + "\n\nThe risk is still high.")
+    assert nouns_flagged(text) == ["risk"]
+
+
+def test_comment_opened_on_a_fence_line_hides_what_follows():
+    text = ("::: {#prp-x} <!-- a note\nThe fitted model at $x$ is good.\n-->\n"
+            "The risk is high.\n\n:::\n")
+    assert nouns_flagged(text) == ["risk"]
+
+
 def git(repo, *args):
     subprocess.run(["git", "-C", str(repo), *args], check=True,
                    capture_output=True, text=True)

@@ -341,8 +341,10 @@ def scan_file(lines: List[str], prefixes: List[str]) -> Tuple[List[Finding], int
     in_comment = False
     in_display = False
     in_front = bool(lines) and lines[0].strip() == "---"
-    stack: List[Tuple[int, bool]] = []  # (colon count, examined div)
-    tokens: List[Token] = []
+    # (colon count, the examined div's own tokens, or None for another div);
+    # a nested examined div keeps its own tokens, so a symbol in one div
+    # never pairs a noun in another
+    stack: List[Tuple[int, Optional[List[Token]]]] = []
     allowed: Set[int] = set()
     for number, raw in enumerate(lines, 1):
         if in_front:
@@ -360,29 +362,32 @@ def scan_file(lines: List[str], prefixes: List[str]) -> Tuple[List[Finding], int
             continue
         if ALLOW_RE.search(raw) or (number > 1 and ALLOW_RE.search(lines[number - 2])):
             allowed.add(number)
-        inside = any(w for _, w in stack)
+        tokens = next((t for _, t in reversed(stack) if t is not None), None)
         if not in_display and not in_comment:
             opened = DIV_OPEN_RE.match(raw)
-            if opened:
-                stack.append((len(opened.group(1)), _wanted(opened.group(2), prefixes)))
-                continue
             closed = DIV_CLOSE_RE.match(raw)
-            if closed and stack:
-                stack.pop()
-                if inside and not any(w for _, w in stack):
-                    found.extend(f for f in resolve(analyze_div(tokens))
-                                 if f.line not in allowed)
-                    tokens = []
-                continue
             bare = DIV_OPEN_BARE_RE.match(raw)
+            if opened or (closed and stack) or bare:
+                # a comment opened on a fence line still runs on
+                _, in_comment = mdmask.mask_markdown_line(raw, in_comment)
+            if opened:
+                wanted = _wanted(opened.group(2), prefixes)
+                stack.append((len(opened.group(1)), [] if wanted else None))
+                continue
+            if closed and stack:
+                _, own = stack.pop()
+                if own is not None:
+                    found.extend(f for f in resolve(analyze_div(own))
+                                 if f.line not in allowed)
+                continue
             if bare:
-                stack.append((len(bare.group(1)), False))
+                stack.append((len(bare.group(1)), None))
                 continue
         masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
         masked = LINK_RE.sub(r"\1", masked)
         was_display = in_display
         spans, in_display = mdmask.math_spans(masked, in_display)
-        if not inside:
+        if tokens is None:
             continue
         stripped = masked.lstrip()
         if not stripped or stripped.startswith(">"):
