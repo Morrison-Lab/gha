@@ -156,7 +156,12 @@ def dispatch_inputs(text: str) -> Optional[Dict[str, Any]]:
         return {} if "workflow_dispatch" in on else None
     if isinstance(on, dict) and "workflow_dispatch" in on:
         spec = on["workflow_dispatch"] or {}
-        return (spec.get("inputs") or {}) if isinstance(spec, dict) else {}
+        if not isinstance(spec, dict):
+            return {}
+        # Only a missing or null `inputs:` means none; a falsy non-mapping such
+        # as `[]` or `false` goes on to undispatchable's mapping check.
+        raw = spec.get("inputs")
+        return {} if raw is None else raw
     return None
 
 

@@ -245,6 +245,11 @@ contract = {
         "on:\n  workflow_dispatch:\n    inputs:\n      - pr_number\n", "inputs are not a mapping"),
     "inputs as a scalar": (
         "on:\n  workflow_dispatch:\n    inputs: pr_number\n", "inputs are not a mapping"),
+    "inputs as an empty list": (
+        "on:\n  workflow_dispatch:\n    inputs: []\n", "inputs are not a mapping"),
+    "inputs as false": (
+        "on:\n  workflow_dispatch:\n    inputs: false\n", "inputs are not a mapping"),
+    "null inputs": ("on:\n  workflow_dispatch:\n    inputs:\n", "no `pr_number` input"),
 }
 for label, (text, phrase) in contract.items():
     api = FakeApi([pr(11, "4" * 40)], files={"ci.yml": workflow_file(text), "lint.yml": workflow_file()})
