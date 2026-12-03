@@ -269,6 +269,52 @@ def test_statement_missing_a_form_is_flagged(tmp_path, body, missing):
     assert f"has no {missing}." in found[0].message
 
 
+@pytest.mark.parametrize("body", [
+    # pds#565: the lead-in names the hypotheses, and only the display says the conclusion.
+    ("For a random variable $X$ whose square has an expected value less than $\\infty$,\n"
+     "and a constant $c$:\n\n" + DISPLAY),
+    "Let $X$ be a random variable and let $c$ be a constant.\n\n" + DISPLAY,
+    "Let $X$ be a random variable.\nThen $\\Var{X + c} = \\Var{X}$:\n\n" + DISPLAY,
+    "Suppose $X$ is a random variable with a finite variance:\n\n" + DISPLAY,
+    # A "given" or "assuming" clause with no verb after its comma.
+    "Given a random variable $X$ and a constant $c$:\n\n" + DISPLAY,
+    "Assuming $X$ and $Y$ are independent, and a constant $c$:\n\n" + DISPLAY,
+])
+def test_statement_conclusion_only_in_symbols_is_flagged(tmp_path, body):
+    path = tmp_path / "page.qmd"
+    path.write_text(result(body))
+    found = [f for f in crt.scan_file(str(path), PREFIXES)
+             if f.kind == "statement-forms"]
+    assert [f.line for f in found] == [2]
+    assert "states its conclusion in words" in found[0].message
+
+
+@pytest.mark.parametrize("body", [
+    ("Let $X$ be a random variable and let $c$ be a constant.\n"
+     "Then the variance of $X + c$ equals the variance of $X$:\n\n" + DISPLAY),
+    ("For a random variable $X$ and a constant $c$,\n"
+     "the variance of $X + c$ equals the variance of $X$:\n\n" + DISPLAY),
+    ("If $X$ is a random variable, then its variance is nonnegative:\n\n" + DISPLAY),
+    ("Let $X$ be a random variable.\n\nIts variance is nonnegative:\n\n" + DISPLAY),
+    # "Given", "assume" and "assuming" clauses end at the comma, and the
+    # main clause after it states the conclusion.
+    ("Given $X$, the variance is nonnegative:\n\n" + DISPLAY),
+    ("Assuming independence, the covariance is zero:\n\n" + DISPLAY),
+    ("Assume $X$ is bounded, and its variance is finite:\n\n" + DISPLAY),
+    # The sentence resumes after the display.
+    ("Gradient descent with the step size\n\n$$ s < 1 $$\n\n"
+     "lowers the loss at every step."),
+    # A plural subject takes a base-form verb.
+    ("The deviations of numbers $x_1, \\ldots, x_n$ from their mean\n"
+     "sum to zero:\n\n" + DISPLAY),
+    # The main verb follows a "that" clause.
+    ("The probability that several events all occur is a product.\n"
+     "For any events $A_1, \\dots, A_n$:\n\n" + DISPLAY),
+])
+def test_statement_conclusion_in_words_passes(tmp_path, body):
+    assert flagged(tmp_path, result(body), "statement-forms") == []
+
+
 def test_statement_excludes_the_proof_and_title(tmp_path):
     body = (f"::: {{#thm-a}}\n{TITLE}\n\n{PROSE}\n:::\n\n"
             f"::: proof\n{PROSE}\n\n{DISPLAY}\n:::\n")
