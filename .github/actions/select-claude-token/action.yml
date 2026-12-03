@@ -1,0 +1,96 @@
+name: Select a Claude OAuth token
+description: >-
+  Picks the first usable Claude OAuth token from an ordered list, so a
+  repository can hold several and keep working when the first one hits its
+  usage limit (gha#2297). With one token it returns that token and probes
+  nothing. With several it asks each, in order, for a one-word Haiku reply
+  through the Claude Code CLI, and returns the first that answers. It never
+  fails the job: when nothing answers it returns the first token, which is the
+  behavior from before it existed. Wraps select-claude-token.sh, located via
+  github.action_path because the calling workflows run against the CALLER's
+  checkout.
+
+inputs:
+  tokens:
+    description: >-
+      The candidate tokens in priority order, separated by newlines, spaces
+      or commas. Join several secrets with spaces, for example
+      `format('{0} {1}', secrets.A, secrets.B)`, since an expression string
+      has no newline escape; an empty one is skipped, and one secret may
+      itself hold several tokens, one per line.
+    required: false
+    default: ''
+  probe-model:
+    description: The model a probe asks. Haiku keeps a probe's cost negligible.
+    required: false
+    default: haiku
+  probe-timeout:
+    description: Seconds before a probe counts as inconclusive.
+    required: false
+    default: '90'
+
+outputs:
+  token:
+    description: >-
+      The chosen token, masked. Empty only when no candidate was given.
+    value: ${{ steps.select.outputs.token }}
+  index:
+    description: The chosen token's 1-based position in the list.
+    value: ${{ steps.select.outputs.index }}
+  count:
+    description: How many distinct candidates were given.
+    value: ${{ steps.select.outputs.count }}
+  status:
+    description: >-
+      no-candidates, single, available, inconclusive or none-available; see
+      select-claude-token.sh's header.
+    value: ${{ steps.select.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - name: Count candidate tokens
+      id: count
+      shell: bash
+      env:
+        CANDIDATE_TOKENS: ${{ inputs.tokens }}
+        SELECT_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/select-claude-token.sh
+      run: echo "count=$(bash "$SELECT_SCRIPT" --count)" >> "$GITHUB_OUTPUT"
+
+    # Only a list needs the CLI. Use the pinned, digest-checked binary the
+    # private runners share (run-claude-review-attempt's "Locate pinned Claude
+    # Code" step, gha#1704) when it is there, and otherwise install the same
+    # version under $RUNNER_TEMP rather than the shared home. Any failure
+    # leaves the path empty; every probe is then inconclusive and the first
+    # token is used, as before.
+    - name: Locate or install Claude Code for the probe
+      id: cli
+      if: fromJSON(steps.count.outputs.count) > 1
+      continue-on-error: true
+      shell: bash
+      env:
+        CLAUDE_VERSION: 2.1.316
+        PINNED_BIN: /home/morri313/opt/claude-code/2.1.316/claude
+        PINNED_SHA256: fd13c70000fec3f2116dfbcbb6121210b4a29328bf0e46210a59dd594a67d824
+      run: |
+        set -euo pipefail
+        if [ -x "$PINNED_BIN" ] && echo "$PINNED_SHA256  $PINNED_BIN" | sha256sum --check --status; then
+          echo "path=$PINNED_BIN" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        prefix="$RUNNER_TEMP/select-claude-token-cli"
+        npm install --silent --no-audit --no-fund --prefix "$prefix" "@anthropic-ai/claude-code@$CLAUDE_VERSION"
+        test -x "$prefix/node_modules/.bin/claude"
+        echo "path=$prefix/node_modules/.bin/claude" >> "$GITHUB_OUTPUT"
+
+    - name: Select a token
+      id: select
+      shell: bash
+      # Tokens reach the script through the environment, never on argv.
+      env:
+        CANDIDATE_TOKENS: ${{ inputs.tokens }}
+        CLAUDE_BIN: ${{ steps.cli.outputs.path || '/nonexistent/claude' }}
+        PROBE_MODEL: ${{ inputs.probe-model }}
+        PROBE_TIMEOUT: ${{ inputs.probe-timeout }}
+        SELECT_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/select-claude-token.sh
+      run: bash "$SELECT_SCRIPT"
