@@ -81,8 +81,8 @@ That marker does not exempt the title.
 
 Measured on 2026-11-20 over `Morrison-Lab/lds` (whole tree),
 25 result statements had no display formula, and none had no sentence in words.
-Measured on 2026-12-02 (whole tree), the conclusion rule flagged 58 statements
-in `Morrison-Lab/pds`, 9 in `Morrison-Lab/lds`, and none in `Morrison-Lab/psw`.
+Measured on 2026-12-03 (whole tree), the conclusion rule flagged 58 statements
+in `Morrison-Lab/pds`, 8 in `Morrison-Lab/lds`, and none in `Morrison-Lab/psw`.
 The ones read by hand state the conclusion only in a display or in inline math,
 such as a lead-in ending "are independent, then:" before a display.
 
