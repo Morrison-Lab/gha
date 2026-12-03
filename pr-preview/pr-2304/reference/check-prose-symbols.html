@@ -1227,6 +1227,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pr-ci-watchdog.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pr-ci-watchdog.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/triage-backlog.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">triage-backlog.yml</span></a>
   </div>
@@ -1399,9 +1405,11 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#what-is-flagged" id="toc-what-is-flagged" class="nav-link active" data-scroll-target="#what-is-flagged">What is flagged</a></li>
+  <li><a href="#what-is-flagged" id="toc-what-is-flagged" class="nav-link active" data-scroll-target="#what-is-flagged">What is flagged</a>
+  <ul class="collapse">
   <li><a href="#what-pairs-a-noun" id="toc-what-pairs-a-noun" class="nav-link" data-scroll-target="#what-pairs-a-noun">What pairs a noun</a></li>
   <li><a href="#what-is-not-examined" id="toc-what-is-not-examined" class="nav-link" data-scroll-target="#what-is-not-examined">What is not examined</a></li>
+  </ul></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#measurement" id="toc-measurement" class="nav-link" data-scroll-target="#measurement">Measurement</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
@@ -1445,9 +1453,8 @@ cookieconsent.run({
 <li>it is not paired with a symbol anywhere in the div.</li>
 </ul>
 <p>The nouns are prediction, estimate, estimator, variance, covariance, expectation, bias, risk, loss, residual, gradient, derivative, likelihood, probability, density, coefficient, slope, correlation, mean, error, fitted model, fitted value, predicted value, expected value, and standard deviation, with their plurals. A noun followed by another word, as in “the mean function” or “the prediction error”, is a modifier and is not reported. Each unpaired noun is reported once per div, at its first mention.</p>
-</section>
-<section id="what-pairs-a-noun" class="level2">
-<h2 class="anchored" data-anchor-id="what-pairs-a-noun">What pairs a noun</h2>
+<section id="what-pairs-a-noun" class="level3">
+<h3 class="anchored" data-anchor-id="what-pairs-a-noun">What pairs a noun</h3>
 <ul>
 <li>Inline math right after it, after an optional comma or opening parenthesis: “the fitted model <code>$\hat{f}$</code>”.</li>
 <li>Inline math after a copula: “the prediction is <code>$\hat{y}(x)$</code>”.</li>
@@ -1457,8 +1464,8 @@ cookieconsent.run({
 </ul>
 <p>Math that only follows a preposition names the argument and does not pair the noun, as in “at <code>$x$</code>”. A noun after “that”, “this”, “these”, “those”, or “each” refers back, so it is never reported, and an “of” phrase that ends in it is paired when the same noun is paired elsewhere in the div. Display math pairs nothing, because the rule is that the prose names the symbol.</p>
 </section>
-<section id="what-is-not-examined" class="level2">
-<h2 class="anchored" data-anchor-id="what-is-not-examined">What is not examined</h2>
+<section id="what-is-not-examined" class="level3">
+<h3 class="anchored" data-anchor-id="what-is-not-examined">What is not examined</h3>
 <ul>
 <li>text outside the named divs;</li>
 <li>a div title, which a reviewer judges instead;</li>
@@ -1466,6 +1473,7 @@ cookieconsent.run({
 <li>code fences, code spans, HTML comments, and YAML front matter;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-prose-symbols: allow: &lt;reason&gt; --&gt;</code>. The reason is required.</li>
 </ul>
+</section>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
