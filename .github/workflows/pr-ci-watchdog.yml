@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/pr-ci-watchdog-venv"
-          "$RUNNER_TEMP/pr-ci-watchdog-venv/bin/python" -m pip install --quiet pyyaml==6.0.2
+          "$RUNNER_TEMP/pr-ci-watchdog-venv/bin/python" -m pip install --quiet pyyaml==6.0.3
 
       - name: Dispatch missing PR CI
         env:

@@ -4469,7 +4469,11 @@ jobs:
 
       - name: Run the watchdog tests
         shell: bash
-        run: python3 .github/workflows/scripts/tests/run-pr-ci-watchdog-tests.py
+        # pr_ci_watchdog.py imports yaml, so pin it rather than trust the image.
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml==6.0.3
+          python3 .github/workflows/scripts/tests/run-pr-ci-watchdog-tests.py
 
   # Pins the layout modes of sync-shared-fragments.yml's vendoring step
   # (gha#1796). The workflow itself opens a PR, a write side effect selftest
