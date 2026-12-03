@@ -746,6 +746,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   Ezra's rule (Morrison-Lab/lds#3146) is that a Python object takes the same name as its R counterpart, since each language keeps its own namespace.
   A binding is an assignment target, R's right assignment, a loop variable, a definition, a Python `as` target, or a walrus target;
   a use, an assignment to an element, an assignment to an attribute, a keyword argument, and a name in a string or a comment pass.
+  A binding of a name the file already bound at the merge base passes too, so a new right-hand side for an existing name needs no allow comment, which students would see in the rendered code (Morrison-Lab/lds#3634).
   Only R names hold a dot, so `obj.x_py = 1` elsewhere is an attribute.
   It takes the same diff model as `check-r-head` (moved lines exempt, skip-not-fall-back, `whole-tree` on request), and it blocks by default (`fail: true`).
   The allow comment needs a reason: `# check-language-suffix-names: allow: <reason>`.

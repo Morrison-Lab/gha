@@ -40,6 +40,10 @@ that a line binds:
 The check does not flag:
 
 - a use of an existing name, such as `print(x_py)`;
+- a binding of a name the same file already bound at the merge base,
+  such as a new right-hand side for `x_py`,
+  so changing how an existing object is built needs no allow comment,
+  which readers would see in the rendered code;
 - an assignment to an element, such as `x_py[0] = 1`;
 - an assignment to an attribute, such as `obj.x_py = 1`;
 - a keyword argument, such as `f(n_py = 1)`;

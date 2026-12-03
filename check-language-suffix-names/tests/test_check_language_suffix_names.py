@@ -266,6 +266,34 @@ def test_added_use_of_an_existing_name_is_not_reported(repo):
     assert _run().findings == []
 
 
+def test_rebinding_a_name_the_base_bound_is_not_reported(repo):
+    # A new right-hand side for an existing name adds no suffixed name.
+    (repo / "page.qmd").write_text(chunk("old_py = load_data('X')", "y = 2")
+                                   + "\n")
+    assert _run().findings == []
+
+
+def test_a_new_name_beside_a_rebinding_is_still_reported(repo):
+    (repo / "page.qmd").write_text(chunk("old_py = 3", "new_py = 4", "y = 2")
+                                   + "\n")
+    assert _lines(_run()) == [("page.qmd", 3)]
+
+
+def test_a_name_the_base_bound_only_in_another_file_is_reported(repo):
+    (repo / "other.qmd").write_text(chunk("old_py = 5") + "\n")
+    _git(repo, "add", "other.qmd")  # git diff shows a new file once staged
+    assert _lines(_run()) == [("other.qmd", 2)]
+
+
+def test_a_base_binding_under_an_allow_comment_still_counts(repo):
+    allowed = chunk("# check-language-suffix-names: allow: legacy",
+                    "kept_py = 1") + "\n"
+    (repo / "page.qmd").write_text(allowed)
+    _git(repo, "commit", "-qam", "allowed")
+    (repo / "page.qmd").write_text(chunk("kept_py = 2") + "\n")
+    assert _run().findings == []
+
+
 def test_moved_line_is_not_new(repo):
     (repo / "page.qmd").write_text(chunk("y = 2") + "\n\nText.\n\n"
                                    + chunk("old_py = 1") + "\n")
