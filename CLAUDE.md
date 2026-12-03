@@ -332,6 +332,9 @@ A synthetic email address in a test needs a `# phi-allow` comment.
 Wrap prose lines at a comma.
 Table rows and code fences are exempt, so leave them alone.
 Run `LINT_QMD_GLOBS='*.qmd' LINT_QMD_MAX_LINE_LENGTH=80 node lint-qmd/run_lint_qmd.mjs` before the first push (gha#2048).
+In a fresh clone it needs `npm install` in `lint-qmd/` first, or it stops on a missing markdownlint package.
+Write a math example in the docs as a code span (`` `$x$` ``), never bare `$x$`:
+`check-literal-math-letters` reads the reference page and CLAUDE.md, and flags each literal letter (gha#2304 cost a commit).
 `check-diff-scoped.sh` does not run `check-term-links`, which CI's `term-links` job runs on the new reference page.
 It reads a bold list label, such as a form the check flags, as a term with no definition div,
 so write list labels in plain text.
