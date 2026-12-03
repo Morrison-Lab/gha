@@ -1696,18 +1696,24 @@ cookieconsent.run({
 <td>Maximum candidate elements per page for pairwise SequenceMatcher diffing; exceeding this skips element-level diffing to prevent quadratic runtime.</td>
 </tr>
 <tr class="odd">
+<td><code>prune-unchanged-pages</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Upload only the HTML pages that differ from the published site on <code>deployed-branch</code>, with every non-page file, so each preview holds the pages the PR changes rather than a full copy of the site (gha#2307). A page counts as unchanged after the <code>changed-chapters-normalize-patterns</code> normalization, with the lines of each <code>&lt;style&gt;</code> block sorted; its same-stem siblings that match and its unreferenced <code>&lt;stem&gt;_files/</code> directory go with it, and <code>index.html</code> always stays. The caller’s root <code>404.html</code> must send a missing preview page to the same page on the main site.</td>
+</tr>
+<tr class="even">
 <td><code>banner-index</code></td>
 <td>string</td>
 <td><code>'index.html'</code></td>
 <td>Home page the banner is inserted into, relative to the rendered site root.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>docx-tracked-changes</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Generate Word DOCX documents with tracked changes against the published version on the deployed branch.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>docx-tracked-changes-glob</code></td>
 <td>string</td>
 <td><code>'chapters/*.docx'</code></td>
@@ -1840,8 +1846,9 @@ cookieconsent.run({
 <span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   changed-chapters-normalize-patterns: |   # blank anything else that changes every render</span></span>
 <span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #     build-[0-9a-f]+</span></span>
 <span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #   max-elements-for-pairwise: '500'   # cap candidate elements to avoid quadratic diffing</span></span>
-<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes: true         # generate Word DOCX with tracked changes against published render</span></span>
-<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes-glob: 'chapters/*.docx'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prune-unchanged-pages: true        # upload only the pages that differ from the published site</span></span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes: true         # generate Word DOCX with tracked changes against published render</span></span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes-glob: 'chapters/*.docx'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/preview.yml"><code>examples/preview.yml</code></a> for the full caller stub.</p>
 </section>
 <section id="partial-adoption-for-bespoke-builds" class="level2">
