@@ -1625,6 +1625,7 @@ cookieconsent.run({
 </tr>
 </tbody>
 </table>
+<p><code>CLAUDE_CODE_OAUTH_TOKEN</code> may hold several tokens, one per line, in priority order, and the optional secrets <code>CLAUDE_CODE_OAUTH_TOKEN_2</code> to <code>CLAUDE_CODE_OAUTH_TOKEN_5</code> add more after them (<a href="https://github.com/Morrison-Lab/gha/issues/2297">#2297</a>). With more than one token, the <code>select-claude-token</code> composite action asks each, in order, for a one-word Haiku reply through the Claude Code CLI, and the review runs on the first that answers. When none answers, it runs on the first, as it did before.</p>
 </section>
 <section id="variables" class="level2">
 <h2 class="anchored" data-anchor-id="variables">Variables</h2>
