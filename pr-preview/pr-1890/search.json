@@ -352,7 +352,7 @@
     "href": "reference/report-main-failure.html#permissions",
     "title": "report-main-failure.yml",
     "section": "Permissions",
-    "text": "Permissions\nGrant issues: write to file the issue and actions: write to re-run the failed jobs, on the calling job and nothing else. The job performs no checkout, so it needs no contents grant.",
+    "text": "Permissions\nGrant issues: write to file and close the issue, and actions: write to re-run the failed jobs, on the calling job and nothing else. The job performs no checkout, so it needs no contents grant.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -1672,7 +1672,7 @@
     "href": "reference/claude-code-review.html#secrets",
     "title": "claude-code-review.yml",
     "section": "Secrets",
-    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCLAUDE_CODE_OAUTH_TOKEN\nno\nOAuth token for Claude Code (Claude Max plan).\n\n\nANTHROPIC_API_KEY\nno\nDirect Anthropic API key (or GitHub App via /install-github-app), used instead of CLAUDE_CODE_OAUTH_TOKEN.\n\n\nSUBMODULES_TOKEN\nno\nRead access to private submodules.",
+    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCLAUDE_CODE_OAUTH_TOKEN\nno\nOAuth token for Claude Code (Claude Max plan).\n\n\nANTHROPIC_API_KEY\nno\nDirect Anthropic API key (or GitHub App via /install-github-app), used instead of CLAUDE_CODE_OAUTH_TOKEN.\n\n\nSUBMODULES_TOKEN\nno\nRead access to private submodules.\n\n\n\nCLAUDE_CODE_OAUTH_TOKEN may hold several tokens, one per line, in priority order, and the optional secrets CLAUDE_CODE_OAUTH_TOKEN_2 to CLAUDE_CODE_OAUTH_TOKEN_5 add more after them (#2297). With more than one token, the select-claude-token composite action asks each, in order, for a one-word Haiku reply through the Claude Code CLI, and the review runs on the first that answers. When none answers, it runs on the first, as it did before.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2524,7 +2524,7 @@
     "href": "reference/claude.html#secrets",
     "title": "claude.yml",
     "section": "Secrets",
-    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCLAUDE_CODE_OAUTH_TOKEN\nno\nOAuth token for Claude Code (Claude Max plan).\n\n\nANTHROPIC_API_KEY\nno\nDirect Anthropic API key (or GitHub App via /install-github-app), used instead of CLAUDE_CODE_OAUTH_TOKEN.\n\n\nSUBMODULES_TOKEN\nno\nRead access to private submodules.\n\n\nWORKFLOW_TOKEN\nno\nPAT or App token with contents:write plus workflows:write, needed only to push changes under .github/workflows/. Falls back to GITHUB_TOKEN when unset – and when that fallback is rejected, the run reports an error naming this secret and posts the unpushed commits to the thread as a git format-patch.",
+    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCLAUDE_CODE_OAUTH_TOKEN\nno\nOAuth token for Claude Code (Claude Max plan).\n\n\nANTHROPIC_API_KEY\nno\nDirect Anthropic API key (or GitHub App via /install-github-app), used instead of CLAUDE_CODE_OAUTH_TOKEN.\n\n\nSUBMODULES_TOKEN\nno\nRead access to private submodules.\n\n\nWORKFLOW_TOKEN\nno\nPAT or App token with contents:write plus workflows:write, needed only to push changes under .github/workflows/. Falls back to GITHUB_TOKEN when unset – and when that fallback is rejected, the run reports an error naming this secret and posts the unpushed commits to the thread as a git format-patch.\n\n\n\nCLAUDE_CODE_OAUTH_TOKEN may hold several tokens, one per line, in priority order, and the optional secrets CLAUDE_CODE_OAUTH_TOKEN_2 to CLAUDE_CODE_OAUTH_TOKEN_5 add more after them (#2297). With more than one token, the select-claude-token composite action asks each, in order, for a one-word Haiku reply through the Claude Code CLI, and the agent runs on the first that answers. When none answers, it runs on the first, as it did before.",
     "crumbs": [
       "Overview",
       "Reference",
