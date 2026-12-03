@@ -2,17 +2,16 @@
 title: "check-prose-symbols.yml"
 ---
 
-Diff-scoped check that flags a mathematical quantity named in prose
-with no symbol beside it,
-inside a definition or result div.
+Diff-scoped check that flags a mathematical quantity
+that a definition or result div names in prose with no symbol beside it.
 The rule is psw's "Pair each technical term with its mathematical symbol"
 ([psw#748](https://github.com/Morrison-Lab/psw/issues/748)):
 when prose names a quantity in words,
 it writes the quantity's symbol right after the name,
-as in "the fitted model $\hat{f}$".
+as in "the fitted model `$\hat{f}$`".
 
 The sentence that prompted the rule read
-"The variance of the prediction of the fitted model at $x$
+"The variance of the prediction of the fitted model at `$x$`
 equals the variance of the estimation error of that prediction".
 Its only symbol names the input,
 so the reader cannot tell which expression in the display below it is "the prediction".
@@ -45,16 +44,16 @@ Each unpaired noun is reported once per div, at its first mention.
 
 - Inline math right after it,
   after an optional comma or opening parenthesis:
-  "the fitted model $\hat{f}$".
-- Inline math after a copula: "the prediction is $\hat{y}(x)$".
-- Inline math before it: "$\hat{y}(x)$ is the prediction", or "$\hat{f}$, the fitted model".
-- An "of" phrase that ends in a symbol: "the variance of $X$",
-  or "the variance of the prediction $\hat{y}$".
+  "the fitted model `$\hat{f}$`".
+- Inline math after a copula: "the prediction is `$\hat{y}(x)$`".
+- Inline math before it: "`$\hat{y}(x)$` is the prediction", or "`$\hat{f}$`, the fitted model".
+- An "of" phrase that ends in a symbol: "the variance of `$X$`",
+  or "the variance of the prediction `$\hat{y}$`".
 - A symbol in apposition after an argument:
-  "the prediction at $x$, $\hat{y}(x)$".
+  "the prediction at `$x$`, `$\hat{y}(x)$`".
 
-Math that only follows a preposition, as in "at $x$",
-names the argument and does not pair the noun.
+Math that only follows a preposition names the argument
+and does not pair the noun, as in "at `$x$`".
 A noun after "that", "this", "these", "those", or "each"
 refers back, so it is never reported,
 and an "of" phrase that ends in it is paired
