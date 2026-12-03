@@ -180,6 +180,16 @@ inputs:
   banner-index:
     description: Home page the banner is inserted into, relative to the rendered site root.
     default: 'index.html'
+  prune-unchanged-pages:
+    description: >-
+      Upload only the HTML pages that differ from the published site on
+      `deployed-branch`, with every non-page file, so each preview holds the
+      pages the PR changes rather than a full copy of the site (gha#2307).
+      A page counts as unchanged after the `changed-chapters-normalize-patterns`
+      normalization, with the lines of each `<style>` block sorted. The
+      caller's root `404.html` must send a missing preview page to the same
+      page on the main site, or a link to a dropped page shows a 404. Opt-in.
+    default: 'false'
   docx-tracked-changes:
     description: >-
       Generate Word DOCX documents with tracked changes against the published
@@ -1000,6 +1010,20 @@ runs:
         set -euo pipefail
         mkdir -p _preview_upload/site/
         cp -r "$PROJECT_PATH/$OUTPUT_DIR/." _preview_upload/site/
+
+    # Pruned in the staged copy, never in `_site`, which the incremental
+    # render cache holds and the next build renders on top of.
+    - name: Drop pages that match the published site
+      id: prune-unchanged-pages
+      if: github.event.action != 'closed' && inputs.prune-unchanged-pages == 'true'
+      shell: bash
+      env:
+        SITE_DIR: _preview_upload/site
+        REPO_DIR: ${{ inputs.path }}
+        DEPLOYED_BRANCH: ${{ inputs.deployed-branch }}
+        DEPLOYED_SUBDIR: ${{ inputs.deployed-subdir }}
+        NORMALIZE_PATTERNS: ${{ inputs.changed-chapters-normalize-patterns }}
+      run: python3 "$GITHUB_ACTION_PATH/prune-unchanged-pages.py"
 
     - name: Upload preview artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

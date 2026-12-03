@@ -253,6 +253,15 @@ on:
           datetimes).
         type: string
         default: ''
+      prune-unchanged-pages:
+        description: >-
+          Upload only the HTML pages that differ from the published site on
+          deployed-branch, with every non-page file, so each preview holds the
+          pages the PR changes rather than a full copy of the site (gha#2307).
+          The caller's root 404.html must send a missing preview page to the
+          same page on the main site.
+        type: boolean
+        default: false
       max-elements-for-pairwise:
         description: >-
           Maximum candidate elements per page for pairwise SequenceMatcher diffing.
@@ -397,6 +406,7 @@ jobs:
           deployed-subdir: ${{ inputs.deployed-subdir }}
           changed-chapters-normalize-patterns: ${{ inputs.changed-chapters-normalize-patterns }}
           max-elements-for-pairwise: ${{ inputs.max-elements-for-pairwise }}
+          prune-unchanged-pages: ${{ inputs.prune-unchanged-pages }}
           banner-index: ${{ inputs.banner-index }}
           docx-tracked-changes: ${{ inputs.docx-tracked-changes }}
           docx-tracked-changes-glob: ${{ inputs.docx-tracked-changes-glob }}

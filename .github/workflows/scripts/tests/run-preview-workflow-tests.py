@@ -54,6 +54,7 @@ EXPECTED_COMPOSITE_INPUTS = (
     "deployed-subdir",
     "changed-chapters-normalize-patterns",
     "banner-index",
+    "prune-unchanged-pages",
 )
 
 EXPECTED_WORKFLOW_INPUTS = EXPECTED_COMPOSITE_INPUTS + (
