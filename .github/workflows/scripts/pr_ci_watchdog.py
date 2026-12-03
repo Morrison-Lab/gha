@@ -76,7 +76,12 @@ def gh_api(path: str, method: str = "GET", body: Optional[Dict[str, Any]] = None
                           capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         raise WatchdogError(f"gh api -X {method} {path}: {proc.stderr.strip()}")
-    return json.loads(proc.stdout) if proc.stdout.strip() else None
+    if not proc.stdout.strip():
+        return None
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise WatchdogError(f"gh api -X {method} {path}: invalid JSON: {exc}") from exc
 
 
 def get_all(api: Api, path: str, key: Optional[str] = None) -> List[Any]:
@@ -86,7 +91,14 @@ def get_all(api: Api, path: str, key: Optional[str] = None) -> List[Any]:
     page = 1
     while True:
         data = api(f"{path}{sep}per_page=100&page={page}")
-        batch = data.get(key, []) if key else data
+        if key:
+            # A missing key is a malformed answer, not an empty page: reading it
+            # as empty would report a workflow as never run and dispatch it.
+            if not isinstance(data, dict) or key not in data:
+                raise WatchdogError(f"{path} returned no {key!r} field")
+            batch = data[key]
+        else:
+            batch = data
         if not isinstance(batch, list):
             raise WatchdogError(f"{path} returned {type(batch).__name__}, not a list")
         items.extend(batch)
@@ -244,7 +256,8 @@ def plan(api: Api, repo: str, pr: Dict[str, Any], missing: Sequence[str],
         note = ("This PR conflicts with its base, and GitHub runs no PR workflows until "
                 "the conflict is resolved, so nothing was dispatched.")
         return [], {}, note
-    reason = pr_reason(api, repo, pr)
+    # Judge the guards on the PR as it is now, not as it was listed.
+    reason = pr_reason(api, repo, fresh)
     dispatched: List[str] = []
     failed: Dict[str, str] = {}
     for workflow in missing:
@@ -254,7 +267,7 @@ def plan(api: Api, repo: str, pr: Dict[str, Any], missing: Sequence[str],
         elif dry_run:
             dispatched.append(workflow)
         else:
-            error = dispatch(api, repo, workflow, pr["head"]["ref"], pr["number"])
+            error = dispatch(api, repo, workflow, fresh["head"]["ref"], pr["number"])
             if error:
                 failed[workflow] = error
             else:

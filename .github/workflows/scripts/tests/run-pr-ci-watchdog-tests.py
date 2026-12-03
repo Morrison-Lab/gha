@@ -283,6 +283,36 @@ except wd.WatchdogError:
     raised = True
 check("a failed runs read raises rather than reading as nothing missing", raised and api.posts == [])
 
+# A keyed list answer missing its key is a failed read, not an empty page.
+try:
+    wd.get_all(lambda path: {"message": "oops"}, f"repos/{REPO}/actions/runs?head_sha=x",
+               key="workflow_runs")
+    raised = False
+except wd.WatchdogError:
+    raised = True
+check("a runs answer with no workflow_runs field raises", raised)
+
+# Non-JSON output from gh api is a WatchdogError, not a traceback.
+real_run = wd.subprocess.run
+wd.subprocess.run = lambda *a, **k: type("P", (), {"returncode": 0, "stdout": "<html>", "stderr": ""})()
+try:
+    wd.gh_api("repos/o/r")
+    raised = False
+except wd.WatchdogError:
+    raised = True
+finally:
+    wd.subprocess.run = real_run
+check("invalid JSON from gh api raises WatchdogError", raised)
+
+# The guards are judged on the re-read PR: an author who lost access since the
+# listing gets nothing dispatched.
+the_pr = pr(27, "bd" * 20)
+api = FakeApi([the_pr], files=FILES,
+              fresh={27: dict(the_pr, author_association="CONTRIBUTOR")})
+go(api)
+check("guards read the fresh PR: nothing dispatched", api.dispatches() == [])
+check("guards read the fresh PR: the comment says why", "not an owner" in api.comment_bodies()[0])
+
 # Input parsing.
 check("workflows split on commas and spaces",
       wd.split_workflows("ci.yml, lint.yaml\nother.yml") == ["ci.yml", "lint.yaml", "other.yml"])
