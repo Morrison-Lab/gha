@@ -59,7 +59,17 @@ So the check also flags a result div whose statement has
 - no display formula: no `$$ ... $$` block and no raw display environment
   such as `equation` or `align`, or
 - no sentence in words: no line with at least four words
-  once math, link targets, code spans, and list or quote markers are removed.
+  once math, link targets, code spans, and list or quote markers are removed,
+  or
+- no sentence that states its conclusion in words (Ezra, 2026-12-02,
+  on Morrison-Lab/pds#565).
+  A sentence counts when it has a verb outside math after its first word.
+  A sentence that only names hypotheses does not count:
+  one opening with "let" or "suppose" and no "then",
+  or one opening with "for", "if", "when", "whenever",
+  "given", "assume", or "assuming"
+  whose main clause after the first comma has no verb.
+  A conclusion written only in inline math after "Then" does not count either.
 
 It cannot tell whether the sentence says what the title says,
 since that needs the meaning of both, so that part is left to review.
@@ -71,6 +81,10 @@ That marker does not exempt the title.
 
 Measured on 2026-11-20 over `Morrison-Lab/lds` (whole tree),
 25 result statements had no display formula, and none had no sentence in words.
+Measured on 2026-12-03 (whole tree), the conclusion rule flagged 58 statements
+in `Morrison-Lab/pds`, 8 in `Morrison-Lab/lds`, and none in `Morrison-Lab/psw`.
+The ones read by hand state the conclusion only in a display or in inline math,
+such as a lead-in ending "are independent, then:" before a display.
 
 ## Hypotheses in words
 

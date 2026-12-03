@@ -29,6 +29,10 @@ otherwise by its words, and words that fit several rules are tried with each.
 A justification that names no known rule fails,
 and so does a step that needs a rule its justification does not name,
 which is the "step does not follow from the line before" defect.
+A step that adds and subtracts a term the line before does not hold,
+as Y = Y - mu + mu, fails whatever it cites, and a rule with `refuse:` names
+a justification no step may cite, so (adding and subtracting) fails by name too:
+psw's "Start from the side that simplifies" asks for the derivation run the other way.
 A step that needs a definition (a rule with `definition: true`) must also cite it as
 "definition of X", linked to the definition, and write it in the form the definition gives:
 the side it expands into gains the definition's glyphs, such as the squared deviation
@@ -60,6 +64,7 @@ when a sidecar or subfile named on the command line has no sidecar, since a chec
 from __future__ import annotations
 
 import argparse
+import ast
 import dataclasses
 import itertools
 import os
@@ -106,6 +111,7 @@ class Rule:
     linearity: bool = False
     algebra: bool = False
     definition: bool = False  # the simulation expands these, and no other rule
+    refuse: str = ""  # a justification no step may cite, and why
 
 
 @dataclass
@@ -176,6 +182,7 @@ def parse_rule(rule_id: str, spec: dict) -> Rule:
         linearity=bool(spec.get("linearity", False)),
         algebra=bool(spec.get("algebra", False)),
         definition=bool(spec.get("definition", False)),
+        refuse=str(spec.get("refuse", "")),
     )
 
 
@@ -308,6 +315,63 @@ def join_pieces(pieces: list[tuple[str, str]]) -> str:
         prev = kind
     return " ".join(out)
 
+
+
+def is_sum(node: ast.AST) -> bool:
+    return isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub))
+
+
+def sum_terms(node: ast.expr, negate: bool = False) -> list[ast.expr]:
+    """The terms of a sum, with a parenthesized sum inside it opened up, each subtracted term as its negative."""
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and is_sum(node.operand):
+        return sum_terms(node.operand, not negate)
+    if not is_sum(node):
+        return [ast.UnaryOp(ast.USub(), node) if negate else node]
+    return sum_terms(node.left, negate) + sum_terms(node.right, negate != isinstance(node.op, ast.Sub))
+
+
+def walk_sums(node: ast.AST, found: list, convert) -> None:
+    """Append each sum under node, as a list of its converted terms, to found."""
+    if is_sum(node):
+        parts = sum_terms(node)
+        found.append([convert(part) for part in parts])
+        for part in parts:
+            walk_sums(part, found, convert)
+        return
+    for child in ast.iter_child_nodes(node):
+        walk_sums(child, found, convert)
+
+
+def sign_free(term: sp.Expr) -> sp.Expr:
+    """A term with its sign dropped, so that t and -t compare equal."""
+    term = sp.expand(term)
+    return -term if term.could_extract_minus_sign() else term
+
+
+MAX_PARTIAL_PRODUCTS = 256
+
+
+def partial_products(expr: sp.Expr) -> set[sp.Expr]:
+    """The sign-free terms that multiplying out each product or small power in expr produces.
+
+    For (x - y)(x + y) these are x^2, xy and y^2, before any of them cancel.
+    """
+    found: set[sp.Expr] = set()
+    for node in sp.preorder_traversal(expr):
+        if node.is_Mul:
+            factors = list(node.args)
+        elif node.is_Pow and node.base.is_Add and node.exp.is_Integer and 1 < node.exp <= 4:
+            factors = [node.base] * int(node.exp)
+        else:
+            continue
+        options = [sp.Add.make_args(factor) for factor in factors]
+        count = 1
+        for terms in options:
+            count *= len(terms)
+        if count < 2 or count > MAX_PARTIAL_PRODUCTS:
+            continue
+        found |= {sign_free(sp.Mul(*combo)) for combo in itertools.product(*options)}
+    return found
 
 
 def is_e(node: sp.Basic) -> bool:
@@ -461,6 +525,41 @@ class Checker:
                 break
         return expr
 
+    def sums(self, latex: str) -> list[list[sp.Expr]]:
+        """The terms of each sum in one side of a step, sum by sum, read before SymPy cancels anything.
+
+        A sum nested in a sum is opened up, so mu + (Y - mu) and Y - mu + mu are both [Y, -mu, mu];
+        a sum inside a product, a power or a function call is a sum of its own.
+        """
+        try:
+            tree = ast.parse(self.translator.translate(latex), mode="eval").body
+        except SyntaxError as exc:
+            raise ParseError(f"cannot read {latex!r} as a sum: {exc}") from exc
+        found: list[list[sp.Expr]] = []
+        walk_sums(tree, found, lambda part: self.sympify(ast.unparse(part), wilds=False))
+        return found
+
+    def introduced_pair(self, left: str, right: str) -> sp.Expr | None:
+        """A term that the right side adds and subtracts in one sum, when the left side had no such term.
+
+        That is the add-and-subtract step that psw's "Start from the side that simplifies"
+        rules out: the term comes out of nowhere, and its purpose shows only later.
+        Y = Y - mu + mu and Y = mu + (Y - mu) both fail.
+        A step whose left side already holds the term passes, such as expanding a definition
+        in mu + eps to mu + (Y - mu), regrouping, or cancelling.
+        So does multiplying out a product on the left, as (x - y)(x + y) to x^2 + xy - xy - y^2:
+        each cross term there is one of the left side's partial products.
+        """
+        parsed = self.parse(left)
+        had = {sign_free(term) for group in self.sums(left) for term in group}
+        had.add(sign_free(parsed))
+        had |= partial_products(parsed)
+        for group in self.sums(right):
+            for a, b in itertools.combinations(group, 2):
+                if sp.expand(a) != 0 and sp.expand(a + b) == 0 and sign_free(a) not in had:
+                    return sign_free(a)
+        return None
+
     def difference(self, left: sp.Basic, right: sp.Basic, rules: list[Rule]) -> sp.Basic:
         """Zero when the two sides agree after the rules."""
         diff = sp.expand(self.canon(left, rules) - self.canon(right, rules))
@@ -566,6 +665,11 @@ class Result:
 
 
 MAX_READINGS = 64
+ADD_SUBTRACT_ADVICE = (
+    "start from the other side and simplify toward this one, "
+    "or solve a definition for the term you want "
+    '(psw, "Start from the side that simplifies")'
+)
 
 
 def check_step(checker: Checker, step: Step) -> str | None:
@@ -579,10 +683,18 @@ def check_step(checker: Checker, step: Step) -> str | None:
         candidates = checker.notation.rules_for(name, url)
         if not candidates:
             return f"the justification {name!r} names no rule in check-derivations/derivations/rules.yml, a --notation file, or the sidecar"
+        refused = [r for r in candidates if r.refuse]
+        if refused:
+            return f"cites {name!r}: {refused[0].refuse}"
         choices.append(candidates)
     readings = list(itertools.islice(itertools.product(*choices), MAX_READINGS))
     try:
         left, right = checker.parse(step.left), checker.parse(step.right)
+        # Only a step that plain algebra makes true can be a bare add and subtract:
+        # one that expands two definitions sharing a term, as (a - mu) - (b - mu), cites them.
+        pair = checker.introduced_pair(step.left, step.right)
+        if pair is not None and checker.difference(left, right, algebra) == 0:
+            return f"adds and subtracts {sp.sstr(pair)}, which the line before does not hold; {ADD_SUBTRACT_ADVICE}"
         diffs = [checker.difference(left, right, algebra + list(reading)) for reading in readings]
     except ParseError as exc:
         return f"cannot read the step: {exc}"

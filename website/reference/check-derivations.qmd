@@ -71,6 +71,19 @@ and must then agree.
   and the step passes if one reading makes it follow.
 - A justification that names no known rule fails,
   and so does a step that needs a rule its justification does not name.
+- A step that adds and subtracts a term fails,
+  whatever its justification says,
+  when plain algebra makes it true and the line before it holds no such term,
+  as in `Y = Y - mu + mu` or `Y = mu + (Y - mu)`.
+  The term comes out of nowhere,
+  so start from the other side and simplify toward this one,
+  or solve a definition for the term you want
+  (psw's "Start from the side that simplifies"; Ezra, 2026-12-02).
+  A step that expands definitions sharing a term,
+  as `(fit - mu) - (avgfit - mu)` from an error minus a bias, passes,
+  because it cites those definitions.
+  A rule with a `refuse:` message names a justification no step may cite,
+  so "adding and subtracting" fails by name too.
 - Expectations are function symbols `E(body, *sources)`,
   where the sources are the random quantities averaged over
   (the training set `T` and the new outcome `Y`).

@@ -12,6 +12,7 @@
 # linearity: true lets an expectation split over sums and pull out non-random factors.
 # uses: the rules a result follows from, such as a theorem proved by linearity alone.
 # definition: true marks a definition, the only rules simulate_derivations.py expands.
+# refuse: a justification no step may cite, and the message that says why.
 
 rules:
   algebra:
@@ -23,8 +24,24 @@ rules:
       - removing parentheses
       - a number minus itself is zero
       - adding zero changes nothing
-      - adding and subtracting
       - sign flip
+
+  add-and-subtract:
+    # Not a rule a step may use: the term comes out of nowhere, and its purpose shows only later.
+    # psw's "Start from the side that simplifies" (derivation-format.qmd); Ezra, 2026-12-02.
+    # check_derivations.py also fails a step that adds and subtracts a term under any other name.
+    refuse: >-
+      a step may not add and subtract a term, which comes out of nowhere;
+      start from the other side and simplify toward this one,
+      or solve a definition for the term you want
+      (psw, "Start from the side that simplifies")
+    names:
+      - adding and subtracting
+      - add and subtract
+      - subtracting and adding
+      - subtract and add
+      - adding zero in the form
+      - add zero in the form
 
   expectation-of-constant:
     # The checker drops an expectation of what does not depend on its sources
