@@ -241,6 +241,10 @@ contract = {
     "another required input": (
         "on:\n" + DISPATCH_PR + "      other:\n        required: true\n", "requires other inputs: other"),
     "invalid YAML": ("on: [\n", "not valid YAML"),
+    "inputs as a list": (
+        "on:\n  workflow_dispatch:\n    inputs:\n      - pr_number\n", "inputs are not a mapping"),
+    "inputs as a scalar": (
+        "on:\n  workflow_dispatch:\n    inputs: pr_number\n", "inputs are not a mapping"),
 }
 for label, (text, phrase) in contract.items():
     api = FakeApi([pr(11, "4" * 40)], files={"ci.yml": workflow_file(text), "lint.yml": workflow_file()})

@@ -177,6 +177,9 @@ def undispatchable(api: Api, repo: str, workflow: str, sha: str) -> Optional[str
         return "its file is not valid YAML at this head"
     if inputs is None:
         return "it has no `workflow_dispatch` trigger at this head"
+    if not isinstance(inputs, dict):
+        # A list passes the membership test below and then has no .items().
+        return "its `workflow_dispatch` inputs are not a mapping at this head"
     if INPUT not in inputs:
         return (f"its `workflow_dispatch` declares no `{INPUT}` input, so a dispatched run "
                 "would not check this PR the way its `pull_request` run does")
