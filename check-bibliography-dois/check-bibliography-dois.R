@@ -136,8 +136,9 @@ validate_doi_url <- function(doi,
           error = NULL,
           status_code = code
         ))
-      } else if (code == 406 && isTRUE(crossref_registered(doi_identifier, http_get))) {
-        # Morrison-Lab/mds#958: doi.org redirected, and the publisher's landing
+      } else if (code == 406 &&
+                   isTRUE(crossref_registered(doi_identifier, http_get))) {
+        # Issue 958 in Morrison-Lab/mds. The DOI redirected, and the landing
         # page refused the runner's request with 406 Not Acceptable (JSTOR did
         # this for 10.2307/2344614 from 2026-12-04, while a cloud session got
         # 200 for the same DOI). Like 403 and 405, the publisher answering at

@@ -175,7 +175,11 @@ res_406_unknown <- validate_doi_url(
   http_get = mock_get_406_crossref_404
 )
 check("406 + Crossref 404 is_valid", res_406_unknown$is_valid, FALSE)
-check("406 + Crossref 404 error message", res_406_unknown$error, "DOI URL returned status 406")
+check(
+  "406 + Crossref 404 error message",
+  res_406_unknown$error,
+  "DOI URL returned status 406"
+)
 
 # Test 5: 503 Service Unavailable on attempt 1, 200 on attempt 2 -> retries and succeeds
 call_count <- 0
