@@ -930,6 +930,16 @@ runs:
           the restatement as a finding only when its proof merely points
           back at the solution, or when it has no solution before it. The `check-corollary-sources` check covers a
           corollary that names no earlier result, so do not repeat it.
+          (14) Apply every rule of the lab's writing guide, not only the
+          ones listed here (gha#2138, Morrison-Lab/ai-config#6465). When
+          the diff adds or changes prose, fetch psw's rules checklist,
+          https://morrison-lab.github.io/psw/chapters/summary.html, once,
+          and check each prose line the diff adds or changes against
+          every rule it lists. psw keeps that page current with each
+          rule it adds or edits, so it is the complete list. Follow a
+          rule's link when its one-line statement does not settle a
+          case, and link the rule's section in each prose finding. If the
+          fetch fails, say so in the review and apply the rules above.
 
           **Watch for AI hallucinations.** This diff may be partly
           machine-authored, so scrutinize it for confident-but-fabricated
