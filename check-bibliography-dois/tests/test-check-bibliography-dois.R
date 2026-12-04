@@ -149,8 +149,10 @@ check("410 call count (no Crossref lookup)", call_count, 1)
 # Test 4e (Morrison-Lab/mds#958): the landing page answers 406 Not Acceptable
 # and Crossref knows the DOI -> valid, with no warning, after one request each.
 call_count <- 0
+urls_seen <- character(0)
 mock_get_406_crossref_200 <- function(url, ...) {
   call_count <<- call_count + 1
+  urls_seen <<- c(urls_seen, url)
   is_crossref <- grepl("^https://api\\.crossref\\.org/works/", url)
   make_mock_response(if (is_crossref) 200 else 406)
 }
@@ -163,10 +165,17 @@ check("406 + Crossref 200 is_valid", res_406$is_valid, TRUE)
 check("406 + Crossref 200 warning is NULL", is.null(res_406$warning), TRUE)
 check("406 + Crossref 200 error is NULL", is.null(res_406$error), TRUE)
 check("406 + Crossref 200 call count", call_count, 2)
+check(
+  "406 asks Crossref for the same DOI",
+  "https://api.crossref.org/works/10.2307/2344614" %in% urls_seen,
+  TRUE
+)
 
 # Test 4f (Morrison-Lab/mds#958): a 406 for a DOI Crossref does not know fails.
+call_count <- 0
 mock_get_406_crossref_404 <- function(url, ...) {
-  is_crossref <- grepl("crossref", url)
+  call_count <<- call_count + 1
+  is_crossref <- grepl("^https://api\\.crossref\\.org/works/", url)
   make_mock_response(if (is_crossref) 404 else 406)
 }
 res_406_unknown <- validate_doi_url(
@@ -179,6 +188,31 @@ check(
   "406 + Crossref 404 error message",
   res_406_unknown$error,
   "DOI URL returned status 406"
+)
+check(
+  "406 + Crossref 404 warning is NULL",
+  is.null(res_406_unknown$warning),
+  TRUE
+)
+check("406 + Crossref 404 call count (no retry)", call_count, 2)
+
+# Test 4g (Morrison-Lab/mds#958): a 406 while Crossref answers 503 can neither
+# confirm nor deny the DOI -> valid with a not-verified warning, as a 5xx is.
+mock_get_406_crossref_503 <- function(url, ...) {
+  is_crossref <- grepl("^https://api\\.crossref\\.org/works/", url)
+  make_mock_response(if (is_crossref) 503 else 406)
+}
+res_406_na <- validate_doi_url(
+  "10.2307/2344614",
+  backoff_base_sec = 0,
+  http_get = mock_get_406_crossref_503
+)
+check("406 + Crossref 503 is_valid", res_406_na$is_valid, TRUE)
+check("406 + Crossref 503 error is NULL", is.null(res_406_na$error), TRUE)
+check(
+  "406 + Crossref 503 warns",
+  grepl("not verified", res_406_na$warning),
+  TRUE
 )
 
 # Test 5: 503 Service Unavailable on attempt 1, 200 on attempt 2 -> retries and succeeds
