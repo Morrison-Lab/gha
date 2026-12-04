@@ -678,9 +678,9 @@ jobs:
       issues: read
       # No id-token: write. github_token: github.token skips the App-token
       # exchange; that exchange's defaults are write (see file header).
-      # Let the action install its github_ci MCP server so the reviewer can
-      # read CI/check-run status for the PR. Without actions: read it logs
-      # "Skipping CI server installation" and reviews blind to CI state.
+      # With actions: read the action installs its github_ci MCP server, but
+      # run-claude-review-attempt denies that server and the other CI-state
+      # readers: the review judges the PR's content, not CI (gha#2332).
       actions: read
       # checks: read -- reinstated for v3 (gha#833). Without it, GET
       # /repos/{owner}/{repo}/commits/{ref}/check-runs 403s, and a reviewer
