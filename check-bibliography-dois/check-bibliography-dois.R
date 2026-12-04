@@ -136,6 +136,19 @@ validate_doi_url <- function(doi,
           error = NULL,
           status_code = code
         ))
+      } else if (code == 406 && isTRUE(crossref_registered(doi_identifier, http_get))) {
+        # Morrison-Lab/mds#958: doi.org redirected, and the publisher's landing
+        # page refused the runner's request with 406 Not Acceptable (JSTOR did
+        # this for 10.2307/2344614 from 2026-12-04, while a cloud session got
+        # 200 for the same DOI). Like 403 and 405, the publisher answering at
+        # all says the DOI resolved; Crossref knowing the DOI is the evidence
+        # that it is real, so an unregistered DOI still fails below.
+        return(list(
+          is_valid = TRUE,
+          warning = NULL,
+          error = NULL,
+          status_code = code
+        ))
       } else if (code == 429 || (code >= 500 && code <= 599)) {
         # 429 (rate-limited) or 5xx (resolver/publisher server error): transient
         NULL

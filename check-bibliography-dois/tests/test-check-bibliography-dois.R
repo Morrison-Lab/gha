@@ -146,6 +146,37 @@ res_410 <- validate_doi_url("10.1017/9781108539890", backoff_base_sec = 0, http_
 check("410 is_valid", res_410$is_valid, FALSE)
 check("410 call count (no Crossref lookup)", call_count, 1)
 
+# Test 4e (Morrison-Lab/mds#958): the landing page answers 406 Not Acceptable
+# and Crossref knows the DOI -> valid, with no warning, after one request each.
+call_count <- 0
+mock_get_406_crossref_200 <- function(url, ...) {
+  call_count <<- call_count + 1
+  is_crossref <- grepl("^https://api\\.crossref\\.org/works/", url)
+  make_mock_response(if (is_crossref) 200 else 406)
+}
+res_406 <- validate_doi_url(
+  "10.2307/2344614",
+  backoff_base_sec = 0,
+  http_get = mock_get_406_crossref_200
+)
+check("406 + Crossref 200 is_valid", res_406$is_valid, TRUE)
+check("406 + Crossref 200 warning is NULL", is.null(res_406$warning), TRUE)
+check("406 + Crossref 200 error is NULL", is.null(res_406$error), TRUE)
+check("406 + Crossref 200 call count", call_count, 2)
+
+# Test 4f (Morrison-Lab/mds#958): a 406 for a DOI Crossref does not know fails.
+mock_get_406_crossref_404 <- function(url, ...) {
+  is_crossref <- grepl("crossref", url)
+  make_mock_response(if (is_crossref) 404 else 406)
+}
+res_406_unknown <- validate_doi_url(
+  "10.2307/0000000",
+  backoff_base_sec = 0,
+  http_get = mock_get_406_crossref_404
+)
+check("406 + Crossref 404 is_valid", res_406_unknown$is_valid, FALSE)
+check("406 + Crossref 404 error message", res_406_unknown$error, "DOI URL returned status 406")
+
 # Test 5: 503 Service Unavailable on attempt 1, 200 on attempt 2 -> retries and succeeds
 call_count <- 0
 mock_get_503_then_200 <- function(...) {
