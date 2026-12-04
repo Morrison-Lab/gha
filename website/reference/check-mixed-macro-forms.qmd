@@ -1,0 +1,119 @@
+---
+title: "check-mixed-macro-forms.yml"
+---
+
+Diff-scoped check that flags a div or passage
+whose math writes one quantity in two forms.
+Some quantities have two notations in the Morrison-Lab/macros library.
+The average fit, for example, is `\avgfitf{x}`,
+the population mean with the prediction as subscript,
+or `\Epredvalf{x}`,
+the expectation of the prediction over training sets.
+A reader who meets both forms in one div
+has to check that they name one quantity,
+so a div or passage uses one of them.
+
+The forms come from the macros library's
+[`data/equivalent-forms.csv`](https://github.com/Morrison-Lab/macros/blob/main/data/equivalent-forms.csv),
+which has one row per form of a quantity:
+the quantity, a name for the form,
+and the macros that write it, separated by spaces.
+A new quantity needs only rows in that table.
+
+## What is a unit
+
+The check splits each file into units:
+
+- a top-level fenced div (`:::`), nested divs included;
+- outside divs, the lines between one heading or div fence and the next.
+
+A unit is flagged when its math uses macros of two forms of one quantity,
+and a line that a pull request adds uses one of them.
+The finding sits on the first such added line,
+and names each form with the lines that use it.
+
+## What passes
+
+The check does not flag:
+
+- a line that uses both forms,
+  because it states the identity between them;
+- a display equation that uses both forms, over any number of lines,
+  such as a derivation step that applies the definition linking them;
+- a form in another div or passage;
+- a longer macro name that shares the prefix;
+- a macro outside math,
+  in code fences, code spans, HTML comments, or YAML front matter;
+- a line carrying, or following,
+  `<!-- check-mixed-macro-forms: allow: <reason> -->`.
+  The reason is required.
+  A passage that discusses the notation itself is the expected use.
+
+## Scope
+
+Only units that a pull request adds a form to are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+A missing forms file also skips with a warning,
+since no form is then known.
+
+Every run prints how many lines and files it examined.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `forms-file`     | string  | `'latex-macros/data/equivalent-forms.csv'` | The forms table. Needs the latex-macros submodule checked out. |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `submodules`     | string  | `'true'` | Passed to `actions/checkout`, so the latex-macros submodule is available. |
+| `submodule-paths` | string | `''`    | Submodule paths to initialize instead of `submodules`, for a repository with a private submodule beside the public one. |
+| `fail`           | boolean | `true`  | Fail the workflow when a unit mixes two forms. Set `false` to warn only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only what a PR adds. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-mixed-macro-forms.yml in your repo.
+# Diff-scoped check: flags a div or passage whose math writes one quantity in
+# two forms, such as the average fit as both `\avgfitf` and `\Epredvalf`, from
+# the macros library's `data/equivalent-forms.csv`.
+# Blocks by default; existing pages never block, since only what a PR adds counts.
+# Needs the latex-macros submodule checked out (the default `submodules: 'true'`).
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check mixed macro forms
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-mixed-macro-forms.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   submodule-paths: 'latex-macros'         # check out only this submodule
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-mixed-macro-forms.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-mixed-macro-forms.yml)
+for the full caller stub.
