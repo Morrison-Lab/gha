@@ -1,0 +1,1 @@
+- `claude-code-review.yml`: on a Morrison-Lab notes site, the review now fetches psw's rules checklist (`chapters/summary.html`) when a PR changes prose, and checks the changed lines against every rule it lists, so a rule psw adds or edits reaches the review without a prompt edit here (gha#2138).
