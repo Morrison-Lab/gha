@@ -327,8 +327,10 @@ that need to write must have the **caller** grant it on the calling job:
   and comments) (gha#580).
   `actions: read` is required on the caller: a `permissions:` block sets
   unspecified scopes to none, and `post-review` needs it to download the
-  packed artifact (the model job also uses it for the `github_ci` MCP
-  server).
+  packed artifact.
+  The reviewer is denied the `github_ci` MCP server and the other tools
+  that read CI state, because it reviews the PR's content, not CI
+  (gha#2332).
   Grant `checks: read` regardless of which tag you pin, but note what it
   does and does not buy.
   `actions: read` covers workflow runs but not
