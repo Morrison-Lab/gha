@@ -48,8 +48,25 @@ jobs:
     permissions:
       contents: read
     steps:
+      # actionlint and zizmor read only workflow files, composite actions,
+      # and their config, so check out just those. A full checkout of a
+      # repository holding large binaries (mlr's 1.7 GB of PDFs) can use
+      # up the job's 20 minutes on a slow self-hosted runner (gha#2317).
+      # The patterns are unanchored so a `path` input naming a
+      # subdirectory still gets its own .github/ and actions.
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/
+            action.yml
+            action.yaml
+            zizmor.yml
+            zizmor.yaml
+            .gitignore
+            .gitmodules
+          sparse-checkout-cone-mode: false
 
       - name: Lint Workflows
         uses: Morrison-Lab/gha/lint-workflows@v3
