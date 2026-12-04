@@ -5904,6 +5904,128 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-bare-mid || true
           rm -rf _ci-bare-mid
+  # check-mixed-macro-forms is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-mixed-macro-forms@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. This
+  # repository has no latex-macros submodule, so each call reads a forms table
+  # written outside the checkout.
+  mixed-macro-forms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-mixed-macro-forms unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-mixed-macro-forms/tests/ -v
+      - name: Write a forms table outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            printf '%s\n' '"quantity","form","macros","why_equal"'
+            printf '%s\n' '"average fit","mean","\avgfit \avgfitf","definition"'
+            printf '%s\n' '"average fit","expectation","\Epredval \Epredvalf","definition"'
+          } > "$RUNNER_TEMP/forms.csv"
+      # This PR's own added lines must not mix two forms.
+      - name: Check this PR's added lines
+        uses: ./check-mixed-macro-forms
+        with:
+          forms-file: ${{ runner.temp }}/forms.csv
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Stage a page mixing two forms
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-mixed-forms
+          printf '%s\n' 'Here $\avgfitf{x}$ is the fit.' 'Then $\Epredvalf{x}$ again.' > _ci-mixed-forms/page.qmd
+          git add -f _ci-mixed-forms
+      # Warn-only on request: the same page must not fail the job.
+      - name: Check the staged page, warn-only when asked
+        uses: ./check-mixed-macro-forms
+        with:
+          forms-file: ${{ runner.temp }}/forms.csv
+          fail: 'false'
+          whole-tree: 'true'
+      - name: Check the staged page, expecting a failure
+        id: mixed-forms-expected-failure
+        continue-on-error: true
+        uses: ./check-mixed-macro-forms
+        with:
+          forms-file: ${{ runner.temp }}/forms.csv
+          fail: 'true'
+          whole-tree: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.mixed-forms-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-mixed-macro-forms to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-mixed-macro-forms failed on the staged page, as expected."
+      # Diff-scoped against HEAD, the staged page is an uncommitted change, so
+      # the call must fail. Were base-ref dropped, the call would skip and
+      # pass, so this failure proves base-ref arrived.
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: mixed-forms-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-mixed-macro-forms
+        with:
+          forms-file: ${{ runner.temp }}/forms.csv
+          fail: 'true'
+          base-ref: HEAD
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.mixed-forms-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # Each of these must pass over the same staged page, so each proves its
+      # input reached the script: were it dropped, the call would fail.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-mixed-macro-forms
+        with:
+          forms-file: ${{ runner.temp }}/forms.csv
+          fail: 'true'
+          base-ref: ''
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-mixed-macro-forms
+        with:
+          forms-file: ${{ runner.temp }}/forms.csv
+          fail: 'true'
+          whole-tree: 'true'
+          paths-ignore: '_ci-mixed-forms/**'
+      - name: Check again with globs excluding the page
+        uses: ./check-mixed-macro-forms
+        with:
+          forms-file: ${{ runner.temp }}/forms.csv
+          fail: 'true'
+          whole-tree: 'true'
+          globs: 'website/reference/check-mixed-macro-forms.qmd'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-mixed-forms || true
+          rm -rf _ci-mixed-forms
   # check-prose-symbols is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-prose-symbols@v3` does not resolve until the
   # tag slides past the merge. Exercise the local composite directly. The unit
