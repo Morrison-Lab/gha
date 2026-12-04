@@ -136,6 +136,40 @@ validate_doi_url <- function(doi,
           error = NULL,
           status_code = code
         ))
+      } else if (code == 406) {
+        # Issue 958 in Morrison-Lab/mds. The landing page refused the
+        # runner's request with 406 Not Acceptable (JSTOR did this for
+        # 10.2307/2344614 from 2026-12-04, while a cloud session got 200 for
+        # the same DOI). Unlike 403 and 405, a 406 passes only on evidence
+        # that the DOI is real: Crossref knowing it passes cleanly, Crossref
+        # answering 429 or 5xx passes with the not-verified warning a 5xx
+        # gets, and Crossref denying it fails.
+        registered <- crossref_registered(doi_identifier, http_get)
+        if (isTRUE(registered)) {
+          return(list(
+            is_valid = TRUE,
+            warning = NULL,
+            error = NULL,
+            status_code = code
+          ))
+        }
+        if (is.na(registered)) {
+          return(list(
+            is_valid = TRUE,
+            warning = paste(
+              "DOI URL returned status 406 and Crossref could not be",
+              "reached to confirm the DOI (not verified)"
+            ),
+            error = NULL,
+            status_code = code
+          ))
+        }
+        return(list(
+          is_valid = FALSE,
+          warning = NULL,
+          error = sprintf("DOI URL returned status %d", code),
+          status_code = code
+        ))
       } else if (code == 429 || (code >= 500 && code <= 599)) {
         # 429 (rate-limited) or 5xx (resolver/publisher server error): transient
         NULL
