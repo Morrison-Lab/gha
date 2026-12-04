@@ -315,6 +315,23 @@ def check_parallel_jobs(jobs: dict) -> list[str]:
             errors.append(f"plan job's per-file shard entry is wrong: {shard}")
         if len({e.get("artifact") for e in matrix}) != len(matrix):
             errors.append("parallel jobs must upload artifacts with distinct names")
+    # A format in both lists keeps its own unsharded job, in formats order,
+    # rendering one file at a time (mds#964); the rest are still sharded.
+    both_code, both = run_plan(plan_run, "html revealjs", "html\npdf", "2")
+    both_names = [e.get("name") for e in both]
+    if both_code != 0 or both_names != ["html", "revealjs", "per-file-1", "per-file-2"]:
+        errors.append(f"plan job made the wrong jobs for html in both lists: {both_code}, {both_names}")
+    else:
+        html = both[0]
+        if (html.get("formats"), html.get("per-file-formats"), html.get("per-file-shard"),
+                html.get("skip-project-render")) != ("", "html", "", "true"):
+            errors.append(f"plan job's one-file-at-a-time html entry is wrong: {html}")
+        if both[2].get("per-file-formats") != "pdf":
+            errors.append(f"plan job sharded a format that has its own job: {both[2]}")
+    only_code, only = run_plan(plan_run, "html", "html", "4")
+    only_names = [e.get("name") for e in only]
+    if only_code != 0 or only_names != ["html"]:
+        errors.append(f"plan job made shards with no format left to shard: {only_code}, {only_names}")
     for bad in ("0", "x", ""):
         if run_plan(plan_run, "html", "", bad)[0] == 0:
             errors.append(f"plan job accepted per-file-shards={bad!r}")

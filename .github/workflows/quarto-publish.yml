@@ -97,6 +97,10 @@ on:
           to render one file at a time, each in its own process, after the
           normal render. Prevents Deno heap exhaustion on a large PDF pass.
           List the other formats in `formats` so the normal pass skips these.
+          A format listed in both renders only one file at a time; under
+          `parallel-formats` it keeps its own unsharded job in `formats`'s
+          order, so html can render this way and still win the merge
+          (mds#964).
         type: string
         default: ''
       parallel-formats:
@@ -260,12 +264,30 @@ jobs:
             fi
           done
           entries=()
+          sharded=()
+          read -r -a per_file_list <<< "$per_file"
           for fmt in "${format_list[@]}"; do
-            entries+=("$(jq -cn --arg fmt "$fmt" \
-              '{name: $fmt, formats: $fmt, "per-file-formats": "", "per-file-shard": "",
-                "skip-project-render": "false", "save-cache": false,
-                artifact: ("quarto-publish-part-" + $fmt)}')")
+            # A format listed in both renders one file at a time in its own,
+            # unsharded job, so each page's search.json and sitemap.xml
+            # entries build up in one output directory (mds#964).
+            if [[ " ${per_file_list[*]} " == *" $fmt "* ]]; then
+              entries+=("$(jq -cn --arg fmt "$fmt" \
+                '{name: $fmt, formats: "", "per-file-formats": $fmt, "per-file-shard": "",
+                  "skip-project-render": "true", "save-cache": false,
+                  artifact: ("quarto-publish-part-" + $fmt)}')")
+            else
+              entries+=("$(jq -cn --arg fmt "$fmt" \
+                '{name: $fmt, formats: $fmt, "per-file-formats": "", "per-file-shard": "",
+                  "skip-project-render": "false", "save-cache": false,
+                  artifact: ("quarto-publish-part-" + $fmt)}')")
+            fi
           done
+          for fmt in "${per_file_list[@]}"; do
+            if [[ " ${format_list[*]} " != *" $fmt "* ]]; then
+              sharded+=("$fmt")
+            fi
+          done
+          per_file="${sharded[*]}"
           if [ -n "$per_file" ]; then
             for i in $(seq 1 "$SHARDS"); do
               entries+=("$(jq -cn --arg pf "$per_file" --arg i "$i" --arg n "$SHARDS" \

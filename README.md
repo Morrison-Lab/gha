@@ -788,6 +788,16 @@ because that cache would hold one job's part of the site.
 A per-file job dealt no file uploads nothing, which the merge allows.
 Without the input, `build` runs once and keeps its name.
 
+A format listed in both `formats` and `per-file-formats` renders only one file at a time
+(Morrison-Lab/mds#964, 2026-12-04).
+Under `parallel-formats` it keeps its own job in `formats`'s order, unsharded,
+so each single-file render adds its page to the same `search.json` and `sitemap.xml`,
+and `html` rendered this way still wins the merge.
+The `mds` html pass needed it: one process over 72 pages grew to 12 GB,
+because Quarto keeps memory for every page it executes,
+so the publish failed once a change touched enough subfiles to re-execute 22 pages
+([run 47392457390](https://github.com/Morrison-Lab/mds/actions/runs/47392457390)).
+
 ## Dependency graphs (`build-dependency-graph`)
 
 `build-dependency-graph` is a composite action with no reusable workflow, like `preview/` and `open-sync-pr/`.
