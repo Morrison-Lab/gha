@@ -1554,7 +1554,7 @@ cookieconsent.run({
 <td><code>per-file-formats</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Whitespace- or newline-separated formats (e.g.&nbsp;<code>pdf</code>) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in <code>formats</code>.</td>
+<td>Whitespace- or newline-separated formats (e.g.&nbsp;<code>pdf</code>) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in <code>formats</code>. A format listed in both renders only one file at a time, and under <code>parallel-formats</code> keeps its own unsharded job in <code>formats</code>’s order (mds#964).</td>
 </tr>
 <tr class="odd">
 <td><code>parallel-formats</code></td>
