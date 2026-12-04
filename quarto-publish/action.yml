@@ -83,7 +83,8 @@ inputs:
       FORMAT` process, after the normal render. One process over a large
       project grows until Deno hits its heap cap; a fresh process per file
       keeps memory flat. List the other formats in `formats` so the normal
-      pass does not render these formats too.
+      pass does not render these formats too. A format listed in both
+      renders only in this pass (mds#964).
     default: ''
   per-file-shard:
     description: >-

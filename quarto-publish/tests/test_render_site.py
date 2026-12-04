@@ -96,6 +96,37 @@ def test_skip_project_render_runs_only_the_per_file_pass(tmp_path):
     assert "Skipping the whole-project render" in result.stdout
 
 
+def per_file_stub(tmp_path):
+    """Write a per-file script that records its arguments; return (stub, marker)."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    stub = tmp_path / "per-file.py"
+    marker = tmp_path / "per-file-ran.txt"
+    stub.write_text(f"import sys\nopen({str(marker)!r}, 'w').write(' '.join(sys.argv[1:]))\n",
+                    encoding="utf-8")
+    return stub, marker
+
+
+def test_a_format_in_both_lists_renders_only_one_file_at_a_time(tmp_path):
+    stub, marker = per_file_stub(tmp_path)
+    result, calls = render(tmp_path, FORMATS="html pdf", PER_FILE_FORMATS="html",
+                           PER_FILE_SCRIPT=str(stub))
+    # html leaves the whole-project pass, so pdf is its first render (mds#964).
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [c.split("--to ")[1].split()[0] for c in calls] == ["pdf"]
+    assert "--no-clean" not in calls[0]
+    assert marker.read_text(encoding="utf-8") == ". site html"
+
+
+def test_every_format_in_both_lists_runs_no_whole_project_render(tmp_path):
+    stub, marker = per_file_stub(tmp_path)
+    result, calls = render(tmp_path, FORMATS="html", PER_FILE_FORMATS="html\npdf",
+                           PER_FILE_SCRIPT=str(stub))
+    # Not the no-formats single render of the whole project.
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert calls == []
+    assert marker.read_text(encoding="utf-8") == ". site html pdf"
+
+
 def test_skip_project_render_without_per_file_formats_fails(tmp_path):
     result, calls = render(tmp_path, SKIP_PROJECT_RENDER="true")
     assert result.returncode == 1

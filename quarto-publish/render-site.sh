@@ -13,10 +13,23 @@ if [ -n "${RENDER_PROFILE:-}" ]; then
   PROFILE_ARG=(--profile "$RENDER_PROFILE")
 fi
 
-# Parse formats (whitespace-separated)
+# Parse formats (whitespace-separated). A format also listed in
+# per-file-formats renders only in the per-file pass, one file per process,
+# since one process over a large project runs Deno out of heap (mds#964).
 FORMAT_LIST=()
+DROPPED_FORMATS=0
+PER_FILE_WORDS=" "
+for word in ${PER_FILE_FORMATS:-}; do
+  PER_FILE_WORDS+="$word "
+done
 for word in ${FORMATS:-}; do
-  FORMAT_LIST+=("$word")
+  case "$PER_FILE_WORDS" in
+    *" $word "*)
+      echo "Rendering $word one file at a time only (it is also in per-file-formats)."
+      DROPPED_FORMATS=$((DROPPED_FORMATS + 1))
+      ;;
+    *) FORMAT_LIST+=("$word") ;;
+  esac
 done
 
 LOG_FILE=$(mktemp)
@@ -29,6 +42,8 @@ if [ "${SKIP_PROJECT_RENDER:-false}" = "true" ]; then
     exit 1
   fi
   echo "Skipping the whole-project render; rendering only $PER_FILE_FORMATS one file at a time."
+elif [ ${#FORMAT_LIST[@]} -eq 0 ] && [ "$DROPPED_FORMATS" -gt 0 ]; then
+  echo "Every format in formats is also in per-file-formats; rendering one file at a time only."
 elif [ ${#FORMAT_LIST[@]} -eq 0 ]; then
   # Single render invocation
   quarto render "$PROJECT_PATH" "${PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" 2>&1 | tee "$LOG_FILE"
