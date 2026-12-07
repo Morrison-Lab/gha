@@ -206,6 +206,25 @@ def _hunks_touch(a: Hunk, b: Hunk) -> bool:
     return a.old_start <= b.old_end + 1 and b.old_start <= a.old_end + 1
 
 
+def _removed_on(parent: str, base: str, path: str, index: "_TreeIndex",
+                cwd: Optional[str]) -> FrozenSet[str]:
+    """Lines ``path`` held at some commit in ``base..parent`` but not at ``parent``.
+
+    Such a line was added and later removed on that parent's own side, so a
+    merge keeping that side's version did not lose it: the side superseded
+    it. This is the stacked-branch case, where the lower PR was squash-merged
+    into the base branch and the upper branch had already rewritten its lines
+    (Morrison-Lab/lds#3828).
+    """
+    revs = _git(["--literal-pathspecs", "rev-list", f"{base}..{parent}", "--", path], cwd=cwd)
+    if revs is None:
+        raise _Unreadable(f"{base}..{parent}:{path}")
+    seen: Set[str] = set()
+    for rev in revs.split():
+        seen.update(index.at_path(rev, path).lines)
+    return frozenset(seen - index.at_path(parent, path).lines)
+
+
 def _counterparts(own: List[Hunk], others: List[Hunk], kept: FrozenSet[str]) -> Set[str]:
     """Kept lines another parent added in a hunk at the same place as ``own``."""
     lines: Set[str] = set()
@@ -523,8 +542,13 @@ def _check_merge(
             resolution_lines = resolution_cache[path]
             other_hunks = [h for j, by_path in enumerate(hunks_by, start=1)
                            if j != i for h in by_path.get(path, ())]
+            removed_elsewhere: Set[str] = set()
+            for j, other in enumerate(parents, start=1):
+                if j != i:
+                    removed_elsewhere |= _removed_on(other, base, path, index, cwd)
             missing = [c for c in missing
                        if c not in anywhere
+                       and c not in removed_elsewhere
                        and unbullet_line(c) not in anywhere_unbulleted
                        and not has_near_twin(c, resolution_lines, similarity)
                        and not has_superset(
