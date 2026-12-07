@@ -176,6 +176,16 @@ LOGODDS_CONTEXT_RE = re.compile(r"(?<!\\)\b(?:log[- ]?odds|logits?)\b", re.IGNOR
 LOGODDS_EXEMPT_RE = re.compile(r"\b(?:wald|quantiles?|statistics?|tests?|z-scores?)\b", re.IGNORECASE)
 LOGODDS_LETTER_RE = re.compile(r"(?<![\\A-Za-z0-9_^])([zF])(?![A-Za-z0-9_^(])")
 LOGODDS_SUFFIX = "[log-odds]"
+# A line that names a classification rule or classifier and writes it as a
+# bare `c` or `c(...)` in math. The course symbol is \classrule, with
+# \classrulef{x} for the predicted class (Ezra, 2026-12-06, macros#490).
+# Unlike the log-odds rule, an applied `c(x)` is flagged, since the call is
+# the usual way the rule is written; a subscripted or superscripted `c`
+# (`c_k`, `c^2`) and a `c` inside a longer symbol are not. Its tokens survive
+# LML_LETTERS (see _kept), so a letters-only caller such as lds still gets it.
+CLASSRULE_CONTEXT_RE = re.compile(r"(?<!\\)\b(?:classification rules?|classifiers?|decision rules?)\b", re.IGNORECASE)
+CLASSRULE_LETTER_RE = re.compile(r"(?<![\\A-Za-z0-9_^])(c)(?![A-Za-z0-9_^])")
+CLASSRULE_SUFFIX = "[classification-rule]"
 # The label strings of a plot in a code chunk: the strings inside ggplot2's
 # labs(), xlab(), ylab(), ggtitle(), expression() and scale_*(), matplotlib's
 # set_xlabel(), set_ylabel(), set_title() and legend(), and the value of a
@@ -684,6 +694,13 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
                     if letter in tokens:  # the generic token says it already
                         tokens.remove(letter)
                     tokens.append(letter + LOGODDS_SUFFIX)
+        if CLASSRULE_CONTEXT_RE.search(line):
+            for seg in math:
+                for cm in CLASSRULE_LETTER_RE.finditer(_blank_text_args(seg)):
+                    letter = cm.group(1)
+                    if letter in tokens:  # the generic token says it already
+                        tokens.remove(letter)
+                    tokens.append(letter + CLASSRULE_SUFFIX)
         if tokens:
             findings.append(Finding(lineno, tuple(tokens)))
     return findings, spans
@@ -701,6 +718,9 @@ def _describe(token: str) -> str:
         letter = token[0]
         return (f"{letter} -> \\logodds if this is the log-odds "
                 f"(the course symbol is eta, not {letter})")
+    if token.endswith(CLASSRULE_SUFFIX):
+        return ("c -> \\classrule if this is a classification rule, "
+                "or \\classrulef{x} for the class it predicts at x")
     if token.startswith("\\"):
         suggestion = GREEK_SUGGESTIONS.get(token[1:])
     else:
@@ -734,6 +754,8 @@ class Report(NamedTuple):
 
 def _kept(token: str) -> bool:
     if token.startswith("\\") and (token[1:] in DEPRECATED or token[1:] in WRAPPERS):
+        return True
+    if token.endswith(CLASSRULE_SUFFIX):  # a context rule, kept in every mode
         return True
     return token in ONLY_LETTERS
 

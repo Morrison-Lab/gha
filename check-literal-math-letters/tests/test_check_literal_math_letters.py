@@ -722,6 +722,46 @@ def test_log_odds_message_hides_the_internal_tag():
     assert "[log-odds]" not in lml.format_message(("F[log-odds]",))
 
 
+# -- the classification-rule symbol ------------------------------------------
+
+def test_bare_c_for_a_classification_rule_is_flagged(known_mode):
+    got = flagged(r"Let the classification rule $c$ predict $1$ when $\predvar > 0$.")
+    assert got == {1: ["c[classification-rule]"]}
+
+
+def test_applied_c_for_a_classifier_is_flagged(known_mode):
+    got = flagged(r"The classifier predicts $c(\vx) = k$.")
+    assert got == {1: ["c[classification-rule]"]}
+
+
+def test_classification_rule_rule_runs_in_default_mode_without_double_reporting():
+    got = flagged(r"The decision rule is $c(\predvar) = 1$.")
+    assert got == {1: ["c[classification-rule]"]}
+
+
+def test_classification_rule_rule_runs_in_letters_only_mode(monkeypatch):
+    monkeypatch.setattr(lml, "ONLY_LETTERS", {"J"})
+    findings, _ = lml.scan_file([r"The classifier is $c$, the cost $J$ and the input $x$."])
+    kept = lml.restrict_to_letters(findings)
+    assert [list(f.tokens) for f in kept] == [["J", "c[classification-rule]"]]
+
+
+@pytest.mark.parametrize("text", [
+    r"The classification rule $\classrule$ predicts $\classrulef{\vx}$.",
+    "The constant is $c$.",
+    "The classifier's class $c_k$ and $c^2$ and $cx$.",
+    r"The classifier $\text{c}$ and $\mathrm{c}$.",
+])
+def test_classification_rule_rule_leaves_other_c_alone(known_mode, text):
+    assert flagged(text) == {}
+
+
+def test_classification_rule_message_names_the_macros():
+    msg = lml.format_message(("c[classification-rule]",))
+    assert r"\classrule" in msg and r"\classrulef" in msg
+    assert "[classification-rule]" not in msg
+
+
 # -- log-odds labels in code chunks -------------------------------------------
 
 def _chunk(code):
