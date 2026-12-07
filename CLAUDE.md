@@ -2633,6 +2633,17 @@ a header, and ignoring `fail`.
 Checking the same file by line set instead of by flattened text survives, and
 that is the whole-tree search (which also flattens) still holding, not a gap.
 
+**A line the kept side removed in its own history is not a drop.**
+A stacked branch merging main after the PR below it was squash-merged already
+held that PR's lines, so a rewrite of one on the upper branch reads as main's
+line being dropped (Morrison-Lab/lds#3828).
+The check exempts a line that some commit in `base..<other parent>` held at
+that path and the other parent's tip no longer does.
+It does not exempt a near-twin from the other parent: two branches appending
+different paragraphs at one place are near-twins too, and
+`test_near_twin_does_not_mask_dropped_line_from_other_branch` pins that.
+`test_line_the_kept_side_never_had_is_still_reported` is the control.
+
 **The whole-tree search makes this check's fixtures self-implicating.**
 A dropped line whose text is quoted anywhere in the merge's tree counts as
 moved there, and a selftest fixture's text is quoted in `_selftest.yml`

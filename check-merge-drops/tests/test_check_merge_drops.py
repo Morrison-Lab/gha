@@ -297,6 +297,54 @@ def test_near_twin_does_not_mask_dropped_line_from_other_branch(tmp_path):
     assert "Branch one adds this unique paragraph about topic one here." in drops[0].lines
 
 
+def _stacked_squash_merge(tmp_path, upper_rewrites: bool) -> str:
+    """A lower PR is squash-merged into main; the upper branch then merges main.
+
+    The upper branch was stacked on the lower one, so it already holds the
+    lower PR's line. When ``upper_rewrites`` is true it rewrote that line, and
+    the merge keeps the rewrite; otherwise it never had the line at all.
+    """
+    lower_line = "The rule is c of x equals the indicator of x at least the cutoff."
+    upper_line = "The rule is classrulef of x equals the indicator of x at least the cutoff."
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _write(tmp_path, "chapter.qmd", INTRO)
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    _git(tmp_path, "checkout", "-qb", "upper")
+    if upper_rewrites:
+        _write(tmp_path, "chapter.qmd", INTRO + "\n" + lower_line + "\n")
+        _git(tmp_path, "commit", "-qam", "lower PR")
+        _write(tmp_path, "chapter.qmd", INTRO + "\n" + upper_line + "\n")
+    else:
+        _write(tmp_path, "chapter.qmd", INTRO + "\n" + upper_line + "\n")
+    _git(tmp_path, "commit", "-qam", "upper PR")
+    _git(tmp_path, "checkout", "-q", "main")
+    _write(tmp_path, "chapter.qmd", INTRO + "\n" + lower_line + "\n")
+    _git(tmp_path, "commit", "-qam", "lower PR, squashed")
+    _git(tmp_path, "checkout", "-q", "upper")
+    _git(tmp_path, "merge", "-q", "main", check=False)
+    _git(tmp_path, "checkout", "--ours", "chapter.qmd")
+    _commit_merge(tmp_path)
+    return base
+
+
+def test_line_the_kept_side_already_rewrote_is_not_reported(tmp_path):
+    """Main's squashed line was rewritten on the kept side's own history (lds#3828)."""
+    base = _stacked_squash_merge(tmp_path, upper_rewrites=True)
+    drops, examined, _ = _find(tmp_path, base, similarity=1.0)
+    assert examined == 1
+    assert drops == []
+
+
+def test_line_the_kept_side_never_had_is_still_reported(tmp_path):
+    """Control: the same merge, but the kept side never held main's line."""
+    base = _stacked_squash_merge(tmp_path, upper_rewrites=False)
+    drops, _, _ = _find(tmp_path, base, similarity=1.0)
+    assert [d.lines for d in drops] == [
+        ["The rule is c of x equals the indicator of x at least the cutoff."]]
+
+
 def _list_merge(tmp_path, main_line: str, feature_line: str) -> str:
     """Base lists two tools; main and feature each rewrite the list line."""
     head = "# Tools\n\nThe intro line of the tools page, shared by both sides.\n\n"
