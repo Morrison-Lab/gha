@@ -216,7 +216,7 @@ def _removed_on(parent: str, base: str, path: str, index: "_TreeIndex",
     into the base branch and the upper branch had already rewritten its lines
     (Morrison-Lab/lds#3828).
     """
-    revs = _git(["rev-list", f"{base}..{parent}", "--", path], cwd=cwd)
+    revs = _git(["--literal-pathspecs", "rev-list", f"{base}..{parent}", "--", path], cwd=cwd)
     if revs is None:
         raise _Unreadable(f"{base}..{parent}:{path}")
     seen: Set[str] = set()
