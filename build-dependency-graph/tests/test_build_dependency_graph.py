@@ -146,6 +146,14 @@ def main() -> int:
         cycles = bdg.find_cycles(nodes, edges)
         (root / "_quarto-website.yml").write_text(SIDEBAR)
         mods = bdg.modules(root, "chapters")
+        (root / "chapters" / "ruled.qmd").write_text("Text.\n\n---\n\ntitle: Not a title\n\n---\n")
+        ruled_title = bdg.page_title(root / "chapters" / "ruled.qmd")
+        (root / "chapters" / "ruled.qmd").unlink()
+        tagged = SIDEBAR.replace("website:", "execute:\n  freeze: !expr 'auto'\nwebsite:", 1)
+        (root / "_quarto-website.yml").write_text(tagged)
+        tagged_mods = bdg.modules(root, "chapters")
+        (root / "_quarto-website.yml").write_text("website: [unclosed\n")
+        bad_mods = bdg.modules(root, "chapters")
         (root / "chapters" / "a.qmd").rename(root / "a.qmd")
         (root / "chapters" / "b.qmd").rename(root / "b.qmd")
         (root / "chapters" / "c.qmd").rename(root / "c.qmd")
@@ -161,6 +169,9 @@ def main() -> int:
           " a page listed twice stays in its first module, and a missing page is dropped",
           mods == [{"title": "M1", "pages": [{"page": "b", "title": "b"}, {"page": "a", "title": "A"}]},
                    {"title": "M2", "pages": [{"page": "c", "title": "c"}]}])
+    check("a Quarto !expr tag in the config does not stop the modules", tagged_mods == mods)
+    check("an unparsable config gives no modules instead of failing", bad_mods == [])
+    check("a horizontal rule is not front matter", ruled_title == "ruled")
     check("subfile div found with its title", nodes["t/a#def-one"]["title"] == "One")
     check("@id edge", ("t/a#def-two", "t/a#def-one") in edge_set)
     check("page.qmd#id edge", ("t/a#def-two", "t/b#thm-b") in edge_set

@@ -44,12 +44,14 @@ def is_proof_open(line):
     return attrs is None or bool(PROOF_CLASS.search(QUOTED.sub('""', attrs)))
 HEADING = re.compile(r"^#{2,6}\s+(.*?)\s*(?:\{.*\})?\s*$")
 TITLE = re.compile(r"^title:\s*(.+?)\s*$", re.M)
+# Front matter opens on the file's first line; a later "---" is a horizontal rule.
+FRONT_MATTER = re.compile(r"---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", re.S)
 
 
 def page_title(qmd):
     """The page's front-matter title, without its quotes, or its file stem."""
-    front = qmd.read_text(encoding="utf-8").split("---")[1:2]
-    m = TITLE.search(front[0]) if front else None
+    front = FRONT_MATTER.match(qmd.read_text(encoding="utf-8"))
+    m = TITLE.search(front.group(1)) if front else None
     return m.group(1).strip("\"'") if m else qmd.stem
 
 
@@ -101,7 +103,18 @@ def modules(root, pages_dir):
     except ImportError:
         print("warning: no PyYAML; the graph records no modules", file=sys.stderr)
         return []
-    sidebar = (yaml.safe_load(config.read_text(encoding="utf-8")) or {}).get("website", {}).get("sidebar")
+
+    class Loader(yaml.SafeLoader):
+        """A safe loader that reads a Quarto tag such as `!expr` as no value instead of failing."""
+
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    try:
+        config_data = yaml.load(config.read_text(encoding="utf-8"), Loader=Loader) or {}
+    except yaml.YAMLError as e:
+        print(f"warning: cannot parse {config}, so the graph records no modules: {e}", file=sys.stderr)
+        return []
+    website = config_data.get("website") if isinstance(config_data, dict) else None
+    sidebar = website.get("sidebar") if isinstance(website, dict) else None
     sidebars = sidebar if isinstance(sidebar, list) else [sidebar or {}]
     contents = [x for sb in sidebars if isinstance(sb, dict) for x in sb.get("contents") or []]
     prefix = "" if pages_dir == "." else pages_dir.strip("/") + "/"
