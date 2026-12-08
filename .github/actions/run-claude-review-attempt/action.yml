@@ -598,7 +598,7 @@ runs:
           --allowedTools
           "Bash,Edit(//tmp/**),WebFetch,WebSearch"
           --disallowedTools
-          "Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git push:*),Bash(*git-push.sh*),Bash(gh pr comment:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr review:*),Bash(gh pr lock:*),Bash(gh pr unlock:*),Bash(gh pr update-branch:*),Bash(gh pr revert:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh issue close:*),Bash(gh issue reopen:*),Bash(gh issue edit:*),Bash(gh issue delete:*),Bash(gh issue develop:*),Bash(gh issue lock:*),Bash(gh issue unlock:*),Bash(gh issue pin:*),Bash(gh issue unpin:*),Bash(gh issue transfer:*),Bash(gh api:*),Bash(gh release:*),Bash(gh workflow run:*),Bash(gh run cancel:*),Bash(gh run rerun:*),Bash(gh secret:*),Bash(gh variable:*),Bash(gh repo edit:*),Bash(gh repo delete:*),Bash(gh label:*),Bash(gh cache delete:*),Bash(*check-pr-fully-clean*),Bash(*check-mr-fully-clean*),Bash(gh pr checks:*),Bash(gh pr status:*),Bash(gh run:*),Bash(*statusCheckRollup*),Bash(*check-runs*),Bash(*check-suites*),mcp__github_ci,ScheduleWakeup,SendMessage,Monitor,Agent,Task"${{ inputs.model != '' && format(' --model {0}', inputs.model) || '' }}
+          "Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git push:*),Bash(*git-push.sh*),Bash(gh pr comment:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr review:*),Bash(gh pr lock:*),Bash(gh pr unlock:*),Bash(gh pr update-branch:*),Bash(gh pr revert:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh issue close:*),Bash(gh issue reopen:*),Bash(gh issue edit:*),Bash(gh issue delete:*),Bash(gh issue develop:*),Bash(gh issue lock:*),Bash(gh issue unlock:*),Bash(gh issue pin:*),Bash(gh issue unpin:*),Bash(gh issue transfer:*),Bash(gh api:*),Bash(gh release:*),Bash(gh workflow run:*),Bash(gh run cancel:*),Bash(gh run rerun:*),Bash(gh secret:*),Bash(gh variable:*),Bash(gh repo edit:*),Bash(gh repo delete:*),Bash(gh label:*),Bash(gh cache delete:*),Bash(*check-pr-fully-clean*),Bash(*check-mr-fully-clean*),Bash(gh pr checks:*),Bash(gh pr status:*),Bash(gh run:*),Bash(*statusCheckRollup*),Bash(*mergeStateStatus*),Bash(*mergeable*),Bash(*check-runs*),Bash(*check-suites*),mcp__github_ci,ScheduleWakeup,SendMessage,Monitor,Agent,Task"${{ inputs.model != '' && format(' --model {0}', inputs.model) || '' }}
           --append-system-prompt
           "This is a review-only run. Report every issue you find as part
           of your review. Do NOT modify, stage, commit, or push files, and
@@ -735,6 +735,15 @@ runs:
           A diff with no open findings gets 'Ready for merge', and one with
           open findings gets 'Needs more work' (or another clearly labeled
           status per the instructions below), whatever state CI is in.
+
+          The verdict follows the `findings` array. A NOT_CLEAN verdict
+          lists every reason for it there, and a review with no finding to
+          list is CLEAN. `gh pr view`'s `mergeStateStatus` and `mergeable`
+          fields are merge-gate state too, and reading them is denied: an
+          `UNSTABLE` state is most often the `require-clean-verdict` check
+          that the previous round's NOT_CLEAN verdict failed, so a verdict
+          that rests on it repeats itself on every later round, however
+          clean the diff is (gha#2348, Morrison-Lab/qet#14).
 
           Do NOT run `check-pr-fully-clean.py` (or `check-mr-fully-clean.py`)
           in this job; it is denied here on purpose. That script answers

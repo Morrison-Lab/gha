@@ -95,6 +95,11 @@ REQUIRED_DENIALS = {
     "Bash(gh pr status:*)": "read the PR's check summary and gate the verdict on CI",
     "Bash(gh run:*)": "read workflow runs and gate the verdict on CI",
     "Bash(*statusCheckRollup*)": "read check state through gh pr view --json",
+    # gha#2348: gh pr view's merge-state fields reflect require-clean-verdict,
+    # which the previous round's NOT_CLEAN failed, so a reviewer that read
+    # them repeated that NOT_CLEAN with no findings on every later round.
+    "Bash(*mergeStateStatus*)": "read the merge state the previous round's verdict check set",
+    "Bash(*mergeable*)": "read mergeability through gh pr view --json",
     "Bash(*check-runs*)": "read check runs through any HTTP client",
     "Bash(*check-suites*)": "read check suites through any HTTP client",
     "mcp__github_ci": "read CI status through the action's github_ci MCP server",
