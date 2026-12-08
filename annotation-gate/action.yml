@@ -43,7 +43,10 @@ inputs:
       check ran on those runners, and the warnings GitHub's Copilot review
       service emits about review settings it does not recognize
       (`CCR setting for "<key>" does not exist and will be ignored`): no
-      repository file sets those keys, so no caller can fix them (gha#2258).
+      repository file sets those keys, so no caller can fix them (gha#2258),
+      and the notice `checkout-submodules` emits when it clones submodules
+      without a token: a public submodule clones anonymously, and a private
+      one fails the checkout step itself (gha#2347).
     default: |
       The ubuntu-latest label will migrate to
       Node\.js \d+ is deprecated\. The following actions target Node
@@ -74,6 +77,7 @@ inputs:
       ^Timed out waiting for analysis to finish processing\. Continuing\.$
       ^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$
       ^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.
+      ^SUBMODULES_TOKEN is empty; cloning submodules anonymously \(works for public submodules; a private one will fail at checkout\)\.$
   job-name:
     description: >-
       Optional extra name prefix of a job to skip. The gate's own job is always
