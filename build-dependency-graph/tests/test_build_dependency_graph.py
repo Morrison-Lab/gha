@@ -159,6 +159,15 @@ def main() -> int:
         (root / "chapters" / "c.qmd").rename(root / "c.qmd")
         (root / "chapters" / "_subfiles").rename(root / "_subfiles")
         root_nodes = bdg.build(root, "t", ".")[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        # mds's form: a subfile's nested include starts with `/`, the project root.
+        root = Path(tmp)
+        (root / "_quarto.yml").write_text("project:\n  type: website\n")
+        (root / "_subfiles" / "x").mkdir(parents=True)
+        (root / "p.qmd").write_text("{{< include _subfiles/x/_outer.qmd >}}\n")
+        (root / "_subfiles" / "x" / "_outer.qmd").write_text("{{< include /_subfiles/x/_def-inner.qmd >}}\n")
+        (root / "_subfiles" / "x" / "_def-inner.qmd").write_text("::: {#def-inner}\nInner.\n:::\n")
+        slash_nodes = bdg.build(root, "t", ".")[0]
     edge_set = set(edges)
 
     def check(name, ok):
@@ -194,6 +203,7 @@ def main() -> int:
     check("forward reference", ("t/a#def-early", "t/a#def-late") in forward)
     check("cycle", cycles == [["t/a#def-early", "t/a#def-late"]])
     check("pages at the root with --pages .", set(root_nodes) == set(nodes))
+    check("a nested include starting with / resolves against the project root", "t/p#def-inner" in slash_nodes)
     check("an underscore-prefixed file is an include, not a page", not any("_include" in k or "hidden" in k for k in nodes))
     for f in failures:
         print("FAIL:", f)

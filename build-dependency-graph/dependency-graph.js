@@ -779,8 +779,13 @@
     var edges = g.edges.filter(function (e) { return ids[e[0]] && ids[e[1]]; }).map(function (e) { return [e[1], e[0]]; });
     var kinds = {}, levels = layers(keys, nodes, uses), state = { layout: "radial", group: groups[0] };
     keys.forEach(function (k) { kinds[nodes[k].kind] = 1; });
+    /* A tree joining several sites (g.site is "") says how many boxes each site defines. */
+    var perSite = {}, parts = [];
+    keys.forEach(function (k) { perSite[nodes[k].site] = (perSite[nodes[k].site] || 0) + 1; });
+    if (!g.site) Object.keys(perSite).sort().forEach(function (s) { parts.push(perSite[s] + " from " + s); });
     var p = document.createElement("p");
-    p.textContent = keys.length + " definitions and results, " + edges.length + " dependencies, " + levels.length + " levels.";
+    p.textContent = keys.length + " definitions and results" + (parts.length ? " (" + parts.join(", ") + ")" : "") +
+      ", " + edges.length + " dependencies, " + levels.length + " levels.";
     host.appendChild(p);
     var frame = document.createElement("div");  // what goes full screen: the menus, the key and the diagram
     frame.className = "dg-frame";

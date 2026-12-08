@@ -135,6 +135,14 @@ def modules(root, pages_dir):
     return out
 
 
+def project_root(path):
+    """The nearest directory at or above `path` holding `_quarto.yml`, as Quarto finds it."""
+    for parent in path.parents:
+        if (parent / "_quarto.yml").exists():
+            return parent
+    return path.parent
+
+
 def expand(path, seen=()):
     """Yield (line, source_path) of a .qmd with includes expanded in place."""
     in_code = False
@@ -143,10 +151,15 @@ def expand(path, seen=()):
             in_code = not in_code
         m = None if in_code else INCLUDE.search(line)
         if m and not line.lstrip().startswith("<!--"):
-            # Quarto resolves a nested include against the page, not the subfile.
-            sub = (path.parent / m.group(1)).resolve()
-            if not sub.exists():
-                sub = (seen[0].parent / m.group(1)).resolve()
+            # Quarto resolves a leading `/` against the project root, and a
+            # nested relative include against the page, not the subfile.
+            target = m.group(1)
+            if target.startswith("/"):
+                sub = (project_root(seen[0]) / target.lstrip("/")).resolve()
+            else:
+                sub = (path.parent / target).resolve()
+            if not sub.exists() and not target.startswith("/"):
+                sub = (seen[0].parent / target).resolve()
             if sub.exists() and sub not in seen:
                 yield from expand(sub, seen + (sub,))
                 continue
