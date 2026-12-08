@@ -70,7 +70,9 @@ fi
 if [ "$(id -u)" -eq 0 ]; then
   fresh_clone
   chown -R 12345:12345 "$tmp/work"
-  if (cd "$tmp/work" && SUBMODULES_TOKEN='' SUBMODULE_PATHS='' bash "$script" > "$tmp/out.txt" 2>&1) \
+  # GIT_CONFIG_NOSYSTEM: hosted runners set safe.directory=* in
+  # /etc/gitconfig, which would let this case pass without the fix.
+  if (cd "$tmp/work" && GIT_CONFIG_NOSYSTEM=1 SUBMODULES_TOKEN='' SUBMODULE_PATHS='' bash "$script" > "$tmp/out.txt" 2>&1) \
     && [ -f "$tmp/work/pub/f.txt" ]; then
     echo "ok: checkout owned by another user"
   else
