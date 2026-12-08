@@ -65,6 +65,11 @@ It takes three more inputs for the `workflow_run` mode described at the end:
   so the preview shows that page without change highlights.
   A pull request that touches a large chapter always emits it,
   and no edit to the pull request removes it.
+- The notice `checkout-submodules` emits when `SUBMODULES_TOKEN` is empty:
+  "SUBMODULES_TOKEN is empty; cloning submodules anonymously ...".
+  A public submodule clones without a token,
+  and a private one fails the checkout step itself,
+  so the notice hides no failure (gha#2347).
 
 ## Scope
 

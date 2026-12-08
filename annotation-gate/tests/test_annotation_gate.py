@@ -37,6 +37,7 @@ DEFAULT = [
     r"^Timed out waiting for analysis to finish processing\. Continuing\.$",
     r"^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$",
     r'^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.',
+    r"^SUBMODULES_TOKEN is empty; cloning submodules anonymously \(works for public submodules; a private one will fail at checkout\)\.$",
 ]
 
 
@@ -854,3 +855,28 @@ def test_repair_does_not_run_when_the_gate_deferred(monkeypatch):
     still = {"id": 9, "name": "Check", "status": "in_progress", "workflow_id": 9, "event": "push", "run_number": 1, "run_attempt": 1}
     code, posted = repair_mode(monkeypatch, [finished_review("pr1", recent)], {}, other_runs=[still])
     assert code == 0 and posted == []
+
+
+def test_submodules_token_notice_is_allowed():
+    # checkout-submodules notes an anonymous clone when SUBMODULES_TOKEN is
+    # empty; a public submodule clones, and a private one fails the checkout
+    # step itself, so the notice hides no failure (gha#2347, qwt#228).
+    # The message is read from the script itself, so rewording the notice
+    # fails here instead of reddening every gated commit.
+    path = os.path.join(
+        os.path.dirname(__file__), "..", "..", ".github", "actions",
+        "checkout-submodules", "checkout-submodules.sh",
+    )
+    text = open(path).read()
+    match = re.search(r'echo "::notice::(SUBMODULES_TOKEN is empty;[^"]*)"', text)
+    assert match, "checkout-submodules no longer emits the notice"
+    assert not g.find_violations([ann("notice", match.group(1))], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_submodules_token_messages_stay_gated():
+    for msg in (
+        "SUBMODULES_TOKEN is empty; cloning submodules anonymously",
+        "Error: SUBMODULES_TOKEN is empty; cloning submodules anonymously (works for public submodules; a private one will fail at checkout).",
+        "SUBMODULES_TOKEN is empty; cloning submodules anonymously (works for public submodules; a private one will fail at checkout). fatal: clone failed",
+    ):
+        assert g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
