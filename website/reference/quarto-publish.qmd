@@ -33,7 +33,8 @@ skip the deploy.
 | `incremental-cache`        | boolean | `false`                                           | After a successful render, also save `_freeze`, the output directory, and `.quarto` under the `quarto-incremental-` key that an incremental preview restores, so a pull request's first preview renders only what it changed. Use the same `render-profile` as the preview. |
 | `freeze-cache-save-on-failure` | boolean | `true`                                      | Also save `_freeze` when the render fails, so a re-run resumes from the pages already executed. Only used when `freeze-cache` is true. A run killed outright, by a timeout or a lost runner, may not get to save. |
 | `deno-v8-options`          | string  | `'--max-old-space-size=12288,--max-heap-size=12288'` | Options passed to Deno V8 via `QUARTO_DENO_V8_OPTIONS` to raise the heap limit for large site renders.                                           |
-| `fail-on-render-warning`   | boolean | `false`                                           | Fail the build if Quarto emits any render warnings (`WARN` in the render log).                                                                   |
+| `fail-on-render-warning` | boolean | `true` | Fail the build if the render log holds a warning that `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's `[WARNING]`, or R's `Warning message:`. Each such warning becomes an annotation either way; `false` makes them warnings instead of errors. |
+| `allow-render-warnings` | string | `''` | Newline-separated Python regular expressions for known-benign render warnings. A warning whose text one of them matches is listed in the log and does not fail the build. Lines starting with `#` are comments. |
 | `forbid-log-patterns`      | string  | `''`                                              | Newline-separated fixed string patterns that fail the build if found in the render log (e.g. missing listing files).                              |
 | `timezone`                 | string  | `''`                                              | IANA time zone (e.g. `America/Los_Angeles`) exported as `TZ` for the render and later steps, so `date: last-modified` stamps are not in UTC. Empty leaves the runner's time zone unchanged. A value containing a newline or `=` is rejected. |
 | `cluster-render` | boolean | `false` | Run the render on a WWU CS cluster node through `condor-batch` instead of on the runner. The output directory, `_freeze` and `.quarto` come back, so later steps are unchanged. Needs a runner with the cluster ssh key; the setup steps still run on the runner, and `lds-ci.sif` has no renv and no Chromium. Falls back to the runner when the cluster cannot run the job. |
@@ -131,7 +132,9 @@ jobs:
     #   incremental-cache: true  # also save the bundle an incremental preview restores
     #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails
     #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288'
-    #   fail-on-render-warning: true # fail if Quarto emits WARN in render log
+    #   fail-on-render-warning: false # annotate render warnings without failing (default true fails)
+    #   allow-render-warnings: |  # regexes for known-benign render warnings
+    #     downlit and xml2 packages
     #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log
     #     doesn't match any files or folders
     #   timezone: America/Los_Angeles # export TZ for the render (e.g. for date: last-modified)

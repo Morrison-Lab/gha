@@ -23,7 +23,7 @@ The result's proof may then cite the solution that precedes it.
 The check does not flag:
 
 - a `proof` div whose whole body is one line with one `@sol-` reference,
-  such as "By @sol-x."
+  such as `By @sol-x.`
   That proof derives nothing itself and points at the solution of the exercise
   that asks for the result
   ([#1251](https://github.com/Morrison-Lab/gha/issues/1251)).
@@ -32,7 +32,7 @@ The check does not flag:
   A one-line proof nested inside a result div is allowed on the same terms;
 - a line carrying `<!-- check-solution-citations: allow -->`,
   the explicit mark for that exception;
-- a line that says "the solution (or answer) to @exr-slug",
+- a line that says `the solution (or answer) to @exr-slug`,
   the lab's existing wording for a result whose exercise asks for the proof.
   It excuses only `@sol-slug`, the solution that shares the exercise's slug;
 - a `@sol-` reference outside a proof or result div, such as in another solution;

@@ -70,7 +70,8 @@ def test_two_steps_are_planned_and_the_helpers_are_copied(tmp_path):
     assert len(lines) == 2
     assert lines[1] == "test -d ./site"
     helpers = tmp_path / ".gha-render"
-    for name in ("render-site.sh", "redirect-stubs.py", "render-per-file.py"):
+    for name in ("render-site.sh", "redirect-stubs.py", "render-per-file.py",
+                 "check-render-warnings.py"):
         assert (helpers / name).is_file()
     assert (helpers / "per_file" / "__init__.py").is_file()
     assert not (helpers / "per_file" / "__pycache__").exists()

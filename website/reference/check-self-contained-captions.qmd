@@ -21,11 +21,11 @@ A trailing ", as in @x" or "(see @x)" is support, not a defect.
 A long first sentence (eight words or more) may end on "of @x"
 and still say what the float shows.
 A table caption is a noun-phrase title,
-so "Estimated coefficients for @eq-x" passes.
+so `Estimated coefficients for @eq-x` passes.
 Only a first sentence under three words is flagged there.
-"The symmetry of @exm-logistic-symmetry." is flagged.
-"The logistic function at -2 is as high as one minus its value at 2
-(@exm-logistic-symmetry)." passes.
+`The symmetry of @exm-logistic-symmetry.` is flagged.
+`The logistic function at -2 is as high as one minus its value at 2
+(@exm-logistic-symmetry).` passes.
 
 A justified exception carries a reason:
 an HTML comment `<!-- caption-ref: reason -->` inside the div exempts it.

@@ -8,13 +8,13 @@ helpers=.gha-render
 rm -rf "$helpers"
 mkdir -p "$helpers"
 cp "$GITHUB_ACTION_PATH/render-site.sh" "$GITHUB_ACTION_PATH/redirect-stubs.py" \
-  "$GITHUB_ACTION_PATH/render-per-file.py" "$helpers/"
+  "$GITHUB_ACTION_PATH/render-per-file.py" "$GITHUB_ACTION_PATH/check-render-warnings.py" "$helpers/"
 cp -r "$GITHUB_ACTION_PATH/per_file" "$helpers/per_file"
 cp "$GITHUB_ACTION_PATH/install-cluster-r-packages.R" "$helpers/"
 rm -rf "$helpers/per_file/__pycache__"
 assign=""
 for name in PROJECT_PATH OUTPUT_DIR RENDER_PROFILE FORMATS PER_FILE_FORMATS \
-  PER_FILE_SHARD SKIP_PROJECT_RENDER FAIL_ON_WARN FORBID_PATTERNS SETUP_JULIA; do
+  PER_FILE_SHARD SKIP_PROJECT_RENDER FAIL_ON_WARN ALLOW_PATTERNS FORBID_PATTERNS SETUP_JULIA; do
   assign+=" $name=$(printf '%q' "${!name:-}")"
 done
 # The image has its own R library, so install the caller's `r-packages` that

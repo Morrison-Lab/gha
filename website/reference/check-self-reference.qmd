@@ -24,7 +24,7 @@ and then exercise, solution, section, chapter, lecture or example
 (plural allowed),
 such as "The next exercises establish the properties".
 Name the items by cross-reference instead:
-"Exercises @exr-a through @exr-b establish the properties"
+`Exercises @exr-a through @exr-b establish the properties`
 (psw, "Avoid forward references").
 
 The check also flags a sentence that narrates how a source's materials
