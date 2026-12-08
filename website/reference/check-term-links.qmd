@@ -75,7 +75,7 @@ a label such as "note" or "example".
   as in "'5-fold cross-validation' is a defined term".
 - **`trailing-crossref`.**
   The first occurrence of a known term is followed by a crossref to a definition,
-  as in "affine map (@def-affine-map)".
+  as in `affine map (@def-affine-map)`.
   The crossref renders as "(Definition 3)" and leaves the term itself unlinked.
   Link the term, as `[affine map](#def-affine-map)`.
   Drop the parenthetical (Ezra, 2026-11-02; again 2026-11-23).

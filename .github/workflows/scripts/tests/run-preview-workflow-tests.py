@@ -45,6 +45,7 @@ EXPECTED_COMPOSITE_INPUTS = (
     "output-dir",
     "formats",
     "fail-on-render-warning",
+    "allow-render-warnings",
     "forbid-log-patterns",
     "timezone",
     "detect-changed-chapters",

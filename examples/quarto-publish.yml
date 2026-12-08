@@ -62,7 +62,9 @@ jobs:
     #   per-file-formats: pdf   # render these formats one file at a time (list the others in formats)
     #   freeze-cache: true      # cache Quarto _freeze across runs
     #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288'
-    #   fail-on-render-warning: true # fail if Quarto emits WARN in render log
+    #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)
+    #   allow-render-warnings: |  # regexes for known-benign render warnings
+    #     downlit and xml2 packages
     #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log
     #     doesn't match any files or folders
     #   timezone: America/Los_Angeles # export TZ for the render (e.g. for date: last-modified)

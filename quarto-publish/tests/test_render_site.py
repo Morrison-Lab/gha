@@ -75,6 +75,19 @@ def test_a_warning_fails_only_when_asked(tmp_path):
     assert bad.returncode == 1
 
 
+def test_r_and_pandoc_warnings_fail_unless_allowed(tmp_path):
+    log = "Warning message:\nThe downlit and xml2 packages are required for code linking"
+    bad, _ = render(tmp_path / "r", FAIL_ON_WARN="true", STUB_OUTPUT=log)
+    assert bad.returncode == 1
+    assert "::error title=Quarto render warning" in bad.stdout
+    ok, _ = render(tmp_path / "allowed", FAIL_ON_WARN="true", STUB_OUTPUT=log,
+                   ALLOW_PATTERNS="downlit and xml2")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    pandoc, _ = render(tmp_path / "pandoc", FAIL_ON_WARN="true",
+                       STUB_OUTPUT="[WARNING] Could not convert TeX math x")
+    assert pandoc.returncode == 1
+
+
 def test_a_forbidden_pattern_fails_the_render(tmp_path):
     result, _ = render(tmp_path, FORBID_PATTERNS="  nope  \n", STUB_OUTPUT="a nope line")
     assert result.returncode == 1
@@ -250,5 +263,5 @@ def test_the_action_runs_the_script_with_the_same_environment():
     for name in ("PROJECT_PATH", "OUTPUT_DIR", "RENDER_PROFILE", "FORMATS",
                  "PER_FILE_FORMATS", "PER_FILE_SHARD", "SKIP_PROJECT_RENDER",
                  "PER_FILE_SCRIPT", "REDIRECT_STUBS_SCRIPT",
-                 "FAIL_ON_WARN", "FORBID_PATTERNS", "SETUP_JULIA"):
+                 "FAIL_ON_WARN", "ALLOW_PATTERNS", "FORBID_PATTERNS", "SETUP_JULIA"):
         assert name in step["env"]

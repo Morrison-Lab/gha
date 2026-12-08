@@ -96,12 +96,10 @@ if [ -n "${PER_FILE_FORMATS:-}" ]; then
   QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" $PER_FILE_FORMATS 2>&1 | tee -a "$LOG_FILE"
 fi
 
-if [ "$FAIL_ON_WARN" = "true" ]; then
-  if grep -iE '(^|[[:space:]])WARN([[:space:]:]|$)|Warning:' "$LOG_FILE"; then
-    echo "::error::Quarto emitted one or more render warnings and fail-on-render-warning is enabled."
-    exit 1
-  fi
-fi
+# Annotates every warning; fails only when fail-on-render-warning is on.
+# The script sits beside this one, here and in a cluster job's helper copy.
+FAIL_ON_WARN="${FAIL_ON_WARN:-true}" ALLOW_PATTERNS="${ALLOW_PATTERNS:-}" \
+  python3 "$(dirname "${BASH_SOURCE[0]}")/check-render-warnings.py" "$LOG_FILE"
 
 if [ -n "${FORBID_PATTERNS:-}" ]; then
   while IFS= read -r pattern || [ -n "$pattern" ]; do

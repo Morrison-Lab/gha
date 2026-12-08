@@ -44,7 +44,9 @@ jobs:
     #   output-dir: docs                   # render to a dir other than _site
     #   formats: 'html docx pdf'           # space-separated list, or 'default' for bare render
     #   extra-preview-labels: '["preview:tracked-changes"]' # JSON array string of additional labels that trigger preview rebuilds
-    #   fail-on-render-warning: true       # fail if Quarto emits WARN in render log
+    #   fail-on-render-warning: false      # annotate render warnings without failing (default true fails)
+    #   allow-render-warnings: |           # regexes for known-benign render warnings
+    #     downlit and xml2 packages
     #   forbid-log-patterns: |             # fail on specific forbidden substrings in render log
     #     doesn't match any files or folders
     #   timezone: America/Los_Angeles     # export TZ for the render (e.g. for date: last-modified)

@@ -40,7 +40,7 @@ In a split group it reports:
   then looks for a call that reports the term in the solution's code.
   Assignments, function definitions, imports, hidden chunks (`include: false`)
   and comments inside a function count as setup and are not read.
-  An exercise that says "repeat @exr-x" is read as asking for what `@exr-x` asks.
+  An exercise that says `repeat @exr-x` is read as asking for what `@exr-x` asks.
   This is the case of the old `#sol-lab-multiple`,
   which printed the correlation that `-part3` asks for.
   Known gap: it cannot see a second model fit in the first solution

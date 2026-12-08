@@ -121,8 +121,18 @@ inputs:
       each changed page in these formats. Empty (default) renders none.
     default: ''
   fail-on-render-warning:
-    description: Fail the build if Quarto emits any render warnings (WARN in the render log).
-    default: 'false'
+    description: >-
+      Fail the build if the render log holds a warning that
+      `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's
+      `[WARNING]`, or R's `Warning message:`. Each such warning becomes an
+      annotation either way; 'false' makes them warnings instead of errors.
+    default: 'true'
+  allow-render-warnings:
+    description: >-
+      Newline-separated Python regular expressions for known-benign render
+      warnings. A warning whose text one of them matches is listed in the log
+      and does not fail the build. Lines starting with '#' are comments.
+    default: ''
   forbid-log-patterns:
     description: >-
       Newline-separated fixed string patterns that will fail the build if found
@@ -846,18 +856,15 @@ runs:
       shell: bash
       env:
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
+        ALLOW_PATTERNS: ${{ inputs.allow-render-warnings }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
       run: |
         set -euo pipefail
         LOG_FILE="_quarto_preview_render.log"
         [ -f "$LOG_FILE" ] || exit 0
 
-        if [ "$FAIL_ON_WARN" = "true" ]; then
-          if grep -iE '(^|[[:space:]])WARN([[:space:]:]|$)|Warning:' "$LOG_FILE"; then
-            echo "::error::Quarto emitted one or more render warnings and fail-on-render-warning is enabled."
-            exit 1
-          fi
-        fi
+        # Annotates every warning; fails only when fail-on-render-warning is on.
+        python3 "$GITHUB_ACTION_PATH/../quarto-publish/check-render-warnings.py" "$LOG_FILE"
 
         if [ -n "${FORBID_PATTERNS:-}" ]; then
           while IFS= read -r pattern || [ -n "$pattern" ]; do

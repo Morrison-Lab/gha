@@ -44,6 +44,7 @@ EXPECTED_COMPOSITE_INPUTS = (
     "freeze-cache",
     "deno-v8-options",
     "fail-on-render-warning",
+    "allow-render-warnings",
     "forbid-log-patterns",
     "timezone",
 )

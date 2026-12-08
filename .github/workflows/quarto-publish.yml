@@ -142,9 +142,16 @@ on:
         type: string
         default: '--max-old-space-size=12288,--max-heap-size=12288'
       fail-on-render-warning:
-        description: Fail the build if Quarto emits any render warnings (WARN in the render log).
+        description: >-
+          Fail the build if the render log holds a warning that allow-render-warnings does not cover
+          (Quarto's WARN, Pandoc's [WARNING], or R's Warning message). Each one becomes an annotation either way.
+          Off by default, so a warning never stops a deploy; preview.yml fails on them by default.
         type: boolean
         default: false
+      allow-render-warnings:
+        description: Newline-separated Python regular expressions for known-benign render warnings, which then do not fail the build.
+        type: string
+        default: ''
       forbid-log-patterns:
         description: Newline-separated fixed string patterns that will fail the build if found in the Quarto render log.
         type: string
@@ -375,6 +382,7 @@ jobs:
           freeze-cache-save-on-failure: ${{ inputs.freeze-cache-save-on-failure }}
           deno-v8-options: ${{ inputs.deno-v8-options }}
           fail-on-render-warning: ${{ inputs.fail-on-render-warning }}
+          allow-render-warnings: ${{ inputs.allow-render-warnings }}
           forbid-log-patterns: ${{ inputs.forbid-log-patterns }}
           timezone: ${{ inputs.timezone }}
           cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome) }}

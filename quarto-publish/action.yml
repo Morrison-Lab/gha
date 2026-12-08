@@ -146,8 +146,19 @@ inputs:
     default: '--max-old-space-size=12288,--max-heap-size=12288'
   fail-on-render-warning:
     description: >-
-      Fail the build if Quarto emits any render warnings (WARN in the render log).
+      Fail the build if the render log holds a warning that
+      `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's
+      `[WARNING]`, or R's `Warning message:`. Each such warning becomes an
+      annotation either way; 'false' makes them warnings instead of errors.
+      Off by default here, so a warning never stops a site from deploying;
+      the `preview` action fails on them by default instead.
     default: 'false'
+  allow-render-warnings:
+    description: >-
+      Newline-separated Python regular expressions for known-benign render
+      warnings. A warning whose text one of them matches is listed in the log
+      and does not fail the build. Lines starting with '#' are comments.
+    default: ''
   forbid-log-patterns:
     description: >-
       Newline-separated fixed string patterns that will fail the build if found
@@ -500,6 +511,7 @@ runs:
         PER_FILE_SCRIPT: ${{ github.action_path }}/render-per-file.py
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/redirect-stubs.py
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
+        ALLOW_PATTERNS: ${{ inputs.allow-render-warnings }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
         SETUP_JULIA: ${{ inputs.setup-julia }}
         # A slot caps the renders running at once on a self-hosted host (gha#2062).
@@ -521,6 +533,7 @@ runs:
         PER_FILE_SHARD: ${{ inputs.per-file-shard }}
         SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
+        ALLOW_PATTERNS: ${{ inputs.allow-render-warnings }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
         R_PACKAGES: ${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}
         SETUP_JULIA: ${{ inputs.setup-julia }}

@@ -40,8 +40,8 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   A regex cannot know whether a specific object exists,
   so a finding only asks the author to check.
 - **Back-references to a setup.**
-  "The setup of @exr-x" or "the same setup as".
-  Open a follow-up exercise with "(Continuation of @exr-x.)",
+  `The setup of @exr-x` or "the same setup as".
+  Open a follow-up exercise with `(Continuation of @exr-x.)`,
   or name the data, variables, or model the part reuses.
   Source: psw's "Talk about the ideas, not the notes" (psw#442).
 - **"Score" for a linear predictor.**
