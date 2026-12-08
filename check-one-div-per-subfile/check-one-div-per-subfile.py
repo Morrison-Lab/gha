@@ -46,7 +46,10 @@ Design notes, in the model of ``check-wikipedia-further-reading``:
   ``ODS_BASE_REF`` is reported. The whole file is parsed (a div opens far
   above the line that changed). An added line whose exact text was also
   deleted in the same diff is treated as moved, not new, and a blank added
-  line is not content.
+  line is not content. Deletions are read from the whole diff with rename
+  detection, so a file moved into a subfile directory from outside the globs
+  is a rename, and an ``include`` line that only follows a file the diff
+  renames counts as moved too.
 - **Skip, not fall back.** With no base ref, or when the diff cannot be
   computed (a shallow clone), the check skips with a warning.
   ``ODS_WHOLE_TREE=true`` asks for the whole tree explicitly, which measures
@@ -69,7 +72,6 @@ Configuration (environment variables, set by the composite action):
 
 import os
 import re
-import subprocess
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
@@ -122,17 +124,9 @@ def is_subfile(path: str) -> bool:
             and "_subfiles" in parts[:-1])
 
 
-CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
-
-
 def drop_closed_comments(text: str) -> str:
     """Remove each ``<!-- ... -->`` pair from one line, leaving an open one."""
-    while True:
-        start = text.find("<!--")
-        end = text.find("-->", start + 4) if start >= 0 else -1
-        if end < 0:
-            return text
-        text = text[:start] + text[end + 3:]
+    return mdmask.replace_comments(text)
 
 
 def strip_comments(raw: str, in_comment: bool) -> Tuple[str, bool]:
@@ -147,7 +141,7 @@ def strip_comments(raw: str, in_comment: bool) -> Tuple[str, bool]:
             return "", True
         raw = raw[end + 3:]
     spans: List[str] = []
-    raw = CODE_SPAN_RE.sub(lambda m: spans.append(m.group(0)) or "\0", raw)
+    raw = mdmask.CODE_SPAN_RE.sub(lambda m: spans.append(m.group(0)) or "\0", raw)
     raw = drop_closed_comments(raw)
     start = raw.find("<!--")
     opened = start >= 0
@@ -234,101 +228,27 @@ def format_message(count: int) -> str:
 
 
 # -- Git plumbing ------------------------------------------------------------
+# Shared with the other diff-scoped checks through check-common (gha#1856).
+# The underscore names stay, because sibling checks load this script and call
+# them through it.
 
-def _run_git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(
-        ["git", "-c", "core.quotepath=false", *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace",
-    )
-    return res.stdout if res.returncode == 0 else None
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
-
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-
-
-def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
-    """Added ``{path: {line_number: text}}`` and the set of deleted texts.
-
-    Hunk header counts decide where a hunk ends, so an added line that begins
-    with two plus signs is never mistaken for a ``+++`` file header.
-    """
-    added: Dict[str, Dict[int, str]] = {}
-    deleted: Set[str] = set()
-    path: Optional[str] = None
-    old_left = new_left = new_line = 0
-    for line in diff.splitlines():
-        if old_left > 0 or new_left > 0:
-            if line.startswith("+"):
-                if path is not None:
-                    added[path][new_line] = line[1:]
-                new_line += 1
-                new_left -= 1
-            elif line.startswith("-"):
-                deleted.add(line[1:])
-                old_left -= 1
-            continue
-        if line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
-            if path is not None:
-                added.setdefault(path, {})
-            continue
-        m = _HUNK_RE.match(line)
-        if m:
-            old_left = int(m.group(1)) if m.group(1) is not None else 1
-            new_line = int(m.group(2))
-            new_left = int(m.group(3)) if m.group(3) is not None else 1
-    return added, deleted
-
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    """Translate a path glob to an anchored regex; supports ``**``, ``*``, ``?``."""
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _ignored(rel: str, ignores: List["re.Pattern[str]"]) -> bool:
-    return any(r.match(rel) for r in ignores)
-
-
-def _split_list(value: str) -> List[str]:
-    return [p.strip() for p in re.split(r"[,\n]", value) if p.strip()]
-
-
-def _env_flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    if not value:
-        return default
-    return value in ("1", "true", "yes", "on")
+_run_git = diffscope.run_git
+_git_paths = diffscope.git_paths
+parse_diff = diffscope.parse_diff
+parse_renames = diffscope.parse_renames
+is_repointed_include = diffscope.is_repointed_include
+_names = diffscope._names
+_glob_to_regex = diffscope.glob_to_regex
+compile_ignores = diffscope.compile_ignores
+_ignored = diffscope.ignored
+_split_list = diffscope.split_list
+_env_flag = diffscope.env_flag
+_read_lines = diffscope.read_lines
 
 
 class Report(NamedTuple):
@@ -341,26 +261,15 @@ class Report(NamedTuple):
     unbalanced: Tuple[str, ...] = ()  # subfiles whose divs do not balance
 
 
-def _read_lines(path: str) -> Optional[List[str]]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
-        return None
-    if lines and lines[-1] == "":
-        lines.pop()  # the newline ending the file does not start a line
-    return lines
-
-
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool) -> Report:
     """Scan subfiles with an added line since ``base_ref``, or all when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
-        out = _run_git(["ls-files", "--", *globs])
+        out = diffscope.git_paths(["ls-files", "--", *globs])
         if out is None:
             return Report([], 0, 0, 0, True)
-        for rel in out.splitlines():
+        for rel in out:
             if rel and not _ignored(rel, ignores):
                 wanted[rel] = None
     else:
@@ -369,16 +278,25 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         base = _run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], 0, 0, 0, True)
-        diff = _run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
-                         base.strip(), "--", *globs])
-        if diff is None:
+        # The whole diff, with rename detection, so a file moved into a
+        # subfile directory from outside the globs reads as a rename (no
+        # added lines) and text deleted anywhere counts as moved.
+        diff = _run_git(["diff", "-U0", "-M", "--no-color", "--no-ext-diff",
+                         base.strip()])
+        names = diffscope.git_paths(["diff", "--name-only", "-M", base.strip(),
+                                     "--", *globs])
+        status = _run_git(["diff", "--name-status", "-M", base.strip()])
+        if diff is None or names is None or status is None:
             return Report([], 0, 0, 0, True)
+        in_globs = set(names)
+        renames = parse_renames(status)
         added, deleted = parse_diff(diff)
         for rel, numbered in added.items():
-            if _ignored(rel, ignores):
+            if rel not in in_globs or _ignored(rel, ignores):
                 continue
             wanted[rel] = {n for n, text in numbered.items()
-                           if text.strip() and text not in deleted}
+                           if text.strip() and text not in deleted
+                           and not is_repointed_include(text, deleted, renames)}
 
     findings: List[Tuple[str, int, int]] = []
     unbalanced: List[str] = []

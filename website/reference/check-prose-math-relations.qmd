@@ -1,0 +1,163 @@
+---
+title: "check-prose-math-relations.yml"
+---
+
+Diff-scoped check that flags prose naming a relation
+that the math it introduces does not show.
+psw's rule
+["Make the prose say what the formula says"](https://morrison-lab.github.io/psw/chapters/mathematical-writing.html#make-the-prose-say-what-the-formula-says)
+asks that the relation a sentence names
+be the relation its display shows.
+The case that prompted it was a theorem whose sentence said
+the posterior "is proportional to" the prior times the class density,
+while its display showed the normalized equality.
+
+## What is checked
+
+For each `$$ ... $$` display in a `.qmd`, `.Rmd`, or `.md` file,
+the check reads the sentence that introduces it:
+the last sentence of the paragraph just before the display,
+when that paragraph does not end with a full stop,
+question mark, or exclamation mark,
+so the display finishes the sentence.
+Within that sentence it reads the last clause,
+the text after the last comma, semicolon, or colon,
+or after "so", "hence", "thus", "then", or "therefore",
+since that clause is the one that runs into the display.
+Each relation phrase there needs one of its symbols
+in the display or in the sentence's own inline math:
+
+| Phrase | Needs |
+| ------ | ----- |
+| proportional to | `\propto` |
+| approximately, approximates, is approximated by | `\approx`, `\simeq`, `\sim`, `\doteq`, or `\asymp` |
+| at most, at least, no more than, no less than, bounded above by, bounded below by | `\le`, `\ge`, `<`, or `>` |
+| less than, greater than, smaller than, larger than, more than, exceeds | `<` or `>` |
+| equals, is equal to, is exactly | `=`, `\eqdef`, or `\equiv`, when the display shows an approximation, a proportionality, or an inequality |
+
+The direction of an inequality is not checked,
+because "each term is at least the one before it"
+rightly introduces `a_n \le a_{n+1}`.
+
+A theorem, lemma, corollary, proposition, or definition div
+(`#thm-`, `#lem-`, `#cor-`, `#prp-`, `#def-`)
+gets the same test for its title,
+the first heading in the div or its `title` attribute,
+against all of the div's math.
+
+A macro in `macros-file` whose body is one relation symbol,
+after spacing, `\dot`, `\stackrel`, `\overset`, `\text`, and subscripts are dropped,
+counts as that symbol:
+`\dsim` as `\sim` and `\eqdef` as `=`.
+An alias of one, such as `\simiid` for `\siid`, counts too.
+
+## What passes
+
+- A display with no relation symbol at all,
+  since the sentence states the relation
+  ("every eigenvalue is at most" before a bound).
+- A phrase with "not", "never", "no", or the like
+  among the three words before it.
+- A counting phrase,
+  followed by a number word or by inline math and a count noun
+  ("at least two classes", `at most $k$ nonzero coefficients`).
+- A phrase followed at once by inline math, a digit, or a dollar amount,
+  which completes the relation in the prose
+  (`a polynomial of degree at most $d$`, `more than \$250,000`).
+- A phrase inside a bold term being defined
+  (`**at least as flexible**`).
+- A difference: a clause with "by which" or "by how much",
+  or one ending "than ... by",
+  whose display is the amount rather than the comparison.
+- A code fence or code span, an HTML comment, or YAML front matter.
+- A sentence or display whose lines carry, or follow,
+  `<!-- check-prose-math-relations: allow: <reason> -->`.
+  The reason is required, so a bare `allow` does not exempt it.
+
+## Scope
+
+A finding is reported when a pull request adds
+any line of its sentence or its display,
+so existing pages never warn,
+and a page is checked when someone edits it.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+Measured 2026-12-02 with `whole-tree: true`,
+over 5,150 displays:
+3 hits in Morrison-Lab/lds, all real mismatches,
+and none in Morrison-Lab/mds, Morrison-Lab/pds, or Morrison-Lab/sds.
+Before the passes listed above were added, the same corpora gave 20 hits,
+of which 3 were real.
+The check warns by default until more pull requests have run it.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- Only the sentence before a display, and a result div's title, are read.
+  A sentence after a display ("which is approximately 0.3")
+  and a mismatch inside a sentence's own inline math are not checked.
+- A relation the prose names in other words
+  ("scales with", "is bounded by", "is dominated by")
+  is not in the phrase list.
+  The semantic cases belong to review:
+  psw's rule gives the reviewer instruction.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `macros-file`    | string  | `'latex-macros/macros.qmd'` | The shared macros file, read for macros whose body is one relation symbol. Missing, the check reads plain symbols alone, and says so. |
+| `submodules`     | string  | `'true'` | Passed to `actions/checkout`, so the macros submodule is available. |
+| `submodule-paths` | string | `''`    | Submodule paths to initialize instead of `submodules`, for a repository with a private submodule beside the macros one. |
+| `fail`           | boolean | `false` | Fail the workflow when a mismatch is found. Defaults to warning only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it, as [issue #1167](https://github.com/Morrison-Lab/gha/issues/1167) records. |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-prose-math-relations.yml in your repo.
+# Diff-scoped check: flags a sentence whose relation word disagrees with the
+# display it introduces, such as "proportional to" before a display with no
+# \propto, or "approximately" before one with no \approx.
+# Warns by default; existing pages never warn, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check that prose names the relation its math shows
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-prose-math-relations.yml@v3
+    # with:
+    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+    #   paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths
+    #   macros-file: latex-macros/macros.qmd    # relation macros such as \dsim
+    #   submodule-paths: latex-macros           # only this submodule, beside a private one
+    #   fail: true                              # block instead of warn (defaults to false)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-prose-math-relations.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-prose-math-relations.yml)
+for the full caller stub.

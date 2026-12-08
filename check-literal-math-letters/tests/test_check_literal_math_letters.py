@@ -405,6 +405,66 @@ def test_main_warns_by_default_and_fails_on_request(repo, monkeypatch, capsys):
     assert "::error file=a.qmd,line=1::" in capsys.readouterr().out
 
 
+# -- letters-only mode (lds objective J) ----------------------------------------
+
+@pytest.fixture
+def letters_env(repo, monkeypatch):
+    monkeypatch.setattr(lml, "ONLY_LETTERS", set())
+    monkeypatch.setattr(lml, "KNOWN_ONLY", False)
+    monkeypatch.setenv("LML_WHOLE_TREE", "true")
+    monkeypatch.setenv("LML_GLOBS", "*.qmd")
+    monkeypatch.setenv("LML_FAIL", "true")
+    return repo
+
+
+def test_letters_flags_only_the_named_letter(letters_env, monkeypatch, capsys):
+    (letters_env / "a.qmd").write_text(
+        "$y_i + J(\\param)$\n$y_i + k$\n$\\objfnf{\\param}$\n")
+    _commit(letters_env, "base")
+    monkeypatch.setenv("LML_LETTERS", "J")
+    assert lml.main() == 1
+    out = capsys.readouterr().out
+    assert "::error file=a.qmd,line=1::" in out
+    assert r"J -> \objfn" in out
+    assert "y -> " not in out
+    assert "line=2" not in out and "line=3" not in out
+
+
+def test_letters_overrides_known_mode(letters_env, monkeypatch, capsys):
+    (letters_env / "a.qmd").write_text("$\\alpha + y$\n")
+    _commit(letters_env, "base")
+    monkeypatch.setenv("LML_MODE", "known")
+    monkeypatch.setenv("LML_LETTERS", "\\alpha")
+    assert lml.main() == 1
+    out = capsys.readouterr().out
+    assert r"\alpha" in out and "y -> " not in out
+
+
+def test_letters_still_flags_deprecated_macros(letters_env, monkeypatch, capsys):
+    monkeypatch.setitem(lml.DEPRECATED, "truemeanfn", r"\truemean")
+    (letters_env / "a.qmd").write_text("$\\truemeanfn + y$\n")
+    _commit(letters_env, "base")
+    monkeypatch.setenv("LML_LETTERS", "J")
+    assert lml.main() == 1
+    assert r"\truemeanfn is deprecated" in capsys.readouterr().out
+
+
+def test_empty_letters_leaves_every_letter_flagged(letters_env, monkeypatch, capsys):
+    (letters_env / "a.qmd").write_text("$y + J$\n")
+    _commit(letters_env, "base")
+    monkeypatch.setenv("LML_LETTERS", "")
+    assert lml.main() == 1
+    out = capsys.readouterr().out
+    assert "y -> " in out and "J -> " in out
+
+
+@pytest.mark.parametrize("path", [_DIR / "action.yml",
+                                  _DIR.parent / ".github" / "workflows"
+                                  / "check-literal-math-letters.yml"])
+def test_letters_default_is_empty(path):
+    assert _yaml_default(path, "letters") == ""
+
+
 # -- defaults declared in three places must agree --------------------------------
 
 def _yaml_default(path: Path, key: str):
@@ -505,6 +565,32 @@ def test_deprecated_macro_is_flagged_in_either_mode(monkeypatch):
     assert lml.scan_math(r"\truemeanfn + \truemean") == [r"\truemeanfn"]
     monkeypatch.setattr(lml, "KNOWN_ONLY", True)
     assert lml.scan_math(r"\truemeanfn + \truemean") == [r"\truemeanfn"]
+
+
+def test_wrapper_macro_is_flagged_in_either_mode(monkeypatch):
+    monkeypatch.setattr(lml, "WRAPPERS", {"vecf"})
+    assert lml.scan_math(r"\vecf{z} + \vdesign") == [r"\vecf", "z"]
+    monkeypatch.setattr(lml, "KNOWN_ONLY", True)
+    assert lml.scan_math(r"\vecf{z} + \vdesign") == [r"\vecf"]
+
+
+def test_wrapper_macro_is_not_flagged_without_the_input():
+    assert r"\vecf" not in lml.scan_math(r"\vecf{z}")
+
+
+def test_wrapper_macro_message_asks_for_a_semantic_macro(monkeypatch):
+    monkeypatch.setattr(lml, "WRAPPERS", {"vecf"})
+    assert "generic wrapper" in lml.format_message((r"\vecf",))
+
+
+def test_letters_still_flags_wrapper_macros(letters_env, monkeypatch, capsys):
+    (letters_env / "a.qmd").write_text("$\\vecf{z} + y$\n")
+    _commit(letters_env, "base")
+    monkeypatch.setenv("LML_LETTERS", "J")
+    monkeypatch.setenv("LML_WRAPPERS", "\\vecf \\vec")
+    assert lml.main() == 1
+    out = capsys.readouterr().out
+    assert r"\vecf is a generic wrapper" in out and "y -> " not in out
 
 
 def test_deprecated_macro_message_names_the_replacement(monkeypatch):
@@ -634,6 +720,46 @@ def test_log_odds_rule_runs_in_default_mode_without_double_reporting():
 
 def test_log_odds_message_hides_the_internal_tag():
     assert "[log-odds]" not in lml.format_message(("F[log-odds]",))
+
+
+# -- the classification-rule symbol ------------------------------------------
+
+def test_bare_c_for_a_classification_rule_is_flagged(known_mode):
+    got = flagged(r"Let the classification rule $c$ predict $1$ when $\predvar > 0$.")
+    assert got == {1: ["c[classification-rule]"]}
+
+
+def test_applied_c_for_a_classifier_is_flagged(known_mode):
+    got = flagged(r"The classifier predicts $c(\vx) = k$.")
+    assert got == {1: ["c[classification-rule]"]}
+
+
+def test_classification_rule_rule_runs_in_default_mode_without_double_reporting():
+    got = flagged(r"The decision rule is $c(\predvar) = 1$.")
+    assert got == {1: ["c[classification-rule]"]}
+
+
+def test_classification_rule_rule_runs_in_letters_only_mode(monkeypatch):
+    monkeypatch.setattr(lml, "ONLY_LETTERS", {"J"})
+    findings, _ = lml.scan_file([r"The classifier is $c$, the cost $J$ and the input $x$."])
+    kept = lml.restrict_to_letters(findings)
+    assert [list(f.tokens) for f in kept] == [["J", "c[classification-rule]"]]
+
+
+@pytest.mark.parametrize("text", [
+    r"The classification rule $\classrule$ predicts $\classrulef{\vx}$.",
+    "The constant is $c$.",
+    "The classifier's class $c_k$ and $c^2$ and $cx$.",
+    r"The classifier $\text{c}$ and $\mathrm{c}$.",
+])
+def test_classification_rule_rule_leaves_other_c_alone(known_mode, text):
+    assert flagged(text) == {}
+
+
+def test_classification_rule_message_names_the_macros():
+    msg = lml.format_message(("c[classification-rule]",))
+    assert r"\classrule" in msg and r"\classrulef" in msg
+    assert "[classification-rule]" not in msg
 
 
 # -- log-odds labels in code chunks -------------------------------------------

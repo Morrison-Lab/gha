@@ -1,0 +1,93 @@
+---
+title: "pr-ci-watchdog.yml"
+---
+
+Start the CI that never started on an open pull request's head.
+GitHub sometimes delivers no `pull_request` event for a push,
+so a head carries no run of a workflow that should have run on it,
+and a run that does not exist cannot be re-run.
+Call it from a scheduled stub; see `examples/pr-ci-watchdog.yml`.
+
+- Only open, non-draft PRs are examined,
+  and only once the head was pushed `min-age-minutes` ago,
+  which leaves time for a late `pull_request` event to start its run.
+  The push time is the latest of the PR's creation, the head commit's date,
+  the head's earliest check suite, and the PR's latest force push.
+- A workflow counts as run when any run of it, from any event,
+  exists for the head commit and did not end in `startup_failure`.
+  A queued, skipped, or cancelled run counts.
+- Each missing workflow is dispatched on the PR's branch,
+  with the PR's number as the `pr_number` input.
+- Nothing is dispatched for a PR whose branch is in a fork,
+  whose author is a bot or not an owner, member, or collaborator,
+  or which edits a workflow file,
+  since a dispatched run gets secrets those PRs' own runs do not.
+  The comment says why instead.
+- Nothing is dispatched for a PR that conflicts with its base,
+  where GitHub runs no PR workflows at all, and the comment says so.
+- The PR is read again just before dispatching,
+  and nothing is dispatched when its head moved.
+- One comment per head names what was dispatched and what could not be,
+  and a head that already carries that comment is left alone.
+- A failed read stops the run with an error,
+  rather than reading as nothing missing.
+  A comment that cannot be posted is reported,
+  the run goes on to the next PR, and it then fails.
+
+## The dispatch contract
+
+A dispatched run is a `workflow_dispatch` run, not a `pull_request` run.
+Its `github.event.pull_request` is empty,
+so a workflow that diffs against the PR's base,
+or gates a job on the event, does something else when dispatched.
+So a workflow is dispatched only when it declares a `workflow_dispatch` input
+named `pr_number`, and it must use that number to check the PR
+as its `pull_request` run does, for example by diffing against the PR's base.
+A workflow without that input is reported, not dispatched.
+
+Name only workflows that run on every pull request.
+A workflow with path filters has no run on a head that touches none of its paths,
+and the watchdog would dispatch it.
+
+## Inputs
+
+| Input             | Type    | Default    | Description                                                                                  |
+| ----------------- | ------- | ---------- | -------------------------------------------------------------------------------------------- |
+| `workflows`       | string  | (required) | Comma- or space-separated workflow file names, such as `ci.yml, lint.yml`.                    |
+| `min-age-minutes` | number  | `20`       | Minutes since the head was pushed before a missing run counts.                                |
+| `dry-run`         | boolean | `false`    | Report what would be dispatched in the step summary, and dispatch and post nothing.           |
+
+## Permissions
+
+Grant `actions: write` to dispatch, `issues: write` to comment,
+`checks: read` to read the head's check suites,
+and `pull-requests: read` and `contents: read`
+to read the PRs and the workflow files,
+on the calling job and nothing else.
+
+## Example
+
+```yaml
+name: PR CI watchdog
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watchdog:
+    permissions:
+      actions: write
+      issues: write
+      checks: read
+      pull-requests: read
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/pr-ci-watchdog.yml@v3
+    with:
+      workflows: ci.yml
+      # min-age-minutes: 20
+      # dry-run: true
+```

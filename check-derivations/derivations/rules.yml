@@ -1,0 +1,179 @@
+# What each justification lets a derivation step do, for check_derivations.py (lds#3523),
+# whose docstring says how a justification is matched to a rule (`anchors` first, then `names`).
+# rewrites: [from, to] pairs applied to both sides; A and B are wildcards, src(A) in an
+#   expectation's sources is whatever A depends on, and target(A) is what A estimates.
+# glyphs: the notation a definition's form shows; by default, each function its rewrite writes
+#   that another definition defines, such as dev for the variance. A definition `uses` the
+#   definitions of its glyphs, so a step that skips the form still follows, and fails as skipping it.
+# restates: the definition a rule states in another form; a step that needs the rule fails,
+#   since it applies the definition in a form the definition does not give.
+# A step that needs a definition (or a restatement of one) must cite it as "definition of X",
+#   linked to one of its anchors, and its expanded side must gain the glyphs (lds#3581).
+# linearity: true lets an expectation split over sums and pull out non-random factors.
+# uses: the rules a result follows from, such as a theorem proved by linearity alone.
+# definition: true marks a definition, the only rules simulate_derivations.py expands.
+# refuse: a justification no step may cite, and the message that says why.
+
+rules:
+  algebra:
+    # Plain algebra, which every step may use.
+    algebra: true
+    names:
+      - reorder
+      - reordering
+      - removing parentheses
+      - a number minus itself is zero
+      - adding zero changes nothing
+      - sign flip
+
+  add-and-subtract:
+    # Not a rule a step may use: the term comes out of nowhere, and its purpose shows only later.
+    # psw's "Start from the side that simplifies" (derivation-format.qmd); Ezra, 2026-12-02.
+    # check_derivations.py also fails a step that adds and subtracts a term under any other name.
+    refuse: >-
+      a step may not add and subtract a term, which comes out of nowhere;
+      start from the other side and simplify toward this one,
+      or solve a definition for the term you want
+      (psw, "Start from the side that simplifies")
+    names:
+      - adding and subtracting
+      - add and subtract
+      - subtracting and adding
+      - subtract and add
+      - adding zero in the form
+      - add zero in the form
+
+  expectation-of-constant:
+    # The checker drops an expectation of what does not depend on its sources
+    # in every step, so this rule only lets a step say so.
+    names: [expectation of a constant]
+
+  linearity-of-expectation:
+    names: [linearity of expectation]
+    anchors: [pds/expectation.html#thm-linearity-expectation]
+    linearity: true
+
+  variance:
+    definition: true
+    names: [variance, definition of variance]
+    anchors: [pds/variance-covariance.html#def-variance]
+    uses: [deviation-from-mean]
+    rewrites:
+      - ["Var(A)", "E(dev(A)**2, src(A))"]
+
+  variance-of-prediction:
+    # lds def-variance (eq-variance) states the deviation from the average fit in the same display.
+    # pds def-variance writes the squared deviation glyph instead, so a step may not use this form (lds#3581).
+    restates: variance
+    names: [variance, definition of variance, "@eq-variance"]
+    anchors: [bias-variance.html#def-variance, bias-variance.html#eq-variance]
+    rewrites:
+      - ["Var(A)", "E((A - E(A, src(A)))**2, src(A))"]
+
+  variance-shift:
+    # pds thm-variance-shift, Var(X + c) = Var(X): checked from the definitions it is proved from.
+    names: [variance of a random variable plus a constant]
+    anchors: [pds/variance-covariance.html#thm-variance-shift]
+    uses: [variance, deviation-from-mean, linearity-of-expectation, expectation-of-constant]
+
+  deviation-from-mean:
+    definition: true
+    names: [deviation from the mean]
+    anchors: [pds/variance-covariance.html#def-deviation-pop-mean]
+    rewrites:
+      - ["dev(A)", "A - E(A, src(A))"]
+
+  bias-of-estimator:
+    definition: true
+    # sds def-bias, the mean estimation error, for the fitted model's value as an estimator.
+    # Not for a prediction, whose bias the lds definition gives (bias-of-prediction).
+    names: [bias of an estimator, bias]
+    anchors: [sds/estimation.html#def-bias]
+    uses: [estimation-error]
+    rewrites:
+      - ["Bias(muhat(B))", "E(err(muhat(B)), T)"]
+
+  bias-of-prediction:
+    definition: true
+    # lds def-bias: the mean prediction error over training sets and new outcomes
+    names: [definition of bias, bias]
+    anchors: [bias-variance.html#def-bias, big-ideas.html#def-bias]
+    uses: [prediction-error]
+    rewrites:
+      - ["Bias(Yhat(B))", "E(prederr(Yhat(B)), T, Y)"]
+
+  prediction-error:
+    definition: true
+    # sds def-prediction-error: the prediction minus the outcome
+    names: [definition of prediction error, prediction error]
+    anchors: [sds/prediction.html#def-prediction-error]
+    rewrites:
+      - ["prederr(A)", "A - Y"]
+
+  noise-mean-zero:
+    # lds first-model.qmd, eq-truth-plus-noise: the new outcome's mean is the true mean
+    names: [the noise has mean zero, "@thm-noise-mean-zero"]
+    rewrites:
+      - ["E(Y, Y)", "mu(x)"]
+
+  average-fit:
+    definition: true
+    names: [average fit, definition of the average fit, "@eq-average-fit"]
+    anchors: [bias-variance.html#def-average-fit]
+    rewrites:
+      - ["avgfit(B)", "E(Yhat(B), T)"]
+
+  prediction-is-fitted-value:
+    names: [the prediction is the fitted value]
+    anchors: [course-overview.html#eq-course-overview-predicted-value]
+    rewrites:
+      - ["Yhat(B)", "muhat(B)"]
+
+  estimation-error:
+    definition: true
+    names: [estimation error, definition of estimation error]
+    anchors: [sds/estimation.html#def-estimation-error]
+    rewrites:
+      - ["err(A)", "A - target(A)"]
+
+  expected-squared-estimation-error:
+    definition: true
+    names: [expected squared estimation error]
+    anchors: [sds/estimation.html#def-mse]
+    uses: [estimation-error]
+    rewrites:
+      - ["ESEE(A)", "E(err(A)**2, src(A))"]
+
+  expected-squared-error:
+    definition: true
+    names: [expected squared error, definition of expected squared error]
+    # sds def-epe: the expected value of the squared prediction error
+    anchors: [sds/model-validation.html#def-epe]
+    uses: [prediction-error]
+    rewrites:
+      - ["ESE(Yhat(B))", "E(prederr(Yhat(B))**2, T, Y)"]
+
+  constant-prediction-decompose:
+    # Follows from linearity of expectation alone, so citing it allows what linearity allows:
+    # the checker cannot tell a step that uses this result from one that uses linearity directly.
+    names: [expected squared error of a constant prediction, separating the bias]
+    anchors: [pds/loss-risk.html#thm-constant-prediction-decompose, sds/model-validation.html#sol-epe-split-bias]
+    uses: [linearity-of-expectation]
+
+  bias-average-fit:
+    names: [bias and the average fit, bias, "@thm-bias-average-fit"]
+    anchors: [bias-variance.html#thm-bias-average-fit]
+    rewrites:
+      - ["Bias(Yhat(B))", "avgfit(B) - mu(B)"]
+
+  split-bias:
+    names: [separating the bias, "@thm-bias-variance-split-bias", "@eq-bv-split-bias"]
+    anchors: [bias-variance.html#thm-bias-variance-split-bias]
+    rewrites:
+      - ["ESEE(muhat(B))", "Bias(muhat(B))**2 + Var(muhat(B))"]
+
+  split-noise:
+    names: [separating the noise, "@thm-bias-variance-split-noise", "@eq-bv-split-noise"]
+    anchors: [bias-variance.html#thm-bias-variance-split-noise]
+    rewrites:
+      - ["ESE(Yhat(B))", "sigma2 + ESEE(muhat(B))"]

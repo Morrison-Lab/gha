@@ -19,8 +19,14 @@ do) therefore renders but cannot be inspected (Morrison-Lab/gha#1214).  When
 globs and a file's formats from its front matter and then the project config.
 The helpers are in `per_file/`, one function per file.
 
-A page whose front matter sets `redirect-stub: true` renders html only
+A page whose front matter sets `redirect-stub: true` or `html-only: true`
+renders html only
 (gha#1544), so its other formats are skipped here too.
+
+PER_FILE_SHARD, of the form `I/N`, renders only shard I of N (gha#1420):
+the files that declare a wanted format are dealt out in turn, so N jobs
+running the same command with I = 1 .. N render each file once between them.
+A shard that is dealt no file renders nothing and succeeds.
 """
 import importlib.util
 import os
@@ -54,11 +60,21 @@ def main(argv):
     else:
         config = project_config(project)
         inputs = project_inputs(project, config)
+    shard_text = os.environ.get("PER_FILE_SHARD", "").strip()
+    shard, shards = 1, 1
+    if shard_text:
+        parts = shard_text.split("/")
+        if len(parts) != 2 or not all(p.isdigit() for p in parts) \
+                or not 1 <= int(parts[0]) <= int(parts[1]):
+            print(f"::error::PER_FILE_SHARD must be I/N with 1 <= I <= N, got {shard_text!r}")
+            return 1
+        shard, shards = int(parts[0]), int(parts[1])
     failures = []
     timings = []
     rendered = 0
     skipped = 0
     matched = set()
+    candidates = []
     for path in sorted(inputs):
         rel = os.path.relpath(path, project)
         info = quarto_inspect(project, rel)
@@ -67,11 +83,21 @@ def main(argv):
         else:
             config = config if config is not None else project_config(project)
             have = front_matter_formats(path, config)
+        formats = [fmt for fmt in wanted if fmt in have]
+        if formats:
+            matched.update(formats)
+            candidates.append((path, rel, formats))
+    mine = candidates[shard - 1::shards]
+    if shards > 1:
+        print(f"Shard {shard}/{shards}: {len(mine)} of {len(candidates)} file(s).", flush=True)
+        if candidates and not mine:
+            # The composite's last step requires the output directory.
+            os.makedirs(os.path.join(project, output_dir), exist_ok=True)
+            print("This shard was dealt no file; nothing to render.")
+            return 0
+    for path, rel, formats in mine:
         stub = os.path.isfile(path) and redirect_stubs.is_stub(path)
-        for fmt in wanted:
-            if fmt not in have:
-                continue
-            matched.add(fmt)
+        for fmt in formats:
             if stub and fmt != "html":
                 print(f"Skipping {rel} --to {fmt}: it is a redirect stub.", flush=True)
                 skipped += 1

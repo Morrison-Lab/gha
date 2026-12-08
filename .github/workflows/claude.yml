@@ -117,7 +117,7 @@ on:
         type: boolean
         default: false
       reviewer:
-        description: GitHub user re-requested as reviewer when Claude pushes commits to a PR.
+        description: GitHub user requested as reviewer when Claude pushes commits to a PR, including a PR it opens for an issue. Empty to disable.
         type: string
         default: 'd-morrison'
       review-workflow-file:
@@ -315,6 +315,20 @@ on:
       # required secrets before this workflow's mention-filter `if:` can run.
       # The trusted-author `if:` already gates who can trigger a run.
       CLAUDE_CODE_OAUTH_TOKEN:
+        description: >-
+          Claude OAuth token. It may hold several tokens, one per line, in
+          priority order; the agent uses the first one that still answers
+          (gha#2297).
+        required: false
+      # Further tokens, tried after every token in CLAUDE_CODE_OAUTH_TOKEN, in
+      # number order (gha#2297). Optional, so declaring them breaks no caller.
+      CLAUDE_CODE_OAUTH_TOKEN_2:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_3:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_4:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN_5:
         required: false
       ANTHROPIC_API_KEY:
         required: false
@@ -541,22 +555,59 @@ jobs:
           fi
 
       # Quoted-mention filtering now lives in the mention-filter job (gha#554),
-      # so this step only has to honour the dedup marker above. Keeping a
-      # single `steps.gate.outputs.skip` is what lets each of the ~27
-      # downstream steps keep one condition. An empty DEDUP_SKIP (the dedup
-      # step did not run, or failed open) must proceed.
+      # so this step honours the dedup marker above, and refuses a fork PR on
+      # a self-hosted runner (gha#1217). Keeping a single
+      # `steps.gate.outputs.skip` is what lets each of the ~27 downstream
+      # steps keep one condition. An empty DEDUP_SKIP (the dedup step did not
+      # run, or failed open) must proceed.
+      #
+      # The fork refusal: the agent job holds a write token and checks out the
+      # PR head, so on a self-hosted runner a fork PR would run fork-controlled
+      # content on a machine the lab owns. Only a trusted commenter can start
+      # this job, but the content is the fork author's. A PR whose head repo
+      # cannot be read (deleted fork) is refused too, and an API failure fails
+      # the step rather than proceeding. GitHub-hosted runners are unaffected.
       - name: Decide whether this run should proceed
         id: gate
         env:
           DEDUP_SKIP: ${{ steps.dedup.outputs.skip }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          PR_NUMBER: ${{ github.event.pull_request.number || (github.event.issue.pull_request && github.event.issue.number) || '' }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # fork-gate begin
           set -euo pipefail
           if [ "$DEDUP_SKIP" = "true" ]; then
             echo "Standing down: this comment was already handled by an active run."
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ] && [ -n "$PR_NUMBER" ]; then
+            if ! HEAD_REPO=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.repo.full_name // ""'); then
+              echo "::error::Could not read the head repository of PR #$PR_NUMBER, so this run cannot tell whether it is a fork PR; refusing to check it out on a self-hosted runner."
+              exit 1
+            fi
+            if [ "$HEAD_REPO" != "$REPO" ]; then
+              echo "Standing down: PR #$PR_NUMBER comes from '${HEAD_REPO:-a deleted fork}', and this job runs on a self-hosted runner (gha#1217)."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "fork_refused=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          # fork-gate end
+
+      # Say why a fork PR got no answer, since every later step is skipped.
+      - name: Explain the fork refusal
+        if: steps.gate.outputs.fork_refused == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "Claude did not run: this PR comes from a fork, and this repository runs \`claude.yml\` on a self-hosted runner, where fork content must not be checked out (Morrison-Lab/gha#1217). To have Claude work on it, push the branch to this repository and open the PR from there, or run the agent on a GitHub-hosted runner (\`runs-on: ubuntu-latest\`)."
 
       # Post a visible acknowledgment BEFORE any multi-minute setup begins, so
       # the user knows the @claude mention was received. `continue-on-error`
@@ -754,11 +805,11 @@ jobs:
 
       - name: Set up Quarto
         if: steps.gate.outputs.skip != 'true' && inputs.install-quarto
-        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Release cache first, setup action as fallback (gha#1678, gha#1846).
+        uses: Morrison-Lab/gha/.github/actions/install-quarto@v3
         with:
-          tinytex: true
+          tinytex: 'true'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # renv flavor (Quarto books / projects pinned with renv) ...
       - name: Restore renv
@@ -871,6 +922,16 @@ jobs:
           extra-secret-names: ${{ inputs.extra-secret-names }}
           secrets-json: ${{ toJson(secrets) }}
 
+      # gha#2297: use the first of the repository's Claude OAuth tokens that
+      # still answers. With one token this returns it without a probe, and it
+      # never fails the job.
+      - name: Select Claude OAuth token
+        id: select-token
+        if: steps.gate.outputs.skip != 'true'
+        uses: Morrison-Lab/gha/.github/actions/select-claude-token@v3
+        with:
+          tokens: ${{ format('{0} {1} {2} {3} {4}', secrets.CLAUDE_CODE_OAUTH_TOKEN, secrets.CLAUDE_CODE_OAUTH_TOKEN_2, secrets.CLAUDE_CODE_OAUTH_TOKEN_3, secrets.CLAUDE_CODE_OAUTH_TOKEN_4, secrets.CLAUDE_CODE_OAUTH_TOKEN_5) }}
+
       - name: Run Claude Code
         id: claude
         if: steps.gate.outputs.skip != 'true'
@@ -881,7 +942,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ steps.select-token.outputs.token }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           # Let Claude read CI results (check runs / job logs) on PRs.
           additional_permissions: |
@@ -1580,6 +1641,7 @@ jobs:
           REVIEW_WF: ${{ inputs.review-workflow-file }}
           DISPATCH_REVIEW_ON_AGENT_PUSH: ${{ inputs.dispatch-review-on-agent-push }}
           MARK_READY: ${{ inputs.mark-ready-for-review }}
+          REVIEWER: ${{ inputs.reviewer }}
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
           COST_USD: ${{ steps.cost.outputs.cost }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -1670,6 +1732,14 @@ jobs:
             else
               echo "::warning::Could not mark PR #${PR_URL##*/} ready for review."
             fi
+          fi
+          # Request the reviewer on the PR this issue run opened or pushed to,
+          # as the PR-trigger path already re-requests it (rme#844). Same gate
+          # as mark-ready: a failed run's draft is not ready for anyone.
+          if [ -n "$REVIEWER" ] && [ "$CLAUDE_OUTCOME" = "success" ]; then
+            gh api -X POST "repos/${{ github.repository }}/pulls/${PR_URL##*/}/requested_reviewers" \
+              -f "reviewers[]=$REVIEWER" >/dev/null \
+              || echo "::warning::Could not request $REVIEWER as reviewer."
           fi
           # "Extract run cost" (steps.cost, above) already extracted this —
           # empty when report-cost is off or the field was absent (gha#219).

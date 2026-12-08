@@ -1,0 +1,160 @@
+---
+title: "check-index-parens.yml"
+---
+
+Diff-scoped check that flags an observation index written in parentheses
+in math,
+such as `y_{(i)}`, `y(i)`, `\hat{y}(i)`, or `\modmemf{i}`.
+The lab's notation rule writes an index as a plain subscript, as in `y_i`.
+It keeps parentheses for the input a function is evaluated at,
+as in `\hat{y}(x_i)`.
+The rule is in the "Subscripts and parentheses" entry
+of the macros repository's `notation-choices.qmd`.
+A parenthesized subscript prints the order-statistic notation,
+and a symbol followed by an index in parentheses
+reads as a function of the index
+([#2224](https://github.com/Morrison-Lab/gha/issues/2224)).
+
+The check reads math on the lines a pull request adds
+to `.qmd`, `.Rmd`, and `.md` files,
+where an index is one of `indices` (default `i j \iobs`).
+It flags three forms:
+
+- a parenthesized subscript,
+  `x_{(i)}`, `x_(i)`, or `x_{\paren{i}}`;
+- a data symbol applied to an index,
+  `y(i)`, `\hat{y}(i)`, `\err_{\text{pred}}(i)`, `\outvar\paren{i}`,
+  or `y\left(i\right)`,
+  where the symbol (with any decoration, arguments, and scripts)
+  is one of `symbols`:
+  an outcome, predictor, prediction, or error;
+- an f form applied to an index, such as `\modmemf{i}`:
+  a one-argument macro of `macros-file`
+  whose body puts its argument in parentheses.
+
+Each finding reports the file, the line, and the expression,
+and names the plain subscript to write instead.
+
+## What passes
+
+The check does not flag:
+
+- a parenthesized superscript, such as `\hat{f}^{(-i)}` or `x^{(t)}`,
+  the notation for a leave-one-out fit, an iterate, or a layer;
+- a function of an argument that is not a bare index,
+  such as `\hat{y}(x_i)` or `y(i + 1)`;
+- a function of an integer,
+  such as `f(i)`, `p(j)`, `\pi(i)`, or `\foldof{i}`,
+  because `f`, `p`, and `\pi` are not in `symbols`
+  and `\foldof` is in `functions`;
+- an index outside `indices`:
+  `k` and `n` are left out by default,
+  because `p_{(k)}` and `x_{(n)}` are order statistics
+  and `T(n)` is a running time;
+- a macro such as `\coef{j}`,
+  whose body puts its argument in a subscript;
+- an operator or relation before the parentheses,
+  such as `\sum (i)` or `j \in (i)`;
+- text inside a `\text` argument;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-index-parens: allow: <reason> -->`.
+  The reason is required.
+  A genuine order statistic or jackknife deletion,
+  such as `x_{(i)}` in the definition of order statistics,
+  is the expected use.
+
+## Why it blocks
+
+Measured 2026-11-29 with `whole-tree: true` over the default inputs:
+
+| Repository | Hits | What they are |
+| ---------- | ---- | ------------- |
+| lds | 561 | observations written `x_{(i)}`, `y_{(i)}`, `\outvar_{(i)}`, and so on |
+| sds | 18 | order statistics and jackknife deletions |
+| psw | 1 | `e_h(i)`, the counterexample in the rule that states the convention |
+| mds, pds, mcs, psc | 0 | |
+
+Every lds hit is the convention the rule replaces,
+and the sds and psw hits are a few lines
+that take the allow comment when edited.
+So the check blocks lines a pull request adds,
+and existing pages convert when someone edits them.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- An index split from its symbol across lines is not found.
+- A data symbol missing from `symbols` is not checked by the applied rule;
+  add it to `symbols`.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `indices`        | string  | `'i j \iobs'` | Space- or comma-separated index letters or macros. |
+| `symbols`        | string  | `''` (the script's list: `x y z e \outvar \predvar \eoutvar \prederr \err \resid \epsilon \varepsilon \fitval`) | Data symbols whose application to an index is flagged. |
+| `functions`      | string  | `'\foldof'` | f forms that are functions of an integer, exempt from the f-form rule. |
+| `macros-file`    | string  | `'latex-macros/macros.qmd'` | Macros file read for f forms. A missing file turns that rule off. |
+| `submodules`     | string  | `'true'` | Passed to `actions/checkout`, so the macros submodule is available. |
+| `submodule-paths` | string | `''`    | Submodule paths to initialize instead, for a repository with a private submodule. |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when an index written in parentheses is found. Set `false` to warn only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-index-parens.yml in your repo.
+# Diff-scoped check: flags an observation index written in parentheses, such as
+# `y_{(i)}` or `\hat{y}(i)`, on lines a PR adds, and suggests a plain
+# subscript, `y_i`, keeping parentheses for a function's input, `\hat{y}(x_i)`.
+# Blocks by default; existing pages never block, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check observation indices written in parentheses
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-index-parens.yml@v3
+    # with:
+    #   indices: 'i j \iobs'                    # index letters or macros
+    #   macros-file: 'latex-macros/macros.qmd'  # where the f forms are defined
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-index-parens.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-index-parens.yml)
+for the full caller stub.

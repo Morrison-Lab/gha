@@ -3,7 +3,7 @@ title: "check-pr-size.yml"
 ---
 
 Diff-scoped, blocking check that fails a pull request
-changing more than 10 files or 300 lines.
+changing more than 40 files or 1200 lines.
 Every PR should be as small and focused as it can be
 while completely solving its stated task.
 A sweep goes out as minimal batches, one PR per batch of one concern.
@@ -19,6 +19,11 @@ These paths are not counted, since nobody writes them by hand:
 lockfiles, `renv.lock`, `_freeze/`, `docs/`, images, PDFs,
 CSV and R data files, and minified scripts.
 Add more with `paths-ignore`.
+A path that the repository's `.gitattributes` marks
+`linguist-generated` is not counted either,
+so a repository marks its committed generator outputs once,
+and GitHub folds them in review as well
+([gha#1959](https://github.com/Morrison-Lab/gha/issues/1959)).
 
 The lines of a newly added `_fig-*` subfile are not counted either,
 since figure code in several languages is long but mechanical
@@ -29,19 +34,42 @@ and editing an existing `_fig-*` file still counts its lines.
 ## Exemptions
 
 A pure rename (no line changed) does not count toward the file cap.
+A line deleted in one place and added unchanged in another,
+in the same file or another one,
+as in a move or a page split, does not count,
+and neither does a file whose every changed line moved,
+so a pure movement PR is exempt at any size
+(Ezra, 2026-11-28: "pure movement prs are exempt from the cap").
+Lines are compared with surrounding whitespace stripped.
+A short or punctuation-only line (a brace, a fence, a blank line)
+counts as moved only in a file whose other changed lines all moved,
+and only against the short lines such files delete,
+since braces, fences, and blank lines recur in any big edit.
+This mirrors the push hook in ai-config, `no-oversized-pr-push`.
 A PR whose description says "mechanical, content-identical"
 (a pure move, rename, or split with no wording change)
 is exempt at any size, as one carrying the exemption label is.
+A diff that is a pure token substitution is exempt without either
+([#2050](https://github.com/Morrison-Lab/gha/issues/2050)):
+every hunk adds as many lines as it removes,
+and each changed line differs from the line it replaces only by
+one map of at most 10 substitutions that stays the same across the PR,
+such as a macro renamed in every file that uses it.
+Each substitution swaps one name (a backslash macro or an identifier) for another.
+An inserted or deleted token, a phrase, punctuation, a number,
+or a logic word such as `true`, `not`, or `never` is an edit, not a substitution,
+so it is measured as usual.
+The check prints the map, so a reviewer sees exactly what was substituted.
 The reusable workflow reads the description live through the API.
-Content PRs keep the 10 file and 300 line caps
+Other PRs keep the 40-file and 1200-line caps
 ([ai-config#5129](https://github.com/Morrison-Lab/ai-config/pull/5129)).
 
 ## Inputs
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `max-files` | `10` | Most files a PR may change |
-| `max-lines` | `300` | Most added plus deleted lines |
+| `max-files` | `40` | Most files a PR may change |
+| `max-lines` | `1200` | Most added plus deleted lines |
 | `paths-ignore` | none | Extra paths not counted (`*`, `?`, `**`) |
 | `exempt-label` | `size-exempt` | Label that lifts the cap, read live through the API |
 | `pr-body` | none | The PR description (composite only; the reusable workflow reads it itself) |

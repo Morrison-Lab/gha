@@ -59,9 +59,14 @@ def found(text: str):
     ("$f$ is not differentiable at $c$ (@def-differentiable).", "parenref",
      "$ (@def-differentiable)"),
     ("A kernel has the same mode as its density ([why](https://x.org/a#thm-k)),",
-     "parenref", "([why](https://x.org/a#thm-k))"),
+     "parenref", "y ([why](https://x.org/a#thm-k))"),
     ("The bound ([proof](page.qmd#thm-b)) holds.", "parenref",
-     "([proof](page.qmd#thm-b))"),
+     "d ([proof](page.qmd#thm-b))"),
+    ("Fit by gradient descent ([Gradient Descent](gd.qmd#def-gd)) here.", "parenref",
+     "t ([gradient descent](gd.qmd#def-gd))"),
+    ("which is @def-affine-map with $b = 0$.", "nounref", "is @def-affine-map"),
+    ("Take an @def-affine-map here.", "nounref", "an @def-affine-map"),
+    ("The @def-risk is large.", "nounref", "the @def-risk"),
     ("Some authors call it improbability.", "vague", "some authors"),
     ("Some people call it improbability.", "vague", "some people call"),
     ("Many statistical researchers disagree.", "vague", "many statistical researchers"),
@@ -105,6 +110,147 @@ def test_gaussian_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys)
     assert "::warning file=page.qmd,line=2::" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("text, phrase", [
+    ("In another language, use a port of the package.", "in another language"),
+    ("- In other languages, draw your own data.", "in other languages"),
+    ("> In other languages, skip it.", "in other languages"),
+    ("1. Optionally, add a legend.", "optionally,"),
+    ("Fit the model. Optionally, plot the residuals.", "optionally,"),
+    ("Plot the residuals (optional).", "(optional)"),
+    ("## Bonus exercise (Optional)", "(optional)"),
+])
+def test_optional_step_forms(text, phrase):
+    assert found(text) == {1: ("optional", phrase)}
+
+
+def test_optional_step_passes_conditions_and_mid_sentence_uses():
+    assert found("If you use another language, use a port.") == {}
+    assert found("In another sense, the bound is tight.") == {}
+    assert found("The step is optionally weighted.") == {}
+    assert found("Otherwise, the second case holds.") == {}
+    assert found("Use `(optional)` in code.") == {}
+    assert found("A <!-- check-avoided-words: allow --> step (optional).") == {}
+
+
+@pytest.mark.parametrize("text, phrase", [
+    ("The intercept is the mean outcome at age 40.", "intercept"),
+    ("Center age so the intercept means something.", "intercept"),
+    ("Both models share one intercept.", "intercept"),
+    ("Random intercepts vary by school.", "intercepts"),
+    ("The intercept, $\\beta_0$, is 2.", "intercept"),
+    ("- Intercept: 3.1", "intercept"),
+])
+def test_bare_intercept_forms(text, phrase):
+    assert found(text) == {1: ("intercept", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "The intercept term $\\beta_0$ is the mean outcome at age 40.",
+    "Both lines have intercept terms of 1.",
+    "The intercept of $f$ is $f(0)$.",
+    "The intercepts of the two lines differ.",
+    "The y-intercept is 3.",
+    "The y intercept is 3.",
+    "Fit an intercept-only model.",
+    "By @exr-rss-deriv-intercept, the gradient is zero.",
+    "See [the intercept](https://x.org/mds/algebra.html#def-intercept).",
+    "Its [intercept](algebra.qmd#def-intercept-term) is $\\beta_0$.",
+    "Set `fit_intercept=False` in scikit-learn.",
+    "R labels it `(Intercept)`.",
+    "Use $\\text{intercept}$ as the label.",
+    "> The intercept is 2.",
+    'R prints "intercept" in its output.',
+    "Its *intercept* is a number.",
+    "The intercept <!-- check-avoided-words: allow --> is 2.",
+])
+def test_bare_intercept_passes_qualified_uses(text):
+    assert found(text) == {}
+
+
+def test_bare_intercept_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nThe intercept is 2.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 0
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=2::" in out
+    assert "intercept term" in out
+
+
+@pytest.mark.parametrize("text, phrase", [
+    ("&= Y_i - \\mu_i + \\mu_i && \\text{(add and subtract } \\mu_i\\text{)}", "add and subtract"),
+    ("Adding and subtracting the average fit splits the error.", "adding and subtracting"),
+    ("We subtract and then add $\\mu$.", "subtract and then add"),
+    ("Add zero in the form $\\mu - \\mu$.", "add zero in the form"),
+])
+def test_add_subtract_forms(text, phrase):
+    assert found(text) == {1: ("add-subtract", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "Add $\\mu_i$ to both sides of the equation.",
+    "Subtract the mean, then divide by the standard deviation.",
+    "Adding zero changes nothing.",
+    "Students add and subtract <!-- check-avoided-words: allow --> fractions.",
+])
+def test_add_subtract_passes_other_uses(text):
+    assert found(text) == {}
+
+
+def test_add_subtract_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nAdding and subtracting the mean gives the split.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 0
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=2::" in out
+    assert "Start from the side that simplifies" in out
+
+
+def test_optional_step_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nOptionally, plot the fit.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 0
+    assert "::warning file=page.qmd,line=2::" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text, phrase", [
+    ("Write $L$ for that number.", "write $l$ for"),
+    ("- write $b$ for the intercept term,", "write $b$ for"),
+    ("ISL writes $w$ for the weights.", "writes $w$ for"),
+    ("such as writing $d_i$ for the deviation,", "writing $d_i$ for"),
+    ("We write $S$ to denote the sum.", "write $s$ to denote"),
+    ("Write $q$ to stand for the quantile.", "write $q$ to stand for"),
+    ("The average fit at $x$ is written $f(x)$.", "is written $"),
+    ("The two sums are written as $A$ and $B$.", "are written as $"),
+])
+def test_notation_write_forms(text, phrase):
+    assert found(text) == {1: ("notation-write", phrase)}
+
+
+def test_notation_write_passes_express_typing_and_denote():
+    assert found("Write the sum as $S$.") == {}
+    assert found("Write $X$ in terms of $Y$.") == {}
+    assert found("Never write the mean as $m$ for an observed value.") == {}
+    assert found("Let $L$ denote that number.") == {}
+    assert found("Write `$L$ for` in code.") == {}
+    assert found("A rewrite $L$ for the record.") == {}
+    assert found("A <!-- check-avoided-words: allow --> Write $L$ for it.") == {}
+
+
+def test_notation_write_fails_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nWrite $L$ for that number.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 1
+    assert "::error file=page.qmd,line=2::" in capsys.readouterr().out
+
+
 def test_thing_passes_compounds_code_and_allow_comment():
     assert found("Something, anything and nothing are fine.") == {}
     assert found("Use `things` in code.") == {}
@@ -130,11 +276,35 @@ def test_parenref_passes_linked_term_and_see():
     assert found("Hold <!-- check-avoided-words: allow --> it (@def-x).") == {}
 
 
+def test_nounref_passes_a_crossref_naming_the_definition():
+    assert found("Write $f(x)$ as in @def-affine-map.") == {}
+    assert found("By @def-affine-map, $f$ is affine.") == {}
+    assert found("This uses @def-x and @thm-y.") == {}
+    assert found("Its offset is @eq-offset.") == {}
+    assert found("It is [affine](#def-affine-map).") == {}
+    assert found("It <!-- check-avoided-words: allow --> is @def-x.") == {}
+
+
+def test_nounref_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nwhich is @def-affine-map here.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 0
+    assert "::warning file=page.qmd,line=2::" in capsys.readouterr().out
+
+
 def test_backref_passes_unrelated_setup():
     assert found("Set up the model, then fit it.") == {}
     assert found("An experiment's setup is simple.") == {}
     assert found("Consider the setting in which data are missing.") == {}
     assert found("Adjust the setting of the dial.") == {}
+
+
+def test_backref_message_suggests_continuation():
+    message = dict((r[0], r[2]) for r in wi.RULES)["backref"]
+    assert "(Continuation of @exr-x.)" in message
+    assert found("(Continuation of @exr-wcgs.)") == {}
 
 
 @pytest.mark.parametrize("text", [
@@ -173,6 +343,24 @@ def test_message_names_the_alternative_and_the_source():
     assert "label" in message
     assert "Google style guide" in message
     assert "psw#418" in message
+
+
+@pytest.mark.parametrize("line", [
+    "The code below finds the eigenvalues.",
+    "Run the chunk above first.",
+    "The output below shows the fit.",
+])
+def test_code_position_message_says_how_to_label_the_listing(line):
+    hits, _ = wi.scan_file([line])
+    assert [h.rule for h in hits] == ["position"]
+    message = wi.format_message(hits[0])
+    assert "lst-label" in message
+    assert "@lst-" in message
+
+
+def test_non_code_position_message_has_no_listing_hint():
+    hits, _ = wi.scan_file(["See the table above."])
+    assert "lst-label" not in wi.format_message(hits[0])
 
 
 # -- skips -------------------------------------------------------------------
@@ -329,3 +517,61 @@ def test_linpred_score_passes_the_statistical_score(text):
 
 def test_linpred_score_takes_the_allow_comment():
     assert found("The sigmoid of a score <!-- check-avoided-words: allow -->") == {}
+
+
+# -- British spellings (gha#2095) ---------------------------------------------
+
+@pytest.mark.parametrize("text, phrase", [
+    ("Points are coloured by class.", "coloured"),
+    ("The colour shows the label.", "colour"),
+    ("Its behaviour is stable.", "behaviour"),
+    ("The k nearest neighbours vote.", "neighbours"),
+    ("Normalise the inputs first.", "normalise"),
+    ("We optimised the loss.", "optimised"),
+    ("Regularisation shrinks the weights.", "regularisation"),
+    ("Analyse the residuals.", "analyse"),
+    ("The data are centred.", "centred"),
+    ("The centre of the ellipse.", "centre"),
+    ("Statistical modelling is hard.", "modelling"),
+    ("A labelled data set.", "labelled"),
+    ("Terms cancelled out.", "cancelled"),
+    ("The grey arrow is the gradient.", "grey"),
+    ("Use your judgement.", "judgement"),
+    ("It holds, whilst the other fails.", "whilst"),
+    ("A speed in metres per second.", "metres"),
+    ("* The colour is *new*.", "colour"),
+])
+def test_british_forms(text, phrase):
+    assert found(text) == {1: ("british", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "Points are colored by class.",
+    "Otherwise the noise is precise; exercise it.",
+    "Two analyses agree.",
+    "The emphasis is on the parameter.",
+    "A characteristic of the organism.",
+    "Use `colour = class` in the call.",
+    'The book "The Colour of Data" is long.',
+    "See *Statistical Modelling* by Davison.",
+    "Read [the book](https://example.org/colour-guide).",
+    "See @fig-colour-map.",
+    "The plot {#fig-colour} is shown.",
+    "> The colour of the sky, as quoted.",
+    "Every tour has four stops.",
+])
+def test_british_passes_american_code_quotes_titles_and_links(text):
+    hits = {line: hit for line, hit in found(text).items()
+            if hit[0] == "british"}
+    assert hits == {}
+
+
+def test_british_takes_the_allow_comment():
+    assert found("A colour <!-- check-avoided-words: allow -->") == {}
+
+
+def test_british_is_not_warn_only():
+    hits, _ = wi.scan_file(["The colour is red."])
+    assert [h.rule for h in hits] == ["british"]
+    assert "british" not in wi.WARN_ONLY
+    assert "American spelling" in wi.format_message(hits[0])

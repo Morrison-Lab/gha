@@ -1,0 +1,73 @@
+name: Check that prose names the relation its math shows
+description: >-
+  Diff-scoped check that flags a sentence whose relation word disagrees with
+  the display it introduces, in `.qmd`, `.Rmd` and `.md` files: "proportional
+  to" before a display with no `\propto`, "approximately" with no `\approx`,
+  "at most" or "at least" with no inequality, "less than" or "more than" with
+  no strict inequality, and "equals" before a display that shows only an
+  approximation or an inequality. A theorem, lemma, corollary, proposition or
+  definition title is checked against its div's math the same way. A macro
+  from the macros file whose body is one relation symbol (`\dsim`, `\eqdef`)
+  counts as that symbol. Scoped to lines a diff adds (an added line whose
+  exact text was also deleted in the same diff counts as moved). Warns by
+  default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; a finding is reported when a line of its
+      sentence or display was added since this ref. On a pull request the
+      reusable workflow passes `HEAD^1`, the base tip GitHub built the merge
+      ref on. Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every mismatch the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.Rmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  macros-file:
+    description: >-
+      The shared macros file, read for macros whose body is one relation
+      symbol, such as `\dsim` or `\eqdef`. Missing, the check reads a
+      display's relation from its plain symbols alone, and says so.
+    default: 'latex-macros/macros.qmd'
+  fail:
+    description: >-
+      Fail the action when a mismatch is found (else non-blocking).
+      Defaults to 'false' while the false-positive rate is measured.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check that prose names the relation its math shows
+      shell: bash
+      env:
+        CPMR_BASE_REF: ${{ inputs.base-ref }}
+        CPMR_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CPMR_GLOBS: ${{ inputs.globs }}
+        CPMR_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CPMR_MACROS_FILE: ${{ inputs.macros-file }}
+        CPMR_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-prose-math-relations.py"

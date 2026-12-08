@@ -34,6 +34,22 @@ Design notes:
   exact matches only). Unrelated lines from other parents or the merge base
   cannot mask a dropped line as a near-twin. A paragraph dropped wholesale
   has no such near-twin.
+- **A line the merge kept a longer version of is not a drop**, when another
+  parent's hunk at the same place in ``B`` added that line with one run of
+  words inserted (a list extended by one item) and the run holds no
+  negation. Lines of fewer than four words are never exempt this way.
+- **A kept deletion is not a drop.** When another parent deleted a file
+  outright since ``B`` and the file is absent from ``M``, the merge resolved
+  a modify/delete conflict by keeping the deletion, so the lines this parent
+  added to that file are not reported. A file the merge alone deleted, while
+  both parents still have it, is still reported, and so is a file one side
+  newly added (the other side never had it to delete). Renames are found
+  down to 30% similarity, to any name, so a renamed file is not a deletion,
+  and a file the merge itself moved away from this parent's copy is still
+  checked.
+  Two limits: a rename rewritten below 30% reads as a deletion, so a drop
+  from it is not reported; and a rename/delete conflict resolved as delete
+  is still reported, since the renaming side deleted nothing.
 - **Short and blank lines are skipped** (``MERGE_DROPS_MIN_LENGTH``, default
   20 characters after normalisation): fences, list markers, ``---``, closing
   ``:::`` and similar boilerplate recur everywhere and would add noise
@@ -71,13 +87,22 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
 from typing import Dict, FrozenSet, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
 
 _DEFAULT_GLOBS = "*.md *.qmd"
 _DEFAULT_MIN_LENGTH = 20
 _DEFAULT_FAIL = False
 _DEFAULT_SIMILARITY = 0.6
+# Rename-detection threshold for "this parent deleted the file" (see check_merge).
+_DELETION_RENAME_THRESHOLD = "30%"
+# Fewest words a dropped line needs before a longer kept line can supersede it.
+_SUPERSET_MIN_WORDS = 4
+# Words that flip a line's meaning when inserted (as does any "...n't" word).
+_NEGATIONS = frozenset("not no never none nor cannot without neither ! != ~".split())
 
 # Blobs larger than this are not read when searching M's tree for moved
 # content: a multi-megabyte file is data or generated output, not prose a
@@ -119,72 +144,94 @@ def normalise(line: str) -> str:
     return " ".join(line.split())
 
 
-# ── path filtering ──────────────────────────────────────────────────────────
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    """Translate a path glob to an anchored regex; supports ``**``, ``*``, ``?``."""
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _ignored(rel: str, ignores: List["re.Pattern[str]"]) -> bool:
-    return any(r.match(rel) for r in ignores)
-
-
 # ── diff parsing ────────────────────────────────────────────────────────────
 
 def parse_added_lines(diff: str) -> Dict[str, List[str]]:
-    """Map each post-image path in a ``git diff`` to the lines it adds.
+    """Map each post-image path in a ``git diff`` to the lines it adds."""
+    return {path: [raw for hunk in hunks for raw in hunk.added]
+            for path, hunks in parse_added_hunks(diff).items()}
 
-    The ``+++`` header is honoured only before a file's first hunk, so an
-    added content line that itself starts with ``++`` plus a space is never
-    mistaken for a new file header.
+
+_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
+
+
+class Hunk(NamedTuple):
+    """One ``-U0`` hunk: the pre-image lines it replaces and the lines it adds."""
+
+    old_start: int  # first replaced pre-image line (or the line before an insertion)
+    old_end: int    # last replaced pre-image line (== old_start for an insertion)
+    added: List[str]
+
+
+def parse_added_hunks(diff: str) -> Dict[str, List[Hunk]]:
+    """Map each post-image path in a ``-U0`` ``git diff`` to its hunks.
+
+    Each hunk records which pre-image lines it replaced, so two parents'
+    edits to the same place in the merge base can be paired. The ``+++``
+    header is honoured only before a file's first hunk, so an added content
+    line that itself starts with ``++`` plus a space is never mistaken for a
+    new file header.
     """
-    added: Dict[str, List[str]] = {}
+    hunks: Dict[str, List[Hunk]] = {}
     path: Optional[str] = None
     in_header = False
+    current: Optional[Hunk] = None
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            in_header, path = True, None
+            in_header, path, current = True, None, None
             continue
         if in_header:
             if line.startswith("+++ "):
                 target = line[4:]
                 path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
-            elif line.startswith("@@"):
-                in_header = False
+            if not line.startswith("@@"):
+                continue
+            in_header = False
+        if line.startswith("@@"):
+            match = _HUNK_RE.match(line)
+            current = None
+            if match and path is not None:
+                start = int(match.group(1))
+                count = 1 if match.group(2) is None else int(match.group(2))
+                current = Hunk(start, start + max(count, 1) - 1, [])
+                hunks.setdefault(path, []).append(current)
             continue
-        if path is not None and line.startswith("+"):
-            added.setdefault(path, []).append(line[1:])
-    return added
+        if current is not None and line.startswith("+"):
+            current.added.append(line[1:])
+    return hunks
+
+
+def _hunks_touch(a: Hunk, b: Hunk) -> bool:
+    """True when two hunks replace overlapping or adjacent pre-image lines."""
+    return a.old_start <= b.old_end + 1 and b.old_start <= a.old_end + 1
+
+
+def _removed_on(parent: str, base: str, path: str, index: "_TreeIndex",
+                cwd: Optional[str]) -> FrozenSet[str]:
+    """Lines ``path`` held at some commit in ``base..parent`` but not at ``parent``.
+
+    Such a line was added and later removed on that parent's own side, so a
+    merge keeping that side's version did not lose it: the side superseded
+    it. This is the stacked-branch case, where the lower PR was squash-merged
+    into the base branch and the upper branch had already rewritten its lines
+    (Morrison-Lab/lds#3828).
+    """
+    revs = _git(["--literal-pathspecs", "rev-list", f"{base}..{parent}", "--", path], cwd=cwd)
+    if revs is None:
+        raise _Unreadable(f"{base}..{parent}:{path}")
+    seen: Set[str] = set()
+    for rev in revs.split():
+        seen.update(index.at_path(rev, path).lines)
+    return frozenset(seen - index.at_path(parent, path).lines)
+
+
+def _counterparts(own: List[Hunk], others: List[Hunk], kept: FrozenSet[str]) -> Set[str]:
+    """Kept lines another parent added in a hunk at the same place as ``own``."""
+    lines: Set[str] = set()
+    for other in others:
+        if any(_hunks_touch(mine, other) for mine in own):
+            lines.update(normalise(raw) for raw in other.added)
+    return lines & kept
 
 
 # ── the check ───────────────────────────────────────────────────────────────
@@ -209,6 +256,14 @@ class _Blob(NamedTuple):
 _EMPTY_BLOB = _Blob(frozenset(), "", "")
 
 
+class _Unreadable(Exception):
+    """Git could not read an object the check needs (Morrison-Lab/lds#3319).
+
+    Reading such an object as an empty file reports every line either side
+    added there as dropped, so the merge is skipped as unreadable instead.
+    """
+
+
 class _TreeIndex:
     """Normalised blob contents, cached by blob SHA across merges."""
 
@@ -222,7 +277,9 @@ class _TreeIndex:
     def blob(self, sha: str) -> _Blob:
         if sha not in self._blobs:
             text = _git(["cat-file", "blob", sha], cwd=self._cwd)
-            if text is None or "\0" in text[:8000]:
+            if text is None:
+                raise _Unreadable(sha)
+            if "\0" in text[:8000]:
                 self._blobs[sha] = _EMPTY_BLOB
             else:
                 lines = {n for n in map(normalise, text.splitlines()) if len(n) >= self._min_length}
@@ -230,8 +287,21 @@ class _TreeIndex:
         return self._blobs[sha]
 
     def at_path(self, commit: str, path: str) -> _Blob:
-        out = _git(["rev-parse", "--verify", "--quiet", f"{commit}:{path}"], cwd=self._cwd)
-        return self.blob(out.strip()) if out else _EMPTY_BLOB
+        """The blob at ``path`` in ``commit``, empty when the path is absent.
+
+        ``ls-tree`` prints nothing and exits 0 for an absent path, so an
+        absent file stays distinguishable from a tree git cannot read.
+        """
+        out = _git(["--literal-pathspecs", "ls-tree", "-z", commit, "--", path],
+                   cwd=self._cwd)
+        if out is None:
+            raise _Unreadable(f"{commit}:{path}")
+        for entry in out.split("\0"):
+            meta, _, name = entry.partition("\t")
+            fields = meta.split()
+            if name == path and len(fields) == 3 and fields[1] == "blob":
+                return self.blob(fields[2])
+        return _EMPTY_BLOB
 
     def tree_flat(self, commit: str) -> Tuple[str, str]:
         """Every text blob in ``commit``'s tree, flattened, one per line.
@@ -241,7 +311,9 @@ class _TreeIndex:
         tree would grow without bound.
         """
         if self._tree_key != commit:
-            listing = _git(["ls-tree", "-r", "-l", "-z", commit], cwd=self._cwd) or ""
+            listing = _git(["ls-tree", "-r", "-l", "-z", commit], cwd=self._cwd)
+            if listing is None:
+                raise _Unreadable(commit)
             flats: List[str] = []
             unbulleted_flats: List[str] = []
             for entry in listing.split("\0"):
@@ -278,6 +350,75 @@ def has_near_twin(line: str, others: Union[Set[str], FrozenSet[str]], threshold:
     return False
 
 
+def has_superset(line: str, others: Union[Set[str], FrozenSet[str]]) -> bool:
+    """True when a line in ``others`` is ``line`` with one run of words inserted.
+
+    That is, ``line`` is a prefix plus a suffix of the longer line, as when a
+    list gains an item. The run must hold no negation, so "must pass" is not
+    superseded by "must not pass", and a line under ``_SUPERSET_MIN_WORDS``
+    words is never exempt. The caller passes only lines from another
+    parent's hunk at the same place (:func:`_counterparts`).
+    """
+    words = line.split()
+    n = len(words)
+    if n < _SUPERSET_MIN_WORDS:
+        return False
+    for other in others:
+        other_words = other.split()
+        extra = len(other_words) - n
+        if extra <= 0:
+            continue
+        # Longest shared prefix; the rest of ``line`` must then be a suffix.
+        prefix = 0
+        while prefix < n and words[prefix] == other_words[prefix]:
+            prefix += 1
+        # Any split point k <= prefix works when words[k:] ends ``other``.
+        for k in range(prefix + 1):
+            if other_words[k + extra:] == words[k:]:
+                inserted = other_words[k:k + extra]
+                if not any(_negates(w) for w in inserted):
+                    return True
+    return False
+
+
+def _negates(word: str) -> bool:
+    """True when ``word``, stripped of punctuation and markup, is a negation."""
+    bare = word.strip("`*_.,;:!?()[]{}\"'").lower()
+    return word in _NEGATIONS or bare in _NEGATIONS or bare.endswith("n't")
+
+
+def _exists(commit: str, path: str, cwd: Optional[str]) -> Optional[bool]:
+    """Whether ``path`` is in ``commit``'s tree, or None when git fails.
+
+    ``ls-tree`` prints nothing and exits 0 for an absent path, so a git
+    failure stays distinguishable from absence and cannot arm the skip.
+    """
+    out = _git(["--literal-pathspecs", "ls-tree", "--name-only", "-z", commit, "--", path],
+               cwd=cwd)
+    if out is None:
+        return None
+    return path in out.split("\0")
+
+
+def _moved_by_merge(parent: str, merge: str, cwd: Optional[str]) -> Optional[Set[str]]:
+    """Paths of ``parent`` that ``merge`` renamed, or None when git fails.
+
+    Uses the same rename threshold and limit as the deletion list, so a file
+    the merge moved (and perhaps trimmed) is not taken for a kept deletion.
+    """
+    out = _git(
+        ["diff", "--no-color", "--no-ext-diff", "--name-status", "-z", "-l0",
+         "--diff-filter=R", f"--find-renames={_DELETION_RENAME_THRESHOLD}",
+         parent, merge],
+        cwd=cwd,
+    )
+    if out is None:
+        return None
+    fields = out.split("\0")
+    # Each record is "R<score>", old path, new path.
+    return {fields[k + 1] for k in range(0, len(fields) - 2, 3) if fields[k].startswith("R")}
+
+
 def list_merges(base: str, head: str, cwd: Optional[str] = None) -> Optional[List[List[str]]]:
     """``[[merge, parent1, parent2, ...], ...]`` for merges in base..head, oldest first."""
     out = _git(["rev-list", "--reverse", "--merges", "--parents", f"{base}..{head}"], cwd=cwd)
@@ -296,6 +437,22 @@ def check_merge(
     similarity: float = _DEFAULT_SIMILARITY,
 ) -> Optional[List[Drop]]:
     """Return what merge ``shas[0]`` dropped from each parent, or None if unreadable."""
+    try:
+        return _check_merge(shas, globs, ignores, min_length, index, cwd, similarity)
+    except _Unreadable:
+        return None
+
+
+def _check_merge(
+    shas: List[str],
+    globs: List[str],
+    ignores: List["re.Pattern[str]"],
+    min_length: int,
+    index: _TreeIndex,
+    cwd: Optional[str],
+    similarity: float,
+) -> Optional[List[Drop]]:
+    """:func:`check_merge`, raising :class:`_Unreadable` on an object git cannot read."""
     merge, parents = shas[0], shas[1:]
     base_out = _git(["merge-base", "--octopus", *parents], cwd=cwd)
     if not base_out or not base_out.strip():
@@ -303,27 +460,73 @@ def check_merge(
     base = base_out.strip()
     subject = (_git(["log", "-1", "--format=%s", merge], cwd=cwd) or "").strip()
 
-    drops: List[Drop] = []
-    resolution_cache: Dict[str, Set[str]] = {}
-    for i, parent in enumerate(parents, start=1):
+    # Paths each parent deleted outright since the base. Rename detection
+    # reports a rename as R, not D, so a renamed file is not a deletion here.
+    # The threshold sits below git's default 50% on purpose: a rename edited
+    # past it would read as a deletion and arm the skip below, hiding a drop,
+    # while a spurious pairing only keeps the path reported. No pathspec:
+    # git prunes by pathspec before pairing renames, so a rename to a name
+    # outside ``globs`` would otherwise read as a deletion. ``-l0`` lifts
+    # diff.renameLimit, past which git silently stops pairing renames.
+    deleted_by: List[Set[str]] = []
+    for parent in parents:
+        names = _git(
+            ["diff", "--no-color", "--no-ext-diff", "--name-only", "-z", "-l0",
+             "--diff-filter=D", f"--find-renames={_DELETION_RENAME_THRESHOLD}",
+             base, parent],
+            cwd=cwd,
+        )
+        if names is None:
+            return None
+        deleted_by.append({n for n in names.split("\0") if n})
+
+    # Hunks each parent added since the base, by path. A dropped line's
+    # superseding version must come from another parent's hunk at the same
+    # place in the base, so every parent's hunks are read before any check.
+    hunks_by: List[Dict[str, List[Hunk]]] = []
+    for parent in parents:
         diff = _git(
             ["diff", "--no-color", "--no-ext-diff", "-U0", "-M", base, parent, "--", *globs],
             cwd=cwd,
         )
         if diff is None:
             return None
-        for path, lines in parse_added_lines(diff).items():
-            if _ignored(path, ignores):
+        hunks_by.append(parse_added_hunks(diff))
+
+    drops: List[Drop] = []
+    resolution_cache: Dict[str, Set[str]] = {}
+    for i, parent in enumerate(parents, start=1):
+        moved: Optional[Set[str]] = None
+        for path, own_hunks in hunks_by[i - 1].items():
+            if diffscope.ignored(path, ignores):
                 continue
             candidates: List[str] = []
-            seen: Set[str] = set()
-            for raw in lines:
-                norm = normalise(raw)
-                if len(norm) >= min_length and norm not in seen:
-                    seen.add(norm)
-                    candidates.append(norm)
+            hunks_of: Dict[str, List[Hunk]] = {}
+            for hunk in own_hunks:
+                for raw in hunk.added:
+                    norm = normalise(raw)
+                    if len(norm) < min_length:
+                        continue
+                    if norm not in hunks_of:
+                        candidates.append(norm)
+                    hunks_of.setdefault(norm, []).append(hunk)
             if not candidates:
                 continue
+            if any(path in deleted for j, deleted in enumerate(deleted_by, start=1)
+                   if j != i):
+                # Another parent deleted this file. If the merge kept the
+                # deletion (a modify/delete conflict resolved as delete), skip
+                # it -- unless the merge itself moved this parent's copy.
+                in_merge = _exists(merge, path, cwd)
+                if in_merge is None:
+                    return None
+                if not in_merge:
+                    if moved is None:
+                        moved = _moved_by_merge(parent, merge, cwd)
+                        if moved is None:
+                            return None
+                    if path not in moved:
+                        continue
             same_file = index.at_path(merge, path)
             missing = [c for c in candidates
                        if c not in same_file.flat
@@ -337,10 +540,19 @@ def check_merge(
                     parent_lines.update(index.at_path(p, path).lines)
                 resolution_cache[path] = same_file.lines - parent_lines
             resolution_lines = resolution_cache[path]
+            other_hunks = [h for j, by_path in enumerate(hunks_by, start=1)
+                           if j != i for h in by_path.get(path, ())]
+            removed_elsewhere: Set[str] = set()
+            for j, other in enumerate(parents, start=1):
+                if j != i:
+                    removed_elsewhere |= _removed_on(other, base, path, index, cwd)
             missing = [c for c in missing
                        if c not in anywhere
+                       and c not in removed_elsewhere
                        and unbullet_line(c) not in anywhere_unbulleted
-                       and not has_near_twin(c, resolution_lines, similarity)]
+                       and not has_near_twin(c, resolution_lines, similarity)
+                       and not has_superset(
+                           c, _counterparts(hunks_of[c], other_hunks, same_file.lines))]
             if missing:
                 drops.append(Drop(merge, subject, i, parent, path, missing))
     return drops
@@ -423,10 +635,6 @@ def _write_summary(text: str) -> None:
 
 # ── configuration ───────────────────────────────────────────────────────────
 
-def _split_list(value: str) -> List[str]:
-    return [tok.strip() for tok in re.split(r"[,\n]", value or "") if tok.strip()]
-
-
 def _env_flag(name: str, default: bool) -> bool:
     raw = os.environ.get(name, "").strip().lower()
     if not raw:
@@ -486,7 +694,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("::warning::Skipping the merge-drops check: no base ref to start the range from.")
         return 0
     globs = args.globs.split() or _DEFAULT_GLOBS.split()
-    ignores = compile_ignores(_split_list(args.paths_ignore))
+    ignores = diffscope.compile_ignores(diffscope.split_list(args.paths_ignore))
     min_length = max(1, args.min_length)
 
     result = find_drops(base, args.head, globs, ignores, min_length, cwd=args.cwd,

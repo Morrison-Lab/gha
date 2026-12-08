@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-prose-symbols.yml in your repo.
+# Diff-scoped check: flags a quantity named in prose with no symbol
+# (the prediction, the fitted model, the variance, ...) in a definition or
+# result div, on lines a PR adds (psw: pair each term with its symbol).
+# Warn-only by default; existing pages never warn, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check prose quantity names paired with symbols
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-prose-symbols.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   prefixes: 'def thm lem prp cor exm'     # div id prefixes to examine
+    #   fail: true                              # block instead of warn (defaults to false)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)

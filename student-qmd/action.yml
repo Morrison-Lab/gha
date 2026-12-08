@@ -90,7 +90,14 @@ inputs:
     description: Quarto version to install.
     default: 'release'
   python-version:
-    description: Python version to set up.
+    description: >-
+      Python version to set up.
+      With the default `3.x`, a runner that already has a `python3` of 3.10
+      or later uses it and skips `actions/setup-python`,
+      since the scripts need only the standard library.
+      `setup-python` has no build for some self-hosted runners' distributions,
+      such as Debian 13.
+      Any other value always sets that version up.
     default: '3.x'
 outputs:
   output-dir:
@@ -102,8 +109,28 @@ outputs:
 runs:
   using: composite
   steps:
+    # The scripts are standard-library Python 3.10+, so under the default
+    # `3.x` a python3 already on the runner will do. A self-hosted runner on a
+    # distribution setup-python publishes no build for (Debian 13) failed
+    # here after its whole render had passed (Morrison-Lab/mlg#476).
+    - name: Look for an installed Python 3
+      id: python
+      shell: bash
+      env:
+        INPUT_PYTHON_VERSION: ${{ inputs.python-version }}
+      run: |
+        set -euo pipefail
+        if [ "$INPUT_PYTHON_VERSION" = "3.x" ] && command -v python3 > /dev/null &&
+          python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
+          echo "Using $(command -v python3) ($(python3 --version))"
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+        fi
+
     - name: Set up Python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5.6.0
+      if: steps.python.outputs.installed != 'true'
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
 

@@ -1,0 +1,85 @@
+name: PR CI watchdog (reusable)
+
+# Start the CI that never started on an open pull request's head (gha#2293),
+# from a scheduled caller stub (see examples/pr-ci-watchdog.yml).
+#
+# GitHub sometimes delivers no `pull_request` event for a push, so a head
+# carries no run of a workflow that should have run on it, and such a head
+# cannot be re-run. For each open, non-draft PR whose head was pushed at least
+# `min-age-minutes` ago, `pr_ci_watchdog.py` dispatches each workflow named in
+# `workflows` that has no started run on the head commit, on the PR's branch,
+# with the PR's number as the `pr_number` input. It dispatches only a workflow
+# that declares that `workflow_dispatch` input, on a same-repository branch of
+# a human owner, member or collaborator, in a PR that edits no workflow file
+# and does not conflict with its base. It comments once per head, naming what
+# it dispatched and what it could not.
+#
+# A dispatched run is a `workflow_dispatch` run, so a listed workflow must
+# reproduce its `pull_request` behaviour from `pr_number`. Name only
+# workflows that run on every PR: a workflow with path filters has no run on
+# a head that touches none of its paths, and would be dispatched.
+#
+# Permissions: `actions: write` to dispatch, `issues: write` to comment,
+# `checks: read` to read the head's check suites, and `pull-requests: read`
+# and `contents: read` to read PRs and workflow files. The caller must grant
+# all five.
+
+on:
+  workflow_call:
+    inputs:
+      workflows:
+        description: >-
+          Comma- or space-separated workflow file names (such as
+          `ci.yml, lint.yml`) that should run on every pull request.
+        type: string
+        required: true
+      min-age-minutes:
+        description: >-
+          Minutes since the head was pushed before a missing run counts, which
+          leaves time for a late `pull_request` event to start its run.
+        type: number
+        default: 20
+      dry-run:
+        description: Report what would be dispatched, and dispatch and post nothing.
+        type: boolean
+        default: false
+
+jobs:
+  watchdog:
+    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      issues: write
+      checks: read
+      pull-requests: read
+      contents: read
+    steps:
+      - name: Install the watchdog script
+        id: scripts
+        uses: Morrison-Lab/gha/.github/actions/install-gha-scripts@v3
+        with:
+          scripts: pr_ci_watchdog.py
+
+      # A virtual environment, since a self-hosted runner's python3 may refuse
+      # a system-wide pip install.
+      - name: Install PyYAML
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pr-ci-watchdog-venv"
+          "$RUNNER_TEMP/pr-ci-watchdog-venv/bin/python" -m pip install --quiet pyyaml==6.0.3
+
+      - name: Dispatch missing PR CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCRIPTS_DIR: ${{ steps.scripts.outputs.dir }}
+          WORKFLOWS: ${{ inputs.workflows }}
+          MIN_AGE: ${{ inputs.min-age-minutes }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          args=(--repo "$GITHUB_REPOSITORY" --workflows "$WORKFLOWS" --min-age "$MIN_AGE")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          "$RUNNER_TEMP/pr-ci-watchdog-venv/bin/python" "$SCRIPTS_DIR/pr_ci_watchdog.py" "${args[@]}"

@@ -46,6 +46,10 @@ It takes three more inputs for the `workflow_run` mode described at the end:
   request for ..." and the stale-review skip "PR head moved ...; not posting a
   stale review".
   Both describe a run that was meant to stop, and the newer push gets its own review.
+- The failure annotation "The run was canceled by @user.",
+  which GitHub puts on a run someone cancelled by hand,
+  from the UI or with `gh run cancel` (gha#1144).
+  Like the concurrency cancellation, it describes a run that was meant to stop.
 - The notice the review workflow emits on a PR that edits workflow files:
   "PR edits workflow files; restored .github/workflows/ from the default
   branch ...".
@@ -137,6 +141,12 @@ a newer completion then replaces only the gate waiting behind the running one,
 while `true` cancels the running gate too,
 and completions arriving every few seconds on a busy commit
 never let one finish (gha#1649).
+With `workflows: ["*"]`, a gate run's own completion starts one more run of the
+caller, whose job the `if:` skips.
+Give that run a group of its own, keyed on its run id, as the example stub does:
+in the commit's group it would replace the real gate
+waiting behind the running one,
+and that gate would never run (gha#1403).
 One commit-wide check-run listing gives each job's annotation count,
 so a job without annotations costs no request.
 The commit then carries one `annotation-gate` check, not one per workflow.
@@ -170,6 +180,24 @@ beside the `workflow_run` caller.
 It reads runs and check runs only,
 so it needs no permission beyond the ones the workflow already holds.
 `head-sha` is required by the workflow but unused in this mode, so pass any value.
+
+`repair-workflows` (with `all-runs`;
+the workflow defaults it to `Claude Code Review`, the action to empty)
+repairs a commit whose gate predates a re-run that never started a gate.
+A finished re-run of the Claude review after its 429 sent no `workflow_run`
+event, so the commit kept the failure its first attempt posted
+until the next scheduled backfill, hours later (gha#2077).
+After a gate that did not defer posts its own result,
+it lists the recent runs of the named workflows
+and gates again each commit where a re-run of one
+(`run_attempt` above 1) finished
+in the last `repair-hours` (default 3)
+and the newest `annotation-gate` check is older.
+A first attempt is skipped, since its own completion starts a gate;
+checking every recent commit used up a busy repository's API quota.
+A first attempt whose event is lost, or whose gate fails,
+is left to the scheduled backfill.
+It never fails the gate that called it.
 
 To gate a commit again without a new commit and without re-running any other
 workflow, add a `workflow_dispatch` trigger with a `head-sha` input to the

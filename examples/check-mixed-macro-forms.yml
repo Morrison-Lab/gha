@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-mixed-macro-forms.yml in your repo.
+# Diff-scoped check: flags a div or passage whose math writes one quantity in
+# two forms, such as the average fit as both `\avgfitf` and `\Epredvalf`, from
+# the macros library's `data/equivalent-forms.csv`.
+# Blocks by default; existing pages never block, since only what a PR adds counts.
+# Needs the latex-macros submodule checked out (the default `submodules: 'true'`).
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check mixed macro forms
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-mixed-macro-forms.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   submodule-paths: 'latex-macros'         # check out only this submodule
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)

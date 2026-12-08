@@ -44,6 +44,13 @@ def test_finds_only_stubs(tmp_path):
     assert rs.find_stubs(str(tmp_path)) == ["a.qmd", "sub/d.qmd"]
 
 
+def test_html_only_counts_as_a_stub(tmp_path):
+    write(tmp_path, "a.qmd", "---\ntitle: A\nhtml-only: true\n---\n")
+    write(tmp_path, "b.qmd", "---\ntitle: B\nhtml-only: false\n---\n")
+    write(tmp_path, "c.qmd", "---\ntitle: C\nhtml: true\n---\n")
+    assert rs.find_stubs(str(tmp_path)) == ["a.qmd"]
+
+
 def test_exclusions_only_when_project_lists_pages(tmp_path, monkeypatch):
     write(tmp_path, "s.qmd", STUB_PAGE)
     monkeypatch.setattr(rs, "inspect_project", fake_inspect(["*.qmd"], ["s.qmd"]))
@@ -95,6 +102,61 @@ def test_is_stub_mode_exit_status(tmp_path):
     write(tmp_path, "a.qmd", REAL_PAGE)
     assert rs.main(["x", "--is-stub", str(tmp_path / "s.qmd")]) == 0
     assert rs.main(["x", "--is-stub", str(tmp_path / "a.qmd")]) == 1
+
+
+def test_active_names_the_render_profile_first(tmp_path, capsys):
+    write(tmp_path, "_quarto.yml", "profile:\n  default: website\n")
+    assert rs.main(["x", "--active", str(tmp_path), "book"]) == 0
+    assert capsys.readouterr().out == "book\n"
+
+
+def test_active_falls_back_to_quarto_profile_then_the_default(tmp_path, monkeypatch, capsys):
+    # A --profile on the command line replaces both, so the skip render
+    # must name them, or mds renders nothing in docx and revealjs.
+    pytest.importorskip("yaml")
+    write(tmp_path, "_quarto.yml", "profile:\n  default: [website, extra]\n")
+    monkeypatch.delenv("QUARTO_PROFILE", raising=False)
+    assert rs.main(["x", "--active", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == "website,extra\n"
+    monkeypatch.setenv("QUARTO_PROFILE", "caller")
+    assert rs.main(["x", "--active", str(tmp_path), ""]) == 0
+    assert capsys.readouterr().out == "caller\n"
+
+
+def test_active_without_pyyaml_fails(tmp_path):
+    write(tmp_path, "proj/_quarto.yml", "profile:\n  default: website\n")
+    write(tmp_path, "block/yaml.py", "raise ImportError('no yaml')\n")
+    env = dict(os.environ, PYTHONPATH=str(tmp_path / "block"))
+    env.pop("QUARTO_PROFILE", None)
+    result = subprocess.run(["python3", SCRIPT, "--active", str(tmp_path / "proj")],
+                            env=env, capture_output=True, text=True, check=False)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "cannot read the default profile" in result.stderr
+
+
+@pytest.mark.skipif(shutil.which("quarto") is None, reason="quarto is not installed")
+def test_real_render_keeps_the_default_profile(tmp_path):
+    # mds: the render list lives in the default profile's file.
+    pytest.importorskip("yaml")
+    write(tmp_path, "_quarto.yml", "profile:\n  default: website\nproject:\n  type: default\n")
+    write(tmp_path, "_quarto-website.yml", 'project:\n  render:\n    - "*.qmd"\n')
+    write(tmp_path, "a.qmd", REAL_PAGE)
+    write(tmp_path, "s.qmd", STUB_PAGE)
+    env = dict(os.environ)
+    env.pop("QUARTO_PROFILE", None)
+    active = subprocess.run(["python3", SCRIPT, "--active", str(tmp_path)], env=env,
+                            check=True, capture_output=True, text=True).stdout.strip()
+    assert active == "website"
+    subprocess.run(["python3", SCRIPT, str(tmp_path), "gha-skip-stubs", active],
+                   env=env, check=True, capture_output=True)
+    subprocess.run(
+        ["quarto", "render", str(tmp_path), "--profile", active + ",gha-skip-stubs",
+         "--to", "revealjs", "--output-dir", "out"],
+        env=env, check=True, capture_output=True)
+    built = sorted(os.listdir(tmp_path / "out"))
+    assert "a-slides.html" in built
+    assert "s.html" not in built
 
 
 def failing_inspect(monkeypatch):

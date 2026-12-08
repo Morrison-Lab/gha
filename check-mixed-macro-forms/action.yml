@@ -1,0 +1,68 @@
+name: Check mixed macro forms
+description: >-
+  Diff-scoped check that flags a div or passage in `.qmd`, `.Rmd` and `.md`
+  files whose math writes one quantity in two forms, such as the average fit
+  as both `\avgfitf` and `\Epredvalf`. The forms come from the Morrison-Lab/macros
+  table `data/equivalent-forms.csv`. A line, or a display equation, that uses
+  both forms states the identity and passes. Only divs and passages that a
+  diff adds a form to are reported (an added line whose exact text was also
+  deleted in the same diff counts as moved). Blocks by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only divs and passages that gain a form on
+      a line added since this ref are checked. On a pull request the reusable
+      workflow passes `HEAD^1`, the base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      divs and passages a diff touches. Use it to measure a corpus;
+      `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  forms-file:
+    description: >-
+      The forms table, a CSV with `quantity`, `form` and `macros` columns
+      (space-separated macro names). A missing file skips the check with a
+      warning, since no form is then known.
+    default: 'latex-macros/data/equivalent-forms.csv'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.Rmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a div or passage mixes two forms (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check mixed macro forms
+      shell: bash
+      env:
+        CMMF_BASE_REF: ${{ inputs.base-ref }}
+        CMMF_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CMMF_FORMS_FILE: ${{ inputs.forms-file }}
+        CMMF_GLOBS: ${{ inputs.globs }}
+        CMMF_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CMMF_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-mixed-macro-forms.py"

@@ -33,18 +33,45 @@ fi
 LOG_FILE="_quarto_preview_render.log"
 rm -f "$LOG_FILE"
 
-# A page with `redirect-stub: true` builds html only (gha#1544): a
+# Each `quarto render --to <fmt>` of the project deletes the `site_libs`
+# files its own format does not use, so a preview rendering html and then
+# revealjs served its pages with no CSS or JavaScript (mds#942). Collect
+# every render's files as it is written, and put the union back once all
+# renders are done, as quarto-publish/render-site.sh does.
+SITE_LIBS="$PROJECT_PATH/$OUTPUT_DIR/site_libs"
+SITE_LIBS_STAGE=$(mktemp -d)
+stage_site_libs() {
+  if [ -d "$SITE_LIBS" ]; then
+    cp -a "$SITE_LIBS/." "$SITE_LIBS_STAGE/"
+  fi
+}
+restore_site_libs() {
+  if [ -n "$(ls -A "$SITE_LIBS_STAGE")" ]; then
+    mkdir -p "$SITE_LIBS"
+    cp -a "$SITE_LIBS_STAGE/." "$SITE_LIBS/"
+  fi
+  rm -rf "$SITE_LIBS_STAGE"
+}
+
+# A page with `redirect-stub: true` or `html-only: true` builds html only (gha#1544): a
 # profile that leaves such pages out is used for every other format.
 STUB_PROFILE=gha-skip-stubs
 STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
 rm -f "$STUB_PROFILE_FILE"
-trap 'rm -f "$STUB_PROFILE_FILE"' EXIT
-STUB_COUNT=$(python3 "$REDIRECT_STUBS_SCRIPT" "$PROJECT_PATH" "$STUB_PROFILE" "${RENDER_PROFILE:-}")
+trap 'rm -f "$STUB_PROFILE_FILE"; rm -rf "$SITE_LIBS_STAGE"' EXIT
+# An explicit --profile replaces QUARTO_PROFILE and the project's
+# `profile: default:`, so the skip render names the active profiles too, as
+# quarto-publish/render-site.sh does.
+if ACTIVE_PROFILES=$(python3 "$REDIRECT_STUBS_SCRIPT" --active "$PROJECT_PATH" "${RENDER_PROFILE:-}"); then
+  STUB_COUNT=$(python3 "$REDIRECT_STUBS_SCRIPT" "$PROJECT_PATH" "$STUB_PROFILE" "$ACTIVE_PROFILES")
+else
+  STUB_COUNT=0
+fi
 set_format_profile() {
   FMT_PROFILE_ARG=("${PROFILE_ARG[@]}")
   if [ "$1" != "html" ] && [ "$STUB_COUNT" != "0" ]; then
     echo "Skipping $STUB_COUNT redirect stub(s) in the $1 render."
-    FMT_PROFILE_ARG=(--profile "${RENDER_PROFILE:+$RENDER_PROFILE,}$STUB_PROFILE")
+    FMT_PROFILE_ARG=(--profile "${ACTIVE_PROFILES:+$ACTIVE_PROFILES,}$STUB_PROFILE")
   fi
 }
 
@@ -83,6 +110,7 @@ if [ -z "${FORMATS:-}" ]; then
     else
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
     fi
+    stage_site_libs
   done
 elif [ "$FORMATS" = "default" ]; then
   # Bare render: let _quarto.yml decide. skip-docx cannot apply here:
@@ -121,15 +149,51 @@ else
     else
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
     fi
+    stage_site_libs
   done
 fi
 }
 
+# A per-file format renders one file at a time, in its own Quarto process,
+# so a long PDF build cannot exhaust one process's heap (gha#2241). A
+# preview leaves it out unless the PR asks for it, as it does the
+# whole-project formats: pdf and revealjs need their `preview:` label, and
+# docx needs its label or `skip-docx: false`.
+per_file_wanted() {
+  case "$1" in
+    pdf) [ "$HAS_LABEL_PDF" = "true" ] ;;
+    docx) [ "$HAS_LABEL_DOCX" = "true" ] || [ "$SKIP_DOCX" != "true" ] ;;
+    revealjs) [ "$HAS_LABEL_REVEALJS" = "true" ] ;;
+    *) true ;;
+  esac
+}
+PER_FILE_LIST=()
+for fmt in ${PER_FILE_FORMATS:-}; do
+  if per_file_wanted "$fmt"; then
+    PER_FILE_LIST+=("$fmt")
+  else
+    echo "Skipping the per-file $fmt render: the PR does not carry preview:$fmt."
+  fi
+done
+
 if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
+  # The output directory already holds the deployed site, libraries included.
+  stage_site_libs
   while IFS= read -r page || [ -n "$page" ]; do
     [ -n "$page" ] || continue
     render_target "$PROJECT_PATH/$page" false
+    # Rendering one page is already one file per process.
+    for fmt in "${PER_FILE_LIST[@]}"; do
+      if skip_stub_target "$PROJECT_PATH/$page" "$fmt"; then continue; fi
+      quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
+      stage_site_libs
+    done
   done < "$INCREMENTAL_PAGES"
 else
   render_target "$PROJECT_PATH" true
+  if [ ${#PER_FILE_LIST[@]} -gt 0 ]; then
+    QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" "${PER_FILE_LIST[@]}" 2>&1 | tee -a "$LOG_FILE"
+    stage_site_libs
+  fi
 fi
+restore_site_libs

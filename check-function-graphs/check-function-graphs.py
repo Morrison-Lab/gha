@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a definition of a function of one or two inputs that has no graph.
+Flag a definition of a function of one or two inputs whose example has no graph.
 
-The lab's rule (Ezra, 2026-11-10; Morrison-Lab/psw#574): "every definition
-for a function of one or two inputs should include a graph of that function
-(in 2d or 3d, respectively)". psw records it in ``chapters/defining-terms.qmd``.
+The lab's rule began as "every definition for a function of one or two inputs
+should include a graph of that function (in 2d or 3d, respectively)" (Ezra,
+2026-11-10; Morrison-Lab/psw#574). On 2026-12-01 Ezra replaced figures in
+definitions with examples with figures: a graph has to plot one specific
+function, so a graph inside the definition either narrows the definition or
+is a vague schematic. The example right after the definition now carries the
+graph of a specific instance. A schematic in the definition is still allowed
+but does not satisfy the check. psw records the rule in
+``chapters/defining-terms.qmd``.
 
 A definition div (``#def-``) is a candidate when its first display equation
 defines a function application with one or two arguments: the left-hand side,
@@ -23,10 +29,15 @@ states its defining equation second is skipped; and any ``=`` counts as
 defining, so a first equation that states a property of a named function, such
 as ``\log(x) = y``, makes the div a candidate.
 
-What counts as a graph inside the div is what ``check-exm-figures`` counts as
-a figure (an image, a ``fig-`` chunk or div, an ``@fig-`` reference or a
-``_fig`` subfile include), and this script imports that test. A definition is
-exempt when its div holds ``<!-- no-graph: reason -->`` with a non-empty reason.
+The example is the first ``#exm-`` div after the definition, found by
+``check-geometric-figures``' walk: it follows include shortcodes, and for a
+definition in a subfile, the parent page after the include. A definition,
+result, exercise or solution in between ends the walk, and a definition with
+no example is reported too. What counts as a graph in the example is what
+``check-exm-figures`` counts as a figure (an image, a ``fig-`` chunk or div,
+an ``@fig-`` reference or a ``_fig`` subfile include), and this script imports
+that test. A definition is exempt when its div holds
+``<!-- no-graph: reason -->`` with a non-empty reason.
 
 Diff-scoped like ``check-exm-figures``: a definition is reported only when it
 holds a line the diff adds (moved lines and blank lines do not count), the
@@ -67,14 +78,17 @@ def _load_sibling(name: str):
 
 
 exf = _load_sibling("check-exm-figures")
+geo = _load_sibling("check-geometric-figures")
 ods = exf.ods
+# check-exm-figures put check-common on sys.path (gha#1856).
+import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = False
 
 ADVICE = (
-    "add a graph of the function inside the definition div, after the "
-    "defining equation (2D for one input, 3D for two), or add "
+    "follow the definition with an example that graphs a specific instance "
+    "of the function (2D for one input, 3D for two), or add "
     "<!-- no-graph: reason --> inside the div"
 )
 
@@ -89,7 +103,6 @@ _GREEK = (r"alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|"
 # superscript. A vector or matrix macro, a set, an event or an expression is
 # not a scalar input, so a definition whose argument is one is not a candidate.
 SCALAR_ARG_RE = re.compile(r"(?:[a-z]|\\(?:" + _GREEK + r"))" + _SUB + r"'*")
-COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 APPLICATION_RES = [re.compile(p) for p in (
     r"^" + _NAME + r"\s*(?:\\left)?\(\s*(?P<args>[^()]*?)\s*(?:\\right)?\)$",
     r"^" + _NAME + r"\s*\\paren\{(?P<args>[^{}]*)\}$",
@@ -106,7 +119,7 @@ class Definition(NamedTuple):
 
 def first_display_math(body: List[str]) -> Optional[str]:
     """Text of the first ``$$ ... $$`` block outside HTML comments, or None."""
-    text = COMMENT_RE.sub("", "\n".join(body))
+    text = mdmask.replace_comments("\n".join(body))
     m = re.search(r"\$\$(.*?)\$\$", text, re.S)
     return m.group(1) if m else None
 
@@ -162,13 +175,23 @@ def scan_definitions(lines: List[str]) -> List[Definition]:
     return found
 
 
-def scan_file(lines: List[str], keep: Optional[Set[int]]) -> Tuple[List[Definition], int]:
-    """Candidate definitions with no graph that hold a kept line, and candidates seen."""
+def scan_file(lines: List[str], keep: Optional[Set[int]],
+              example_of=None) -> Tuple[List[Definition], int]:
+    """Candidate definitions whose next example has no graph, and candidates seen.
+
+    ``example_of(d)`` returns the lines of the example after definition ``d``,
+    or None when no example follows. Without it, no definition has an example.
+    A graph inside the definition itself does not count (Ezra, 2026-12-01):
+    the rule is that the example graphs a specific function.
+    """
     missing: List[Definition] = []
     defs = scan_definitions(lines)
     for d in defs:
         body = lines[d.start - 1:d.end]
-        if exf.has_figure(body) or any(EXEMPT_RE.search(line) for line in body):
+        if any(EXEMPT_RE.search(line) for line in body):
+            continue
+        example = example_of(d) if example_of else None
+        if example is not None and exf.has_figure(example):
             continue
         if keep is None or any(d.start <= n <= d.end for n in keep):
             missing.append(d)
@@ -179,7 +202,8 @@ def format_message(d: Definition) -> str:
     ident = re.search(r"#def-[\w:.-]+", d.attrs)
     name = ident.group(0) if ident else "definition"
     inputs = "one input" if d.arity == 1 else "two inputs"
-    return f"Definition {name} defines a function of {inputs} and has no graph. Fix: {ADVICE}"
+    return (f"Definition {name} defines a function of {inputs}, and no example "
+            f"after it graphs one. Fix: {ADVICE}")
 
 
 class Report(NamedTuple):
@@ -195,10 +219,10 @@ def changed_lines(base_ref: str, globs: List[str], ignores: list,
     """Files to scan, each with its added lines (None = the whole file)."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
-        out = ods._run_git(["ls-files", "--", *globs])
+        out = ods._git_paths(["ls-files", "--", *globs])
         if out is None:
             return None
-        for rel in out.splitlines():
+        for rel in out:
             if rel and not ods._ignored(rel, ignores):
                 wanted[rel] = None
         return wanted
@@ -219,11 +243,53 @@ def changed_lines(base_ref: str, globs: List[str], ignores: list,
     return wanted
 
 
+def example_finder(corpus: Dict[str, List[str]]):
+    """A function giving the lines of the example after a definition, or None.
+
+    It follows includes both ways, as ``check-geometric-figures`` does: into a
+    subfile the definition's file includes, and, for a definition in a
+    subfile, on into each page after the line that includes it.
+    """
+    def reader(rel: str) -> Optional[List[str]]:
+        if rel not in corpus:
+            got = ods._read_lines(rel)
+            if got is None:
+                return None
+            corpus[rel] = got
+        return corpus[rel]
+
+    index: Dict[str, List[Tuple[str, int]]] = {}
+    for rel, content in list(corpus.items()):
+        for i, text in enumerate(geo.code_and_comment_mask(content)):
+            inc = geo.INCLUDE_RE.search(text or "")
+            if inc and "{{</*" not in text:
+                index.setdefault(geo.resolve_include(rel, inc.group(1)),
+                                 []).append((rel, i + 1))
+
+    def parents(rel: str) -> List[Tuple[str, int]]:
+        return index.get(os.path.normpath(rel), [])
+
+    def find(rel: str, lines: List[str], d: Definition) -> Optional[List[str]]:
+        found = geo.next_example(rel, lines, d, reader, parents)
+        if found is None:
+            return None
+        return found.lines[found.div.start - 1:found.div.end]
+
+    return find
+
+
 def run_check(base_ref: str, globs: List[str], ignores: list,
               whole_tree: bool) -> Report:
     wanted = changed_lines(base_ref, globs, ignores, whole_tree)
     if wanted is None:
         return Report([], 0, 0, 0, True)
+    corpus: Dict[str, List[str]] = {}
+    for rel in ods._git_paths(["ls-files", "--", *globs]) or []:
+        if rel and not ods._ignored(rel, ignores):
+            got = ods._read_lines(rel)
+            if got is not None:
+                corpus[rel] = got
+    finder = example_finder(corpus)
     findings: List[Tuple[str, Definition]] = []
     files = lines = candidates = 0
     for rel in sorted(wanted):
@@ -233,7 +299,8 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
-        missing, seen = scan_file(content, keep)
+        missing, seen = scan_file(
+            content, keep, lambda d, rel=rel, content=content: finder(rel, content, d))
         candidates += seen
         findings.extend((rel, d) for d in missing)
     return Report(findings, files, lines, candidates, False)

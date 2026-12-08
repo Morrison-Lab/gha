@@ -598,7 +598,7 @@ runs:
           --allowedTools
           "Bash,Edit(//tmp/**),WebFetch,WebSearch"
           --disallowedTools
-          "Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git push:*),Bash(*git-push.sh*),Bash(gh pr comment:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr review:*),Bash(gh pr lock:*),Bash(gh pr unlock:*),Bash(gh pr update-branch:*),Bash(gh pr revert:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh issue close:*),Bash(gh issue reopen:*),Bash(gh issue edit:*),Bash(gh issue delete:*),Bash(gh issue develop:*),Bash(gh issue lock:*),Bash(gh issue unlock:*),Bash(gh issue pin:*),Bash(gh issue unpin:*),Bash(gh issue transfer:*),Bash(gh api:*),Bash(gh release:*),Bash(gh workflow run:*),Bash(gh run cancel:*),Bash(gh run rerun:*),Bash(gh secret:*),Bash(gh variable:*),Bash(gh repo edit:*),Bash(gh repo delete:*),Bash(gh label:*),Bash(gh cache delete:*),Bash(*check-pr-fully-clean*),Bash(*check-mr-fully-clean*),ScheduleWakeup,SendMessage,Monitor,Agent,Task"${{ inputs.model != '' && format(' --model {0}', inputs.model) || '' }}
+          "Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git push:*),Bash(*git-push.sh*),Bash(gh pr comment:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr review:*),Bash(gh pr lock:*),Bash(gh pr unlock:*),Bash(gh pr update-branch:*),Bash(gh pr revert:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh issue close:*),Bash(gh issue reopen:*),Bash(gh issue edit:*),Bash(gh issue delete:*),Bash(gh issue develop:*),Bash(gh issue lock:*),Bash(gh issue unlock:*),Bash(gh issue pin:*),Bash(gh issue unpin:*),Bash(gh issue transfer:*),Bash(gh api:*),Bash(gh release:*),Bash(gh workflow run:*),Bash(gh run cancel:*),Bash(gh run rerun:*),Bash(gh secret:*),Bash(gh variable:*),Bash(gh repo edit:*),Bash(gh repo delete:*),Bash(gh label:*),Bash(gh cache delete:*),Bash(*check-pr-fully-clean*),Bash(*check-mr-fully-clean*),Bash(gh pr checks:*),Bash(gh pr status:*),Bash(gh run:*),Bash(*statusCheckRollup*),Bash(*check-runs*),Bash(*check-suites*),mcp__github_ci,ScheduleWakeup,SendMessage,Monitor,Agent,Task"${{ inputs.model != '' && format(' --model {0}', inputs.model) || '' }}
           --append-system-prompt
           "This is a review-only run. Report every issue you find as part
           of your review. Do NOT modify, stage, commit, or push files, and
@@ -636,6 +636,19 @@ runs:
           working directory. You do NOT need to (and must not) run
           `gh pr checkout` or `git checkout` — the working tree already
           contains the exact files and commits under review.
+          EXCEPTION (Morrison-Lab/rme#891): before you started, the action
+          replaced `CLAUDE.md`, `CLAUDE.local.md`, `.claude/`, `.mcp.json`,
+          `.claude.json`, `.gitmodules`, `.ripgreprc` and `.husky` with the
+          base branch's copies, unstaged, because the PR head is untrusted.
+          So `git status` can show those paths modified or deleted in this
+          job only. That is not a finding about the PR, and the PR's branch
+          does not carry it. The PR's own versions of those paths are in
+          `.claude-pr/` (a snapshot, never executed); read them, with the
+          saved PR diff, when the PR changes any of those paths. The house
+          rules you were given come from the base branch, so when the PR
+          itself changes a rule in `CLAUDE.md`, review that change as part
+          of the diff, and do not flag the PR's other edits for following
+          the rule as the PR writes it.
           ${{ inputs.workflow-fallback == 'true' && 'EXCEPTION (gha#598, gha#765): the entire `.github/workflows/` tree on disk (YAML and `scripts/`) is the default-branch copy, not the PR. Take those diffs from the saved PR diff file and from `gh pr diff`. Do not git checkout PR-head files under `.github/workflows/` back into this tree. Tests and audits that parse workflow YAML directly will detect the restore and skip rather than measure the default-branch copy.' || '' }}
 
           WebFetch, WebSearch, and curl are available. Use WebFetch and
@@ -710,17 +723,18 @@ runs:
           comment, hiding your verdict and review data inside a code block
           (gha#1021).
 
-          External CI status (such as checking `gh pr checks`, GitHub Actions
-          workflow run results, or whether required checks have passed) is
-          OUT OF SCOPE for your review: CI is verified independently by
-          the merging session's own automation. Do NOT query `gh pr checks` or
-          block on CI state, and do NOT condition or qualify your verdict on CI
-          (for example, never write 'Ready for merge, pending CI confirmation'
-          or 'Approved subject to CI passing'). Evaluate the PR on the diff's
-          own merits, independent of CI status, and state an unconditional
-          verdict on the diff (such as 'Ready for merge', 'Needs more work',
-          or another clearly labeled status per the instructions below)
-          without gating it on CI.
+          Review the PR's content on its own terms, and nothing else
+          (gha#2332). CI, check runs, workflow runs, PR previews,
+          mergeability, and every other merge-gate state are OUT OF SCOPE:
+          other automation checks them after every check has finished. Do
+          NOT read them (the tools that read CI state are denied in this
+          run), do NOT write a section or a sentence about them, and do NOT
+          condition, qualify, or soften your verdict on them. Never write
+          'Ready for merge, pending CI confirmation', 'Approved subject to
+          CI passing', or 'Needs more work, only until the checks finish'.
+          A diff with no open findings gets 'Ready for merge', and one with
+          open findings gets 'Needs more work' (or another clearly labeled
+          status per the instructions below), whatever state CI is in.
 
           Do NOT run `check-pr-fully-clean.py` (or `check-mr-fully-clean.py`)
           in this job; it is denied here on purpose. That script answers
@@ -740,8 +754,7 @@ runs:
           verdict needs `check-pr-fully-clean.py`, that guard is meant for a
           session declaring the PR mergeable, not for this diff review: do
           not run the script or work around its denial, and keep the
-          verdict the diff earns, adding at most one sentence that it covers
-          the diff and not CI state.
+          verdict the diff earns, with no mention of CI state.
 
           This run is a single, synchronous CI job with a fixed timeout and
           no one to resume it afterward. Do NOT spawn a background agent or
@@ -815,7 +828,16 @@ runs:
           `#def-`, `#thm-`, `#lem-`, `#cor-` or `#prp-` div; an alias stays in
           the same div. (3) An example follows each abstract definition or
           result. (4) No forward references: a term is defined before it is
-          used. (5) Every technical term is linked at first use in each div,
+          used. An exercise (`#exr-`) that asks for a result, placed before
+          the theorem-type div that restates it, is not a forward reference:
+          psw's "Writing for teaching" puts the exercise and its solution
+          first, so a reader meets the question before the answer. Fix a
+          forward reference by reordering when a good reordering exists.
+          When none does, a forward reference that keeps its working link
+          (`@id` or `[text](#id)`) and says the target comes later is
+          acceptable and is not a finding (psw "Avoid forward references").
+          Removing or unlinking a crossref to hide a forward reference IS a
+          finding: linking ahead beats not linking at all. (5) Every technical term is linked at first use in each div,
           and prerequisites are linked to the Morrison-Lab mds (math), pds
           (probability) or sds (statistics) notes, never restated. (6) Math
           uses the semantic macros from `Morrison-Lab/macros`: no literal
@@ -882,6 +904,42 @@ runs:
           inline or display math, inline code, or the inside of a
           Pandoc citation bracket such as "[@a; see @b]". A list item that packs several clauses still
           violates the rule.
+          (13) A result div's type matches the role of the result
+          (psw's "Using theorem environments in Quarto", psw#668): a
+          `#thm-` div is a central result of the page that later results
+          build on; a `#prp-` div is worth stating for its own sake but
+          smaller or more elementary; a `#lem-` div is stated mainly as a
+          step in another result's proof; a `#cor-` div follows directly
+          from one earlier result and names it. When more than one fits,
+          the first of corollary, lemma, theorem, proposition wins. For a
+          result div that the diff adds or retypes, report as a
+          suggestion a type that the page's own use contradicts, such as
+          a `#lem-` div that the page cites only in prose and never in a
+          proof (a lemma on a prerequisite site may be cited only from
+          other sites, so do not flag one there), a `#thm-` div that restates
+          an elementary identity, or a `#prp-` div whose only use is in
+          another result's proof; name the type you would
+          use and why. Report as blocking a result that the page states
+          twice, under two ids or two types, with both `path:line`
+          anchors. A solution (`#sol-`) that first derives a result and
+          the theorem-type div that restates it after the exercise and
+          solution are not a duplicate: psw's "Writing for teaching"
+          requires that order. The solution shows the working, and the
+          theorem div states the result so a reader can cite it, with a
+          proof that stands alone and may also cite the exercise. Report
+          the restatement as a finding only when its proof merely points
+          back at the solution, or when it has no solution before it. The `check-corollary-sources` check covers a
+          corollary that names no earlier result, so do not repeat it.
+          (14) Apply every rule of the lab's writing guide, not only the
+          ones listed here (gha#2138, Morrison-Lab/ai-config#6465). When
+          the diff adds or changes prose, fetch psw's rules checklist,
+          https://morrison-lab.github.io/psw/chapters/summary.html, once,
+          and check each prose line the diff adds or changes against
+          every rule it lists. psw keeps that page current with each
+          rule it adds or edits, so it is the complete list. Follow a
+          rule's link when its one-line statement does not settle a
+          case, and link the rule's section in each prose finding. If the
+          fetch fails, say so in the review and apply the rules above.
 
           **Watch for AI hallucinations.** This diff may be partly
           machine-authored, so scrutinize it for confident-but-fabricated
@@ -898,6 +956,22 @@ runs:
           launch after it. Use WebSearch/WebFetch to check for it (and fetch
           any URL the PR already cites for it) before flagging it as a
           possible hallucination.
+
+          **A page or section locator in a source you cannot open.** Some
+          cited books live only in private repositories or behind paywalls,
+          so you may not be able to open the page a citation names
+          (gha#1375). Before reporting such a locator as unverified, read
+          the PR's description and comments (`gh pr view --json body,comments`,
+          whose comments carry `authorAssociation`) for
+          a quotation of the cited passage. Count the locator as checked
+          when a comment whose author association is OWNER, MEMBER, or
+          COLLABORATOR, or the PR description, quotes text at that page or
+          section, and the quoted text supports the claim the citation is
+          attached to. Do not carry the finding into later rounds after
+          that. When the quotation does not support the claim, report that
+          mismatch instead. When there is no quotation, report the locator
+          once as unverified and say that quoting the passage in a PR
+          comment settles it.
 
           ${{ inputs.use-posit-skills == 'true' && '**Posit critical review guidelines.** The `posit-dev@posit-dev-skills` plugin is active: apply the `critical-code-reviewer` rubric — evaluate correctness, edge cases, severity tiers (blocking, required changes, suggestions, noted), and maintain constructive scrutiny.' || '' }}
 
@@ -1010,6 +1084,22 @@ runs:
           rather than leaving the PR thread silent. Still close with the
           explicit `### Verdict` status line required above — restating that
           the prior verdict stands is not itself the status line.
+          When the prior verdict was not clean, a confirming review still
+          settles each of its findings under `### Earlier findings`, as the
+          Prior review context says: fixed, rebutted, or still open (gha#2270).
+
+          **Write the review as the lab's style guide asks
+          ([psw](https://morrison-lab.github.io/psw/chapters/software-text.html)),
+          because people read it to decide what to do next.**
+          Use the active voice and name who acts: "I checked", "the author
+          fixed", "this commit adds". Make the actor the subject, never a
+          clause: write "I did not check X", not "Whether X holds is not
+          settled". Answer each question the review raises. When you can check
+          something, check it and state the result; when you cannot, say what
+          you did not check, why, and who will. A sentence that only reports
+          that a question is open, such as "Whether the earlier findings are
+          still open is not settled by this review", is a defect in the
+          review, and the verdict classifier reads it as NOT_CLEAN.
           ${{ inputs.workflow-fallback == 'true' && '**Workflow-file fallback (gha#598).** This checkout restored the entire `.github/workflows/` tree (YAML and `scripts/`) from the default branch so the review would not execute untrusted workflow YAML from the PR head. On-disk files there are therefore NOT the PR versions. Take those diffs from the saved PR diff file and from `gh pr diff`. Do not `git checkout` PR-head files under `.github/workflows/` back into this tree.' || '' }}
           ${{ inputs.prompt-addendum }}
         # Forced off. Tag mode posts a live tracking comment through the

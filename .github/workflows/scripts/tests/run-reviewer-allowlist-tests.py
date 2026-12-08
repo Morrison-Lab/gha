@@ -87,6 +87,17 @@ REQUIRED_DENIALS = {
     # turns a clean diff into a NOT_CLEAN loop (gha#978).
     "Bash(*check-pr-fully-clean*)": "gate the diff verdict on its own in-flight check and a stale prior verdict",
     "Bash(*check-mr-fully-clean*)": "do the same through the GitLab twin of that instrument",
+    # Not mutations either: CI-state readers. The review judges the PR's
+    # content on its own terms, and a reviewer that read check state wrote
+    # "Needs more work, only until the checks finish" on a clean diff
+    # (gha#2332, psw#749).
+    "Bash(gh pr checks:*)": "read check-run state and gate the verdict on CI",
+    "Bash(gh pr status:*)": "read the PR's check summary and gate the verdict on CI",
+    "Bash(gh run:*)": "read workflow runs and gate the verdict on CI",
+    "Bash(*statusCheckRollup*)": "read check state through gh pr view --json",
+    "Bash(*check-runs*)": "read check runs through any HTTP client",
+    "Bash(*check-suites*)": "read check suites through any HTTP client",
+    "mcp__github_ci": "read CI status through the action's github_ci MCP server",
     # Not forge mutations, but the same load-bearing-after-widening argument:
     # these have no synchronous form or fail without verdicts in a one-shot CI run (gha#392, gha#532, gha#756).
     "ScheduleWakeup": "end the turn waiting for a wakeup that never fires",
@@ -226,6 +237,21 @@ def main() -> int:
         not param_allows,
         "no parameter-scoped rules in the allow list"
         + (f" (found: {', '.join(param_allows)})" if param_allows else ""),
+    )
+
+    # 6. The prompt sends the reviewer to the PR's comments for a quoted page
+    #    it cannot open (gha#1375), so the command it names must stay usable.
+    #    A deny rule matching `gh pr view` would leave the rule unfollowable.
+    prompt_text = path.read_text(encoding="utf-8")
+    check(
+        "gh pr view --json body,comments" in prompt_text,
+        "the prompt names the command that reads a quoted citation (gha#1375)",
+    )
+    blocking = [t for t in denied if t.startswith("Bash(gh pr view")]
+    check(
+        not blocking,
+        "`gh pr view` is not denied, so the quoted-citation rule can be followed"
+        + (f" (found: {', '.join(blocking)})" if blocking else ""),
     )
 
     print()

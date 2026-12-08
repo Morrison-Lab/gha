@@ -1,4 +1,6 @@
+import datetime
 import os
+import re
 import sys
 
 import pytest
@@ -11,6 +13,7 @@ DEFAULT = [
     r"Node\.js \d+ is deprecated\. The following actions target Node",
     r"^Canceling since a higher priority waiting request for",
     r"^The operation was canceled\.$",
+    r"^The run was canceled by @[A-Za-z0-9-]+(\[bot\])?\.$",
     r"not posting a stale review",
     r"^PR edits workflow files; restored",
     r"^Claude review verdict is not clean \(verdict: .+\)\.$",
@@ -21,6 +24,7 @@ DEFAULT = [
     r"^No files were found with the provided path: .*claude-execution-output\.json",
     r"^execution_file output not set; falling back to",
     r"^https?://\S+: Network error: SSL certificate not trusted\b.*the link is unverified, not known dead",
+    r"^(\[\d{3}\] )?https?://\S+: .* \((host did not answer,|server error) on a line this change does not add; not failing the check\)$",
     r"^wait-runner-capacity: still short after \d+ minutes",
     r"^prune-runner-workdir: measured .+ GB free, under \d+ GB",
     r"^fetch-pack: (invalid index-pack output|unexpected disconnect while reading sideband packet)",
@@ -28,6 +32,11 @@ DEFAULT = [
     r"^\d+ bytes of body are still expected$",
     r"^RPC failed; curl \d+\b",
     r"^the remote end hung up unexpectedly$",
+    r"^running the steps on the runner: the cluster job did not run normally$",
+    r"^Failed to restore: Aborting cache download as the download time exceeded the timeout\.$",
+    r"^Timed out waiting for analysis to finish processing\. Continuing\.$",
+    r"^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$",
+    r'^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.',
 ]
 
 
@@ -181,6 +190,24 @@ def test_superseded_job_cancellation_is_allowed():
     assert not g.find_violations([ann("failure", "The operation was canceled.")], set(g.LEVELS_ALL), DEFAULT)
 
 
+def test_manual_run_cancellation_is_allowed():
+    # Seen on lds run 39475711425, after `gh run cancel` (gha#1144).
+    for user in ("d-morrison", "github-actions[bot]"):
+        msg = f"The run was canceled by @{user}."
+        assert not g.find_violations([ann("failure", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_manual_cancellation_pattern_is_anchored_and_in_action_yml():
+    for msg in (
+        "Error: The run was canceled by @d-morrison.",
+        "The run was canceled by @d-morrison. Then the build failed.",
+        "The run was canceled by @two words.",
+    ):
+        assert g.find_violations([ann("failure", msg)], set(g.LEVELS_ALL), DEFAULT)
+    text = open(os.path.join(os.path.dirname(__file__), "..", "action.yml")).read()
+    assert r"^The run was canceled by @[A-Za-z0-9-]+(\[bot\])?\.$" in text
+
+
 def test_non_clean_review_verdict_is_allowed():
     for verdict in ("needs-more-work", "not-ready", "unknown"):
         msg = f"Claude review verdict is not clean (verdict: {verdict})."
@@ -235,8 +262,110 @@ def test_runner_hook_patterns_are_anchored_and_leave_other_text_gated():
 
 def test_action_default_allow_lists_the_runner_hook_and_git_transport_patterns():
     text = open(os.path.join(os.path.dirname(__file__), "..", "action.yml")).read()
-    for pattern in DEFAULT[-7:]:
+    for pattern in DEFAULT[-8:]:
         assert pattern in text
+
+
+def test_condor_batch_cluster_fallback_notice_is_allowed():
+    # condor-batch reran the steps on the runner; a failing step fails the job.
+    msg = "running the steps on the runner: the cluster job did not run normally"
+    assert not g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_condor_batch_runner_notices_stay_gated():
+    for msg in (
+        "running the steps on the runner: no cluster key on this runner",
+        "running the steps on the runner: the cluster job did not run normally; extra",
+        "Error: running the steps on the runner: the cluster job did not run normally",
+    ):
+        assert g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_action_default_allow_matches_the_test_mirror():
+    # Every pattern this file mirrors must be in the action's default list.
+    text = open(os.path.join(os.path.dirname(__file__), "..", "action.yml")).read()
+    for pattern in DEFAULT:
+        assert "\n      " + pattern + "\n" in text, pattern
+
+
+def test_codeql_cache_download_timeout_is_allowed():
+    # CodeQL's default setup warns when its cache download times out, then
+    # analyzes without the cache; its run cannot be re-run (gha#2167).
+    msg = "Failed to restore: Aborting cache download as the download time exceeded the timeout."
+    assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_codeql_processing_timeout_is_allowed():
+    # CodeQL's default setup warns when GitHub has not finished processing an
+    # uploaded analysis; the upload succeeded and the CodeQL check reports any
+    # alert on its own (gha#2284, seen on Morrison-Lab/psw#740).
+    msg = "Timed out waiting for analysis to finish processing. Continuing."
+    assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_codeql_processing_messages_stay_gated():
+    for msg in (
+        "Timed out waiting for analysis to finish processing.",
+        "Error: Timed out waiting for analysis to finish processing. Continuing.",
+        "Timed out waiting for analysis to finish processing. Continuing. Upload failed",
+    ):
+        assert g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_equation_render_crawl_skip_notice_is_allowed():
+    # check-equation-renders skips its crawl on a self-hosted runner, where CI
+    # rendering is banned (gha#2108); the skip is policy, not a defect.
+    # The message is read from the action itself, so rewording the notice
+    # fails here instead of reddening every gated commit (lds, 2026-11-29).
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "check-equation-renders", "action.yml")
+    match = re.search(r'::notice::([^"]+)"', open(path).read())
+    assert match, "check-equation-renders no longer emits its skip notice"
+    assert not g.find_violations([ann("notice", match.group(1))], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_equation_render_notices_stay_gated():
+    for msg in (
+        "equation-render crawl skipped on a self-hosted runner (gha#2108); 3 errors",
+        "Error: equation-render crawl skipped on a self-hosted runner (gha#2108)",
+    ):
+        assert g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_copilot_unknown_ccr_setting_warning_is_allowed():
+    # GitHub's copilot-pull-request-reviewer check warns about review settings
+    # its service does not know; no repository file sets them (gha#2258,
+    # seen on Morrison-Lab/mcs#217).
+    for key in ("ProgressiveRecencySuppression", "EnableRestrictedResultPublication", "ClassifyAllSeveritiesForRecency"):
+        msg = (
+            f'CCR setting for "{key}" does not exist and will be ignored. '
+            "Valid keys are: maxPromptTokens, splitLinesMaxGap, contextLines"
+        )
+        assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_ccr_messages_stay_gated():
+    for msg in (
+        'CCR setting for "maxPromptTokens" is invalid',
+        'Error: CCR setting for "X" does not exist and will be ignored.',
+        'CCR setting for "a b" does not exist and will be ignored.',
+    ):
+        assert g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_cache_restore_failures_stay_gated():
+    for msg in (
+        "Failed to restore: Cache service responded with 503",
+        "Failed to restore: Aborting cache download as the download time exceeded the timeout. Extra",
+        "Error: Failed to restore: Aborting cache download as the download time exceeded the timeout.",
+    ):
+        assert g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_condor_batch_fallback_notice_matches_the_action_text():
+    action = os.path.join(os.path.dirname(__file__), "..", "..", ".github", "actions", "condor-batch", "action.yml")
+    text = open(action).read()
+    assert 'echo "::notice::running the steps on the runner: $1"' in text
+    assert 'run_local "the cluster job did not run normally"' in text
 
 
 # The failure annotations of a checkout fetch that actions/checkout retried
@@ -436,6 +565,46 @@ def test_defer_while_running_posts_nothing_when_another_run_is_unfinished(monkey
     assert code == 0 and posted == [] and fetched == []
 
 
+def test_a_deferred_gate_names_the_runs_it_waits_on_in_the_summary(monkeypatch, tmp_path, capsys):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GATE_DEFER_WHILE_RUNNING", "true")
+    queued = dict(run(2, "pull_request", 1, status="queued", name="Quarto Preview Build", rid=20))
+    queued["created_at"] = "2026-11-20T07:38:00Z"
+    queued["html_url"] = "https://github.com/o/r/actions/runs/20"
+    runs = [run(1, "push", 1, rid=10), queued]
+    code, posted, _ = commit_mode(monkeypatch, runs, {10: [{"id": 100, "name": "a"}]}, {}, {100: 0})
+    assert code == 0 and posted == []
+    text = summary.read_text()
+    assert "Quarto Preview Build: queued for " in text and "actions/runs/20" in text
+    notice = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("::notice")]
+    assert len(notice) == 1 and "Quarto Preview Build: queued for " in notice[0]
+
+
+def test_a_deferral_notice_escapes_run_names(monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    g.report_deferral("abcdef0123", [{"name": "50% done\n::error::x", "status": "queued"}])
+    notice = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("::notice")]
+    assert notice == ["::notice title=Annotation gate deferred::abcdef0 waits on: 50%25 done ::error::x: queued"]
+
+
+def test_command_data_escapes_percent_and_line_breaks():
+    assert g.command_data("a%b\r\nc") == "a%25b%0D%0Ac"
+
+
+def test_waiting_lines_keep_a_run_name_on_one_line():
+    now = g.datetime.datetime(2026, 11, 20, tzinfo=g.datetime.timezone.utc)
+    r = {"name": "build\n## injected\r\nx", "status": "queued", "html_url": "https://e/1\n- y"}
+    assert g.waiting_lines([r], now) == ["build ## injected x: queued (https://e/1 - y)"]
+
+
+def test_waiting_lines_count_minutes_since_creation():
+    now = g.datetime.datetime(2026, 11, 20, 8, 22, tzinfo=g.datetime.timezone.utc)
+    r = {"name": "build", "status": "queued", "created_at": "2026-11-20T07:38:00Z"}
+    assert g.waiting_lines([r], now) == ["build: queued for 44 min"]
+    assert g.waiting_lines([{"name": "x", "status": "in_progress"}], now) == ["x: in_progress"]
+
+
 def test_defer_while_running_still_gates_when_every_run_has_finished(monkeypatch):
     monkeypatch.setenv("GATE_DEFER_WHILE_RUNNING", "true")
     runs = [run(1, "push", 1, rid=10)]
@@ -472,6 +641,37 @@ def test_demoted_untrusted_certificate_warning_is_allowed():
 def test_undemoted_certificate_error_is_still_a_violation():
     msg = DEMOTED.split(" (the host")[0]
     assert g.find_violations([ann("failure", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+HOST_DOWN = (
+    "https://web.stanford.edu/class/cs109/: Network error: Connection failed. Check network"
+    " connectivity and firewall settings (error sending request for url"
+    " (https://web.stanford.edu/class/cs109/)) (host did not answer, on a line this change"
+    " does not add; not failing the check)"
+)
+SERVER_ERROR = (
+    "[503] https://example.org/a: Service Unavailable"
+    " (server error on a line this change does not add; not failing the check)"
+)
+
+
+def test_demoted_unreachable_host_warning_is_allowed():
+    """gha#2121 demotes it to a warning; the gate must not fail on it again."""
+    assert not g.find_violations([ann("warning", HOST_DOWN)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_demoted_server_error_warning_is_allowed():
+    assert not g.find_violations([ann("warning", SERVER_ERROR)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_unreachable_host_on_an_added_line_is_still_a_violation():
+    msg = HOST_DOWN.split(" (host did not answer")[0]
+    assert g.find_violations([ann("failure", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_a_suffix_quoted_mid_message_is_not_allowed():
+    msg = "some step quoted (host did not answer, on a line this change does not add; not failing the check) and more"
+    assert g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_commit_mode_gates_the_attempt_a_run_reports_now_not_the_listing(monkeypatch):
@@ -562,3 +762,95 @@ def test_backfill_fails_and_posts_a_failure_when_a_head_has_an_unallowed_annotat
     bad = ("job", {"annotation_level": "warning", "message": "odd"})
     code, posted = backfill_mode(monkeypatch, ["a1"], set(), runs, found=[bad])
     assert code == 1 and posted[0][4] is False
+
+
+def repair_mode(monkeypatch, review_runs, gated, deferred=False, other_runs=()):
+    """Run commit mode with GATE_REPAIR_WORKFLOWS set; return (code, posted shas)."""
+    for key in ("GATE_RUN_ID", "GATE_RUN_ATTEMPT", "GITHUB_JOB", "GATE_ALLOW", "GATE_DEFAULT_ALLOW", "GITHUB_EVENT_NAME"):
+        monkeypatch.delenv(key, raising=False)
+    env = {"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_WORKFLOW": "Annotation gate",
+           "GATE_ALL_RUNS": "true", "GATE_HEAD_SHA": "main1", "GATE_REPAIR_WORKFLOWS": "Claude Code Review",
+           "GATE_DEFER_WHILE_RUNNING": "true"}
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    posted = []
+
+    def fake_api(url, token):
+        if "/commits/" in url:
+            sha = url.split("/commits/")[1].split("/")[0]
+            return {"check_runs": [{"completed_at": gated[sha]}] if sha in gated else []}
+        return {"run_attempt": 1}
+
+    def fake_paged(url, token, key=None):
+        if key == "workflows":
+            return iter([{"id": 7, "name": "Claude Code Review"}, {"id": 8, "name": "Other"}])
+        if key == "workflow_runs" and "/workflows/7/runs" in url:
+            return iter(review_runs)
+        if key == "workflow_runs" and "head_sha=main1" in url:
+            return iter(list(other_runs))
+        if key == "workflow_runs":
+            sha = url.split("head_sha=")[1]
+            return iter([r for r in review_runs if r["head_sha"] == sha])
+        if key == "check_runs":
+            return iter([])
+        raise AssertionError(url)
+
+    monkeypatch.setattr(g, "api", fake_api)
+    monkeypatch.setattr(g, "paged", fake_paged)
+    monkeypatch.setattr(g, "current_attempts", lambda base, repo, token, targets: targets)
+    monkeypatch.setattr(g, "gate_jobs", lambda *args: ([], 1))
+    monkeypatch.setattr(g, "post_check_run", lambda *args: posted.append(args[3]))
+    return g.main(), posted
+
+
+def finished_review(sha, updated):
+    return {"id": 1, "workflow_id": 7, "event": "pull_request", "run_number": 1, "run_attempt": 2, "name": "Claude Code Review",
+            "status": "completed", "head_sha": sha, "updated_at": updated}
+
+
+def test_repair_gates_again_a_head_whose_review_rerun_finished_after_its_gate(monkeypatch):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    stamp = lambda minutes: (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    code, posted = repair_mode(monkeypatch, [finished_review("pr1", stamp(5))], {"pr1": stamp(60)})
+    assert code == 0 and posted == ["main1", "pr1"]
+
+
+def test_repair_keeps_a_head_whose_gate_finished_after_the_review(monkeypatch):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    stamp = lambda minutes: (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    code, posted = repair_mode(monkeypatch, [finished_review("pr1", stamp(30))], {"pr1": stamp(5)})
+    assert posted == ["main1"]
+
+
+def test_repair_ignores_a_review_that_finished_before_the_window(monkeypatch):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    old = (now - datetime.timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    code, posted = repair_mode(monkeypatch, [finished_review("pr1", old)], {})
+    assert posted == ["main1"]
+
+
+def test_repair_skips_a_first_attempt(monkeypatch):
+    # A first attempt's completion already started a gate, so the repair
+    # spends no API calls on its commit.
+    now = datetime.datetime.now(datetime.timezone.utc)
+    stamp = lambda minutes: (now - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    first = dict(finished_review("pr1", stamp(5)), run_attempt=1)
+    code, posted = repair_mode(monkeypatch, [first], {"pr1": stamp(60)})
+    assert code == 0 and posted == ["main1"]
+
+
+def test_repair_is_off_without_workflow_names(monkeypatch):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    recent = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    code, posted = repair_mode(monkeypatch, [finished_review("pr1", recent)], {})
+    monkeypatch.setenv("GATE_REPAIR_WORKFLOWS", "")
+    posted.clear()
+    assert g.repair({"base": "b", "repo": "r", "token": "t", "workflow": "Annotation gate"}, "main1") == 0 and posted == []
+
+
+def test_repair_does_not_run_when_the_gate_deferred(monkeypatch):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    recent = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    still = {"id": 9, "name": "Check", "status": "in_progress", "workflow_id": 9, "event": "push", "run_number": 1, "run_attempt": 1}
+    code, posted = repair_mode(monkeypatch, [finished_review("pr1", recent)], {}, other_runs=[still])
+    assert code == 0 and posted == []

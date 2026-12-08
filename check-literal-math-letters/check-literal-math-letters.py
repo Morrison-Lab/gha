@@ -75,13 +75,27 @@ Configuration (environment variables, set by the composite action):
   LML_FAIL          "true" => exit 1 on a finding; default "false" => annotate
                     with warnings only.
   LML_WHOLE_TREE    "true" => scan every tracked matching file in full.
+  LML_LETTERS       Space-separated letters or Greek commands (``J``,
+                    ``\theta``). When set, only these are flagged, in either
+                    mode, so a caller can block one letter whose macro is
+                    certain (``J`` for ``\objfn``) without the noise of the
+                    rest. Deprecated macros are still flagged.
+  LML_WRAPPERS      Space-separated generic wrapper macros (``\vecf \vec``).
+                    A direct use of one in math is flagged in either mode,
+                    and whatever ``LML_LETTERS`` says, because it means the
+                    writer typed ``\vecf{z}`` where a semantic macro such as
+                    ``\vdesign`` belongs (Morrison-Lab/lds#2881).
 """
 
 import os
 import re
-import subprocess
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -141,6 +155,7 @@ LATIN_SUGGESTIONS = {
     "n": r"\nobs if this is the number of observations",
     "L": r"\loss if this is the loss function",
     "e": r"\euler (or \e{...} for a power) if this is Euler's number",
+    "J": r"\objfn (or \objfnf{...} for its value) if this is an objective or cost function",
 }
 GREEK_SUGGESTIONS = {
     "theta": r"\param if this is a generic parameter",
@@ -161,6 +176,16 @@ LOGODDS_CONTEXT_RE = re.compile(r"(?<!\\)\b(?:log[- ]?odds|logits?)\b", re.IGNOR
 LOGODDS_EXEMPT_RE = re.compile(r"\b(?:wald|quantiles?|statistics?|tests?|z-scores?)\b", re.IGNORECASE)
 LOGODDS_LETTER_RE = re.compile(r"(?<![\\A-Za-z0-9_^])([zF])(?![A-Za-z0-9_^(])")
 LOGODDS_SUFFIX = "[log-odds]"
+# A line that names a classification rule or classifier and writes it as a
+# bare `c` or `c(...)` in math. The course symbol is \classrule, with
+# \classrulef{x} for the predicted class (Ezra, 2026-12-06, macros#490).
+# Unlike the log-odds rule, an applied `c(x)` is flagged, since the call is
+# the usual way the rule is written; a subscripted or superscripted `c`
+# (`c_k`, `c^2`) and a `c` inside a longer symbol are not. Its tokens survive
+# LML_LETTERS (see _kept), so a letters-only caller such as lds still gets it.
+CLASSRULE_CONTEXT_RE = re.compile(r"(?<!\\)\b(?:classification rules?|classifiers?|decision rules?)\b", re.IGNORECASE)
+CLASSRULE_LETTER_RE = re.compile(r"(?<![\\A-Za-z0-9_^])(c)(?![A-Za-z0-9_^])")
+CLASSRULE_SUFFIX = "[classification-rule]"
 # The label strings of a plot in a code chunk: the strings inside ggplot2's
 # labs(), xlab(), ylab(), ggtitle(), expression() and scale_*(), matplotlib's
 # set_xlabel(), set_ylabel(), set_title() and legend(), and the value of a
@@ -223,11 +248,22 @@ UNICODE_GREEK = {
 # `p` pass. Off by default; set by LML_MODE=known.
 KNOWN_ONLY = False
 
+# Letters-only mode: when non-empty, only these tokens (``J``, ``\theta``)
+# are reported, whatever the mode; deprecated macros still are. Set by
+# LML_LETTERS.
+ONLY_LETTERS: Set[str] = set()
+
 # Macros the library marks "deprecated, use \x" in interpretations.tsv:
 # name (no backslash) -> replacement (with backslash). Loaded from
 # LML_DEPRECATED_FILES; a use of one is flagged in either mode.
 DEPRECATED: Dict[str, str] = {}
 DEPRECATED_RE = re.compile(r"deprecated,\s*use\s+(\\[A-Za-z]+)")
+
+# Generic notation wrappers (``\vecf``, ``\vec``): macros that only mark a
+# symbol's type, so a direct use in content means no semantic macro names the
+# quantity. Names without the backslash, from LML_WRAPPERS; a use of one is
+# flagged in either mode, as a deprecated macro is.
+WRAPPERS: Set[str] = set()
 
 GENERIC_ADVICE = (
     "use the semantic macro for this quantity (see interpretations.tsv in "
@@ -273,40 +309,6 @@ class Finding(NamedTuple):
 class Div(NamedTuple):
     length: int
     notation: bool
-
-
-def _mask_code_spans(line: str) -> str:
-    """Blank inline code spans, closed by a backtick run of equal length."""
-    out = list(line)
-    i, n = 0, len(line)
-    while i < n:
-        if line[i] != "`":
-            i += 1
-            continue
-        j = i
-        while j < n and line[j] == "`":
-            j += 1
-        run = j - i
-        k = j
-        close = -1
-        while k < n:
-            if line[k] == "`":
-                m = k
-                while m < n and line[m] == "`":
-                    m += 1
-                if m - k == run:
-                    close = k
-                    break
-                k = m
-            else:
-                k += 1
-        if close < 0:
-            i = j
-            continue
-        for p in range(i, close + run):
-            out[p] = " "
-        i = close + run
-    return "".join(out)
 
 
 def _mask_html_comments(line: str, in_comment: bool) -> Tuple[str, bool]:
@@ -376,7 +378,7 @@ def scan_math(text: str) -> List[str]:
             if name in GREEK_COMMANDS:
                 if not KNOWN_ONLY or name in GREEK_SUGGESTIONS:
                     tokens.append("\\" + name)
-            elif name in DEPRECATED:
+            elif name in DEPRECATED or name in WRAPPERS:
                 tokens.append("\\" + name)
             if name in SKIP_ARG_COMMANDS:
                 if j < n and text[j] == "*":
@@ -642,7 +644,7 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
                     divs.pop()  # Pandoc: any fence line closes the innermost div
                 continue
 
-        line = _mask_code_spans(line).replace("\\$", "  ")
+        line = mdmask.mask_code_spans(line).replace("\\$", "  ")
         math: List[str] = []
 
         if env is not None:
@@ -692,6 +694,13 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
                     if letter in tokens:  # the generic token says it already
                         tokens.remove(letter)
                     tokens.append(letter + LOGODDS_SUFFIX)
+        if CLASSRULE_CONTEXT_RE.search(line):
+            for seg in math:
+                for cm in CLASSRULE_LETTER_RE.finditer(_blank_text_args(seg)):
+                    letter = cm.group(1)
+                    if letter in tokens:  # the generic token says it already
+                        tokens.remove(letter)
+                    tokens.append(letter + CLASSRULE_SUFFIX)
         if tokens:
             findings.append(Finding(lineno, tuple(tokens)))
     return findings, spans
@@ -702,10 +711,16 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
 def _describe(token: str) -> str:
     if token.startswith("\\") and token[1:] in DEPRECATED:
         return f"{token} is deprecated -> {DEPRECATED[token[1:]]}"
+    if token.startswith("\\") and token[1:] in WRAPPERS:
+        return (f"{token} is a generic wrapper -> use the semantic macro that "
+                f"names this quantity, or add one to Morrison-Lab/macros")
     if token.endswith(LOGODDS_SUFFIX):
         letter = token[0]
         return (f"{letter} -> \\logodds if this is the log-odds "
                 f"(the course symbol is eta, not {letter})")
+    if token.endswith(CLASSRULE_SUFFIX):
+        return ("c -> \\classrule if this is a classification rule, "
+                "or \\classrulef{x} for the class it predicts at x")
     if token.startswith("\\"):
         suggestion = GREEK_SUGGESTIONS.get(token[1:])
     else:
@@ -726,100 +741,7 @@ def format_message(tokens: Tuple[str, ...]) -> str:
 
 # -- Git plumbing ------------------------------------------------------------
 
-def _run_git(args: List[str]) -> Optional[str]:
-    res = subprocess.run(
-        ["git", "-c", "core.quotepath=false", *args],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace",
-    )
-    return res.stdout if res.returncode == 0 else None
-
-
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-
-
-def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
-    """Added ``{path: {line_number: text}}`` and the set of deleted texts.
-
-    Hunk header counts decide where a hunk ends, so an added line that begins
-    with two plus signs is never mistaken for a ``+++`` file header.
-    """
-    added: Dict[str, Dict[int, str]] = {}
-    deleted: Set[str] = set()
-    path: Optional[str] = None
-    old_left = new_left = new_line = 0
-    for line in diff.splitlines():
-        if old_left > 0 or new_left > 0:
-            if line.startswith("+"):
-                if path is not None:
-                    added[path][new_line] = line[1:]
-                new_line += 1
-                new_left -= 1
-            elif line.startswith("-"):
-                deleted.add(line[1:])
-                old_left -= 1
-            continue
-        if line.startswith("+++ "):
-            target = line[4:].rstrip("\t")
-            path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
-            if path is not None:
-                added.setdefault(path, {})
-            continue
-        m = _HUNK_RE.match(line)
-        if m:
-            old_left = int(m.group(1)) if m.group(1) is not None else 1
-            new_line = int(m.group(2))
-            new_left = int(m.group(3)) if m.group(3) is not None else 1
-    return added, deleted
-
-
-def _glob_to_regex(pat: str) -> "re.Pattern[str]":
-    """Translate a path glob to an anchored regex; supports ``**``, ``*``, ``?``."""
-    i, n, out = 0, len(pat), []
-    while i < n:
-        c = pat[i]
-        if c == "*":
-            if pat[i:i + 2] == "**":
-                i += 2
-                if pat[i:i + 1] == "/":
-                    out.append("(?:.*/)?")
-                    i += 1
-                else:
-                    out.append(".*")
-            else:
-                out.append("[^/]*")
-                i += 1
-        elif c == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(c))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
-
-
-def compile_ignores(patterns: List[str]) -> List["re.Pattern[str]"]:
-    compiled = []
-    for pat in patterns:
-        compiled.append(_glob_to_regex(pat))
-        if "*" not in pat and "?" not in pat:
-            compiled.append(_glob_to_regex(pat.rstrip("/") + "/**"))
-    return compiled
-
-
-def _ignored(rel: str, ignores: List["re.Pattern[str]"]) -> bool:
-    return any(r.match(rel) for r in ignores)
-
-
-def _split_list(value: str) -> List[str]:
-    return [p.strip() for p in re.split(r"[,\n]", value) if p.strip()]
-
-
-def _env_flag(name: str, default: bool) -> bool:
-    value = os.environ.get(name, "").strip().lower()
-    if not value:
-        return default
-    return value in ("1", "true", "yes", "on")
+compile_ignores = diffscope.compile_ignores
 
 
 class Report(NamedTuple):
@@ -830,15 +752,24 @@ class Report(NamedTuple):
     skipped: bool
 
 
-def _read_lines(path: str) -> Optional[List[str]]:
-    try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
-        return None
-    if lines and lines[-1] == "":
-        lines.pop()  # the newline ending the file does not start a line
-    return lines
+def _kept(token: str) -> bool:
+    if token.startswith("\\") and (token[1:] in DEPRECATED or token[1:] in WRAPPERS):
+        return True
+    if token.endswith(CLASSRULE_SUFFIX):  # a context rule, kept in every mode
+        return True
+    return token in ONLY_LETTERS
+
+
+def restrict_to_letters(findings: List[Finding]) -> List[Finding]:
+    """Drop the tokens ``ONLY_LETTERS`` does not name; unchanged when it is empty."""
+    if not ONLY_LETTERS:
+        return findings
+    kept: List[Finding] = []
+    for finding in findings:
+        tokens = tuple(t for t in finding.tokens if _kept(t))
+        if tokens:
+            kept.append(Finding(finding.line, tokens))
+    return kept
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
@@ -846,25 +777,25 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     """Scan the added lines since ``base_ref``, or every line when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
-        out = _run_git(["ls-files", "--", *globs])
-        if out is None:
+        paths = diffscope.git_paths(["ls-files", "--", *globs])
+        if paths is None:
             return Report([], 0, 0, 0, True)
-        for rel in out.splitlines():
-            if rel and not _ignored(rel, ignores):
+        for rel in paths:
+            if not diffscope.ignored(rel, ignores):
                 wanted[rel] = None
     else:
         if not base_ref:
             return Report([], 0, 0, 0, True)
-        base = _run_git(["merge-base", base_ref, "HEAD"])
+        base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
             return Report([], 0, 0, 0, True)
-        diff = _run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
-                         base.strip(), "--", *globs])
+        diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
+                                  base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, 0, 0, True)
-        added, deleted = parse_diff(diff)
+        added, deleted = diffscope.parse_diff(diff)
         for rel, numbered in added.items():
-            if _ignored(rel, ignores):
+            if diffscope.ignored(rel, ignores):
                 continue
             wanted[rel] = {n for n, text in numbered.items()
                            if not (text.strip() and text in deleted)}
@@ -872,7 +803,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     findings: List[Tuple[str, Finding]] = []
     files = lines = spans = 0
     for rel in sorted(wanted):
-        content = _read_lines(rel)
+        content = diffscope.read_lines(rel)
         if content is None:
             continue
         files += 1
@@ -880,7 +811,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         lines += len(content) if keep is None else len(keep)
         file_findings, file_spans = scan_file(content)
         spans += file_spans
-        for finding in file_findings:
+        for finding in restrict_to_letters(file_findings):
             if keep is None or finding.line in keep:
                 findings.append((rel, finding))
     return Report(findings, files, lines, spans, False)
@@ -889,9 +820,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
 def main() -> int:
     base_ref = os.environ.get("LML_BASE_REF", "").strip()
     globs = os.environ.get("LML_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
-    ignores = compile_ignores(_split_list(os.environ.get("LML_PATHS_IGNORE", "")))
-    fail = _env_flag("LML_FAIL", _DEFAULT_FAIL)
-    whole_tree = _env_flag("LML_WHOLE_TREE", False)
+    ignores = compile_ignores(
+        diffscope.split_list(os.environ.get("LML_PATHS_IGNORE", "")))
+    fail = diffscope.env_flag("LML_FAIL", _DEFAULT_FAIL)
+    whole_tree = diffscope.env_flag("LML_WHOLE_TREE", False)
 
     global KNOWN_ONLY
     mode = os.environ.get("LML_MODE", "all").strip().lower() or "all"
@@ -901,6 +833,13 @@ def main() -> int:
     KNOWN_ONLY = mode == "known"
     for path in os.environ.get("LML_DEPRECATED_FILES", "").split():
         DEPRECATED.update(load_deprecated(path))
+    WRAPPERS.clear()
+    WRAPPERS.update(w.lstrip("\\") for w in os.environ.get("LML_WRAPPERS", "").split())
+    ONLY_LETTERS.clear()
+    ONLY_LETTERS.update(os.environ.get("LML_LETTERS", "").split())
+    if ONLY_LETTERS:
+        # The named letters are flagged whether or not they have a macro.
+        KNOWN_ONLY = False
 
     report = run_check(base_ref, globs, ignores, whole_tree)
 

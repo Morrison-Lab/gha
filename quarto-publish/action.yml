@@ -83,13 +83,33 @@ inputs:
       FORMAT` process, after the normal render. One process over a large
       project grows until Deno hits its heap cap; a fresh process per file
       keeps memory flat. List the other formats in `formats` so the normal
-      pass does not render these formats too.
+      pass does not render these formats too. A format listed in both
+      renders only in this pass (mds#964).
     default: ''
+  per-file-shard:
+    description: >-
+      Render only shard I of N of the `per-file-formats` pass, given as `I/N`
+      (gha#1420). The files that declare one of those formats are dealt out in
+      turn, so N jobs with I = 1 .. N render each file once between them. Empty
+      renders every file.
+    default: ''
+  skip-project-render:
+    description: >-
+      Skip the whole-project render (`formats`, or one plain `quarto render`)
+      and run only the `per-file-formats` pass. The parallel publish sets it
+      on its per-file jobs (gha#1420). Fails when `per-file-formats` is empty.
+    default: 'false'
   freeze-cache:
     description: >-
       Restore and save Quarto _freeze directory via actions/cache keyed on
       renv.lock and commit SHA.
     default: 'false'
+  freeze-cache-save:
+    description: >-
+      Save `_freeze` after the render, when `freeze-cache` is true. Set
+      'false' on all but one of several jobs that render the same commit, so
+      they do not race to save one cache key (gha#1420).
+    default: 'true'
   incremental-cache:
     description: >-
       After a successful render, also save `_freeze`, the output directory and
@@ -115,7 +135,9 @@ inputs:
       (apt packages, Chrome, Quarto, R, Julia and its cache), ignore `tinytex`
       for the install, and install `r-packages` with pak into the runner's
       user library. renv, the JuliaCall setup, TinyTeX packages and the
-      freeze cache still run.
+      freeze cache still run. A tool package in `apt-packages` (such as
+      librsvg2-bin) that the runner lacks fails the job at once, naming the
+      runner; any other missing package is a warning.
     default: 'false'
   deno-v8-options:
     description: >-
@@ -153,8 +175,12 @@ inputs:
       (`set-mtimes-from-git.py` needs it).
     default: 'false'
   cluster-head:
-    description: Cluster head (or list of heads) for `cluster-render`; see `condor-batch` `head`.
-    default: cse-head.cluster.cs.wwu.edu
+    description: >-
+      Cluster head (or list of heads) for `cluster-render`; see `condor-batch` `head`.
+      Empty spreads jobs over cse-head and csci-head,
+      plus the csci-lab desktop pool (port 922) when `cluster-image-file` is set,
+      since that pool has no cluster home to read `cluster-image` from (gha#1518).
+    default: ''
   cluster-image:
     description: Apptainer image on the cluster home that `cluster-render` runs in (`condor-batch` `image`). Required with `cluster-render`.
     default: ''
@@ -164,6 +190,15 @@ inputs:
 runs:
   using: composite
   steps:
+    # CI rendering on the self-hosted runners (cf463-01, cf463-02) and on
+    # Ezra's Mac is banned (Ezra, 2026-11-17; gha#2108). A self-hosted runner
+    # may only submit the render to the cluster, so fail before any setup.
+    - name: Refuse a render on a self-hosted runner
+      if: runner.environment == 'self-hosted' && inputs.cluster-render != 'true'
+      shell: bash
+      run: |
+        echo "::error::CI rendering on self-hosted runners is banned (gha#2108). Set cluster-render: true, or run this job on a GitHub-hosted runner."
+        exit 1
     - name: Put the runner's preinstalled tools on PATH
       if: inputs.preinstalled-toolchain == 'true'
       shell: bash
@@ -191,6 +226,15 @@ runs:
         add_newest quarto "$HOME/opt/quarto-*/bin"
         add_newest julia "$HOME/opt/julia-*/bin" "$HOME/.juliaup/bin" "$HOME/julia-*/bin"
         add_newest pdflatex "$HOME/.TinyTeX/bin/*"
+
+    - name: Check apt packages on the preinstalled toolchain
+      if: inputs.apt-packages != '' && inputs.preinstalled-toolchain == 'true'
+      shell: bash
+      env:
+        APT_PACKAGES: ${{ inputs.apt-packages }}
+        CLUSTER_RENDER: ${{ inputs.cluster-render }}
+      # Fail now, naming the runner, rather than mid-render (gha#1758).
+      run: bash "${{ github.action_path }}/../scripts/check-preinstalled-apt-packages.sh"
 
     - name: Install apt packages
       if: inputs.apt-packages != '' && inputs.preinstalled-toolchain != 'true'
@@ -391,7 +435,6 @@ runs:
         restore-keys: |
           quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-
           quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
-          quarto-freezer-${{ runner.os }}-
 
     # See the matching step in preview/action.yml: drop the frozen results of
     # pages whose own file, included subfiles or data files changed since the
@@ -452,12 +495,16 @@ runs:
         RENDER_PROFILE: ${{ inputs.render-profile }}
         FORMATS: ${{ inputs.formats }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_SHARD: ${{ inputs.per-file-shard }}
+        SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
         PER_FILE_SCRIPT: ${{ github.action_path }}/render-per-file.py
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/redirect-stubs.py
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
         SETUP_JULIA: ${{ inputs.setup-julia }}
-      run: bash "$GITHUB_ACTION_PATH/render-site.sh"
+        # A slot caps the renders running at once on a self-hosted host (gha#2062).
+        SLOT_SCRIPT: ${{ github.action_path }}/../scripts/with-render-slot.sh
+      run: bash "$SLOT_SCRIPT" bash "$GITHUB_ACTION_PATH/render-site.sh"
 
     # The job has no runner environment, so the render's inputs travel as
     # assignments on the command line, quoted with printf %q.
@@ -471,8 +518,11 @@ runs:
         RENDER_PROFILE: ${{ inputs.render-profile }}
         FORMATS: ${{ inputs.formats }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_SHARD: ${{ inputs.per-file-shard }}
+        SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
+        R_PACKAGES: ${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}
         SETUP_JULIA: ${{ inputs.setup-julia }}
       run: bash "$GITHUB_ACTION_PATH/plan-cluster-render.sh"
 
@@ -480,15 +530,16 @@ runs:
       if: inputs.cluster-render == 'true'
       uses: Morrison-Lab/gha/.github/actions/condor-batch@v3
       with:
-        head: ${{ inputs.cluster-head }}
+        head: ${{ inputs.cluster-head || (inputs.cluster-image-file != '' && 'cse-head.cluster.cs.wwu.edu csci-head.cluster.cs.wwu.edu csci-lab-head.cs.wwu.edu:922' || 'cse-head.cluster.cs.wwu.edu csci-head.cluster.cs.wwu.edu') }}
         image: ${{ inputs.cluster-image }}
         image-file: ${{ inputs.cluster-image-file }}
         steps: ${{ steps.cluster-plan.outputs.steps }}
         output: ${{ inputs.path }}/${{ inputs.output-dir }},${{ inputs.path }}/_freeze,${{ inputs.path }}/.quarto
+        allow-local-fallback: 'false'
 
     - name: Save Quarto freeze
       if: >-
-        always() && inputs.freeze-cache == 'true' &&
+        always() && inputs.freeze-cache == 'true' && inputs.freeze-cache-save == 'true' &&
         (success() || inputs.freeze-cache-save-on-failure == 'true')
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
