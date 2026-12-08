@@ -36,6 +36,12 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
+    # PyYAML reads the sidebar of _quarto-website.yml into the graph's modules,
+    # which the site-wide tree groups by; without it the tree groups by page only.
+    - name: Install PyYAML
+      shell: bash
+      run: python3 -m pip install --quiet pyyaml
+
     - name: Build the dependency graph
       shell: bash
       env:

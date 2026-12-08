@@ -30,5 +30,16 @@ It holds one graph focused on that div, read top to bottom: prerequisites above,
 Each box takes the color of its div type, matching the notes' div colors.
 
 Optional: an element with id `dependency-graph-page` gets one more folded block, a graph of every definition and result on that page.
+An element with id `dependency-graph-prereqs` gets a folded graph of every definition and result on other pages that its page builds on.
+An element with id `dependency-graph-site` gets one tree of every definition and result on the site.
+An element with id `dependency-graph-all` and a `data-json` attribute,
+a comma-separated list of several sites' `dependency-graph.json` URLs,
+gets one tree of all those sites.
+Those two large trees have a Layout menu (radial, the default, rings, or layered) and a Group-by menu.
+The single-site tree groups by module and page.
+The graph's `modules` are the sidebar sections of `_quarto-website.yml`, in reading order.
+Reading them needs PyYAML, which the action installs.
+Without it the tree groups by page.
+
 The script prints cycles and forward references.
 A forward reference is a div that uses one defined later on its page.

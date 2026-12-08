@@ -54,6 +54,27 @@ Uses @def-early.
 SUB = "::: {#def-one}\n\n#### One\n\nNo references.\n\n:::\n"
 PAGE_B = "::: {#thm-b}\nUses [one](a.qmd#def-one).\n:::\n"
 
+# Pages b and a in module M1 (a through a nested section), c in M2; "Home" and "Notes" are not modules.
+SIDEBAR = """website:
+  sidebar:
+    contents:
+      - text: Home
+        href: index.qmd
+      - section: Notes
+        contents:
+          - section: M1
+            contents:
+              - chapters/b.qmd
+              - section: Nested
+                contents:
+                  - href: chapters/a.qmd
+          - section: M2
+            contents:
+              - chapters/missing.qmd
+              - chapters/c.qmd
+              - chapters/b.qmd
+"""
+
 # A proof right after its result belongs to it; a proof after other text does not.
 PAGE_C = """::: {#thm-c}
 Statement without references.
@@ -123,6 +144,8 @@ def main() -> int:
         (root / "chapters" / "_include.qmd").write_text("::: {#def-hidden}\nHidden\n:::\n")
         nodes, edges, forward, _ = bdg.build(root, "t")
         cycles = bdg.find_cycles(nodes, edges)
+        (root / "_quarto-website.yml").write_text(SIDEBAR)
+        mods = bdg.modules(root, "chapters")
         (root / "chapters" / "a.qmd").rename(root / "a.qmd")
         (root / "chapters" / "b.qmd").rename(root / "b.qmd")
         (root / "chapters" / "c.qmd").rename(root / "c.qmd")
@@ -134,6 +157,10 @@ def main() -> int:
         if not ok:
             failures.append(name)
 
+    check("modules follow the sidebar: a section of sections is not a module, a nested section stays in its module,"
+          " a page listed twice stays in its first module, and a missing page is dropped",
+          mods == [{"title": "M1", "pages": [{"page": "b", "title": "b"}, {"page": "a", "title": "A"}]},
+                   {"title": "M2", "pages": [{"page": "c", "title": "c"}]}])
     check("subfile div found with its title", nodes["t/a#def-one"]["title"] == "One")
     check("@id edge", ("t/a#def-two", "t/a#def-one") in edge_set)
     check("page.qmd#id edge", ("t/a#def-two", "t/b#thm-b") in edge_set
