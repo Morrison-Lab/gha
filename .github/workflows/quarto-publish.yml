@@ -145,8 +145,9 @@ on:
         description: >-
           Fail the build if the render log holds a warning that allow-render-warnings does not cover
           (Quarto's WARN, Pandoc's [WARNING], or R's Warning message). Each one becomes an annotation either way.
+          Off by default, so a warning never stops a deploy; preview.yml fails on them by default.
         type: boolean
-        default: true
+        default: false
       allow-render-warnings:
         description: Newline-separated Python regular expressions for known-benign render warnings, which then do not fail the build.
         type: string

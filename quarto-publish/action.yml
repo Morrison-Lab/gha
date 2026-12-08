@@ -150,7 +150,9 @@ inputs:
       `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's
       `[WARNING]`, or R's `Warning message:`. Each such warning becomes an
       annotation either way; 'false' makes them warnings instead of errors.
-    default: 'true'
+      Off by default here, so a warning never stops a site from deploying;
+      the `preview` action fails on them by default instead.
+    default: 'false'
   allow-render-warnings:
     description: >-
       Newline-separated Python regular expressions for known-benign render
