@@ -709,9 +709,10 @@
       layers(mine, nodes, uses), edges, g, false);
   }
 
-  /* Optional: an element with id "dependency-graph-prereqs" (filters/page-prerequisites.lua puts one
-     in a page's "Before you start" callout) gets a folded graph of everything on other pages that
-     this page builds on, directly or through a chain, prerequisites at the top. */
+  /* Optional: an element with id "dependency-graph-prereqs" gets a folded graph of everything on
+     other pages that this page builds on, directly or through a chain, prerequisites at the top.
+     A site places the element itself; lds's own filters/page-prerequisites.lua puts one in each
+     page's "Before you start" callout.  On a page with no such element this function does nothing. */
   function pagePrereqs(g, nodes, uses) {
     var host = document.getElementById("dependency-graph-prereqs");
     if (!host) return;
