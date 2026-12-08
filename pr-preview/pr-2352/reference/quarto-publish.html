@@ -1595,8 +1595,8 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>fail-on-render-warning</code></td>
 <td>boolean</td>
-<td><code>true</code></td>
-<td>Fail the build if the render log holds a warning that <code>allow-render-warnings</code> does not cover: Quarto’s <code>WARN</code>, Pandoc’s <code>[WARNING]</code>, or R’s <code>Warning message:</code>. Each such warning becomes an annotation either way; <code>false</code> makes them warnings instead of errors.</td>
+<td><code>false</code></td>
+<td>Fail the build if the render log holds a warning that <code>allow-render-warnings</code> does not cover: Quarto’s <code>WARN</code>, Pandoc’s <code>[WARNING]</code>, or R’s <code>Warning message:</code>. Each such warning becomes an annotation either way; <code>false</code> makes them warnings instead of errors. Off by default, so a warning never stops a deploy; <code>preview</code> fails on them by default.</td>
 </tr>
 <tr class="even">
 <td><code>allow-render-warnings</code></td>
@@ -1758,7 +1758,7 @@ cookieconsent.run({
 <span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental-cache: true  # also save the bundle an incremental preview restores</span></span>
 <span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails</span></span>
 <span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288'</span></span>
-<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: false # annotate render warnings without failing (default true fails)</span></span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)</span></span>
 <span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |  # regexes for known-benign render warnings</span></span>
 <span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
 <span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a><span class="co">    #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log</span></span>
