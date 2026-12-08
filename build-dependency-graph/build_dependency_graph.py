@@ -10,7 +10,10 @@ other such divs each one uses, through an `@id` cross-reference or a link to
 
 Writes JSON (default `<root>/dependency-graph.json`) and prints cycles and
 forward references (a div that uses one defined later on the same page).
-Stdlib only, so it can run in any notes repo's pre-render step.
+It also records the site's modules, the sidebar sections of `<root>/_quarto-website.yml`
+in reading order, so the site-wide tree can group its boxes by module and page.
+Stdlib only, so it can run in any notes repo's pre-render step; reading the
+modules needs PyYAML, and without it the graph is written with no modules.
 
     python3 tools/build_dependency_graph.py [--root .] [--pages chapters] [--out FILE] [--site lds] [--fail]
 """
@@ -40,6 +43,96 @@ def is_proof_open(line):
     attrs = m.group(1)
     return attrs is None or bool(PROOF_CLASS.search(QUOTED.sub('""', attrs)))
 HEADING = re.compile(r"^#{2,6}\s+(.*?)\s*(?:\{.*\})?\s*$")
+TITLE = re.compile(r"^title:\s*(.+?)\s*$", re.M)
+# Front matter opens on the file's first line; a later "---" is a horizontal rule.
+FRONT_MATTER = re.compile(r"---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", re.S)
+
+
+def page_title(qmd):
+    """The page's front-matter title, without its quotes, or its file stem."""
+    front = FRONT_MATTER.match(qmd.read_text(encoding="utf-8"))
+    m = TITLE.search(front.group(1)) if front else None
+    return m.group(1).strip("\"'") if m else qmd.stem
+
+
+def sidebar_ref(item):
+    """The page path of one sidebar entry (a string, or a dict with href or file), or ""."""
+    ref = item if isinstance(item, str) else (item.get("href") or item.get("file")) if isinstance(item, dict) else ""
+    return ref if isinstance(ref, str) and ref.endswith(".qmd") else ""
+
+
+def sidebar_pages(contents):
+    """The .qmd paths listed in sidebar `contents`, nested sections included, in order."""
+    out = []
+    for c in contents if isinstance(contents, list) else []:
+        if sidebar_ref(c):
+            out.append(sidebar_ref(c))
+        if isinstance(c, dict):
+            out.extend(sidebar_pages(c.get("contents")))
+    return out
+
+
+def sidebar_modules(contents):
+    """[(title, [page paths])] for each sidebar section that lists a page directly.
+
+    A section that lists only sections (lds's "Notes") is not a module: its sections are.
+    A section nested in a module (lds's "Notation across sources") stays part of it.
+    """
+    out = []
+    for c in contents if isinstance(contents, list) else []:
+        if not (isinstance(c, dict) and isinstance(c.get("contents"), list)):
+            continue
+        if any(sidebar_ref(x) for x in c["contents"]):
+            out.append((str(c.get("section") or c.get("text") or ""), sidebar_pages(c["contents"])))
+        else:
+            out.extend(sidebar_modules(c["contents"]))
+    return out
+
+
+def modules(root, pages_dir):
+    """The site's modules, from the sidebar of `<root>/_quarto-website.yml`, as JSON records.
+
+    Only pages directly under `pages_dir` count, named by stem as graph nodes are; a page
+    listed twice stays in its first module.  [] when there is no config or no PyYAML.
+    """
+    config = root / "_quarto-website.yml"
+    if not config.exists():
+        return []
+    try:
+        import yaml
+    except ImportError:
+        print("warning: no PyYAML; the graph records no modules", file=sys.stderr)
+        return []
+
+    class Loader(yaml.SafeLoader):
+        """A safe loader that reads a Quarto tag such as `!expr` as no value instead of failing."""
+
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    try:
+        config_data = yaml.load(config.read_text(encoding="utf-8"), Loader=Loader) or {}
+    except yaml.YAMLError as e:
+        print(f"warning: cannot parse {config}, so the graph records no modules: {e}", file=sys.stderr)
+        return []
+    website = config_data.get("website") if isinstance(config_data, dict) else None
+    sidebar = website.get("sidebar") if isinstance(website, dict) else None
+    sidebars = sidebar if isinstance(sidebar, list) else [sidebar or {}]
+    contents = [x for sb in sidebars if isinstance(sb, dict) for x in sb.get("contents") or []]
+    prefix = "" if pages_dir == "." else pages_dir.strip("/") + "/"
+    seen, out = set(), []
+    for title, paths in sidebar_modules(contents):
+        pages = []
+        for p in paths:
+            p = p[2:] if p.startswith("./") else p
+            if not p.startswith(prefix) or "/" in p[len(prefix):]:
+                continue
+            qmd = root / p
+            if qmd.stem in seen or not qmd.exists():
+                continue
+            seen.add(qmd.stem)
+            pages.append({"page": qmd.stem, "title": page_title(qmd)})
+        if pages:
+            out.append({"title": title, "pages": pages})
+    return out
 
 
 def expand(path, seen=()):
@@ -128,8 +221,9 @@ def build(root, site, pages_dir="chapters"):
     for page, divs in pages.items():
         for i, d in enumerate(divs):
             k = key(site, page, d["id"])
+            # "position": the div's place on its page, so a list of divs can follow reading order.
             nodes[k] = {"id": k, "site": site, "page": page, "div": d["id"], "kind": d["id"].split("-")[0],
-                        "title": d["title"] or d["id"], "external": False}
+                        "title": d["title"] or d["id"], "external": False, "position": i}
             order[k] = i
     edges = set()
     for page, divs in pages.items():
@@ -233,6 +327,8 @@ def main():
         # Where the pages are published, so a tree of several sites can link a node to its page.
         "base": f"https://morrison-lab.github.io/{a.site}/" + ("" if a.pages == "." else a.pages.strip("/") + "/"),
         "meaning": "edge [A, B] means A uses B: B is a prerequisite of A, A a postrequisite of B",
+        # Sidebar sections in reading order, each with its pages: the site tree's grouping.
+        "modules": modules(root, a.pages),
         "nodes": sorted(nodes.values(), key=lambda n: n["id"]),
         "edges": [list(e) for e in edges],
         "cycles": cycles,
