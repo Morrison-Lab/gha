@@ -19,6 +19,13 @@ else
   git config --global url."https://x-access-token:${SUBMODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
 fi
 
+# Trust the checkout. In a container job the workspace belongs to the
+# runner's user while git runs as root, so git refuses it as "dubious
+# ownership"; actions/checkout trusts it only for its own git calls and
+# removes that in its post step (gha#2345). The setting lives in this job's
+# ephemeral ~/.gitconfig.
+git config --global --add safe.directory "$PWD"
+
 # Split the whitespace-separated path list into an array; an empty list
 # leaves the array empty, which selects every submodule.
 # Newlines count as separators too, so a multi-line YAML block works.

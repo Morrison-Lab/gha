@@ -64,6 +64,24 @@ else
   echo "ok: unknown path fails"
 fi
 
+# A checkout owned by another user, as in a container job, where the workspace
+# belongs to the runner's user but git runs as root (gha#2345). Only root can
+# hand the clone to another user, so the selftest runs this file under sudo.
+if [ "$(id -u)" -eq 0 ]; then
+  fresh_clone
+  chown -R 12345:12345 "$tmp/work"
+  if (cd "$tmp/work" && SUBMODULES_TOKEN='' SUBMODULE_PATHS='' bash "$script" > "$tmp/out.txt" 2>&1) \
+    && [ -f "$tmp/work/pub/f.txt" ]; then
+    echo "ok: checkout owned by another user"
+  else
+    echo "::error::checkout owned by another user failed"
+    sed 's/^/    /' "$tmp/out.txt"
+    fails=$((fails + 1))
+  fi
+else
+  echo "skip: checkout owned by another user (needs root)"
+fi
+
 if [ "$fails" -ne 0 ]; then
   echo "::error::$fails case(s) failed"
   exit 1

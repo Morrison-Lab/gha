@@ -2190,6 +2190,11 @@ jobs:
       - name: Run checkout-submodules path-selection tests
         shell: bash
         run: bash .github/actions/checkout-submodules/tests/run-checkout-submodules-tests.sh
+      # Again as root, which adds the case of a checkout owned by another
+      # user, as in a container job (gha#2345).
+      - name: Run checkout-submodules tests as root
+        shell: bash
+        run: sudo bash .github/actions/checkout-submodules/tests/run-checkout-submodules-tests.sh
       # Real `uses:` call, proving pack-review-payload's github.action_path
       # resolution of pack-review-payload.sh works end-to-end. The offline
       # table above calls the script directly, so it cannot see whether
