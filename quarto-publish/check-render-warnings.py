@@ -41,7 +41,8 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 # The four ways a warning record starts. Case-sensitive on purpose: a page's
 # prose or a file name containing "warning" is not one.
 START_RES = (
-    re.compile(r"^\s*WARN(?:ING)?\b"),
+    # Not `\b`: that would match a file name such as `WARNING.md`.
+    re.compile(r"^\s*WARN(?:ING)?(?=[\s:(\[]|$)"),
     re.compile(r"^\s*\[WARNING\]"),
     re.compile(r"^\s*Warning messages?:"),
     re.compile(r"^\s*Warning(?: in .*?)?\s*:"),

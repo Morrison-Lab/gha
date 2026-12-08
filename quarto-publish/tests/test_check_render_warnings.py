@@ -67,7 +67,9 @@ def test_ordinary_lines_are_not_warnings():
            "Output created: _site/index.html\n"
            "::warning::Cached Quarto install failed\n"
            "a page about warnings: none here\n"
-           "WARNINGS.md copied\n")
+           "WARNINGS.md copied\n"
+           "WARNING.md copied\n"
+           "WARN-ish\n")
     assert crw.find_warnings(log.splitlines(True)) == []
 
 
