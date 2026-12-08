@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
+# One stdlib script, copied whole into a cluster job's helper directory beside
+# render-site.sh; a package split would add files every copy site must track.
 """Fail a Quarto render whose log holds a warning (stdlib only).
 
 Usage: check-render-warnings.py LOG_FILE
