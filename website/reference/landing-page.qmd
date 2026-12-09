@@ -12,7 +12,7 @@ all in one fixed light colour scheme.
 This composite action is the one copy.
 
 The page offers the lab's four themes,
-Light, Off-white, Parchment, and Dark,
+Light, Off-white, Parchment, and Dark.
 Off-white and Parchment use the palettes of the notes sites;
 Light is plain and Dark is new.
 The reader's choice is kept under `lds-theme`
