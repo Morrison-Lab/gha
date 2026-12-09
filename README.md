@@ -883,8 +883,8 @@ only ever shipped at `@v2` (too new to exist at the frozen `@v1` tag).
 `cleanup-pr-previews.yml`,
 `opposition-research.yml`, `pr-ci-watchdog.yml`,
 `report-main-failure.yml`, `triage-backlog.yml`,
-`student-qmd.yml`, `summary.yml`, `update-quarto-extensions.yml`, and
-`update-snapshots.yml`
+`student-qmd.yml`, `summary.yml`, `update-quarto-extensions.yml`,
+`update-snapshots.yml`, and the action-only `landing-page`
 only ever shipped at `@v3` (or moved to `@v3` for `cleanup-pr-previews.yml`, `summary.yml`,
 `sync-shared-fragments.yml`, and
 `update-snapshots.yml`).
