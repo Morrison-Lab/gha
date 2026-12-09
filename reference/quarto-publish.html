@@ -1500,7 +1500,7 @@ cookieconsent.run({
 <td><code>r-packages</code></td>
 <td>string</td>
 <td><code>(long; see workflow file)</code></td>
-<td>r-lib/actions package specs installed when <code>setup-r</code> is true and <code>use-renv</code> is false. Defaults to <code>any::knitr</code> and <code>any::rmarkdown</code>.</td>
+<td>r-lib/actions package specs installed when <code>setup-r</code> is true and <code>use-renv</code> is false. Defaults to <code>any::knitr</code> and <code>any::rmarkdown</code>. When the project sets <code>code-link: true</code>, a non-empty list also gets <code>any::downlit</code> and <code>any::xml2</code> unless it names them already (gha#2372).</td>
 </tr>
 <tr class="odd">
 <td><code>use-renv</code></td>
