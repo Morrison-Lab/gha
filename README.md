@@ -842,6 +842,8 @@ cut from.
 All three reuse the `open-sync-pr` composite, which commits staged changes to a
 reused automation branch and opens or updates one PR (no-op when nothing
 changed). Schedule and `workflow_dispatch` triggers live in the caller stubs.
+Its `repository` input opens the PR in another repository,
+for a caller that writes into a checkout of that repository (gha#2377).
 For `bump-submodule`/`sync-shared-fragments`, scope each side to the *other*
 repo's shared content (not its own pointer/manifest) so the two auto-PRs don't
 ping-pong.
