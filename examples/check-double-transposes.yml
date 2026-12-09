@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-double-transposes.yml in your repo.
+# Diff-scoped check: expands the shared transpose macros (`\tp`, `\pt` and the macros built on them,
+# from the latex-macros submodule's macros.qmd) in math a PR touches, and fails on a transpose applied
+# to something that already ends in one, such as `\tp{\vdesign\pt{\vx_1}}`, `\tp{\tp{x}}` or `x^{\top\top}`.
+# Blocking by default. Skips with a warning when the macros file is missing.
+# Mark a deliberate case with `<!-- check-double-transposes: allow: <reason> -->`.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check double transposes
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-double-transposes.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined
+    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   submodule-paths: latex-macros           # only this submodule, beside a private one
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
