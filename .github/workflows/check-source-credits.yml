@@ -1,0 +1,79 @@
+name: Check sources are credited on the page (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      commits:
+        description: Also read the messages of the PR's commits.
+        type: boolean
+        default: true
+      globs:
+        description: Space-separated git pathspecs of the content files a credit goes in.
+        type: string
+        default: '*.qmd *.md'
+      paths-ignore:
+        description: >-
+          Comma- or newline-separated globs of matching files that are not
+          pages. Empty uses the default (agent and contributor docs,
+          changelogs, `.github`).
+        type: string
+        default: ''
+      bib-globs:
+        description: Space-separated git pathspecs of bibliography files, searched whole.
+        type: string
+        default: '*.bib'
+      ignore-hosts:
+        description: >-
+          Host or host/path prefixes whose URLs are not sources. Empty uses the
+          default; the repository owner's hosts are always added.
+        type: string
+        default: ''
+      ignore-names:
+        description: Words that never name a source. Empty uses the default.
+        type: string
+        default: ''
+      config:
+        description: Own-works config shared with check-self-credits.
+        type: string
+        default: '.github/own-works.yml'
+      fail:
+        description: >-
+          Fail the workflow when a source is not credited. Defaults to true;
+          false gives warning annotations only.
+        type: boolean
+        default: true
+
+jobs:
+  check-source-credits:
+    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so PR runs can diff against the base and read the
+          # PR's commit messages.
+          fetch-depth: 0
+
+      - name: Check sources are credited on the page
+        uses: Morrison-Lab/gha/check-source-credits@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          commits: ${{ inputs.commits }}
+          globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          bib-globs: ${{ inputs.bib-globs }}
+          ignore-hosts: ${{ inputs.ignore-hosts }}
+          ignore-names: ${{ inputs.ignore-names }}
+          config: ${{ inputs.config }}
+          fail: ${{ inputs.fail }}
+          pr-body: ${{ github.event.pull_request.body }}
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base
+          # tip it was built on; a push has no base, so the check is skipped.
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
