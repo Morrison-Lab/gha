@@ -1,7 +1,7 @@
 """Unit tests for check-heading-titles.
 
-Covers the three rules (a question, an interrogative start including after a
-colon, a bare prepositional phrase), div and callout titles (checked), what is not counted (code fences,
+Covers the three rules (a question, an interrogative start including after
+a colon, a bare prepositional phrase), div and callout titles (checked), what is not counted (code fences,
 comments, the allow marker, plain headings that merely contain an interrogative later), diff
 scoping (an untouched heading is not reflagged, an added one is), the
 skip-not-fallback guard, and the defaults the action and script must agree on.
@@ -98,6 +98,8 @@ def test_bare_prepositional_phrase_is_flagged(tmp_path, title):
     "Overfitting the training data",
     "Building the design matrix from a data table",
     "Past hiring decisions",
+    "At most one root",
+    "At least two clusters",
 ])
 def test_prepositional_sentence_or_compound_passes(tmp_path, title):
     assert kinds(tmp_path, f"# {title}\n") == []
@@ -106,6 +108,31 @@ def test_prepositional_sentence_or_compound_passes(tmp_path, title):
 def test_prepositional_div_title_is_flagged(tmp_path):
     body = "::: {#exm-x}\n\n#### From a data table to the design matrix\n\n:::\n"
     assert kinds(tmp_path, body) == [("prepositional", 7)]
+
+
+@pytest.mark.parametrize("prefix", ["thm", "lem", "prp", "cor", "cnj"])
+def test_result_title_skips_prepositional_rule(tmp_path, prefix):
+    # A comma-free sentence with an unlisted verb: check-result-titles
+    # judges result titles, so this rule leaves them alone.
+    body = (f"::: {{#{prefix}-x}}\n\n"
+            "#### Under mild conditions the estimator converges\n\n:::\n")
+    assert kinds(tmp_path, body) == []
+
+
+def test_result_title_attribute_skips_prepositional_rule(tmp_path):
+    body = '::: {#thm-x title="Without an intercept the residuals vanish"}\n:::\n'
+    assert kinds(tmp_path, body) == []
+
+
+def test_result_title_still_gets_interrogative_rule(tmp_path):
+    body = "::: {#thm-x}\n\n#### Why the loss is convex\n\n:::\n"
+    assert kinds(tmp_path, body) == [("interrogative", 7)]
+
+
+def test_exercise_inside_result_div_is_judged_by_its_own_div(tmp_path):
+    body = ("::: {#thm-x}\n\n::: {#exr-y}\n\n"
+            "#### From one point to all of them\n\n:::\n\n:::\n")
+    assert kinds(tmp_path, body) == [("prepositional", 9)]
 
 
 def test_not_counted_places(tmp_path):

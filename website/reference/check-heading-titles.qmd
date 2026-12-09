@@ -28,7 +28,15 @@ The check reports three mistakes:
   A comma outside math or code, or a common finite verb,
   marks a clause, so a result title that opens with a condition passes:
   "Without an intercept, the residuals need not add up to zero".
-  A hyphenated compound, such as "In-sample error", passes too.
+  A hyphenated compound, such as "In-sample error", passes too,
+  and "at most" and "at least" count as quantifiers.
+  This rule skips the title of a result div
+  (`#thm-`, `#lem-`, `#prp-`, `#cor-`, or `#cnj-`),
+  which is a sentence that `check-result-titles` judges.
+  The clause test is a heuristic.
+  A heading sentence with no comma and an unlisted verb,
+  or a set phrase such as "With replacement",
+  takes `<!-- check-heading-titles: allow -->`.
 
 The check also reads the title of a fenced div or callout:
 the `####` heading inside a definition, example or exercise div,

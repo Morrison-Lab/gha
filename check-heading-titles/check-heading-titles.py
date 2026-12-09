@@ -24,7 +24,12 @@ Flagged, in a heading the diff adds:
   math or code, and none of a short list of finite verbs. So a result title
   that opens with a condition ("Without an intercept, the residuals need not
   add up to zero") passes, as does a hyphenated compound ("In-sample error").
-  "Past" is not in the list, since in a title it is usually an adjective.
+  "Past" is not in the list, since in a title it is usually an adjective, and
+  "at most" and "at least" are read as quantifiers. The title of a result div
+  (``#thm-``, ``#lem-``, ``#prp-``, ``#cor-``, ``#cnj-``) is skipped by this
+  rule, since it is a sentence and ``check-result-titles`` judges it. The
+  clause test is a heuristic: a comma-free heading sentence with an unlisted
+  verb, or a set phrase such as "With replacement", takes the allow comment.
 
 Also flagged, by the same rules: the title of a fenced div or callout,
 which is a heading written inside the div (the ``####`` line that opens a
@@ -97,9 +102,10 @@ PREPOSITIONS = ("about", "above", "across", "after", "against", "along",
                 "towards", "under", "underneath", "unlike", "until", "upon",
                 "via", "with", "within", "without")
 # A space must follow, so a hyphenated compound ("In-sample error",
-# "Out-of-bag error") and a longer word ("Overfitting") pass.
-PREP_RE = re.compile(r"^[\"'(\[*_\s]*(" + "|".join(PREPOSITIONS) + r")\s",
-                     re.IGNORECASE)
+# "Out-of-bag error") and a longer word ("Overfitting") pass. "At most" and
+# "at least" are quantifiers ("At most one root"), not prepositions.
+PREP_RE = re.compile(r"^[\"'(\[*_\s]*(" + "|".join(PREPOSITIONS) +
+                     r")\s+(?!(?:most|least)\b)", re.IGNORECASE)
 # A title that opens with a prepositional phrase and then goes on to a clause
 # is a sentence, as a result title must be ("Without an intercept, the
 # residuals need not add up to zero"). A comma, or a common finite verb,
@@ -152,6 +158,11 @@ def heading_findings(text: str) -> List[Tuple[str, str]]:
     return out
 
 
+# A result div's title is a sentence, which check-result-titles judges. One
+# with no comma and an unlisted verb ("Under mild conditions the estimator
+# converges") would read here as a bare prepositional phrase, so the
+# prepositional rule skips it.
+RESULT_DIV_RE = re.compile(r"#(thm|lem|prp|cor|cnj)-")
 TITLE_ATTR_RE = re.compile(r"""(?<![\w-])title\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
 
@@ -161,14 +172,19 @@ def div_titles(path: str) -> List[Tuple[int, str]]:
     A title is a heading line inside a div, or the ``title`` attribute on a
     div's opening fence. Code fences, comments and front matter are skipped.
     """
+    return [(line, text) for line, text, _ in div_titles_in_results(path)]
+
+
+def div_titles_in_results(path: str) -> List[Tuple[int, str, bool]]:
+    """``div_titles``, each with a flag: is its innermost div a result?"""
     lines = hl.read_lines(path)
     if lines is None:
         return []
-    out: List[Tuple[int, str]] = []
+    out: List[Tuple[int, str, bool]] = []
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
     in_yaml = bool(lines) and lines[0].strip() == "---"
-    depth = 0
+    stack: List[bool] = []
     for idx, original in enumerate(lines):
         if in_yaml:
             if idx > 0 and original.strip() in ("---", "..."):
@@ -189,16 +205,17 @@ def div_titles(path: str) -> List[Tuple[int, str]]:
         dm = ods.DIV_RE.match(raw)
         if dm:
             if dm.group(2):
-                depth += 1
+                stack.append(bool(RESULT_DIV_RE.search(dm.group(2))))
                 tm = TITLE_ATTR_RE.search(dm.group(2))
                 if tm:
-                    out.append((idx + 1, tm.group(1) or tm.group(2)))
-            else:
-                depth = max(0, depth - 1)
+                    out.append((idx + 1, tm.group(1) or tm.group(2),
+                                stack[-1]))
+            elif stack:
+                stack.pop()
             continue
         hm = hl.HEADING_RE.match(raw)
-        if hm and depth > 0:
-            out.append((idx + 1, hm.group(2)))
+        if hm and stack:
+            out.append((idx + 1, hm.group(2), stack[-1]))
     return out
 
 
@@ -206,18 +223,27 @@ def scan_file(path: str, root: str) -> List[Finding]:
     """Findings for the headings and div titles written in ``path`` itself."""
     lines = hl.read_lines(path) or []
     found: List[Finding] = []
+    titles = div_titles_in_results(path)
+    result_lines = {line for line, _, in_result in titles if in_result}
+
+    def keep(line: int, kind: str) -> bool:
+        return not (kind == "prepositional" and line in result_lines)
+
     for heading, own in hl.scan_headings(path, root):
         if not own:
             continue
         if ALLOW_MARKER in lines[heading.line - 1]:
             continue
         for kind, message in heading_findings(heading.text):
-            found.append(Finding(heading.path, heading.line, kind, message))
-    for line, text in div_titles(path):
+            if keep(heading.line, kind):
+                found.append(Finding(heading.path, heading.line, kind,
+                                     message))
+    for line, text, _ in titles:
         if ALLOW_MARKER in lines[line - 1]:
             continue
         for kind, message in heading_findings(text):
-            found.append(Finding(path, line, kind, message))
+            if keep(line, kind):
+                found.append(Finding(path, line, kind, message))
     return found
 
 
