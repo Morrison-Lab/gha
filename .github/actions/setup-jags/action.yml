@@ -13,7 +13,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y gfortran libblas-dev liblapack-dev pkg-config
+        sudo apt-get install -y curl ca-certificates gfortran libblas-dev liblapack-dev pkg-config
         work_dir=$(mktemp -d)
         cd "$work_dir"
         curl -fLSs --retry 3 --retry-connrefused -o jags.tar.gz \
