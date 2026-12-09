@@ -49,7 +49,9 @@ inputs:
       the credentials the caller's checkout persisted, so check the repo out with
       a push-capable token (e.g. WORKFLOW_TOKEN || GITHUB_TOKEN). Opening the PR
       with the integrated GITHUB_TOKEN needs "Allow GitHub Actions to create and
-      approve pull requests" enabled.
+      approve pull requests" enabled. With `repository` naming another
+      repository, GITHUB_TOKEN cannot reach it: pass a token that can open PRs
+      there, and check that repository out with a token that can push to it.
     required: true
 outputs:
   changed:
