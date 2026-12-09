@@ -1,7 +1,7 @@
 name: Landing page
 description: >-
   Write a site's landing page (index.html): a title, one line of text, and a
-  row of link buttons, with the lab's Light, Off-white, Parchment and Dark
+  row of link buttons, with the lab's Light, Off-white, Parchment, and Dark
   themes.
 inputs:
   title:

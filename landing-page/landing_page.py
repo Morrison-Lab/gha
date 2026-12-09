@@ -3,7 +3,7 @@
 # (a small CLI: parse the links, render the page, and a main that wires them)
 """Write a site's landing page: a title, a line of text, and a row of buttons.
 
-The page offers the lab's four themes (Light, Off-white, Parchment, Dark).
+The page offers the lab's four themes (Light, Off-white, Parchment, and Dark).
 Off-white and Parchment use the palettes of qwt's offwhite.scss;
 Light is plain and Dark is new here, since offwhite.scss defines neither.
 The page keeps the reader's choice under "lds-theme" (reading the older
