@@ -39,7 +39,9 @@ A deliberate double transpose, such as a passage comparing notations,
 needs `<!-- check-double-transposes: allow: <reason> -->`
 with the reason stated.
 
-## What it flags
+## Behavior
+
+### What it flags
 
 The check reads the macros file that `macros-file` names
 (by default `latex-macros/macros.qmd`)
@@ -57,7 +59,7 @@ A transpose mark is a superscript holding only `\top`, `\intercal`,
 - Two transpose superscripts in a row: `x^\top^\top`.
 - One superscript holding two transpose marks: `x^{\top\top}`.
 
-## What it does not flag
+### What it does not flag
 
 - a transpose of a parenthesized transpose, `\tp{\paren{\tp{x}}}`,
   whose parentheses show the two steps;
@@ -69,7 +71,7 @@ A transpose mark is a superscript holding only `\top`, `\intercal`,
 - an equation carrying, or following,
   `<!-- check-double-transposes: allow: <reason> -->`.
 
-## Scope
+### Scope
 
 An equation is checked when a pull request adds one of its lines,
 so existing hits are not reflagged on every unrelated edit.
@@ -88,14 +90,16 @@ and none in mds, pds, sds, mcs, rme, psw, pdv, or macros.
 Every run prints how many lines, equations, and files it examined,
 and how many transposing macros it expanded.
 
-## Limitations
+### Limitations
 
 - Macros defined in a page rather than in the macros file are not expanded.
 - A transpose written with a bare `T` superscript is not recognized.
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
 
-## Inputs
+## Usage
+
+### Inputs
 
 | Input            | Type    | Default | Description |
 | ---------------- | ------- | ------- | ----------- |
@@ -109,11 +113,11 @@ and how many transposing macros it expanded.
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
-## Permissions
+### Permissions
 
 Only `contents: read` (the default), so no `permissions:` block is needed.
 
-## Example
+### Example
 
 ```yaml
 # Copy to .github/workflows/check-double-transposes.yml in your repo.
