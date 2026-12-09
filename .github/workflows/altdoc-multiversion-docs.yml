@@ -161,6 +161,12 @@ on:
           required when dispatch-version is 'stable'.
         type: string
         default: ''
+      install-jags:
+        description: >-
+          Install JAGS 5 before setting up R dependencies, for packages that
+          depend on rjags 5 or later (Ubuntu's apt jags is 4.x).
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -295,6 +301,10 @@ jobs:
           sudo apt-get update
           # Intentional word-splitting: APT_PACKAGES is a space-separated list.
           sudo apt-get install -y $APT_PACKAGES
+
+      - name: Set up JAGS 5
+        if: inputs.install-jags && github.event.action != 'closed'
+        uses: Morrison-Lab/gha/.github/actions/setup-jags@v3
 
       - name: Install R dependencies
         if: github.event.action != 'closed'

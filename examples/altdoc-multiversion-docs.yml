@@ -101,3 +101,5 @@ jobs:
       #                             # 'Version: {version}' to keep a word.
       # version-in-navbar-title: true  # show that version next to the navbar
       #                             # title, the way pkgdown does
+      # install-jags: true         # install JAGS 5 first, for packages
+      #                             # that depend on rjags 5 or later

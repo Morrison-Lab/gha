@@ -42,6 +42,7 @@ boundary is a possible follow-up, not part of this port.
 | `root-landing-target`        | string  | `''`                        | Pin the docs subdirectory the site root redirects to (e.g. `latest-tag`). See [Where the site root points](#where-the-site-root-points). |
 | `version-dropdown-title-template` | string | `'{version}'`          | Label for the navbar "Versions" menu, where `{version}` is the version being rendered. See [Showing which version a reader is on](#showing-which-version-a-reader-is-on). |
 | `version-in-navbar-title`    | boolean | `true`                      | Show that version next to the navbar title, the way pkgdown does.                                                                     |
+| `install-jags`               | boolean | `false`                     | Install JAGS 5 before the R dependencies, for packages that depend on `rjags` 5 or later (Ubuntu's apt `jags` is 4.x).                |
 
 ## Where the site root points
 
@@ -248,6 +249,7 @@ jobs:
       # root-landing-target: latest-tag  # root redirects to released docs
       # version-dropdown-title-template: 'Version: {version}'
       # version-in-navbar-title: false
+      # install-jags: true         # for packages that depend on rjags 5
 ```
 
 Your `altdoc/quarto_website.yml` navbar needs a placeholder "Versions" entry
