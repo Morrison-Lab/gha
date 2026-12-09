@@ -163,10 +163,16 @@ def test_no_r_packages_plans_no_install_step(tmp_path):
 def test_use_renv_sends_no_r_packages_to_the_cluster():
     # renv restores the library on the runner side only, so with use-renv the
     # plan gets no r-packages and plans no install step (the case above).
+    # The list comes from the step that adds the code-link packages (gha#2372),
+    # which renv skips too.
     action = yaml.safe_load((ROOT / "quarto-publish" / "action.yml").read_text(encoding="utf-8"))
     steps = {s.get("name"): s for s in action["runs"]["steps"]}
     r_packages = steps["Plan the cluster render"]["env"]["R_PACKAGES"]
-    assert r_packages == "${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}"
+    assert r_packages == "${{ inputs.use-renv != 'true' && steps.r-packages.outputs.packages || '' }}"
+    producer = steps["Add code-link R packages"]
+    assert producer["id"] == "r-packages"
+    assert "inputs.use-renv != 'true'" in producer["if"]
+    assert "inputs.cluster-render == 'true'" in producer["if"]
 
 
 TWO_HEADS = "cse-head.cluster.cs.wwu.edu csci-head.cluster.cs.wwu.edu"

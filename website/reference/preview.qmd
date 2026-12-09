@@ -19,7 +19,7 @@ turn it off for a pure-markdown site.
 | `r-version` | string | `'4.6.0'` | R version to install with `r-lib/actions/setup-r`. |
 | `apt-packages` | string | `(long; see workflow file)` | System apt packages to install before R/Quarto setup, space-separated. Defaults to the shared renv stack plus build helpers; set to an empty string to skip the apt step. |
 | `use-renv` | boolean | `true` | Restore R dependencies with renv. Set false for non-renv repos. |
-| `r-packages` | string | `''` | R packages to install when `use-renv` is false (space-, comma-, or newline-separated). |
+| `r-packages` | string | `''` | R packages to install when `use-renv` is false (space-, comma-, or newline-separated). When the project sets `code-link: true`, a non-empty list also gets `any::downlit` and `any::xml2` unless it names them already (gha#2372). |
 | `install-package` | boolean | `true` | Run `R CMD INSTALL <path>` to install the caller repo as a local package before rendering. |
 | `setup-chrome` | boolean | `true` | Install Chrome (needed by Quarto for revealjs and screenshot rendering). |
 | `tinytex` | boolean | `false` | Install TinyTeX and enable PDF rendering. When false (default), TinyTeX is installed and PDF is rendered only when the PR is labeled `preview:pdf`. |

@@ -239,6 +239,9 @@ jobs:
       - name: Run with-r-install-lock unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-with-r-install-lock-tests.sh
+      - name: Run add-code-link-packages unit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-add-code-link-packages-tests.sh
 
   summary-tests:
     runs-on: ubuntu-latest
