@@ -18,10 +18,10 @@ A div is flagged when a pull request adds a line to it, and either:
   or with an id on a site named in `sites` or `warn-sites`;
 - or it shares a name with a div of the same kind there.
 
-A name is the div's title, split at parentheses, commas and semicolons
+A name is the div's title, split at parentheses, commas, and semicolons
 into a term and its aliases, plus each bold term in a definition div.
 Names are compared after lowercasing and dropping links, math,
-punctuation and a plural `s`.
+punctuation, and a plural `s`.
 A name that holds math is not compared,
 since the words left after removing the math rarely name the concept.
 Definitions are compared with definitions,
