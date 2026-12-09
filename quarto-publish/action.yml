@@ -329,13 +329,24 @@ runs:
         # d-morrison/rme#994 / gha#239).
         RENV_CONFIG_INSTALL_REMOTES: false
 
+    # A site that sets `code-link: true` needs downlit and xml2, or every
+    # knitr render warns, and renders fail on warnings (gha#2372). Add them
+    # to a non-empty r-packages list; later steps read this step's output.
+    - name: Add code-link R packages
+      id: r-packages
+      shell: bash
+      env:
+        PROJECT_PATH: ${{ inputs.path }}
+        R_PACKAGES: ${{ inputs.r-packages }}
+      run: bash "${{ github.action_path }}/../scripts/add-code-link-packages.sh"
+
     - name: Install R dependencies
       if: inputs.setup-r == 'true' && inputs.use-renv != 'true' && inputs.preinstalled-toolchain != 'true'
       uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
       env:
         GITHUB_PAT: ${{ github.token }}
       with:
-        packages: ${{ inputs.r-packages }}
+        packages: ${{ steps.r-packages.outputs.packages }}
 
     # With a preinstalled toolchain, install the packages with pak into the
     # runner's user library; setup-r-dependencies would ask for sudo.
@@ -346,7 +357,7 @@ runs:
       shell: bash
       env:
         GITHUB_PAT: ${{ github.token }}
-        R_PACKAGES: ${{ inputs.r-packages }}
+        R_PACKAGES: ${{ steps.r-packages.outputs.packages }}
       run: |
         set -euo pipefail
         bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
@@ -535,7 +546,7 @@ runs:
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
         ALLOW_PATTERNS: ${{ inputs.allow-render-warnings }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
-        R_PACKAGES: ${{ inputs.use-renv != 'true' && inputs.r-packages || '' }}
+        R_PACKAGES: ${{ inputs.use-renv != 'true' && steps.r-packages.outputs.packages || '' }}
         SETUP_JULIA: ${{ inputs.setup-julia }}
       run: bash "$GITHUB_ACTION_PATH/plan-cluster-render.sh"
 

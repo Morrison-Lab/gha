@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Tests for scripts/add-code-link-packages.sh (gha#2372).
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+script="$root/scripts/add-code-link-packages.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+fail() { echo "FAIL: $*"; exit 1; }
+
+run() { # run <project> <packages>
+  PROJECT_PATH="$1" R_PACKAGES="$2" GITHUB_OUTPUT="" bash "$script" 2>/dev/null
+}
+
+# A project that sets code-link in its website profile.
+site="$tmp/site"
+mkdir -p "$site"
+printf 'format:\n  html:\n    code-link: true\n' >"$site/_quarto-website.yml"
+
+out="$(run "$site" $'any::knitr\nany::rmarkdown')"
+[ "$out" = $'any::knitr\nany::rmarkdown\nany::downlit\nany::xml2' ] \
+  || fail "packages not added: $out"
+
+# Comma and space separated lists are normalized to one per line.
+out="$(run "$site" 'any::knitr, any::rmarkdown')"
+[ "$out" = $'any::knitr\nany::rmarkdown\nany::downlit\nany::xml2' ] \
+  || fail "comma list: $out"
+
+# A package the caller already names, in any spec form, is not added again.
+out="$(run "$site" $'any::knitr\ndownlit@0.4.4\nr-lib/xml2')"
+[ "$out" = $'any::knitr\ndownlit@0.4.4\nr-lib/xml2' ] || fail "duplicate added: $out"
+out="$(run "$site" $'cran::xml2\nany::knitr')"
+[ "$out" = $'cran::xml2\nany::knitr\nany::downlit' ] || fail "partial: $out"
+
+# A name that only contains a target is not a match.
+out="$(run "$site" 'any::xml2tools')"
+[ "$out" = $'any::xml2tools\nany::downlit\nany::xml2' ] || fail "substring matched: $out"
+
+# An empty list is left empty: the caller installs no R packages this way.
+out="$(run "$site" '')"
+[ -z "$out" ] || fail "empty list extended: $out"
+
+# Page front matter counts too.
+page="$tmp/page"
+mkdir -p "$page/chapters"
+printf -- '---\ntitle: x\ncode-link: true\n---\n' >"$page/chapters/a.qmd"
+out="$(run "$page" 'any::knitr')"
+[ "$out" = $'any::knitr\nany::downlit\nany::xml2' ] || fail "front matter: $out"
+
+# code-link: false, a commented line, and build output do not count.
+off="$tmp/off"
+mkdir -p "$off/_site" "$off/_freeze"
+printf 'format:\n  html:\n    code-link: false\n    # code-link: true\n' >"$off/_quarto.yml"
+printf 'code-link: true\n' >"$off/_site/_quarto.yml"
+printf 'code-link: true\n' >"$off/_freeze/x.qmd"
+out="$(run "$off" 'any::knitr')"
+[ "$out" = 'any::knitr' ] || fail "false positive: $out"
+
+# A missing project path fails rather than reporting no code-link.
+if run "$tmp/missing" 'any::knitr' >/dev/null; then fail "missing path passed"; fi
+
+# The multi-line output reaches GITHUB_OUTPUT.
+gho="$tmp/gho"
+: >"$gho"
+PROJECT_PATH="$site" R_PACKAGES='any::knitr' GITHUB_OUTPUT="$gho" bash "$script" >/dev/null 2>&1
+delim="$(sed -n 's/^packages<<//p' "$gho")"
+[ -n "$delim" ] || fail "no output written"
+body="$(sed -n "/^packages<</,/^$delim\$/p" "$gho" | sed '1d;$d')"
+[ "$body" = $'any::knitr\nany::downlit\nany::xml2' ] || fail "GITHUB_OUTPUT body: $body"
+
+echo "add-code-link-packages tests passed"
