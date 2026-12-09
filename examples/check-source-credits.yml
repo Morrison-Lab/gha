@@ -5,13 +5,17 @@
 # Credit the source on the page itself (a collapsed "Source" callout or a
 # "Source:" line); write `source-credit-ok: reason` in the PR body to opt out.
 # `edited` re-runs the check when the PR body changes.
-# Only contents:read is needed (the default), so no permissions block is required.
+# Only contents:read is needed. The explicit block keeps zizmor's
+# excessive-permissions audit quiet, which a caller without one fails.
 name: Check sources are credited on the page
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   check:
