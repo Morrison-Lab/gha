@@ -1,0 +1,110 @@
+---
+title: "check-source-credits.yml"
+---
+
+Diff-scoped check that fails a pull request
+whose description or commit messages name an outside source
+that no page it changes credits.
+A pull request description is not an attribution,
+because readers of the rendered page never see it
+(the lab's rule in ai-config's
+[`visible-attributions.md`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/visible-attributions.md)).
+The trigger case was
+[csci201#64](https://github.com/Morrison-Lab/csci201/pull/64),
+whose description linked Stanford CS103's syllabus
+as the model for a new syllabus section,
+while the section credited CS103 only after a follow-up commit
+([gha#2359](https://github.com/Morrison-Lab/gha/issues/2359)).
+
+## What counts as a source
+
+The check reads the pull request body and,
+unless `commits` is false, the messages of its commits.
+HTML comments, code spans, and fenced code are skipped,
+so quoting an example names nothing.
+Two things name a source:
+
+- An external URL.
+  A URL is not a source when its host, or host and path,
+  starts with an entry of `ignore-hosts`
+  or of the `urls` list in the own-works config
+  that [`check-self-credits`](check-self-credits.qmd) reads.
+  The repository owner's `github.com/<owner>` and `<owner>.github.io`
+  are always ignored,
+  since the group's own work is never credited.
+- A name after a credit phrase,
+  such as "adapted from", "based on", "inspired by", "borrowed from",
+  "taken from", "ported from", "modeled on", or "credit to".
+  The name is the distinctive words among the next eight words:
+  each starts with a capital letter or holds a digit,
+  has at least three characters,
+  and is not a common word, a tool name,
+  an entry of `ignore-names`, or a word of the own-works `names`.
+  "Based on the review" names no source.
+
+## What counts as a credit
+
+A source is credited when a changed content file,
+or a tracked bibliography file,
+holds one of these, ignoring case:
+
+- for a URL, the URL itself, its host, its registrable domain
+  (such as `stanford.edu`), a DOI in its path,
+  or a path word that mixes letters and digits
+  (such as `cs103`, matched as a whole word);
+- for a name, any of its distinctive words, as a whole word.
+
+A changed content file is one that matches `globs`, is not in `paths-ignore`,
+and gains a line the diff did not also delete.
+The whole file is searched, not only its added lines,
+so a page that already credited the source passes.
+The default `paths-ignore` drops files readers never see:
+agent and contributor instructions, changelogs, and `.github`.
+
+When the pull request adds no line to a content file, the check passes.
+With no base ref it skips.
+`source-credit-ok: reason` in the pull request body
+opts the whole pull request out of a deliberate omission,
+such as a link given only as evidence that a claim was checked.
+The pull request body is read from the event,
+so the example stub also runs on `edited`.
+
+## Measured
+
+Measured 2026-12-08 over the last merged pull requests of csci201 (28),
+mcs (30), fp (2), dsc (3), and the course's private grading repository (39),
+with the description and commits each had when it merged:
+one finding, a link to Canvas's source code
+that a description gave as evidence for a format, not as a model.
+The trigger pull request fails at its second commit
+and passes at its third, which adds the credit.
+
+## Writer and reviewer instructions
+
+The writer rule is ai-config's `visible-attributions.md`:
+credit an adapted source on the page, in the item it credits.
+The reviewer rule is in the `claude-code-review` prompt:
+flag a page that adapts an outside source and credits none,
+which this check cannot see when the pull request never names the source.
+
+## Usage
+
+Copy
+[`examples/check-source-credits.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-source-credits.yml)
+to `.github/workflows/` in your repository.
+
+## Inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `base-ref` | (empty) | Git ref or SHA to diff against; empty skips the check (composite only; the workflow sets it) |
+| `pr-body` | (empty) | Pull request body, read for sources and the opt-out (composite only; the workflow sets it) |
+| `commits` | `true` | Also read the messages of the pull request's commits |
+| `globs` | `*.qmd *.md` | Space-separated git pathspecs of the content files a credit goes in |
+| `paths-ignore` | (empty: agent and contributor docs, changelogs, `.github`) | Comma- or newline-separated globs of matching files that are not pages |
+| `bib-globs` | `*.bib` | Space-separated git pathspecs of bibliography files, searched whole |
+| `ignore-hosts` | (empty: claude.ai, claude.com, anthropic.com, the Morrison-Lab and d-morrison GitHub and Pages hosts) | Host or host/path prefixes whose URLs are not sources |
+| `ignore-names` | (empty: Ezra, Morrison, Morrison-Lab) | Words that never name a source |
+| `config` | `.github/own-works.yml` | Own-works config shared with `check-self-credits` |
+| `fail` | `true` | Fail on a finding; `false` gives warnings only |
+| `python-version` | `3.x` | Python version to set up |

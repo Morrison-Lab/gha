@@ -1,0 +1,88 @@
+name: Check sources are credited on the page
+description: >-
+  Diff-scoped check that fails a pull request whose description or commit
+  messages name an outside source (an external URL, or a name after "adapted
+  from", "based on", "inspired by" and similar) that no changed page credits.
+  A PR description is not an attribution, since readers of the rendered page
+  never see it (Morrison-Lab/gha#2359). The group's own sites and tool hosts are
+  not sources. A deliberate omission is opted out with `source-credit-ok:
+  reason` in the PR body. Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against. On a pull request the reusable workflow
+      passes `HEAD^1`. Needs the base commit in history (checkout with
+      fetch-depth: 0); with no base-ref, or when the diff cannot be computed,
+      the check is skipped.
+    default: ''
+  pr-body:
+    description: The pull request body, read for sources and for the opt-out marker.
+    default: ''
+  commits:
+    description: Also read the messages of the PR's commits ('true' or 'false').
+    default: 'true'
+  globs:
+    description: Space-separated git pathspecs of the content files a credit goes in.
+    default: '*.qmd *.md'
+  paths-ignore:
+    description: >-
+      Comma- or newline-separated globs of matching files that are not pages.
+      Empty uses the default (agent and contributor docs, changelogs, `.github`).
+    default: ''
+  bib-globs:
+    description: >-
+      Space-separated git pathspecs of bibliography files, searched whole, so a
+      cited entry whose DOI or URL matches credits the source.
+    default: '*.bib'
+  ignore-hosts:
+    description: >-
+      Space- or comma-separated host or host/path prefixes whose URLs are not
+      sources. Empty uses the default (claude.ai, claude.com, anthropic.com and
+      the Morrison-Lab and d-morrison GitHub and Pages hosts). The repository
+      owner's `github.com/<owner>` and `<owner>.github.io`, and the `urls` of
+      `config`, are always added.
+    default: ''
+  ignore-names:
+    description: >-
+      Space- or comma-separated words that never name a source. Empty uses the
+      default (Ezra, Morrison, Morrison-Lab). The words of the `names` in
+      `config` are always added.
+    default: ''
+  config:
+    description: Own-works config shared with check-self-credits.
+    default: '.github/own-works.yml'
+  fail:
+    description: >-
+      Fail the action when a source is not credited. Defaults to 'true';
+      'false' gives warning annotations only.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check sources are credited on the page
+      shell: bash
+      env:
+        CSRC_BASE_REF: ${{ inputs.base-ref }}
+        CSRC_PR_BODY: ${{ inputs.pr-body }}
+        CSRC_COMMITS: ${{ inputs.commits }}
+        CSRC_GLOBS: ${{ inputs.globs }}
+        CSRC_PATHS_IGNORE_INPUT: ${{ inputs.paths-ignore }}
+        CSRC_BIB_GLOBS: ${{ inputs.bib-globs }}
+        CSRC_IGNORE_HOSTS_INPUT: ${{ inputs.ignore-hosts }}
+        CSRC_IGNORE_NAMES_INPUT: ${{ inputs.ignore-names }}
+        CSRC_CONFIG: ${{ inputs.config }}
+        CSRC_FAIL: ${{ inputs.fail }}
+      run: |
+        # An empty input means the script's default, so set only those given.
+        if [ -n "$CSRC_PATHS_IGNORE_INPUT" ]; then export CSRC_PATHS_IGNORE="$CSRC_PATHS_IGNORE_INPUT"; fi
+        if [ -n "$CSRC_IGNORE_HOSTS_INPUT" ]; then export CSRC_IGNORE_HOSTS="$CSRC_IGNORE_HOSTS_INPUT"; fi
+        if [ -n "$CSRC_IGNORE_NAMES_INPUT" ]; then export CSRC_IGNORE_NAMES="$CSRC_IGNORE_NAMES_INPUT"; fi
+        python3 -u "$GITHUB_ACTION_PATH/check-source-credits.py"
