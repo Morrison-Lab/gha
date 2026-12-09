@@ -4,12 +4,15 @@ title: "check-heading-titles.yml"
 
 Diff-scoped check that flags a clickbait heading.
 It fails by default, since agents ignore warnings (Ezra, 2026-11-02).
-A heading is a plain noun phrase that names its content (Ezra, 2026-11-03):
-it is not a question, and neither it nor a phrase after a colon
+A heading names its content (Ezra, 2026-11-03),
+as a verb phrase that names what the section does
+or as a plain statement of the result.
+It is not a question, and neither it nor a phrase after a colon
 begins with who, whom, whose, what, when, where, why, how or which.
+Nor is it only a prepositional phrase (Ezra, 2026-12-09).
 The rule text is in psw, "Subsection headings".
 
-The check reports two mistakes:
+The check reports three mistakes:
 
 - **Question.**
   The heading text ends with `?`.
@@ -18,6 +21,22 @@ The check reports two mistakes:
   who, whom, whose, what, when, where, why, how or which.
   A word that only begins with one of these,
   such as "Whatever" or "Howell's", does not count.
+- **Bare prepositional phrase.**
+  The heading or any phrase after a colon in it
+  begins with a preposition and a space and holds no clause,
+  as in "From a data table to the design matrix" or "In code".
+  A comma outside math or code, or a common finite verb,
+  marks a clause, so a result title that opens with a condition passes:
+  "Without an intercept, the residuals need not add up to zero".
+  A hyphenated compound, such as "In-sample error", passes too,
+  and "at most" and "at least" count as quantifiers.
+  This rule skips the title of a result div
+  (`#thm-`, `#lem-`, `#prp-`, `#cor-`, or `#cnj-`),
+  which is a sentence that `check-result-titles` judges.
+  The clause test is a heuristic.
+  A heading sentence with no comma and an unlisted verb,
+  or a set phrase such as "With replacement",
+  takes `<!-- check-heading-titles: allow -->`.
 
 The check also reads the title of a fenced div or callout:
 the `####` heading inside a definition, example or exercise div,
@@ -58,7 +77,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Copy to .github/workflows/check-heading-titles.yml in your repo.
 # Diff-scoped check: flags a clickbait heading when a PR adds it: a question, or a
 # heading (or a phrase after a colon) that starts with who, whom, whose, what, when,
-# where, why, how or which.
+# where, why, how or which; or a heading that is only a prepositional phrase.
 # Fails by default.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check heading titles

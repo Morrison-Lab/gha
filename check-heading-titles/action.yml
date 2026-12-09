@@ -2,7 +2,8 @@ name: Check heading titles
 description: >-
   Diff-scoped check that flags a clickbait heading when the diff adds it: a
   question, or a heading (or a phrase after a colon) that starts with who,
-  whom, whose, what, when, where, why, how or which (Ezra, 2026-11-03).
+  whom, whose, what, when, where, why, how or which (Ezra, 2026-11-03); or a
+  heading that is only a prepositional phrase (Ezra, 2026-12-09).
   The title of a fenced div or callout (a heading inside it, or its title
   attribute) is checked too. Code fences and comments are not counted.
   Fails by default.
