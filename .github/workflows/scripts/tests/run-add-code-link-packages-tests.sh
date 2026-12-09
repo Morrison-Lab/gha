@@ -102,6 +102,12 @@ printf 'code-link: true\n' >"$off/_freeze/x.qmd"
 out="$(run "$off" 'any::knitr')"
 [ "$out" = 'any::knitr' ] || fail "false positive: $out"
 
+# Adding the packages is logged as a plain line, never as a workflow
+# command: a caller's annotation gate fails on notice annotations too.
+log="$(PROJECT_PATH="$site" R_PACKAGES='any::knitr' GITHUB_OUTPUT="" bash "$script" 2>&1 >/dev/null)"
+printf '%s\n' "$log" | grep -qF 'any::downlit was added' || fail "no log line: $log"
+if printf '%s\n' "$log" | grep -q '^::'; then fail "annotation emitted: $log"; fi
+
 # A missing project path fails rather than reporting no code-link.
 if run "$tmp/missing" 'any::knitr' >/dev/null; then fail "missing path passed"; fi
 
