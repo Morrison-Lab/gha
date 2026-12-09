@@ -1529,6 +1529,12 @@ cookieconsent.run({
 <td>Commit SHA (or tag) of <code>Morrison-Lab/psc</code> to install the <code>lms</code> package from. When set, changed lines are linted with <code>lms::default_linters(nested_calls = TRUE)</code> instead of the linters in the repository’s <code>.lintr.R</code>; the exclusions in <code>.lintr.R</code> still apply.</td>
 </tr>
 <tr class="odd">
+<td><code>install-jags</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Build and install JAGS 5 from source before setting up R dependencies. <code>rjags</code> 5 and later need JAGS 5, and Ubuntu’s apt <code>jags</code> is 4.x, so a package that depends on <code>rjags</code> needs this (<a href="https://github.com/Morrison-Lab/gha/issues/2364">#2364</a>).</td>
+</tr>
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1564,7 +1570,8 @@ cookieconsent.run({
 <span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false             # warn instead of failing on lints</span></span>
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   file-pattern: '[.]([Rr]|[Rr]md|[Qq]md)$'  # also lint R chunks in .qmd/.Rmd</span></span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   lms-ref: &lt;commit SHA of Morrison-Lab/psc&gt;  # lint with lms::default_linters(nested_calls = TRUE)</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-jags: true      # build JAGS 5 for packages that depend on rjags</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub (<code>lint-changed-lines.yml</code>).</p>
 
 
