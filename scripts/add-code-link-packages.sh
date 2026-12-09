@@ -114,7 +114,7 @@ result="$packages"
 for pkg in downlit xml2; do
   if ! printf '%s\n' "$names" | grep -qxF "$pkg"; then
     result="$(printf '%s\nany::%s' "$result" "$pkg")"
-    echo "::notice::code-link is set, so any::$pkg was added to the r-packages list." >&2
+    echo "code-link is set, so any::$pkg was added to the r-packages list." >&2
   fi
 done
 

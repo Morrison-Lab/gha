@@ -1,0 +1,1 @@
+- `preview` and `quarto-publish` log the added downlit and xml2 packages as a plain line, not a `::notice::` annotation, because callers whose annotation gate fails on notices (psw) went red on it (gha#2373 follow-up).
