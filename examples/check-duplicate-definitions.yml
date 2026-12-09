@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-duplicate-definitions.yml in your repo.
+# Diff-scoped check: flags a def/thm/lem/cor/prp div a PR adds or edits when
+# another div here, or an earlier lab site, already defines its id or name.
+# Link the existing definition, or add
+# <!-- local-definition-ok: how this one differs --> in the div.
+# Blocking by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check duplicate definitions
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-duplicate-definitions.yml@v3
+    # with:
+    #   sites: 'mcs mds pds'                 # earlier sites: a match fails
+    #   warn-sites: 'lds rme'                # later or sibling sites: a match warns
+    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+    #   fail: true                           # set false to warn only (defaults to true)
+    #   whole-tree: true                     # check every div, not just a PR's
