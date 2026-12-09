@@ -371,6 +371,31 @@ def test_the_binary_step_makes_posit_the_only_repository_and_guards_on_rspm(step
         assert clause in step["if"] and clause in install["if"]
 
 
+def test_r_package_consumers_read_the_code_link_step(steps):
+    # Every step that installs or ships r-packages reads the list from the
+    # step that adds downlit and xml2 for code-link (gha#2372), and that step
+    # runs whenever any of them does, so none reads an empty output.
+    producer = step_named(steps, "Add code-link R packages")
+    assert producer["id"] == "r-packages"
+    assert "add-code-link-packages.sh" in producer["run"]
+    assert producer["env"]["R_PACKAGES"] == "${{ inputs.r-packages }}"
+    output = "steps.r-packages.outputs.packages"
+    install = step_named(steps, INSTALL_STEP)
+    preinstalled = step_named(steps, "Install R dependencies (preinstalled R)")
+    plan = step_named(steps, "Plan the cluster render")
+    assert install["with"]["packages"] == "${{ " + output + " }}"
+    assert preinstalled["env"]["R_PACKAGES"] == "${{ " + output + " }}"
+    assert output in plan["env"]["R_PACKAGES"]
+    for clause in ("github.event.action != 'closed'", "inputs.use-renv != 'true'"):
+        assert clause in producer["if"]
+        assert clause in install["if"] and clause in preinstalled["if"]
+    assert "github.event.action != 'closed'" in plan["if"]
+    assert "inputs.use-renv != 'true'" in plan["env"]["R_PACKAGES"]
+    position = {s.get("name"): i for i, s in enumerate(steps)}
+    for consumer in (INSTALL_STEP, "Install R dependencies (preinstalled R)", "Plan the cluster render"):
+        assert position["Add code-link R packages"] < position[consumer]
+
+
 def test_quarto_freeze_is_saved_even_when_the_render_fails_or_is_cancelled(steps):
     # A render cancelled at its time limit skipped this save and discarded
     # every page it had finished (gha#1184).

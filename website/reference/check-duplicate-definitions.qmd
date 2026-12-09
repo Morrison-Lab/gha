@@ -1,0 +1,121 @@
+---
+title: "check-duplicate-definitions.yml"
+---
+
+Diff-scoped, blocking check that flags a definition or result
+that already exists in this repository or on an earlier lab notes site.
+The lab's rule (psw, "Link an earlier site's definition
+instead of defining a concept again") is that a concept is defined once,
+on the earliest site in the course sequence that needs it,
+and later sites link to it.
+This implements
+[gha#1994](https://github.com/Morrison-Lab/gha/issues/1994).
+The audit that motivated it is tracked in Morrison-Lab/lds#3846.
+
+A div is flagged when a pull request adds a line to it, and either:
+
+- it shares its id with a div in another file of this repository,
+  or with an id on a site named in `sites` or `warn-sites`;
+- or it shares a name with a div of the same kind there.
+
+A name is the div's title, split at parentheses, commas, and semicolons
+into a term and its aliases, plus each bold term in a definition div.
+Names are compared after lowercasing and dropping links, math,
+punctuation, and a plural `s`.
+A name that holds math is not compared,
+since the words left after removing the math rarely name the concept.
+Definitions are compared with definitions,
+and results (`#thm-`, `#lem-`, `#cor-`, `#prp-`) with results.
+
+A match within this repository, or with a site in `sites`, is an error:
+link the existing definition instead of writing a new one.
+A match with a site in `warn-sites` is a warning,
+since which sibling site should own the concept is a judgment call.
+
+## Homonyms and specializations
+
+The same name can mean two different things on two sites,
+such as power in testing and power in a matrix sense.
+A div that is not a duplicate carries a reason:
+an HTML comment `<!-- local-definition-ok: <how this one differs> -->`
+inside the div exempts it.
+Use `paths-ignore` to exempt whole paths, such as outtakes.
+
+Reviewers judge the near matches the check cannot see,
+such as two terms for one concept ("training set" and "training data"),
+and should ask for a link to the earlier site's definition there too.
+
+## Sites
+
+Each site in `sites` and `warn-sites` is read from its published
+`anchor-index.json`, the index qwt's `anchor-index.py` writes,
+at `index-url` with `{site}` replaced by the site's name.
+Version 2 of the index carries each id's title, which the name match uses;
+a version 1 index matches ids only.
+A site whose index cannot be fetched is skipped with a warning.
+The index leaves out ids that sit on more than one page.
+
+Name the sites before this one in the course sequence in `sites`,
+and sibling sites in `warn-sites`.
+For lds, that is `sites: 'mcs mds pds sds'`.
+
+## Scope
+
+Only a div that holds a line a pull request adds is reported,
+so existing duplicates are never reflagged.
+The whole file is parsed, since a div opens far above the changed line.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new, and a blank added line is not content.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to check every div on purpose,
+which measures how many duplicates a repository already holds.
+Every run prints how many files and divs it examined.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd'`     | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `prefixes`     | string  | `'def thm lem cor prp'` | Space-separated div id prefixes to check. |
+| `sites`        | string  | `''`          | Space-separated lab sites whose matches are errors. |
+| `warn-sites`   | string  | `''`          | Space-separated lab sites whose matches are warnings. |
+| `index-url`    | string  | each site's `anchor-index.json` under `morrison-lab.github.io` | URL template of each site's anchor index, with `{site}` for its name. |
+| `fail`         | boolean | `true`        | Fail the workflow on an error finding. Set `false` for warning annotations only. |
+| `whole-tree`   | boolean | `false`       | Check every div instead of only those a PR adds a line to. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-duplicate-definitions.yml in your repo.
+name: Check duplicate definitions
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-duplicate-definitions.yml@v3
+    # with:
+    #   sites: 'mcs mds pds'                 # earlier sites: a match fails
+    #   warn-sites: 'rme'                    # sibling sites: a match warns
+    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+    #   fail: true                           # set false to warn only
+    #   whole-tree: true                     # check every div, not just a PR's
+```
+
+See
+[`examples/check-duplicate-definitions.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-duplicate-definitions.yml)
+for the full caller stub.

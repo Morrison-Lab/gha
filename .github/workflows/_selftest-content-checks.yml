@@ -3662,6 +3662,132 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-tls || true
           rm -rf _ci-tls
+  # check-duplicate-definitions is brand new, so its reusable workflow's
+  # internal `uses: Morrison-Lab/gha/check-duplicate-definitions@v3` does not
+  # resolve until the tag slides past the merge. Exercise the local composite
+  # directly. The unit tests cover the name matching, the site indexes and both
+  # scopes; the composite calls below prove action.yml wires each input through.
+  duplicate-definitions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-duplicate-definitions unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-duplicate-definitions/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-duplicate-definitions
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # This repo defines no term twice, so stage one definition in two files
+      # and assert that the blocking call really fails.
+      - name: Stage a duplicated definition
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-cdd
+          printf '%s\n' '::: {#def-widget}' '## Widget' '' 'A **widget** is a gadget.' ':::' > _ci-cdd/a.qmd
+          printf '%s\n' '::: {#def-widget-again}' '## Widgets' '' 'A **widget** is a device.' ':::' > _ci-cdd/b.qmd
+          git add -f _ci-cdd/a.qmd _ci-cdd/b.qmd
+      - name: Check the staged duplicate, expecting a failure
+        id: cdd-expected-failure
+        continue-on-error: true
+        uses: ./check-duplicate-definitions
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cdd-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-duplicate-definitions to fail on a staged duplicate, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # The default is blocking, so the same finding must fail with no fail input.
+      - name: Check the staged duplicate with the default fail
+        id: cdd-default-failure
+        continue-on-error: true
+        uses: ./check-duplicate-definitions
+        with:
+          whole-tree: 'true'
+      - name: Assert the default call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cdd-default-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the default call to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: cdd-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-duplicate-definitions
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cdd-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged duplicate, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        uses: ./check-duplicate-definitions
+        with:
+          base-ref: ''
+          fail: 'true'
+      # Each of these must pass over the same staged files, so each proves
+      # its input reached the script.
+      - name: Check again with the duplicate exempted through paths-ignore
+        uses: ./check-duplicate-definitions
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          paths-ignore: '_ci-cdd/b.qmd'
+      - name: Check again with globs excluding the duplicate
+        uses: ./check-duplicate-definitions
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          globs: 'website/reference/*.qmd'
+      - name: Check again with prefixes excluding definitions
+        uses: ./check-duplicate-definitions
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          prefixes: 'thm'
+      - name: Check again with fail off
+        uses: ./check-duplicate-definitions
+        with:
+          whole-tree: 'true'
+          fail: 'false'
+      - name: Remove the staged duplicate
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-cdd || true
+          rm -rf _ci-cdd
   # check-static-figures is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-static-figures@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly.
@@ -7226,6 +7352,117 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-tautological-equations || true
           rm -rf _ci-tautological-equations
+  # check-double-transposes is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-double-transposes@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The unit
+  # tests cover the expansion, the detector, both scopes and the skips; the composite
+  # calls below prove action.yml wires each input through to the script.
+  double-transposes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-double-transposes unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-double-transposes/tests/ -v
+      # This repo has no latex-macros submodule, so the default macros file is
+      # missing and the call must skip with a warning rather than fail.
+      - name: Check this PR's equations, expecting a skip
+        uses: ./check-double-transposes
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a macros file and a page that transposes a transpose,
+      # then assert that the blocking call really fails.
+      - name: Stage a macros file and a page with a double transpose
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-double-transposes
+          printf '%s\n' '\providecommand{\tp}[1]{{#1}^{\top}}' > _ci-double-transposes/macros.qmd
+          printf '%s\n' 'Let $\tp{\tp{x}}$ here.' > _ci-double-transposes/page.qmd
+          git add -f _ci-double-transposes/macros.qmd _ci-double-transposes/page.qmd
+      - name: Check the staged page, warn-only
+        uses: ./check-double-transposes
+        with:
+          fail: 'false'
+          whole-tree: 'true'
+          macros-file: '_ci-double-transposes/macros.qmd'
+      - name: Check the staged page, expecting a failure by default
+        id: double-transposes-expected-failure
+        continue-on-error: true
+        uses: ./check-double-transposes
+        with:
+          whole-tree: 'true'
+          macros-file: '_ci-double-transposes/macros.qmd'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.double-transposes-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-double-transposes to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # Diff-scoped against HEAD, the staged page is an uncommitted change, so
+      # the working-tree-aware scope examines it and the call must fail. Were
+      # base-ref dropped, the call would skip and pass.
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: double-transposes-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-double-transposes
+        with:
+          base-ref: HEAD
+          macros-file: '_ci-double-transposes/macros.qmd'
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.double-transposes-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no base and no whole-tree, the call skips (exit 0). Were the skip
+      # a whole-tree fallback, it would fail on the staged page.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-double-transposes
+        with:
+          base-ref: ''
+          macros-file: '_ci-double-transposes/macros.qmd'
+      # Each of these must pass over the same staged page, so each proves its
+      # input reached the script: were it dropped, the call would fail.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-double-transposes
+        with:
+          whole-tree: 'true'
+          macros-file: '_ci-double-transposes/macros.qmd'
+          paths-ignore: '_ci-double-transposes/**'
+      - name: Check again with globs excluding the page
+        uses: ./check-double-transposes
+        with:
+          whole-tree: 'true'
+          macros-file: '_ci-double-transposes/macros.qmd'
+          globs: 'website/reference/*.qmd'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-double-transposes || true
+          rm -rf _ci-double-transposes
   # check-write-idiom is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-write-idiom@v3` does not resolve until the
   # tag slides past the merge. Exercise the local composite directly. The unit

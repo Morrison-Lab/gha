@@ -99,6 +99,7 @@ website:
           - reference/check-pr-size.qmd
           - reference/check-pr-concerns.qmd
           - reference/check-tautological-equations.qmd
+          - reference/check-double-transposes.qmd
           - reference/check-citation-authors.qmd
           - reference/check-swallowed-citations.qmd
           - reference/cancel-superseded.qmd
@@ -115,6 +116,7 @@ website:
           - reference/check-function-graphs.qmd
           - reference/check-axis-titles.qmd
           - reference/check-tree-lists.qmd
+          - reference/check-duplicate-definitions.qmd
           - reference/check-search-shortcut.qmd
           - reference/check-template-identity.qmd
           - reference/check-lone-subfloats.qmd

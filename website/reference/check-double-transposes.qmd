@@ -1,0 +1,152 @@
+---
+title: "check-double-transposes.yml"
+---
+
+Diff-scoped, blocking check that fails when math puts a transpose
+on something that already ends in a transpose,
+so the reader sees two transpose marks in a row.
+The case that motivated it is the design-matrix definition in
+Morrison-Lab/lds, whose rows were written as `\tp{\vdesign\pt{\vx_1}}`.
+The shared macro `\pt{x}` prints `(x)^\top`, not `(x)`,
+so each row rendered as `D(x_1)` with two transpose marks.
+The source reads as one transpose,
+because `\pt` looks like a macro for parentheses;
+only the expansion shows the second mark.
+
+## Writer instruction
+
+Transpose each expression once.
+
+- `\tp{x}` prints `x^\top`, and `\pt{x}` prints `(x)^\top`.
+  Use one or the other, never both on one expression.
+- To transpose a function value, write `\tp{f(x)}` or `f\pt{x}`,
+  not `\tp{f\pt{x}}`.
+- Do not write `^\top` after `\tp{...}` or `\pt{...}`,
+  and do not write `^\top^\top` or `^{\top\top}`.
+- To state that transposing twice gives the matrix back,
+  show the parentheses: `\tp{\paren{\tp{\matr{A}}}} = \matr{A}`.
+  The check passes that form.
+
+## Reviewer instruction
+
+When a diff touches math with `\tp`, `\pt`, or `^\top`,
+expand the transpose macros in your head, or run the check,
+and confirm each transposed expression carries one transpose mark.
+Treat a flagged line as a math error, not a style note:
+two marks in a row read as a typo at best,
+and as the untransposed object at worst.
+A deliberate double transpose, such as a passage comparing notations,
+needs `<!-- check-double-transposes: allow: <reason> -->`
+with the reason stated.
+
+## Behavior
+
+### What it flags
+
+The check reads the macros file that `macros-file` names
+(by default `latex-macros/macros.qmd`)
+and expands every macro whose expansion prints a transpose mark,
+with its arguments.
+Other macros stay as written, so the message quotes readable source.
+A transpose mark is a superscript holding only `\top`, `\intercal`,
+`\mathsf{T}`, or `\mathrm{T}`.
+
+- A transpose superscript on a group that ends in a transpose superscript:
+  `\tp{\tp{x}}`, `\tp{f\pt{x}}`, `{x^\top}^\top`.
+  Trailing groups are entered at any depth,
+  including the argument of a macro that prints nothing after it,
+  such as `\matr{#1}`.
+- Two transpose superscripts in a row: `x^\top^\top`.
+- One superscript holding two transpose marks: `x^{\top\top}`.
+
+### What it does not flag
+
+- a transpose of a parenthesized transpose, `\tp{\paren{\tp{x}}}`,
+  whose parentheses show the two steps;
+- a group closed by something visible, such as `\sqrt{...}` or `\frac{...}{...}`;
+- a bare `T` superscript, which may be an exponent;
+- text outside math;
+- a code fence or code span, an HTML comment, or YAML front matter;
+- math that defines a macro;
+- an equation carrying, or following,
+  `<!-- check-double-transposes: allow: <reason> -->`.
+
+### Scope
+
+An equation is checked when a pull request adds one of its lines,
+so existing hits are not reflagged on every unrelated edit.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Measured on 2026-12-09 with `whole-tree: true`:
+3 hits in lds, all in the design-matrix definition,
+and none in mds, pds, sds, mcs, rme, psw, pdv, or macros.
+
+Every run prints how many lines, equations, and files it examined,
+and how many transposing macros it expanded.
+
+### Limitations
+
+- Macros defined in a page rather than in the macros file are not expanded.
+- A transpose written with a bare `T` superscript is not recognized.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Usage
+
+### Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `macros-file`    | string  | `'latex-macros/macros.qmd'` | Whitespace-separated paths of macros files whose transpose macros are expanded. With no readable file the check skips with a warning. |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `submodules`     | string  | `'true'` | Passed to `actions/checkout`, so the `latex-macros` submodule is available. |
+| `submodule-paths` | string  | `''`     | Whitespace-separated submodule paths to initialize instead of `submodules`, for a repository with a private submodule beside the public one this check needs. |
+| `fail`           | boolean | `true` | Fail the workflow when a double transpose is found. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only the equations a PR touches. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+### Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+### Example
+
+```yaml
+# Copy to .github/workflows/check-double-transposes.yml in your repo.
+# Diff-scoped check: expands the shared transpose macros (`\tp`, `\pt` and the macros built on them,
+# from the latex-macros submodule's macros.qmd) in math a PR touches, and fails on a transpose applied
+# to something that already ends in one, such as `\tp{\vdesign\pt{\vx_1}}`, `\tp{\tp{x}}` or `x^{\top\top}`.
+# Blocking by default. Skips with a warning when the macros file is missing.
+# Mark a deliberate case with `<!-- check-double-transposes: allow: <reason> -->`.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check double transposes
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-double-transposes.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined
+    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   submodule-paths: latex-macros           # only this submodule, beside a private one
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-double-transposes.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-double-transposes.yml)
+for the full caller stub.
