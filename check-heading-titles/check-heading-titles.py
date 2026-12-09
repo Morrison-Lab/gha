@@ -104,8 +104,8 @@ PREPOSITIONS = ("about", "above", "across", "after", "against", "along",
 # A space must follow, so a hyphenated compound ("In-sample error",
 # "Out-of-bag error") and a longer word ("Overfitting") pass. "At most" and
 # "at least" are quantifiers ("At most one root"), not prepositions.
-PREP_RE = re.compile(r"^[\"'(\[*_\s]*(" + "|".join(PREPOSITIONS) +
-                     r")\s+(?!(?:most|least)\b)", re.IGNORECASE)
+PREP_RE = re.compile(r"^[\"'(\[*_\s]*(?!at\s+(?:most|least)\b)(" +
+                     "|".join(PREPOSITIONS) + r")\s+", re.IGNORECASE)
 # A title that opens with a prepositional phrase and then goes on to a clause
 # is a sentence, as a result title must be ("Without an intercept, the
 # residuals need not add up to zero"). A comma, or a common finite verb,

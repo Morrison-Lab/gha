@@ -84,6 +84,8 @@ def test_plain_titles_pass(tmp_path, title):
     "Motivation: beyond the linear predictor",
     "From $x$ to $y$",
     "From $f(x, y)$ to its gradient",
+    "In most cases",
+    "For most users",
 ])
 def test_bare_prepositional_phrase_is_flagged(tmp_path, title):
     assert kinds(tmp_path, f"# {title}\n") == [("prepositional", 5)]
