@@ -1447,11 +1447,12 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that flags a clickbait heading. It fails by default, since agents ignore warnings (Ezra, 2026-11-02). A heading is a plain noun phrase that names its content (Ezra, 2026-11-03): it is not a question, and neither it nor a phrase after a colon begins with who, whom, whose, what, when, where, why, how or which. The rule text is in psw, “Subsection headings”.</p>
-<p>The check reports two mistakes:</p>
+<p>Diff-scoped check that flags a clickbait heading. It fails by default, since agents ignore warnings (Ezra, 2026-11-02). A heading names its content (Ezra, 2026-11-03), as a verb phrase that names what the section does or as a plain statement of the result. It is not a question, and neither it nor a phrase after a colon begins with who, whom, whose, what, when, where, why, how or which. Nor is it only a prepositional phrase (Ezra, 2026-12-09). The rule text is in psw, “Subsection headings”.</p>
+<p>The check reports three mistakes:</p>
 <ul>
 <li><strong>Question.</strong> The heading text ends with <code>?</code>.</li>
 <li><strong>Interrogative start.</strong> The heading, or any phrase after a colon in it, begins with who, whom, whose, what, when, where, why, how or which. A word that only begins with one of these, such as “Whatever” or “Howell’s”, does not count.</li>
+<li><strong>Bare prepositional phrase.</strong> The heading or any phrase after a colon in it begins with a preposition and a space and holds no clause, as in “From a data table to the design matrix” or “In code”. A comma outside math or code, or a common finite verb, marks a clause, so a result title that opens with a condition passes: “Without an intercept, the residuals need not add up to zero”. A hyphenated compound, such as “In-sample error”, passes too, and “at most” and “at least” count as quantifiers. This rule skips the title of a result div (<code>#thm-</code>, <code>#lem-</code>, <code>#prp-</code>, <code>#cor-</code>, or <code>#cnj-</code>), which is a sentence that <code>check-result-titles</code> judges. The clause test is a heuristic. A heading sentence with no comma and an unlisted verb, or a set phrase such as “With replacement”, takes <code>&lt;!-- check-heading-titles: allow --&gt;</code>.</li>
 </ul>
 <p>The check also reads the title of a fenced div or callout: the <code>####</code> heading inside a definition, example or exercise div, or a <code>title="..."</code> attribute on the div’s opening fence.</p>
 <p>The check does not count:</p>
@@ -1523,7 +1524,7 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-heading-titles.yml in your repo.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags a clickbait heading when a PR adds it: a question, or a</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># heading (or a phrase after a colon) that starts with who, whom, whose, what, when,</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># where, why, how or which.</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># where, why, how or which; or a heading that is only a prepositional phrase.</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Fails by default.</span></span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Only contents:read is needed (the default), so no permissions block is required.</span></span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check heading titles</span></span>
