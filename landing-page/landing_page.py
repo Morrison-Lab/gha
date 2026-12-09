@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
+# (a small CLI: parse the links, render the page, and a main that wires them)
 """Write a site's landing page: a title, a line of text, and a row of buttons.
 
 The page offers the lab's four themes (Light, Off-white, Parchment, Dark),
@@ -35,7 +37,7 @@ TEMPLATE = """<!DOCTYPE html>
     html[data-theme="parchment"] {{ --page: #f1e8d0; --ink: #3a2f1f; --muted: #6b5a43; --btn: #8a3b0f;
             --btn-hover: #5e2808; --btn2: #6b5a43; --btn2-hover: #544634; }}
     html[data-theme="dark"] {{ --page: #222; --ink: #f2f2f2; --muted: #b8b8b8; --btn: #2c6fbb;
-            --btn-hover: #3a82d4; --btn2: #555; --btn2-hover: #6a6a6a; color-scheme: dark; }}
+            --btn-hover: #1f5a9c; --btn2: #555; --btn2-hover: #6a6a6a; color-scheme: dark; }}
     body {{ font-family: sans-serif; max-width: 600px; margin: 6em auto; text-align: center;
            background: var(--page); color: var(--ink); }}
     h1 {{ font-size: 2em; margin-bottom: 0.25em; }}

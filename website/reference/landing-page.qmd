@@ -24,7 +24,7 @@ and Off-white is the default.
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
 | `title` | string | *(required)* | The page title and heading. |
-| `links` | string | *(required)* | One button per line, as `label|href`, or `label|href|secondary` for a grey button. |
+| `links` | string | *(required)* | One button per line: the label, a vertical bar, and the href, with a second bar and the word `secondary` for a grey button. |
 | `description` | string | `''` | One line of text under the heading. |
 | `site-dir` | string | `'site'` | Directory to write `index.html` and an empty `.nojekyll` into. |
 | `noindex` | boolean | `'true'` | Add a robots `noindex` tag. Set `false` for a public site. |
@@ -44,7 +44,7 @@ Needs no token, so the caller needs no `permissions:` block.
   uses: Morrison-Lab/gha/landing-page@v3
   with:
     site-dir: site
-    title: CSCI 201 – Homework and exams
+    title: Homework and exams
     description: For instructors only. Never give students this address.
     links: |
       Assignments|assign/
