@@ -22,3 +22,4 @@ jobs:
     #   fail: false             # warn instead of failing on lints
     #   file-pattern: '[.]([Rr]|[Rr]md|[Qq]md)$'  # also lint R chunks in .qmd/.Rmd
     #   lms-ref: <commit SHA of Morrison-Lab/psc>  # lint with lms::default_linters(nested_calls = TRUE)
+    #   install-jags: true      # build JAGS 5 for packages that depend on rjags

@@ -66,6 +66,13 @@ on:
           the repository's own linters.
         type: string
         default: ''
+      install-jags:
+        description: >-
+          Build and install JAGS 5 from source before setting up R
+          dependencies, for packages that depend on rjags 5 or later (Ubuntu's
+          apt jags is 4.x).
+        type: boolean
+        default: false
 
 jobs:
   lint-changed-lines:
@@ -98,3 +105,4 @@ jobs:
           fail: ${{ inputs.fail }}
           file-pattern: ${{ inputs.file-pattern }}
           lms-ref: ${{ inputs.lms-ref }}
+          install-jags: ${{ inputs.install-jags }}
