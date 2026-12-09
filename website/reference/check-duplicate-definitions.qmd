@@ -82,7 +82,7 @@ Every run prints how many files and divs it examined.
 | `prefixes`     | string  | `'def thm lem cor prp'` | Space-separated div id prefixes to check. |
 | `sites`        | string  | `''`          | Space-separated lab sites whose matches are errors. |
 | `warn-sites`   | string  | `''`          | Space-separated lab sites whose matches are warnings. |
-| `index-url`    | string  | `'https://morrison-lab.github.io/{site}/anchor-index.json'` | URL of each site's anchor index, with `{site}` for its name. |
+| `index-url`    | string  | each site's `anchor-index.json` under `morrison-lab.github.io` | URL template of each site's anchor index, with `{site}` for its name. |
 | `fail`         | boolean | `true`        | Fail the workflow on an error finding. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`       | Check every div instead of only those a PR adds a line to. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |

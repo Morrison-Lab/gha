@@ -98,6 +98,7 @@ ods = _load_sibling("check-one-div-per-subfile")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 DEFAULT_PREFIXES = "def thm lem cor prp"
@@ -139,7 +140,7 @@ def kind(prefix: str) -> str:
 
 def normalize(text: str) -> str:
     """Lower case, with Markdown, math and punctuation removed."""
-    text = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
+    text = mdmask.replace_comments(text, " ")
     text = LINK_RE.sub(r"\1", text)
     text = MATH_RE.sub(" ", text)
     text = CROSSREF_RE.sub(" ", text)
@@ -159,7 +160,7 @@ def normalize(text: str) -> str:
 
 def split_title(title: str, prefix: str) -> List[str]:
     """A definition title's term and aliases; a result title whole."""
-    title = re.sub(r"<!--.*?-->", " ", title)
+    title = mdmask.replace_comments(title, " ")
     if prefix != "def":
         return [title]
     parts: List[str] = []
@@ -231,7 +232,7 @@ def div_names(prefix: str, attrs: str, body: List[str]) -> Tuple[str, ...]:
         raw.extend(split_title(title, prefix))
     if prefix == "def":
         text = "\n".join(body[1:-1])
-        text = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
+        text = mdmask.replace_comments(text, " ")
         for bm in BOLD_RE.finditer(text):
             raw.append(bm.group(1) or bm.group(2))
     return names_from(raw)
