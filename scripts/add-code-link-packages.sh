@@ -84,15 +84,19 @@ esac
 # The bare package name of a pak spec:
 # - `name=spec` names the package before the `=`;
 # - otherwise drop a `type::` prefix, then an `@ref` (which may hold a
-#   slash, so it goes before the repository prefix), then everything up to
-#   the last `/` (`owner/repo`, a URL), then a tarball's `_version.tar.gz`.
+#   slash, so it goes before the repository prefix), then a GitHub
+#   `/archive/...` tail, then everything up to the last `/` (`owner/repo`,
+#   a URL), then a `.git` suffix and an archive's `_version.ext` or `.ext`.
 names="$(printf '%s\n' "$specs" | sed -E '
   /^[A-Za-z0-9.]+=/ { s/=.*$//; b; }
   s/^[A-Za-z]+:://
   s/@.*$//
+  s#/archive/.*$##
+  s#/+$##
   s#^.*/##
-  s/_[0-9][^_]*\.tar\.gz$//
-  s/\.tar\.gz$//
+  s/\.git$//
+  s/_[0-9][^_]*\.(tar\.gz|tgz|tar\.bz2|tar\.xz|zip)$//
+  s/\.(tar\.gz|tgz|tar\.bz2|tar\.xz|zip)$//
 ')"
 
 result="$packages"

@@ -47,6 +47,13 @@ out="$(run "$site" $'url::https://e.org/downlit_0.4.4.tar.gz\ngithub::r-lib/xml2
 [ "$out" = $'url::https://e.org/downlit_0.4.4.tar.gz\ngithub::r-lib/xml2@v1.3.6' ] \
   || fail "url tarball or github:: spec: $out"
 
+out="$(run "$site" $'git::https://github.com/r-lib/xml2.git\nurl::https://github.com/r-lib/downlit/archive/refs/tags/v0.4.4.tar.gz')"
+[ "$out" = $'git::https://github.com/r-lib/xml2.git\nurl::https://github.com/r-lib/downlit/archive/refs/tags/v0.4.4.tar.gz' ] \
+  || fail "git:: or archive URL spec: $out"
+out="$(run "$site" $'url::https://e.org/xml2_1.3.6.zip\nlocal::./vendor/downlit/')"
+[ "$out" = $'url::https://e.org/xml2_1.3.6.zip\nlocal::./vendor/downlit/' ] \
+  || fail "zip or local spec: $out"
+
 # Flow-style YAML and other capitalizations of true count.
 flow="$tmp/flow"
 mkdir -p "$flow"
