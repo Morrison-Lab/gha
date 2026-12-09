@@ -1,0 +1,88 @@
+name: Check duplicate definitions (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on the runner.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      whole-tree:
+        description: >-
+          Check every definition and result div instead of only those a pull
+          request touches. This mode measures a corpus.
+        type: boolean
+        default: false
+      globs:
+        description: >-
+          Space-separated git pathspecs of tracked files to read (recursive
+          by default).
+        type: string
+        default: '*.qmd'
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) to skip.
+        type: string
+        default: ''
+      prefixes:
+        description: Space-separated div id prefixes that name a definition or result.
+        type: string
+        default: 'def thm lem cor prp'
+      sites:
+        description: >-
+          Lab sites earlier in the course sequence; a match with one of them
+          fails.
+        type: string
+        default: ''
+      warn-sites:
+        description: >-
+          Later or sibling lab sites; a match with one of them warns.
+        type: string
+        default: ''
+      index-url:
+        description: URL template for a site's anchor index, with `{site}`.
+        type: string
+        default: 'https://morrison-lab.github.io/{site}/anchor-index.json'
+      fail:
+        description: >-
+          Fail the workflow on a duplicate (else non-blocking). Defaults to true.
+        type: boolean
+        default: true
+
+jobs:
+  check-duplicate-definitions:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so PR runs can diff added lines against the base.
+          fetch-depth: 0
+
+      - name: Check duplicate definitions
+        uses: Morrison-Lab/gha/check-duplicate-definitions@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          whole-tree: ${{ inputs.whole-tree }}
+          globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          prefixes: ${{ inputs.prefixes }}
+          sites: ${{ inputs.sites }}
+          warn-sites: ${{ inputs.warn-sites }}
+          index-url: ${{ inputs.index-url }}
+          fail: ${{ inputs.fail }}
+          # On PRs, check only divs holding lines added relative to the base;
+          # otherwise (push) there is no base to diff against, so the check is
+          # skipped. On pull_request, HEAD is GitHub's merge ref and HEAD^1 is
+          # the base tip it was built on (gha#1007).
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
