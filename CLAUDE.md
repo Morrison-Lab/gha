@@ -941,6 +941,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   since Quarto 1.10.18 compares the whole value as one name
   (measured: `when-profile="assign,solution"` shows under no profile)
   and a list-valued attribute can never match;
+  `landing-page/` (Python, stdlib only) is action-only too: it writes a site root's `index.html` with the lab's four themes, the one copy for the course repositories that each carried their own `create_landing_page.sh`;
   `preview/`, `quarto-publish/`, `open-sync-pr/`, `build-dependency-graph/` (gha#1125), and `resolve-pr-info/` are action-only (the last
   two are shared internal helpers: `open-sync-pr` for push-and-open-PR used by `bump-submodule`,
   `sync-shared-fragments`, and `sync-upstream`; `resolve-pr-info` for PR branch/head-repo/fork lookup used by `ai-code-review`, `gemini`, and `dispatch-review`).

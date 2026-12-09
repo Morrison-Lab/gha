@@ -25,6 +25,7 @@ updates:
       - "/lint-changed-files"
       - "/lint-changed-lines"
       - "/lint-workflows"
+      - "/landing-page"
       - "/lint-yaml"
       - "/preview"
       - "/quarto-publish"
