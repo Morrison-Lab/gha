@@ -1585,6 +1585,12 @@ cookieconsent.run({
 <td><code>true</code></td>
 <td>Show that version next to the navbar title, the way pkgdown does.</td>
 </tr>
+<tr class="odd">
+<td><code>install-jags</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Install JAGS 5 before the R dependencies, for packages that depend on <code>rjags</code> 5 or later (Ubuntu’s apt <code>jags</code> is 4.x).</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -1681,7 +1687,8 @@ cookieconsent.run({
 <span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a><span class="co">      # legacy-paths: main=dev     # keep pre-migration /main/ links working</span></span>
 <span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a><span class="co">      # root-landing-target: latest-tag  # root redirects to released docs</span></span>
 <span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a><span class="co">      # version-dropdown-title-template: 'Version: {version}'</span></span>
-<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a><span class="co">      # version-in-navbar-title: false</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a><span class="co">      # version-in-navbar-title: false</span></span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a><span class="co">      # install-jags: true         # for packages that depend on rjags 5</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Your <code>altdoc/quarto_website.yml</code> navbar needs a placeholder “Versions” entry for the version-dropdown step to find and rewrite:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">website</span><span class="kw">:</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">navbar</span><span class="kw">:</span></span>
