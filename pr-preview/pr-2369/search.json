@@ -972,11 +972,11 @@
     ]
   },
   {
-    "objectID": "reference/check-double-transposes.html#what-it-flags",
-    "href": "reference/check-double-transposes.html#what-it-flags",
+    "objectID": "reference/check-double-transposes.html#behavior",
+    "href": "reference/check-double-transposes.html#behavior",
     "title": "check-double-transposes.yml",
-    "section": "What it flags",
-    "text": "What it flags\nThe check reads the macros file that macros-file names (by default latex-macros/macros.qmd) and expands every macro whose expansion prints a transpose mark, with its arguments. Other macros stay as written, so the message quotes readable source. A transpose mark is a superscript holding only \\top, \\intercal, \\mathsf{T}, or \\mathrm{T}.\n\nA transpose superscript on a group that ends in a transpose superscript: \\tp{\\tp{x}}, \\tp{f\\pt{x}}, {x^\\top}^\\top. Trailing groups are entered at any depth, including the argument of a macro that prints nothing after it, such as \\matr{#1}.\nTwo transpose superscripts in a row: x^\\top^\\top.\nOne superscript holding two transpose marks: x^{\\top\\top}.",
+    "section": "Behavior",
+    "text": "Behavior\n\nWhat it flags\nThe check reads the macros file that macros-file names (by default latex-macros/macros.qmd) and expands every macro whose expansion prints a transpose mark, with its arguments. Other macros stay as written, so the message quotes readable source. A transpose mark is a superscript holding only \\top, \\intercal, \\mathsf{T}, or \\mathrm{T}.\n\nA transpose superscript on a group that ends in a transpose superscript: \\tp{\\tp{x}}, \\tp{f\\pt{x}}, {x^\\top}^\\top. Trailing groups are entered at any depth, including the argument of a macro that prints nothing after it, such as \\matr{#1}.\nTwo transpose superscripts in a row: x^\\top^\\top.\nOne superscript holding two transpose marks: x^{\\top\\top}.\n\n\n\nWhat it does not flag\n\na transpose of a parenthesized transpose, \\tp{\\paren{\\tp{x}}}, whose parentheses show the two steps;\na group closed by something visible, such as \\sqrt{...} or \\frac{...}{...};\na bare T superscript, which may be an exponent;\ntext outside math;\na code fence or code span, an HTML comment, or YAML front matter;\nmath that defines a macro;\nan equation carrying, or following, &lt;!-- check-double-transposes: allow: &lt;reason&gt; --&gt;.\n\n\n\nScope\nAn equation is checked when a pull request adds one of its lines, so existing hits are not reflagged on every unrelated edit. An added line whose exact text was also deleted in the same diff counts as moved rather than new.\nWith no base-ref, or when the diff cannot be computed, the check skips with a warning. It never falls back to a whole-tree scan. Set whole-tree: true to scan every tracked file in full on purpose.\nMeasured on 2026-12-09 with whole-tree: true: 3 hits in lds, all in the design-matrix definition, and none in mds, pds, sds, mcs, rme, psw, pdv, or macros.\nEvery run prints how many lines, equations, and files it examined, and how many transposing macros it expanded.\n\n\nLimitations\n\nMacros defined in a page rather than in the macros file are not expanded.\nA transpose written with a bare T superscript is not recognized.\nA brand new untracked file is invisible to git diff. Stage it to have a local run examine it.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -984,71 +984,11 @@
     ]
   },
   {
-    "objectID": "reference/check-double-transposes.html#what-it-does-not-flag",
-    "href": "reference/check-double-transposes.html#what-it-does-not-flag",
+    "objectID": "reference/check-double-transposes.html#usage",
+    "href": "reference/check-double-transposes.html#usage",
     "title": "check-double-transposes.yml",
-    "section": "What it does not flag",
-    "text": "What it does not flag\n\na transpose of a parenthesized transpose, \\tp{\\paren{\\tp{x}}}, whose parentheses show the two steps;\na group closed by something visible, such as \\sqrt{...} or \\frac{...}{...};\na bare T superscript, which may be an exponent;\ntext outside math;\na code fence or code span, an HTML comment, or YAML front matter;\nmath that defines a macro;\nan equation carrying, or following, &lt;!-- check-double-transposes: allow: &lt;reason&gt; --&gt;.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-double-transposes.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-double-transposes.html#scope",
-    "href": "reference/check-double-transposes.html#scope",
-    "title": "check-double-transposes.yml",
-    "section": "Scope",
-    "text": "Scope\nAn equation is checked when a pull request adds one of its lines, so existing hits are not reflagged on every unrelated edit. An added line whose exact text was also deleted in the same diff counts as moved rather than new.\nWith no base-ref, or when the diff cannot be computed, the check skips with a warning. It never falls back to a whole-tree scan. Set whole-tree: true to scan every tracked file in full on purpose.\nMeasured on 2026-12-09 with whole-tree: true: 3 hits in lds, all in the design-matrix definition, and none in mds, pds, sds, mcs, rme, psw, pdv, or macros.\nEvery run prints how many lines, equations, and files it examined, and how many transposing macros it expanded.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-double-transposes.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-double-transposes.html#limitations",
-    "href": "reference/check-double-transposes.html#limitations",
-    "title": "check-double-transposes.yml",
-    "section": "Limitations",
-    "text": "Limitations\n\nMacros defined in a page rather than in the macros file are not expanded.\nA transpose written with a bare T superscript is not recognized.\nA brand new untracked file is invisible to git diff. Stage it to have a local run examine it.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-double-transposes.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-double-transposes.html#inputs",
-    "href": "reference/check-double-transposes.html#inputs",
-    "title": "check-double-transposes.yml",
-    "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nmacros-file\nstring\n'latex-macros/macros.qmd'\nWhitespace-separated paths of macros files whose transpose macros are expanded. With no readable file the check skips with a warning.\n\n\nglobs\nstring\n'*.qmd *.Rmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nsubmodules\nstring\n'true'\nPassed to actions/checkout, so the latex-macros submodule is available.\n\n\nsubmodule-paths\nstring\n''\nWhitespace-separated submodule paths to initialize instead of submodules, for a repository with a private submodule beside the public one this check needs.\n\n\nfail\nboolean\ntrue\nFail the workflow when a double transpose is found.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only the equations a PR touches.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-double-transposes.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-double-transposes.html#permissions",
-    "href": "reference/check-double-transposes.html#permissions",
-    "title": "check-double-transposes.yml",
-    "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-double-transposes.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-double-transposes.html#example",
-    "href": "reference/check-double-transposes.html#example",
-    "title": "check-double-transposes.yml",
-    "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-double-transposes.yml in your repo.\n# Diff-scoped check: expands the shared transpose macros (`\\tp`, `\\pt` and the macros built on them,\n# from the latex-macros submodule's macros.qmd) in math a PR touches, and fails on a transpose applied\n# to something that already ends in one, such as `\\tp{\\vdesign\\pt{\\vx_1}}`, `\\tp{\\tp{x}}` or `x^{\\top\\top}`.\n# Blocking by default. Skips with a warning when the macros file is missing.\n# Mark a deliberate case with `&lt;!-- check-double-transposes: allow: &lt;reason&gt; --&gt;`.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check double transposes\n\non:\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-double-transposes.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   submodule-paths: latex-macros           # only this submodule, beside a private one\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-double-transposes.yml for the full caller stub.",
+    "section": "Usage",
+    "text": "Usage\n\nInputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nmacros-file\nstring\n'latex-macros/macros.qmd'\nWhitespace-separated paths of macros files whose transpose macros are expanded. With no readable file the check skips with a warning.\n\n\nglobs\nstring\n'*.qmd *.Rmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nsubmodules\nstring\n'true'\nPassed to actions/checkout, so the latex-macros submodule is available.\n\n\nsubmodule-paths\nstring\n''\nWhitespace-separated submodule paths to initialize instead of submodules, for a repository with a private submodule beside the public one this check needs.\n\n\nfail\nboolean\ntrue\nFail the workflow when a double transpose is found.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only the equations a PR touches.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).\n\n\n\n\n\nPermissions\nOnly contents: read (the default), so no permissions: block is needed.\n\n\nExample\n# Copy to .github/workflows/check-double-transposes.yml in your repo.\n# Diff-scoped check: expands the shared transpose macros (`\\tp`, `\\pt` and the macros built on them,\n# from the latex-macros submodule's macros.qmd) in math a PR touches, and fails on a transpose applied\n# to something that already ends in one, such as `\\tp{\\vdesign\\pt{\\vx_1}}`, `\\tp{\\tp{x}}` or `x^{\\top\\top}`.\n# Blocking by default. Skips with a warning when the macros file is missing.\n# Mark a deliberate case with `&lt;!-- check-double-transposes: allow: &lt;reason&gt; --&gt;`.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check double transposes\n\non:\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-double-transposes.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   submodule-paths: latex-macros           # only this submodule, beside a private one\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-double-transposes.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",

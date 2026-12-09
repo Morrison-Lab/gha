@@ -1431,13 +1431,19 @@ cookieconsent.run({
   <ul>
   <li><a href="#writer-instruction" id="toc-writer-instruction" class="nav-link active" data-scroll-target="#writer-instruction">Writer instruction</a></li>
   <li><a href="#reviewer-instruction" id="toc-reviewer-instruction" class="nav-link" data-scroll-target="#reviewer-instruction">Reviewer instruction</a></li>
+  <li><a href="#behavior" id="toc-behavior" class="nav-link" data-scroll-target="#behavior">Behavior</a>
+  <ul class="collapse">
   <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link" data-scroll-target="#what-it-flags">What it flags</a></li>
   <li><a href="#what-it-does-not-flag" id="toc-what-it-does-not-flag" class="nav-link" data-scroll-target="#what-it-does-not-flag">What it does not flag</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  </ul></li>
+  <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a>
+  <ul class="collapse">
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
+  </ul></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/Morrison-Lab/gha/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/Morrison-Lab/gha/edit/main/website/reference/check-double-transposes.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
     </div>
@@ -1479,8 +1485,10 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="reviewer-instruction">Reviewer instruction</h2>
 <p>When a diff touches math with <code>\tp</code>, <code>\pt</code>, or <code>^\top</code>, expand the transpose macros in your head, or run the check, and confirm each transposed expression carries one transpose mark. Treat a flagged line as a math error, not a style note: two marks in a row read as a typo at best, and as the untransposed object at worst. A deliberate double transpose, such as a passage comparing notations, needs <code>&lt;!-- check-double-transposes: allow: &lt;reason&gt; --&gt;</code> with the reason stated.</p>
 </section>
-<section id="what-it-flags" class="level2">
-<h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
+<section id="behavior" class="level2">
+<h2 class="anchored" data-anchor-id="behavior">Behavior</h2>
+<section id="what-it-flags" class="level3">
+<h3 class="anchored" data-anchor-id="what-it-flags">What it flags</h3>
 <p>The check reads the macros file that <code>macros-file</code> names (by default <code>latex-macros/macros.qmd</code>) and expands every macro whose expansion prints a transpose mark, with its arguments. Other macros stay as written, so the message quotes readable source. A transpose mark is a superscript holding only <code>\top</code>, <code>\intercal</code>, <code>\mathsf{T}</code>, or <code>\mathrm{T}</code>.</p>
 <ul>
 <li>A transpose superscript on a group that ends in a transpose superscript: <code>\tp{\tp{x}}</code>, <code>\tp{f\pt{x}}</code>, <code>{x^\top}^\top</code>. Trailing groups are entered at any depth, including the argument of a macro that prints nothing after it, such as <code>\matr{#1}</code>.</li>
@@ -1488,8 +1496,8 @@ cookieconsent.run({
 <li>One superscript holding two transpose marks: <code>x^{\top\top}</code>.</li>
 </ul>
 </section>
-<section id="what-it-does-not-flag" class="level2">
-<h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
+<section id="what-it-does-not-flag" class="level3">
+<h3 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h3>
 <ul>
 <li>a transpose of a parenthesized transpose, <code>\tp{\paren{\tp{x}}}</code>, whose parentheses show the two steps;</li>
 <li>a group closed by something visible, such as <code>\sqrt{...}</code> or <code>\frac{...}{...}</code>;</li>
@@ -1500,23 +1508,26 @@ cookieconsent.run({
 <li>an equation carrying, or following, <code>&lt;!-- check-double-transposes: allow: &lt;reason&gt; --&gt;</code>.</li>
 </ul>
 </section>
-<section id="scope" class="level2">
-<h2 class="anchored" data-anchor-id="scope">Scope</h2>
+<section id="scope" class="level3">
+<h3 class="anchored" data-anchor-id="scope">Scope</h3>
 <p>An equation is checked when a pull request adds one of its lines, so existing hits are not reflagged on every unrelated edit. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose.</p>
 <p>Measured on 2026-12-09 with <code>whole-tree: true</code>: 3 hits in lds, all in the design-matrix definition, and none in mds, pds, sds, mcs, rme, psw, pdv, or macros.</p>
 <p>Every run prints how many lines, equations, and files it examined, and how many transposing macros it expanded.</p>
 </section>
-<section id="limitations" class="level2">
-<h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
+<section id="limitations" class="level3">
+<h3 class="anchored" data-anchor-id="limitations">Limitations</h3>
 <ul>
 <li>Macros defined in a page rather than in the macros file are not expanded.</li>
 <li>A transpose written with a bare <code>T</code> superscript is not recognized.</li>
 <li>A brand new untracked file is invisible to <code>git diff</code>. Stage it to have a local run examine it.</li>
 </ul>
 </section>
-<section id="inputs" class="level2">
-<h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
+</section>
+<section id="usage" class="level2">
+<h2 class="anchored" data-anchor-id="usage">Usage</h2>
+<section id="inputs" class="level3">
+<h3 class="anchored" data-anchor-id="inputs">Inputs</h3>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1584,12 +1595,12 @@ cookieconsent.run({
 </tbody>
 </table>
 </section>
-<section id="permissions" class="level2">
-<h2 class="anchored" data-anchor-id="permissions">Permissions</h2>
+<section id="permissions" class="level3">
+<h3 class="anchored" data-anchor-id="permissions">Permissions</h3>
 <p>Only <code>contents: read</code> (the default), so no <code>permissions:</code> block is needed.</p>
 </section>
-<section id="example" class="level2">
-<h2 class="anchored" data-anchor-id="example">Example</h2>
+<section id="example" class="level3">
+<h3 class="anchored" data-anchor-id="example">Example</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-double-transposes.yml in your repo.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: expands the shared transpose macros (`\tp`, `\pt` and the macros built on them,</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># from the latex-macros submodule's macros.qmd) in math a PR touches, and fails on a transpose applied</span></span>
@@ -1618,6 +1629,7 @@ cookieconsent.run({
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-double-transposes.yml"><code>examples/check-double-transposes.yml</code></a> for the full caller stub.</p>
 
 
+</section>
 </section>
 
 </main> <!-- /main -->
