@@ -4,8 +4,8 @@
 """Write a site's landing page: a title, a line of text, and a row of buttons.
 
 The page offers the lab's four themes (Light, Off-white, Parchment, Dark).
-Light, Off-white and Parchment use the palettes of qwt's offwhite.scss;
-the Dark palette is new here, since the notes sites carry no matching one.
+Off-white and Parchment use the palettes of qwt's offwhite.scss;
+Light is plain and Dark is new here, since offwhite.scss defines neither.
 The page keeps the reader's choice under "lds-theme" (reading the older
 "mln-theme" as a fallback), the key the lab's notes sites share on one origin.
 Off-white is the default.
