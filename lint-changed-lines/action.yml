@@ -59,6 +59,13 @@ inputs:
       .lintr.R; the exclusions in .lintr.R still apply. Empty (default) keeps
       the repository's own linters.
     default: ''
+  install-jags:
+    description: >-
+      Build and install JAGS 5 from source before setting up R dependencies.
+      rjags 5 and later need JAGS 5, and Ubuntu's apt jags is 4.x, so a
+      package that depends on rjags cannot install its dependencies without
+      this (gha#2364). Adds a few minutes to the run.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -77,6 +84,10 @@ runs:
     - name: Set up R
       if: steps.r.outputs.present != 'true'
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+
+    - name: Set up JAGS 5
+      if: inputs.install-jags == 'true'
+      uses: Morrison-Lab/gha/.github/actions/setup-jags@v3
 
     - name: Install system dependencies
       if: inputs.apt-packages != ''
