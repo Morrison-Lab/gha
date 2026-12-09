@@ -54,6 +54,10 @@ out="$(run "$site" $'url::https://e.org/xml2_1.3.6.zip\nlocal::./vendor/downlit/
 [ "$out" = $'url::https://e.org/xml2_1.3.6.zip\nlocal::./vendor/downlit/' ] \
   || fail "zip or local spec: $out"
 
+out="$(run "$site" $'github::r-lib/downlit/sub@v1\nr-lib/xml2/pkg')"
+[ "$out" = $'github::r-lib/downlit/sub@v1\nr-lib/xml2/pkg' ] \
+  || fail "owner/repo/subdir spec: $out"
+
 # Flow-style YAML and other capitalizations of true count.
 flow="$tmp/flow"
 mkdir -p "$flow"
