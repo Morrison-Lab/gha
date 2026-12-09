@@ -48,7 +48,7 @@ Two things name a source:
 
 A source is credited when a changed content file,
 or a tracked bibliography file,
-holds one of these, ignoring case:
+holds one of these strings, ignoring case:
 
 - for a URL, the URL itself, its host, its registrable domain
   (such as `stanford.edu`), a DOI in its path,

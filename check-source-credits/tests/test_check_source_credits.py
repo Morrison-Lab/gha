@@ -149,13 +149,13 @@ def test_no_base_ref_skips(tmp_path, monkeypatch):
 
 def test_url_source_keys():
     src = csrc.url_source(CS103 + ").", [], "body", "")
-    assert "stanford.edu" in src.phrases
+    assert {"stanford.edu"} <= set(src.phrases)
     assert src.words == ("cs103",)
 
 
 def test_two_part_suffix_domain():
     src = csrc.url_source("https://www.cs.ox.ac.uk/notes", [], "body", "")
-    assert "ox.ac.uk" in src.phrases
+    assert {"ox.ac.uk"} <= set(src.phrases)
 
 
 def test_ignore_prefix_needs_a_path_boundary():
