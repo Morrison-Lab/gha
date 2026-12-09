@@ -34,11 +34,13 @@ Two things name a source:
   since the group's own work is never credited.
 - A name after a credit phrase,
   such as "adapted from", "based on", "inspired by", "borrowed from",
-  "taken from", "ported from", "modeled on", or "credit to".
+  "taken from", "derived from", "ported from", "modeled on", or "credit to".
+  A phrase that ends its line runs on into the next line.
   The name is the distinctive words among the next eight words:
   each starts with a capital letter or holds a digit,
   has at least three characters,
-  and is not a common word, a tool name,
+  and is not a common word, a tool name, a part of a document or course
+  (such as "Section" or "Week"),
   an entry of `ignore-names`, or a word of the own-works `names`.
   "Based on the review" names no source.
 
@@ -51,7 +53,13 @@ holds one of these, ignoring case:
 - for a URL, the URL itself, its host, its registrable domain
   (such as `stanford.edu`), a DOI in its path,
   or a path word that mixes letters and digits
-  (such as `cs103`, matched as a whole word);
+  (such as `cs103`, matched as a whole word).
+  On a host that serves many works,
+  such as `github.com`, `wikipedia.org`, `doi.org`, or `sites.google.com`,
+  the domain credits nothing,
+  and only the host with the first two path segments does.
+  On a hosting domain whose subdomain is the work's own,
+  such as `github.io` or `readthedocs.io`, the full host does;
 - for a name, any of its distinctive words, as a whole word.
 
 A changed content file is one that matches `globs`, is not in `paths-ignore`,
@@ -65,7 +73,10 @@ When the pull request adds no line to a content file, the check passes.
 With no base ref it skips.
 `source-credit-ok: reason` in the pull request body
 opts the whole pull request out of a deliberate omission,
-such as a link given only as evidence that a claim was checked.
+such as a link given only as evidence that a claim was checked,
+or a link to an upstream issue.
+The marker counts in prose or an HTML comment,
+not inside a code span or fence.
 The pull request body is read from the event,
 so the example stub also runs on `edited`.
 
@@ -74,7 +85,12 @@ so the example stub also runs on `edited`.
 Measured 2026-12-08 over the last merged pull requests of csci201 (28),
 mcs (30), fp (2), dsc (3), and the course's private grading repository (39),
 with the description and commits each had when it merged:
-one finding, a link to Canvas's source code
+two findings.
+One was real:
+[csci201#57](https://github.com/Morrison-Lab/csci201/pull/57)
+adapted three feedback steps from the BETTER in STEM framework,
+and no page credits it.
+The other was a link to Canvas's source code
 that a description gave as evidence for a format, not as a model.
 The trigger pull request fails at its second commit
 and passes at its third, which adds the credit.

@@ -164,6 +164,54 @@ def test_ignore_prefix_needs_a_path_boundary():
     assert csrc.url_source("https://github.com/Morrison-Labs/x", ignore, "b", "") is not None
 
 
+def test_shared_host_domain_alone_does_not_credit():
+    src = csrc.url_source("https://github.com/foo/bar/blob/main/x.md", [], "b", "")
+    assert not csrc.credited(src, "see https://github.com/other/thing")
+    assert csrc.credited(src, "adapted from https://github.com/foo/bar.")
+
+
+def test_subdomain_host_needs_the_full_host():
+    src = csrc.url_source("https://someone.github.io/notes/ch1", [], "b", "")
+    assert not csrc.credited(src, "see https://other.github.io/")
+    assert csrc.credited(src, "from someone.github.io/notes")
+
+
+def test_host_match_needs_a_boundary():
+    src = csrc.url_source("https://stanford.edu/x", [], "b", "")
+    assert not csrc.credited(src, "notstanford.edu")
+    assert csrc.credited(src, "web.stanford.edu")
+
+
+def test_ip_host_is_no_source():
+    assert csrc.url_source("https://10.0.0.1/a", [], "b", "") is None
+
+
+def test_balanced_parentheses_stay_in_the_url():
+    found = csrc.sources_in(
+        "From [Foo](https://en.wikipedia.org/wiki/Foo_(bar)).", "b", [], set())
+    assert found[0].label == "https://en.wikipedia.org/wiki/Foo_(bar)"
+
+
+def test_credit_phrase_ending_its_line_reads_the_next():
+    found = csrc.sources_in("Adapted from:\n- Stanford CS103\n", "b", [], set())
+    assert [s.label for s in found] == ["Stanford CS103"]
+
+
+def test_document_parts_are_not_sources():
+    assert csrc.sources_in("Based on Section 2 of the Canvas export.", "b",
+                           [], set()) == []
+
+
+def test_marker_inside_code_does_not_opt_out(tmp_path, monkeypatch):
+    body = BODY_64 + "\n\nAdd `source-credit-ok: reason` when needed."
+    assert run(tmp_path, monkeypatch, {"syllabus.qmd": PAGE}, body=body) == 1
+
+
+def test_marker_in_a_comment_opts_out(tmp_path, monkeypatch):
+    body = BODY_64 + "\n\n<!-- source-credit-ok: background reading -->"
+    assert run(tmp_path, monkeypatch, {"syllabus.qmd": PAGE}, body=body) == 0
+
+
 def test_named_words_drop_possessives_and_common_words():
     assert csrc.named_words("the CS103 course's How We Grade", set()) == [
         "CS103", "Grade"]

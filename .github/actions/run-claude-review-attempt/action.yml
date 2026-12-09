@@ -956,9 +956,9 @@ runs:
           `check-source-credits` check fails a PR whose description or
           commits name a source no changed page credits, so do not repeat
           that finding. Report as blocking what it cannot see: added
-          content that follows an outside course, book, site, or person
-          closely (its structure, its list of points, or its examples)
-          with no credit anywhere, and a credit the PR description gives
+          content that visibly follows an outside course, book, site, or
+          person (its structure, its list of points, or its examples, not
+          only a common idea) with no credit anywhere, and a credit the PR description gives
           for a page that the page itself omits when the check did not
           run. Name the source when you can identify it. Do not ask for a
           credit to the group's own work, which is never credited.

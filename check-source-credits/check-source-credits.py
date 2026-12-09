@@ -18,10 +18,11 @@ What counts as a source the PR names, read from the PR body and, unless
   config (``.github/own-works.yml``, shared with ``check-self-credits``).
   The repository owner's ``github.com/<owner>`` and ``<owner>.github.io`` are
   always ignored: those are the group's own work, which is never credited.
-- **A named source after a credit phrase** ("adapted from", "based on",
-  "inspired by", "borrowed from", "taken from", "modeled on" or "modelled
-  after", "ported from", "credit to"): the distinctive words of the next few
-  words, up to the end of the sentence. A word is distinctive when it starts
+- **A named source after a credit phrase** ("adapted from", also "adapting
+  from" and "adapts from", "based on", "inspired by", "borrowed from", "taken
+  from", "derived from", "ported from", "modeled on" or "modelled after",
+  "credit to"): the distinctive words of the next eight words, up to the end
+  of the sentence. A phrase that ends its line runs on into the next line. A word is distinctive when it starts
   with a capital letter or holds a digit, has at least three characters, and
   is not a common word, a tool name or an entry of ``CSRC_IGNORE_NAMES`` or of
   the own-works ``names``. A phrase followed by no distinctive word ("based on
@@ -35,8 +36,12 @@ matched by ``CSRC_GLOBS``) or a tracked bibliography file (``CSRC_BIB_GLOBS``)
 holds, case-insensitively:
 
 - for a URL: the URL itself, its host, its registrable domain (such as
-  ``stanford.edu``), or a path word mixing letters and digits (such as
-  ``cs103``) as a whole word;
+  ``stanford.edu``), a DOI in its path, or a path word mixing letters and
+  digits (such as ``cs103``) as a whole word. On a host that serves many
+  works (``github.com``, ``wikipedia.org``, ``doi.org`` and the like) the
+  domain credits nothing: the host and the first two path segments do. On a
+  hosting domain whose subdomain is the work's own (``github.io``,
+  ``readthedocs.io``) the full host does;
 - for a named source: any of its distinctive words, as a whole word.
 
 The whole text of each changed file is searched, not only its added lines, so a
@@ -44,7 +49,9 @@ page that already credited the source passes.
 
 When the diff adds no line to a content file the check passes: an
 infrastructure PR may link what it likes. With no base ref it skips.
-``source-credit-ok: reason`` in the PR body opts the whole PR out.
+``source-credit-ok: reason`` in the PR body opts the whole PR out; the marker
+counts in prose or an HTML comment, not inside a code span or fence. Expect to
+need it for a link given only as evidence, such as an upstream issue.
 
 Environment variables (set by the composite action):
   CSRC_BASE_REF      Git ref/SHA to diff against. Empty => skip.
@@ -84,13 +91,17 @@ ADVICE = ("credit the source on the page itself, as a 'Source' callout or a "
           "'Source:' line in the item it credits, or write "
           "'source-credit-ok: reason' in the PR body if the omission is deliberate")
 
-URL_RE = re.compile(r"https?://[^\s<>()\[\]\"'`|]+", re.I)
+URL_RE = re.compile(r"https?://[^\s<>\[\]\"'`|]+", re.I)
 CREDIT_RE = re.compile(
     r"\b(?:adapted|adapting|adapts|borrowed|taken|ported|derived)\s+from\b"
     r"|\bbased\s+on\b|\binspired\s+by\b|\bmodell?ed\s+(?:on|after)\b"
     r"|\bcredit(?:ed|s)?\s+to\b",
     re.I)
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+|\n")
+# A credit phrase that ends its line ("Adapted from:" before a list or the
+# name on the next line) runs on into that line.
+DANGLING_CREDIT_RE = re.compile(
+    r"((?:" + CREDIT_RE.pattern + r")[ \t]*:?)[ \t]*\n[ \t]*(?:[-*+][ \t]+)?", re.I)
 WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9&'’-]*")
 NAME_WINDOW = 8
 STOPWORDS = {
@@ -106,6 +117,22 @@ STOPWORDS = {
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
     "sunday", "january", "february", "march", "april", "may", "june", "july",
     "august", "september", "october", "november", "december",
+    # Parts of a document or course, which name a place, not a source.
+    "section", "chapter", "page", "figure", "table", "example", "exercise",
+    "step", "part", "week", "lab", "lecture", "unit", "module", "canvas",
+}
+# Hosts that serve many unrelated works. A bare mention of one of these
+# domains credits nothing, so a URL on it is credited only by its host and
+# first two path segments (a GitHub repository, a Wikipedia article), or, for
+# a hosting domain whose subdomain is the work's own, by that host.
+SHARED_DOMAINS = {
+    "github.com", "gitlab.com", "bitbucket.org", "doi.org", "wikipedia.org",
+    "youtube.com", "youtu.be", "google.com", "archive.org", "medium.com",
+    "stackexchange.com", "stackoverflow.com", "x.com", "twitter.com",
+}
+SUBDOMAIN_HOSTS = {
+    "github.io", "gitlab.io", "readthedocs.io", "netlify.app", "vercel.app",
+    "substack.com", "notion.site", "pages.dev",
 }
 DEFAULT_IGNORE_HOSTS = (
     "claude.ai claude.com anthropic.com github.com/Morrison-Lab "
@@ -147,6 +174,9 @@ def own_works(path: str) -> Tuple[List[str], List[str]]:
         with open(path, encoding="utf-8-sig") as handle:
             text = handle.read()
     except OSError:
+        if path != DEFAULT_CONFIG:
+            print(f"::warning::Own-works config {path!r} cannot be read; "
+                  "the group's own URLs and names in it are not ignored.")
         return [], []
     lists = _load_self_credits().parse_lists(text)
     return ([u for u in lists.get("urls", []) if u],
@@ -155,7 +185,12 @@ def own_works(path: str) -> Tuple[List[str], List[str]]:
 
 def strip_markup(text: str) -> str:
     """``text`` with HTML comments, fenced code and code spans removed."""
-    text = mdmask.replace_comments(text)
+    text = strip_fences(mdmask.replace_comments(text))
+    return mdmask.PARAGRAPH_CODE_SPAN_RE.sub(" ", text)
+
+
+def strip_fences(text: str) -> str:
+    """``text`` with the lines of fenced code blanked."""
     kept: List[str] = []
     fence = ""
     for line in text.split("\n"):
@@ -170,7 +205,7 @@ def strip_markup(text: str) -> str:
             kept.append("")
             continue
         kept.append(line)
-    return mdmask.PARAGRAPH_CODE_SPAN_RE.sub(" ", "\n".join(kept))
+    return "\n".join(kept)
 
 
 def _prefixes(items: List[str]) -> List[str]:
@@ -186,12 +221,16 @@ def url_source(url: str, ignore: List[str], origin: str,
                snippet: str) -> Optional[Source]:
     """The source a URL names, or None when its host is ignored."""
     url = url.rstrip(".,;:!?*_'’")
+    # A Markdown link's closing parenthesis is not part of the URL, but a
+    # balanced pair inside it is (a Wikipedia article such as Foo_(bar)).
+    while url.endswith(")") and url.count(")") > url.count("("):
+        url = url[:-1].rstrip(".,;:!?*_'’")
     bare = re.sub(r"^https?://", "", url, flags=re.I)
     host, _, path = bare.partition("/")
-    host = host.lower().split("@")[-1].split(":")[0]
+    host = host.lower().split("@")[-1].split(":")[0].rstrip(".")
     if host.startswith("www."):
         host = host[4:]
-    if not host or "." not in host:
+    if not host or "." not in host or re.fullmatch(r"[\d.]+", host):
         return None
     hostpath = (host + "/" + path).lower().rstrip("/")
     for prefix in ignore:
@@ -202,7 +241,13 @@ def url_source(url: str, ignore: List[str], origin: str,
     keep = 3 if (len(labels) >= 3 and labels[-2] in TWO_PART_SUFFIXES
                  and len(labels[-1]) == 2) else 2
     domain = ".".join(labels[-keep:])
-    phrases = {hostpath, host, domain}
+    if domain in SUBDOMAIN_HOSTS:
+        phrases = {hostpath, host} if host != domain else {hostpath}
+    elif domain in SHARED_DOMAINS:
+        segments = [s for s in path.lower().split("/") if s][:2]
+        phrases = {hostpath, "/".join([host] + segments)}
+    else:
+        phrases = {hostpath, host, domain}
     # A DOI in the URL (doi.org, a publisher's page) also matches the
     # bibliography entry that carries the DOI without the resolver.
     doi = re.search(r"10\.\d{4,9}/[^\s?#]+", path)
@@ -233,7 +278,8 @@ def sources_in(text: str, origin: str, ignore_hosts: List[str],
                ignore_names: Set[str]) -> List[Source]:
     """Every source a PR body or commit message names."""
     found: List[Source] = []
-    for sentence in SENTENCE_RE.split(strip_markup(text)):
+    text = DANGLING_CREDIT_RE.sub(r"\1 ", strip_markup(text))
+    for sentence in SENTENCE_RE.split(text):
         sentence = sentence.strip()
         if not sentence:
             continue
@@ -258,7 +304,10 @@ def sources_in(text: str, origin: str, ignore_hosts: List[str],
 
 def credited(src: Source, corpus: str) -> bool:
     """Whether the lower-cased ``corpus`` names ``src``."""
-    if any(p and p in corpus for p in src.phrases):
+    # A phrase starts at a host boundary, so notstanford.edu does not credit
+    # stanford.edu, while web.stanford.edu does.
+    if any(p and re.search(r"(?<![a-z0-9-])" + re.escape(p), corpus)
+           for p in src.phrases):
         return True
     return any(re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", corpus)
                for w in src.words)
@@ -331,7 +380,10 @@ def main() -> int:
         why = f"could not diff against {base_ref!r}" if base_ref else "no base-ref given"
         print(f"{level}Skipping the source-credit check for this run ({why}).")
         return 0
-    if OK_RE.search(body):
+    # The marker counts in prose or an HTML comment, not inside code, where a
+    # PR body quotes it as an example.
+    code_free = mdmask.PARAGRAPH_CODE_SPAN_RE.sub(" ", strip_fences(body))
+    if OK_RE.search(code_free):
         print("source-credit-ok marker found in the PR body; sources not checked.")
         return 0
     if not paths:
