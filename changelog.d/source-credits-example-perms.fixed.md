@@ -1,0 +1,1 @@
+- The `check-source-credits` example stub now sets `permissions: contents: read`, so a caller passes zizmor's excessive-permissions audit.
