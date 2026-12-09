@@ -22,10 +22,44 @@ out="$(run "$site" $'any::knitr\nany::rmarkdown')"
 [ "$out" = $'any::knitr\nany::rmarkdown\nany::downlit\nany::xml2' ] \
   || fail "packages not added: $out"
 
-# Comma and space separated lists are normalized to one per line.
+# The caller's text passes through unchanged; the packages are appended.
 out="$(run "$site" 'any::knitr, any::rmarkdown')"
-[ "$out" = $'any::knitr\nany::rmarkdown\nany::downlit\nany::xml2' ] \
+[ "$out" = $'any::knitr, any::rmarkdown\nany::downlit\nany::xml2' ] \
   || fail "comma list: $out"
+
+# Comments are kept as written and never read as package names.
+out="$(run "$site" $'any::knitr # downlit is not here\n# for xml2 pages\nany::rmarkdown')"
+[ "$out" = $'any::knitr # downlit is not here\n# for xml2 pages\nany::rmarkdown\nany::downlit\nany::xml2' ] \
+  || fail "comments: $out"
+
+# Without code-link the text is returned byte for byte, comments included.
+nolink="$tmp/nolink"
+mkdir -p "$nolink"
+printf 'format: html\n' >"$nolink/_quarto.yml"
+out="$(run "$nolink" $'any::knitr # core\n# note')"
+[ "$out" = $'any::knitr # core\n# note' ] || fail "text changed without code-link: $out"
+
+# Spec forms whose name is not the last path segment.
+out="$(run "$site" $'r-lib/downlit@feature/x\nxml2=url::https://e.org/xml2_1.3.6.tar.gz')"
+[ "$out" = $'r-lib/downlit@feature/x\nxml2=url::https://e.org/xml2_1.3.6.tar.gz' ] \
+  || fail "ref with slash or name= spec: $out"
+out="$(run "$site" $'url::https://e.org/downlit_0.4.4.tar.gz\ngithub::r-lib/xml2@v1.3.6')"
+[ "$out" = $'url::https://e.org/downlit_0.4.4.tar.gz\ngithub::r-lib/xml2@v1.3.6' ] \
+  || fail "url tarball or github:: spec: $out"
+
+# Flow-style YAML and other capitalizations of true count.
+flow="$tmp/flow"
+mkdir -p "$flow"
+printf 'format:\n  html: {toc: true, code-link: True}\n' >"$flow/_quarto.yml"
+out="$(run "$flow" 'any::knitr')"
+[ "$out" = $'any::knitr\nany::downlit\nany::xml2' ] || fail "flow style: $out"
+
+# R Markdown front matter counts.
+rmd="$tmp/rmd"
+mkdir -p "$rmd"
+printf -- '---\ncode-link: TRUE\n---\n' >"$rmd/a.Rmd"
+out="$(run "$rmd" 'any::knitr')"
+[ "$out" = $'any::knitr\nany::downlit\nany::xml2' ] || fail "Rmd: $out"
 
 # A package the caller already names, in any spec form, is not added again.
 out="$(run "$site" $'any::knitr\ndownlit@0.4.4\nr-lib/xml2')"

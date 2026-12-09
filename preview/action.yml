@@ -491,7 +491,7 @@ runs:
     # to a non-empty r-packages list; later steps read this step's output.
     - name: Add code-link R packages
       id: r-packages
-      if: github.event.action != 'closed'
+      if: github.event.action != 'closed' && inputs.use-renv != 'true'
       shell: bash
       env:
         PROJECT_PATH: ${{ inputs.path }}
