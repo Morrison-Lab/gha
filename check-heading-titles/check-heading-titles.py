@@ -2,22 +2,31 @@
 # check-one-function-per-file: allow-multiple
 r"""
 Flag a clickbait heading: a question, or a phrase that starts with an
-interrogative word.
+interrogative word; or a heading that is only a prepositional phrase.
 
 The lab's rule (Ezra, 2026-11-03, after lds headings such as "What the
 coefficients mean", "Fitting: where the cost comes from" and "How sure are the
-coefficients?"): a heading is a plain noun phrase that names its content. It
-is not a question, and neither it nor a phrase after a colon begins with who,
-whom, whose, what, when, where, why, how or which. Rule text: psw,
-``chapters/paper-organization.qmd``, "Subsection headings".
+coefficients?"): a heading names its content, as a verb phrase that names what
+the section does or a plain statement of the result. It is not a question, and
+neither it nor a phrase after a colon begins with who, whom, whose, what,
+when, where, why, how or which. Nor is it only a prepositional phrase, such
+as "From a data table to the design matrix" or "In code", which names a
+direction or a place rather than the content (Ezra, 2026-12-09). Rule text:
+psw, ``chapters/paper-organization.qmd``, "Subsection headings".
 
 Flagged, in a heading the diff adds:
 
 - **A question.** The heading text ends with ``?``.
 - **An interrogative start.** The heading, or any phrase after a colon in it,
   begins with one of the words above.
+- **A bare prepositional phrase.** The heading, or a phrase after a colon,
+  begins with a preposition and a space, and holds no clause: no comma outside
+  math or code, and none of a short list of finite verbs. So a result title
+  that opens with a condition ("Without an intercept, the residuals need not
+  add up to zero") passes, as does a hyphenated compound ("In-sample error").
+  "Past" is not in the list, since in a title it is usually an adjective.
 
-Also flagged, by the same two rules: the title of a fenced div or callout,
+Also flagged, by the same rules: the title of a fenced div or callout,
 which is a heading written inside the div (the ``####`` line that opens a
 definition, example or exercise) or a ``title="..."`` attribute on the div's
 opening fence (Ezra, 2026-11-03: "titles like this").
@@ -79,8 +88,31 @@ INTERROGATIVES = ("who", "whom", "whose", "what", "when", "where", "why",
                   "how", "which")
 START_RE = re.compile(r"^[\"'(\[*_\s]*(" + "|".join(INTERROGATIVES) + r")\b",
                       re.IGNORECASE)
-ADVICE = ("name the content with a plain noun phrase (psw, Subsection "
-          "headings), or add <!-- check-heading-titles: allow -->")
+PREPOSITIONS = ("about", "above", "across", "after", "against", "along",
+                "among", "around", "at", "before", "behind", "below",
+                "beneath", "beside", "between", "beyond", "by", "despite",
+                "during", "except", "for", "from", "in", "inside", "into",
+                "near", "of", "off", "on", "onto", "outside", "over",
+                "per", "since", "through", "throughout", "to", "toward",
+                "towards", "under", "underneath", "unlike", "until", "upon",
+                "via", "with", "within", "without")
+# A space must follow, so a hyphenated compound ("In-sample error",
+# "Out-of-bag error") and a longer word ("Overfitting") pass.
+PREP_RE = re.compile(r"^[\"'(\[*_\s]*(" + "|".join(PREPOSITIONS) + r")\s",
+                     re.IGNORECASE)
+# A title that opens with a prepositional phrase and then goes on to a clause
+# is a sentence, as a result title must be ("Without an intercept, the
+# residuals need not add up to zero"). A comma, or a common finite verb,
+# marks the clause, so such a title passes.
+CLAUSE_RE = re.compile(r",|\b(is|are|was|were|has|have|had|does|do|can|"
+                       r"cannot|need|needs|equals|equal|gives|give|holds|"
+                       r"hold|differs|differ|becomes|become|stays|remain|"
+                       r"remains)\b", re.IGNORECASE)
+# A math span or code span may hold a comma that is not a clause break.
+SPAN_RE = re.compile(r"\$[^$]*\$|`[^`]*`")
+ADVICE = ("name what the section does with a verb phrase, or state the "
+          "result (psw, Subsection headings), or add "
+          "<!-- check-heading-titles: allow -->")
 
 
 class Finding(NamedTuple):
@@ -109,6 +141,13 @@ def heading_findings(text: str) -> List[Tuple[str, str]]:
             out.append(("interrogative",
                         f"Heading '{plain}' has a phrase starting with "
                         f"'{m.group(1)}'. Fix: {ADVICE}"))
+            break
+    for phrase in phrases(text):
+        m = PREP_RE.match(phrase)
+        if m and not CLAUSE_RE.search(SPAN_RE.sub("x", phrase)):
+            out.append(("prepositional",
+                        f"Heading '{plain}' has a phrase starting with the "
+                        f"preposition '{m.group(1)}'. Fix: {ADVICE}"))
             break
     return out
 
@@ -248,7 +287,8 @@ def main() -> int:
     for f in report.findings:
         print(f"::{severity} file={f.path},line={f.line}::{f.message}")
     if not report.findings:
-        print("No heading is a question or starts with an interrogative.")
+        print("No heading is a question, starts with an interrogative, "
+              "or is a bare prepositional phrase.")
         return 0
     print(f"\n{len(report.findings)} clickbait heading(s).")
     return 1 if fail else 0

@@ -1,7 +1,7 @@
 """Unit tests for check-heading-titles.
 
-Covers the two rules (a question, an interrogative start including after a
-colon), div and callout titles (checked), what is not counted (code fences,
+Covers the three rules (a question, an interrogative start including after a
+colon, a bare prepositional phrase), div and callout titles (checked), what is not counted (code fences,
 comments, the allow marker, plain headings that merely contain an interrogative later), diff
 scoping (an untouched heading is not reflagged, an added one is), the
 skip-not-fallback guard, and the defaults the action and script must agree on.
@@ -73,6 +73,39 @@ def test_attributes_are_ignored(tmp_path):
 ])
 def test_plain_titles_pass(tmp_path, title):
     assert kinds(tmp_path, f"# {title}\n") == []
+
+
+@pytest.mark.parametrize("title", [
+    "From a data table to the design matrix",
+    "In code",
+    "On real data",
+    "Beyond the logit link",
+    "About the course",
+    "Motivation: beyond the linear predictor",
+    "From $x$ to $y$",
+    "From $f(x, y)$ to its gradient",
+])
+def test_bare_prepositional_phrase_is_flagged(tmp_path, title):
+    assert kinds(tmp_path, f"# {title}\n") == [("prepositional", 5)]
+
+
+@pytest.mark.parametrize("title", [
+    "Without an intercept, the residuals need not add up to zero",
+    "Under a flat prior, the posterior is proportional to the likelihood",
+    "For a quadratic form the expansion is exact",
+    "At most $k$ values have $k$ or fewer values at least as large",
+    "In-sample error",
+    "Overfitting the training data",
+    "Building the design matrix from a data table",
+    "Past hiring decisions",
+])
+def test_prepositional_sentence_or_compound_passes(tmp_path, title):
+    assert kinds(tmp_path, f"# {title}\n") == []
+
+
+def test_prepositional_div_title_is_flagged(tmp_path):
+    body = "::: {#exm-x}\n\n#### From a data table to the design matrix\n\n:::\n"
+    assert kinds(tmp_path, body) == [("prepositional", 7)]
 
 
 def test_not_counted_places(tmp_path):
