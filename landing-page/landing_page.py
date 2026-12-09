@@ -3,10 +3,12 @@
 # (a small CLI: parse the links, render the page, and a main that wires them)
 """Write a site's landing page: a title, a line of text, and a row of buttons.
 
-The page offers the lab's four themes (Light, Off-white, Parchment, Dark),
-with the palettes of qwt's offwhite.scss, and keeps the reader's choice under
-"lds-theme" (reading the older "mln-theme" as a fallback), the key the lab's
-notes sites share on one origin.  Off-white is the default.
+The page offers the lab's four themes (Light, Off-white, Parchment, Dark).
+Light, Off-white and Parchment use the palettes of qwt's offwhite.scss;
+the Dark palette is new here, since the notes sites carry no matching one.
+The page keeps the reader's choice under "lds-theme" (reading the older
+"mln-theme" as a fallback), the key the lab's notes sites share on one origin.
+Off-white is the default.
 
 Settings come from the environment, so a caller's text is never parsed by a
 shell:
