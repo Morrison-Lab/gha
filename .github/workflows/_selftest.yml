@@ -5215,6 +5215,47 @@ jobs:
             exit 1
           fi
 
+  landing-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Write a landing page through the action
+        id: page
+        uses: ./landing-page
+        with:
+          site-dir: _ci-landing
+          title: Selftest & title
+          description: One line.
+          links: |
+            First|first/
+            Second|second/|secondary
+
+      - name: Assert the page carries the links, the themes and the escaped title
+        shell: bash
+        env:
+          PAGE_PATH: ${{ steps.page.outputs.path }}
+        run: |
+          set -euo pipefail
+          test "$PAGE_PATH" = "_ci-landing/index.html"
+          grep -q '<a class="btn" href="first/">First</a>' "$PAGE_PATH"
+          grep -q '<a class="btn secondary" href="second/">Second</a>' "$PAGE_PATH"
+          grep -q 'Selftest &amp; title' "$PAGE_PATH"
+          grep -q 'value="parchment"' "$PAGE_PATH"
+          grep -q 'name="robots" content="noindex"' "$PAGE_PATH"
+          test -f _ci-landing/.nojekyll
+
+      - name: Run the landing-page unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest
+          python3 -m pytest landing-page/tests/ -q
+
   student-qmd:
     runs-on: ubuntu-latest
     timeout-minutes: 30

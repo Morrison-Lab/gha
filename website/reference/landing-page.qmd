@@ -1,0 +1,52 @@
+---
+title: "landing-page"
+---
+
+Writes a site's landing page: a title, one line of text, and a row of link buttons.
+
+A course repository that publishes several renders side by side
+(a student copy and an answer key, say)
+needs a root page that points to them.
+Four lab repositories each carried their own copy of that page,
+all in one fixed light colour scheme.
+This composite action is the one copy.
+
+The page offers the lab's four themes,
+Light, Off-white, Parchment, and Dark,
+with the palettes of the notes sites.
+The reader's choice is kept under `lds-theme`
+(reading the older `mln-theme` as a fallback),
+the key those sites share on one origin,
+and Off-white is the default.
+
+## Inputs
+
+| Input | Type | Default | Description |
+| --- | --- | --- | --- |
+| `title` | string | *(required)* | The page title and heading. |
+| `links` | string | *(required)* | One button per line: the label, a vertical bar, and the href, with a second bar and the word `secondary` for a grey button. |
+| `description` | string | `''` | One line of text under the heading. |
+| `site-dir` | string | `'site'` | Directory to write `index.html` and an empty `.nojekyll` into. |
+| `noindex` | boolean | `'true'` | Add a robots `noindex` tag. Set `false` for a public site. |
+| `working-directory` | string | `'.'` | Directory to run in; `site-dir` is relative to it. |
+
+It outputs `path`, the written `index.html` relative to `working-directory`.
+Text and links are escaped, so a title or label may hold `&` or `<`.
+
+## Permissions
+
+Needs no token, so the caller needs no `permissions:` block.
+
+## Example
+
+```yaml
+- name: Write the landing page
+  uses: Morrison-Lab/gha/landing-page@v3
+  with:
+    site-dir: site
+    title: Homework and exams
+    description: For instructors only. Never give students this address.
+    links: |
+      Assignments|assign/
+      Solutions|solution/|secondary
+```

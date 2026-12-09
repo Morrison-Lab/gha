@@ -70,6 +70,7 @@ website:
           - reference/check-r-package.qmd
           - reference/check-python-package.qmd
           - reference/student-qmd.qmd
+          - reference/landing-page.qmd
           - reference/check-answer-space.qmd
           - reference/check-derivations.qmd
           - reference/check-links.qmd
