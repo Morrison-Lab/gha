@@ -9108,6 +9108,18 @@
     ]
   },
   {
+    "objectID": "reference/check-term-links.html#writing-the-links",
+    "href": "reference/check-term-links.html#writing-the-links",
+    "title": "check-term-links.yml",
+    "section": "Writing the links",
+    "text": "Writing the links\ncheck-term-links/link-terms.py writes the links the check asks for, for a corpus adopting the check or a page that never linked its terms. It loads the check’s own parser, so it links exactly the first uses that the check reports as unlinked-first-use. Run it from the caller’s checkout, with a clone of each notes site:\npython3 -I ../gha/check-term-links/link-terms.py \\\n  --site ../mcs=https://morrison-lab.github.io/mcs \\\n  --site ../dsc=https://morrison-lab.github.io/dsc \\\n  --site =https://morrison-lab.github.io/mds \\\n  --config .github/link-terms.json \\\n  --allow-file .github/term-links-allow.txt \\\n  --paths-ignore 'notes/**,_extensions/**'\nEach --site DIR=URL names a checkout and its published root. The sources say which #def- div defines each term, and the site’s published anchor-index.json says which page holds it. A definition goes to the first site, in the order given, that publishes it, since one site can publish another site’s subfiles. A site with no directory (=URL) only publishes: its ids can be link targets, but it teaches no terms. When several definitions name a term, the one whose title is the term wins, then the one whose id is def-&lt;term&gt;.\nThe --config JSON file handles a word with more than one sense. \"prefer\": {\"exercises/graphs/**\": [\"../dsc\"]} puts a site first for some paths, for a word such as “graph”. \"scopes\": {\"run\": [\"exercises/automata/**\"]} links a term only in some paths, for a word that is a term in one topic and ordinary English elsewhere. A word that is ordinary English everywhere goes in the check’s allow-file.\nThe tool chooses a definition, but it cannot read the sentence. Read the diff before committing it: a verb (“List the elements”) or another sense (“mirror image”) needs its link removed and the line an allow comment with a reason. Then run the check on the diff, which reports what is still unlinked.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-term-links.yml"
+    ]
+  },
+  {
     "objectID": "reference/check-term-links.html#usage",
     "href": "reference/check-term-links.html#usage",
     "title": "check-term-links.yml",

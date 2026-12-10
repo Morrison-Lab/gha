@@ -1444,6 +1444,7 @@ cookieconsent.run({
   <li><a href="#which-words-are-terms" id="toc-which-words-are-terms" class="nav-link active" data-scroll-target="#which-words-are-terms">Which words are terms</a></li>
   <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link" data-scroll-target="#what-it-flags">What it flags</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#writing-the-links" id="toc-writing-the-links" class="nav-link" data-scroll-target="#writing-the-links">Writing the links</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   </ul>
@@ -1501,16 +1502,30 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>Terms are always learned from every tracked file the globs match. A one-word term from the built-in list of ordinary English words (<code>linear</code>, <code>sum</code>, <code>memory</code>, and similar) is learned only from a def-div title or bold term, not from a link to a <code>#def-</code> anchor, because such a link usually wraps the word inside a sentence. Use <code>allow-file</code> for other ordinary words. Findings are reported only on lines the pull request adds, so adopting the check does not reflag what the corpus already carries. With no <code>base-ref</code>, the check skips with a warning instead of widening to the whole tree; <code>whole-tree: true</code> asks for that scan on purpose, to measure a corpus.</p>
 </section>
+<section id="writing-the-links" class="level2">
+<h2 class="anchored" data-anchor-id="writing-the-links">Writing the links</h2>
+<p><code>check-term-links/link-terms.py</code> writes the links the check asks for, for a corpus adopting the check or a page that never linked its terms. It loads the check’s own parser, so it links exactly the first uses that the check reports as <code>unlinked-first-use</code>. Run it from the caller’s checkout, with a clone of each notes site:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-I</span> ../gha/check-term-links/link-terms.py <span class="dt">\</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--site</span> ../mcs=https://morrison-lab.github.io/mcs <span class="dt">\</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--site</span> ../dsc=https://morrison-lab.github.io/dsc <span class="dt">\</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--site</span> =https://morrison-lab.github.io/mds <span class="dt">\</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--config</span> .github/link-terms.json <span class="dt">\</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">--allow-file</span> .github/term-links-allow.txt <span class="dt">\</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">--paths-ignore</span> <span class="st">'notes/**,_extensions/**'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Each <code>--site DIR=URL</code> names a checkout and its published root. The sources say which <code>#def-</code> div defines each term, and the site’s published <code>anchor-index.json</code> says which page holds it. A definition goes to the first site, in the order given, that publishes it, since one site can publish another site’s subfiles. A site with no directory (<code>=URL</code>) only publishes: its ids can be link targets, but it teaches no terms. When several definitions name a term, the one whose title is the term wins, then the one whose id is <code>def-&lt;term&gt;</code>.</p>
+<p>The <code>--config</code> JSON file handles a word with more than one sense. <code>"prefer": {"exercises/graphs/**": ["../dsc"]}</code> puts a site first for some paths, for a word such as “graph”. <code>"scopes": {"run": ["exercises/automata/**"]}</code> links a term only in some paths, for a word that is a term in one topic and ordinary English elsewhere. A word that is ordinary English everywhere goes in the check’s <code>allow-file</code>.</p>
+<p>The tool chooses a definition, but it cannot read the sentence. Read the diff before committing it: a verb (“List the elements”) or another sense (“mirror image”) needs its link removed and the line an allow comment with a reason. Then run the check on the diff, which reports what is still unlinked.</p>
+</section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-term-links.yml@v3</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">    #   terms-file: .github/terms.txt</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-file: .github/terms-allow.txt</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: true</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-term-links.yml@v3</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co">    #   terms-file: .github/terms.txt</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-file: .github/terms-allow.txt</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: true</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
