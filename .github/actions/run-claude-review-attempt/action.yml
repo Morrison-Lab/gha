@@ -940,6 +940,15 @@ runs:
           the rendered Markdown is unchanged. Flag genuine prose problems —
           ambiguity, grammar that changes meaning, broken links or markup,
           factual errors — not where a line happens to wrap.
+          Also check the prose a PR adds against psw's word-choice rules
+          ([psw](https://morrison-lab.github.io/psw/chapters/word-choice.html)),
+          and flag each break as a finding with the rule it breaks:
+          a commerce or financial metaphor for a trade-off ("what it costs",
+          "what it buys you", "pays off", "the price of"), a mind given to a
+          math object ("the model wants"), and vague or metaphorical wording
+          where a precise condition belongs.
+          The `check-ai-tells` pattern list covers only some of these phrasings,
+          so a passing check is not evidence the prose is clean.
 
           Do not mention a missing inline-comment tool. Line-specific
           findings belong in this same summary, with `path:line` anchors.
