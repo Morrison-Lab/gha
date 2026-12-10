@@ -44,11 +44,15 @@ such as when the entry is the wrong sense.
 
 Run the script by hand to fix a corpus:
 `DWK_WHOLE_TREE=true DWK_FIX=true` rewrites each flagged bold term,
-adding its links.
+adding its links, and exits 0;
+a word with no entry still needs its `no-entry` note by hand.
+A single link around a whole phrase is replaced by links on its subphrases
+when Wiktionary has no entry for the whole phrase.
 Where Wiktionary is unreachable,
 `DWK_LIST_TITLES=true` prints every title the run would look up,
 and `DWK_CACHE=<file>` reads the answers from a JSON object
-that maps each title to true or false.
+that maps each title to true or false,
+and is then the only source: a title it lacks is skipped with a note.
 
 An untouched definition is never reflagged.
 With no base ref the check skips instead of scanning the whole tree;

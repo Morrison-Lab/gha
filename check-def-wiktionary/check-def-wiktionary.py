@@ -444,7 +444,10 @@ def main() -> int:
             titles |= titles_to_look_up(title, body)
         print("\n".join(sorted(titles)))
         return 0
-    lookup = CachedLookup(load_cache(env("DWK_CACHE", "").strip()))
+    cache_path = env("DWK_CACHE", "").strip()
+    # A cache stands in for an unreachable Wiktionary, so it is the only source:
+    # a title it lacks is skipped with a note rather than retried online.
+    lookup = CachedLookup(load_cache(cache_path), online=not cache_path)
     lookup.prefetch(t for *_r, title, body in found for t in titles_to_look_up(title, body))
     severity = "error" if fail else "warning"
     findings = 0
