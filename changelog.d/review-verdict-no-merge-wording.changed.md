@@ -5,7 +5,6 @@
   mergeability evidence the review cannot read,
   so reviews closed with "Mergeability is unverified"
   (Morrison-Lab/mcs#278).
-  The `gemini-code-review` and `antigravity-code-review` prompts
-  ask for the same label.
+  The `gemini-code-review` prompt asks for the same label.
   `classify-review-verdict` already reads both phrases as clean,
   so reviews from older pins still classify the same way.

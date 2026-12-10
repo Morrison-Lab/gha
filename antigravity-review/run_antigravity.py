@@ -48,7 +48,7 @@ NOISE_GUIDANCE = (
 )
 
 STRUCTURED_REVIEW_GUIDANCE = (
-    "\n\nAlways end your review with a `### Verdict` section (stating **No blocking issues** or **Needs more work**), "
+    "\n\nAlways end your review with a `### Verdict` section (stating **Ready for merge** or **Needs more work**), "
     "followed immediately by a folded details block containing machine-readable review JSON data formatted as:\n"
     "<details>\n"
     "<summary>Structured Review Data (JSON)</summary>\n\n"
