@@ -60,6 +60,15 @@ Everything looks good.
 **Ready for merge** — no blocking findings." \
 "true" "ready-for-merge"
 
+# Test 1b: the prompt's clean label since gha#2386, with no payload
+run_test "Standard No blocking issues" \
+"## Code Review
+
+### Verdict
+
+**No blocking issues**" \
+"true" "ready-for-merge"
+
 # Test 2: Ready for merge with trailing period
 run_test "Ready for merge with period" \
 "## Code Review
