@@ -87,9 +87,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-571acde573a3a9828925b70c56ca5ce3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-7134d449cefb76948513ebf7ab01abc5.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-571acde573a3a9828925b70c56ca5ce3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1743,7 +1743,7 @@ cookieconsent.run({
 </section>
 <section id="the-require-clean-verdict-gate" class="level2">
 <h2 class="anchored" data-anchor-id="the-require-clean-verdict-gate">The <code>require-clean-verdict</code> gate</h2>
-<p>Where <code>require-review</code> verifies review <strong>delivery</strong> (the review ran and was posted), <code>require-clean-verdict</code> acts as an <strong>opt-in server-side verdict gate</strong> (<a href="https://github.com/Morrison-Lab/gha/issues/767">gha#767</a>). Put <strong><code>review / require-clean-verdict</code></strong> in branch protection’s required checks to enforce that only PRs with an affirmatively clean AI review verdict (“Ready for merge”, “Clean”, “Approved”) can merge.</p>
+<p>Where <code>require-review</code> verifies review <strong>delivery</strong> (the review ran and was posted), <code>require-clean-verdict</code> acts as an <strong>opt-in server-side verdict gate</strong> (<a href="https://github.com/Morrison-Lab/gha/issues/767">gha#767</a>). Put <strong><code>review / require-clean-verdict</code></strong> in branch protection’s required checks to enforce that only PRs with an affirmatively clean AI review verdict (“No blocking issues”, “Clean”, “Approved”) can merge. The prompt asks for “No blocking issues” rather than “Ready for merge”, because the verdict judges the diff, and the merge decision belongs to the gates. The classifier still reads “Ready for merge” as clean, for reviews posted by older pins.</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1754,7 +1754,7 @@ cookieconsent.run({
 <tbody>
 <tr class="odd">
 <td>Green</td>
-<td>The review completed, was posted for the current PR head, and produced an affirmatively clean verdict (“Ready for merge”).</td>
+<td>The review completed, was posted for the current PR head, and produced an affirmatively clean verdict (“No blocking issues”).</td>
 </tr>
 <tr class="even">
 <td>Gray (skipped)</td>
