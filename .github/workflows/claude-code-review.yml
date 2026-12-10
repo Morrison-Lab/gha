@@ -2387,7 +2387,8 @@ jobs:
 
   # Gate job: sibling of require-review. Requires that the review completed, was
   # posted for the current PR head, and produced an affirmatively clean verdict
-  # ("Ready for merge" / "Clean" / "Approved"). Fails (red) if the verdict was
+  # ("No blocking issues" / "Ready for merge" / "Clean" / "Approved").
+  # Fails (red) if the verdict was
   # "Needs more work" / "Changes requested" or if the review failed.
   #
   # Skipped (gray) when a newer run owns the verdict, or no review was due:
