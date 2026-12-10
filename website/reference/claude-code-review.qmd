@@ -196,11 +196,16 @@ posted), `require-clean-verdict` acts as an **opt-in server-side verdict gate**
 ([gha#767](https://github.com/Morrison-Lab/gha/issues/767)).
 Put **`review / require-clean-verdict`** in branch protection's required checks
 to enforce that only PRs with an affirmatively clean AI review verdict
-("Ready for merge", "Clean", "Approved") can merge.
+("No blocking issues", "Clean", "Approved") can merge.
+The prompt asks for "No blocking issues" rather than "Ready for merge",
+because the verdict judges the diff,
+and the merge decision belongs to the gates.
+The classifier still reads "Ready for merge" as clean,
+for reviews posted by older pins.
 
 | Result | What it attests |
 | ------ | --------------- |
-| Green | The review completed, was posted for the current PR head, and produced an affirmatively clean verdict ("Ready for merge"). |
+| Green | The review completed, was posted for the current PR head, and produced an affirmatively clean verdict ("No blocking issues"). |
 | Gray (skipped) | No review was due on this run (draft, fork, bot author, cancellation, or stale head). Does not block merging. |
 | Red | The review failed, produced a non-clean verdict ("Needs more work", "Changes requested", "Blocked", or unaddressed findings), or never ran on this head because the API quota was exhausted or the default-branch workflow restore failed ([gha#1019](https://github.com/Morrison-Lab/gha/issues/1019)). A quota skip is green instead when a clean fallback review of the current head is recorded on the PR: a separate-agent review comment from an owner, member or collaborator that carries the agent-authorship marker and names the head sha in a `Reviewed-Commit:` line ([gha#1163](https://github.com/Morrison-Lab/gha/issues/1163)). Blocks merging when configured as a required check. |
 
