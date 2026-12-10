@@ -1130,7 +1130,7 @@ def check_workflow(
     # gha#2394: GitHub refuses a `with:` value holding an expression once it
     # passes 21,000 characters ("Exceeded max expression length 21000"),
     # which fails every review before it starts. Static prompt text belongs
-    # in review-guidance.md, which reaches the prompt as a step output.
+    # in review-guidance.txt, which reaches the prompt as a step output.
     # Ported from gha#2396.
     long_values = {
         key: len(value)

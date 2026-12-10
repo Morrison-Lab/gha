@@ -239,7 +239,7 @@ runs:
           echo "path=$CLAUDE_BIN" >> "$GITHUB_OUTPUT"
         fi
 
-    # The static review guidance lives in review-guidance.md beside this
+    # The static review guidance lives in review-guidance.txt beside this
     # file, not in the prompt below: GitHub rejects a template whose
     # literal text passes 21,000 characters, and the prompt reached that
     # with gha#2393 (gha#2394). A step output is a value, not template
@@ -248,7 +248,7 @@ runs:
       id: prompt-text
       shell: bash
       env:
-        GUIDANCE_FILE: ${{ github.action_path }}/review-guidance.md
+        GUIDANCE_FILE: ${{ github.action_path }}/review-guidance.txt
       run: |
         delim="GUIDANCE_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
         {
