@@ -77,9 +77,15 @@ def sidebar_modules(contents):
 
     A section that lists only sections (lds's "Notes") is not a module: its sections are.
     A section nested in a module (lds's "Notation across sources") stays part of it.
+    A page listed beside the sections is a one-page module, since the one-page rule links
+    such a module directly rather than in a section of its own (psw, "Navigation groups").
     """
     out = []
     for c in contents if isinstance(contents, list) else []:
+        if sidebar_ref(c):
+            text = c.get("text") if isinstance(c, dict) else None
+            out.append((str(text or ""), [sidebar_ref(c)]))
+            continue
         if not (isinstance(c, dict) and isinstance(c.get("contents"), list)):
             continue
         if any(sidebar_ref(x) for x in c["contents"]):
@@ -131,7 +137,7 @@ def modules(root, pages_dir):
             seen.add(qmd.stem)
             pages.append({"page": qmd.stem, "title": page_title(qmd)})
         if pages:
-            out.append({"title": title, "pages": pages})
+            out.append({"title": title or pages[0]["title"], "pages": pages})
     return out
 
 

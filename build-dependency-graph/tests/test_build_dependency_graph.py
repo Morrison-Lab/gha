@@ -75,6 +75,17 @@ SIDEBAR = """website:
               - chapters/b.qmd
 """
 
+# One-page modules, linked directly: a by its page title, b by its sidebar text; Home is not under chapters/.
+SOLO_SIDEBAR = """website:
+  sidebar:
+    contents:
+      - text: Home
+        href: index.qmd
+      - chapters/a.qmd
+      - text: Bee
+        href: chapters/b.qmd
+"""
+
 # A proof right after its result belongs to it; a proof after other text does not.
 PAGE_C = """::: {#thm-c}
 Statement without references.
@@ -154,6 +165,8 @@ def main() -> int:
         tagged_mods = bdg.modules(root, "chapters")
         (root / "_quarto-website.yml").write_text("website: [unclosed\n")
         bad_mods = bdg.modules(root, "chapters")
+        (root / "_quarto-website.yml").write_text(SOLO_SIDEBAR)
+        solo_mods = bdg.modules(root, "chapters")
         (root / "chapters" / "a.qmd").rename(root / "a.qmd")
         (root / "chapters" / "b.qmd").rename(root / "b.qmd")
         (root / "chapters" / "c.qmd").rename(root / "c.qmd")
@@ -180,6 +193,9 @@ def main() -> int:
                    {"title": "M2", "pages": [{"page": "c", "title": "c"}]}])
     check("a Quarto !expr tag in the config does not stop the modules", tagged_mods == mods)
     check("an unparsable config gives no modules instead of failing", bad_mods == [])
+    check("a page listed beside the sections is a one-page module, titled by its sidebar text or else its page",
+          solo_mods == [{"title": "A", "pages": [{"page": "a", "title": "A"}]},
+                        {"title": "Bee", "pages": [{"page": "b", "title": "b"}]}])
     check("a horizontal rule is not front matter", ruled_title == "ruled")
     check("subfile div found with its title", nodes["t/a#def-one"]["title"] == "One")
     check("@id edge", ("t/a#def-two", "t/a#def-one") in edge_set)

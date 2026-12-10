@@ -1,0 +1,1 @@
+- `build-dependency-graph`: a page listed in the sidebar beside the sections is now a one-page module, titled by its sidebar text or else its page title, so a module of one page that the site links directly no longer falls into the site tree's "Other pages" band (Morrison-Lab/mcs#292).

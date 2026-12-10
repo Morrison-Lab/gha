@@ -38,6 +38,8 @@ gets one tree of all those sites.
 Those two large trees have a Layout menu (radial, the default, rings, or layered) and a Group-by menu.
 The single-site tree groups by module and page.
 The graph's `modules` are the sidebar sections of `_quarto-website.yml`, in reading order.
+A page listed beside the sections is a one-page module, titled by its sidebar text or else its page title,
+since a module of one page is linked directly rather than given a section.
 Reading them needs PyYAML, which the action installs.
 Without it the tree groups by page.
 
