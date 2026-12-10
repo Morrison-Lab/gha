@@ -1,0 +1,76 @@
+name: Check generated files (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      command:
+        description: >-
+          The generator to run with `bash -c` from the repository root,
+          such as `python3 tools/calendar.py`. Required.
+        type: string
+        required: true
+      setup:
+        description: >-
+          Shell commands to run before the generator, such as installing
+          its dependencies. Empty runs none.
+        type: string
+        default: ''
+      paths:
+        description: >-
+          Space-separated git pathspecs to compare after the run. Empty
+          compares the whole tree.
+        type: string
+        default: ''
+      submodules:
+        description: >-
+          Check out submodules too (`true` or `recursive`), for a generator
+          that reads one. Defaults to false.
+        type: string
+        default: 'false'
+      python-version:
+        description: Python version to set up for the check script.
+        type: string
+        default: '3.x'
+      fail:
+        description: >-
+          Fail the workflow when a generated file is stale (else warn only).
+          Defaults to true.
+        type: boolean
+        default: true
+
+jobs:
+  check-generated-files:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: ${{ inputs.submodules }}
+
+      # The setup commands come from the caller's own workflow file, so they
+      # carry the caller's trust, like any `run:` step it writes itself.
+      - name: Set up the generator
+        if: ${{ inputs.setup != '' }}
+        shell: bash
+        env:
+          CGF_SETUP: ${{ inputs.setup }}
+        run: bash -euo pipefail -c "$CGF_SETUP"
+
+      - name: Check generated files
+        uses: Morrison-Lab/gha/check-generated-files@v3
+        with:
+          command: ${{ inputs.command }}
+          paths: ${{ inputs.paths }}
+          python-version: ${{ inputs.python-version }}
+          fail: ${{ inputs.fail }}
