@@ -8,25 +8,32 @@ in a ``#def-`` div, the first bolded instance of each term being defined links
 to its entry in Wiktionary. The terms are the comma-separated names in the div
 title. Math in a title is ignored, and a name holding math is skipped.
 
-A name of several words is split into its longest subphrases that Wiktionary
-has entries for, read left to right: "standard deviation" stays whole, while
-"strongly connected component" becomes "strongly connected" and "component"
-when only those have entries. Each such subphrase is linked to its own entry,
-inside the bold. Whole words only: a word is never split into a prefix or a
-root. Function words ("of", "the", "a", ...) on their own are not linked.
+A name of several words is split into its longest subphrases that have a
+Wiktionary entry or a Wikipedia article, read left to right (Ezra,
+2026-12-09: "link the maximal phrase with a wiktionary or wikipedia entry"):
+"standard deviation" stays whole, while "strongly connected component" becomes
+"strongly connected" and "component" when only those have entries. At each
+length Wiktionary is tried first, then Wikipedia, so a span links Wiktionary
+when it can. Each such subphrase is linked to its own entry, inside the bold.
+Whole words only: a word is never split into a prefix or a root. Function
+words ("of", "the", "a", ...) on their own are not linked. A Wikipedia
+disambiguation page does not count as an article.
 
 A definition is flagged when
 
-- a subphrase of a name's first bolded instance is not linked to its
-  Wiktionary entry,
-- a content word of that instance has no Wiktionary entry and the definition
-  does not say so with ``<!-- wiktionary-link: no-entry: <word>, ... -->``, or
-- it links a Wiktionary page that does not exist.
+- a subphrase of a name's first bolded instance is not linked to its entry,
+- a content word of that instance has neither entry and the definition does
+  not say so with ``<!-- wiktionary-link: no-entry: <word>, ... -->``, or
+- it links a Wiktionary page, or (in the bold) a Wikipedia article, that does
+  not exist.
 
 Wiktionary page titles are case-sensitive, so the lower-cased text is tried
 first, then the text with only its first letter lowered, then the text as
-written. A network failure never fails the run: the definition is skipped with
-a warning.
+written. Wikipedia capitalizes a title's first letter, so the text is tried
+with its first letter raised, then also with the rest lowered. A network
+failure never fails the run: the definition is skipped with a warning.
+
+Cache and title-list keys for Wikipedia carry the prefix ``wikipedia:``.
 
 Diff-scoped: a definition is examined when the diff adds a line inside it.
 ``DWK_WHOLE_TREE=true`` scans every tracked matching file.
@@ -50,6 +57,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -62,7 +70,11 @@ import diffscope  # noqa: E402
 DEFAULT_GLOBS = "*.qmd"
 API = "https://en.wiktionary.org/w/api.php"
 WIKI_PREFIX = "https://en.wiktionary.org/wiki/"
+WP_API = "https://en.wikipedia.org/w/api.php"
+WP_PREFIX = "https://en.wikipedia.org/wiki/"
+WP_KEY = "wikipedia:"
 BATCH = 50
+RETRIES = 3
 # Wikimedia's User-Agent policy asks for a tool name, version and contact URL;
 # a request without contact details may be refused from cloud addresses.
 USER_AGENT = ("Morrison-Lab-gha-check-def-wiktionary/2 "
@@ -161,6 +173,15 @@ def candidates(text: str) -> List[str]:
     return out
 
 
+def wp_candidates(text: str) -> List[str]:
+    """Wikipedia title forms of ``text``: first letter raised, then rest lowered."""
+    out = [text[:1].upper() + text[1:]]
+    lowered = text[:1].upper() + text[1:].lower()
+    if lowered not in out:
+        out.append(lowered)
+    return out
+
+
 def entry_for(text: str, lookup: Lookup) -> Optional[str]:
     """The Wiktionary page title for ``text``, or None; raises on lookup failure."""
     for cand in candidates(text):
@@ -169,6 +190,23 @@ def entry_for(text: str, lookup: Lookup) -> Optional[str]:
             raise RuntimeError("lookup unavailable")
         if result:
             return cand
+    return None
+
+
+def entry_url(text: str, lookup: Lookup) -> Optional[str]:
+    """The Wiktionary URL for ``text``, else its Wikipedia URL, else None.
+
+    Raises on lookup failure.
+    """
+    page = entry_for(text, lookup)
+    if page:
+        return wiki_url(page)
+    for cand in wp_candidates(text):
+        result = lookup(WP_KEY + cand)
+        if result is None:
+            raise RuntimeError("lookup unavailable")
+        if result:
+            return WP_PREFIX + urllib.parse.quote(cand.replace(" ", "_"))
     return None
 
 
@@ -185,10 +223,11 @@ def subphrases(text: str) -> Iterable[str]:
 
 
 def segments(text: str, lookup: Lookup) -> List[Tuple[int, int, Optional[str]]]:
-    """Greedy longest-match split of ``text`` into ``(start, end, page)``.
+    """Greedy longest-match split of ``text`` into ``(start, end, url)``.
 
-    ``page`` is the Wiktionary title for the span, or None for a content word
-    with no entry. Lone function words are left out. Raises on lookup failure.
+    ``url`` is the span's Wiktionary or Wikipedia URL, or None for a content
+    word with neither. Lone function words are left out. Raises on lookup
+    failure.
     """
     toks = words(text)
     out: List[Tuple[int, int, Optional[str]]] = []
@@ -208,9 +247,9 @@ def _next_segment(text: str, toks: List[Tuple[str, int, int]], i: int,
         if j - i > 1 and (toks[i][0].lower() in FUNCTION_WORDS
                           or toks[j - 1][0].lower() in FUNCTION_WORDS):
             continue
-        page = entry_for(span, lookup)
-        if page:
-            out.append((toks[i][1], toks[j - 1][2], page))
+        url = entry_url(span, lookup)
+        if url:
+            out.append((toks[i][1], toks[j - 1][2], url))
             return j
     out.append((toks[i][1], toks[i][2], None))
     return i + 1
@@ -227,11 +266,11 @@ def wiktionary_title(url: str) -> str:
 def linked_text(text: str, segs: List[Tuple[int, int, Optional[str]]]) -> str:
     """``text`` with each segment that has an entry wrapped in its link."""
     out, pos = [], 0
-    for start, end, page in segs:
-        if page is None:
+    for start, end, url in segs:
+        if url is None:
             continue
         out.append(text[pos:start])
-        out.append(f"[{text[start:end]}]({wiki_url(page)})")
+        out.append(f"[{text[start:end]}]({url})")
         pos = end
     out.append(text[pos:])
     return "".join(out)
@@ -246,9 +285,17 @@ def is_wikt(url: str) -> bool:
     return url.startswith(WIKI_PREFIX)
 
 
+def is_wp(url: str) -> bool:
+    return url.startswith(WP_PREFIX)
+
+
+def wikipedia_title(url: str) -> str:
+    return urllib.parse.unquote(url[len(WP_PREFIX):].split("#")[0]).replace("_", " ")
+
+
 def segment_linked(seg_text: str, links: List[Link]) -> bool:
-    """Whether a Wiktionary link in the bold span has exactly ``seg_text`` as its text."""
-    return any(is_wikt(url) and text.strip().lower() == seg_text.lower()
+    """Whether a Wiktionary or Wikipedia link in the bold span has exactly ``seg_text`` as its text."""
+    return any((is_wikt(url) or is_wp(url)) and text.strip().lower() == seg_text.lower()
                for text, url in links)
 
 
@@ -272,16 +319,18 @@ def check_block(title: str, body: str, lookup: Lookup,
         if first is None:
             continue
         text, links, span = first
-        content = [w.lower() for w, _, _ in words(text) if w.lower() not in FUNCTION_WORDS]
-        if content and all(w in exempt for w in content):
-            continue
+        LAST_ERROR["reason"] = ""
         try:
             segs = segments(text, lookup)
         except RuntimeError:
             reason = LAST_ERROR["reason"] or "no answer"
-            messages.append(f"::NOTE::could not reach Wiktionary to look up '{name}' "
-                            f"({reason}); skipped.")
+            messages.append(f"::NOTE::could not reach Wiktionary or Wikipedia to look up "
+                            f"'{name}' ({reason}); skipped.")
             continue
+        for _text, url in links:
+            if is_wp(url) and lookup_quiet(lookup, WP_KEY + wikipedia_title(url)) is False:
+                messages.append(f"The Wikipedia link {url} points to no article "
+                                "(or to a disambiguation page).")
         missing_links = [(text[s:e], p) for s, e, p in segs
                          if p and not segment_linked(text[s:e], links)]
         no_entry = [text[s:e] for s, e, p in segs
@@ -290,29 +339,36 @@ def check_block(title: str, body: str, lookup: Lookup,
             fix = linked_text(text, segs)
             wanted = ", ".join(f"'{t}'" for t, _ in missing_links)
             messages.append(
-                f"The first bolded '{text}' does not link {wanted} to Wiktionary. "
-                f"Fix: **{fix}**, or add <!-- wiktionary-link: allow: <reason> --> "
-                f"if the entry is the wrong sense.")
+                f"The first bolded '{text}' does not link {wanted} to its Wiktionary "
+                f"or Wikipedia entry. Fix: **{fix}**, or add "
+                f"<!-- wiktionary-link: allow: <reason> --> if the entry is the wrong sense.")
             if fixes is not None:
                 fixes.append((span, f"**{fix}**"))
         if no_entry:
             listed = ", ".join(no_entry)
             messages.append(
-                f"Wiktionary has no entry for {listed} in the bolded '{text}'. "
+                f"Neither Wiktionary nor Wikipedia has an entry for {listed} "
+                f"in the bolded '{text}'. "
                 f"Say so in the definition with <!-- wiktionary-link: no-entry: {listed} -->.")
     for url in WIKT_LINK_RE.findall(body):
-        page = wiktionary_title(url)
-        try:
-            exists = lookup(page)
-        except Exception:  # noqa: BLE001 - a lookup failure must not fail the run
-            exists = None
-        if exists is False:
+        if lookup_quiet(lookup, wiktionary_title(url)) is False:
             messages.append(f"The Wiktionary link {url} points to a page that does not exist.")
     return messages
 
 
+def lookup_quiet(lookup: Lookup, key: str) -> Optional[bool]:
+    """``lookup(key)``, or None when the lookup raises."""
+    try:
+        return lookup(key)
+    except Exception:  # noqa: BLE001 - a lookup failure must not fail the run
+        return None
+
+
 def titles_to_look_up(title: str, body: str) -> Set[str]:
-    """Every title a check of this definition could ask Wiktionary about."""
+    """Every key a check of this definition could look up.
+
+    Wiktionary titles are bare; Wikipedia titles carry the ``wikipedia:`` prefix.
+    """
     out: Set[str] = set()
     spans = bold_spans(body)
     for name in title_names(title):
@@ -321,35 +377,81 @@ def titles_to_look_up(title: str, body: str) -> Set[str]:
             continue
         for sub in subphrases(first[0]):
             out.update(candidates(sub))
+            out.update(WP_KEY + c for c in wp_candidates(sub))
+        out.update(WP_KEY + wikipedia_title(u) for _t, u in first[1] if is_wp(u))
     out.update(wiktionary_title(u) for u in WIKT_LINK_RE.findall(body))
     return out
 
 
 def api_query(titles: List[str]) -> Optional[Dict[str, bool]]:
-    """Existence of each title, in one API call; None on a network error."""
+    """Existence of each key, in one API call per site; None on a network error.
+
+    A ``wikipedia:`` key asks Wikipedia, where a disambiguation page counts as
+    no article; any other key asks Wiktionary.
+    """
+    wp = [t for t in titles if t.startswith(WP_KEY)]
+    wikt = [t for t in titles if not t.startswith(WP_KEY)]
+    result: Dict[str, bool] = {}
+    if wikt:
+        got = _site_query(API, wikt, {})
+        if got is None:
+            return None
+        result.update(got)
+    if wp:
+        got = _site_query(WP_API, [t[len(WP_KEY):] for t in wp],
+                          {"prop": "pageprops", "ppprop": "disambiguation"})
+        if got is None:
+            return None
+        result.update({WP_KEY + t: v for t, v in got.items()})
+    return result
+
+
+def _site_query(api: str, titles: List[str], extra: Dict[str, str]
+                ) -> Optional[Dict[str, bool]]:
+    """Existence of each title on one wiki, in one API call."""
     query = urllib.parse.urlencode({"action": "query", "format": "json",
-                                    "titles": "|".join(titles)})
-    req = urllib.request.Request(f"{API}?{query}", headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = json.load(resp)
-    except urllib.error.HTTPError as err:
-        LAST_ERROR["reason"] = f"HTTP {err.code} {err.reason}"
-        return None
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as err:
-        LAST_ERROR["reason"] = f"{type(err).__name__}: {err}"
+                                    "titles": "|".join(titles), **extra})
+    req = urllib.request.Request(f"{api}?{query}", headers={"User-Agent": USER_AGENT})
+    data = None
+    for attempt in range(RETRIES + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.load(resp)
+            break
+        except urllib.error.HTTPError as err:
+            LAST_ERROR["reason"] = f"HTTP {err.code} {err.reason}"
+            # Wikimedia rate-limits shared cloud addresses (429 measured from a
+            # cloud session, 2026-12-09); wait as asked, then try again.
+            if err.code not in (429, 503) or attempt == RETRIES:
+                return None
+            time.sleep(_retry_after(err, attempt))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError) as err:
+            LAST_ERROR["reason"] = f"{type(err).__name__}: {err}"
+            return None
+    if data is None:
         return None
     q = data.get("query", {})
     alias = {n["to"]: n["from"] for n in q.get("normalized", [])}
     result = {t: False for t in titles}
     for page in q.get("pages", {}).values():
         name = alias.get(page.get("title", ""), page.get("title", ""))
-        result[name] = "missing" not in page and "invalid" not in page
+        result[name] = ("missing" not in page and "invalid" not in page
+                        and "disambiguation" not in page.get("pageprops", {}))
     return result
 
 
+def _retry_after(err: urllib.error.HTTPError, attempt: int) -> float:
+    """Seconds to wait before retrying: the Retry-After header, capped, else a backoff."""
+    header = err.headers.get("Retry-After") if err.headers else None
+    try:
+        return min(float(header), 60.0)
+    except (TypeError, ValueError):
+        return 5.0 * (attempt + 1)
+
+
 def api_lookup(title: str) -> Optional[bool]:
-    """True/False for whether Wiktionary has the page; None on a network error."""
+    """True/False for whether the page exists (``wikipedia:`` keys ask
+    Wikipedia); None on a network error."""
     result = api_query([title])
     return None if result is None else result.get(title, False)
 

@@ -1,3 +1,3 @@
-- `check-def-wiktionary` now asks for each word and subphrase of a defined phrase to link its Wiktionary entry, longest subphrase first, and for a content word with no entry to be marked `<!-- wiktionary-link: no-entry: <word> -->`.
-  It gains `DWK_FIX`, `DWK_LIST_TITLES`, and `DWK_CACHE` for fixing a corpus where Wiktionary is unreachable, and batches its lookups.
-  Its "could not reach Wiktionary" warning now names the error, its requests carry a User-Agent with a contact URL, and a term whose words are all marked `no-entry` is not looked up.
+- `check-def-wiktionary` now links a defined phrase by its longest whole-word subphrases that have a Wiktionary entry or, where Wiktionary has none, a Wikipedia article (not a disambiguation page), and asks for a content word with neither to be marked `<!-- wiktionary-link: no-entry: <word> -->`.
+  It gains `DWK_FIX`, `DWK_LIST_TITLES`, and `DWK_CACHE` (Wikipedia titles carry a `wikipedia:` prefix) for fixing a corpus where the wikis are unreachable, and batches its lookups.
+  Its "could not reach" warning now names the error, and its requests carry a User-Agent with a contact URL, as Wikimedia's policy asks.

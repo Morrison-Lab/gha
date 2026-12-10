@@ -155,6 +155,23 @@ def test_unreachable_note_names_the_http_error():
     assert msgs and "HTTP 403 Forbidden" in msgs[0]
 
 
+def test_rate_limit_is_retried_after_the_asked_wait():
+    err = dwk.urllib.error.HTTPError(dwk.API, 429, "Too Many Requests", {"Retry-After": "2"}, None)
+    waits = []
+    with mock.patch.object(dwk.urllib.request, "urlopen", side_effect=[err, fake_response(FOUND)]), \
+            mock.patch.object(dwk.time, "sleep", side_effect=waits.append):
+        assert dwk.api_lookup("variance") is True
+    assert waits == [2.0]
+
+
+def test_rate_limit_gives_up_after_the_retries():
+    err = dwk.urllib.error.HTTPError(dwk.API, 429, "Too Many Requests", {}, None)
+    with mock.patch.object(dwk.urllib.request, "urlopen", side_effect=err), \
+            mock.patch.object(dwk.time, "sleep"):
+        assert dwk.api_lookup("variance") is None
+    assert "429" in dwk.LAST_ERROR["reason"]
+
+
 def test_request_names_a_contact_url():
     seen = []
 
@@ -167,10 +184,63 @@ def test_request_names_a_contact_url():
     assert seen and "https://github.com/Morrison-Lab/gha" in seen[0]
 
 
-def test_term_whose_words_all_have_no_entry_needs_no_lookup():
+def test_no_entry_comment_covers_a_word_with_neither_entry():
     (_, _, t, b), = dwk.def_blocks(def_text(
         "Big-O", "<!-- wiktionary-link: no-entry: big-O -->\nWe write **big-O** for it."))
-    assert not dwk.check_block(t, b, lambda _title: None)
+    assert not dwk.check_block(t, b, lambda _title: False)
+
+
+def wp_lookup(entries, articles):
+    return lambda key: (key[len(dwk.WP_KEY):] in articles if key.startswith(dwk.WP_KEY)
+                        else key in entries)
+
+
+def test_phrase_with_only_a_wikipedia_article_is_linked_whole():
+    look = wp_lookup({"direct", "proof"}, {"Direct proof"})
+    segs = dwk.segments("direct proof", look)
+    assert segs == [(0, 12, "https://en.wikipedia.org/wiki/Direct_proof")]
+
+
+def test_wiktionary_is_preferred_at_the_same_length():
+    look = wp_lookup({"variance"}, {"Variance"})
+    assert dwk.segments("variance", look)[0][2] == "https://en.wiktionary.org/wiki/variance"
+
+
+def test_longer_wikipedia_phrase_beats_shorter_wiktionary_words():
+    look = wp_lookup({"strongly", "connected", "component"}, {"Strongly connected component"})
+    segs = dwk.segments("strongly connected component", look)
+    assert [s[2] for s in segs] == ["https://en.wikipedia.org/wiki/Strongly_connected_component"]
+
+
+def test_wikipedia_link_passes_and_split_words_are_flagged():
+    (_, _, t, b), = dwk.def_blocks(def_text(
+        "Direct proof", "A **[direct proof](https://en.wikipedia.org/wiki/Direct_proof)** is one."))
+    look = wp_lookup({"direct", "proof"}, {"Direct proof"})
+    assert not dwk.check_block(t, b, look)
+    (_, _, t, b), = dwk.def_blocks(def_text(
+        "Direct proof", "A **[direct](https://en.wiktionary.org/wiki/direct) "
+                        "[proof](https://en.wiktionary.org/wiki/proof)** is one."))
+    msgs = dwk.check_block(t, b, look)
+    assert msgs and "[direct proof](https://en.wikipedia.org/wiki/Direct_proof)" in msgs[0]
+
+
+def test_wikipedia_link_to_no_article_is_flagged():
+    (_, _, t, b), = dwk.def_blocks(def_text(
+        "Direct proof", "A **[direct proof](https://en.wikipedia.org/wiki/Direct_proofs)** is one."))
+    look = wp_lookup({"direct", "proof"}, {"Direct proof"})
+    assert any("points to no article" in m for m in dwk.check_block(t, b, look))
+
+
+def test_disambiguation_page_is_not_an_article():
+    payload = {"query": {"pages": {"1": {"pageid": 1, "ns": 0, "title": "Mercury",
+                                         "pageprops": {"disambiguation": ""}}}}}
+    with mock.patch.object(dwk.urllib.request, "urlopen", return_value=fake_response(payload)):
+        assert dwk.api_lookup(dwk.WP_KEY + "Mercury") is False
+
+
+def test_titles_to_look_up_includes_wikipedia_keys():
+    (_, _, t, b), = dwk.def_blocks(def_text("Direct proof", "A **direct proof** is one."))
+    assert {"wikipedia:Direct proof", "direct proof"} <= dwk.titles_to_look_up(t, b)
 
 
 def test_synonym_title_checks_each_name():

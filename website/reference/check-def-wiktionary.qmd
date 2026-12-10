@@ -16,15 +16,20 @@ A bolded instance is `**term**`, `**[term](url)**`, or `[**term**](url)`.
 The check reports a definition the pull request edits when
 
 - a subphrase of the first bolded instance of a title name
-  is not linked to its Wiktionary entry,
-- a content word of that instance has no Wiktionary entry
+  is not linked to its entry,
+- a content word of that instance has no entry
   and the definition does not say so, or
-- the definition links a Wiktionary page that does not exist.
+- the definition links a Wiktionary page that does not exist,
+  or its bold links a Wikipedia article that does not exist.
 
+An entry is a Wiktionary page or, where Wiktionary has none,
+a Wikipedia article;
+a Wikipedia disambiguation page does not count.
 A name of several words is split into its longest subphrases
-that Wiktionary has entries for, read left to right
-(Ezra, 2026-12-09).
-"standard deviation" has an entry, so it stays whole.
+that have an entry, read left to right (Ezra, 2026-12-09:
+"link the maximal phrase with a wiktionary or wikipedia entry").
+"standard deviation" has a Wiktionary entry, so it stays whole,
+and "direct proof" links its Wikipedia article.
 "strongly connected component" becomes
 `**[strongly connected](...) [component](...)**`
 when only those two have entries.
@@ -33,14 +38,18 @@ and a function word such as "of" or "the" is never linked on its own.
 A name holding math is skipped.
 A content word with no entry needs
 `<!-- wiktionary-link: no-entry: <word>, ... -->` in the definition.
-A term whose content words all have that note is not looked up at all.
 
 Wiktionary page titles are case-sensitive,
 so the lower-cased text is tried first,
 then the text with its first letter lowered,
 then the text as written.
+Wikipedia capitalizes a title's first letter,
+so the text is tried with its first letter raised,
+then also with the rest lowered.
 A network failure skips the definition with a warning that names the error,
 such as an HTTP status, and never fails the run.
+A rate limit (HTTP 429 or 503) is retried up to three times,
+after the wait the server asks for.
 Requests send a User-Agent with a contact URL,
 as Wikimedia's User-Agent policy asks.
 `<!-- wiktionary-link: allow: <reason> -->` in the definition exempts it,
@@ -51,11 +60,14 @@ Run the script by hand to fix a corpus:
 adding its links, and exits 0;
 a word with no entry still needs its `no-entry` note by hand.
 A single link around a whole phrase is replaced by links on its subphrases
-when Wiktionary has no entry for the whole phrase.
-Where Wiktionary is unreachable,
+when the whole phrase has no entry,
+and links on words are replaced by one link
+when a longer phrase has one.
+Where Wiktionary or Wikipedia is unreachable,
 `DWK_LIST_TITLES=true` prints every title the run would look up,
+with `wikipedia:` before each Wikipedia title,
 and `DWK_CACHE=<file>` reads the answers from a JSON object
-that maps each title to true or false,
+that maps each such title to true or false,
 and is then the only source: a title it lacks is skipped with a note.
 
 An untouched definition is never reflagged.
