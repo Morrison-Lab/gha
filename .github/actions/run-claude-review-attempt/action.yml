@@ -830,6 +830,28 @@ runs:
 
           ${{ inputs.reference-repos-guidance }}
 
+          **Check the diff against the PR's goal (gha#2390).** Style rules
+          cannot tell you whether a PR does what it was asked to do, so
+          before judging the diff, find out what that is. Read the PR
+          description (`gh pr view <number> --json
+          body,closingIssuesReferences`), and read each issue it closes or
+          names as the request it answers (`gh issue view <n> --repo
+          <owner>/<repo> --comments`). Under a `### Goal` heading near the
+          top of your review, state the goal in one line and name where you
+          read it. Then check the diff against each part of that goal, and
+          report as a blocking finding any part the diff leaves undone,
+          does only partly, or undoes, such as a citation, link, or
+          definition the request asked for that the diff deletes. A part
+          that the description says is deferred to a named follow-up issue
+          or PR is not undone. On a later round, also check that the fix
+          for each earlier finding kept every part of the goal: a fix that
+          satisfies a finding by deleting what the request asked for leaves
+          the goal undone, so report it as blocking even though it breaks
+          no rule. When the description names no goal and no issue, or an
+          issue cannot be read, say so in the `### Goal` section and review
+          the diff on its own terms; that gap alone is not a blocking
+          finding.
+
           **Morrison-Lab content rules (gha#1177).** Apply this paragraph
           only when the repository belongs to the Morrison-Lab organization
           and is a Quarto notes site (it has `_subfiles` directories or
