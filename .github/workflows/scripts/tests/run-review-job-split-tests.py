@@ -1127,6 +1127,20 @@ def check_workflow(
         "run-claude-review-attempt declares a reviewed-commit input (gha#852)",
     )
     prompt = str(with_block.get("prompt") or "")
+    # gha#2394: GitHub refuses a `with:` value holding an expression once it
+    # passes 21,000 characters ("Exceeded max expression length 21000"),
+    # which fails every review before it starts. Static prompt text belongs
+    # in review-rules.txt, which reaches the prompt as a step output.
+    long_values = {
+        key: len(value)
+        for key, value in with_block.items()
+        if isinstance(value, str) and "${{" in value and len(value) >= 21000
+    }
+    check(
+        not long_values,
+        "no with: value of the review step reaches GitHub's 21,000-character "
+        f"expression cap (gha#2394); got {long_values}",
+    )
     commit_sha_values = re.findall(r'"commit_sha":\s*"([^"\n]*)"', prompt)
     check(
         len(commit_sha_values) == 2
