@@ -267,3 +267,149 @@ def test_lone_rule_is_on_by_default():
     assert "default: 'true'" in action.split("  lone:")[1].split("  fail:")[0]
     assert "default: true" in workflow.split("      lone:")[1].split("      fail:")[0]
     assert 'diffscope.env_flag("CHS_LONE", True)' in (root / "check-heading-siblings.py").read_text()
+
+
+SIDEBAR = """website:
+  navbar:
+    left:
+      - text: "Home"
+        href: index.qmd
+      - text: "Intro"  # one page
+        menu:
+          - intro.qmd
+      - text: "Parts"
+        menu:
+          - a.qmd
+          - b.qmd
+  sidebar:
+    contents:
+      - text: "Home"
+        href: index.qmd
+      - section: "1. Introduction"
+        contents:
+          - chapters/intro.qmd
+      - section: "2. Parts"
+        contents:
+          - chapters/a.qmd
+          - section: "2.1 Nested"
+            contents:
+              - chapters/b.qmd
+              - chapters/c.qmd
+      - section: "Flow"
+        contents: [chapters/x.qmd]
+      - section: "Auto"
+        contents: auto
+      - section: "Glob"
+        contents:
+          - chapters/*.qmd
+      - section: "Compact"
+        contents:
+        - chapters/y.qmd
+        - chapters/z.qmd
+"""
+
+
+def test_nav_groups_count_direct_entries_only():
+    groups = {g.title: g.count for g in chs.nav_groups(SIDEBAR.split("\n"))}
+    assert groups["Intro"] == 1
+    assert groups["Parts"] == 2
+    assert groups["1. Introduction"] == 1
+    assert groups["2. Parts"] == 2
+    assert groups["2.1 Nested"] == 2
+    assert groups["Flow"] == 1
+    assert groups["Compact"] == 2
+
+
+def test_auto_and_glob_contents_have_no_fixed_size():
+    groups = {g.title: g.count for g in chs.nav_groups(SIDEBAR.split("\n"))}
+    assert groups["Auto"] is None
+    assert groups["Glob"] is None
+
+
+def test_direct_entries_are_not_groups():
+    titles = [g.title for g in chs.nav_groups(SIDEBAR.split("\n"))]
+    assert "Home" not in titles
+
+
+def test_one_member_groups_are_flagged_whole_tree(tmp_path, monkeypatch):
+    (tmp_path / "_quarto.yml").write_text(SIDEBAR)
+    monkeypatch.chdir(tmp_path)
+    found = chs.scan_config("_quarto.yml", None)
+    assert sorted((f.nav, f.parent) for f in found) == [
+        ("navbar menu", "Intro"),
+        ("sidebar section", "1. Introduction"),
+        ("sidebar section", "Flow"),
+    ]
+    assert "link the page directly" in chs.format_message(found[0])
+
+
+def test_untouched_group_is_not_flagged(tmp_path, monkeypatch):
+    (tmp_path / "_quarto.yml").write_text(SIDEBAR)
+    monkeypatch.chdir(tmp_path)
+    # Line 21 is a line of "2. Parts", which holds two entries.
+    assert chs.scan_config("_quarto.yml", {"_quarto.yml": [21]}) == []
+    # Line 19 is the one entry of "1. Introduction".
+    found = chs.scan_config("_quarto.yml", {"_quarto.yml": [19]})
+    assert [f.parent for f in found] == ["1. Introduction"]
+
+
+def test_sidebar_end_to_end_in_a_git_repo(tmp_path, monkeypatch):
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True,
+                       capture_output=True)
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@example.com")  # phi-allow: synthetic test address
+    git("config", "user.name", "t")
+    config = tmp_path / "_quarto-website.yml"
+    config.write_text("website:\n  sidebar:\n    contents:\n"
+                      "      - section: \"A\"\n        contents:\n"
+                      "          - a.qmd\n          - b.qmd\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True,
+                          capture_output=True, check=True).stdout.strip()
+    config.write_text(config.read_text().replace("          - b.qmd\n", ""))
+    git("commit", "-qam", "drop b")
+    monkeypatch.chdir(tmp_path)
+    globs = chs.DEFAULT_SIDEBAR_GLOBS.split()
+    # Deleting the second entry adds no line, yet leaves the section lone.
+    report = chs.run_check(base, ["*.qmd"], [], False, 7, 0, False, globs)
+    assert [f.nav for f in report.findings] == ["sidebar section"]
+    assert chs.run_check(base, ["*.qmd"], [], False, 7, 0, False, None).findings == []
+
+
+def test_config_touched_marks_both_sides_of_a_deletion():
+    diff = ("diff --git a/_quarto.yml b/_quarto.yml\n--- a/_quarto.yml\n"
+            "+++ b/_quarto.yml\n@@ -7 +6,0 @@\n-          - b.qmd\n"
+            "@@ -9 +9 @@\n-x\n+y\n")
+    assert chs.config_touched(diff) == {"_quarto.yml": [6, 7, 9]}
+
+
+def test_untouched_config_is_not_flagged_in_a_git_repo(tmp_path, monkeypatch):
+    def git(*args):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True,
+                       capture_output=True)
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "t@example.com")  # phi-allow: synthetic test address
+    git("config", "user.name", "t")
+    (tmp_path / "_quarto.yml").write_text(SIDEBAR)
+    (tmp_path / "page.qmd").write_text('---\ntitle: "P"\n---\n\ntext\n')
+    git("add", ".")
+    git("commit", "-q", "-m", "base")
+    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True,
+                          capture_output=True, check=True).stdout.strip()
+    (tmp_path / "page.qmd").write_text('---\ntitle: "P"\n---\n\nmore text\n')
+    git("commit", "-qam", "edit page")
+    monkeypatch.chdir(tmp_path)
+    globs = chs.DEFAULT_SIDEBAR_GLOBS.split()
+    assert chs.run_check(base, ["*.qmd"], [], False, 7, 0, False, globs).findings == []
+    assert len(chs.run_check("", ["*.qmd"], [], True, 7, 0, False, globs).findings) == 3
+
+
+def test_sidebar_rule_is_on_by_default():
+    root = Path(__file__).resolve().parent.parent
+    action = (root / "action.yml").read_text()
+    workflow = (root.parent / ".github" / "workflows" / "check-heading-siblings.yml").read_text()
+    assert "default: 'true'" in action.split("  sidebar:")[1].split("  sidebar-globs:")[0]
+    assert "default: true" in workflow.split("      sidebar:")[1].split("      sidebar-globs:")[0]
+    assert 'diffscope.env_flag("CHS_SIDEBAR", True)' in (root / "check-heading-siblings.py").read_text()

@@ -3,7 +3,8 @@ title: "check-heading-siblings.yml"
 ---
 
 Diff-scoped, failing-by-default check that flags a heading a pull request adds
-to a group of too many sibling headings.
+to a group of too many sibling headings,
+and a heading or a site navigation group with no sibling.
 Sibling headings are headings of the same level under the same parent heading;
 the top-level headings of a page are siblings under the page.
 The lab's guideline (Ezra, 2026-11-02) is to aim for at most about five
@@ -64,8 +65,28 @@ Set `lone: false` to turn it off.
 Measured 2026-11-20 with `whole-tree: true` over lds:
 18 lone subheadings on 12 pages.
 
+A navigation group with one member:
+a sidebar `section:` whose `contents` list holds one entry,
+or a navbar item whose `menu:` list holds one entry,
+in a Quarto config file (`_quarto*.yml`).
+It is the lone subheading one level up:
+a collapsible level that divides nothing and costs the reader a click
+(Ezra, 2026-12-10: a module with a single page is linked directly in the sidebar, not as a subpage).
+The fix is a direct entry at the group's level,
+a `text:` that keeps the group's label and an `href:` to the page.
+A `contents` given as a string (`auto`, a glob), or a list whose one entry is a glob,
+is not counted, since its size is known only at render time.
+The finding is reported when the pull request adds, changes, or deletes a line of the group,
+since deleting the other entries is how a group usually becomes lone.
+Set `sidebar: false` to turn it off.
+Measured 2026-12-10 with `whole-tree: true`:
+two sidebar sections in ifp;
+a menu and a section in mds and in pds;
+two menus and two sections in ccds;
+none in mcs, dsc, dsa, afl, csci201, sds, rme, psc, pdv, ids, win, or psw.
+
 `<!-- check-heading-siblings: allow -->`
-anywhere in the page's own file exempts it.
+anywhere in the page's own file, or in the config file, exempts it.
 
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
@@ -79,6 +100,8 @@ Set `whole-tree: true` to measure every tracked page in full.
 | `paths-ignore` | string  | `''`       | Comma- or newline-separated glob patterns (relative paths) to skip. |
 | `max`          | string  | `'7'`      | Largest number of sibling headings under one parent. |
 | `lone`         | boolean | `true`     | Flag a lone numbered subheading (a 1.1 with no 1.2). |
+| `sidebar`      | boolean | `true`     | Flag a sidebar section or navbar menu with one entry. |
+| `sidebar-globs` | string | `'_quarto*.yml */_quarto*.yml'` | Space-separated git pathspecs of Quarto config files. |
 | `fail`         | boolean | `true`     | Fail the workflow when a touched group is over the limit. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`    | Measure every tracked page in full instead of only touched pages. |
 
