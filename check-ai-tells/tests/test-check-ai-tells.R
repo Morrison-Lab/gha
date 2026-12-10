@@ -75,6 +75,22 @@ for (tell in c("throat-clearing lead-in", "answered rhetorical question",
   check(paste("Found", tell), tell %in% tells_found)
 }
 
+# "what it costs" and "strengths and costs" are commerce metaphors too
+# (psw#416; missed on Morrison-Lab/mcs#302).
+cost_file <- tempfile(fileext = ".md")
+writeLines(c(
+  "The page says why to use recursion and what it costs.",
+  "The section weighs the strengths and costs of recursion.",
+  "Here is what they buy you in practice."
+), cost_file)
+res_cost <- scan_file_prose(cost_file)
+cost_lines <- vapply(
+  Filter(function(x) x$tell == "commerce metaphor", res_cost$findings),
+  function(x) as.integer(x$line), integer(1)
+)
+check("Cost phrasings are commerce metaphors",
+      identical(sort(unique(cost_lines)), 1:3), cost_lines, 1:3)
+
 # Near-misses for the rhetorical patterns must not fire (gha AI-cliche list).
 near_miss <- tempfile(fileext = ".md")
 writeLines(c(
@@ -85,6 +101,7 @@ writeLines(c(
   "This file serves as the operator manual for the repository.",
   "The bias-variance trade-off and that trade-off curve are shown below.",
   "The cost function is minimized, and the computational cost is linear.",
+  "The edge costs are summed, and what it computes is the cheapest-path length.",
   "The derivative is zero at the minimum, and the model decides the class by a threshold."
 ), near_miss)
 res_near <- scan_file_prose(near_miss)
