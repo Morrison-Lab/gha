@@ -247,7 +247,12 @@ def main() -> int:
     # 6. The prompt sends the reviewer to the PR's comments for a quoted page
     #    it cannot open (gha#1375), so the command it names must stay usable.
     #    A deny rule matching `gh pr view` would leave the rule unfollowable.
+    # The static guidance moved to review-guidance.md beside the action, so
+    # the prompt's limit on template length holds (gha#2394).
     prompt_text = path.read_text(encoding="utf-8")
+    guidance = path.parent / "review-guidance.md"
+    if guidance.exists():
+        prompt_text += guidance.read_text(encoding="utf-8")
     check(
         "gh pr view --json body,comments" in prompt_text,
         "the prompt names the command that reads a quoted citation (gha#1375)",
