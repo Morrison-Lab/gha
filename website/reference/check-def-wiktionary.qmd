@@ -33,12 +33,16 @@ and a function word such as "of" or "the" is never linked on its own.
 A name holding math is skipped.
 A content word with no entry needs
 `<!-- wiktionary-link: no-entry: <word>, ... -->` in the definition.
+A term whose content words all have that note is not looked up at all.
 
 Wiktionary page titles are case-sensitive,
 so the lower-cased text is tried first,
 then the text with its first letter lowered,
 then the text as written.
-A network failure skips the definition with a warning and never fails the run.
+A network failure skips the definition with a warning that names the error,
+such as an HTTP status, and never fails the run.
+Requests send a User-Agent with a contact URL,
+as Wikimedia's User-Agent policy asks.
 `<!-- wiktionary-link: allow: <reason> -->` in the definition exempts it,
 such as when the entry is the wrong sense.
 

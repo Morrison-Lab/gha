@@ -147,6 +147,32 @@ def test_unreachable_lookup_skips_with_note():
     assert msgs and msgs[0].startswith("::NOTE::")
 
 
+def test_unreachable_note_names_the_http_error():
+    err = dwk.urllib.error.HTTPError(dwk.API, 403, "Forbidden", {}, None)
+    with mock.patch.object(dwk.urllib.request, "urlopen", side_effect=err):
+        (_, _, t, b), = dwk.def_blocks(def_text("Variance", "The **variance** is 1."))
+        msgs = dwk.check_block(t, b, dwk.api_lookup)
+    assert msgs and "HTTP 403 Forbidden" in msgs[0]
+
+
+def test_request_names_a_contact_url():
+    seen = []
+
+    def capture(req, timeout):
+        seen.append(req.get_header("User-agent"))
+        return fake_response(FOUND)
+
+    with mock.patch.object(dwk.urllib.request, "urlopen", side_effect=capture):
+        dwk.api_lookup("variance")
+    assert seen and "https://github.com/Morrison-Lab/gha" in seen[0]
+
+
+def test_term_whose_words_all_have_no_entry_needs_no_lookup():
+    (_, _, t, b), = dwk.def_blocks(def_text(
+        "Big-O", "<!-- wiktionary-link: no-entry: big-O -->\nWe write **big-O** for it."))
+    assert not dwk.check_block(t, b, lambda _title: None)
+
+
 def test_synonym_title_checks_each_name():
     msgs = run("Variance, estimator", "The **variance** or **estimator** is 1.")
     assert len(msgs) == 2

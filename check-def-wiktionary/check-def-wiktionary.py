@@ -63,6 +63,12 @@ DEFAULT_GLOBS = "*.qmd"
 API = "https://en.wiktionary.org/w/api.php"
 WIKI_PREFIX = "https://en.wiktionary.org/wiki/"
 BATCH = 50
+# Wikimedia's User-Agent policy asks for a tool name, version and contact URL;
+# a request without contact details may be refused from cloud addresses.
+USER_AGENT = ("Morrison-Lab-gha-check-def-wiktionary/2 "
+              "(https://github.com/Morrison-Lab/gha; check-def-wiktionary)")
+# Why the last API call failed, for the "could not reach" message.
+LAST_ERROR = {"reason": ""}
 
 DEF_OPEN_RE = re.compile(r"^ {0,3}:{3,}\s*\{[^}]*#def-[^}]*\}")
 FENCE_LINE_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
@@ -266,10 +272,15 @@ def check_block(title: str, body: str, lookup: Lookup,
         if first is None:
             continue
         text, links, span = first
+        content = [w.lower() for w, _, _ in words(text) if w.lower() not in FUNCTION_WORDS]
+        if content and all(w in exempt for w in content):
+            continue
         try:
             segs = segments(text, lookup)
         except RuntimeError:
-            messages.append(f"::NOTE::could not reach Wiktionary to look up '{name}'; skipped.")
+            reason = LAST_ERROR["reason"] or "no answer"
+            messages.append(f"::NOTE::could not reach Wiktionary to look up '{name}' "
+                            f"({reason}); skipped.")
             continue
         missing_links = [(text[s:e], p) for s, e, p in segs
                          if p and not segment_linked(text[s:e], links)]
@@ -318,12 +329,15 @@ def api_query(titles: List[str]) -> Optional[Dict[str, bool]]:
     """Existence of each title, in one API call; None on a network error."""
     query = urllib.parse.urlencode({"action": "query", "format": "json",
                                     "titles": "|".join(titles)})
-    req = urllib.request.Request(f"{API}?{query}",
-                                 headers={"User-Agent": "Morrison-Lab-gha-check-def-wiktionary/1"})
+    req = urllib.request.Request(f"{API}?{query}", headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = json.load(resp)
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+    except urllib.error.HTTPError as err:
+        LAST_ERROR["reason"] = f"HTTP {err.code} {err.reason}"
+        return None
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as err:
+        LAST_ERROR["reason"] = f"{type(err).__name__}: {err}"
         return None
     q = data.get("query", {})
     alias = {n["to"]: n["from"] for n in q.get("normalized", [])}
