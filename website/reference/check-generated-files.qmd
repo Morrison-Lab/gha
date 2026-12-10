@@ -35,7 +35,8 @@ when it cannot judge:
 
 - no `command` is given;
 - the tree already differs from `HEAD` before the generator runs,
-  for example because a `setup` command wrote a tracked file;
+  for example because a `setup` command changed a tracked file
+  or added a file that `.gitignore` does not cover;
 - the generator exits non-zero.
 
 `fail` is fail-closed:
@@ -46,7 +47,7 @@ only an explicit `false` makes the check advisory.
 | Input          | Type    | Default           | Description |
 | -------------- | ------- | ----------------- | ----------- |
 | `command`      | string  | required          | The generator to run with `bash -c` from the repository root, such as `python3 tools/calendar.py`. |
-| `setup`        | string  | `''`              | Shell commands to run before the generator, such as installing its dependencies. They must not change tracked files. |
+| `setup`        | string  | `''`              | Shell commands to run before the generator, such as installing its dependencies. They must not change tracked files or add files that `.gitignore` does not cover. |
 | `paths`        | string  | `''`              | Space-separated git pathspecs to compare. Empty compares the whole tree. |
 | `submodules`   | string  | `'false'`         | Check out submodules too (`true` or `recursive`), for a generator that reads one. |
 | `fail`         | boolean | `true`            | Fail the workflow when a generated file is stale. Set `false` for warning annotations only. |

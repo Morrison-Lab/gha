@@ -22,6 +22,8 @@ stale, and 2, whatever ``fail`` says, when the check cannot judge: no
 command, a tree that was already changed before the generator ran, or a
 generator that exited non-zero.
 """
+# check-one-function-per-file: allow-multiple
+# (two short git helpers that only main() calls; the script is one entry point)
 
 import os
 import subprocess

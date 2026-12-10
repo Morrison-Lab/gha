@@ -717,7 +717,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - `check-generated-files/` (Python, stdlib only, Morrison-Lab/ai-config#6610) runs a caller's generator command and fails when the run changed, deleted, or created a file under `paths`,
   so a committed generated file cannot drift from the data file it is written from.
   It is whole-tree, because a stale file is on no line a diff adds.
-  It exits 2, whatever `fail` says, when no command is given, when the tree already differs from `HEAD` before the run, or when the generator exits non-zero.
+  It exits 2, whatever `fail` says, when no command is given, when the tree already differs from `HEAD` before the run (a changed tracked file, or a new file `.gitignore` does not cover), or when the generator exits non-zero.
   `fail` is fail-closed: only an explicit `false` makes it advisory.
   It takes its file listing from `check-common/diffscope.py`, so keep `check-common` beside it.
   Its env vars use the `CGF_` prefix.
