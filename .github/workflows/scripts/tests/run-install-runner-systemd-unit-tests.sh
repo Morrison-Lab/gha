@@ -81,7 +81,8 @@ out=$(run RUNNER_HOST=cf463-02 RUNNER_TOTAL_MEMORY_MAX=6G RUNNER_TOTAL_MEMORY_HI
 grep -q 'MemoryHigh=5G MemoryMax=6G$' "$cap" || fail "RUNNER_TOTAL_MEMORY_HIGH should be used as given"
 
 # A bad size, or a soft limit without a max, refuses before writing anything.
-for bad in 'RUNNER_TOTAL_MEMORY_MAX=4 G' 'RUNNER_TOTAL_MEMORY_MAX=lots' 'RUNNER_TOTAL_MEMORY_HIGH=3G'; do
+for bad in 'RUNNER_TOTAL_MEMORY_MAX=4 G' 'RUNNER_TOTAL_MEMORY_MAX=lots' 'RUNNER_TOTAL_MEMORY_HIGH=3G' \
+  'RUNNER_TOTAL_MEMORY_MAX=08G' 'RUNNER_TOTAL_MEMORY_MAX=0' 'RUNNER_TOTAL_MEMORY_MAX=512K' 'RUNNER_TOTAL_MEMORY_MAX=63M'; do
   rm -rf "$units"
   out=$(run RUNNER_HOST=cf463-02 "$bad")
   [ "$?" = 2 ] || fail "'$bad' should exit 2: $out"

@@ -52,9 +52,11 @@ to_mib() {
 }
 memory_max="${RUNNER_TOTAL_MEMORY_MAX:-}"
 memory_high="${RUNNER_TOTAL_MEMORY_HIGH:-}"
+# No leading zero, so shell arithmetic never reads a size as octal; and at least
+# 64 MiB, so the default soft limit can never round down to 0M.
 for size in "$memory_max" "$memory_high"; do
-  if [ -n "$size" ] && ! [[ "$size" =~ ^[0-9]+[KMGTkmgt]?$ ]]; then
-    echo "RUNNER_TOTAL_MEMORY_MAX and _HIGH must be sizes such as 4G, got '$size'." >&2
+  if [ -n "$size" ] && { ! [[ "$size" =~ ^[1-9][0-9]*[KMGTkmgt]?$ ]] || [ "$(to_mib "$size")" -lt 64 ]; }; then
+    echo "RUNNER_TOTAL_MEMORY_MAX and _HIGH must be sizes of at least 64M, such as 4G, got '$size'." >&2
     exit 2
   fi
 done
