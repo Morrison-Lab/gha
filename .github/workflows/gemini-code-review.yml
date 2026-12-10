@@ -348,7 +348,7 @@ jobs:
             departures from the surrounding code, and gaps in test coverage.
             Post the review even when you find nothing, so the run leaves a
             visible verdict rather than finishing silently. End your review
-            summary with a `### Verdict` section (Ready for merge or Needs more work)
+            summary with a `### Verdict` section (No blocking issues or Needs more work)
             and a folded details block holding machine-readable structured JSON review data formatted as:
 
             <details>
