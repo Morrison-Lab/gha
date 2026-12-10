@@ -66,8 +66,60 @@ def test_linked_term_passes():
     assert not run("Variance", "The [**variance**](https://en.wiktionary.org/wiki/variance) of $X$ is 1.")
 
 
-def test_term_without_entry_is_not_flagged():
-    assert not run("Residual sum of squares", "The **residual sum of squares** is 1.")
+def test_word_without_entry_needs_no_entry_comment():
+    msgs = run("Squarish", "A **squarish** thing.")
+    assert len(msgs) == 1 and "no-entry: squarish" in msgs[0]
+    assert not run("Squarish", "<!-- wiktionary-link: no-entry: squarish -->\nA **squarish** thing.")
+
+
+def test_phrase_without_entry_links_its_words():
+    msgs = run("Residual estimator", "The **residual estimator** is 1.")
+    assert len(msgs) == 1
+    assert ("**[residual](https://en.wiktionary.org/wiki/residual) "
+            "[estimator](https://en.wiktionary.org/wiki/estimator)**") in msgs[0]
+
+
+def test_phrase_with_linked_words_passes():
+    body = ("The **[residual](https://en.wiktionary.org/wiki/residual) "
+            "[estimator](https://en.wiktionary.org/wiki/estimator)** is 1.")
+    assert not run("Residual estimator", body)
+
+
+def test_longest_subphrase_wins_and_function_words_are_skipped():
+    entries = {"strongly connected", "component", "strongly", "connected", "set"}
+    segs = dwk.segments("strongly connected component of a set", lambda t: t in entries)
+    text = "strongly connected component of a set"
+    assert [text[s:e] for s, e, _ in segs] == ["strongly connected", "component", "set"]
+
+
+def test_whole_words_only():
+    segs = dwk.segments("bijective", lambda t: t == "bi")
+    assert segs == [(0, 9, None)]
+
+
+def test_fix_rewrites_the_bold_span():
+    lines = def_text("Variance", "The **variance** of $X$ is 1.")
+    (start, end, t, b), = dwk.def_blocks(lines)
+    fixes = []
+    dwk.check_block(t, b, lookup, fixes)
+    dwk.apply_fixes("x.qmd", lines, start, end, b, fixes)
+    assert "The **[variance](https://en.wiktionary.org/wiki/variance)** of $X$ is 1." in lines
+
+
+def test_titles_to_look_up_lists_every_subphrase():
+    (_, _, t, b), = dwk.def_blocks(def_text("Residual estimator", "The **residual estimator** is 1."))
+    titles = dwk.titles_to_look_up(t, b)
+    assert {"residual estimator", "residual", "estimator"} <= titles
+
+
+def test_cached_lookup_offline_uses_cache():
+    look = dwk.CachedLookup({"variance": True}, online=False)
+    assert look("variance") is True
+    assert look("other") is None
+
+
+def test_name_holding_math_is_skipped():
+    assert not run("$k$-combination", "A **$k$-combination** is 1.")
 
 
 def test_capitalised_title_tries_lowercase_entry():

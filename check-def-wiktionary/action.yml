@@ -1,9 +1,10 @@
 name: Check definition Wiktionary links
 description: >-
-  Diff-scoped check that flags a `#def-` div whose first bolded defined term is
-  not linked to its Wiktionary entry when one exists, or that links a
-  Wiktionary page that does not exist (Ezra, 2026-11-06; Morrison-Lab/psw#505).
-  Warn-only by default.
+  Diff-scoped check that flags a `#def-` div whose first bolded defined term,
+  or each word and subphrase of a defined phrase, is not linked to its
+  Wiktionary entry, whose content word with no entry is not marked no-entry,
+  or that links a Wiktionary page that does not exist (Ezra, 2026-11-06 and
+  2026-12-09; Morrison-Lab/psw#505). Warn-only by default.
 inputs:
   python-version:
     description: Python version to set up.

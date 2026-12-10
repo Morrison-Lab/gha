@@ -15,15 +15,38 @@ ignoring math.
 A bolded instance is `**term**`, `**[term](url)**`, or `[**term**](url)`.
 The check reports a definition the pull request edits when
 
-- the first bolded instance of a title name is not a link to `en.wiktionary.org/wiki/`,
-  and Wiktionary has an entry for that name, or
+- a subphrase of the first bolded instance of a title name
+  is not linked to its Wiktionary entry,
+- a content word of that instance has no Wiktionary entry
+  and the definition does not say so, or
 - the definition links a Wiktionary page that does not exist.
 
+A name of several words is split into its longest subphrases
+that Wiktionary has entries for, read left to right
+(Ezra, 2026-12-09).
+"standard deviation" has an entry, so it stays whole.
+"strongly connected component" becomes
+`**[strongly connected](...) [component](...)**`
+when only those two have entries.
+Only whole words are linked, never a prefix or a root,
+and a function word such as "of" or "the" is never linked on its own.
+A name holding math is skipped.
+A content word with no entry needs
+`<!-- wiktionary-link: no-entry: <word>, ... -->` in the definition.
+
 Wiktionary page titles are case-sensitive,
-so the lower-cased name is tried first and then the name as written.
-A multiword technical term or a symbol usually has no entry and is not flagged.
+so the lower-cased text is tried first,
+then the text with its first letter lowered,
+then the text as written.
 A network failure skips the definition with a warning and never fails the run.
-`<!-- wiktionary-link: allow -->` in the definition exempts it.
+`<!-- wiktionary-link: allow: <reason> -->` in the definition exempts it,
+such as when the entry is the wrong sense.
+
+Run the script by hand to fix a corpus:
+`DWK_WHOLE_TREE=true DWK_FIX=true` rewrites each flagged bold term with its links.
+Where Wiktionary is unreachable,
+`DWK_LIST_TITLES=true` prints every title the run would look up,
+and `DWK_CACHE=<file>` reads the answers from a JSON object of title to true or false.
 
 An untouched definition is never reflagged.
 With no base ref the check skips instead of scanning the whole tree;
