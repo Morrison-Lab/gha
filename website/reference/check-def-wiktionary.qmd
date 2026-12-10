@@ -47,7 +47,8 @@ Run the script by hand to fix a corpus:
 adding its links.
 Where Wiktionary is unreachable,
 `DWK_LIST_TITLES=true` prints every title the run would look up,
-and `DWK_CACHE=<file>` reads the answers from a JSON object of title to true or false.
+and `DWK_CACHE=<file>` reads the answers from a JSON object
+that maps each title to true or false.
 
 An untouched definition is never reflagged.
 With no base ref the check skips instead of scanning the whole tree;
