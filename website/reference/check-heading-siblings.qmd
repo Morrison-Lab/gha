@@ -71,12 +71,16 @@ or a navbar item whose `menu:` list holds one entry,
 in a Quarto config file (`_quarto*.yml`).
 It is the lone subheading one level up:
 a collapsible level that divides nothing and costs the reader a click
-(Ezra, 2026-12-10: a module with a single page is linked directly in the sidebar, not as a subpage).
+(Ezra, 2026-12-10: a module with a single page
+is linked directly in the sidebar, not as a subpage).
 The fix is a direct entry at the group's level,
-a `text:` that keeps the group's label and an `href:` to the page.
-A `contents` given as a string (`auto`, a glob), or a list whose one entry is a glob,
+a `text:` that keeps the group's label
+and an `href:` to the page.
+A `contents` given as a string (`auto`, a glob),
+or a list whose one entry is a glob,
 is not counted, since its size is known only at render time.
-The finding is reported when the pull request adds, changes, or deletes a line of the group,
+The finding is reported when the pull request adds, changes,
+or deletes a line of the group,
 since deleting the other entries is how a group usually becomes lone.
 Set `sidebar: false` to turn it off.
 Measured 2026-12-10 with `whole-tree: true`:
