@@ -149,6 +149,18 @@ jobs:
             done <<< "$SOURCE_PATHS"
           fi
 
+          # The raw contents API returns bytes only, so read each file's mode
+          # from one recursive tree of the source ref: a script that is
+          # executable upstream (100755) stays executable in the copy
+          # (mcsg#196). A file's mode at SOURCE_REF is its mode at the last
+          # commit that touched it, since a mode change is a change to the path.
+          tree=$(gh api "repos/${SOURCE_REPO}/git/trees/${SOURCE_REF}?recursive=1")
+          if [ "$(jq -r '.truncated' <<< "$tree")" = "true" ]; then
+            echo "::error::The tree of ${SOURCE_REPO}@${SOURCE_REF} is too large to list in one call, so file modes cannot be read."
+            exit 1
+          fi
+          executables=$(jq -r '.tree[] | select(.mode == "100755") | .path' <<< "$tree")
+
           entries='[]'
           declare -A seen_dests
           while IFS="$tab" read -r path dest; do
@@ -177,6 +189,11 @@ jobs:
             # Raw media type returns the file content directly (no base64).
             gh api -H "Accept: application/vnd.github.raw" \
               "repos/${SOURCE_REPO}/contents/${path}?ref=${file_commit}" > "$dest"
+            if grep -qxF -- "$path" <<< "$executables"; then
+              chmod 755 "$dest"
+            else
+              chmod 644 "$dest"
+            fi
             # Record a content hash so a consumer drift-check can verify the
             # vendored copy wasn't hand-edited without any network access.
             sha=$(sha256sum "$dest" | cut -d' ' -f1)

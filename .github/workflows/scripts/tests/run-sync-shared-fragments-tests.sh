@@ -30,6 +30,7 @@ cat > "$work/bin/gh" <<'STUB'
 case "$*" in
   *"/commits?"*) echo "abc123" ;;
   *"/contents/"*) echo "content of $*" ;;
+  *"/git/trees/"*) echo '{"truncated": false, "tree": [{"path": "b/x.html", "mode": "100755"}, {"path": "a/offwhite.scss", "mode": "100644"}]}' ;;
 esac
 STUB
 chmod +x "$work/bin/gh"
@@ -72,6 +73,9 @@ if run_case "dest-files" "" "" "$pairs" ".sync/m.json" 0; then
   outputs=$(cat "$work/case/github-output")
   expect_contains "dest-files paths" "paths=offwhite.scss sub/dir/x.html .sync/m.json" "$outputs"
   [ -f "$work/case/sub/dir/x.html" ] || { echo "::error::dest-files: nested destination not written"; failures=$((failures + 1)); }
+  # Modes follow the source tree: b/x.html is 100755 upstream (mcsg#196).
+  [ -x "$work/case/sub/dir/x.html" ] || { echo "::error::dest-files: executable source not copied as executable"; failures=$((failures + 1)); }
+  [ ! -x "$work/case/offwhite.scss" ] || { echo "::error::dest-files: non-executable source copied as executable"; failures=$((failures + 1)); }
   manifest=$(cat "$work/case/.sync/m.json")
   expect_contains "dest-files manifest" '"source_path": "b/x.html"' "$manifest"
 fi
