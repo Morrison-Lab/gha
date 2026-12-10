@@ -7,6 +7,10 @@
 #   ~/actions-runner-private-gate-1.
 #   RUNNER_HOST: the only host allowed to start these instances; defaults to
 #   this host (uname -n).
+#   RUNNER_TOTAL_MEMORY_MAX: optional, such as 4G. Caps the memory of all
+#   runners on RUNNER_HOST together (MemoryMax on app-gha\x2drunner.slice),
+#   through gha-runner-memory-cap-<host>.service. RUNNER_TOTAL_MEMORY_HIGH sets
+#   the slice's soft limit and defaults to 7/8 of the max.
 #
 # Installs the template unit scripts/gha-runner@.service, pointed at this
 # checkout's scripts/run-runner-exclusive.sh, turns on lingering so
@@ -35,6 +39,32 @@ case "$RUNNER_HOST" in
     exit 2
     ;;
 esac
+# A size systemd accepts: digits with an optional K, M, G or T suffix.
+to_mib() {
+  local n="${1%[KMGTkmgt]}" unit="${1#"${1%[KMGTkmgt]}"}"
+  case "$unit" in
+    "") echo $((n / 1048576)) ;;
+    [Kk]) echo $((n / 1024)) ;;
+    [Mm]) echo "$n" ;;
+    [Gg]) echo $((n * 1024)) ;;
+    [Tt]) echo $((n * 1048576)) ;;
+  esac
+}
+memory_max="${RUNNER_TOTAL_MEMORY_MAX:-}"
+memory_high="${RUNNER_TOTAL_MEMORY_HIGH:-}"
+for size in "$memory_max" "$memory_high"; do
+  if [ -n "$size" ] && ! [[ "$size" =~ ^[0-9]+[KMGTkmgt]?$ ]]; then
+    echo "RUNNER_TOTAL_MEMORY_MAX and _HIGH must be sizes such as 4G, got '$size'." >&2
+    exit 2
+  fi
+done
+if [ -n "$memory_high" ] && [ -z "$memory_max" ]; then
+  echo "RUNNER_TOTAL_MEMORY_HIGH needs RUNNER_TOTAL_MEMORY_MAX." >&2
+  exit 2
+fi
+if [ -n "$memory_max" ] && [ -z "$memory_high" ]; then
+  memory_high="$(($(to_mib "$memory_max") * 7 / 8))M"
+fi
 for instance in "$@"; do
   if [ ! -x "$HOME/actions-runner-private-$instance/run.sh" ]; then
     echo "No runner at ~/actions-runner-private-$instance." >&2
@@ -51,9 +81,21 @@ for instance in "$@"; do
   printf '%s\n' "# Written by install-runner-systemd-unit.sh (gha#1543)." \
     "[Unit]" "ConditionHost=$RUNNER_HOST" > "$dropin/host.conf"
 done
+cap_unit="gha-runner-memory-cap-$RUNNER_HOST.service"
+if [ -n "$memory_max" ]; then
+  sed -e "s#@RUNNER_HOST@#$RUNNER_HOST#g" -e "s#@MEMORY_HIGH@#$memory_high#g" \
+    -e "s#@MEMORY_MAX@#$memory_max#g" "$SCRIPT_DIR/gha-runner-memory-cap.service" \
+    > "$UNIT_DIR/$cap_unit"
+fi
 loginctl enable-linger "${USER:-$(id -un)}"
 systemctl --user daemon-reload
 for instance in "$@"; do
   systemctl --user enable "gha-runner@$instance"
 done
+if [ -n "$memory_max" ]; then
+  # Restart applies a changed cap at once; set-property needs no runner restart.
+  systemctl --user enable "$cap_unit"
+  systemctl --user restart "$cap_unit"
+  echo "Capped all runners on $RUNNER_HOST at $memory_max (soft limit $memory_high)."
+fi
 echo "Enabled on $RUNNER_HOST only: $*. Start each after its hand-launched listener has stopped."

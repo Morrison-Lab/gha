@@ -58,6 +58,36 @@ out=$(run) || fail "an install without RUNNER_HOST should succeed: $out"
 grep -qx "ConditionHost=$(uname -n)" "$units/gha-runner@gate-2.service.d/host.conf" ||  # phi-allow: a systemd unit name, not an email
   fail "the default host should be this host"
 
+# No total cap unless asked for.
+[ ! -e "$units/gha-runner-memory-cap-$(uname -n).service" ] ||
+  fail "no memory-cap unit should be written without RUNNER_TOTAL_MEMORY_MAX"
+
+# RUNNER_TOTAL_MEMORY_MAX installs, enables and starts a host-pinned cap unit.
+rm -rf "$units" "$work/calls"
+out=$(run RUNNER_HOST=cf463-02 RUNNER_TOTAL_MEMORY_MAX=4G) || fail "a capped install should succeed: $out"
+cap="$units/gha-runner-memory-cap-cf463-02.service"
+grep -qx 'ConditionHost=cf463-02' "$cap" 2> /dev/null || fail "the cap unit should be pinned to cf463-02"
+grep -q 'set-property --runtime app-gha\\\\x2drunner.slice MemoryHigh=3584M MemoryMax=4G$' "$cap" 2> /dev/null ||
+  fail "the cap unit should set MemoryMax=4G and a 7/8 soft limit on the runner slice: $(grep ExecStart "$cap")"
+! grep -q '@[A-Z_]*@' "$cap" 2> /dev/null || fail "the cap unit should carry no unfilled placeholder"
+grep -qx 'systemctl --user enable gha-runner-memory-cap-cf463-02.service' "$work/calls" ||
+  fail "the cap unit should be enabled"
+grep -qx 'systemctl --user restart gha-runner-memory-cap-cf463-02.service' "$work/calls" ||
+  fail "the cap unit should be applied now"
+
+# An explicit soft limit is kept.
+out=$(run RUNNER_HOST=cf463-02 RUNNER_TOTAL_MEMORY_MAX=6G RUNNER_TOTAL_MEMORY_HIGH=5G) ||
+  fail "a capped install with a soft limit should succeed: $out"
+grep -q 'MemoryHigh=5G MemoryMax=6G$' "$cap" || fail "RUNNER_TOTAL_MEMORY_HIGH should be used as given"
+
+# A bad size, or a soft limit without a max, refuses before writing anything.
+for bad in 'RUNNER_TOTAL_MEMORY_MAX=4 G' 'RUNNER_TOTAL_MEMORY_MAX=lots' 'RUNNER_TOTAL_MEMORY_HIGH=3G'; do
+  rm -rf "$units"
+  out=$(run RUNNER_HOST=cf463-02 "$bad")
+  [ "$?" = 2 ] || fail "'$bad' should exit 2: $out"
+  [ ! -e "$units" ] || fail "'$bad' should write nothing"
+done
+
 # A bad host name refuses before writing anything.
 rm -rf "$units"
 out=$(run RUNNER_HOST='cf463-02 evil')
