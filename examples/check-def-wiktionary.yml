@@ -1,6 +1,7 @@
 # Copy to .github/workflows/check-def-wiktionary.yml in your repo.
 # Diff-scoped check: flags a #def- div whose first bolded defined term is not
-# linked to its Wiktionary entry (where one exists), and a Wiktionary link to a
+# linked, longest phrase first, to its Wiktionary entry or else its Wikipedia
+# article, a word with neither that is not marked no-entry, and a link to a
 # page that does not exist. Warn-only by default. Only contents:read is needed.
 name: Check definition Wiktionary links
 
