@@ -47,6 +47,16 @@ on:
           level under its parent heading (a lone 1.1 under 1).
         type: boolean
         default: true
+      sidebar:
+        description: >-
+          Flag a sidebar section or navbar menu in a Quarto config file that
+          holds one entry, when the diff adds, changes, or deletes a line of it.
+        type: boolean
+        default: true
+      sidebar-globs:
+        description: Space-separated git pathspecs of Quarto config files.
+        type: string
+        default: '_quarto*.yml */_quarto*.yml'
       fail:
         description: >-
           Fail the workflow when a touched group is over the limit
@@ -77,6 +87,8 @@ jobs:
           max: ${{ inputs.max }}
           min: ${{ inputs.min }}
           lone: ${{ inputs.lone }}
+          sidebar: ${{ inputs.sidebar }}
+          sidebar-globs: ${{ inputs.sidebar-globs }}
           fail: ${{ inputs.fail }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.

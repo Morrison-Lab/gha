@@ -41,6 +41,18 @@ Unnumbered (``.unnumbered``) and unlisted (``.unlisted``) headings are not
 counted as siblings, but they still act as parents. ``CHS_LONE=false`` turns
 this rule off.
 
+Also flagged: a site navigation group with exactly one member, in a Quarto
+config file (``_quarto*.yml``): a sidebar ``section:`` whose ``contents`` list
+holds one entry, or a navbar item whose ``menu:`` list holds one entry (Ezra,
+2026-12-10: a module with a single page is linked directly in the sidebar, not
+as a subpage). It is the lone subheading one level up: a collapsible level
+that divides nothing and costs the reader a click. The fix is a direct entry
+(``text:`` plus ``href:``) at the group's level. A ``contents`` given as a
+string (``auto``, a glob) or a single glob entry is not counted, since its size
+is known only at render time. The finding is reported when the diff adds,
+changes, or deletes a line of the group. ``CHS_SIDEBAR=false`` turns this
+rule off.
+
 What is not flagged: a group the diff did not add a heading to, and a page
 carrying ``<!-- check-heading-siblings: allow -->`` anywhere in its own file.
 
@@ -62,6 +74,10 @@ Configuration (environment variables, set by the composite action):
   CHS_MAX           Largest number of sibling headings (default 7).
   CHS_MIN           Fewest top-level headings a page with any may have (default 2).
   CHS_LONE          "true" => flag a lone numbered subheading; default "true".
+  CHS_SIDEBAR       "true" => flag a one-member sidebar section or navbar
+                    menu; default "true".
+  CHS_SIDEBAR_GLOBS Space-separated git pathspecs of Quarto config files
+                    (default: '_quarto*.yml */_quarto*.yml').
 """
 
 import os
@@ -81,6 +97,7 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 DEFAULT_GLOBS = "*.qmd"
+DEFAULT_SIDEBAR_GLOBS = "_quarto*.yml */_quarto*.yml"
 DEFAULT_MAX = 7
 DEFAULT_MIN = 2
 ALLOW_MARKER = "check-heading-siblings: allow"
@@ -94,6 +111,8 @@ UNNUMBERED_RE = re.compile(r"\{[^}]*\.unnumbered[^}]*\}")
 UNLISTED_RE = re.compile(r"\{[^}]*\.unlisted[^}]*\}")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ATTR_RE = re.compile(r"[ \t]*\{[^}]*\}[ \t]*$")
+LIST_ITEM_RE = re.compile(r"^(\s*)-(\s+)(.*)$")
+KEY_RE = re.compile(r"^([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$")
 
 
 class Source(NamedTuple):
@@ -121,6 +140,7 @@ class Finding(NamedTuple):
     limit: int
     lone: bool = False
     subheading: bool = False
+    nav: str = ""
 
 
 def read_text(path: str) -> Optional[str]:
@@ -280,7 +300,183 @@ def lone_subheadings(found: List[Heading]) -> List[Tuple[int, Heading]]:
             if len(members) == 1]
 
 
+class NavGroup(NamedTuple):
+    """A sidebar section or navbar menu with its entry count.
+
+    ``start`` and ``end`` are the 1-based first and last lines of the list
+    item that holds the group; ``count`` is None when the size is known only
+    at render time.
+    """
+    kind: str
+    title: str
+    start: int
+    end: int
+    count: Optional[int]
+
+
+def _strip_yaml_comment(text: str) -> str:
+    """Drop a trailing YAML comment that sits outside quotes."""
+    quote = None
+    for i, ch in enumerate(text):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#" and (i == 0 or text[i - 1].isspace()):
+            return text[:i]
+    return text
+
+
+def _unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def _is_glob(value: str) -> bool:
+    return any(ch in _unquote(value) for ch in "*?[")
+
+
+def _count_entries(body: List[str], key_line: int, rest: str,
+                   key_indent: int, stop: int) -> Optional[int]:
+    """Entries of the list under the key on ``body[key_line]``.
+
+    An inline flow list (``[a, b]``) is split on commas. A string value
+    (``auto``, a glob) or a list whose only entry is a glob has no fixed size,
+    so None is returned.
+    """
+    rest = rest.strip()
+    if rest.startswith("["):
+        inner = rest[1:rest.rfind("]")] if "]" in rest else rest[1:]
+        items = [p for p in inner.split(",") if p.strip()]
+        if len(items) == 1 and _is_glob(items[0]):
+            return None
+        return len(items)
+    if rest:
+        return None
+    dash: Optional[int] = None
+    items: List[str] = []
+    for line in body[key_line + 1:stop]:
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        m = LIST_ITEM_RE.match(line)
+        if dash is None:
+            if not m or indent < key_indent:
+                return None
+            dash = indent
+        if indent < dash or (indent == dash and not m):
+            break
+        if m and indent == dash:
+            items.append(m.group(3))
+    if not items:
+        return None
+    if len(items) == 1 and _is_glob(items[0]):
+        return None
+    return len(items)
+
+
+def nav_groups(lines: List[str]) -> List[NavGroup]:
+    """Sidebar sections and navbar menus in a Quarto config file.
+
+    The parser is line-based, so the action needs no YAML package. Each list
+    item is read as a block: its own line and the deeper lines after it. A
+    ``section`` key makes it a sidebar section whose entries are under
+    ``contents``; a ``menu`` key makes it a navbar menu.
+    """
+    body = [_strip_yaml_comment(raw).rstrip() for raw in lines]
+    found: List[NavGroup] = []
+    for i, line in enumerate(body):
+        m = LIST_ITEM_RE.match(line)
+        if not m:
+            continue
+        dash = len(m.group(1))
+        key_indent = dash + 1 + len(m.group(2))
+        keys: Dict[str, Tuple[int, str]] = {}
+        first = KEY_RE.match(m.group(3))
+        if first:
+            keys[first.group(1)] = (i, first.group(2) or "")
+        j = i + 1
+        last = i
+        while j < len(body):
+            nxt = body[j]
+            if nxt.strip():
+                indent = len(nxt) - len(nxt.lstrip())
+                if indent <= dash:
+                    break
+                last = j
+                if indent == key_indent:
+                    km = KEY_RE.match(nxt.strip())
+                    if km:
+                        keys[km.group(1)] = (j, km.group(2) or "")
+            j += 1
+        if "section" in keys and "contents" in keys:
+            kind, child = "sidebar section", "contents"
+            title = _unquote(keys["section"][1])
+        elif "menu" in keys:
+            kind, child = "navbar menu", "menu"
+            title = _unquote(keys.get("text", (0, ""))[1])
+        else:
+            continue
+        key_line, rest = keys[child]
+        count = _count_entries(body, key_line, rest, key_indent, last + 1)
+        found.append(NavGroup(kind, title, i + 1, last + 1, count))
+    return found
+
+
+def config_touched(diff: str) -> Dict[str, List[int]]:
+    """``{path: [lines]}`` that a ``-U0`` diff adds, changes, or deletes beside.
+
+    Unlike headings, a navigation group turns lone when a pull request
+    deletes its other entries, which adds no line. So a hunk that only
+    deletes marks the new lines on either side of the gap.
+    """
+    touched: Dict[str, List[int]] = {}
+    path: Optional[str] = None
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            target = diffscope.unquote_git_path(line[4:].rstrip("\t"))
+            path = (None if target == "/dev/null"
+                    else target[2:] if target.startswith("b/") else target)
+            continue
+        m = diffscope._HUNK_RE.match(line)
+        if not m or path is None:
+            continue
+        start = int(m.group(2))
+        count = int(m.group(3)) if m.group(3) is not None else 1
+        lines = (list(range(start, start + count)) if count
+                 else [start, start + 1])
+        touched.setdefault(os.path.normpath(path), []).extend(lines)
+    return touched
+
+
+def scan_config(path: str, touched: Optional[Dict[str, List[int]]]
+                ) -> List[Finding]:
+    """Findings for the one-member navigation groups of ``path``."""
+    text = read_text(path)
+    if text is None or ALLOW_MARKER in text:
+        return []
+    findings: List[Finding] = []
+    for g in nav_groups(text.split("\n")):
+        if g.count != 1:
+            continue
+        if touched is not None and not any(
+                g.start <= n <= g.end for n in touched.get(path, ())):
+            continue
+        findings.append(Finding(path, g.start, 0, g.title, 1, 0, nav=g.kind))
+    return findings
+
+
 def format_message(f: Finding) -> str:
+    if f.nav:
+        name = f" '{f.parent}'" if f.parent else ""
+        return (f"This {f.nav}{name} holds one entry, so it adds a "
+                f"collapsible level that divides nothing and costs the "
+                f"reader a click. Fix: link the page directly at this level "
+                f"(a 'text:' and 'href:' entry, keeping the label) instead "
+                f"of a group with one member")
     if f.subheading:
         return (f"This level-{f.level} heading is the only numbered heading at "
                 f"its level under '{f.parent}', so the section is numbered "
@@ -365,7 +561,8 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool, limit: int, minimum: int = 0,
-              lone_subs: bool = False) -> Report:
+              lone_subs: bool = False,
+              sidebar_globs: Optional[List[str]] = None) -> Report:
     root = os.getcwd()
     touched: Optional[Dict[str, List[int]]] = None
     if whole_tree:
@@ -384,6 +581,13 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], 0, True)
         touched = {os.path.normpath(k): v for k, v in parse_diff(diff).items()}
+        if sidebar_globs:
+            config_diff = diffscope.run_git(
+                ["diff", "-U0", "--no-color", "--no-ext-diff", base.strip(),
+                 "--", *sidebar_globs])
+            if config_diff is None:
+                return Report([], 0, True)
+            touched.update(config_touched(config_diff))
         candidates = diffscope.git_paths(["ls-files", "--", *globs]) or []
     findings: List[Finding] = []
     seen: Set[Tuple[str, int]] = set()
@@ -399,6 +603,12 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             if (f.path, f.line) not in seen:
                 seen.add((f.path, f.line))
                 findings.append(f)
+    if sidebar_globs:
+        configs = diffscope.git_paths(["ls-files", "--", *sidebar_globs]) or []
+        for rel in sorted(configs):
+            if diffscope.ignored(rel, ignores):
+                continue
+            findings.extend(scan_config(os.path.normpath(rel), touched))
     return Report(findings, pages, False)
 
 
@@ -413,9 +623,13 @@ def main() -> int:
 
     minimum = _env_int("CHS_MIN", DEFAULT_MIN)
     lone_subs = diffscope.env_flag("CHS_LONE", True)
+    sidebar_globs: Optional[List[str]] = None
+    if diffscope.env_flag("CHS_SIDEBAR", True):
+        sidebar_globs = (os.environ.get("CHS_SIDEBAR_GLOBS", "").split()
+                         or DEFAULT_SIDEBAR_GLOBS.split())
 
     report = run_check(base_ref, globs, ignores, whole_tree, limit, minimum,
-                       lone_subs)
+                       lone_subs, sidebar_globs)
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         level = "::warning::" if base_ref else ""
@@ -430,10 +644,11 @@ def main() -> int:
     for f in report.findings:
         print(f"::{severity} file={f.path},line={f.line}::{format_message(f)}")
     if not report.findings:
-        print("No touched heading group is over the limit or lone.")
+        print("No touched heading group is over the limit or lone, and no "
+              "touched sidebar section or navbar menu has one member.")
         return 0
-    print(f"\n{len(report.findings)} heading group(s) are over the limit "
-          f"or lone.")
+    print(f"\n{len(report.findings)} heading or navigation group(s) are over "
+          f"the limit or lone.")
     return 1 if fail else 0
 
 
