@@ -1,0 +1,45 @@
+name: Check generated files
+description: >-
+  Fails when committed generated files no longer match their source. Runs the
+  caller's generator command from the repository root, then reports every path
+  under `paths` that the run changed, deleted, or created (untracked paths
+  honour .gitignore). Backs the rule that a fact a project owns lives in one
+  data file and every other copy is generated from it
+  (Morrison-Lab/ai-config#6610). Stops with an error, whatever `fail` says,
+  when no command is given, when the tree already differs from HEAD before
+  the generator runs, or when the generator exits non-zero. Blocking by
+  default.
+inputs:
+  command:
+    description: >-
+      The generator to run with `bash -c` from the repository root, such as
+      `python3 tools/calendar.py`. Required.
+    required: true
+  paths:
+    description: >-
+      Space-separated git pathspecs to compare after the run. Empty compares
+      the whole tree.
+    default: ''
+  python-version:
+    description: Python version to set up for the check script.
+    default: '3.x'
+  fail:
+    description: >-
+      Fail the action when a generated file is stale (else warn only).
+      Defaults to 'true'. Only an explicit 'false' opts out.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check generated files
+      shell: bash
+      env:
+        CGF_COMMAND: ${{ inputs.command }}
+        CGF_PATHS: ${{ inputs.paths }}
+        CGF_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-generated-files.py"

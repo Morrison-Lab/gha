@@ -120,6 +120,7 @@ website:
           - reference/check-duplicate-definitions.qmd
           - reference/check-search-shortcut.qmd
           - reference/check-template-identity.qmd
+          - reference/check-generated-files.qmd
           - reference/check-lone-subfloats.qmd
           - reference/check-bitmap-figures.qmd
           - reference/check-equation-labels.qmd
