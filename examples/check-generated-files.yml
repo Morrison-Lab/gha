@@ -19,7 +19,7 @@ jobs:
     uses: Morrison-Lab/gha/.github/workflows/check-generated-files.yml@v3
     with:
       command: python3 tools/generate.py  # the generator, run from the repo root
-      # setup: sudo apt-get install -y -qq python3-yaml  # its dependencies
+      # setup: python3 -m pip install pyyaml  # its dependencies
       # paths: 'chapters/_generated data/dates.yml'      # pathspecs to compare
       # submodules: 'true'                                # if it reads one
       # fail: true                         # set false to warn only (defaults to true)

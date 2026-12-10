@@ -47,7 +47,7 @@ only an explicit `false` makes the check advisory.
 | Input          | Type    | Default           | Description |
 | -------------- | ------- | ----------------- | ----------- |
 | `command`      | string  | required          | The generator to run with `bash -c` from the repository root, such as `python3 tools/calendar.py`. |
-| `setup`        | string  | `''`              | Shell commands to run before the generator, such as installing its dependencies. They must not change tracked files or add files that `.gitignore` does not cover. |
+| `setup`        | string  | `''`              | Shell commands to run before the generator, such as installing its dependencies. They run after the check sets up Python, so `python3 -m pip install` reaches the `python3` the generator runs under. They must not change tracked files or add files that `.gitignore` does not cover. |
 | `paths`        | string  | `''`              | Space-separated git pathspecs to compare. Empty compares the whole tree. |
 | `submodules`   | string  | `'false'`         | Check out submodules too (`true` or `recursive`), for a generator that reads one. |
 | `fail`         | boolean | `true`            | Fail the workflow when a generated file is stale. Set `false` for warning annotations only. |
@@ -85,7 +85,7 @@ jobs:
     uses: Morrison-Lab/gha/.github/workflows/check-generated-files.yml@v3
     with:
       command: python3 tools/generate.py  # the generator, run from the repo root
-      # setup: sudo apt-get install -y -qq python3-yaml  # its dependencies
+      # setup: python3 -m pip install pyyaml  # its dependencies
       # paths: 'chapters/_generated data/dates.yml'      # pathspecs to compare
       # submodules: 'true'                                # if it reads one
       # fail: true                         # set false to warn only (defaults to true)
