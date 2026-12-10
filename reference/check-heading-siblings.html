@@ -1472,7 +1472,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, failing-by-default check that flags a heading a pull request adds to a group of too many sibling headings. Sibling headings are headings of the same level under the same parent heading; the top-level headings of a page are siblings under the page. The lab’s guideline (Ezra, 2026-11-02) is to aim for at most about five and to split or group past seven, so a reader scanning the headings can hold them all in mind. Miller’s <a href="https://en.wikipedia.org/wiki/The_Magical_Number_Seven,_Plus_or_Minus_Two">“magical number seven”</a> and Cowan’s later <a href="https://www.cambridge.org/core/journals/behavioral-and-brain-sciences/article/magical-number-4-in-shortterm-memory-a-reconsideration-of-mental-storage-capacity/44023F1147D4A1D44BDC0AD226838496">estimate of about four chunks</a> motivate the guideline; both concern memory, and a reader can rescan a table of contents, so the check fires at the seven where the guideline says to act, not at five.</p>
+<p>Diff-scoped, failing-by-default check that flags a heading a pull request adds to a group of too many sibling headings, and a heading or a site navigation group with no sibling. Sibling headings are headings of the same level under the same parent heading; the top-level headings of a page are siblings under the page. The lab’s guideline (Ezra, 2026-11-02) is to aim for at most about five and to split or group past seven, so a reader scanning the headings can hold them all in mind. Miller’s <a href="https://en.wikipedia.org/wiki/The_Magical_Number_Seven,_Plus_or_Minus_Two">“magical number seven”</a> and Cowan’s later <a href="https://www.cambridge.org/core/journals/behavioral-and-brain-sciences/article/magical-number-4-in-shortterm-memory-a-reconsideration-of-mental-storage-capacity/44023F1147D4A1D44BDC0AD226838496">estimate of about four chunks</a> motivate the guideline; both concern memory, and a reader can rescan a table of contents, so the check fires at the seven where the guideline says to act, not at five.</p>
 <section id="what-it-measures" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-measures">What it measures</h2>
 <p>The check counts headings on the <em>expanded</em> page, the page’s own text with each <code>{{&lt; include &gt;}}</code> shortcode replaced by the file it names, since a chapter’s headings are often split across subfiles. Headings inside fenced code blocks and HTML comments do not count. Nor do headings inside fenced divs, which title the div (the <code>####</code> of a definition or exercise) or a tab, not a section. <code>.unnumbered</code> and <code>.unlisted</code> headings are not counted as siblings, but they still act as parents. A heading’s parent is the nearest earlier heading of a lower level. Measured 2026-11-20 with <code>whole-tree: true</code> over lds, skipping div headings took the crowded and lone top-level findings from 186 to 16.</p>
@@ -1485,7 +1485,8 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
 <p>A group of more than <code>max</code> siblings, when the pull request adds one of its headings to the page or to a file it includes. The finding sits on the first added heading of the group. A group the diff did not add a heading to is not reflagged, so nothing is swept.</p>
 <p>A lone numbered subheading: a numbered heading that is the only numbered heading at its level under its parent heading, such as a lone 1.1 under 1 (Ezra, 2026-11-20). Numbering a single subsection says the parent has parts when it has one. The usual fix is to add another sibling or promote a child, not to remove the singleton. The finding is reported when the pull request adds or changes the lone heading or its parent heading. Set <code>lone: false</code> to turn it off. Measured 2026-11-20 with <code>whole-tree: true</code> over lds: 18 lone subheadings on 12 pages.</p>
-<p><code>&lt;!-- check-heading-siblings: allow --&gt;</code> anywhere in the page’s own file exempts it.</p>
+<p>A navigation group with one member: a sidebar <code>section:</code> whose <code>contents</code> list holds one entry, or a navbar item whose <code>menu:</code> list holds one entry, in a Quarto config file (<code>_quarto*.yml</code>). It is the lone subheading one level up: a collapsible level that divides nothing and costs the reader a click (Ezra, 2026-12-10: a module with a single page is linked directly in the sidebar, not as a subpage). The fix is a direct entry at the group’s level, a <code>text:</code> that keeps the group’s label and an <code>href:</code> to the page. A <code>contents</code> given as a string (<code>auto</code>, a glob), or a list whose one entry is a glob, is not counted, since its size is known only at render time. The finding is reported when the pull request adds, changes, or deletes a line of the group, since deleting the other entries is how a group usually becomes lone. Set <code>sidebar: false</code> to turn it off. Measured 2026-12-10 with <code>whole-tree: true</code>: two sidebar sections in ifp; a menu and a section in mds and in pds; two menus and two sections in ccds; none in mcs, dsc, dsa, afl, csci201, sds, rme, psc, pdv, ids, win, or psw.</p>
+<p><code>&lt;!-- check-heading-siblings: allow --&gt;</code> anywhere in the page’s own file, or in the config file, exempts it.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to measure every tracked page in full.</p>
 </section>
 <section id="inputs" class="level2">
@@ -1529,6 +1530,18 @@ cookieconsent.run({
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Flag a lone numbered subheading (a 1.1 with no 1.2).</td>
+</tr>
+<tr class="odd">
+<td><code>sidebar</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Flag a sidebar section or navbar menu with one entry.</td>
+</tr>
+<tr class="even">
+<td><code>sidebar-globs</code></td>
+<td>string</td>
+<td><code>'_quarto*.yml */_quarto*.yml'</code></td>
+<td>Space-separated git pathspecs of Quarto config files.</td>
 </tr>
 <tr class="odd">
 <td><code>fail</code></td>
