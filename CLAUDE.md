@@ -283,7 +283,7 @@ while `opposition-research`, `pr-ci-watchdog`, `report-main-failure`, `triage-ba
 `check-source-overlap`,
 `check-quarto-prose`, `check-orphaned-images`, `check-r-package`,
 `check-python-package`, `check-typed-output`,
-`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-bare-mid`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-template-identity`, `check-lone-subfloats`, `check-bitmap-figures`, `check-equation-labels`, `check-answer-space`, `check-derivations`, `cancel-superseded`,
+`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-bare-mid`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-bitmap-figures`, `check-equation-labels`, `check-answer-space`, `check-derivations`, `cancel-superseded`,
 `update-quarto-extensions`, `update-snapshots`, and the action-only `landing-page`
 only ever shipped at `@v3` (or moved to `@v3` for `cleanup-pr-previews`, `summary`, `sync-shared-fragments`, and `update-snapshots`).
 
@@ -308,6 +308,8 @@ A capability with another name and an external `uses:` still does.
 
 A check with no caller does not run, so the PR that adds a check also files its wiring issue (gha#1606).
 The issue lists the `v3` slide (the thread that merged the check slides it) and one caller PR per notes repo, copied from the example stub, opened after the slide.
+The thread that adds the check opens the caller PRs for its own project's repositories itself, after the slide,
+and leaves only other projects' repositories to the issue (ai-config `skills/post-merge/SKILL.md`).
 Until the slide, a caller PR pinned at `@v3` fails `check-caller-permissions` with a 404, because the new workflow does not exist at that tag yet.
 A run that failed that way at startup cannot be re-run after the slide:
 the rerun endpoint answers 403 "This workflow run cannot be retried"
@@ -714,6 +716,13 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   and `check-template-identity: allow: <reason>` on a line keeps a credit link.
   It takes its file listing and flag reader from `check-common/diffscope.py`, so keep `check-common` beside it.
   Its env vars use the `CTI_` prefix.
+- `check-generated-files/` (Python, stdlib only, Morrison-Lab/ai-config#6610) runs a caller's generator command and fails when the run changed, deleted, or created a file under `paths`,
+  so a committed generated file cannot drift from the data file it is written from.
+  It is whole-tree, because a stale file is on no line a diff adds.
+  It exits 2, whatever `fail` says, when no command is given, when the tree already differs from `HEAD` before the run (a changed tracked file, or a new file `.gitignore` does not cover), or when the generator exits non-zero.
+  `fail` is fail-closed: only an explicit `false` makes it advisory.
+  It takes its file listing from `check-common/diffscope.py`, so keep `check-common` beside it.
+  Its env vars use the `CGF_` prefix.
 - `check-lone-subfloats/` (Python, stdlib only, gha#2173) flags a figure (`#fig-`) or table (`#tbl-`) float whose reader sees one subfigure or subtable, when a PR adds a line to it (Ezra, 2026-11-20).
   Its subfloats are the same-kind floats directly inside it: a nested float div, a `fig-`/`tbl-` labeled chunk, or a `{#fig-}` image or `{#tbl-}` table caption.
   A chunk with `include`, `output`, or `eval` false is none.
@@ -2480,6 +2489,13 @@ and `main()` in throwaway git repos: its blocking default, its warn mode, the sk
 the error when no file matches, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
 CI runs it in the `template-identity` job in `_selftest.yml`, followed by real
 `uses: ./check-template-identity` calls over a staged config file.
+
+`check-generated-files/tests/test_check_generated_files.py` is a pytest suite over throwaway git repos:
+a fresh tree, a data edit with no rerun, a hand-edited output, a new untracked output, a deleted output,
+ignored output, `paths`, the warn mode, the fail-closed flag, the three exit-2 cases,
+and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `generated-files` job in `_selftest.yml`, followed by real
+`uses: ./check-generated-files` calls over a staged generator.
 
 `check-lone-subfloats/tests/test_check_lone_subfloats.py` is a pytest suite over
 each of the three findings for figures and tables,

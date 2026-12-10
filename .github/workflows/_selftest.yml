@@ -5631,3 +5631,79 @@ jobs:
             echo "::error::A limit of zero must fail the action before the script runs. The outcome is '$OUTCOME' and summary-file is '$SUMMARY'."
             exit 1
           fi
+  # check-generated-files is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-generated-files@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the comparison; the composite calls below prove
+  # action.yml wires each input through.
+  generated-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-generated-files unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-generated-files/tests/ -v
+      # A generator that writes nothing leaves the tree as committed.
+      - name: Check a generator whose output is current
+        uses: ./check-generated-files
+        with:
+          command: 'true'
+          paths: 'check-generated-files'
+      - name: Check a generator that writes a new file, expecting a failure
+        id: cgf-stale
+        continue-on-error: true
+        uses: ./check-generated-files
+        with:
+          command: 'mkdir -p _ci-cgf && echo stale > _ci-cgf/out.txt'
+      - name: Remove the generated file
+        shell: bash
+        run: rm -rf _ci-cgf
+      # Each of these must pass over the same generator, so each proves its
+      # input reached the script.
+      - name: Check the same generator warn-only
+        uses: ./check-generated-files
+        with:
+          command: 'mkdir -p _ci-cgf && echo stale > _ci-cgf/out.txt'
+          fail: 'false'
+      - name: Remove the generated file again
+        shell: bash
+        run: rm -rf _ci-cgf
+      - name: Check the same generator outside `paths`
+        uses: ./check-generated-files
+        with:
+          command: 'mkdir -p _ci-cgf && echo stale > _ci-cgf/out.txt'
+          paths: 'check-generated-files'
+      # The file from the last call is still there, so the tree differs from
+      # HEAD before this generator runs.
+      - name: Check with the tree already changed, expecting a failure
+        id: cgf-dirty
+        continue-on-error: true
+        uses: ./check-generated-files
+        with:
+          command: 'true'
+      - name: Assert both failing calls actually failed
+        shell: bash
+        env:
+          STALE: ${{ steps.cgf-stale.outcome }}
+          DIRTY: ${{ steps.cgf-dirty.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$STALE" != "failure" ] || [ "$DIRTY" != "failure" ]; then
+            echo "::error::expected check-generated-files to fail twice, got stale='$STALE' dirty='$DIRTY'"
+            exit 1
+          fi
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: rm -rf _ci-cgf
