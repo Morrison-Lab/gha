@@ -38,6 +38,10 @@ and a function word such as "of" or "the" is never linked on its own.
 A name holding math is skipped.
 A content word with no entry needs
 `<!-- wiktionary-link: no-entry: <word>, ... -->` in the definition.
+A phrase whose entry means something else,
+such as Wikipedia's "Inner function" (a topic in complex analysis),
+takes `<!-- wiktionary-link: wrong-sense: <phrase>, ... -->`,
+and the check then splits it into shorter spans.
 
 Wiktionary page titles are case-sensitive,
 so the lower-cased text is tried first,

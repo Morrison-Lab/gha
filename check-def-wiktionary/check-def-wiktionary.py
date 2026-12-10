@@ -27,6 +27,10 @@ A definition is flagged when
 - it links a Wiktionary page, or (in the bold) a Wikipedia article, that does
   not exist.
 
+``<!-- wiktionary-link: wrong-sense: <phrase>, ... -->`` names a subphrase
+whose entry has another meaning; it is treated as having none, so the split
+falls back to shorter spans.
+
 Wiktionary page titles are case-sensitive, so the lower-cased text is tried
 first, then the text with only its first letter lowered, then the text as
 written. Wikipedia capitalizes a title's first letter, so the text is tried
@@ -90,6 +94,8 @@ MATH_RE = re.compile(r"\$[^$]*\$")
 ALLOW_RE = re.compile(r"<!--\s*wiktionary-link\s*:\s*allow\b", re.IGNORECASE)
 NO_ENTRY_RE = re.compile(r"<!--\s*wiktionary-link\s*:\s*no-entry\s*:(.*?)-->",
                          re.IGNORECASE | re.DOTALL)
+WRONG_SENSE_RE = re.compile(r"<!--\s*wiktionary-link\s*:\s*wrong-sense\s*:(.*?)-->",
+                            re.IGNORECASE | re.DOTALL)
 # Group 1/2: link around bold text; 3: bold text, which may hold links.
 BOLD_RE = re.compile(r"\[\*\*(.+?)\*\*\]\(([^)\s]*)\)|\*\*(.+?)\*\*")
 LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
@@ -281,6 +287,26 @@ def no_entry_words(body: str) -> Set[str]:
             for w in m.group(1).split(",") if w.strip()}
 
 
+def wrong_sense_phrases(body: str) -> Set[str]:
+    return {w.strip().lower() for m in WRONG_SENSE_RE.finditer(body)
+            for w in m.group(1).split(",") if w.strip()}
+
+
+def skipping(lookup: Lookup, phrases: Set[str]) -> Lookup:
+    """``lookup`` that answers no entry for each phrase in ``phrases``.
+
+    A phrase whose Wiktionary entry or Wikipedia article has another meaning
+    (Wikipedia's "Inner function" is about Hardy spaces) is then split into
+    shorter spans, as if it had no entry.
+    """
+    def inner(key: str) -> Optional[bool]:
+        bare = key[len(WP_KEY):] if key.startswith(WP_KEY) else key
+        if bare.lower() in phrases:
+            return False
+        return lookup(key)
+    return inner
+
+
 def is_wikt(url: str) -> bool:
     return url.startswith(WIKI_PREFIX)
 
@@ -311,6 +337,9 @@ def check_block(title: str, body: str, lookup: Lookup,
     messages: List[str] = []
     spans = bold_spans(body)
     exempt = no_entry_words(body)
+    wrong = wrong_sense_phrases(body)
+    if wrong:
+        lookup = skipping(lookup, wrong)
     raw = raw_title_names(title)
     for name in title_names(title):
         if any(MATH_RE.search(r) and MATH_RE.sub("", r).strip() == name for r in raw):

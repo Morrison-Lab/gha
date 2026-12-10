@@ -212,6 +212,17 @@ def test_longer_wikipedia_phrase_beats_shorter_wiktionary_words():
     assert [s[2] for s in segs] == ["https://en.wikipedia.org/wiki/Strongly_connected_component"]
 
 
+def test_wrong_sense_comment_splits_the_phrase():
+    body = ("<!-- wiktionary-link: wrong-sense: inner function -->\n"
+            "$g$ is the **[inner](https://en.wiktionary.org/wiki/inner) "
+            "[function](https://en.wiktionary.org/wiki/function)**.")
+    (_, _, t, b), = dwk.def_blocks(def_text("Inner function", body))
+    look = wp_lookup({"inner", "function"}, {"Inner function"})
+    assert not dwk.check_block(t, b, look)
+    (_, _, t2, b2), = dwk.def_blocks(def_text("Inner function", body.split("\n", 1)[1]))
+    assert dwk.check_block(t2, b2, look)
+
+
 def test_wikipedia_link_passes_and_split_words_are_flagged():
     (_, _, t, b), = dwk.def_blocks(def_text(
         "Direct proof", "A **[direct proof](https://en.wikipedia.org/wiki/Direct_proof)** is one."))
