@@ -1,0 +1,23 @@
+# systemd --user oneshot that caps the total memory of every gha-runner@
+# instance on one host. install-runner-systemd-unit.sh fills the @...@
+# placeholders and installs it as gha-runner-memory-cap-<host>.service.
+#
+# Each gha-runner@ unit has its own MemoryHigh, but a dozen runners on one
+# 15 GiB host can still fill RAM and swap together, and cf463-02 froze that way
+# (gha#1509 follow-up, 2026-12-09). The instances all live in
+# app-gha\x2drunner.slice, so the cap goes on that slice.
+#
+# cf463-01 and cf463-02 share one home, so a slice drop-in would cap both hosts
+# alike. This unit instead applies the cap at runtime, only on its own host
+# (ConditionHost), and it runs again at every login of the user manager.
+[Unit]
+Description=Cap total self-hosted runner memory on @RUNNER_HOST@
+ConditionHost=@RUNNER_HOST@
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemctl --user set-property --runtime app-gha\\x2drunner.slice MemoryHigh=@MEMORY_HIGH@ MemoryMax=@MEMORY_MAX@
+
+[Install]
+WantedBy=default.target
