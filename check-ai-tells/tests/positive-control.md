@@ -20,3 +20,4 @@ Let's dive in, since the scheduler serves as a bridge between stages.
 
 That trade is the whole bargain of gradient descent.
 The derivative recommends a step, and the recommendation is trustworthy only as far as the step is small.
+The notes weigh the strengths and costs of recursion, and say what it costs to copy a list.
