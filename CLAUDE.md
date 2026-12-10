@@ -308,6 +308,8 @@ A capability with another name and an external `uses:` still does.
 
 A check with no caller does not run, so the PR that adds a check also files its wiring issue (gha#1606).
 The issue lists the `v3` slide (the thread that merged the check slides it) and one caller PR per notes repo, copied from the example stub, opened after the slide.
+The thread that adds the check opens the caller PRs for its own project's repositories itself, after the slide,
+and leaves only other projects' repositories to the issue (ai-config `skills/post-merge/SKILL.md`).
 Until the slide, a caller PR pinned at `@v3` fails `check-caller-permissions` with a 404, because the new workflow does not exist at that tag yet.
 A run that failed that way at startup cannot be re-run after the slide:
 the rerun endpoint answers 403 "This workflow run cannot be retried"
