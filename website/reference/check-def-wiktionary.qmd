@@ -43,7 +43,8 @@ A network failure skips the definition with a warning and never fails the run.
 such as when the entry is the wrong sense.
 
 Run the script by hand to fix a corpus:
-`DWK_WHOLE_TREE=true DWK_FIX=true` rewrites each flagged bold term with its links.
+`DWK_WHOLE_TREE=true DWK_FIX=true` rewrites each flagged bold term,
+adding its links.
 Where Wiktionary is unreachable,
 `DWK_LIST_TITLES=true` prints every title the run would look up,
 and `DWK_CACHE=<file>` reads the answers from a JSON object of title to true or false.
