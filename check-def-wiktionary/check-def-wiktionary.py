@@ -429,6 +429,10 @@ def main() -> int:
     fail, whole, offline = flag("DWK_FAIL"), flag("DWK_WHOLE_TREE"), flag("DWK_OFFLINE")
     list_titles, fix = flag("DWK_LIST_TITLES"), flag("DWK_FIX")
     wanted = wanted_lines(base_ref, globs, whole)
+    if wanted is None and whole:
+        print(f"::error::git could not list the files matching {' '.join(globs)}; "
+              "check the pathspecs (write ':(exclude)_dir', not ':!_dir').")
+        return 2
     if wanted is None or (offline and not list_titles):
         print("Skipping the Wiktionary link check for this run "
               f"({'offline' if offline else 'no base to diff against'}).")
