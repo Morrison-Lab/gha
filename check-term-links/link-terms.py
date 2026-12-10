@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Link the first use of each defined term that check-term-links flags.
 
 `check-term-links` reports a defined term whose first use in a div, or in a
