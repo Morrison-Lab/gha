@@ -268,7 +268,7 @@
     "href": "reference/check-generated-files.html#scope",
     "title": "check-generated-files.yml",
     "section": "Scope",
-    "text": "Scope\nThe check compares the whole tree, or only the pathspecs in paths. It stops with exit status 2, whatever fail says, when it cannot judge:\n\nno command is given;\nthe tree already differs from HEAD before the generator runs, for example because a setup command wrote a tracked file;\nthe generator exits non-zero.\n\nfail is fail-closed: only an explicit false makes the check advisory.",
+    "text": "Scope\nThe check compares the whole tree, or only the pathspecs in paths. It stops with exit status 2, whatever fail says, when it cannot judge:\n\nno command is given;\nthe tree already differs from HEAD before the generator runs, for example because a setup command changed a tracked file or added a file that .gitignore does not cover;\nthe generator exits non-zero.\n\nfail is fail-closed: only an explicit false makes the check advisory.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -280,7 +280,7 @@
     "href": "reference/check-generated-files.html#inputs",
     "title": "check-generated-files.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\ncommand\nstring\nrequired\nThe generator to run with bash -c from the repository root, such as python3 tools/calendar.py.\n\n\nsetup\nstring\n''\nShell commands to run before the generator, such as installing its dependencies. They must not change tracked files.\n\n\npaths\nstring\n''\nSpace-separated git pathspecs to compare. Empty compares the whole tree.\n\n\nsubmodules\nstring\n'false'\nCheck out submodules too (true or recursive), for a generator that reads one.\n\n\nfail\nboolean\ntrue\nFail the workflow when a generated file is stale. Set false for warning annotations only.\n\n\npython-version\nstring\n'3.x'\nPython version to set up for the check script.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository, because a public repository’s pull requests can run arbitrary code on it.\n\n\n\nThe composite action takes command, paths, python-version, and fail; install the generator’s dependencies in an earlier step.",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\ncommand\nstring\nrequired\nThe generator to run with bash -c from the repository root, such as python3 tools/calendar.py.\n\n\nsetup\nstring\n''\nShell commands to run before the generator, such as installing its dependencies. They must not change tracked files or add files that .gitignore does not cover.\n\n\npaths\nstring\n''\nSpace-separated git pathspecs to compare. Empty compares the whole tree.\n\n\nsubmodules\nstring\n'false'\nCheck out submodules too (true or recursive), for a generator that reads one.\n\n\nfail\nboolean\ntrue\nFail the workflow when a generated file is stale. Set false for warning annotations only.\n\n\npython-version\nstring\n'3.x'\nPython version to set up for the check script.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository, because a public repository’s pull requests can run arbitrary code on it.\n\n\n\nThe composite action takes command, paths, python-version, and fail; install the generator’s dependencies in an earlier step.",
     "crumbs": [
       "Overview",
       "Reference",
