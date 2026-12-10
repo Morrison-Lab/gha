@@ -7,6 +7,8 @@ Parses every `#def-`, `#thm-`, `#lem-`, `#prp-` and `#cor-` div in
 other such divs each one uses, through an `@id` cross-reference or a link to
 `page.qmd#id` / `page.html#id` / a cross-site URL.  An edge A -> B means
 "A uses B", so B is a prerequisite of A and A is a postrequisite of B.
+An `@id` or `#id` whose div is on another page of the site points at that page,
+as `cross-page-refs.lua` links it.
 
 Writes JSON (default `<root>/dependency-graph.json`) and prints cycles and
 forward references (a div that uses one defined later on the same page).
@@ -244,14 +246,21 @@ def build(root, site, pages_dir="chapters"):
             nodes[k] = {"id": k, "site": site, "page": page, "div": d["id"], "kind": d["id"].split("-")[0],
                         "title": d["title"] or d["id"], "external": False, "position": i}
             order[k] = i
+    # The page of the site that holds each id (the first, in file order), for an `@id` or `#id`
+    # whose div is on another page: cross-page-refs.lua links those to that page.
+    home = {}
+    for page, divs in pages.items():
+        for d in divs:
+            home.setdefault(d["id"], page)
     edges = set()
     for page, divs in pages.items():
+        here = {d["id"] for d in divs}
         for d in divs:
             src = key(site, page, d["id"])
             body = "\n".join(d["text"])
             targets = {}  # (site, page, id) -> the link's own URL, for a cross-site one
             for ref in AT_REF.findall(body):
-                targets[(site, page, ref)] = ""
+                targets[(site, page if ref in here else home.get(ref, page), ref)] = ""
             for href, ref in LINK.findall(body):
                 href = href.strip()
                 um = URL_SITE.match(href)
@@ -260,7 +269,7 @@ def build(root, site, pages_dir="chapters"):
                     t_site, t_page = um.group(1), um.group(2)
                     url = re.sub(r"\.qmd$", ".html", href) + "#" + ref
                 elif href == "":
-                    t_site, t_page = site, page
+                    t_site, t_page = site, page if ref in here else home.get(ref, page)
                 else:
                     t_site = site
                     t_page = re.sub(r"\.(qmd|html)$", "", href.split("/")[-1])
