@@ -1,0 +1,181 @@
+---
+title: "check-undefined-notation.yml"
+---
+
+Diff-scoped check that flags notation used in math
+when nothing in the repository introduces it.
+Every other definition check reads words:
+`check-term-links` blanks math before it scans,
+and `check-informal-definitions` looks for a concept defined in prose.
+So a symbol with no definition anywhere passed them all.
+The case that prompted it is `\Pr(X \in dx)`
+in the definition of expectation in Morrison-Lab/pds,
+which sat on the right of `\eqdef`,
+so it was used there and defined nowhere
+(Ezra, 2026-12-11).
+
+The check knows a list of notation forms,
+one regular expression per form,
+in the bundled `forms.csv`
+and in a caller's `forms-file`.
+It reads the lines a pull request adds
+to `.qmd`, `.Rmd`, and `.md` files,
+and reports each use of a form inside a math span
+when no file the globs match introduces that form.
+
+## Forms
+
+### Introducing a form
+
+A line introduces a form when one of these conditions holds:
+
+- the form sits left of a defining relation in the same math span:
+  `\eqdef`, `\coloneqq`, `\defeq`, `\triangleq`, or `:=`;
+- the line is inside a `.notation` div,
+  or in a file whose name matches `notation-files`;
+- the line's prose says it gives notation,
+  with a word such as "denotes", "we write", "is written",
+  "stands for", "shorthand for", or "notation for".
+  The bare word "notation" does not count,
+  because an introduction clears a form for the whole repository.
+
+A form on the right of a defining relation is used, not defined.
+In `\E{X} \eqdef \int x \, \Pr(X \in dx)`,
+only `\E{X}` is defined.
+
+Introductions are read from every file the globs match,
+not only from the changed ones,
+since a definition on another page still defines the form.
+The check does not compare page order;
+a use before its definition is a forward reference,
+which the lab's other rules cover.
+
+### Bundled forms
+
+| Id | Matches | Example |
+| -- | ------- | ------- |
+| `differential-event` | `\in` followed by a differential (`dx`, `\mathrm{d}x`, `\dif x`) | `\Pr(X \in dx)` |
+| `measure-differential` | a measure or distribution applied to a differential | `\mu(dx)`, `F(dx)` |
+
+The list is a ratchet.
+When a review finds another piece of notation
+used without a definition,
+add its form to `forms.csv`,
+with a test case for the use and for a near miss,
+so the next use is caught by the check rather than by a person.
+
+### Lines that pass
+
+The check does not flag:
+
+- a use of a form that some file introduces;
+- a word that only starts like a form,
+  such as `\ind` or `x \in D`;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line that defines a macro;
+- a line carrying, or following,
+  `<!-- check-undefined-notation: allow: <reason> -->`.
+  The reason is required.
+  The expected use is a form a sibling site defines,
+  with a link to that definition beside it.
+
+## Instructions
+
+### Writer instructions
+
+Before using a symbol,
+check that the reader has met it:
+a definition with the symbol on the left of `\eqdef`,
+a `.notation` div,
+or a sentence such as "we write ... for ...".
+A symbol that appears only on the right of a definition,
+or only inside a theorem, has not been defined.
+Define it, or link the page of a sibling site that defines it.
+
+### Reviewer instructions
+
+For each symbol a diff adds in math,
+find where the page or its prerequisites introduce it.
+Report a symbol whose only appearances are uses,
+quoting the line,
+and name the form so it can join `forms.csv`.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Measured 2026-12-11 with `whole-tree: true`:
+5 uses in pds (the uses that prompted the check),
+and none in lds, mds, sds, mcs, rme, or psw.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- The check knows only the forms in its list.
+  Notation outside the list still needs a reviewer.
+  A mode that treats every semantic macro as a form
+  was measured on pds and found 50 macros with no introduction,
+  most of them defined on mcs or mds,
+  so it is not offered until sibling sites can be read.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). Introductions are read from every file these match. |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `forms-file`     | string  | `''`    | Path to a CSV of extra forms, with the columns `id`, `pattern`, and `name`. A row whose id matches a bundled form replaces it. |
+| `notation-files` | string  | `'*notation*'` | Space-separated base-name globs of notation pages. |
+| `fail`           | boolean | `true`  | Fail the workflow when undefined notation is found. Set `false` to warn only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-undefined-notation.yml in your repo.
+# Diff-scoped check: flags notation used in math on lines a PR adds when no
+# file in the repository introduces it (a definition with it on the left of
+# \eqdef, a .notation div or page, or a "we write ... for ..." sentence).
+# Blocks by default; existing pages never block, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check undefined notation
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-undefined-notation.yml@v3
+    # with:
+    #   forms-file: '.github/notation-forms.csv'  # extra forms (id, pattern, name)
+    #   paths-ignore: 'chapters/outtakes/**'      # skip known-noisy paths
+    #   fail: false                               # warn instead of block (defaults to true)
+    #   whole-tree: true                          # scan every line, not just a PR's additions
+    #   runs-on: private-runner                  # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-undefined-notation.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-undefined-notation.yml)
+for the full caller stub.

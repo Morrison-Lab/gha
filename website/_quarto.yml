@@ -166,6 +166,7 @@ website:
           - reference/check-index-parens.qmd
           - reference/check-number-sets.qmd
           - reference/check-bare-mid.qmd
+          - reference/check-undefined-notation.qmd
           - reference/check-mixed-macro-forms.qmd
           - reference/check-prose-symbols.qmd
           - reference/check-precedence-parens.qmd

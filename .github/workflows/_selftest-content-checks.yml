@@ -6201,6 +6201,140 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-bare-mid || true
           rm -rf _ci-bare-mid
+  # check-undefined-notation is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-undefined-notation@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the scanner and both scopes; the composite calls below
+  # prove action.yml wires each input through to the script.
+  undefined-notation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-undefined-notation unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-undefined-notation/tests/ -v
+      # This PR's own added lines must use no undefined notation.
+      - name: Check this PR's added lines
+        uses: ./check-undefined-notation
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Stage a page using undefined notation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-undefined-notation
+          printf '%s\n' 'Here $\Pr(X \in dx)$ is used.' > _ci-undefined-notation/page.qmd
+          printf '%s\n' 'id,pattern,name' 'star-op,\\star(?![A-Za-z]),the star operator' > _ci-undefined-notation/forms.csv
+          printf '%s\n' '| $\Pr(X \in dx)$ | a small interval |' > _ci-undefined-notation/glossary.qmd
+          git add -f _ci-undefined-notation/page.qmd _ci-undefined-notation/forms.csv
+      # Warn-only on request: the same page must not fail the job.
+      - name: Check the staged page, warn-only when asked
+        uses: ./check-undefined-notation
+        with:
+          fail: 'false'
+          whole-tree: 'true'
+      - name: Check the staged page, expecting a failure
+        id: undefined-notation-expected-failure
+        continue-on-error: true
+        uses: ./check-undefined-notation
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.undefined-notation-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-undefined-notation to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-undefined-notation failed on the staged page, as expected."
+      # Diff-scoped against HEAD, the staged page is an uncommitted change, so
+      # the call must fail. Were base-ref dropped, the call would skip and
+      # pass, so this failure proves base-ref arrived.
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: undefined-notation-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-undefined-notation
+        with:
+          fail: 'true'
+          base-ref: HEAD
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.undefined-notation-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no base and no whole-tree, the call skips (warning, exit 0). Were
+      # the skip a whole-tree fallback, it would fail on the staged page.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-undefined-notation
+        with:
+          fail: 'true'
+          base-ref: ''
+      # Each of these must pass over the same staged page, so each proves its
+      # input reached the script: were it dropped, the call would fail.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-undefined-notation
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          paths-ignore: '_ci-undefined-notation/**'
+      - name: Check again with globs excluding the page
+        uses: ./check-undefined-notation
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          globs: 'website/reference/check-undefined-notation.qmd'
+      # The glossary page introduces the form only when notation-files names it.
+      - name: Stage the glossary page
+        shell: bash
+        run: git add -f _ci-undefined-notation/glossary.qmd
+      - name: Check again with the glossary named as a notation page
+        uses: ./check-undefined-notation
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          notation-files: 'glossary*'
+      # A forms-file row that replaces the bundled form with one the page does
+      # not use must pass; were forms-file dropped, the bundled form would fail.
+      - name: Write a forms file that replaces the bundled form
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rm -q --cached _ci-undefined-notation/glossary.qmd
+          printf '%s\n' 'id,pattern,name' 'differential-event,\\star(?![A-Za-z]),the star operator' > _ci-undefined-notation/forms.csv
+      - name: Check again with the replacing forms file
+        uses: ./check-undefined-notation
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          forms-file: '_ci-undefined-notation/forms.csv'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r -f --cached --ignore-unmatch _ci-undefined-notation || true
+          rm -rf _ci-undefined-notation
   # check-mixed-macro-forms is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-mixed-macro-forms@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. This

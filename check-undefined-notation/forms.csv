@@ -1,0 +1,3 @@
+id,pattern,name
+differential-event,"\\in(?![A-Za-z])\s*(?:\\[,;:!]\s*)?(?:\\mathrm\{d\}|\\dif|d)\s*[A-Za-z](?![A-Za-z])","the event that a random variable falls in an infinitesimal set, as in the probability that X is in dx"
+measure-differential,"(?:\\(?:Pr|P|mu|nu|Prob)|[A-Za-z]|\})\s*(?:\\left)?\(\s*(?:\\mathrm\{d\}|\\dif|d)\s*[A-Za-z]\s*(?:\\right)?\)","a measure applied to an infinitesimal set, as in F of dx or mu of dx"
