@@ -32,7 +32,7 @@ skip the deploy.
 | `freeze-cache`             | boolean | `false`                                         | Restore and save Quarto `_freeze` directory via `actions/cache` keyed on `renv.lock` and commit SHA. After the restore, frozen results of pages whose file, included subfiles or named data files changed since the cached commit are removed. The saved cache also seeds PR previews. |
 | `incremental-cache`        | boolean | `false`                                           | After a successful render, also save `_freeze`, the output directory, and `.quarto` under the `quarto-incremental-` key that an incremental preview restores, so a pull request's first preview renders only what it changed. Use the same `render-profile` as the preview. |
 | `freeze-cache-save-on-failure` | boolean | `true`                                      | Also save `_freeze` when the render fails, so a re-run resumes from the pages already executed. Only used when `freeze-cache` is true. A run killed outright, by a timeout or a lost runner, may not get to save. |
-| `deno-v8-options`          | string  | `'--max-old-space-size=12288,--max-heap-size=12288'` | Options passed to Deno V8 via `QUARTO_DENO_V8_OPTIONS` to raise the heap limit for large site renders.                                           |
+| `deno-v8-options`          | string  | `'--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'` | Options passed to Deno V8 via `QUARTO_DENO_V8_OPTIONS` to raise the heap limit and the stack size (4 MB, under the runner's 8 MB `ulimit -s`) for large site renders. |
 | `fail-on-render-warning` | boolean | `false` | Fail the build if the render log holds a warning that `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's `[WARNING]`, or R's `Warning message:`. Each such warning becomes an annotation either way; `false` makes them warnings instead of errors. Off by default, so a warning never stops a deploy; `preview` fails on them by default. |
 | `allow-render-warnings` | string | `''` | Newline-separated Python regular expressions for known-benign render warnings. A warning whose text one of them matches is listed in the log and does not fail the build. Lines starting with `#` are comments. |
 | `forbid-log-patterns`      | string  | `''`                                              | Newline-separated fixed string patterns that fail the build if found in the render log (e.g. missing listing files).                              |
@@ -131,7 +131,7 @@ jobs:
     #   freeze-cache: true      # cache Quarto _freeze across runs
     #   incremental-cache: true  # also save the bundle an incremental preview restores
     #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails
-    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288'
+    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'
     #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)
     #   allow-render-warnings: |  # regexes for known-benign render warnings
     #     downlit and xml2 packages
