@@ -36,8 +36,8 @@ since a figure elsewhere shows that the example could be drawn,
 and a figure named only inside an HTML comment does not count as one.
 Writer: draw the example's own case in its div.
 Reviewer: read each `no-figure` reason and ask whether the example has data,
-a model, or a result that could be plotted;
-if so, ask for the figure.
+a model, or a result that could be plotted.
+If it has, ask for the figure.
 Measured 2026-12-11 with `whole-tree: true` over Morrison-Lab/lds:
 50 examples whose reason defers to another figure.
 A reason counts as a deferral when it names one of these:
