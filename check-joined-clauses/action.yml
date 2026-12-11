@@ -1,0 +1,59 @@
+name: Check joined clauses
+description: >-
+  Diff-scoped, warn-only heuristic check that flags a prose sentence joining two
+  statements with a semicolon, which belong in separate sentences or, when they
+  are parallel facts, a bullet list. `<!-- joined-ok: reason -->` exempts a
+  paragraph.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only paragraphs and list items with a line
+      added since this ref are checked. On a pull request the reusable workflow
+      passes `HEAD^1`. When the diff can't be computed, or no base-ref is given
+      on a push run, the check is skipped rather than scanning the whole tree.
+    default: ''
+  whole-tree:
+    description: >-
+      Check every paragraph the globs match, in full, instead of only touched
+      ones. Use it to measure a corpus; `base-ref` is ignored.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check (recursive by
+      default).
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  min-words:
+    description: >-
+      Words needed on each side of a semicolon for the sentence to be flagged.
+    default: '3'
+  fail:
+    description: >-
+      Fail the action on a finding. Defaults to 'false' (warn-only), because
+      whether two clauses are separate facts is the writer's judgment.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check joined clauses
+      shell: bash
+      env:
+        CJC_BASE_REF: ${{ inputs.base-ref }}
+        CJC_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CJC_GLOBS: ${{ inputs.globs }}
+        CJC_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CJC_MIN_WORDS: ${{ inputs.min-words }}
+        CJC_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-joined-clauses.py"
