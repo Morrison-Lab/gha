@@ -1493,7 +1493,7 @@ cookieconsent.run({
 <p>The check knows a list of notation forms, one regular expression per form, in the bundled <code>forms.csv</code> and in a caller’s <code>forms-file</code>. It reads the lines a pull request adds to <code>.qmd</code>, <code>.Rmd</code>, and <code>.md</code> files, and reports each use of a form inside a math span when no file the globs match introduces that form.</p>
 <section id="what-introduces-a-form" class="level2">
 <h2 class="anchored" data-anchor-id="what-introduces-a-form">What introduces a form</h2>
-<p>A line introduces a form when one of these holds:</p>
+<p>A line introduces a form when one of these conditions holds:</p>
 <ul>
 <li>the form sits left of a defining relation in the same math span: <code>\eqdef</code>, <code>\coloneqq</code>, <code>\defeq</code>, <code>\triangleq</code>, or <code>:=</code>;</li>
 <li>the line is inside a <code>.notation</code> div, or in a file whose name matches <code>notation-files</code>;</li>
