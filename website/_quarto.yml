@@ -124,6 +124,7 @@ website:
           - reference/check-lone-subfloats.qmd
           - reference/check-bitmap-figures.qmd
           - reference/check-equation-labels.qmd
+          - reference/check-submodule-includes.qmd
           - reference/check-visualization-figures.qmd
           - reference/check-geometric-figures.qmd
           - reference/check-self-contained-captions.qmd

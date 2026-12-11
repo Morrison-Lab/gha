@@ -1,0 +1,68 @@
+name: Check submodule includes
+description: >-
+  Diff-scoped check that flags an `include` shortcode whose path resolves
+  into a git submodule listed in `.gitmodules`. The lab's notes sites share
+  content by linking to it (`@mcs:<id>`), not by including another site's
+  subfiles (Morrison-Lab/gha#2404); `latex-macros` is allowed by default.
+  `<!-- check-submodule-includes: allow: reason -->` on the include's line or
+  the line before exempts it. Scoped to lines a diff adds (an added line
+  whose exact text was also deleted in the same diff counts as moved).
+  Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus;
+      `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.md *.Rmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  allow-submodules:
+    description: >-
+      Comma/newline-separated submodule paths, as `.gitmodules` writes them,
+      that a page may include from.
+    default: 'latex-macros'
+  fail:
+    description: >-
+      Fail the action when an include reaches into a submodule
+      (else non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check submodule includes
+      shell: bash
+      env:
+        CSI_BASE_REF: ${{ inputs.base-ref }}
+        CSI_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CSI_GLOBS: ${{ inputs.globs }}
+        CSI_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CSI_ALLOW_SUBMODULES: ${{ inputs.allow-submodules }}
+        CSI_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-submodule-includes.py"

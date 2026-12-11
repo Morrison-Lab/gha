@@ -1,0 +1,102 @@
+---
+title: "check-submodule-includes.yml"
+---
+
+Diff-scoped, blocking check that flags an `include` shortcode
+whose path resolves into a git submodule other than `latex-macros`.
+The lab's notes sites share content by linking to it,
+with a cross-site reference such as `@mcs:def-function`,
+rather than by including another site's `_subfiles/`
+through a submodule
+([#2404](https://github.com/Morrison-Lab/gha/issues/2404)).
+An include from a submodule gives one fragment two homes,
+so a rename or a deletion in the other repository
+breaks this site's render.
+Before this check, ifp and dsc each included 10 subfiles
+from their `mcs` submodule
+([Morrison-Lab/ifp#29](https://github.com/Morrison-Lab/ifp/pull/29),
+[Morrison-Lab/dsc#18](https://github.com/Morrison-Lab/dsc/pull/18)),
+and the check reports all 20 on those trees.
+
+A shortcode such as `{{</* include mcs/_subfiles/sets/_set_def.qmd */>}}`
+is reported when the repository's `.gitmodules` names `mcs` as a submodule.
+The check reads the submodule paths from `.gitmodules`,
+so no submodule needs to be checked out.
+
+A path is resolved the ways Quarto can resolve it:
+from the project root when it starts with `/`,
+and otherwise from the including file's directory
+and from each directory above it,
+since a nested include resolves against the top-level page.
+The shortcode is reported when any of those resolutions
+lands inside a submodule that `allow-submodules` does not name.
+A shortcode in a code fence or an HTML comment still counts,
+since Quarto expands shortcodes there too.
+An escaped shortcode prints rather than expands,
+so it is not counted.
+
+`<!-- check-submodule-includes: allow: <reason> -->`
+on the shortcode's line, or on the line before it, exempts it.
+A pragma with no reason exempts nothing.
+
+## Scope
+
+Only a shortcode on a line a pull request adds is reported,
+so existing includes are never reflagged.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose,
+to measure a corpus or to keep a clean repository clean.
+
+## Inputs
+
+| Input              | Type    | Default              | Description |
+| ------------------ | ------- | -------------------- | ----------- |
+| `globs`            | string  | `'*.qmd *.md *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`     | string  | `''`                 | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `allow-submodules` | string  | `'latex-macros'`     | Comma- or newline-separated submodule paths, as `.gitmodules` writes them, that an include may reach into. |
+| `fail`             | boolean | `true`               | Fail the workflow when an include reaches into a submodule. Set `false` for warning annotations only. |
+| `whole-tree`       | boolean | `false`              | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version`   | string  | `'3.x'`              | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-submodule-includes.yml in your repo.
+# Diff-scoped check: flags an include shortcode, added by a PR, whose path
+# resolves into a git submodule other than latex-macros, since notes sites
+# link to each other's content (@mcs:def-function) rather than include it.
+# Add <!-- check-submodule-includes: allow: reason --> on the line before
+# an include that must stay. Blocking by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check submodule includes
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-submodule-includes.yml@v3
+    # with:
+    #   globs: '*.qmd *.md *.Rmd'               # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths
+    #   allow-submodules: 'latex-macros'         # submodules an include may reach into
+    #   fail: true                               # set false to warn only (defaults to true)
+    #   whole-tree: true                         # scan every file, not only a PR's added lines
+```
+
+See
+[`examples/check-submodule-includes.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-submodule-includes.yml)
+for the full caller stub.

@@ -3104,6 +3104,147 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-cel || true
           rm -rf _ci-cel
 
+  # check-submodule-includes is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-submodule-includes@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover path resolution and both scopes; the composite calls below
+  # prove action.yml wires each input through. This repo has no submodules, so
+  # the job writes a .gitmodules naming one; the check reads only that file.
+  submodule-includes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-submodule-includes unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-submodule-includes/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-submodule-includes
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Write a .gitmodules that names a submodule
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' '[submodule "_ci-csi-sub"]' \
+            '    path = _ci-csi-sub' \
+            '    url = https://github.com/Morrison-Lab/mcs' > .gitmodules
+      # The docs quote the shortcode only in escaped form, so the whole tree
+      # must still pass with a submodule named.
+      - name: Check the whole tree, which includes from no submodule
+        uses: ./check-submodule-includes
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+      - name: Stage a page that includes from the submodule
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-csi
+          printf '%s\n' 'Text.' '' '{{< include ../_ci-csi-sub/_subfiles/_x.qmd >}}' '' 'More.' > _ci-csi/page.qmd
+          git add -f _ci-csi/page.qmd
+      - name: Check the staged page, expecting a failure
+        id: csi-expected-failure
+        continue-on-error: true
+        uses: ./check-submodule-includes
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.csi-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-submodule-includes to fail on a staged include, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # The default is blocking, so the same finding must fail with no fail input.
+      - name: Check the staged page with the default fail
+        id: csi-default-failure
+        continue-on-error: true
+        uses: ./check-submodule-includes
+        with:
+          whole-tree: 'true'
+      - name: Assert the default call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.csi-default-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the default call to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # fail: 'false' must turn the same finding into a warning, which proves
+      # the input reaches the script, since the default already blocks.
+      - name: Check the staged page with fail false, expecting a pass
+        uses: ./check-submodule-includes
+        with:
+          whole-tree: 'true'
+          fail: 'false'
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: csi-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-submodule-includes
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.csi-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged include, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        uses: ./check-submodule-includes
+        with:
+          base-ref: ''
+          fail: 'true'
+      # Each of these must pass over the same staged page, so each proves
+      # its input reached the script.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-submodule-includes
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          paths-ignore: '_ci-csi'
+      - name: Check again with globs excluding the page
+        uses: ./check-submodule-includes
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          globs: 'website/reference/*.qmd'
+      - name: Check again with the submodule allowed
+        uses: ./check-submodule-includes
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          allow-submodules: 'latex-macros, _ci-csi-sub'
+      - name: Remove the staged page and .gitmodules
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-csi || true
+          rm -rf _ci-csi .gitmodules
+
   # check-lab-exposition is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-lab-exposition@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The
