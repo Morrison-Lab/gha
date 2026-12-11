@@ -80,7 +80,7 @@ The check does not flag:
 Before using a symbol,
 check that the reader has met it:
 a definition with the symbol on the left of `\eqdef`,
-a notation table or `.notation` div,
+a `.notation` div,
 or a sentence such as "we write ... for ...".
 A symbol that appears only on the right of a definition,
 or only inside a theorem, has not been defined.
