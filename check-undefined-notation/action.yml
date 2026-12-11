@@ -1,0 +1,77 @@
+name: Check undefined notation
+description: >-
+  Diff-scoped check that flags notation used in math on a line a PR adds when
+  no file in the repository introduces it: no definition with the notation on
+  the left of a defining relation, no `.notation` div or notation page, and no
+  sentence that says it gives notation. The notation forms are regular
+  expressions in the bundled `forms.csv`, plus a caller's `forms-file`.
+  Skips code fences and spans, HTML comments, front matter and macro
+  definitions. Scoped to lines a diff adds (an added line whose exact text was
+  also deleted in the same diff counts as moved). Blocks by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every undefined form the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default. Introductions are
+      read from every file these match, not only from changed ones.
+    default: '*.qmd *.Rmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  forms-file:
+    description: >-
+      Path to a CSV of extra notation forms, with the columns id, pattern
+      (a Python regular expression matched inside math) and name. A row
+      whose id matches a bundled form replaces it.
+    default: ''
+  notation-files:
+    description: >-
+      Space-separated base-name globs of notation pages, every line of which
+      introduces the notation it uses.
+    default: '*notation*'
+  fail:
+    description: >-
+      Fail the action when undefined notation is found (else non-blocking).
+      Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check undefined notation
+      shell: bash
+      env:
+        CUN_BASE_REF: ${{ inputs.base-ref }}
+        CUN_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CUN_GLOBS: ${{ inputs.globs }}
+        CUN_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CUN_FORMS_FILE: ${{ inputs.forms-file }}
+        CUN_NOTATION_FILES: ${{ inputs.notation-files }}
+        CUN_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-undefined-notation.py"

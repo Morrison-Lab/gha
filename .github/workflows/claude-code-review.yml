@@ -1121,6 +1121,14 @@ jobs:
              when the macro has an `f` form (`\namef{...}`).
           7. **A macro defined in the repo itself** (`\newcommand`, `\def` and
              the like) instead of in Morrison-Lab/macros.
+          8. **A notation the reader has not met.** For each symbol or
+             notation form the diff adds (such as `X \in dx` or `\mu(dx)`),
+             find where it is introduced: left of `\eqdef` in a definition,
+             in a `.notation` div or notation page, in a sentence that says
+             "we write", or on an earlier lab site the page links. A use on
+             the right of `\eqdef` is not an introduction. Quote the use and
+             name the introduction, or report the notation as undefined
+             (gha `check-undefined-notation`).
 
           If a symbol has no macro, say so and suggest adding one to
           Morrison-Lab/macros first (named by the library's conventions: an
