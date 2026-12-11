@@ -17,7 +17,10 @@ What counts as a figure inside the div:
 
 An example is exempt when its div holds an HTML comment of the form
 ``<!-- no-figure: reason -->`` with a non-empty reason. A comment with no
-reason does not exempt it. Whole paths are exempt through ``paths-ignore``.
+reason does not exempt it, and neither does a reason that defers to a figure
+or example elsewhere ("the level-set figure of this section draws the
+hyperplane"): a figure elsewhere shows the example could be drawn, so the
+example draws its own case. Whole paths are exempt through ``paths-ignore``.
 
 The same run flags a crossref div (any theorem-like prefix) whose level 4+
 heading has a block, such as an HTML comment, ahead of it: Quarto takes a
@@ -87,7 +90,9 @@ _DEFAULT_FAIL = True
 
 ADVICE = (
     "add a figure of the example's data, model or results, or add "
-    "<!-- no-figure: reason --> inside the div"
+    "<!-- no-figure: reason --> inside the div, where the reason says why "
+    "there is nothing to plot; a figure or example elsewhere that draws "
+    "the same thing is not a reason"
 )
 
 EXM_RE = re.compile(r"#exm-")
@@ -100,6 +105,28 @@ FIGURE_RES = [re.compile(p) for p in (
     r"\{\{<\s*include\s+\S*_fig\S*\.qmd",
 )]
 EXEMPT_RE = re.compile(r"<!--\s*no-figure:\s*(?!-->)\S")
+REASON_RE = re.compile(r"<!--\s*no-figure:\s*(.*?)\s*(?:-->|\Z)", re.S)
+# A reason that defers to a figure or example elsewhere ("the contour-plot
+# example of this section draws ...", "@fig-x already shows ...") says the
+# example COULD be drawn, so it is not a reason for having no figure: the
+# exemption is for an example with nothing to plot (Ezra, 2026-12-11, on
+# Morrison-Lab/lds `exm-hyperplane`, which such a reason left without one).
+# It needs a pointer elsewhere: a figure label, a figure or example located
+# by section, page or position, or "already" before a drawing verb. A noun
+# and a verb alone are not enough, since "this example shows a single
+# number" is a nothing-to-plot reason.
+_VISUAL = r"\b(?:figures?|examples?|plots?|graphs?|diagrams?)\b"
+_LOCATED = (
+    r"(?:\b(?:of|in|on)\s+(?:this|the)\s+(?:section|chapter|page|subsection)\b"
+    r"|\b(?:below|above|later|earlier|elsewhere|next)\b"
+    r"|\b(?:right\s+)?(?:after|before)\s+(?:this|the)\b)"
+)
+DEFERRAL_RE = re.compile(
+    r"@fig-|\bfig-[\w-]+"
+    rf"|{_VISUAL}[^.;]*?{_LOCATED}"
+    r"|\balready\s+(?:draws?|shows?|plots|depicts?|illustrates?|graphs)\b",
+    re.I,
+)
 
 
 class Example(NamedTuple):
@@ -195,11 +222,35 @@ def title_blocker(lines: List[str], ex: Example) -> Optional[int]:
 
 
 def has_figure(body: List[str]) -> bool:
-    return any(r.search(line) for line in body for r in FIGURE_RES)
+    """True when the div's text, outside HTML comments, holds a figure marker.
+
+    A figure named only inside a comment, such as a no-figure reason citing
+    ``@fig-x``, draws nothing on the page, so it does not count.
+    """
+    in_comment = False
+    for raw in body:
+        line, in_comment = ods.strip_comments(raw, in_comment)
+        if any(r.search(line) for r in FIGURE_RES):
+            return True
+    return False
+
+
+def is_deferral(reason: str) -> bool:
+    """True when a no-figure reason points at a figure drawn somewhere else."""
+    return bool(DEFERRAL_RE.search(reason))
 
 
 def is_exempt(body: List[str]) -> bool:
-    return any(EXEMPT_RE.search(line) for line in body)
+    """True when the div holds a no-figure comment whose reason is not a deferral.
+
+    The reason is read to the comment's close, across lines, so a deferral on
+    a second line of the comment is seen.
+    """
+    text = "\n".join(body)
+    if not EXEMPT_RE.search(text):
+        return False
+    return any(m.group(1) and not is_deferral(m.group(1))
+               for m in REASON_RE.finditer(text))
 
 
 def scan_file(lines: List[str], keep: Optional[Set[int]]) -> Tuple[List[Example], int]:
