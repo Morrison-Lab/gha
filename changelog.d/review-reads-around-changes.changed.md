@@ -1,0 +1,1 @@
+- `claude-code-review.yml`: on a prose page, the review now reads the paragraphs before and after each passage a PR adds, moves, or removes, and reports a transition, a term use, or an example that the edit left stranded, even on an unchanged line (Morrison-Lab/psw#806, gha#2411).
