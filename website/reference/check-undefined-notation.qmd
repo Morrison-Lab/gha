@@ -25,7 +25,7 @@ when no file the globs match introduces that form.
 
 ## Forms
 
-### What introduces a form
+### Introducing a form
 
 A line introduces a form when one of these conditions holds:
 
@@ -64,7 +64,7 @@ add its form to `forms.csv`,
 with a test case for the use and for a near miss,
 so the next use is caught by the check rather than by a person.
 
-### What passes
+### Lines that pass
 
 The check does not flag:
 
