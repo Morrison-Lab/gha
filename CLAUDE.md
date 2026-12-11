@@ -624,7 +624,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It takes its math spans from `check-common/mdmask.py`, so keep `check-common` beside it.
   Its env vars use the `CBM_` prefix.
 - `check-undefined-notation/` (Python, stdlib only, from Ezra's question of 2026-12-11 in the lds project ("how did the checks and reviews miss this?") about `\Pr(X \in dx)` in Morrison-Lab/pds's definition of expectation) flags a use of a notation form in math on a line a PR adds when no file the globs match introduces the form.
-  The forms are regular expressions in the bundled `forms.csv` (`differential-event`, `measure-differential`) and in a caller's `forms-file`.
+  The forms are regular expressions: the bundled `forms.csv` holds `differential-event` and `measure-differential`, and a caller's `forms-file` can add more.
   The list is a ratchet: a form a review finds used without a definition joins it, with a test for the use and one for a near miss.
   A line introduces a form when the form sits left of a defining relation (`\eqdef`, `\coloneqq`, `\defeq`, `\triangleq`, `:=`) in the same math span, when it is inside a `.notation` div or a file matching `notation-files`, or when its prose says it gives notation ("we write", "denotes").
   A form on the right of `\eqdef` is used, not introduced, which is how the pds case passed every review.
