@@ -1,0 +1,107 @@
+---
+title: "check-joined-clauses.yml"
+---
+
+Diff-scoped, warn-only heuristic check for the lab's rule
+(Ezra, 2026-12-11)
+that a sentence states one fact.
+Two separate facts are two sentences,
+or, when they are parallel items, a bullet list.
+The motivating sentence was on the home page of Morrison-Lab/csci201:
+
+> The lecture notes are on separate sites, which the Lecture Notes menu links;
+> Where CSCI 201 Fits shows which topics each site covers.
+
+A reader scanning that page finds the two facts faster as two bullets.
+
+Whether two clauses are separate facts needs a reader,
+so the check flags the mark that most often joins them:
+a semicolon outside brackets,
+with three or more words on each side of it,
+in a prose sentence or list item.
+A list whose items are separated by semicolons is flagged too,
+since its items belong in a bullet list.
+
+The check reads each prose paragraph and each list item.
+It skips:
+
+- code fences, code spans, and display and inline math;
+- HTML comments, including ones that span lines;
+- YAML front matter, headings, and table rows;
+- link targets, attribute blocks, shortcodes, bare URLs, and HTML entities;
+- blockquotes, and quotations in straight or curly double quotes,
+  since their semicolons are not the writer's;
+- a paragraph with a counter-example mark (the cross emoji).
+
+## Writer instruction
+
+Before you write a semicolon between two clauses,
+ask whether each clause would stand as a sentence on its own.
+If it would, the clauses state separate facts:
+
+- write two sentences;
+- or, when the facts are parallel,
+  such as what each of several sites holds,
+  write a bullet list introduced by a sentence ending in a colon.
+
+Keep the semicolon only when the second clause cannot be read without the first,
+as in a contrast that one sentence states as a whole.
+Mark such a paragraph with `<!-- joined-ok: reason -->`,
+and give the reason in words a reviewer can check.
+
+## Reviewer instruction
+
+For each flagged sentence, and for any long sentence the check cannot see
+(two facts joined by a comma and "and", or by "which" and a new subject),
+ask whether a reader would want to find each fact on its own.
+If so, ask for the split, and for a bullet list when there are parallel facts.
+Accept a `joined-ok` comment only when its reason says why the clauses are one fact.
+A reason such as "style" or "fine" is not enough.
+
+## Measurements
+
+Measured 2026-12-11 with `whole-tree: true` and the default globs:
+
+| Repository | Findings |
+| --- | --- |
+| Morrison-Lab/csci201 | 57 |
+| Morrison-Lab/mcs | 46 |
+| Morrison-Lab/ifp | 24 |
+| Morrison-Lab/dsc | 13 |
+| Morrison-Lab/ccds | 4 |
+
+Every csci201 finding read by hand joins two independent clauses,
+so the check's precision is high.
+Some are one fact said twice, such as
+`The extension is automatic; you do not need to ask for it.`,
+where the writer may keep the semicolon or drop the second clause.
+That judgment is why the check warns by default.
+In a repository whose annotation gate fails on warnings,
+a finding still blocks the pull request that adds it,
+so the writer must split the sentence or mark it.
+
+## Scope
+
+A paragraph or list item is checked when the pull request adds a line in it.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+With no base to diff against,
+the check skips instead of scanning the whole tree,
+so existing sentences are fixed when someone edits them anyway.
+
+## Inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
+| `paths-ignore` | none | Comma or newline separated globs to skip |
+| `min-words` | `3` | Words needed on each side of the semicolon |
+| `fail` | `false` | Fail on a finding; `false` warns |
+| `whole-tree` | `false` | Check every paragraph, to measure a corpus |
+| `python-version` | `3.x` | Python version |
+| `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
+
+## Usage
+
+Copy `examples/check-joined-clauses.yml` to
+`.github/workflows/check-joined-clauses.yml`.
