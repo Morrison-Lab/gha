@@ -105,17 +105,26 @@ FIGURE_RES = [re.compile(p) for p in (
     r"\{\{<\s*include\s+\S*_fig\S*\.qmd",
 )]
 EXEMPT_RE = re.compile(r"<!--\s*no-figure:\s*(?!-->)\S")
-REASON_RE = re.compile(r"<!--\s*no-figure:\s*(.*?)\s*(?:-->|$)")
+REASON_RE = re.compile(r"<!--\s*no-figure:\s*(.*?)\s*(?:-->|\Z)", re.S)
 # A reason that defers to a figure or example elsewhere ("the contour-plot
 # example of this section draws ...", "@fig-x already shows ...") says the
 # example COULD be drawn, so it is not a reason for having no figure: the
 # exemption is for an example with nothing to plot (Ezra, 2026-12-11, on
 # Morrison-Lab/lds `exm-hyperplane`, which such a reason left without one).
+# It needs a pointer elsewhere: a figure label, a figure or example located
+# by section, page or position, or "already" before a drawing verb. A noun
+# and a verb alone are not enough, since "this example shows a single
+# number" is a nothing-to-plot reason.
+_VISUAL = r"\b(?:figures?|examples?|plots?|graphs?|diagrams?)\b"
+_LOCATED = (
+    r"(?:\b(?:of|in|on)\s+(?:this|the)\s+(?:section|chapter|page|subsection)\b"
+    r"|\b(?:below|above|later|earlier|elsewhere|next)\b"
+    r"|\b(?:right\s+)?(?:after|before)\s+(?:this|the)\b)"
+)
 DEFERRAL_RE = re.compile(
-    r"(?:\bfigures?\b|\bexamples?\b|\bplots?\b|\bgraphs?\b|\bdiagrams?\b"
-    r"|@fig-|\bfig-[\w-]+)"
-    r"[^.;]*?"
-    r"\b(?:draws?|drawn|shows?|shown|depicts?|illustrates?|plots|graphs)\b",
+    r"@fig-|\bfig-[\w-]+"
+    rf"|{_VISUAL}[^.;]*?{_LOCATED}"
+    r"|\balready\s+(?:draws?|shows?|plots|depicts?|illustrates?|graphs)\b",
     re.I,
 )
 
@@ -232,14 +241,16 @@ def is_deferral(reason: str) -> bool:
 
 
 def is_exempt(body: List[str]) -> bool:
-    """True when the div holds a no-figure comment whose reason is not a deferral."""
-    for line in body:
-        if not EXEMPT_RE.search(line):
-            continue
-        reason = REASON_RE.search(line)
-        if reason and not is_deferral(reason.group(1)):
-            return True
-    return False
+    """True when the div holds a no-figure comment whose reason is not a deferral.
+
+    The reason is read to the comment's close, across lines, so a deferral on
+    a second line of the comment is seen.
+    """
+    text = "\n".join(body)
+    if not EXEMPT_RE.search(text):
+        return False
+    return any(m.group(1) and not is_deferral(m.group(1))
+               for m in REASON_RE.finditer(text))
 
 
 def scan_file(lines: List[str], keep: Optional[Set[int]]) -> Tuple[List[Example], int]:

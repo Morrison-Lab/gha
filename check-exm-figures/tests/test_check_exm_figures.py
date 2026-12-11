@@ -104,10 +104,22 @@ def test_a_reason_that_defers_to_another_figure_does_not_exempt(reason):
     "the example checks matrix shapes only, so there are no values to plot",
     "the example computes one number two ways",
     "a five-row matrix is clearer printed than drawn",
+    # wordings from the review of gha#2422: a visual noun and a drawing verb
+    # with no pointer to another place
+    "this example shows a single number, so nothing to plot",
+    "the example illustrates an identity between two numbers",
+    "a plot would show only one point",
 ])
 def test_a_reason_with_nothing_to_plot_still_exempts(reason):
     doc = f"::: {{#exm-a}}\n<!-- no-figure: {reason} -->\nText.\n:::\n"
     assert missing(doc) == []
+
+
+def test_a_deferral_on_the_second_line_of_the_comment_does_not_exempt():
+    doc = ("::: {#exm-a}\n<!-- no-figure: the example checks three numbers,\n"
+           "and the level-set figure of this section draws the hyperplane -->\n"
+           "Text.\n:::\n")
+    assert missing(doc) == [1]
 
 
 # -- which divs are examples -------------------------------------------------
