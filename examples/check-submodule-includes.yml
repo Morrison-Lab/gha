@@ -4,7 +4,7 @@
 # link to each other's content (@mcs:def-function) rather than include it.
 # Add <!-- check-submodule-includes: allow: reason --> on the line before
 # an include that must stay. Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check submodule includes
 
 on:
@@ -14,8 +14,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-submodule-includes.yml@v3
     # with:
     #   globs: '*.qmd *.md *.Rmd'               # pathspecs to check (recursive)
