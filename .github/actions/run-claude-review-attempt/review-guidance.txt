@@ -146,6 +146,19 @@ rule it adds or edits, so it is the complete list. Follow a
 rule's link when its one-line statement does not settle a
 case, and link the rule's section in each prose finding. If the
 fetch fails, say so in the review and apply the rules above.
+Check coherence in the text around each change, not only in
+the changed lines (Ezra, 2026-12-10; psw's "Keep the narrative
+intact when you insert or remove content"). For each passage
+the diff adds, moves, or removes in a prose page, read the
+paragraph before and the paragraph after it on the page as it
+stands at the head, fetching the file when the diff context is
+too short. Report as blocking a transition that now introduces
+nothing that follows it, a sentence that uses a term or result
+the diff removed from the page with no link to its new home,
+and an example whose definition or result the diff moved away
+that does not open with a linked statement of what it applies.
+Quote the stranded passage with its `path:line` anchor, even
+when that line is unchanged.
 (15) Content adapted from an outside source credits that source
 on the page, where readers see it, not only in the PR
 description or a commit message (ai-config's
