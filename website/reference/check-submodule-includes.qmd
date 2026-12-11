@@ -65,7 +65,9 @@ to measure a corpus or to keep a clean repository clean.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+The job needs only `contents: read`.
+The example grants it on the job, under a workflow-level `permissions: {}`,
+as the lab's workflow linters and CodeQL ask.
 
 ## Example
 
