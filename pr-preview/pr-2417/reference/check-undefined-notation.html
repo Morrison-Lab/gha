@@ -1453,11 +1453,17 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#what-introduces-a-form" id="toc-what-introduces-a-form" class="nav-link active" data-scroll-target="#what-introduces-a-form">What introduces a form</a></li>
+  <li><a href="#forms" id="toc-forms" class="nav-link active" data-scroll-target="#forms">Forms</a>
+  <ul class="collapse">
+  <li><a href="#introducing-a-form" id="toc-introducing-a-form" class="nav-link" data-scroll-target="#introducing-a-form">Introducing a form</a></li>
   <li><a href="#bundled-forms" id="toc-bundled-forms" class="nav-link" data-scroll-target="#bundled-forms">Bundled forms</a></li>
-  <li><a href="#what-passes" id="toc-what-passes" class="nav-link" data-scroll-target="#what-passes">What passes</a></li>
+  <li><a href="#lines-that-pass" id="toc-lines-that-pass" class="nav-link" data-scroll-target="#lines-that-pass">Lines that pass</a></li>
+  </ul></li>
+  <li><a href="#instructions" id="toc-instructions" class="nav-link" data-scroll-target="#instructions">Instructions</a>
+  <ul class="collapse">
   <li><a href="#writer-instructions" id="toc-writer-instructions" class="nav-link" data-scroll-target="#writer-instructions">Writer instructions</a></li>
   <li><a href="#reviewer-instructions" id="toc-reviewer-instructions" class="nav-link" data-scroll-target="#reviewer-instructions">Reviewer instructions</a></li>
+  </ul></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
@@ -1491,19 +1497,21 @@ cookieconsent.run({
 
 <p>Diff-scoped check that flags notation used in math when nothing in the repository introduces it. Every other definition check reads words: <code>check-term-links</code> blanks math before it scans, and <code>check-informal-definitions</code> looks for a concept defined in prose. So a symbol with no definition anywhere passed them all. The case that prompted it is <code>\Pr(X \in dx)</code> in the definition of expectation in Morrison-Lab/pds, which sat on the right of <code>\eqdef</code>, so it was used there and defined nowhere (Ezra, 2026-12-11).</p>
 <p>The check knows a list of notation forms, one regular expression per form, in the bundled <code>forms.csv</code> and in a caller’s <code>forms-file</code>. It reads the lines a pull request adds to <code>.qmd</code>, <code>.Rmd</code>, and <code>.md</code> files, and reports each use of a form inside a math span when no file the globs match introduces that form.</p>
-<section id="what-introduces-a-form" class="level2">
-<h2 class="anchored" data-anchor-id="what-introduces-a-form">What introduces a form</h2>
+<section id="forms" class="level2">
+<h2 class="anchored" data-anchor-id="forms">Forms</h2>
+<section id="introducing-a-form" class="level3">
+<h3 class="anchored" data-anchor-id="introducing-a-form">Introducing a form</h3>
 <p>A line introduces a form when one of these conditions holds:</p>
 <ul>
 <li>the form sits left of a defining relation in the same math span: <code>\eqdef</code>, <code>\coloneqq</code>, <code>\defeq</code>, <code>\triangleq</code>, or <code>:=</code>;</li>
 <li>the line is inside a <code>.notation</code> div, or in a file whose name matches <code>notation-files</code>;</li>
-<li>the line’s prose says it gives notation, with a word such as “denotes”, “we write”, “is written”, “stands for”, “shorthand”, or “notation”.</li>
+<li>the line’s prose says it gives notation, with a word such as “denotes”, “we write”, “is written”, “stands for”, “shorthand for”, or “notation for”. The bare word “notation” does not count, because an introduction clears a form for the whole repository.</li>
 </ul>
 <p>A form on the right of a defining relation is used, not defined. In <code>\E{X} \eqdef \int x \, \Pr(X \in dx)</code>, only <code>\E{X}</code> is defined.</p>
 <p>Introductions are read from every file the globs match, not only from the changed ones, since a definition on another page still defines the form. The check does not compare page order; a use before its definition is a forward reference, which the lab’s other rules cover.</p>
 </section>
-<section id="bundled-forms" class="level2">
-<h2 class="anchored" data-anchor-id="bundled-forms">Bundled forms</h2>
+<section id="bundled-forms" class="level3">
+<h3 class="anchored" data-anchor-id="bundled-forms">Bundled forms</h3>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 12%">
@@ -1532,8 +1540,8 @@ cookieconsent.run({
 </table>
 <p>The list is a ratchet. When a review finds another piece of notation used without a definition, add its form to <code>forms.csv</code>, with a test case for the use and for a near miss, so the next use is caught by the check rather than by a person.</p>
 </section>
-<section id="what-passes" class="level2">
-<h2 class="anchored" data-anchor-id="what-passes">What passes</h2>
+<section id="lines-that-pass" class="level3">
+<h3 class="anchored" data-anchor-id="lines-that-pass">Lines that pass</h3>
 <p>The check does not flag:</p>
 <ul>
 <li>a use of a form that some file introduces;</li>
@@ -1543,13 +1551,17 @@ cookieconsent.run({
 <li>a line carrying, or following, <code>&lt;!-- check-undefined-notation: allow: &lt;reason&gt; --&gt;</code>. The reason is required. The expected use is a form a sibling site defines, with a link to that definition beside it.</li>
 </ul>
 </section>
-<section id="writer-instructions" class="level2">
-<h2 class="anchored" data-anchor-id="writer-instructions">Writer instructions</h2>
+</section>
+<section id="instructions" class="level2">
+<h2 class="anchored" data-anchor-id="instructions">Instructions</h2>
+<section id="writer-instructions" class="level3">
+<h3 class="anchored" data-anchor-id="writer-instructions">Writer instructions</h3>
 <p>Before using a symbol, check that the reader has met it: a definition with the symbol on the left of <code>\eqdef</code>, a <code>.notation</code> div, or a sentence such as “we write … for …”. A symbol that appears only on the right of a definition, or only inside a theorem, has not been defined. Define it, or link the page of a sibling site that defines it.</p>
 </section>
-<section id="reviewer-instructions" class="level2">
-<h2 class="anchored" data-anchor-id="reviewer-instructions">Reviewer instructions</h2>
+<section id="reviewer-instructions" class="level3">
+<h3 class="anchored" data-anchor-id="reviewer-instructions">Reviewer instructions</h3>
 <p>For each symbol a diff adds in math, find where the page or its prerequisites introduce it. Report a symbol whose only appearances are uses, quoting the line, and name the form so it can join <code>forms.csv</code>.</p>
+</section>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>

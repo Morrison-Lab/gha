@@ -5040,11 +5040,11 @@
     ]
   },
   {
-    "objectID": "reference/check-undefined-notation.html#what-introduces-a-form",
-    "href": "reference/check-undefined-notation.html#what-introduces-a-form",
+    "objectID": "reference/check-undefined-notation.html#forms",
+    "href": "reference/check-undefined-notation.html#forms",
     "title": "check-undefined-notation.yml",
-    "section": "What introduces a form",
-    "text": "What introduces a form\nA line introduces a form when one of these conditions holds:\n\nthe form sits left of a defining relation in the same math span: \\eqdef, \\coloneqq, \\defeq, \\triangleq, or :=;\nthe line is inside a .notation div, or in a file whose name matches notation-files;\nthe line’s prose says it gives notation, with a word such as “denotes”, “we write”, “is written”, “stands for”, “shorthand”, or “notation”.\n\nA form on the right of a defining relation is used, not defined. In \\E{X} \\eqdef \\int x \\, \\Pr(X \\in dx), only \\E{X} is defined.\nIntroductions are read from every file the globs match, not only from the changed ones, since a definition on another page still defines the form. The check does not compare page order; a use before its definition is a forward reference, which the lab’s other rules cover.",
+    "section": "Forms",
+    "text": "Forms\n\nIntroducing a form\nA line introduces a form when one of these conditions holds:\n\nthe form sits left of a defining relation in the same math span: \\eqdef, \\coloneqq, \\defeq, \\triangleq, or :=;\nthe line is inside a .notation div, or in a file whose name matches notation-files;\nthe line’s prose says it gives notation, with a word such as “denotes”, “we write”, “is written”, “stands for”, “shorthand for”, or “notation for”. The bare word “notation” does not count, because an introduction clears a form for the whole repository.\n\nA form on the right of a defining relation is used, not defined. In \\E{X} \\eqdef \\int x \\, \\Pr(X \\in dx), only \\E{X} is defined.\nIntroductions are read from every file the globs match, not only from the changed ones, since a definition on another page still defines the form. The check does not compare page order; a use before its definition is a forward reference, which the lab’s other rules cover.\n\n\nBundled forms\n\n\n\n\n\n\n\n\nId\nMatches\nExample\n\n\n\n\ndifferential-event\n\\in followed by a differential (dx, \\mathrm{d}x, \\dif x)\n\\Pr(X \\in dx)\n\n\nmeasure-differential\na measure or distribution applied to a differential\n\\mu(dx), F(dx)\n\n\n\nThe list is a ratchet. When a review finds another piece of notation used without a definition, add its form to forms.csv, with a test case for the use and for a near miss, so the next use is caught by the check rather than by a person.\n\n\nLines that pass\nThe check does not flag:\n\na use of a form that some file introduces;\na word that only starts like a form, such as \\ind or x \\in D;\ncode fences, code spans, HTML comments, and YAML front matter;\na line that defines a macro;\na line carrying, or following, &lt;!-- check-undefined-notation: allow: &lt;reason&gt; --&gt;. The reason is required. The expected use is a form a sibling site defines, with a link to that definition beside it.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5052,47 +5052,11 @@
     ]
   },
   {
-    "objectID": "reference/check-undefined-notation.html#bundled-forms",
-    "href": "reference/check-undefined-notation.html#bundled-forms",
+    "objectID": "reference/check-undefined-notation.html#instructions",
+    "href": "reference/check-undefined-notation.html#instructions",
     "title": "check-undefined-notation.yml",
-    "section": "Bundled forms",
-    "text": "Bundled forms\n\n\n\n\n\n\n\n\nId\nMatches\nExample\n\n\n\n\ndifferential-event\n\\in followed by a differential (dx, \\mathrm{d}x, \\dif x)\n\\Pr(X \\in dx)\n\n\nmeasure-differential\na measure or distribution applied to a differential\n\\mu(dx), F(dx)\n\n\n\nThe list is a ratchet. When a review finds another piece of notation used without a definition, add its form to forms.csv, with a test case for the use and for a near miss, so the next use is caught by the check rather than by a person.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-undefined-notation.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-undefined-notation.html#what-passes",
-    "href": "reference/check-undefined-notation.html#what-passes",
-    "title": "check-undefined-notation.yml",
-    "section": "What passes",
-    "text": "What passes\nThe check does not flag:\n\na use of a form that some file introduces;\na word that only starts like a form, such as \\ind or x \\in D;\ncode fences, code spans, HTML comments, and YAML front matter;\na line that defines a macro;\na line carrying, or following, &lt;!-- check-undefined-notation: allow: &lt;reason&gt; --&gt;. The reason is required. The expected use is a form a sibling site defines, with a link to that definition beside it.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-undefined-notation.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-undefined-notation.html#writer-instructions",
-    "href": "reference/check-undefined-notation.html#writer-instructions",
-    "title": "check-undefined-notation.yml",
-    "section": "Writer instructions",
-    "text": "Writer instructions\nBefore using a symbol, check that the reader has met it: a definition with the symbol on the left of \\eqdef, a .notation div, or a sentence such as “we write … for …”. A symbol that appears only on the right of a definition, or only inside a theorem, has not been defined. Define it, or link the page of a sibling site that defines it.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-undefined-notation.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-undefined-notation.html#reviewer-instructions",
-    "href": "reference/check-undefined-notation.html#reviewer-instructions",
-    "title": "check-undefined-notation.yml",
-    "section": "Reviewer instructions",
-    "text": "Reviewer instructions\nFor each symbol a diff adds in math, find where the page or its prerequisites introduce it. Report a symbol whose only appearances are uses, quoting the line, and name the form so it can join forms.csv.",
+    "section": "Instructions",
+    "text": "Instructions\n\nWriter instructions\nBefore using a symbol, check that the reader has met it: a definition with the symbol on the left of \\eqdef, a .notation div, or a sentence such as “we write … for …”. A symbol that appears only on the right of a definition, or only inside a theorem, has not been defined. Define it, or link the page of a sibling site that defines it.\n\n\nReviewer instructions\nFor each symbol a diff adds in math, find where the page or its prerequisites introduce it. Report a symbol whose only appearances are uses, quoting the line, and name the form so it can join forms.csv.",
     "crumbs": [
       "Overview",
       "Reference",
