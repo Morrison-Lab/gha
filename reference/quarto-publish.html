@@ -1625,8 +1625,8 @@ cookieconsent.run({
 <tr class="even">
 <td><code>deno-v8-options</code></td>
 <td>string</td>
-<td><code>'--max-old-space-size=12288,--max-heap-size=12288'</code></td>
-<td>Options passed to Deno V8 via <code>QUARTO_DENO_V8_OPTIONS</code> to raise the heap limit for large site renders.</td>
+<td><code>'--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'</code></td>
+<td>Options passed to Deno V8 via <code>QUARTO_DENO_V8_OPTIONS</code> to raise the heap limit and the stack size (4 MB, under the runner’s 8 MB <code>ulimit -s</code>) for large site renders. A value you pass replaces the whole default, so include <code>--stack-size=4000</code> in it to keep the stack raise.</td>
 </tr>
 <tr class="odd">
 <td><code>fail-on-render-warning</code></td>
@@ -1793,7 +1793,7 @@ cookieconsent.run({
 <span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache: true      # cache Quarto _freeze across runs</span></span>
 <span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental-cache: true  # also save the bundle an incremental preview restores</span></span>
 <span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails</span></span>
-<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288'</span></span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'</span></span>
 <span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)</span></span>
 <span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |  # regexes for known-benign render warnings</span></span>
 <span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
