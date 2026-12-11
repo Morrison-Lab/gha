@@ -29,6 +29,18 @@ Move the comment after the title.
 A justified exception carries a reason:
 an HTML comment `<!-- no-figure: reason -->` inside the div exempts it.
 A comment with no reason does not.
+The reason says why there is nothing to plot, such as a single number.
+A reason that defers to a figure or example elsewhere
+("the level-set figure of this section draws the hyperplane") does not exempt,
+since a figure elsewhere shows that the example could be drawn,
+and a figure named only inside an HTML comment does not count as one.
+Writer: draw the example's own case in its div.
+Reviewer: read each `no-figure` reason and ask whether the example has data,
+a model or a result that could be plotted;
+if so, ask for the figure.
+Measured 2026-12-11 with `whole-tree: true` over Morrison-Lab/lds:
+60 examples whose reason defers to another figure.
+They are reported only when a pull request touches them.
 Use `paths-ignore` to exempt whole paths.
 The check does not count a div inside a code fence,
 an HTML comment or a blockquote,

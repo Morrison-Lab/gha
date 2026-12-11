@@ -57,6 +57,11 @@ def test_plain_chunk_without_a_figure_label_is_not_a_figure():
     assert missing(doc) == [1]
 
 
+def test_figure_named_only_in_a_comment_does_not_count():
+    doc = "::: {#exm-a}\n<!-- see @fig-b and\n![x](a.png) -->\nText.\n:::\n"
+    assert missing(doc) == [1]
+
+
 def test_figure_outside_the_div_does_not_count():
     doc = NO_FIG + "\n![Plot](a.png)\n"
     assert missing(doc) == [1]
@@ -72,6 +77,37 @@ def test_no_figure_comment_with_a_reason_exempts():
 def test_no_figure_comment_without_a_reason_does_not_exempt():
     doc = "::: {#exm-a}\n<!-- no-figure: -->\nText.\n:::\n"
     assert missing(doc) == [1]
+
+
+# Reasons copied from Morrison-Lab/lds, where each left a drawable example
+# without a figure (Ezra, 2026-12-11, on exm-hyperplane).
+@pytest.mark.parametrize("reason", [
+    "the contour-plot example of this section draws this fit's level lines, "
+    "the zero level line among them",
+    "the example checks three numbers, and the level-set figure of this "
+    "section draws the hyperplane",
+    "a single number; the error decomposition figure in this section shows "
+    "the gap between the fitted and true functions",
+    "the example checks three matrix identities; @fig-hat-projection already "
+    "draws the projection",
+])
+def test_a_reason_that_defers_to_another_figure_does_not_exempt(reason):
+    doc = f"::: {{#exm-a}}\n<!-- no-figure: {reason} -->\nText.\n:::\n"
+    assert missing(doc) == [1]
+
+
+# Reasons copied from Morrison-Lab/lds that say there is nothing to plot;
+# the near misses name a plot or show something without deferring to a figure.
+@pytest.mark.parametrize("reason", [
+    "the example is a count of models, a single number",
+    "the result is the list of features dropped and kept, shown as printed output",
+    "the example checks matrix shapes only, so there are no values to plot",
+    "the example computes one number two ways",
+    "a five-row matrix is clearer printed than drawn",
+])
+def test_a_reason_with_nothing_to_plot_still_exempts(reason):
+    doc = f"::: {{#exm-a}}\n<!-- no-figure: {reason} -->\nText.\n:::\n"
+    assert missing(doc) == []
 
 
 # -- which divs are examples -------------------------------------------------
