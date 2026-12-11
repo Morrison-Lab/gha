@@ -23,6 +23,20 @@ def msgs(text: str, touched=None, min_words=3):
                                              touched, min_words)]
 
 
+def test_main_rejects_a_bad_min_words(monkeypatch, capsys):
+    monkeypatch.setenv("CJC_MIN_WORDS", "three")
+    assert jc.main() == 2
+    assert "CJC_MIN_WORDS must be a whole number" in capsys.readouterr().out
+
+
+def test_main_skips_with_no_base(monkeypatch, capsys):
+    monkeypatch.delenv("CJC_MIN_WORDS", raising=False)
+    monkeypatch.delenv("CJC_WHOLE_TREE", raising=False)
+    monkeypatch.setenv("CJC_BASE_REF", "")
+    assert jc.main() == 0
+    assert "Skipping the joined-clauses check" in capsys.readouterr().out
+
+
 def test_motivating_sentence_is_flagged():
     text = ("The lecture notes are on separate sites,\n"
             "which the [Lecture Notes](#menu) menu links;\n"
