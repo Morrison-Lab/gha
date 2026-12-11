@@ -765,7 +765,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   A path that escapes the repository resolves nowhere.
   A shortcode in a fence or an HTML comment still counts, since Quarto expands it there.
   An escaped shortcode does not count.
-  Measured 2026-12-11 with `whole-tree: true`: no hits in mcs, ifp, dsc, afl, dsa, csci201, or qwt, and 10 each in ifp and dsc on the trees before ifp#29 and dsc#18.
+  Measured 2026-12-11 with `whole-tree: true`: no hits in mcs, ifp, dsc, afl, dsa, csci201, or qwt at their current `main`.
+  The trees of ifp and dsc from before ifp#29 and dsc#18 had 10 hits each.
   It takes the diff model of `check-equation-labels`, where moved lines are exempt and a missing base skips rather than falling back.
   It blocks by default (`fail: true`).
   It takes its git and file helpers from `check-common/diffscope.py`, so keep `check-common` beside it.
