@@ -51,6 +51,28 @@ def test_cross_reference_passes():
     assert rules(lines) == []
 
 
+def test_cross_site_reference_passes():
+    lines = [
+        "::: {#def-fit}",
+        "",
+        "Let $A$ be a set (@mcs:def-set) of fitted models.",
+        "",
+        ":::",
+    ]
+    assert rules(lines) == []
+
+
+def test_email_is_not_a_cross_site_reference():
+    lines = [
+        "::: {#def-fit}",
+        "",
+        "A **fitting procedure** is a function; write to me@mcs:def-set.",
+        "",
+        ":::",
+    ]
+    assert rules(lines) == ["no-link-in-definition"]
+
+
 def test_link_in_title_only_does_not_count_as_prose_only_div():
     lines = ["::: {#def-fit}", "", "#### Fitting procedure", "", ":::"]
     assert rules(lines) == []

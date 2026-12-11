@@ -397,9 +397,10 @@ LIST_JOIN_RE = re.compile(r"\s*(?:,\s*)?(?:(?:and|or)\s+)?")
 TITLE_RE = re.compile(r"^#{1,6}\s+(?P<title>.+)$")
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\s|\$)[^$\n]*?(?<![\s\\])\$(?!\d)")
 ABBREV_TERM_RE = re.compile(r"^[A-Z][A-Z0-9]{0,5}s?$")
-# A hyperlink or a Quarto cross-reference (@def-x) in a def div.
+# A hyperlink or a Quarto cross-reference (@def-x) in a def div, including a
+# cross-site one (@mcs:def-x) that cross-site-xrefs.lua resolves.
 LINK_RE = re.compile(
-    r"\]\([^)\s]+\)|(?<![\w@])@(?:def|thm|lem|cor|prp|cnj|exm|rem|sec|eq)-[\w-]+"
+    r"\]\([^)\s]+\)|(?<![\w@])@(?:[a-z][\w-]*:)?(?:def|thm|lem|cor|prp|cnj|exm|rem|sec|eq)-[\w-]+"
 )
 DIV_OPEN_RE = re.compile(r"^(?P<fence>:{3,})\s*(?P<attrs>[^:\s].*)$")
 DIV_CLOSE_RE = re.compile(r"^(?P<fence>:{3,})\s*$")
