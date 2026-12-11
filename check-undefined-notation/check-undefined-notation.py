@@ -84,7 +84,7 @@ DEFINES_RE = re.compile(r"\\(?:eqdef|coloneqq|defeq|triangleq)(?![A-Za-z])|:=")
 # Prose that announces notation.
 NOTATION_PROSE_RE = re.compile(
     r"\b(?:denot(?:e|es|ed|ing)|we write|is written|are written|written as|"
-    r"stands? for|shorthand|notation)\b", re.I)
+    r"stands? for|shorthand for|notation for)\b", re.I)
 
 DIV_FENCE_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*$")
 NOTATION_CLASS_RE = re.compile(r"(?:^|[\s{])\.?notation(?:[\s}]|$)")

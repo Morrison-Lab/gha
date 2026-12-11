@@ -66,9 +66,21 @@ def test_allow_needs_a_reason():
     r"Here $\Pr(X \in dx)$ denotes the probability of a small interval.",
     "::: {.notation}\n$\\Pr(X \\in dx)$\n:::",
     "::: {#tbl-x .notation}\n| $\\Pr(X \\in dx)$ | small interval |\n:::",
+    r"$\Pr(X \in dx)$ is shorthand for the probability of a small interval.",
+    r"$\Pr(X \in dx)$ is notation for the probability of a small interval.",
 ])
 def test_introductions(text):
     assert any(intro for _, _, intro in uses(text))
+
+
+@pytest.mark.parametrize("text", [
+    r"This notation is confusing: $\Pr(X \in dx)$.",
+    r"In shorthand, $\Pr(X \in dx)$ is small.",
+])
+def test_bare_notation_word_does_not_introduce(text):
+    # Introductions count for the whole repository, so a mention of the
+    # word "notation" must not clear a form (gha#2417 review).
+    assert not any(intro for _, _, intro in uses(text))
 
 
 def test_right_of_eqdef_is_a_use_not_an_introduction():
