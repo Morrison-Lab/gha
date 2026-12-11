@@ -769,7 +769,11 @@ runs:
       # "Fatal JavaScript out of memory" (exit 133); standard GitHub
       # runners have 16 GB of RAM, so 12 GB leaves headroom for R and the
       # OS while lifting the binding constraint (gha#262).
-      run: echo "QUARTO_DENO_V8_OPTIONS=--max-old-space-size=12288,--max-heap-size=12288" >> "$GITHUB_ENV"
+      # --stack-size=4000 (4 MB, under the runner's 8 MB ulimit -s) lifts
+      # V8's default ~1 MB stack: Quarto's cell-option validator maps an
+      # error location through one frame per layer of included text, and a
+      # whole-site render of an include-heavy page overflowed it (gha#2413).
+      run: echo "QUARTO_DENO_V8_OPTIONS=--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000" >> "$GITHUB_ENV"
 
     - name: Set time zone
       if: github.event.action != 'closed' && inputs.timezone != ''

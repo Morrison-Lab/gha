@@ -142,8 +142,9 @@ inputs:
   deno-v8-options:
     description: >-
       Options passed to Deno V8 via QUARTO_DENO_V8_OPTIONS to raise the heap
-      cap for large site renders. Empty string disables the heap-cap override.
-    default: '--max-old-space-size=12288,--max-heap-size=12288'
+      cap and the stack size for large site renders (gha#2413).
+      Empty string disables the override.
+    default: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'
   fail-on-render-warning:
     description: >-
       Fail the build if the render log holds a warning that
