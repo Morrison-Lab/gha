@@ -122,6 +122,7 @@ website:
           - reference/check-template-identity.qmd
           - reference/check-generated-files.qmd
           - reference/check-lone-subfloats.qmd
+          - reference/check-stub-sections.qmd
           - reference/check-bitmap-figures.qmd
           - reference/check-equation-labels.qmd
           - reference/check-submodule-includes.qmd

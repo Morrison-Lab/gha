@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-stub-sections.yml in your repo.
+# Diff-scoped check: flags a stub section, a heading whose short body only
+# says that its content moved to or is on another page, when a PR adds a line
+# to it. Redirect its old ids to the new page, then delete it. Or add
+# <!-- check-stub-sections: allow: reason --> in the section.
+# Blocking by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check stub sections
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-stub-sections.yml@v3
+    # with:
+    #   globs: '*.qmd'                        # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   fail: true                             # set false to warn only (defaults to true)
+    #   whole-tree: true                       # scan every file, not just a PR's additions

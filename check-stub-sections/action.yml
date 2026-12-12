@@ -1,0 +1,62 @@
+name: Check stub sections
+description: >-
+  Diff-scoped check that flags a stub section: a heading whose short body
+  only says, sentence by sentence, that its content moved to or is on
+  another page, such as "is on the [Measuring Error](error.qmd) page"
+  (Ezra, 2026-12-11). Old ids reach the new page by redirect, so delete the
+  stub. `<!-- check-stub-sections: allow: reason -->` in the section
+  exempts it. Scoped to lines a diff adds (an added line whose exact text
+  was also deleted in the same diff counts as moved). Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every stub the corpus already carries.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a section is a stub
+      (else non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check stub sections
+      shell: bash
+      env:
+        CSS_BASE_REF: ${{ inputs.base-ref }}
+        CSS_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CSS_GLOBS: ${{ inputs.globs }}
+        CSS_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CSS_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-stub-sections.py"

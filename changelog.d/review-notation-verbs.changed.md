@@ -1,0 +1,1 @@
+- The Claude review prompt now names psw's notation-verb rule ("denote", not "write"), which `check-avoided-words` misses before a display equation (gha#2425).
