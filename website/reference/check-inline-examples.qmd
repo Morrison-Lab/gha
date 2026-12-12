@@ -1,0 +1,115 @@
+---
+title: "check-inline-examples.yml"
+---
+
+Diff-scoped, warn-only heuristic check for the lab's rule
+(Ezra, 2026-12-11)
+that an example is a unit of its own.
+An example goes in an example div (`::: {#exm-...}`) with a title,
+not in a "For example, ..." passage
+inside a definition, result or remark.
+The motivating passage ended a remark on the Relations page
+of Morrison-Lab/dsc:
+
+> For example, the relation `<` on the reals ...
+> is the set of points `(x, y)` of the plane with `x < y`,
+> which are the points above the line `y = x`.
+
+In its own div, the example gets a title a reader can find,
+a slide of its own, a cross-reference label,
+and room for a figure.
+
+The check flags an example marker in a line of prose
+inside a div whose id prefix is in `prefixes`
+(by default `def`, `thm`, `lem`, `cor`, `prp`, `cnj`, and `rem`).
+The markers are "for example", "for instance", "as an example",
+and "e.g.", in any case and anywhere in the line.
+A div with no id, such as a callout or a solution div,
+takes the kind of the div around it.
+An example, exercise or figure div nested inside a definition
+has its own kind, and is not read.
+
+It skips:
+
+- code fences, code spans, and display and inline math;
+- HTML comments, including ones that span lines;
+- headings, such as a div's title.
+
+## Writer instruction
+
+Before you write "for example" or "e.g." inside a definition, result or remark,
+ask whether the passage is an example a reader might look for on its own.
+If it is,
+put it in its own example div right after the div it illustrates,
+in its own subfile,
+and give it a title that names what it shows.
+Link it from the first div if the text there needs it.
+
+Keep the aside where it is only when it is part of what the div says,
+such as a short list of instances inside a definition's own sentence
+that a reader needs to parse the definition.
+Mark such a line with
+`<!-- check-inline-examples: allow: reason -->`
+on the line or the line before it,
+and give the reason in words a reviewer can check.
+
+## Reviewer instruction
+
+For each flagged passage,
+and for any example the check cannot see
+(one that opens "Consider", "Take", or "Suppose" with particular values),
+ask whether a reader would want to find the example on its own.
+If so, ask for an example div with a title.
+Accept an allow comment only when its reason says
+why the passage is part of the div's statement.
+A reason such as "short" or "fine" is not enough.
+
+## Measurements
+
+Measured 2026-12-11 with `whole-tree: true`, the default globs and prefixes,
+and the `mds`, `latex-macros`, and `_extensions` paths ignored:
+
+| Repository | Findings |
+| --- | --- |
+| Morrison-Lab/mcs | 16 |
+| Morrison-Lab/dsc | 4 |
+| Morrison-Lab/ifp | 1 |
+| Morrison-Lab/ccds | 1 |
+| Morrison-Lab/csci201 | 0 |
+
+Every finding read by hand is an example inside a definition or remark,
+so the check's precision is high.
+Some are short enough that a writer may keep them,
+such as an instance list inside a definition.
+That judgment is why the check warns by default.
+In a repository whose annotation gate fails on warnings,
+a finding still blocks the pull request that adds it,
+so the writer must move the example or mark it.
+
+## Scope
+
+A line is reported when the pull request adds it.
+The whole file is parsed,
+since a div opens far above the line that changed.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+With no base to diff against,
+the check skips instead of scanning the whole tree,
+so existing examples are moved when someone edits them anyway.
+
+## Inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
+| `paths-ignore` | none | Comma or newline separated globs to skip |
+| `prefixes` | `def thm lem cor prp cnj rem` | Div id prefixes whose prose is read |
+| `fail` | `false` | Fail on a finding; `false` warns |
+| `whole-tree` | `false` | Check every line, to measure a corpus |
+| `python-version` | `3.x` | Python version |
+| `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
+
+## Usage
+
+Copy `examples/check-inline-examples.yml` to
+`.github/workflows/check-inline-examples.yml`.
