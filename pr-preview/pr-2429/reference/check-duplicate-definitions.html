@@ -849,6 +849,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-stub-sections.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-stub-sections.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-bitmap-figures.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bitmap-figures.yml</span></a>
   </div>
@@ -1551,42 +1557,48 @@ cookieconsent.run({
 <td>Space-separated div id prefixes to check.</td>
 </tr>
 <tr class="even">
+<td><code>id-prefixes</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Space-separated div id prefixes, such as <code>'exm rem exr'</code>, whose divs are compared by id only, since titles such as “Further reading” repeat on purpose.</td>
+</tr>
+<tr class="odd">
 <td><code>sites</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Space-separated lab sites whose matches are errors.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>warn-sites</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Space-separated lab sites whose matches are warnings.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>index-url</code></td>
 <td>string</td>
 <td>each site’s <code>anchor-index.json</code> under <code>morrison-lab.github.io</code></td>
 <td>URL template of each site’s anchor index, with <code>{site}</code> for its name.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Fail the workflow on an error finding. Set <code>false</code> for warning annotations only.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Check every div instead of only those a PR adds a line to.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
