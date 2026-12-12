@@ -4,4 +4,5 @@
   that flags a stub section:
   a heading whose short body says only, sentence by sentence,
   that its content moved to or is on another page.
-  Old ids reach the new page by redirect, so the fix is to delete the stub.
+  The fix is to redirect the stub's old ids to the new page,
+  then delete the stub.

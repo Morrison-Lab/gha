@@ -4,11 +4,11 @@ r"""
 Flag a heading whose section only says that its content is on another page.
 
 The lab's rule (Ezra, 2026-12-11; psw ``chapters/teaching.qmd``, "Split a
-page before it grows too long"): when content moves to another page, the old
+page before it grows too long", as revised in psw#810): when content moves to another page, the old
 page keeps no stub section for it. A stub heading shows in the table of
 contents and gets a slide of its own as if it were content, and its only
-reader is one who knew the old page. Links to the old ids keep working by
-redirect (a moved-anchors include, a site's ``anchor-index.json``, or
+reader is one who knew the old page. Links to the old ids keep working once
+the site redirects them (a moved-anchors include, a site's ``anchor-index.json``, or
 ``site-xrefs.lua``), and the sidebar and the previous/next arrows lead to the
 new page.
 
@@ -203,10 +203,10 @@ def scan_file(lines: List[str]) -> List[Finding]:
 
 def format_message(f: Finding) -> str:
     return (f'The section "{f.title}" only says that its content is on another '
-            "page: a stub left by a move. Fix: delete the section. Links to its "
-            "old ids reach the new page by redirect (the page's moved-anchors "
-            "include or the site's anchor-index.json), and the sidebar leads "
-            "there. If the page must point to it, say so in a sentence or list "
+            "page: a stub left by a move. Fix: make sure its old ids redirect "
+            "to the new page (add them to the page's moved-anchors include if "
+            "the site's anchor-index.json does not already cover them), then "
+            "delete the section. If the page must point to it, say so in a sentence or list "
             "item of a section that has content of its own, not under a heading")
 
 
