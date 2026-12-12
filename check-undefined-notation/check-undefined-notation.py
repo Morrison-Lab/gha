@@ -20,8 +20,9 @@ the form. A line introduces a form when one of these holds:
   ``\E{X} \eqdef \int x \Pr(X \in dx)`` defines ``\E{X}``, not ``dx``;
 * the line is inside a ``.notation`` div, or in a file whose name matches
   ``notation-files`` (default ``*notation*``);
-* the line's prose says it is giving notation (``denote``, ``we write``,
-  ``is written``, ``stands for``, ``shorthand``, ``notation``).
+* the line's prose says it is giving notation (``denote``, ``stands for``,
+  ``shorthand``, ``notation``). "We write" does not count: psw names
+  notation with "denote" (psw#671).
 
 What is not flagged: code fences and spans, HTML comments, YAML front matter,
 a line that defines a macro, and a line carrying, or following,
@@ -83,7 +84,7 @@ DEFINES_RE = re.compile(r"\\(?:eqdef|coloneqq|defeq|triangleq)(?![A-Za-z])|:=")
 
 # Prose that announces notation.
 NOTATION_PROSE_RE = re.compile(
-    r"\b(?:denot(?:e|es|ed|ing)|we write|is written|are written|written as|"
+    r"\b(?:denot(?:e|es|ed|ing)|"
     r"stands? for|shorthand for|notation for)\b", re.I)
 
 DIV_FENCE_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*$")
@@ -180,7 +181,7 @@ def format_message(form: Form) -> str:
     return (f"Notation used but never introduced: {form.name} (form '{form.id}'). "
             "Define it before its first use: in a #def- div whose defining relation "
             "(\\eqdef) has it on the left, in a .notation div, or in a sentence that "
-            "says it is notation ('we write ... for ...'). A symbol on the right of a "
+            "says it is notation ('let ... denote ...'). A symbol on the right of a "
             "definition is used, not defined. If a sibling site defines it, link that "
             "definition and add <!-- check-undefined-notation: allow: <where> -->.")
 
