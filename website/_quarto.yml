@@ -152,6 +152,7 @@ website:
           - reference/check-definition-equations.qmd
           - reference/check-hybrid-sentences.qmd
           - reference/check-joined-clauses.qmd
+          - reference/check-inline-examples.qmd
           - reference/check-format-output-files.qmd
           - reference/check-rubric-checklists.qmd
           - reference/check-python-qmd-chunks.qmd
