@@ -136,6 +136,14 @@ on:
           pages keep their old navigation and cross-reference numbers.
         type: boolean
         default: false
+      incremental-page-dependencies:
+        description: >-
+          Newline-separated `<glob> <page>` pairs for files a page reads in a
+          way the include walker cannot follow, such as `knitr::knit_child()`
+          on a path built at render time. With `incremental`, a change to a
+          path matching the glob re-renders that page too (lds#3825).
+        type: string
+        default: ''
       cluster-render:
         description: >-
           Run the render on a WWU CS cluster node through `condor-batch`
@@ -396,6 +404,7 @@ jobs:
           skip-formats: ${{ inputs.skip-formats }}
           per-file-formats: ${{ inputs.per-file-formats }}
           incremental: ${{ inputs.incremental }}
+          incremental-page-dependencies: ${{ inputs.incremental-page-dependencies }}
           cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner')) }}
           cluster-head: ${{ inputs.cluster-head }}
           cluster-image: ${{ inputs.cluster-image || vars.CI_CLUSTER_IMAGE }}
