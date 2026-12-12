@@ -82,8 +82,7 @@ The `mds`, `latex-macros`, and `_extensions` paths were ignored:
 | Morrison-Lab/ccds | 1 |
 | Morrison-Lab/csci201 | 0 |
 
-Every finding read by hand is an example inside a definition or remark,
-so the check's precision is high.
+Every finding read by hand was an example inside a definition or remark.
 Some are short enough that a writer may keep them,
 such as an instance list inside a definition.
 That judgment is why the check warns by default.
