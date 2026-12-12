@@ -26,8 +26,8 @@ The course covers it [@uw2026cse446, {Lectures 3 and 4}].
 ```
 
 which print as `[4, Secs. 1.1, 4.1]` and `[5, Lectures 3 and 4]`.
-A list lets the style pluralize the label;
-braces keep the locator inside the citation as written,
+A list lets the style pluralize the label.
+Braces keep the locator inside the citation as written,
 which suits a label the style does not know, such as "Lectures" or "entries".
 Checked with Quarto's Pandoc 3.10,
 the lab's `numeric-author.csl`, and its `numeric-citations.lua`.
