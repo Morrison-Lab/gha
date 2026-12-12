@@ -1,0 +1,61 @@
+name: Check inline examples
+description: >-
+  Diff-scoped, warn-only heuristic check that flags an example written inline
+  ("for example", "for instance", "as an example", "e.g.") in a definition,
+  result or remark div, where it belongs in its own `#exm-` div.
+  `<!-- check-inline-examples: allow: <reason> -->` on the line or the line
+  before exempts it.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`.
+      Needs the base commit in history (checkout with fetch-depth: 0); when
+      the diff can't be computed the check is skipped with a warning rather
+      than scanning the whole tree.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus.
+    default: 'false'
+  globs:
+    description: Space-separated git pathspecs of tracked files to check.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  prefixes:
+    description: >-
+      Space-separated div id prefixes whose prose is read. A div with no id
+      takes the kind of the div around it.
+    default: 'def thm lem cor prp cnj rem'
+  fail:
+    description: >-
+      Fail the action on a finding. Defaults to 'false' (warn-only), because
+      whether an aside is an example worth its own div is the writer's
+      judgment.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check inline examples
+      shell: bash
+      env:
+        CIE_BASE_REF: ${{ inputs.base-ref }}
+        CIE_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CIE_GLOBS: ${{ inputs.globs }}
+        CIE_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CIE_PREFIXES: ${{ inputs.prefixes }}
+        CIE_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-inline-examples.py"

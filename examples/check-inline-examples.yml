@@ -1,0 +1,22 @@
+# Copy to .github/workflows/check-inline-examples.yml in your repo.
+# Diff-scoped, warn-only heuristic check: flags an example written inline
+# ("for example", "for instance", "e.g.") in a definition, result, or remark
+# div, where it belongs in its own #exm- div.
+# <!-- check-inline-examples: allow: reason --> exempts a line.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check inline examples
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-inline-examples.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'mds/**,latex-macros/**' # skip vendored or submodule paths
+      # prefixes: 'def thm lem cor prp cnj rem' # div kinds to read
+      # fail: true                             # block instead of warn (defaults to false)
