@@ -165,7 +165,7 @@ def _git(repo, *args):
 
 def _repo(tmp_path, text):
     _git(tmp_path, "init", "-q")
-    _git(tmp_path, "config", "user.email", "t@example.org")
+    _git(tmp_path, "config", "user.email", "t@example.org")  # phi-allow
     _git(tmp_path, "config", "user.name", "t")
     (tmp_path / "page.qmd").write_text(text)
     _git(tmp_path, "add", ".")

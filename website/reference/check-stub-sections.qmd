@@ -18,7 +18,7 @@ This implements
 A section runs from a heading to the next heading of any level,
 outside code fences, HTML comments, and divs.
 A heading inside a div is a div title, not a section.
-A section is a stub when all of these hold:
+A section is a stub when all of these conditions hold:
 
 - its body has at most eight lines of text,
   not counting blank lines, comments,
@@ -26,9 +26,9 @@ A section is a stub when all of these hold:
 - its body holds no code fence, div, list, table, image, or `include` shortcode;
 - its body links to another page;
 - every sentence of its body says where content went,
-  with wording such as "moved to", "has moved",
-  "is on the [Measuring Error](error.qmd) page",
-  "is on its own page" or "are on five pages of their own".
+  with wording such as `moved to`, `has moved`,
+  `is on the [Measuring Error](error.qmd) page`,
+  `is on its own page`, or `are on five pages of their own`.
 
 A section that also says something else,
 such as an introduction ending in a sentence about where a definition moved,
