@@ -48,7 +48,8 @@ is not a stub.
 - A reviewer flags a stub section the check cannot see,
   such as one whose sentence uses other wording.
 
-`<!-- check-stub-sections: allow: <reason> -->` anywhere in the section exempts it.
+`<!-- check-stub-sections: allow: <reason> -->`
+anywhere in the section exempts it.
 A pragma with no reason exempts nothing.
 
 ## Scope
