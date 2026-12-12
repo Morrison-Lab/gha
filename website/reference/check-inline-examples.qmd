@@ -7,7 +7,7 @@ Diff-scoped, warn-only heuristic check for the lab's rule
 that an example is a unit of its own.
 An example goes in an example div (`::: {#exm-...}`) with a title,
 not in a "For example, ..." passage
-inside a definition, result or remark.
+inside a definition, result, or remark.
 The motivating passage ended a remark on the Relations page
 of Morrison-Lab/dsc:
 
@@ -26,7 +26,7 @@ The markers are "for example", "for instance", "as an example",
 and "e.g.", in any case and anywhere in the line.
 A div with no id, such as a callout or a solution div,
 takes the kind of the div around it.
-An example, exercise or figure div nested inside a definition
+An example, exercise, or figure div nested inside a definition
 has its own kind, and is not read.
 
 It skips:
@@ -37,7 +37,7 @@ It skips:
 
 ## Writer instruction
 
-Before you write "for example" or "e.g." inside a definition, result or remark,
+Before you write "for example" or "e.g." inside a definition, result, or remark,
 ask whether the passage is an example a reader might look for on its own.
 If it is,
 put it in its own example div right after the div it illustrates,
@@ -66,8 +66,8 @@ A reason such as "short" or "fine" is not enough.
 
 ## Measurements
 
-Measured 2026-12-11 with `whole-tree: true`, the default globs and prefixes,
-and the `mds`, `latex-macros`, and `_extensions` paths ignored:
+Measured 2026-12-11 with `whole-tree: true` and the default `globs` and `prefixes`.
+The `mds`, `latex-macros`, and `_extensions` paths were ignored:
 
 | Repository | Findings |
 | --- | --- |
