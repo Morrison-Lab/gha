@@ -1,0 +1,23 @@
+# Copy to .github/workflows/check-citation-locators.yml in your repo.
+# Diff-scoped check: flags a line a PR adds where "and" or "&" cuts a
+# citation locator in two, such as "[@key, Sections 1.1 and 4.1]", which
+# prints "[4, Sec. 1.1] and 4.1", with the tail outside the citation.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check citation locators
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-citation-locators.yml@v3
+    # with:
+    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions

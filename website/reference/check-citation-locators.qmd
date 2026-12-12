@@ -1,0 +1,125 @@
+---
+title: "check-citation-locators.yml"
+---
+
+Diff-scoped check that flags a citation locator
+that "and" or "&" cuts in two.
+Pandoc reads a locator as a label followed by numbers, ranges, and commas,
+and ends it at the first word,
+so the rest of the locator becomes a suffix.
+A numeric style then prints the tail outside the citation's brackets and its link
+(Morrison-Lab/lds#3923, a private repository).
+
+Flagged:
+
+```markdown
+An objective is a function we choose [@boyd2004convex, Sections 1.1 and 4.1].
+```
+
+which prints as `[4, Sec. 1.1] and 4.1`.
+
+Preferred, as a list or in braces:
+
+```markdown
+An objective is a function we choose [@boyd2004convex, Sections 1.1, 4.1].
+The course covers it [@uw2026cse446, {Lectures 3 and 4}].
+```
+
+which print as `[4, Secs. 1.1, 4.1]` and `[5, Lectures 3 and 4]`.
+A list lets the style pluralize the label.
+Braces keep the locator inside the citation as written,
+which suits a label the style does not know, such as "Lectures" or "entries".
+Checked with Quarto's Pandoc 3.10,
+the lab's `numeric-author.csl`, and its `numeric-citations.lua`.
+
+## What it flags
+
+In `.qmd` and `.md` files,
+a citation in a bracket, `[@key, <locator>]`,
+whose locator is not in braces and holds the word "and" or an "&".
+Each citation of a bracket that holds several,
+separated by `;`, is judged on its own.
+
+## What it does not flag
+
+- a braced locator, as in `[@key, {Chapter 1 and Section 2}]`;
+- "and" in a prefix or between citations, as in `[see @a and @b]`;
+- a word that only contains "and", such as "Sandwich";
+- a bracket that is a link, `[@key](url)`, a span, or a reference link;
+- code fences and code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-citation-locators: allow: <reason> -->`.
+  The reason is required.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+The check blocks by default,
+because the stray text shows only in the render,
+where a reviewer of the source does not look.
+lds held 8 hits on 2026-12-12, each one a locator printed half outside its citation.
+
+## Limitations
+
+- A citation bracket that spans a line break is not matched.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a locator cut in two is found. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-citation-locators.yml in your repo.
+# Diff-scoped check: flags a line a PR adds where "and" or "&" cuts a
+# citation locator in two, such as "[@key, Sections 1.1 and 4.1]", which
+# prints "[4, Sec. 1.1] and 4.1", with the tail outside the citation.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check citation locators
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-citation-locators.yml@v3
+    # with:
+    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+```
+
+See
+[`examples/check-citation-locators.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-citation-locators.yml)
+for the full caller stub.
