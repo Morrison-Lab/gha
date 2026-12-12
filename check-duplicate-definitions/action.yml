@@ -42,6 +42,12 @@ inputs:
   prefixes:
     description: Space-separated div id prefixes that name a definition or result.
     default: 'def thm lem cor prp'
+  id-prefixes:
+    description: >-
+      Space-separated div id prefixes, such as 'exm rem exr', whose divs are
+      compared by id only: a second div with the same id fails, but a shared
+      title such as "Further reading" does not (Morrison-Lab/mcs#235).
+    default: ''
   sites:
     description: >-
       Space- or comma-separated lab sites earlier in the course sequence,
@@ -77,6 +83,7 @@ runs:
         CDD_GLOBS: ${{ inputs.globs }}
         CDD_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CDD_PREFIXES: ${{ inputs.prefixes }}
+        CDD_ID_PREFIXES: ${{ inputs.id-prefixes }}
         CDD_SITES: ${{ inputs.sites }}
         CDD_WARN_SITES: ${{ inputs.warn-sites }}
         CDD_INDEX_URL: ${{ inputs.index-url }}

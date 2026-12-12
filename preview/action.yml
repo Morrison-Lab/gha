@@ -242,6 +242,14 @@ inputs:
       macros/
       tools/
       .gitmodules
+  incremental-page-dependencies:
+    description: >-
+      Newline-separated `<glob> <page>` pairs for files a page reads in a way
+      the include walker cannot follow, such as `knitr::knit_child()` on a
+      path built at render time. When an incremental preview sees a path
+      matching the glob change, it re-renders the page (a project-relative
+      path) too (lds#3825).
+    default: ''
   incremental-ignore-paths:
     description: >-
       Newline-separated globs for changed paths that affect no page, so an
@@ -722,6 +730,7 @@ runs:
         RENDER_PROFILE: ${{ inputs.render-profile }}
         FULL_PATTERNS: ${{ inputs.incremental-full-render-paths }}
         IGNORE_PATTERNS: ${{ inputs.incremental-ignore-paths }}
+        PAGE_DEPENDENCIES: ${{ inputs.incremental-page-dependencies }}
         MAX_PAGES: ${{ inputs.incremental-max-pages }}
       run: |
         set -euo pipefail

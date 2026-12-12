@@ -10,7 +10,10 @@ restored from an earlier build, only the pages the PR can affect need to run
 again. The restored cache's key names the commit it was rendered from, so this
 script diffs that commit against `HEAD` (as `prune-stale-freeze.py` does) and
 lists the pages to re-render: each page that changed, plus each page that
-includes a changed file or names a changed non-page file.
+includes a changed file or names a changed non-page file, plus each page that
+`PAGE_DEPENDENCIES` declares for a changed path. That covers a page that loads
+files the include walker cannot see, such as subfiles read with
+`knitr::knit_child()` from a path built at render time (lds#3825).
 
 Every doubt degrades toward the full render. The script chooses `full` when:
 
@@ -41,6 +44,10 @@ FULL_PATTERNS : newline-separated globs (fnmatch, against the repo-relative
                 path) that force a full render.
 IGNORE_PATTERNS : newline-separated globs for paths that affect no page.
 MAX_PAGES     : stale-page count above which the full render is cheaper.
+PAGE_DEPENDENCIES : newline-separated `<glob> <page>` pairs: a changed path
+                matching the glob (as in FULL_PATTERNS) makes the page, a
+                project-relative path, stale. A page the project does not
+                render is skipped.
 PAGES_FILE    : where to write the page list, one project-relative path per
                 line (default: `<PROJECT_DIR>/_incremental_pages.txt`).
 GITHUB_OUTPUT : receives `mode` (`full` or `incremental`) and `reason`.
@@ -111,8 +118,19 @@ def render_list_pages(project_dir, profile):
     return sorted(included - excluded) or None
 
 
+def page_dependencies(value):
+    """Parse `<glob> <page>` lines into (glob, page) pairs; a malformed line fails."""
+    pairs = []
+    for line in patterns(value):
+        fields = line.split()
+        if len(fields) != 2:
+            raise ValueError(f"PAGE_DEPENDENCIES line is not '<glob> <page>': {line!r}")
+        pairs.append((fields[0], fields[1]))
+    return pairs
+
+
 def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
-           max_pages, pruner, profile=None):
+           max_pages, pruner, profile=None, page_deps=()):
     """Return (mode, reason, pages), pages being project-relative paths."""
     if not matched_key:
         return "full", "no incremental cache was restored", []
@@ -151,12 +169,20 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
     changed_names = {Path(path).name for path in changed
                      if Path(path).suffix.lower() not in pruner.PAGE_SUFFIXES}
 
+    declared = set()
     for path in sorted(changed):
         absolute = (repo_root / path).resolve()
         if matches(path, full_globs):
             return "full", f"{path} can affect every page", []
         if matches(path, ignore_globs):
             continue
+        dependents = {(project_dir / page).resolve()
+                      for glob, page in page_deps if matches(path, [glob])}
+        dependents &= set(inputs)
+        if dependents:
+            declared |= dependents
+            if absolute not in reachable:
+                continue
         if absolute in reachable:
             continue
         if Path(path).suffix.lower() in pruner.PAGE_SUFFIXES:
@@ -177,7 +203,8 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
         return "full", f"{path} is not reachable from any rendered page", []
 
     stale = [page for page in inputs
-             if pruner.is_stale(deps[page], changed_abs, changed_names)]
+             if page in declared
+             or pruner.is_stale(deps[page], changed_abs, changed_names)]
     if len(stale) > max_pages:
         return "full", f"{len(stale)} pages are stale (more than {max_pages})", []
     pages = sorted(str(page.relative_to(project_dir)) for page in stale)
@@ -196,6 +223,7 @@ def main():
         int(os.getenv("MAX_PAGES") or 15),
         pruner,
         os.getenv("RENDER_PROFILE", "").strip(),
+        page_dependencies(os.getenv("PAGE_DEPENDENCIES")),
     )
     pages_file = Path(os.getenv("PAGES_FILE") or project_dir / "_incremental_pages.txt")
     pages_file.write_text("".join(f"{page}\n" for page in pages), encoding="utf-8")

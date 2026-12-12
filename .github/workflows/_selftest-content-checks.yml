@@ -2854,6 +2854,122 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-cls || true
           rm -rf _ci-cls
+  # check-stub-sections is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-stub-sections@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the stub rules and both scopes; the composite calls below
+  # prove action.yml wires each input through.
+  stub-sections:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-stub-sections unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-stub-sections/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-stub-sections
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # This repo has no notes pages, so stage one with a stub section,
+      # and assert that the blocking call really fails.
+      - name: Stage a page with a stub section
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-css
+          printf '%s\n' '# Regression' '' \
+            'This section moved to the [Measuring Error](error.qmd) page.' \
+            > _ci-css/page.qmd
+          git add -f _ci-css/page.qmd
+      - name: Check the staged page, expecting a failure
+        id: css-expected-failure
+        continue-on-error: true
+        uses: ./check-stub-sections
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.css-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-stub-sections to fail on a staged stub, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # The default is blocking, so the same finding must fail with no fail input.
+      - name: Check the staged page with the default fail
+        id: css-default-failure
+        continue-on-error: true
+        uses: ./check-stub-sections
+        with:
+          whole-tree: 'true'
+      - name: Assert the default call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.css-default-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the default call to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: css-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-stub-sections
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.css-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged stub, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        uses: ./check-stub-sections
+        with:
+          base-ref: ''
+          fail: 'true'
+      # Each of these must pass over the same staged page, so each proves
+      # its input reached the script.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-stub-sections
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          paths-ignore: '_ci-css'
+      - name: Check again with globs excluding the page
+        uses: ./check-stub-sections
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          globs: 'website/reference/*.qmd'
+      - name: Remove the staged page
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-css || true
+          rm -rf _ci-css
   # check-bitmap-figures is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-bitmap-figures@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The
@@ -3923,6 +4039,34 @@ jobs:
         with:
           whole-tree: 'true'
           fail: 'false'
+      # The prefixes 'thm' call above passed, so with id-prefixes 'exm' this
+      # call fails only if the input reached the script (Morrison-Lab/mcs#235).
+      - name: Stage one example id in two files
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' '::: {#exm-gadget}' '## A gadget' ':::' > _ci-cdd/c.qmd
+          printf '%s\n' '::: {#exm-gadget}' '## Another gadget' ':::' > _ci-cdd/d.qmd
+          git add -f _ci-cdd/c.qmd _ci-cdd/d.qmd
+      - name: Check the repeated example id, expecting a failure
+        id: cdd-id-prefixes-failure
+        continue-on-error: true
+        uses: ./check-duplicate-definitions
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          prefixes: 'thm'
+          id-prefixes: 'exm'
+      - name: Assert the id-prefixes call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cdd-id-prefixes-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected id-prefixes 'exm' to flag the repeated example id, got outcome='$OUTCOME'"
+            exit 1
+          fi
       - name: Remove the staged duplicate
         if: always()
         shell: bash

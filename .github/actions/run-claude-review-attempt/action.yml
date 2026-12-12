@@ -949,6 +949,13 @@ runs:
           where a precise condition belongs.
           The `check-ai-tells` pattern list covers only some of these phrasings,
           so a passing check is not evidence the prose is clean.
+          Check math prose against psw's notation verbs too
+          ([psw](https://morrison-lab.github.io/psw/chapters/notation.html#choosing-the-verb-for-each-step-let-suppose-by-and-denote)):
+          notation is named with "denote", never "write"
+          ("we write ... for it", "is written", "write $X$ for").
+          `check-avoided-words` flags only "write" directly followed by math,
+          so it misses "we write the following for it:" before a display
+          (gha#2425).
 
           Do not mention a missing inline-comment tool. Line-specific
           findings belong in this same summary, with `path:line` anchors.
