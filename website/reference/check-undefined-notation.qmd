@@ -34,10 +34,16 @@ A line introduces a form when one of these conditions holds:
 - the line is inside a `.notation` div,
   or in a file whose name matches `notation-files`;
 - the line's prose says it gives notation,
-  with a word such as "denotes", "we write", "is written",
+  with a word such as "denotes",
   "stands for", "shorthand for", or "notation for".
+  "We write" and "is written" do not count,
+  because psw names notation with "denote" ([psw#671](https://github.com/Morrison-Lab/psw/issues/671)).
   The bare word "notation" does not count,
-  because an introduction clears a form for the whole repository.
+  because an introduction clears a form for the whole repository;
+- the line is in a `$$` display,
+  and the last prose line before the display ends with a colon
+  and says it gives notation,
+  as in "the probability of a small interval is denoted by:".
 
 A form on the right of a defining relation is used, not defined.
 In `\E{X} \eqdef \int x \, \Pr(X \in dx)`,
@@ -87,7 +93,7 @@ Before using a symbol,
 check that the reader has met it:
 a definition with the symbol on the left of `\eqdef`,
 a `.notation` div,
-or a sentence such as "we write ... for ...".
+or a sentence such as "let ... denote ...".
 A symbol that appears only on the right of a definition,
 or only inside a theorem, has not been defined.
 Define it, or link the page of a sibling site that defines it.
@@ -153,7 +159,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Copy to .github/workflows/check-undefined-notation.yml in your repo.
 # Diff-scoped check: flags notation used in math on lines a PR adds when no
 # file in the repository introduces it (a definition with it on the left of
-# \eqdef, a .notation div or page, or a "we write ... for ..." sentence).
+# \eqdef, a .notation div or page, or a "let ... denote ..." sentence).
 # Blocks by default; existing pages never block, since only added lines count.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check undefined notation

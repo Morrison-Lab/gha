@@ -62,7 +62,7 @@ def test_allow_needs_a_reason():
 
 @pytest.mark.parametrize("text", [
     r"$\Pr(X \in dx) \eqdef p(x) \, dx$",
-    r"We write $\Pr(X \in dx)$ for the probability that $X$ lands in a small interval.",
+    r"Let $\Pr(X \in dx)$ denote the probability that $X$ lands in a small interval.",
     r"Here $\Pr(X \in dx)$ denotes the probability of a small interval.",
     "::: {.notation}\n$\\Pr(X \\in dx)$\n:::",
     "::: {#tbl-x .notation}\n| $\\Pr(X \\in dx)$ | small interval |\n:::",
@@ -76,6 +76,9 @@ def test_introductions(text):
 @pytest.mark.parametrize("text", [
     r"This notation is confusing: $\Pr(X \in dx)$.",
     r"In shorthand, $\Pr(X \in dx)$ is small.",
+    # psw#671 names notation with "denote", so "write" introduces nothing (gha#2425).
+    r"We write $\Pr(X \in dx)$ for the probability of a small interval.",
+    r"The probability of a small interval is written $\Pr(X \in dx)$.",
 ])
 def test_bare_notation_word_does_not_introduce(text):
     # Introductions count for the whole repository, so a mention of the
@@ -137,7 +140,7 @@ def test_added_use_blocks(repo):
 
 def test_introduction_in_another_file_clears_the_use(repo):
     (repo / "a.qmd").write_text("old $\\Pr(X \\in dx)$\nnew $\\Pr(Y \\in dy)$\n")
-    (repo / "b.qmd").write_text("We write $\\Pr(X \\in dx)$ for a small interval.\n")
+    (repo / "b.qmd").write_text("Let $\\Pr(X \\in dx)$ denote a small interval.\n")
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "edit")
     result = run(repo, {"CUN_BASE_REF": "main"})
@@ -177,3 +180,33 @@ def test_extra_forms_file(repo, tmp_path_factory):
 def test_missing_forms_file_is_an_error(repo):
     result = run(repo, {"CUN_BASE_REF": "main", "CUN_FORMS_FILE": "nope.csv"})
     assert result.returncode == 2
+
+
+# A display that the line before it announces (pds#608, gha#2425).
+@pytest.mark.parametrize("text", [
+    "The probability that $X$ lands in a small interval is denoted by:\n"
+    "$$\n\\Pr(X \\in dx)\n$$",
+    "The probability of a small interval is denoted by:\n$$\\Pr(X \\in dx)$$",
+    "The probability of a small interval is denoted by:\n\n$$\n\\Pr(X \\in dx)\n$$",
+])
+def test_announced_display_introduces(text):
+    found = uses(text)
+    assert found and all(intro for _, _, intro in found)
+
+
+@pytest.mark.parametrize("text", [
+    # A colon without a notation word announces nothing.
+    "The expectation is:\n$$\n\\Pr(X \\in dx)\n$$",
+    # A notation word without a colon does not reach the next display.
+    "The variable $X$ is denoted by a capital letter.\n$$\n\\Pr(X \\in dx)\n$$",
+    # Prose between the announcement and the display ends it.
+    "It is denoted by:\nSome other sentence.\n$$\n\\Pr(X \\in dx)\n$$",
+])
+def test_unannounced_display_does_not_introduce(text):
+    assert not any(intro for _, _, intro in uses(text))
+
+
+def test_announcement_covers_only_the_next_display():
+    text = ("It is denoted by:\n$$\n\\Pr(X \\in dx)\n$$\n"
+            "$$\n\\Pr(Y \\in dy)\n$$")
+    assert uses(text) == [(3, "differential-event", True), (6, "differential-event", False)]

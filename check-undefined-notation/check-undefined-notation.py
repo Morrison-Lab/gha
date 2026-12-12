@@ -20,8 +20,12 @@ the form. A line introduces a form when one of these holds:
   ``\E{X} \eqdef \int x \Pr(X \in dx)`` defines ``\E{X}``, not ``dx``;
 * the line is inside a ``.notation`` div, or in a file whose name matches
   ``notation-files`` (default ``*notation*``);
-* the line's prose says it is giving notation (``denote``, ``we write``,
-  ``is written``, ``stands for``, ``shorthand``, ``notation``).
+* the line's prose says it is giving notation (``denote``, ``stands for``,
+  ``shorthand``, ``notation``). "We write" does not count: psw names
+  notation with "denote" (psw#671);
+* the line is in a ``$$`` display whose announcing line, the last prose line
+  before it, ends with a colon and says it is giving notation, as in
+  "the probability of a small interval is denoted by:".
 
 What is not flagged: code fences and spans, HTML comments, YAML front matter,
 a line that defines a macro, and a line carrying, or following,
@@ -83,7 +87,7 @@ DEFINES_RE = re.compile(r"\\(?:eqdef|coloneqq|defeq|triangleq)(?![A-Za-z])|:=")
 
 # Prose that announces notation.
 NOTATION_PROSE_RE = re.compile(
-    r"\b(?:denot(?:e|es|ed|ing)|we write|is written|are written|written as|"
+    r"\b(?:denot(?:e|es|ed|ing)|"
     r"stands? for|shorthand for|notation for)\b", re.I)
 
 DIV_FENCE_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*$")
@@ -121,6 +125,11 @@ def _is_notation_div(header: str) -> bool:
     return bool(NOTATION_CLASS_RE.search(header))
 
 
+def _announces_display(prose: str) -> bool:
+    """Whether a prose line announces notation for the display after it ("is denoted by:")."""
+    return prose.rstrip().endswith(":") and bool(NOTATION_PROSE_RE.search(prose))
+
+
 def scan_file(lines: List[str], forms: List[Form],
               notation_file: bool = False) -> Tuple[List[Use], int]:
     """``([Use, ...], lines examined)``: every use of a form, and whether it introduces it."""
@@ -129,6 +138,7 @@ def scan_file(lines: List[str], forms: List[Form],
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
     in_display = False
+    announcing = False
     divs: List[bool] = []
     in_front = bool(lines) and lines[0].strip() == "---"
     for number, raw in enumerate(lines, 1):
@@ -153,17 +163,26 @@ def scan_file(lines: List[str], forms: List[Form],
             elif divs:
                 divs.pop()
             continue
+        started_in_display = in_display
         masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
         spans, in_display = mdmask.math_spans(masked, in_display)
+        display_line = started_in_display or masked.lstrip().startswith("$$")
+        prose = masked
+        for start, end in spans:
+            prose = prose[:start] + " " * (end - start) + prose[end:]
+        announced = display_line and announcing
+        if display_line:
+            if not in_display:
+                announcing = False
+        elif masked.strip():
+            announcing = _announces_display(prose)
         if not spans:
             continue
         if MACRO_DEFINITION_RE.search(masked):
             continue
         allowed = ALLOW_RE.search(raw) or (number > 1 and ALLOW_RE.search(lines[number - 2]))
-        prose = masked
-        for start, end in spans:
-            prose = prose[:start] + " " * (end - start) + prose[end:]
-        context = notation_file or any(divs) or bool(NOTATION_PROSE_RE.search(prose))
+        context = (notation_file or any(divs) or announced
+                   or bool(NOTATION_PROSE_RE.search(prose)))
         for start, end in spans:
             math = masked[start:end]
             relation = DEFINES_RE.search(math)
@@ -180,7 +199,7 @@ def format_message(form: Form) -> str:
     return (f"Notation used but never introduced: {form.name} (form '{form.id}'). "
             "Define it before its first use: in a #def- div whose defining relation "
             "(\\eqdef) has it on the left, in a .notation div, or in a sentence that "
-            "says it is notation ('we write ... for ...'). A symbol on the right of a "
+            "says it is notation ('let ... denote ...'). A symbol on the right of a "
             "definition is used, not defined. If a sibling site defines it, link that "
             "definition and add <!-- check-undefined-notation: allow: <where> -->.")
 

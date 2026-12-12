@@ -1,7 +1,7 @@
 # Copy to .github/workflows/check-undefined-notation.yml in your repo.
 # Diff-scoped check: flags notation used in math on lines a PR adds when no
 # file in the repository introduces it (a definition with it on the left of
-# \eqdef, a .notation div or page, or a "we write ... for ..." sentence).
+# \eqdef, a .notation div or page, or a "let ... denote ..." sentence).
 # Blocks by default; existing pages never block, since only added lines count.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check undefined notation
