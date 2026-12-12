@@ -103,6 +103,7 @@ website:
           - reference/check-double-transposes.qmd
           - reference/check-citation-authors.qmd
           - reference/check-swallowed-citations.qmd
+          - reference/check-citation-locators.qmd
           - reference/cancel-superseded.qmd
           - reference/check-def-commentary.qmd
           - reference/check-unexplained-contrasts.qmd
