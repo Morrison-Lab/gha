@@ -180,3 +180,33 @@ def test_extra_forms_file(repo, tmp_path_factory):
 def test_missing_forms_file_is_an_error(repo):
     result = run(repo, {"CUN_BASE_REF": "main", "CUN_FORMS_FILE": "nope.csv"})
     assert result.returncode == 2
+
+
+# A display that the line before it announces (pds#608, gha#2425).
+@pytest.mark.parametrize("text", [
+    "The probability that $X$ lands in a small interval is denoted by:\n"
+    "$$\n\\Pr(X \\in dx)\n$$",
+    "The probability of a small interval is denoted by:\n$$\\Pr(X \\in dx)$$",
+    "The probability of a small interval is denoted by:\n\n$$\n\\Pr(X \\in dx)\n$$",
+])
+def test_announced_display_introduces(text):
+    found = uses(text)
+    assert found and all(intro for _, _, intro in found)
+
+
+@pytest.mark.parametrize("text", [
+    # A colon without a notation word announces nothing.
+    "The expectation is:\n$$\n\\Pr(X \\in dx)\n$$",
+    # A notation word without a colon does not reach the next display.
+    "The variable $X$ is denoted by a capital letter.\n$$\n\\Pr(X \\in dx)\n$$",
+    # Prose between the announcement and the display ends it.
+    "It is denoted by:\nSome other sentence.\n$$\n\\Pr(X \\in dx)\n$$",
+])
+def test_unannounced_display_does_not_introduce(text):
+    assert not any(intro for _, _, intro in uses(text))
+
+
+def test_announcement_covers_only_the_next_display():
+    text = ("It is denoted by:\n$$\n\\Pr(X \\in dx)\n$$\n"
+            "$$\n\\Pr(Y \\in dy)\n$$")
+    assert uses(text) == [(3, "differential-event", True), (6, "differential-event", False)]

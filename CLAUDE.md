@@ -628,6 +628,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The list is a ratchet: a form a review finds used without a definition joins it, with a test for the use and one for a near miss.
   A line introduces a form when the form sits left of a defining relation (`\eqdef`, `\coloneqq`, `\defeq`, `\triangleq`, `:=`) in the same math span, when it is inside a `.notation` div or a file matching `notation-files`, or when its prose says it gives notation ("denotes").
   "We write" does not count, since psw#671 names notation with "denote".
+  A `$$` display counts as introduced when the prose line just before it ends with a colon and says it gives notation ("is denoted by:"), as Morrison-Lab/pds#608 writes it.
   A form on the right of `\eqdef` is used, not introduced, which is how the pds case passed every review.
   Introductions are read from the whole tree, and uses only from added lines.
   Measured 2026-12-11 with `whole-tree: true`: 5 uses in pds (the motivating ones) and none in lds, mds, sds, mcs, rme, or psw, so it blocks by default (`fail: true`).

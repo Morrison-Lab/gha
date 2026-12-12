@@ -39,7 +39,11 @@ A line introduces a form when one of these conditions holds:
   "We write" and "is written" do not count,
   because psw names notation with "denote" ([psw#671](https://github.com/Morrison-Lab/psw/issues/671)).
   The bare word "notation" does not count,
-  because an introduction clears a form for the whole repository.
+  because an introduction clears a form for the whole repository;
+- the line is in a `$$` display,
+  and the last prose line before the display ends with a colon
+  and says it gives notation,
+  as in "the probability of a small interval is denoted by:".
 
 A form on the right of a defining relation is used, not defined.
 In `\E{X} \eqdef \int x \, \Pr(X \in dx)`,
