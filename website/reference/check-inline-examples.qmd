@@ -32,8 +32,13 @@ has its own kind, and is not read.
 It skips:
 
 - code fences, code spans, and display and inline math;
+- link targets, autolinks, bare URLs, and file paths;
 - HTML comments, including ones that span lines;
 - headings, such as a div's title.
+
+A longer word after a phrase, as in "for examples of use", is not a marker.
+An HTML comment left unclosed hides the rest of the file,
+as it does in the render.
 
 ## Writer instruction
 

@@ -137,6 +137,31 @@ def test_a_word_containing_a_marker_is_not_flagged():
     assert hits("::: {#def-x}\nThe foreg.g. thing and examples of sets.\n:::") == []
 
 
+def test_a_longer_word_after_a_phrase_is_not_flagged():
+    text = "::: {#def-x}\nTests for examples of use, and for instances of it.\n:::"
+    assert hits(text) == []
+
+
+def test_one_line_display_math_is_skipped():
+    text = "::: {#def-x}\n$$ x \\text{for example} y $$\n:::"
+    assert hits(text) == []
+
+
+@pytest.mark.parametrize("line", [
+    "See http://x.com/e.g.html for it.",
+    "See [the page](docs/e.g.html) for it.",
+    "See <https://x.com/for example> for it.",
+    "The file is notes/e.g.qmd here.",
+])
+def test_urls_and_paths_are_not_prose(line):
+    assert hits(f"::: {{#def-x}}\n{line}\n:::") == []
+
+
+def test_link_text_is_still_prose():
+    text = "::: {#def-x}\nSee [for example this page](x.html).\n:::"
+    assert hits(text) == [(2, "for example", "def")]
+
+
 def _git(repo, *args):
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=t",
                     "-c", "user.email=t@t", *args], check=True,

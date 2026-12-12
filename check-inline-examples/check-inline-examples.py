@@ -78,11 +78,18 @@ ADVICE = (
     "belongs in this div"
 )
 
-# An example marker, as a whole phrase. "e.g." may be written "e. g.".
+# An example marker, as a whole phrase ("for examples" is not one).
+# "e.g." may be written "e. g."; a path or file name holding it is not prose.
 MARKER_RE = re.compile(
-    r"(?<![\w.])(for example|for instance|as an example|e\.\s?g\.)",
+    r"(?<![\w./\\=#@:-])"
+    r"((?:for example|for instance|as an example)\b|e\.\s?g\.)",
     re.IGNORECASE,
 )
+# Spans that are not prose: display math written on one line,
+# link targets, autolinks, and bare URLs.
+DISPLAY_MATH_RE = re.compile(r"\$\$.*?\$\$")
+URL_RE = re.compile(r"\]\([^)]*\)|<[a-z][a-z0-9+.-]*:[^>]*>|\b[a-z][a-z0-9+.-]*://\S+",
+                    re.IGNORECASE)
 
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
@@ -143,7 +150,9 @@ def scan(lines: List[str], prefixes: Iterable[str]) -> List[Finding]:
             continue
         if ALLOW_MARKER in original or (idx > 0 and ALLOW_MARKER in lines[idx - 1]):
             continue
-        prose = INLINE_MATH_RE.sub(lambda s: " " * len(s.group(0)), raw)
+        prose = raw
+        for pattern in (DISPLAY_MATH_RE, URL_RE, INLINE_MATH_RE):
+            prose = pattern.sub(lambda s: " " * len(s.group(0)), prose)
         hit = MARKER_RE.search(prose)
         if hit:
             findings.append(Finding(idx + 1, hit.group(1), kind))
