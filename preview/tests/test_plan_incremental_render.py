@@ -35,7 +35,7 @@ def site(work):
     return commit(work, "site")
 
 
-def plan(planner, work, sha, max_pages=15, key=None):
+def plan(planner, work, sha, max_pages=15, key=None, page_deps=()):
     # As `quarto inspect` does on HEAD: a deleted page is not listed.
     inputs = [str(work / f"chapters/{n}.qmd") for n in "abc"
               if (work / f"chapters/{n}.qmd").exists()]
@@ -45,7 +45,7 @@ def plan(planner, work, sha, max_pages=15, key=None):
     mode, reason, pages = planner.decide(
         work, key if key is not None else f"quarto-incremental-Linux--{sha}-1",
         inspect, planner.patterns(FULL), planner.patterns(IGNORE),
-        max_pages, pruner,
+        max_pages, pruner, page_deps=page_deps,
     )
     return mode, reason, pages
 
@@ -175,3 +175,61 @@ def test_unreachable_changed_subfile_forces_full(planner, repo_factory):
     write(work, "chapters/_subfiles/a/_orphan.qmd", "Nobody includes this.\n")
     commit(work, "add an unreached subfile")
     assert plan(planner, work, sha)[0] == "full"
+
+
+def knit_child_site(work):
+    """Page c reads its subfiles with knit_child() from a built path, which the walker cannot see,
+    and page a also includes one of them, so the subfile is reachable (lds#3825)."""
+    site(work)
+    write(work, "chapters/c.qmd",
+          '# C\n\n```{r}\nknitr::knit_child(file.path("_subfiles", "c", "_fig-x.qmd"))\n```\n')
+    write(work, "chapters/_subfiles/c/_fig-x.qmd", "Figure x.\n")
+    write(work, "chapters/_subfiles/c/_fig-y.qmd", "Figure y.\n")
+    write(work, "chapters/a.qmd",
+          "# A\n\n{{< include _subfiles/a/_part.qmd >}}\n\n{{< include _subfiles/c/_fig-x.qmd >}}\n")
+    return commit(work, "knit_child site")
+
+
+DEPS = [("chapters/_subfiles/c/", "chapters/c.qmd")]
+
+
+def test_declared_dependency_renders_the_page_the_walker_misses(planner, repo_factory):
+    """Without the declaration only a re-renders; with it, c does too."""
+    work = repo_factory(published=None)
+    sha = knit_child_site(work)
+    write(work, "chapters/_subfiles/c/_fig-x.qmd", "Figure x, revised.\n")
+    commit(work, "edit a knit_child figure")
+    assert plan(planner, work, sha)[::2] == ("incremental", ["chapters/a.qmd"])
+    assert plan(planner, work, sha, page_deps=DEPS)[::2] == (
+        "incremental", ["chapters/a.qmd", "chapters/c.qmd"])
+
+
+def test_declared_dependency_makes_an_unreached_subfile_incremental(planner, repo_factory):
+    """A subfile only knit_child() reads forces the full render unless declared."""
+    work = repo_factory(published=None)
+    sha = knit_child_site(work)
+    write(work, "chapters/_subfiles/c/_fig-y.qmd", "Figure y, revised.\n")
+    commit(work, "edit an unreached knit_child figure")
+    assert plan(planner, work, sha)[0] == "full"
+    assert plan(planner, work, sha, page_deps=DEPS)[::2] == ("incremental", ["chapters/c.qmd"])
+
+
+def test_declared_dependency_on_an_unrendered_page_is_skipped(planner, repo_factory):
+    """A declaration naming a page the project does not render cannot make a change safe."""
+    work = repo_factory(published=None)
+    sha = knit_child_site(work)
+    write(work, "chapters/_subfiles/c/_fig-y.qmd", "Figure y, revised.\n")
+    commit(work, "edit an unreached knit_child figure")
+    assert plan(planner, work, sha,
+                page_deps=[("chapters/_subfiles/c/", "chapters/gone.qmd")])[0] == "full"
+
+
+def test_page_dependencies_parse(planner):
+    assert planner.page_dependencies("a/ chapters/a.qmd\n\n*.csv  chapters/b.qmd\n") == [
+        ("a/", "chapters/a.qmd"), ("*.csv", "chapters/b.qmd")]
+    try:
+        planner.page_dependencies("only-one-field\n")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a malformed line was accepted")
