@@ -722,7 +722,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The allow comment needs a reason: `<!-- check-swallowed-citations: allow: <reason> -->`.
   Its env vars use the `CSC_` prefix.
 - `check-citation-locators/` (Python, stdlib only, from Morrison-Lab/lds#3923) flags a citation locator, not in braces, that holds "and" or "&", such as `[@key, Sections 1.1 and 4.1]`.
-  Pandoc ends a locator at the first word, so a numeric style prints "[4, Sec. 1.1] and 4.1", with the tail outside the citation and its link (checked with Quarto's Pandoc 3.10, `numeric-author.csl` and `numeric-citations.lua`).
+  Pandoc ends a locator at the first word, so a numeric style prints `[4, Sec. 1.1] and 4.1`, with the tail outside the citation and its link (checked with Quarto's Pandoc 3.10, `numeric-author.csl`, and `numeric-citations.lua`).
   A braced locator, "and" in a prefix or between citations, a link, and a span pass; a bracket that spans a line break is not matched.
   It loads `check-write-idiom`'s engine like `check-swallowed-citations`, so keep `check-write-idiom` and `check-common` beside it.
   It blocks by default (`fail: true`), because the stray text shows only in the render.

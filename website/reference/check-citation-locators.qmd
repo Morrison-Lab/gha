@@ -4,7 +4,7 @@ title: "check-citation-locators.yml"
 
 Diff-scoped check that flags a citation locator
 that "and" or "&" cuts in two.
-Pandoc reads a locator as a label and a run of numbers, ranges and commas,
+Pandoc reads a locator as a label followed by numbers, ranges, and commas,
 and ends it at the first word,
 so the rest of the locator becomes a suffix.
 A numeric style then prints the tail outside the citation's brackets and its link
@@ -16,7 +16,7 @@ Flagged:
 An objective is a function we choose [@boyd2004convex, Sections 1.1 and 4.1].
 ```
 
-which prints as "[4, Sec. 1.1] and 4.1".
+which prints as `[4, Sec. 1.1] and 4.1`.
 
 Preferred, as a list or in braces:
 
@@ -25,12 +25,12 @@ An objective is a function we choose [@boyd2004convex, Sections 1.1, 4.1].
 The course covers it [@jaques2026cse446, {Lectures 3 and 4}].
 ```
 
-which print as "[4, Secs. 1.1, 4.1]" and "[5, Lectures 3 and 4]".
+which print as `[4, Secs. 1.1, 4.1]` and `[5, Lectures 3 and 4]`.
 A list lets the style pluralize the label;
 braces keep the locator inside the citation as written,
 which suits a label the style does not know, such as "Lectures" or "entries".
 Checked with Quarto's Pandoc 3.10,
-the lab's `numeric-author.csl` and `numeric-citations.lua`.
+the lab's `numeric-author.csl`, and its `numeric-citations.lua`.
 
 ## What it flags
 
