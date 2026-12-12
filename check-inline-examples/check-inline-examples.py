@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 r"""
 Flag an example written inline in a definition, result or remark div.
 
