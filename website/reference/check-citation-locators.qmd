@@ -22,7 +22,7 @@ Preferred, as a list or in braces:
 
 ```markdown
 An objective is a function we choose [@boyd2004convex, Sections 1.1, 4.1].
-The course covers it [@jaques2026cse446, {Lectures 3 and 4}].
+The course covers it [@uw2026cse446, {Lectures 3 and 4}].
 ```
 
 which print as `[4, Secs. 1.1, 4.1]` and `[5, Lectures 3 and 4]`.
