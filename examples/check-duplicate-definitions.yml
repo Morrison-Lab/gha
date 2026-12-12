@@ -20,6 +20,7 @@ jobs:
     # with:
     #   sites: 'mcs mds pds'                 # earlier sites: a match fails
     #   warn-sites: 'lds rme'                # later or sibling sites: a match warns
+    #   id-prefixes: 'exm rem exr'           # also flag a repeated example or remark id
     #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
     #   fail: true                           # set false to warn only (defaults to true)
     #   whole-tree: true                     # check every div, not just a PR's

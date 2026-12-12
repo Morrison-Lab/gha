@@ -30,6 +30,10 @@ A div the diff touches is reported when:
    definitions this one should link; ``warn-sites`` lists later or sibling
    sites, which only warn, since the fix there may be to move their copy here.
 
+Divs whose prefix is in ``id-prefixes`` (such as ``exm rem exr``) are
+compared by id only, rule 1 and the id half of rule 3, since their titles
+("Further reading", "Example") repeat on purpose (Morrison-Lab/mcs#235).
+
 Names are compared exactly after normalization: lower case, Markdown, math
 and punctuation removed, and a plural ``s`` dropped from each word.
 A near match (a reworded title) is left to review.
@@ -60,6 +64,8 @@ Configuration (environment variables, set by the composite action):
   CDD_WHOLE_TREE    "true" => check every div, not only touched ones.
   CDD_PREFIXES      Space-separated div id prefixes
                     (default: 'def thm lem cor prp').
+  CDD_ID_PREFIXES   Space-separated div id prefixes compared by id only
+                    (default: none).
   CDD_SITES         Space/comma-separated sites whose matches fail.
   CDD_WARN_SITES    Space/comma-separated sites whose matches warn.
   CDD_INDEX_URL     URL template with {site} (default: the lab's Pages URL).
@@ -344,7 +350,8 @@ class Finding(NamedTuple):
     message: str
 
 
-def local_findings(div: Div, divs: List[Div]) -> List[Finding]:
+def local_findings(div: Div, divs: List[Div],
+                   id_only: Set[str] = frozenset()) -> List[Finding]:
     """Duplicates of one div elsewhere in this repository."""
     out: List[Finding] = []
     for other in divs:
@@ -357,6 +364,8 @@ def local_findings(div: Div, divs: List[Div]) -> List[Finding]:
             continue
         if kind(other.prefix) != kind(div.prefix) or other.ident == div.ident:
             continue
+        if div.prefix in id_only or other.prefix in id_only:
+            continue
         shared = [n for n in div.names if n in other.names]
         if shared:
             out.append(Finding(div.path, div.start, "error", (
@@ -367,14 +376,16 @@ def local_findings(div: Div, divs: List[Div]) -> List[Finding]:
 
 
 def site_findings(div: Div, entries: List[Entry], blocking: bool,
-                  url_template: str) -> List[Finding]:
+                  url_template: str,
+                  id_only: Set[str] = frozenset()) -> List[Finding]:
     """Duplicates of one div on another site."""
     out: List[Finding] = []
     severity = "error" if blocking else "warning"
     for entry in entries:
         if entry.ident == div.ident:
             why = f"the id #{div.ident}"
-        elif kind(entry.prefix) == kind(div.prefix):
+        elif (kind(entry.prefix) == kind(div.prefix)
+              and div.prefix not in id_only and entry.prefix not in id_only):
             shared = [n for n in div.names if n in entry.names]
             if not shared:
                 continue
@@ -428,7 +439,10 @@ def touched_lines(base_ref: str, globs: List[str],
 
 def run_check(base_ref: str, globs: List[str], ignores: list, whole_tree: bool,
               prefixes: Set[str], sites: List[str], warn_sites: List[str],
-              url_template: str, index_files: Dict[str, str]) -> Report:
+              url_template: str, index_files: Dict[str, str],
+              id_prefixes: Set[str] = frozenset()) -> Report:
+    id_only = set(id_prefixes) - set(prefixes)
+    prefixes = set(prefixes) | id_only
     wanted: Optional[Dict[str, Set[int]]] = None
     if not whole_tree:
         wanted = touched_lines(base_ref, globs, ignores)
@@ -462,9 +476,10 @@ def run_check(base_ref: str, globs: List[str], ignores: list, whole_tree: bool,
                 if data is not None:
                     indexes.append((parse_index(site, data, prefixes), blocking))
         for div in targets:
-            findings.extend(local_findings(div, divs))
+            findings.extend(local_findings(div, divs, id_only))
             for entries, blocking in indexes:
-                findings.extend(site_findings(div, entries, blocking, url_template))
+                findings.extend(site_findings(div, entries, blocking,
+                                              url_template, id_only))
     return Report(findings, files, len(divs), len(targets), False)
 
 
@@ -485,6 +500,7 @@ def main() -> int:
     fail = diffscope.env_flag("CDD_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("CDD_WHOLE_TREE", False)
     prefixes = set((os.environ.get("CDD_PREFIXES", "") or DEFAULT_PREFIXES).split())
+    id_prefixes = set(os.environ.get("CDD_ID_PREFIXES", "").split())
     sites = [s for s in re.split(r"[\s,]+", os.environ.get("CDD_SITES", "")) if s]
     warn_sites = [s for s in re.split(r"[\s,]+", os.environ.get("CDD_WARN_SITES", ""))
                   if s and s not in sites]
@@ -492,7 +508,7 @@ def main() -> int:
     index_files = parse_files(os.environ.get("CDD_INDEX_FILES", ""))
 
     report = run_check(base_ref, globs, ignores, whole_tree, prefixes, sites,
-                       warn_sites, url_template, index_files)
+                       warn_sites, url_template, index_files, id_prefixes)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"

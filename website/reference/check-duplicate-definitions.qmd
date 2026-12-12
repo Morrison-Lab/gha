@@ -80,6 +80,7 @@ Every run prints how many files and divs it examined.
 | `globs`        | string  | `'*.qmd'`     | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `prefixes`     | string  | `'def thm lem cor prp'` | Space-separated div id prefixes to check. |
+| `id-prefixes`  | string  | `''`          | Space-separated div id prefixes, such as `'exm rem exr'`, whose divs are compared by id only, since titles such as "Further reading" repeat on purpose. |
 | `sites`        | string  | `''`          | Space-separated lab sites whose matches are errors. |
 | `warn-sites`   | string  | `''`          | Space-separated lab sites whose matches are warnings. |
 | `index-url`    | string  | each site's `anchor-index.json` under `morrison-lab.github.io` | URL template of each site's anchor index, with `{site}` for its name. |
