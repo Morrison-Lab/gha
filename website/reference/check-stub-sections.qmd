@@ -16,14 +16,14 @@ This implements
 [gha#2423](https://github.com/Morrison-Lab/gha/issues/2423).
 
 A section runs from a heading to the next heading of any level,
-outside code fences, HTML comments and divs.
+outside code fences, HTML comments, and divs.
 A heading inside a div is a div title, not a section.
 A section is a stub when all of these hold:
 
 - its body has at most eight lines of text,
   not counting blank lines, comments,
-  and shortcodes alone on a line, such as `{{</* slidebreak */>}}`;
-- its body holds no code fence, div, list, table, image or `include` shortcode;
+  or shortcodes alone on a line, such as `{{</* slidebreak */>}}`;
+- its body holds no code fence, div, list, table, image, or `include` shortcode;
 - its body links to another page;
 - every sentence of its body says where content went,
   with wording such as "moved to", "has moved",
