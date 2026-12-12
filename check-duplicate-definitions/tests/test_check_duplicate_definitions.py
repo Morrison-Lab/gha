@@ -3,7 +3,7 @@
 Covers name extraction (title, aliases, bold terms, math-bearing names),
 normalization, each finding kind (same id in another file, same name in this
 repository, same id or name on a blocking or warning site), the exemption
-comment, results compared only with results, diff scoping (an untouched
+comment, results compared only with results, prefixes compared by id only, diff scoping (an untouched
 duplicate is not reflagged), the skip-not-fallback guard, an unreadable site
 index, and the defaults the action, the reusable workflow and the script
 must agree on.
@@ -178,6 +178,40 @@ def test_site_id_match_blocks_even_with_another_title():
     assert len(found) == 1 and "the id #def-loss" in found[0].message
 
 
+# -- id-only prefixes (Morrison-Lab/mcs#235) ------------------------------------
+
+READING = "::: {#rem-%s-further-reading}\n## Further reading\n:::\n"
+
+
+def test_id_only_prefix_skips_name_matches():
+    a = cdd.scan_divs("a.qmd", (READING % "sets").split("\n"), {"rem"})
+    b = cdd.scan_divs("b.qmd", (READING % "logic").split("\n"), {"rem"})
+    assert cdd.local_findings(a[0], a + b) != []
+    assert cdd.local_findings(a[0], a + b, {"rem"}) == []
+
+
+def test_id_only_prefix_still_flags_same_id():
+    text = "::: {#exm-tuple}\n## A tuple\n:::\n"
+    a = cdd.scan_divs("a.qmd", text.split("\n"), {"exm"})
+    b = cdd.scan_divs("b.qmd", text.split("\n"), {"exm"})
+    found = cdd.local_findings(a[0], a + b, {"exm"})
+    assert len(found) == 1 and "b.qmd:1" in found[0].message
+
+
+def test_id_only_site_entry_matches_by_id_only():
+    index = {"version": 2, "ids": {}, "xrefs": {
+        "exm-tuple": {"page": "sets.html", "number": "1", "title": "A tuple"},
+        "exm-pair": {"page": "sets.html", "number": "2", "title": "Further reading"},
+    }}
+    (div,) = cdd.scan_divs("a.qmd", (READING % "sets").split("\n"), {"rem"})
+    entries = cdd.parse_index("mcs", index, {"exm", "rem"})
+    assert cdd.site_findings(div, entries, True, cdd.DEFAULT_INDEX_URL, {"exm", "rem"}) == []
+    text = "::: {#exm-tuple}\n## Another title\n:::\n"
+    (div,) = cdd.scan_divs("a.qmd", text.split("\n"), {"exm"})
+    found = cdd.site_findings(div, entries, True, cdd.DEFAULT_INDEX_URL, {"exm", "rem"})
+    assert len(found) == 1 and "the id #exm-tuple" in found[0].message
+
+
 # -- run_check over a git repository ---------------------------------------------
 
 def _git(cwd, *args):
@@ -192,9 +226,10 @@ def _repo(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _run(base, whole=False, sites=(), warn=(), files=None):
+def _run(base, whole=False, sites=(), warn=(), files=None, id_prefixes=()):
     return cdd.run_check(base, ["*.qmd"], [], whole, PREFIXES, list(sites),
-                         list(warn), cdd.DEFAULT_INDEX_URL, files or {})
+                         list(warn), cdd.DEFAULT_INDEX_URL, files or {},
+                         set(id_prefixes))
 
 
 def test_only_touched_duplicates_are_reported(tmp_path, monkeypatch):
@@ -246,6 +281,18 @@ def test_unreadable_index_warns_and_continues(tmp_path, monkeypatch, capsys):
     assert "::warning::" in capsys.readouterr().out
 
 
+def test_id_prefixes_add_divs_compared_by_id(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    (repo / "a.qmd").write_text(READING % "sets" + "\n::: {#exm-tuple}\n## T\n:::\n")
+    (repo / "b.qmd").write_text(READING % "logic" + "\n::: {#exm-tuple}\n## U\n:::\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base")
+    assert _run("", whole=True).findings == []
+    report = _run("", whole=True, id_prefixes=("exm", "rem"))
+    assert sorted(f.path for f in report.findings) == ["a.qmd", "b.qmd"]
+    assert all("#exm-tuple is also defined" in f.message for f in report.findings)
+
+
 def test_no_base_ref_skips(tmp_path, monkeypatch):
     _repo(tmp_path, monkeypatch)
     assert _run("").skipped
@@ -274,3 +321,5 @@ def test_defaults_agree():
     assert "default: true" in workflow
     assert "Morrison-Lab/gha/check-duplicate-definitions@v3" in workflow
     assert f"default: '{cdd.DEFAULT_PREFIXES}'" in action
+    assert "CDD_ID_PREFIXES: ${{ inputs.id-prefixes }}" in action
+    assert "id-prefixes: ${{ inputs.id-prefixes }}" in workflow
