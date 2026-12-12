@@ -1510,14 +1510,14 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that flags a citation locator that “and” or “&amp;” cuts in two. Pandoc reads a locator as a label and a run of numbers, ranges and commas, and ends it at the first word, so the rest of the locator becomes a suffix. A numeric style then prints the tail outside the citation’s brackets and its link (Morrison-Lab/lds#3923, a private repository).</p>
+<p>Diff-scoped check that flags a citation locator that “and” or “&amp;” cuts in two. Pandoc reads a locator as a label followed by numbers, ranges, and commas, and ends it at the first word, so the rest of the locator becomes a suffix. A numeric style then prints the tail outside the citation’s brackets and its link (Morrison-Lab/lds#3923, a private repository).</p>
 <p>Flagged:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>An objective is a function we choose <span class="co">[</span><span class="ot">@boyd2004convex, Sections 1.1 and 4.1</span><span class="co">]</span>.</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>which prints as “[4, Sec. 1.1] and 4.1”.</p>
+<p>which prints as <code>[4, Sec. 1.1] and 4.1</code>.</p>
 <p>Preferred, as a list or in braces:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>An objective is a function we choose <span class="co">[</span><span class="ot">@boyd2004convex, Sections 1.1, 4.1</span><span class="co">]</span>.</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>The course covers it <span class="co">[</span><span class="ot">@jaques2026cse446, {Lectures 3 and 4}</span><span class="co">]</span>.</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>which print as “[4, Secs. 1.1, 4.1]” and “[5, Lectures 3 and 4]”. A list lets the style pluralize the label; braces keep the locator inside the citation as written, which suits a label the style does not know, such as “Lectures” or “entries”. Checked with Quarto’s Pandoc 3.10, the lab’s <code>numeric-author.csl</code> and <code>numeric-citations.lua</code>.</p>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>The course covers it <span class="co">[</span><span class="ot">@uw2026cse446, {Lectures 3 and 4}</span><span class="co">]</span>.</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>which print as <code>[4, Secs. 1.1, 4.1]</code> and <code>[5, Lectures 3 and 4]</code>. A list lets the style pluralize the label; braces keep the locator inside the citation as written, which suits a label the style does not know, such as “Lectures” or “entries”. Checked with Quarto’s Pandoc 3.10, the lab’s <code>numeric-author.csl</code>, and its <code>numeric-citations.lua</code>.</p>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
 <p>In <code>.qmd</code> and <code>.md</code> files, a citation in a bracket, <code>[@key, &lt;locator&gt;]</code>, whose locator is not in braces and holds the word “and” or an “&amp;”. Each citation of a bracket that holds several, separated by <code>;</code>, is judged on its own.</p>
