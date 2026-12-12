@@ -1523,7 +1523,8 @@ cookieconsent.run({
 <ul>
 <li>the form sits left of a defining relation in the same math span: <code>\eqdef</code>, <code>\coloneqq</code>, <code>\defeq</code>, <code>\triangleq</code>, or <code>:=</code>;</li>
 <li>the line is inside a <code>.notation</code> div, or in a file whose name matches <code>notation-files</code>;</li>
-<li>the line’s prose says it gives notation, with a word such as “denotes”, “we write”, “is written”, “stands for”, “shorthand for”, or “notation for”. The bare word “notation” does not count, because an introduction clears a form for the whole repository.</li>
+<li>the line’s prose says it gives notation, with a word such as “denotes”, “stands for”, “shorthand for”, or “notation for”. “We write” and “is written” do not count, because psw names notation with “denote” (<a href="https://github.com/Morrison-Lab/psw/issues/671">psw#671</a>). The bare word “notation” does not count, because an introduction clears a form for the whole repository;</li>
+<li>the line is in a <code>$$</code> display, and the last prose line before the display ends with a colon and says it gives notation, as in “the probability of a small interval is denoted by:”.</li>
 </ul>
 <p>A form on the right of a defining relation is used, not defined. In <code>\E{X} \eqdef \int x \, \Pr(X \in dx)</code>, only <code>\E{X}</code> is defined.</p>
 <p>Introductions are read from every file the globs match, not only from the changed ones, since a definition on another page still defines the form. The check does not compare page order; a use before its definition is a forward reference, which the lab’s other rules cover.</p>
@@ -1574,7 +1575,7 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="instructions">Instructions</h2>
 <section id="writer-instructions" class="level3">
 <h3 class="anchored" data-anchor-id="writer-instructions">Writer instructions</h3>
-<p>Before using a symbol, check that the reader has met it: a definition with the symbol on the left of <code>\eqdef</code>, a <code>.notation</code> div, or a sentence such as “we write … for …”. A symbol that appears only on the right of a definition, or only inside a theorem, has not been defined. Define it, or link the page of a sibling site that defines it.</p>
+<p>Before using a symbol, check that the reader has met it: a definition with the symbol on the left of <code>\eqdef</code>, a <code>.notation</code> div, or a sentence such as “let … denote …”. A symbol that appears only on the right of a definition, or only inside a theorem, has not been defined. Define it, or link the page of a sibling site that defines it.</p>
 </section>
 <section id="reviewer-instructions" class="level3">
 <h3 class="anchored" data-anchor-id="reviewer-instructions">Reviewer instructions</h3>
@@ -1667,7 +1668,7 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-undefined-notation.yml in your repo.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags notation used in math on lines a PR adds when no</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># file in the repository introduces it (a definition with it on the left of</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># \eqdef, a .notation div or page, or a "we write ... for ..." sentence).</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># \eqdef, a .notation div or page, or a "let ... denote ..." sentence).</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocks by default; existing pages never block, since only added lines count.</span></span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Only contents:read is needed (the default), so no permissions block is required.</span></span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check undefined notation</span></span>
