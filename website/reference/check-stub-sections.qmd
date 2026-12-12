@@ -1,0 +1,113 @@
+---
+title: "check-stub-sections.yml"
+---
+
+Diff-scoped, blocking check that flags a stub section:
+a heading whose short body only says
+that its content moved to or is on another page.
+The lab's rule (Ezra, 2026-12-11) is that a page split leaves no stub behind.
+A stub heading shows in the table of contents
+and gets a slide of its own as if it were content,
+and its only reader is one who knew the old page.
+Links to the old ids keep working by redirect,
+through a page's moved-anchors include or a site's `anchor-index.json`,
+and the sidebar and the previous and next arrows lead to the new page.
+This implements
+[gha#2423](https://github.com/Morrison-Lab/gha/issues/2423).
+
+A section runs from a heading to the next heading of any level,
+outside code fences, HTML comments and divs.
+A heading inside a div is a div title, not a section.
+A section is a stub when all of these hold:
+
+- its body has at most eight lines of text,
+  not counting blank lines, comments,
+  and shortcodes alone on a line, such as `{{</* slidebreak */>}}`;
+- its body holds no code fence, div, list, table, image or `include` shortcode;
+- its body links to another page;
+- every sentence of its body says where content went,
+  with wording such as "moved to", "has moved",
+  "is on the [Measuring Error](error.qmd) page",
+  "is on its own page" or "are on five pages of their own".
+
+A section that also says something else,
+such as an introduction ending in a sentence about where a definition moved,
+is not a stub.
+
+## Writer and reviewer instructions
+
+- When you move a section to another page, delete the old section.
+  Add its ids to the page's redirect list
+  (a `moved-anchors-<page>.html` include in lds),
+  or rely on the site's `anchor-index.json` redirect,
+  so old links still land on the content.
+- When a page should point to related pages,
+  say so in a sentence or a list item of a section that has content of its own,
+  such as "Where this goes next" or "Further reading",
+  never under a heading of its own.
+- A reviewer flags a stub section the check cannot see,
+  such as one whose sentence uses other wording.
+
+`<!-- check-stub-sections: allow: <reason> -->` anywhere in the section exempts it.
+A pragma with no reason exempts nothing.
+
+## Scope
+
+Only a stub whose heading or body holds a line a pull request adds is reported,
+so existing stubs are never reflagged.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose.
+Measured 2026-12-11 with `whole-tree: true`:
+11 stubs on 5 pages of lds, and none in psw or mds.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd'`     | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `true`        | Fail the workflow when a section is a stub. Set `false` for warning annotations only. |
+| `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-stub-sections.yml in your repo.
+# Diff-scoped check: flags a stub section, a heading whose short body only
+# says that its content moved to or is on another page, when a PR adds a line
+# to it. Delete the stub: old ids reach the new page by redirect. Or add
+# <!-- check-stub-sections: allow: reason --> in the section.
+# Blocking by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check stub sections
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-stub-sections.yml@v3
+    # with:
+    #   globs: '*.qmd'                        # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   fail: true                             # set false to warn only (defaults to true)
+    #   whole-tree: true                       # scan every file, not just a PR's additions
+```
+
+See
+[`examples/check-stub-sections.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-stub-sections.yml)
+for the full caller stub.
