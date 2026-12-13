@@ -9,7 +9,8 @@
 // build log -- the static HTML is "valid" even when the embedded TeX can't be
 // typeset. Only a real browser run of MathJax reveals the failure.
 //
-// MathJax signals a broken formula two different ways, both checked here:
+// MathJax signals a broken formula two different ways, both checked here,
+// and a third failure leaves no signal at all (see untypeset below):
 //   1. A hard parse error (unmatched braces, wrong argument count, ...)
 //      inserts an `[data-mjx-error]` node carrying the message.
 //   2. An undefined macro (e.g. a custom command from a macro file that
@@ -172,8 +173,23 @@ async function scanLoadedPage(page) {
   }
   await page.waitForTimeout(250); // let post-promise DOM mutations (error node insertion) settle
 
-  const domErrors = await page.evaluate(() => {
+  const domErrors = await page.evaluate((mathJaxRan) => {
     const anchorIdOf = (node) => node.closest('[id]')?.id ?? null;
+
+    // A formula MathJax never found stays raw TeX, with no error node: a
+    // missing close brace swallows the `\]` that ends a display, so MathJax's
+    // delimiter search finds no math there at all (Morrison-Lab/lds#3980,
+    // where two dropped braces passed this check). Pandoc and Quarto wrap
+    // every formula in a `span.math`, so one with no MathJax output inside it
+    // was never typeset. Only judged when MathJax ran on the page.
+    const untypeset = mathJaxRan
+      ? Array.from(document.querySelectorAll('span.math'))
+          .filter((node) => !node.querySelector('mjx-container'))
+          .map((node) => ({
+            anchorId: anchorIdOf(node),
+            message: `formula left as raw TeX (MathJax did not typeset it; check for an unbalanced brace): ${node.textContent.trim().slice(0, 120)}`,
+          }))
+      : [];
 
     const hardErrors = Array.from(document.querySelectorAll('[data-mjx-error]')).map((node) => ({
       anchorId: anchorIdOf(node),
@@ -193,13 +209,13 @@ async function scanLoadedPage(page) {
     // and a hidden assistive-MathML annotation), so a single error is
     // reported by both -- dedupe on (anchor, message) before returning.
     const seen = new Set();
-    return [...hardErrors, ...undefinedMacroErrors].filter(({ anchorId, message }) => {
+    return [...hardErrors, ...undefinedMacroErrors, ...untypeset].filter(({ anchorId, message }) => {
       const key = `${anchorId} ${message}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-  });
+  }, referencesMathJax && mathJaxReady && !startupError);
 
   const loadErrors = [];
   if (referencesMathJax && !mathJaxReady) {

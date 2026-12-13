@@ -13,7 +13,7 @@ unchanged in the static HTML; MathJax only parses and typesets it client-side,
 in the browser. A bad equation therefore produces no warning in the
 Quarto/pandoc build log -- the static HTML is "valid" pandoc output even when
 the embedded TeX can't be typeset. This workflow is what actually runs MathJax
-(via a headless Chromium) and checks for three ways a page can fail to render
+(via a headless Chromium) and checks for four ways a page can fail to render
 its equations:
 
 - A hard parse error (unmatched braces, wrong argument count, ...) inserts a
@@ -24,9 +24,14 @@ its equations:
   find. The check instead looks for a rendered `\command`-shaped token surviving
   into the typeset output, since resolved math never leaves its own TeX source
   behind.
+- A formula MathJax never typesets, which leaves no error node either.
+  A missing close brace swallows the `\]` that ends a display, so MathJax's
+  delimiter search finds no formula there and the raw TeX stays on the page.
+  The check flags a `span.math` (Pandoc's wrapper for every formula) with no
+  MathJax output inside it, on a page where MathJax ran.
 - MathJax itself failing to load or initialize (a CDN hiccup, a blocked host, a
   broken script path) on a page that references it -- caught separately from the
-  two cases above, since a page where MathJax never ran would otherwise show
+  cases above, since a page where MathJax never ran would otherwise show
   zero error nodes and read as a false pass.
 
 It runs independently of `preview-deploy.yml` -- both trigger on the same build
