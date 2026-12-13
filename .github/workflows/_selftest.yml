@@ -3668,6 +3668,54 @@ jobs:
             exit 1
           fi
           echo "check-equation-renders correctly failed when MathJax never initialized."
+      # lds#3980: a missing close brace swallows the `\]` that ends a display,
+      # so MathJax never finds the formula and leaves it as raw TeX with no
+      # error node. The fixture writes formulas the way Pandoc does, in
+      # `span.math`; the good page is the control that a typeset span passes.
+      - name: Generate fixtures with an untypeset formula and a typeset one
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-equation-fixture-untypeset _ci-equation-fixture-typeset
+          cat > _ci-equation-fixture-untypeset/untypeset.html <<'EOF'
+          <!doctype html>
+          <html><head><script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script></head>
+          <body><p id="eq-untypeset"><span class="math display">\[\frac{1}{a + b \tag{1}\]</span></p></body></html>
+          EOF
+          cat > _ci-equation-fixture-typeset/typeset.html <<'EOF'
+          <!doctype html>
+          <html><head><script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script></head>
+          <body><p id="eq-typeset"><span class="math display">\[\frac{1}{a + b} \tag{1}\]</span>
+          and <span class="math inline">\(x^2\)</span></p></body></html>
+          EOF
+      - name: Check equation renders on the untypeset fixture (expect failure)
+        id: check-untypeset
+        continue-on-error: true
+        uses: ./check-equation-renders
+        with:
+          site-dir: _ci-equation-fixture-untypeset
+      - name: Check equation renders on the typeset fixture (expect success)
+        id: check-typeset
+        continue-on-error: true
+        uses: ./check-equation-renders
+        with:
+          site-dir: _ci-equation-fixture-typeset
+      - name: Assert only the untypeset formula was caught
+        shell: bash
+        env:
+          UNTYPESET: ${{ steps.check-untypeset.outcome }}
+          TYPESET: ${{ steps.check-typeset.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$UNTYPESET" != "failure" ]; then
+            echo "::error::check-equation-renders should have failed on a formula MathJax left as raw TeX (outcome=$UNTYPESET)"
+            exit 1
+          fi
+          if [ "$TYPESET" != "success" ]; then
+            echo "::error::check-equation-renders should have passed typeset span.math formulas (outcome=$TYPESET)"
+            exit 1
+          fi
+          echo "check-equation-renders caught the untypeset formula and passed the typeset ones."
   # bump-submodule / sync-shared-fragments open PRs (write side effects), so the
   # selftest can't run them end-to-end. Exercise the shared open-sync-pr
   # composite's no-op path instead: on a clean tree it must report no change and
