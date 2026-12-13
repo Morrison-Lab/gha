@@ -66,6 +66,14 @@ inputs:
       package that depends on rjags cannot install its dependencies without
       this (gha#2364). Adds a few minutes to the run.
     default: 'false'
+  pr-number:
+    description: >-
+      Number of the pull request whose changed lines to lint, for a run that
+      no pull_request event started, such as a PR CI watchdog dispatch on the
+      PR's branch (Morrison-Lab/lds#3774). Empty (default) reads it from the
+      pull_request event. Check out the PR head, not a merge ref: the changed
+      lines come from the PR's file patches, numbered against its head.
+    default: ''
 runs:
   using: composite
   steps:
@@ -215,7 +223,7 @@ runs:
     - name: Lint lines changed by this PR
       shell: bash
       env:
-        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_NUMBER: ${{ inputs.pr-number || github.event.pull_request.number }}
         GITHUB_PAT: ${{ github.token }}
         LINT_FAIL: ${{ inputs.fail }}
         LINT_FILE_PATTERN: ${{ inputs.file-pattern }}

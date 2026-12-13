@@ -73,6 +73,14 @@ on:
           apt jags is 4.x).
         type: boolean
         default: false
+      pr-number:
+        description: >-
+          Number of the pull request whose changed lines to lint, for a run
+          that no pull_request event started, such as a PR CI watchdog
+          dispatch on the PR's branch. Empty (default) reads it from the
+          pull_request event.
+        type: string
+        default: ''
 
 jobs:
   lint-changed-lines:
@@ -90,6 +98,8 @@ jobs:
           # numbers are relative to the PR head. The merge ref's line numbers
           # can drift from those if the base branch has advanced in the same
           # file region, which would silently drop real lints on changed lines.
+          # A dispatched run has no pull_request event, so this is empty and
+          # checkout takes the dispatched branch, which is the PR head.
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Lint changed lines
@@ -106,3 +116,4 @@ jobs:
           file-pattern: ${{ inputs.file-pattern }}
           lms-ref: ${{ inputs.lms-ref }}
           install-jags: ${{ inputs.install-jags }}
+          pr-number: ${{ inputs.pr-number }}
