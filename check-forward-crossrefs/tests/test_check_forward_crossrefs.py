@@ -180,6 +180,14 @@ def test_mention_in_a_link_or_code_is_not_a_mention(tmp_path, monkeypatch):
     assert scan(tmp_path, monkeypatch).findings == []
 
 
+@pytest.mark.parametrize("target", ["https://example.org/sds/data.html", "//example.org/x.html"])
+def test_link_to_another_site_is_not_a_citation(target, tmp_path, monkeypatch):
+    one = f"See [their table]({target}#tbl-counts).\n"
+    two = "| a |\n|---|\n| 1 |\n\n: Counts {#tbl-counts}\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": two})
+    assert scan(tmp_path, monkeypatch).findings == []
+
+
 def test_includes_report_the_subfile_line(tmp_path, monkeypatch):
     one = "---\ntitle: One\n---\n\n{{< include _sub/_use.qmd >}}\n"
     write_site(tmp_path, {"one.qmd": one, "_sub/_use.qmd": "Intro.\n\nSome training data.\n",
@@ -230,6 +238,24 @@ def test_untouched_forward_reference_is_not_reported(tmp_path, monkeypatch):
     assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings == []
 
 
+def test_added_mention_after_an_untouched_one_is_reported(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\nWe split off some training data.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "base")
+    (tmp_path / "one.qmd").write_text(one + "\nLater, the training data shrink.\n", encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "add a second mention")
+    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
+    assert [(f.source, f.number) for f in found] == [("one.qmd", 7)]
+
+
+def test_whole_tree_reports_a_term_once_per_page(tmp_path, monkeypatch):
+    one = "Some training data.\n\nMore training data.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    assert [f.number for f in scan(tmp_path, monkeypatch).findings] == [1]
+
+
 def test_no_base_ref_skips(tmp_path, monkeypatch):
     write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
     report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="")
@@ -261,3 +287,13 @@ def test_main_reads_min_words(value, tmp_path, monkeypatch):
     monkeypatch.setenv("CFX_WHOLE_TREE", "true")
     monkeypatch.setenv("CFX_MENTION_MIN_WORDS", value)
     assert cfx.main() == 0
+
+
+@pytest.mark.parametrize("value", ["x", "0", "-1", "1.5"])
+def test_main_refuses_a_bad_min_words(value, tmp_path, monkeypatch, capsys):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CFX_WHOLE_TREE", "true")
+    monkeypatch.setenv("CFX_MENTION_MIN_WORDS", value)
+    assert cfx.main() == 2
+    assert "::error::mention-min-words" in capsys.readouterr().out

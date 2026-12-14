@@ -87,6 +87,7 @@ LABEL_ATTR_RE = re.compile(r"\{[^{}]*?#((?:%s)-[\w:.-]*\w)" % _P)
 CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*[\"']?((?:%s)-[\w:.-]*\w)" % _P)
 AT_REF_RE = re.compile(r"(?<![\w@/.])@((?:%s)-[\w:.-]*\w)" % _P)
 LINK_REF_RE = re.compile(r"\]\(\s*<?([^)\s#>]*)#((?:%s)-[\w:.-]*\w)>?[^)]*\)" % _P)
+EXTERNAL_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*(\{[^}]*\}|\S.*)?$")
 DIV_CLOSE_RE = re.compile(r"^(:{3,})\s*$")
 DIV_ID_RE = re.compile(r"#([a-z]+)-[\w:.-]+")
@@ -106,6 +107,7 @@ class Finding(NamedTuple):
     message: str
     def_source: str
     def_number: int
+    once: str = ""  # findings sharing a non-empty key are reported once, the first in scope
 
 
 def site_pages(config: Path) -> List[Path]:
@@ -158,6 +160,8 @@ def refs(line: Line, page_name: str) -> List[Tuple[str, bool]]:
     text = ctl.SHORTCODE_RE.sub(" ", line.masked)
     out = [(lab, False) for lab in AT_REF_RE.findall(text)]
     for target, lab in LINK_REF_RE.findall(text):
+        if EXTERNAL_RE.match(target):
+            continue  # a link to another site names that site's label, not this one's
         other = bool(target) and Path(target).name != page_name
         out.append((lab, other))
     return out
@@ -300,19 +304,19 @@ def reading_order(pages: List[List[Line]], mentions: bool,
     rx = ctl.term_regex(keys)
     key_map = {k: set() for k in keys}
     for p, lines in enumerate(pages):
-        reported: Set[str] = set()
         for i, ln in enumerate(lines):
             if allowed(ln) or ctl.HEADING_RE.match(ln.masked.strip()):
                 continue
             prose = ctl.mask_inline(ctl.LINK_RE.sub(lambda m: " " * len(m.group(0)), ln.masked))
+            seen_here: Set[str] = set()
             for m in rx.finditer(prose):
                 key = ctl.lookup(m.group(0), key_map)
-                if key is None or key in reported:
+                if key is None or key in seen_here:
                     continue
                 dp, start, end = first_term[key]
                 if dp < p or (dp == p and i >= start):
                     continue
-                reported.add(key)
+                seen_here.add(key)
                 d = pages[dp][start]
                 where = "further down this page" if dp == p else "on a later page in reading order"
                 out.append(Finding(
@@ -320,7 +324,7 @@ def reading_order(pages: List[List[Line]], mentions: bool,
                     f'Mentions "{m.group(0)}", whose definition is {where} '
                     f"({d.source}:{d.number}). Introduce the term first, or "
                     f"reword so this passage does not rely on it.",
-                    d.source, d.number))
+                    d.source, d.number, f"mention:{p}:{key}"))
     return out
 
 
@@ -374,7 +378,16 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
             return True
         return f.number in keep.get(f.source, ()) or f.def_number in keep.get(f.def_source, ())
 
-    unique = list(dict.fromkeys(f for f in findings if wanted(f)))
+    # Filter by scope before reporting a term once per page, so a mention a
+    # pull request adds is reported even when an untouched one comes first.
+    unique: List[Finding] = []
+    once: Set[str] = set()
+    for f in dict.fromkeys(f for f in findings if wanted(f)):
+        if f.once:
+            if f.once in once:
+                continue
+            once.add(f.once)
+        unique.append(f)
     return Report(unique, len(pages), "")
 
 
@@ -389,7 +402,11 @@ def main() -> int:
                     or DEFAULT_DIV_PREFIXES).split())
     mentions = diffscope.env_flag("CFX_MENTIONS", True)
     prior_dirs = os.environ.get("CFX_PRIOR_DIRS", "").split()
-    min_words = int(os.environ.get("CFX_MENTION_MIN_WORDS", "").strip() or 2)
+    raw_min = os.environ.get("CFX_MENTION_MIN_WORDS", "").strip() or "2"
+    if not raw_min.isdigit() or int(raw_min) < 1:
+        print(f"::error::mention-min-words must be a whole number of at least 1, got '{raw_min}'.")
+        return 2
+    min_words = int(raw_min)
 
     report = run_check(base_ref, whole_tree, config, ignores, prefixes, mentions,
                        prior_dirs, min_words)

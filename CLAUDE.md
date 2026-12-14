@@ -795,7 +795,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The three kinds are an exercise, example, solution, definition, or result div citing a label further down its page; a citation of a label first defined on a later page; and a plain mention of a term (two or more words by default) whose definition div is later.
   It loads `check-term-links` by path for its masking and term matching, and `build-dependency-graph` by path for `sidebar_pages` and `expand_numbered`, which keeps each expanded line's source line, so keep those directories and `check-common` beside it.
   A finding is reported when its use or its target's definition is on a line a PR adds, with moved lines counted, because a move is what changes the reading order; with no base it skips rather than falling back.
-  Measured 2026-12-14 with `whole-tree: true`: 925 findings in lds, 119 in mds, 44 in pds, 159 in sds, and 17 in psw, many of them deliberate previews, so it is warn-only by default (`fail: false`).
+  Measured 2026-12-14 with `whole-tree: true`: 822 findings in lds, 117 in mds, 43 in pds, 159 in sds, and 17 in psw, many of them deliberate previews, so it is warn-only by default (`fail: false`).
   The allow comment needs a reason, on the use's line: `<!-- check-forward-crossrefs: allow: <reason> -->`.
   Its reference page holds the writer and reviewer instructions.
   Its env vars use the `CFX_` prefix.

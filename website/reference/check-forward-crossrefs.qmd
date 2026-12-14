@@ -10,9 +10,9 @@ The lab's notes are read in order,
 so a reader should meet a table, figure, term, or result
 before anything uses it.
 The rule is psw's
-[Make each paragraph follow from the one before](https://morrison-lab.github.io/psw/chapters/paper-organization.html),
+[Make each paragraph follow from the one before](https://morrison-lab.github.io/psw/chapters/paper-organization.html#make-each-paragraph-follow-from-the-one-before),
 and the reading-path step of ai-config's
-[`reorganize-prose`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/reorganize-prose.md)
+[`reorganize-prose`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/reorganize-prose.md#check-the-reading-path-before-moving-content-between-pages)
 asks for these counts before content moves between pages.
 
 The check reads each page the sidebar of `_quarto-website.yml` lists,
@@ -38,6 +38,10 @@ is usually an ordinary word where it appears.
 A term that a site earlier in the course sequence defines
 (`prior-repos`) counts as already introduced.
 Mentions inside links, code, math, comments, and headings do not count.
+Each term is reported once per page,
+at its first mention on a line in scope.
+A link to another site (`https://...#tbl-x`) names that site's label,
+so it is never read as a citation of this site's label.
 
 `<!-- check-forward-crossrefs: allow: <reason> -->`
 on the use's line exempts it.
@@ -76,9 +80,9 @@ Measured on 2026-12-14 with `whole-tree: true`:
 
 | Site | Same-page citations | Later-page citations | Plain mentions |
 | ---- | ------------------: | -------------------: | -------------: |
-| lds  | 123 | 658 | 144 |
-| mds  |   9 |  64 |  46 |
-| pds  |   6 |  29 |   9 |
+| lds  | 123 | 555 | 144 |
+| mds  |   9 |  62 |  46 |
+| pds  |   6 |  28 |   9 |
 | sds  |   8 |  75 |  76 |
 | psw  |   0 |  15 |   2 |
 
