@@ -219,3 +219,114 @@ def test_a_whole_tree_by_default_check_is_diff_scoped(tmp_path):
     assert rcc.plan(checks, {}, "", True)[0][1]["diff-scoped"] == "false"
     with pytest.raises(rcc.ConfigError):
         rcc.plan(checks, {"checks": {"check-d": {"diff-scoped": "false"}}}, "", False)
+
+
+EXEMPTABLE = UNIFORM.replace(
+    "  fail:\n    default: true\n",
+    "  fail:\n    default: true\n  exempt:\n    default: 'false'\n").replace(
+    "        XX_FAIL: ${{ inputs.fail }}\n",
+    "        XX_FAIL: ${{ inputs.fail }}\n        XX_EXEMPT: ${{ inputs.exempt }}\n")
+
+
+def exemptable_checks(tmp_path, *names):
+    out = {}
+    for name in names:
+        check = rcc.load_check(write_action(tmp_path, name, EXEMPTABLE))
+        assert check is not None
+        out[name] = check
+    return out
+
+
+def test_label_exempts_only_its_own_check(tmp_path):
+    checks = exemptable_checks(tmp_path, "check-pr-concerns", "check-pr-size")
+    runs = dict((c.name, v) for c, v in rcc.plan(
+        checks, {}, "HEAD^1", False, labels=["Mixed-OK", "docs"]))
+    assert runs["check-pr-concerns"]["exempt"] == "true"  # case-insensitive
+    assert "exempt" not in runs["check-pr-size"]
+    runs = dict((c.name, v) for c, v in rcc.plan(
+        checks, {}, "HEAD^1", False, labels=["size-exempt"]))
+    assert runs["check-pr-size"]["exempt"] == "true"
+    assert "exempt" not in runs["check-pr-concerns"]
+    assert checks["check-pr-size"].environment(runs["check-pr-size"])["XX_EXEMPT"] == "true"
+
+
+def test_no_labels_leaves_checks_unexempt(tmp_path):
+    checks = exemptable_checks(tmp_path, "check-pr-concerns")
+    runs = rcc.plan(checks, {}, "HEAD^1", False)
+    assert runs[0][0].environment(runs[0][1])["XX_EXEMPT"] == "false"
+
+
+def test_config_renames_an_exempt_label(tmp_path):
+    checks = exemptable_checks(tmp_path, "check-pr-concerns")
+    config = {"exempt-labels": {"check-pr-concerns": "split-later"}}
+    assert "exempt" not in rcc.plan(checks, config, "", False, labels=["mixed-ok"])[0][1]
+    assert rcc.plan(checks, config, "", False, labels=["split-later"])[0][1]["exempt"] == "true"
+    with pytest.raises(rcc.ConfigError):
+        rcc.plan(checks, {"exempt-labels": {"check-typo": "x"}}, "", False)
+
+
+def test_a_check_without_an_exempt_input_ignores_labels(tmp_path):
+    check = rcc.load_check(write_action(tmp_path, "check-pr-concerns", UNIFORM))
+    runs = rcc.plan({"check-pr-concerns": check}, {}, "", False, labels=["mixed-ok"])
+    assert "exempt" not in runs[0][1]
+
+
+def test_end_to_end_mixed_ok_label_lifts_check_pr_concerns(tmp_path):
+    """Run the real check-pr-concerns through the bundle on a mixed diff."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.email", "t@example.com")  # phi-allow
+    git(repo, "config", "user.name", "t")
+    (repo / "README.md").write_text("x\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "base")
+    (repo / "chapters").mkdir()
+    (repo / "chapters" / "new.qmd").write_text("# New\n")
+    (repo / "_quarto-website.yml").write_text("project: x\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "mixed")
+    config = repo / "cc.yml"
+    config.write_text("checks:\n" + "".join(
+        f"  {n}: false\n" for n in rcc.discover() if n != "check-pr-concerns"))
+    labels = tmp_path / "labels.txt"
+
+    def bundle(text):
+        labels.write_text(text)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+        env["RUN_CHECK_SUMMARY"] = str(tmp_path / "summary.md")
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--base-ref", "HEAD~1", "--config", str(config),
+             "--input-file", f"pr-labels={labels}"],
+            cwd=repo, capture_output=True, text=True, env=env)
+
+    proc = bundle("docs\n")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "title=check-pr-concerns" in proc.stdout
+    proc = bundle("docs\nmixed-ok\n")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("config", [
+    {"exempt-labels": {"check-a": "x"}},  # check-a declares no exempt input
+    {"exempt-labels": {"check-pr-concerns": ""}},  # empty label
+    {"exempt-labels": {"check-pr-concerns": None}},  # null label
+    {"exempt-labels": {"check-pr-concerns": "  "}},  # blank label
+    {"exempt-labels": {"check-pr-concerns": "a,b"}},  # a comma splits it
+    {"exempt-labels": ["check-pr-concerns"]},  # not a mapping
+])
+def test_bad_exempt_labels_are_rejected(tmp_path, config):
+    checks = exemptable_checks(tmp_path, "check-pr-concerns")
+    checks["check-a"] = rcc.load_check(write_action(tmp_path, "check-a", UNIFORM))
+    with pytest.raises(rcc.ConfigError):
+        rcc.plan(checks, config, "", False)
+
+
+def test_main_splits_pr_labels_on_commas_and_newlines(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(rcc, "discover", lambda: exemptable_checks(tmp_path, "check-pr-size"))
+    monkeypatch.setattr(rcc, "plan", lambda *a, **k: seen.append(a[-1]) or [])
+    nl = chr(10)
+    rcc.main(["--config", str(tmp_path / "none.yml"), "--list",
+              "--input", f"pr-labels=docs,mixed-ok{nl}size-exempt"])
+    assert seen == [["docs", "mixed-ok", "size-exempt"]]

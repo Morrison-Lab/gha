@@ -860,6 +860,11 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   so merging a check here is all of its wiring.
   It bundles a check whose `action.yml` has the uniform shape: a `base-ref` input, at most a setup-python step and one `python3` step on a script beside it, and env values that are all `${{ inputs.X }}`.
   A check of another shape is not bundled and keeps its own caller.
+  A bundled check with an `exempt` input (`check-pr-concerns`, `check-pr-size`) is lifted by its label (`mixed-ok`, `size-exempt`), the labels the standalone workflows use (gha#2456).
+  Label names are split on commas and newlines, so a label name holding a comma cannot lift a check and `exempt-labels:` rejects one.
+  The reusable workflow passes the labels from the event payload as `pr-labels` (comma-joined, since an expression has no newline escape), and needs no `pull-requests` permission, because widening permissions breaks callers.
+  The payload freezes the labels, so a reopen or a push refreshes them and a label added afterwards waits for one of those.
+  `EXEMPT_LABELS` in the script holds the defaults and `exempt-labels:` in the caller's config renames one, for a check that declares an `exempt` input only.
   It runs each check through `run-check/run-check.sh`, and the checks load `check-common/`, so keep both beside it.
 - `check-common/` (Python, stdlib only, gha#1856) is not a check: it holds `diffscope.py`, the one copy of the diff-scoping helpers.
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.

@@ -35,7 +35,20 @@ optional::
 
 A name in ``checks:`` that is not a bundled check, or an input a check does
 not declare, is an error, so a typo cannot silently leave a check at its
-defaults. ``base-ref`` and ``whole-tree`` come from the command line, never
+defaults.
+
+A check that declares an ``exempt`` input is lifted by a pull request label,
+as its standalone workflow is (gha#2456). The caller passes the labels (the
+``pr-labels`` event input, separated by commas or newlines, which the
+reusable workflow takes from the event payload), and the script sets ``exempt`` to ``true`` for a check
+whose label is among them. The labels are the standalone workflows' defaults
+(``EXEMPT_LABELS``), and a top-level ``exempt-labels:`` mapping in the
+config renames one::
+
+    exempt-labels:
+      check-pr-concerns: mixed-ok
+
+``base-ref`` and ``whole-tree`` come from the command line, never
 from the config, and so does ``diff-scoped``, the opposite of ``whole-tree``,
 for a check that scans the whole tree by default.
 
@@ -59,6 +72,12 @@ RUN_CHECK = GHA_ROOT / "run-check" / "run-check.sh"
 RUN_RE = re.compile(r'python3(?: -u)? "\$GITHUB_ACTION_PATH/([\w.-]+\.py)"')
 INPUT_RE = re.compile(r"\$\{\{\s*inputs\.([\w-]+)\s*\}\}")
 RESERVED = {"base-ref", "whole-tree", "diff-scoped"}
+# The label that lifts each check, as in its standalone workflow's
+# exempt-label input (gha#2456).
+EXEMPT_LABELS = {
+    "check-pr-concerns": "mixed-ok",
+    "check-pr-size": "size-exempt",
+}
 
 
 class ConfigError(Exception):
@@ -139,21 +158,41 @@ def read_config(path: Path | None) -> dict:
         return {}
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: the top level must be a mapping")
-    unknown = set(data) - {"defaults", "checks"}
+    unknown = set(data) - {"defaults", "checks", "exempt-labels"}
     if unknown:
         raise ConfigError(f"{path}: unknown key(s): {', '.join(sorted(unknown))}")
     return data
 
 
 def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool,
-         event_inputs: dict[str, str] | None = None):
+         event_inputs: dict[str, str] | None = None,
+         labels: list[str] | None = None):
     """Return (check, inputs) for each check to run, in name order.
 
     ``event_inputs`` (from --input) are values the event supplies, such as the
     pull request body; each goes to every check that declares the input, and
-    wins over the config.
+    wins over the config. ``labels`` are the pull request's labels; a check
+    with an ``exempt`` input gets ``exempt=true`` when its label is among them,
+    compared case-insensitively as the standalone workflows do.
     """
     event_inputs = event_inputs or {}
+    have = {label.strip().lower() for label in labels or [] if label.strip()}
+    renamed = config.get("exempt-labels") or {}
+    if not isinstance(renamed, dict):
+        raise ConfigError("'exempt-labels' must be a mapping")
+    bad_labels = sorted(
+        k for k in renamed if k not in checks or "exempt" not in checks[k].defaults)
+    if bad_labels:
+        raise ConfigError("exempt-labels: not a bundled check with an exempt input: "
+                          + ", ".join(bad_labels))
+    empty = sorted(k for k, v in renamed.items() if not as_text(v).strip())
+    if empty:
+        raise ConfigError(f"exempt-labels: empty label for: {', '.join(empty)}")
+    comma = sorted(k for k, v in renamed.items() if "," in as_text(v))
+    if comma:
+        raise ConfigError("exempt-labels: a label may not contain a comma "
+                          f"(labels are split on commas): {', '.join(comma)}")
+    exempt_labels = {**EXEMPT_LABELS, **renamed}
     defaults = config.get("defaults") or {}
     per_check = config.get("checks") or {}
     if not isinstance(defaults, dict) or not isinstance(per_check, dict):
@@ -180,6 +219,9 @@ def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool
         values = {k: as_text(v) for k, v in defaults.items() if k in check.defaults}
         values.update({k: as_text(v) for k, v in setting.items()})
         values.update({k: v for k, v in event_inputs.items() if k in check.defaults})
+        label = as_text(exempt_labels.get(name)).strip().lower()
+        if "exempt" in check.defaults and label and label in have:
+            values["exempt"] = "true"
         values["base-ref"] = base_ref
         if "whole-tree" in check.defaults:
             values["whole-tree"] = "true" if whole_tree else "false"
@@ -231,9 +273,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         event_inputs = parse_inputs(args.input, args.input_file)
+        labels = event_inputs.pop("pr-labels", "").replace(",", chr(10)).splitlines()
         checks = discover()
         runs = plan(checks, read_config(args.config), args.base_ref, args.whole_tree,
-                    event_inputs)
+                    event_inputs, labels)
         if args.only:
             unknown = sorted(set(args.only) - set(checks))
             if unknown:
