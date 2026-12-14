@@ -789,7 +789,7 @@
       ", " + edges.length + " dependencies, " + levels.length + " levels.";
     host.appendChild(p);
     var frame = document.createElement("div");  // what goes full screen: the menus, the key and the diagram
-    frame.className = "dg-frame";
+    frame.className = "dg-frame dg-fit";  // fitted by default, so a radial tree opens whole and centered in the column
     host.appendChild(frame);
     var controls = document.createElement("p");
     frame.appendChild(controls);
@@ -813,6 +813,7 @@
         bands[0].leaves.length > 1 ? "page" : state.group;  // one module: its pages are the rings' groups
       how.textContent = how0 + (state.layout === "rings" ? RINGS[ringGroup] : GROUPED[state.group]) +
         (state.group === "none" ? "" : "Arrows between groups are fainter than arrows within one.");
+      frame.classList.toggle("dg-square", state.layout !== "layered");  // radial and rings: square, so fit them on the page too
       s.textContent = "";
       s.appendChild(svg);
     }
@@ -829,17 +830,22 @@
      covers the page; the overlay marks the rest of the page inert, so keyboard focus and screen
      readers stay inside it, and stops the page behind it scrolling.  In full screen the diagram fits the screen, and a second button switches it
      to actual size, to scroll.  The button again, or Esc, exits.  The class dg-full marks either
-     kind of full screen, and dg-fit the fitted size; redraw() keeps both, since they sit on `frame`. */
+     kind of full screen, and dg-fit the fitted size; redraw() keeps both, since they sit on `frame`.
+     On the page, a square tree (radial or rings, marked dg-square) is fitted too: drawn at its own size it
+     is wider than the text column, so it opened scrolled to its left edge, its center off to the right.
+     Fitted, it shrinks to the column width, or to 90% of the window height if that is less, and is
+     centered; the same button shows it at actual size.  A layered tree keeps its actual size and scrolls. */
   var FULL_CSS =
     ".dg-scroll{overflow-x:auto}" +
+    ".dg-scroll>svg{display:block;margin:0 auto}" +  // centered when narrower than the column; a wider one starts at its left edge
     ".dg-frame.dg-full{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2000;margin:0;padding:0.8em 1em;" +
     "display:flex;flex-direction:column;overflow:auto;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#212529)}" +
     // never shorter than 12em, so on a short or zoomed screen the frame scrolls rather than squeezing the diagram away
     ".dg-frame.dg-full>.dg-scroll{flex:1 0 12em;min-height:12em;overflow-x:auto;overflow-y:auto}" +
     ".dg-frame.dg-full.dg-fit>.dg-scroll{overflow-x:hidden;overflow-y:hidden}" +
     ".dg-frame.dg-full.dg-fit>.dg-scroll>svg{width:100%;height:100%}" +
-    ".dg-frame .dg-fit-button{display:none}" +
-    ".dg-frame.dg-full .dg-fit-button{display:inline-block}";
+    ".dg-frame.dg-square.dg-fit:not(.dg-full)>.dg-scroll>svg{max-width:min(100%,90vh);height:auto}" +
+    ".dg-frame:not(.dg-full):not(.dg-square) .dg-fit-button{display:none}";
   function button(text, onClick) {
     var b = document.createElement("button");
     b.type = "button";
@@ -889,7 +895,11 @@
       if (on) frame.classList.add("dg-fit");
       overlay(on && current() !== frame);
       go.textContent = on ? "Exit full screen" : "Full screen";
-      fit.textContent = "Actual size";
+      label();
+    }
+    function label() {
+      fit.textContent = frame.classList.contains("dg-fit") ? "Actual size" :
+        frame.classList.contains("dg-full") ? "Fit to screen" : "Fit to page";
     }
     var go = button("Full screen", function () {
       if (frame.classList.contains("dg-full")) {
@@ -901,8 +911,8 @@
       } else show(true);
     });
     var fit = button("Actual size", function () {
-      var fitted = frame.classList.toggle("dg-fit");
-      fit.textContent = fitted ? "Actual size" : "Fit to screen";
+      frame.classList.toggle("dg-fit");
+      label();
     });
     fit.className += " dg-fit-button";
     function refused() { if (current() !== frame && !frame.classList.contains("dg-full")) show(true); }
