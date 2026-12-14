@@ -111,7 +111,8 @@ so a change that adds no line of a duplicate is not seen.
 That covers restoring a passage by deleting or moving only the comment markers
 around a commented-out copy on a live page,
 deleting an opt-out comment
-(on its own line, or inline, where the edited line alone is too short to score),
+(on its own line, or inline,
+where the edited line alone is too short to score),
 reordering paragraphs within a file
 when git diffs the neighbours rather than the paragraph,
 and adding a second copy to a file that already held one.
