@@ -385,10 +385,14 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
     The tree is read with ``git ls-tree`` and ``git cat-file`` rather than
     ``git archive``, which leaves out paths marked ``export-ignore`` while the
     HEAD side reads every file. A symlink that points inside the tree is
-    written as it is. One that points outside the tree is linked to whatever
-    the same path resolves to in the checkout, the file an include through it
-    reads at HEAD, so both ends read the same outside content and nothing it
-    holds counts as new; with no such path in the checkout it is left out.
+    written as it is, and an absolute one into the tree is rewritten to the
+    same path in `dest`. One that points outside the tree is linked to
+    whatever the same path resolves to in the checkout, the file an include
+    through it reads at HEAD, so both ends read the same outside content and
+    nothing it holds counts as new. When that path is missing in the checkout,
+    or resolves inside it (the PR replaced the link with a file, or pointed it
+    into the tree), the base link is left out rather than reading HEAD's
+    content.
     A submodule is a gitlink with no files, so each one is linked to the
     current checkout's copy, which is what an include into it reads at HEAD.
     """
@@ -415,6 +419,7 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
         return None
     out, pos = batch.stdout, 0
     root = dest.resolve()
+    checkout = Path(top.strip()).resolve()
     for mode, _, _, path in blobs:
         end = out.index(b"\n", pos)
         size = int(out[pos:end].split()[2])
@@ -424,13 +429,19 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
         target.parent.mkdir(parents=True, exist_ok=True)
         if mode == "120000":
             link = os.fsdecode(data)
-            inside = (target.parent / link).resolve()
-            if not os.path.isabs(link) and inside.is_relative_to(root):
-                target.symlink_to(link)
-                continue
-            here = Path(top.strip()) / path
-            if here.exists():
-                target.symlink_to(here.resolve())
+            if not os.path.isabs(link):
+                if (target.parent / link).resolve().is_relative_to(root):
+                    target.symlink_to(link)
+                    continue
+            else:
+                absolute = Path(link).resolve()
+                if absolute.is_relative_to(checkout):
+                    inside = dest / absolute.relative_to(checkout)
+                    target.symlink_to(os.path.relpath(inside, target.parent))
+                    continue
+            here = (checkout / path).resolve()
+            if here.exists() and not here.is_relative_to(checkout):
+                target.symlink_to(here)
         else:
             target.write_bytes(data)
     for mode, _, _, path in entries:

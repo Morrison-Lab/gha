@@ -442,6 +442,47 @@ def test_an_include_through_an_outside_symlink_is_not_new(tmp_path, monkeypatch)
     assert report.findings == [] and not report.skipped
 
 
+def test_an_outside_symlink_replaced_by_a_file_reports_the_files_findings(tmp_path, monkeypatch):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "_ext.qmd").write_text("Nothing here.\n", encoding="utf-8")
+    site = tmp_path / "site"
+    later = "---\ntitle: B\n---\n\n::: {#thm-later}\n## Later\nA result.\n:::\n"
+    write_site(site, {"a.qmd": "---\ntitle: A\n---\n\n{{< include ext/_ext.qmd >}}\n",
+                      "b.qmd": later}, order=["a.qmd", "b.qmd"])
+    os.symlink(str(outside), site / "ext")
+    _commit_base(site)
+    (site / "ext").unlink()
+    (site / "ext").mkdir()
+    (site / "ext" / "_ext.qmd").write_text("See @thm-later for this.\n", encoding="utf-8")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "replace the link with a file")
+    report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert [f.key[2] for f in report.findings] == ["thm-later"]
+    # The checkout's path now resolves inside the tree, so the base leaves the link out.
+    snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
+    assert snap is not None and not (snap / "ext").exists()
+
+
+def test_an_absolute_symlink_into_the_tree_reads_the_base_copy(tmp_path, monkeypatch):
+    site = tmp_path / "site"
+    later = "---\ntitle: B\n---\n\n::: {#thm-later}\n## Later\nA result.\n:::\n"
+    write_site(site, {"a.qmd": "---\ntitle: A\n---\n\n{{< include ext/_ext.qmd >}}\n",
+                      "b.qmd": later, "real/_ext.qmd": "Nothing here.\n"},
+               order=["a.qmd", "b.qmd"])
+    os.symlink(str((site / "real").resolve()), site / "ext")
+    _commit_base(site)
+    (site / "real" / "_ext.qmd").write_text("See @thm-later for this.\n", encoding="utf-8")
+    git(site, "commit", "-qam", "edit through the link")
+    report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert [f.key[2] for f in report.findings] == ["thm-later"]
+    # scan() moved into the site, which base_snapshot reads as the checkout.
+    snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
+    assert snap is not None
+    assert (snap / "ext").resolve() == (snap / "real").resolve()
+    assert (snap / "ext" / "_ext.qmd").read_text(encoding="utf-8") == "Nothing here.\n"
+
+
 def test_a_page_that_opens_with_an_include_keeps_its_own_name(tmp_path, monkeypatch):
     text = ("{{< include _intro.qmd >}}\n\n::: {#exr-a}\nUse [the table](a.qmd#tbl-data).\n:::\n\n"
             "::: {#exr-b}\nUse [the table](#tbl-data).\n:::\n\n"
