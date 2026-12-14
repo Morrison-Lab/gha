@@ -4332,11 +4332,11 @@
     ]
   },
   {
-    "objectID": "reference/check-recall-links.html#what-counts-as-a-link",
-    "href": "reference/check-recall-links.html#what-counts-as-a-link",
+    "objectID": "reference/check-recall-links.html#what-it-checks",
+    "href": "reference/check-recall-links.html#what-it-checks",
     "title": "check-recall-links.yml",
-    "section": "What counts as a link",
-    "text": "What counts as a link\nOutside code and HTML comments, anywhere inside the div, nested divs included:\n\na cross-reference such as @def-hyperplane;\na cross-site reference such as @mds:def-hyperplane;\na Markdown link whose target holds #def-, such as [hyperplane](page.html#def-hyperplane) or [hyperplane](#def-hyperplane);\na Markdown link to a cross-site reference, such as [hyperplane](@mds:def-hyperplane).\n\nA link to a theorem, an example, or a page with no #def- anchor does not count.",
+    "section": "What it checks",
+    "text": "What it checks\n\nWhat counts as a link\nOutside code and HTML comments, anywhere inside the div, nested divs included:\n\na cross-reference such as @def-variance;\na cross-site reference such as @pds:def-variance;\na Markdown link whose target holds #def-, such as [variance](page.html#def-variance) or [variance](#def-variance);\na Markdown link to a cross-site reference, such as [variance](@pds:def-variance).\n\nA link to a theorem, an example, or a page with no #def- anchor does not count.\n\n\nWhat it reads\nA div is a recall div when its attribute block holds the class .recall, as in ::: {.recall title=\"Recall: variance\"}, or its fence names recall alone, as in ::: recall. An unclosed recall div is reported too. Fences inside code blocks and HTML comments are not divs.\nA div passes when it carries &lt;!-- check-recall-links: allow: &lt;reason&gt; --&gt;. The comment may sit inside the div or on the line before its opening fence. The reason is required.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -4344,35 +4344,11 @@
     ]
   },
   {
-    "objectID": "reference/check-recall-links.html#what-it-reads",
-    "href": "reference/check-recall-links.html#what-it-reads",
+    "objectID": "reference/check-recall-links.html#writers-and-reviewers",
+    "href": "reference/check-recall-links.html#writers-and-reviewers",
     "title": "check-recall-links.yml",
-    "section": "What it reads",
-    "text": "What it reads\nA div is a recall div when its attribute block holds the class .recall, as in ::: {.recall title=\"Recall: hyperplane\"}, or its fence names recall alone, as in ::: recall. An unclosed recall div is reported too. Fences inside code blocks and HTML comments are not divs.\nA div passes when it carries &lt;!-- check-recall-links: allow: &lt;reason&gt; --&gt;. The comment may sit inside the div or on the line before its opening fence. The reason is required.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-recall-links.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-recall-links.html#for-writers",
-    "href": "reference/check-recall-links.html#for-writers",
-    "title": "check-recall-links.yml",
-    "section": "For writers",
-    "text": "For writers\nWhen a page restates a definition from elsewhere in its own notation, put the restatement in a recall div and link the term to the original #def- div. When the passage defines something new, make it a #def- div instead.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-recall-links.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-recall-links.html#for-reviewers",
-    "href": "reference/check-recall-links.html#for-reviewers",
-    "title": "check-recall-links.yml",
-    "section": "For reviewers",
-    "text": "For reviewers\nA restated definition in plain prose, such as “in this chapter’s notation, X is …”, is a finding: ask for a recall div. A recall div whose link points at a different term from the one it restates is a finding the check cannot see.",
+    "section": "Writers and reviewers",
+    "text": "Writers and reviewers\n\nFor writers\nWhen a page restates a definition from elsewhere in its own notation, put the restatement in a recall div and link the term to the original #def- div. When the passage defines something new, make it a #def- div instead.\n\n\nFor reviewers\nA restated definition in plain prose, such as “in this chapter’s notation, X is …”, is a finding: ask for a recall div. A recall div whose link points at a different term from the one it restates is a finding the check cannot see.",
     "crumbs": [
       "Overview",
       "Reference",

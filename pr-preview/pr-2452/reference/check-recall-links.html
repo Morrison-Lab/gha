@@ -1489,10 +1489,16 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#what-counts-as-a-link" id="toc-what-counts-as-a-link" class="nav-link active" data-scroll-target="#what-counts-as-a-link">What counts as a link</a></li>
+  <li><a href="#what-it-checks" id="toc-what-it-checks" class="nav-link active" data-scroll-target="#what-it-checks">What it checks</a>
+  <ul class="collapse">
+  <li><a href="#what-counts-as-a-link" id="toc-what-counts-as-a-link" class="nav-link" data-scroll-target="#what-counts-as-a-link">What counts as a link</a></li>
   <li><a href="#what-it-reads" id="toc-what-it-reads" class="nav-link" data-scroll-target="#what-it-reads">What it reads</a></li>
+  </ul></li>
+  <li><a href="#writers-and-reviewers" id="toc-writers-and-reviewers" class="nav-link" data-scroll-target="#writers-and-reviewers">Writers and reviewers</a>
+  <ul class="collapse">
   <li><a href="#for-writers" id="toc-for-writers" class="nav-link" data-scroll-target="#for-writers">For writers</a></li>
   <li><a href="#for-reviewers" id="toc-for-reviewers" class="nav-link" data-scroll-target="#for-reviewers">For reviewers</a></li>
+  </ul></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
@@ -1527,29 +1533,35 @@ cookieconsent.run({
 <p>Diff-scoped check that fails a recall div that links to no definition.</p>
 <p>A recall div, written <code>::: {.recall}</code>, restates in a page’s own notation a definition that another page or site makes. It tells the reader that the passage is a reminder, not a new definition, and it sends them to the original. The rule is psw’s recall-div rule, from Ezra’s pick of 2026-12-14 in the lds project (<a href="https://github.com/Morrison-Lab/gha/issues/2451">#2451</a>).</p>
 <p>A recall div with no link to the definition it restates is an unsourced definition in a coloured box, so the check fails it.</p>
-<section id="what-counts-as-a-link" class="level2">
-<h2 class="anchored" data-anchor-id="what-counts-as-a-link">What counts as a link</h2>
+<section id="what-it-checks" class="level2">
+<h2 class="anchored" data-anchor-id="what-it-checks">What it checks</h2>
+<section id="what-counts-as-a-link" class="level3">
+<h3 class="anchored" data-anchor-id="what-counts-as-a-link">What counts as a link</h3>
 <p>Outside code and HTML comments, anywhere inside the div, nested divs included:</p>
 <ul>
-<li>a cross-reference such as <code>@def-hyperplane</code>;</li>
-<li>a cross-site reference such as <code>@mds:def-hyperplane</code>;</li>
-<li>a Markdown link whose target holds <code>#def-</code>, such as <code>[hyperplane](page.html#def-hyperplane)</code> or <code>[hyperplane](#def-hyperplane)</code>;</li>
-<li>a Markdown link to a cross-site reference, such as <code>[hyperplane](@mds:def-hyperplane)</code>.</li>
+<li>a cross-reference such as <code>@def-variance</code>;</li>
+<li>a cross-site reference such as <code>@pds:def-variance</code>;</li>
+<li>a Markdown link whose target holds <code>#def-</code>, such as <code>[variance](page.html#def-variance)</code> or <code>[variance](#def-variance)</code>;</li>
+<li>a Markdown link to a cross-site reference, such as <code>[variance](@pds:def-variance)</code>.</li>
 </ul>
 <p>A link to a theorem, an example, or a page with no <code>#def-</code> anchor does not count.</p>
 </section>
-<section id="what-it-reads" class="level2">
-<h2 class="anchored" data-anchor-id="what-it-reads">What it reads</h2>
-<p>A div is a recall div when its attribute block holds the class <code>.recall</code>, as in <code>::: {.recall title="Recall: hyperplane"}</code>, or its fence names <code>recall</code> alone, as in <code>::: recall</code>. An unclosed recall div is reported too. Fences inside code blocks and HTML comments are not divs.</p>
+<section id="what-it-reads" class="level3">
+<h3 class="anchored" data-anchor-id="what-it-reads">What it reads</h3>
+<p>A div is a recall div when its attribute block holds the class <code>.recall</code>, as in <code>::: {.recall title="Recall: variance"}</code>, or its fence names <code>recall</code> alone, as in <code>::: recall</code>. An unclosed recall div is reported too. Fences inside code blocks and HTML comments are not divs.</p>
 <p>A div passes when it carries <code>&lt;!-- check-recall-links: allow: &lt;reason&gt; --&gt;</code>. The comment may sit inside the div or on the line before its opening fence. The reason is required.</p>
 </section>
-<section id="for-writers" class="level2">
-<h2 class="anchored" data-anchor-id="for-writers">For writers</h2>
+</section>
+<section id="writers-and-reviewers" class="level2">
+<h2 class="anchored" data-anchor-id="writers-and-reviewers">Writers and reviewers</h2>
+<section id="for-writers" class="level3">
+<h3 class="anchored" data-anchor-id="for-writers">For writers</h3>
 <p>When a page restates a definition from elsewhere in its own notation, put the restatement in a recall div and link the term to the original <code>#def-</code> div. When the passage defines something new, make it a <code>#def-</code> div instead.</p>
 </section>
-<section id="for-reviewers" class="level2">
-<h2 class="anchored" data-anchor-id="for-reviewers">For reviewers</h2>
+<section id="for-reviewers" class="level3">
+<h3 class="anchored" data-anchor-id="for-reviewers">For reviewers</h3>
 <p>A restated definition in plain prose, such as “in this chapter’s notation, X is …”, is a finding: ask for a recall div. A recall div whose link points at a different term from the one it restates is a finding the check cannot see.</p>
+</section>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
