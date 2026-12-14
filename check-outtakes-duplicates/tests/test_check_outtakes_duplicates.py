@@ -401,6 +401,37 @@ def test_backtick_in_an_earlier_comment_does_not_hide_the_opt_out(
     assert _flagged(_run("HEAD~1")) == []
 
 
+def test_opt_out_comment_holding_a_blank_line_exempts(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    kept = ("<!--\nouttakes-duplicate-ok: kept as the old wording\n\n"
+            "more detail\n-->\n" + BLOCK)
+    _commit(repo, {LIVE: OTHER + "\n" + kept}, "restore, kept on purpose")
+    assert _flagged(_run("HEAD~1")) == []
+
+
+def test_backtick_in_an_earlier_comment_with_a_blank_line(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    kept = ("<!--\nold note\n\nwith a stray ` backtick\n-->\n"
+            "<!-- outtakes-duplicate-ok: kept as the old wording -->\n"
+            + BLOCK.rstrip("\n") + " `x`\n")
+    _commit(repo, {LIVE: OTHER + "\n" + kept}, "restore, kept on purpose")
+    assert _flagged(_run("HEAD~1")) == []
+
+
+def test_opt_out_inside_a_comment_does_not_exempt_live_text(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    leaked = ("<!--\nOld draft note.\n\n"
+              "<!-- outtakes-duplicate-ok: old note -->\n"
+              + BLOCK + "-->\n")
+    _commit(repo, {LIVE: OTHER + "\n" + leaked}, "restore by copying")
+    assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
+
+
 def test_wrapped_code_span_does_not_split_a_duplicate(tmp_path, monkeypatch):
     repo = _repo(tmp_path, monkeypatch)
     words = BLOCK.split()

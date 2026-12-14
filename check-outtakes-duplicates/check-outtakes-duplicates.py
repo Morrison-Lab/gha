@@ -172,21 +172,7 @@ class Report(NamedTuple):
     status: str
 
 
-def is_opted_out(lines: List[str]) -> bool:
-    """Whether a paragraph's raw lines hold a closed opt-out comment.
-
-    Fences, comments and code spans are matched in one left-to-right pass
-    over the whole paragraph, as ``paragraphs`` shields them, so an opt-out
-    quoted in a code span does not count, a backtick inside an earlier
-    comment cannot pair with one in the prose, and a reason written in
-    backticks still counts.
-    """
-    for m in sov.CONSTRUCT.finditer("\n".join(lines)):
-        if m.group("fence") or m.group("tick"):
-            continue
-        if OK_RE.fullmatch(m.group(0)):
-            return True
-    return False
+OPT_MARK = "<!-- outtakes-duplicate-opt-out -->"
 
 
 def shield(m: re.Match) -> str:
@@ -194,11 +180,21 @@ def shield(m: re.Match) -> str:
 
     A code span that wraps across lines keeps a non-space mark on each
     continuation line, so it does not leave a blank line that would split
-    its paragraph in two.
+    its paragraph in two. A closed opt-out comment gets ``OPT_MARK`` on its
+    first and last lines, so the one file-wide pass that shields fences,
+    comments and code spans also decides which comments are opt-outs: an
+    opt-out quoted in a code span or inside another comment does not count,
+    a reason written in backticks still does, and a comment holding a blank
+    line marks the paragraph that its closing line joins.
     """
     if m.group("tick"):
         return "`_`" + ("\n" + sov.KEEP) * m.group(0).count("\n")
-    return sov.shield_construct(m)
+    if m.group("fence") or not OK_RE.fullmatch(m.group(0)):
+        return sov.shield_construct(m)
+    lines = [sov.KEEP if line.strip() else ""
+             for line in m.group(0).split("\n")]
+    lines[0] = lines[-1] = OPT_MARK
+    return "\n".join(lines)
 
 
 def paragraphs(raw: List[str], opted_in: bool = False
@@ -207,9 +203,9 @@ def paragraphs(raw: List[str], opted_in: bool = False
 
     Fenced code, HTML comments and code spans are shielded the way
     check-source-overlap shields them, so a comment keeps its paragraph whole
-    and a fence splits it. A paragraph whose raw text holds a closed opt-out
-    comment, outside a code span (either may run across lines), is left out
-    unless ``opted_in`` is set.
+    and a fence splits it. A paragraph holding a line that ``shield`` marked
+    as part of a closed opt-out comment, outside a code span (either may run
+    across lines), is left out unless ``opted_in`` is set.
     """
     joined = "\n".join(raw)
     shielded = sov.CONSTRUCT.sub(shield, joined).split("\n")
@@ -221,7 +217,7 @@ def paragraphs(raw: List[str], opted_in: bool = False
             continue
         if not block:
             continue
-        if opted_in or not is_opted_out([raw[n - 1] for n in block]):
+        if opted_in or not any(OPT_MARK in shielded[n - 1] for n in block):
             yield block, [shielded[n - 1] for n in block]
         block = []
 
@@ -264,9 +260,11 @@ def is_content(line: str) -> bool:
     """Whether a shielded line holds text, not only a blanked comment.
 
     ``check-source-overlap`` writes its opt-out marker onto the first and
-    last line of an ``overlap-ok`` comment, so that marker is not text.
+    last line of an ``overlap-ok`` comment, and ``shield`` writes
+    ``OPT_MARK`` onto an opt-out comment's, so neither marker is text.
     """
-    rest = line.replace(sov.KEEP, "").replace(OVERLAP_MARK, "")
+    rest = (line.replace(sov.KEEP, "").replace(OVERLAP_MARK, "")
+            .replace(OPT_MARK, ""))
     return bool(rest.strip())
 
 
