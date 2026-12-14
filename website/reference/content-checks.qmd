@@ -71,7 +71,9 @@ so a typo cannot silently leave a check at its defaults.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`.
+Grant it on the calling job, as the example does:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -82,7 +84,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # tag slide, with no change to this file. Turn checks off or set their inputs
 # in .github/content-checks.yml (see the reference page for its format).
 # No push trigger: a push has no base to diff against, so every check would skip.
-# Only contents:read is needed (the default), so no permissions block is required.
+# Grant contents:read on the job: zizmor and CodeQL flag a caller with no permissions block.
 name: Content checks
 
 on:
@@ -91,6 +93,8 @@ on:
 
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/content-checks.yml@v3
     # with:
     #   config: '.github/content-checks.yml'   # where the config file is
