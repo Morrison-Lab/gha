@@ -66,10 +66,9 @@ The check reads the site twice:
 as the pull request leaves it,
 and as it was at the merge base with `base-ref`.
 It reports the findings that the merge base does not have.
-A finding is matched by its kind,
-the text of its use's line,
-and the label or term it cites,
-not by line number or file,
+A finding is matched by three things:
+its kind, the text of the line that uses it, and the label or term it cites.
+It is not matched by line number or file,
 so a renamed subfile or a shifted line reports nothing.
 Every change that creates a forward reference is reported,
 though the pull request may never touch the use:
