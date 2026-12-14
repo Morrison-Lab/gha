@@ -342,6 +342,31 @@ def test_opted_out_paragraph_does_not_cover_a_new_copy_in_its_file(
     assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
 
 
+def test_moving_an_opted_out_paragraph_without_its_opt_out_is_flagged(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    page_b = "chapters/other.qmd"
+    kept = "<!-- outtakes-duplicate-ok: kept as the old wording -->\n" + BLOCK
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER + "\n" + kept, page_b: OTHER},
+            "base")
+    _commit(repo, {LIVE: OTHER, page_b: OTHER + "\n" + BLOCK},
+            "move it and drop the opt-out")
+    assert _flagged(_run("HEAD~1")) == [(page_b, False)]
+
+
+def test_deleting_an_opted_out_copy_does_not_cover_a_new_copy(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    page_b = "chapters/other.qmd"
+    page_c = "chapters/third.qmd"
+    kept = "<!-- outtakes-duplicate-ok: kept as the old wording -->\n" + BLOCK
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER + "\n" + BLOCK,
+                   page_b: OTHER + "\n" + kept, page_c: OTHER}, "base")
+    _commit(repo, {page_b: OTHER, page_c: OTHER + "\n" + BLOCK},
+            "delete the opted-out copy, add an un-opted one")
+    assert _flagged(_run("HEAD~1")) == [(page_c, False)]
+
+
 def test_opt_out_comment_across_lines_exempts(tmp_path, monkeypatch):
     repo = _repo(tmp_path, monkeypatch)
     _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")

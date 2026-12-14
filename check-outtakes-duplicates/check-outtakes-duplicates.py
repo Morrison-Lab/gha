@@ -34,8 +34,10 @@ error.
 Only new duplication counts in diff mode. In a changed file, a 6-gram is not
 scored when that file held it at the merge base outside an opted-out
 paragraph, or when it moved: at least one changed file on the same side
-(ignored paths left out) held it at the base and no longer does, and no more
-changed files there newly hold it than lost it. Both sets come from shielded
+(ignored paths left out) held it at the base outside an opted-out paragraph
+and no longer does, and no more changed files there newly hold it than lost
+it. So an opted-out paragraph covers no new copy of itself, in its own file
+or by moving to another. Both sets come from shielded
 paragraphs, so text inside a comment counts as neither.
 Editing a word of a paragraph that is already duplicated, or reflowing it,
 adds no new shared 6-gram and passes, and so does moving a paragraph between
@@ -49,9 +51,11 @@ Opt-out: ``<!-- outtakes-duplicate-ok: reason -->`` in a paragraph (on either
 side, outside a code span, closed, and on one line or across several) leaves
 that paragraph out, for a duplicate kept on purpose.
 
-Known gap: restoring a passage by deleting or moving only the comment markers
-around a commented-out copy on a live page adds no line of the passage when
-the diff shows only the markers changing, so that restore is not seen. A
+Known gaps: only added lines are scored, so a change that adds no line of a
+duplicate is not seen. That covers restoring a passage by deleting or moving
+only the comment markers around a commented-out copy on a live page, deleting
+an opt-out comment that sits on its own line, and reordering paragraphs
+within a file when git diffs the neighbours rather than the paragraph. A
 stale disabled include is not checked.
 
 Live pages are the tracked files the globs match, leaving out the outtakes and
@@ -424,24 +428,28 @@ def base_grams(base: str, rel: str) -> Tuple[Set[int], Set[int]]:
             paragraph_grams(rel, lines, opted_in=False))
 
 
-def moved_grams(before: Dict[str, Set[int]]) -> Set[int]:
+def moved_grams(bases: Dict[str, Tuple[Set[int], Set[int]]]) -> Set[int]:
     """Hashed 6-grams that moved between the changed files of one side.
 
     A 6-gram moved when at least one changed file no longer holds it and
     no more changed files newly hold it than lost it, so one deletion
-    covers one new copy and not two.
+    covers one new copy and not two. A loss counts only for text outside
+    an opted-out paragraph at the base, so deleting an opted-out copy does
+    not cover a new, un-opted copy elsewhere; a gain counts any paragraph,
+    so adding an opt-out to a paragraph is not a move.
 
     Args:
-        before: Each changed file of the side, with its 6-grams at the base.
+        bases: Each changed file of the side, with its ``(all, scored)``
+            6-grams at the base, as ``base_grams`` returns them.
 
     Returns:
         The 6-grams some changed file lost and no more files newly hold.
     """
     lost: Counter = Counter()
     gained: Counter = Counter()
-    for rel, held in before.items():
+    for rel, (held, scored) in bases.items():
         now = paragraph_grams(rel)
-        lost.update(held - now)
+        lost.update(scored - now)
         gained.update(now - held)
     return {gram for gram, count in lost.items() if gained[gram] <= count}
 
@@ -511,7 +519,7 @@ def added_lines(base_ref: str, globs: List[str], ignores: Patterns,
         sections = "".join(section for _, section in entries)
         added, _deleted = diffscope.parse_diff(sections)
         bases = {rel: base_grams(base, rel) for rel, _section in entries}
-        moved = moved_grams({rel: full for rel, (full, _) in bases.items()})
+        moved = moved_grams(bases)
         before = {rel: scored for rel, (_, scored) in bases.items()}
         for rel, numbered in added.items():
             keep = {n for n, text in numbered.items() if text.strip()}

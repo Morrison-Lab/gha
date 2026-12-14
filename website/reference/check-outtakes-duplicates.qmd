@@ -59,16 +59,19 @@ Only new duplication counts in diff mode.
 In a changed file, a word 6-gram is not scored
 when that file held it at the merge base outside an opted-out paragraph,
 or when it moved:
-at least one changed file on the same side held it at the base and no longer does,
+at least one changed file on the same side held it at the base,
+outside an opted-out paragraph, and no longer does,
 and no more changed files there newly hold it than lost it.
-So an opted-out paragraph does not cover a new copy of itself in the same file.
 Both sets come from the shielded paragraphs,
 so text inside a comment counts as neither.
-So editing a word of a paragraph that is already duplicated,
+
+Editing a word of a paragraph that is already duplicated,
 reflowing it, or moving it from one page to another passes.
 Copying a passage into a file that did not hold it is scored in full,
 unless the same change takes it off as many other files on that side,
 so one deletion does not cover two new copies.
+An opted-out paragraph covers no new copy of itself,
+neither in its own file nor by moving to another.
 
 Compared text is matched against each file on the other side
 by word 6-grams.
@@ -101,13 +104,15 @@ only the 6-grams that are not new go unscored.
 Adding the opt-out comment to a paragraph does not count as moving its text.
 A deletion in a path `paths-ignore` skips does not count.
 
-Restoring a passage by deleting or moving only the comment markers
-around a commented-out copy on a live page
-adds no line of the passage when the diff shows only the markers changing,
-so the check does not see that restore.
+Only added lines are scored,
+so a change that adds no line of a duplicate is not seen.
+That covers restoring a passage by deleting or moving only the comment markers
+around a commented-out copy on a live page,
+deleting an opt-out comment that sits on its own line,
+and reordering paragraphs within a file when git diffs the neighbours rather than the paragraph.
 The check does not look at disabled includes,
 so one left pointing at a deleted outtakes file is not flagged.
-A reviewer has to catch these two cases.
+A reviewer has to catch these cases.
 
 With no `base-ref` the check skips with a notice,
 and when a given `base-ref` cannot be diffed it skips with a warning,
