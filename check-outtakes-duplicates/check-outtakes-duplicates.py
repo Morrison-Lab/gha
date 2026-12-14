@@ -53,10 +53,10 @@ Opt-out: ``<!-- outtakes-duplicate-ok: reason -->`` in a paragraph (on either
 side, outside a code span) leaves that paragraph out, for a duplicate kept on
 purpose.
 
-Known gap: restoring a passage by deleting only the comment markers around a
-commented-out copy on a live page adds no line of the passage, so it is not
-seen, and neither is moving lines out of a comment into the text around it
-(a moved line is not added). A stale disabled include is not checked.
+Known gap: restoring a passage by deleting or moving only the comment markers
+around a commented-out copy on a live page adds no line of the passage when
+the diff shows only the markers changing, so that restore is not seen. A
+stale disabled include is not checked.
 
 Live pages are the tracked files the globs match, leaving out the outtakes and
 the paths ``OTD_PATHS_IGNORE`` matches. Outtakes files are the tracked files

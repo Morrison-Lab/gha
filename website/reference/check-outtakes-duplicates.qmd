@@ -31,6 +31,10 @@ A duplicate kept on purpose carries a reason:
 an HTML comment `<!-- outtakes-duplicate-ok: reason -->`
 in the paragraph, on either side, exempts it.
 The comment counts only outside a code span.
+The check accepts any reason,
+so the reviewer reads it:
+it has to say why both copies must stay,
+and "cleanup later" does not.
 
 ## Matching
 
@@ -98,13 +102,13 @@ and a line under six words is never counted as moved.
 Adding the opt-out comment to a paragraph does not count as moving its text.
 A deletion in a path `paths-ignore` skips does not count.
 
-Restoring a passage by deleting only the comment markers
-around a commented-out copy on a live page adds no line of the passage,
-and moving lines out of a comment into the text around it
-adds none either, since a moved line is not added.
+Restoring a passage by deleting or moving only the comment markers
+around a commented-out copy on a live page
+adds no line of the passage when the diff shows only the markers changing,
+so the check does not see that restore.
 The check does not look at disabled includes,
 so one left pointing at a deleted outtakes file is not flagged.
-A reviewer has to catch these three cases.
+A reviewer has to catch these two cases.
 
 With no `base-ref` the check skips with a notice,
 and when a given `base-ref` cannot be diffed it skips with a warning,
