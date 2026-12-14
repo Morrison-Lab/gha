@@ -300,10 +300,10 @@ def test_end_to_end_mixed_ok_label_lifts_check_pr_concerns(tmp_path):
              "--input-file", f"pr-labels={labels}"],
             cwd=repo, capture_output=True, text=True, env=env)
 
-    proc = bundle("docs\n")
+    proc = bundle('["docs"]')
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "title=check-pr-concerns" in proc.stdout
-    proc = bundle("docs\nmixed-ok\n")
+    proc = bundle('[\n  "docs",\n  "mixed-ok"\n]')
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
@@ -312,8 +312,6 @@ def test_end_to_end_mixed_ok_label_lifts_check_pr_concerns(tmp_path):
     {"exempt-labels": {"check-pr-concerns": ""}},  # empty label
     {"exempt-labels": {"check-pr-concerns": None}},  # null label
     {"exempt-labels": {"check-pr-concerns": "  "}},  # blank label
-    {"exempt-labels": {"check-pr-concerns": "a,b"}},  # a comma splits it
-    {"exempt-labels": {"check-pr-concerns": "a\nb"}},  # so does a line break
     {"exempt-labels": {"check-pr-concerns": ["mixed-ok"]}},  # a list, not a string
     {"exempt-labels": {"check-pr-concerns": {"label": "x"}}},  # a mapping
     {"exempt-labels": {"check-pr-concerns": False}},  # a boolean
@@ -331,27 +329,29 @@ def test_bad_exempt_labels_are_rejected(tmp_path, config):
         rcc.plan(checks, config, "", False)
 
 
-def test_main_splits_pr_labels_on_commas_and_newlines(tmp_path, monkeypatch):
+def test_main_reads_pr_labels_as_json(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(rcc, "discover", lambda: exemptable_checks(tmp_path, "check-pr-size"))
     monkeypatch.setattr(rcc, "plan", lambda *a, **k: seen.append(a[-1]) or [])
-    nl = chr(10)
     rcc.main(["--config", str(tmp_path / "none.yml"), "--list",
-              "--input", f"pr-labels=docs,mixed-ok{nl}size-exempt"])
-    assert seen == [["docs", "mixed-ok", "size-exempt"]]
+              "--input", 'pr-labels=["docs", "[WIP]", "size-exempt"]'])
+    assert seen == [["docs", "[WIP]", "size-exempt"]]
 
 
 def test_parse_labels_reads_a_json_array_whole():
     # The reusable workflow passes toJSON of the payload's label names, so a
-    # name holding a comma stays one name and cannot lift a check by a part.
-    assert rcc.parse_labels('[\n  "not, mixed-ok",\n  "docs"\n]') == ["not, mixed-ok", "docs"]
+    # name holding a comma or a bracket stays one name.
+    assert rcc.parse_labels('[\n  "not, mixed-ok",\n  "[WIP]"\n]') == ["not, mixed-ok", "[WIP]"]
+    assert rcc.parse_labels('["null"]') == ["null"]
     assert rcc.parse_labels("[]") == []
     assert rcc.parse_labels("null") == []
     assert rcc.parse_labels("") == []
-    assert rcc.parse_labels("docs, mixed-ok") == ["docs", " mixed-ok"]
 
 
-@pytest.mark.parametrize("text", ['["docs", 1]', '["docs", null]', "[not json"])
+@pytest.mark.parametrize("text", [
+    '["docs", 1]', '["docs", null]', "[not json", '{"a": "b"}', '"docs"',
+    "docs,mixed-ok",  # a plain list is not the JSON the workflow passes
+])
 def test_parse_labels_rejects_a_bad_json_value(text):
     with pytest.raises(rcc.ConfigError):
         rcc.parse_labels(text)

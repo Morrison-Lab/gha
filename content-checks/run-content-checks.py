@@ -40,7 +40,7 @@ defaults.
 A check that declares an ``exempt`` input is lifted by a pull request label,
 as its standalone workflow is (gha#2456). The caller passes the labels (the
 ``pr-labels`` event input: a JSON array of names, as the reusable workflow
-passes from the event payload, or names separated by commas or newlines),
+passes from the event payload),
 and the script sets ``exempt`` to ``true`` for a check
 whose label is among them. The labels are the standalone workflows' defaults
 (``EXEMPT_LABELS``), and a top-level ``exempt-labels:`` mapping in the
@@ -109,15 +109,14 @@ def as_text(value) -> str:
 def parse_labels(text: str) -> list[str]:
     """Return the label names in a pr-labels value.
 
-    A value that opens with ``[`` is a JSON array of names, which keeps a
-    name holding a comma whole; ``null`` (no pull request) is no labels.
-    Any other value is names separated by commas or newlines.
+    The value is a JSON array of names, as ``toJSON`` writes it, so a name
+    holding a comma or a bracket stays whole. An empty value or ``null``
+    (no pull request) is no labels. Anything else is a usage error rather
+    than a guess at another format.
     """
     stripped = text.strip()
-    if stripped == "null":
+    if stripped in ("", "null"):
         return []
-    if not stripped.startswith("["):
-        return stripped.replace(",", "\n").splitlines()
     try:
         names = json.loads(stripped)
     except json.JSONDecodeError as err:
@@ -149,11 +148,6 @@ def exempt_label_overrides(config: dict, checks: dict[str, Check]) -> dict[str, 
     empty = sorted(k for k, v in renamed.items() if not v.strip())
     if empty:
         raise ConfigError(f"exempt-labels: empty label for: {', '.join(empty)}")
-    split = sorted(k for k, v in renamed.items()
-                   if "," in v or len(v.strip().splitlines()) > 1)
-    if split:
-        raise ConfigError("exempt-labels: a label may not contain a comma or a "
-                          f"line break: {', '.join(split)}")
     return renamed
 
 

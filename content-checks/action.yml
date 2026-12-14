@@ -30,8 +30,8 @@ inputs:
     default: ''
   pr-labels:
     description: >-
-      The pull request's labels: a JSON array of names, as the reusable
-      workflow passes, or names separated by commas or newlines. A check that declares an
+      The pull request's labels as a JSON array of names, as the reusable
+      workflow passes them with toJSON; empty or null means none. A check that declares an
       exempt input (check-pr-concerns, check-pr-size) is lifted when its
       label is among them: mixed-ok and size-exempt by default, renamed
       through exempt-labels in the config (gha#2456).

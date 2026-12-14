@@ -38,7 +38,7 @@ The pull request's labels lift each check that declares an `exempt` input:
 the labels their standalone workflows use.
 The labels come from the event payload, so the job needs no extra permission.
 They arrive as a JSON array,
-so a label name holding a comma stays one name.
+so a label name holding a comma or a bracket stays one name.
 A reopen or a push refreshes them,
 and a label added afterwards is not seen until then.
 `base-ref` and `whole-tree` come from the workflow, never from the config.
@@ -71,10 +71,7 @@ and so is an input the check does not declare,
 so a typo cannot silently leave a check at its defaults.
 `exempt-labels:` maps a check to the label that lifts it, in place of its default.
 A check that declares no `exempt` input is an error as well,
-and so is a label that is not a string, is empty,
-or contains a comma or a line break,
-because a direct caller of the action may pass label names
-separated by commas or newlines.
+and so is a label that is not a string or is empty.
 
 ## Inputs
 
