@@ -32,26 +32,21 @@ the larger of the two settings is flagged, and ``OTD_MIN_RUN`` below 6 is an
 error.
 
 Only new duplication counts in diff mode. In a changed file, a 6-gram is not
-scored when that file held it at the merge base, or when another changed file
-on the same side held it there and no longer does (the text moved). Both sets
+scored when that file held it at the merge base, or when it moved: changed
+files on the same side (ignored paths left out) held it at the base, fewer of
+them hold it now, and no more of them newly hold it than lost it. Both sets
 come from shielded paragraphs, so text inside a comment counts as neither.
 Editing a word of a paragraph that is already duplicated, or reflowing it,
 adds no new shared 6-gram and passes, and so does moving a paragraph between
 files on one side. Copying a passage into a file that did not hold it is
-scored in full unless the same change takes it off another file on that side.
-
-A moved line is not added: an added line counts as moved when a line the diff
-deletes on the same side (live or outtakes, ignored paths left out) has the
-same text, or the same text with only its links or its British spelling
-changed (``check-common/diffscope.py``'s rule), and the line has 6-grams,
-all of which have left the changed files on that side. A line deleted and
-re-added in place, as when its paragraph is edited or reflowed, moves
-nothing, so a copy of it on another page is still new; a line under six
-words is never counted as moved.
+scored in full unless the same change takes it off as many other files on
+that side, so one deletion does not cover two new copies. Every added line
+stays in its run, so a moved line between restored lines does not split the
+run; only the 6-grams that are not new go unscored.
 
 Opt-out: ``<!-- outtakes-duplicate-ok: reason -->`` in a paragraph (on either
-side, outside a code span) leaves that paragraph out, for a duplicate kept on
-purpose.
+side, outside a code span, closed, and on one line or across several) leaves
+that paragraph out, for a duplicate kept on purpose.
 
 Known gap: restoring a passage by deleting or moving only the comment markers
 around a commented-out copy on a live page adds no line of the passage when
@@ -86,7 +81,7 @@ import importlib.util
 import os
 import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Dict, Iterator, List, NamedTuple, Optional, Pattern, Set, Tuple
 
 for _stream in (sys.stdout, sys.stderr):
@@ -120,7 +115,7 @@ DEFAULT_OUTTAKES = "**/outtakes/**"
 DEFAULT_MIN_WORDS = 15
 DEFAULT_MIN_RUN = 15
 DEFAULT_DENSITY = 0.6
-OK_RE = re.compile(r"<!--\s*outtakes-duplicate-ok:\s*(?!-->)\S")
+OK_RE = re.compile(r"<!--\s*outtakes-duplicate-ok:\s*(?!-->)\S.*?-->", re.S)
 LIVE, OUT = "live", "outtakes"
 
 LIVE_ADVICE = (
@@ -166,14 +161,26 @@ class Report(NamedTuple):
     status: str
 
 
+def is_opted_out(lines: List[str]) -> bool:
+    """Whether a paragraph's raw lines hold a closed opt-out comment.
+
+    Code spans are blanked over the whole paragraph first, since a span may
+    wrap across lines, so an opt-out quoted in a span does not count.
+    """
+    text = mdmask.PARAGRAPH_CODE_SPAN_RE.sub(
+        lambda m: " " * len(m.group(0)), "\n".join(lines))
+    return OK_RE.search(text) is not None
+
+
 def paragraphs(raw: List[str], opted_in: bool = False
                ) -> Iterator[Tuple[List[int], List[str]]]:
     """Yield (line numbers, shielded lines) for each paragraph of ``raw``.
 
     Fenced code, HTML comments and code spans are shielded the way
     check-source-overlap shields them, so a comment keeps its paragraph whole
-    and a fence splits it. A paragraph whose raw lines hold the opt-out
-    comment, outside a code span, is left out unless ``opted_in`` is set.
+    and a fence splits it. A paragraph whose raw text holds a closed opt-out
+    comment, outside a code span (either may run across lines), is left out
+    unless ``opted_in`` is set.
     """
     joined = "\n".join(raw)
     shielded = sov.CONSTRUCT.sub(sov.shield_construct, joined).split("\n")
@@ -185,9 +192,7 @@ def paragraphs(raw: List[str], opted_in: bool = False
             continue
         if not block:
             continue
-        opted_out = any(OK_RE.search(mdmask.mask_code_spans(raw[n - 1]))
-                        for n in block)
-        if opted_in or not opted_out:
+        if opted_in or not is_opted_out([raw[n - 1] for n in block]):
             yield block, [shielded[n - 1] for n in block]
         block = []
 
@@ -412,29 +417,25 @@ def base_grams(base: str, rel: str) -> Set[int]:
     return paragraph_grams(rel, text.splitlines())
 
 
-def is_moved(text: str, deleted: Set[str], moved: Set[int]) -> bool:
-    """Whether an added line is a moved line rather than new text.
+def moved_grams(before: Dict[str, Set[int]]) -> Set[int]:
+    """Hashed 6-grams that moved between the changed files of one side.
 
-    The diff must delete a line with the same text on the same side, and
-    every 6-gram of the line must have left the changed files on that side:
-    a line deleted and re-added in place (an edit or a reflow of its
-    paragraph) moves nothing, so a copy of it elsewhere is still new. A line
-    under six words has no 6-gram to test and is never a move; scoring
-    already skips the 6-grams of a real move through ``old``.
+    A 6-gram moved when as many changed files lost it as newly hold it, so
+    one deletion covers one new copy and not two.
 
     Args:
-        text: The added line.
-        deleted: The texts the diff deletes on this side.
-        moved: Hashed 6-grams that changed files on this side no longer hold.
+        before: Each changed file of the side, with its 6-grams at the base.
 
     Returns:
-        True for a moved line.
+        The 6-grams some changed file lost and no more files newly hold.
     """
-    if text not in deleted:
-        return False
-    words = sov.normalize_words(sov.strip_markup(text))
-    line_grams = {hash(gram) for gram in grams(words)}
-    return bool(line_grams) and line_grams <= moved
+    lost: Counter = Counter()
+    gained: Counter = Counter()
+    for rel, held in before.items():
+        now = paragraph_grams(rel)
+        lost.update(held - now)
+        gained.update(now - held)
+    return {gram for gram, count in lost.items() if gained[gram] <= count}
 
 
 def side_of(rel: str, ignores: Patterns, outtakes: Patterns) -> Optional[str]:
@@ -467,7 +468,7 @@ Added = Tuple[Dict[str, Tuple[str, Set[int]]], Dict[str, Set[int]]]
 
 def added_lines(base_ref: str, globs: List[str], ignores: Patterns,
                 outtakes: Patterns) -> Optional[Added]:
-    """Added lines since the merge base, moved lines left out.
+    """Added lines since the merge base, and the 6-grams not scored per file.
 
     Args:
         base_ref: The ref to diff against.
@@ -478,10 +479,10 @@ def added_lines(base_ref: str, globs: List[str], ignores: Patterns,
     Returns:
         ``({path: (side, added line numbers)}, {path: old 6-grams})``, or
         None when the base cannot be diffed. A file's old 6-grams, which are
-        not scored, are those it held at the base and those that some
-        changed file on its side held at the base and no longer holds (text
-        moved off that file). Both are taken from shielded paragraphs, so a
-        comment's text counts as neither.
+        not scored, are those it held at the base and those that the
+        changed files on its side moved between them (``moved_grams``). Both
+        are taken from shielded paragraphs, so a comment's text counts as
+        neither.
     """
     base_out = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     base = base_out.strip() if base_out else ""
@@ -500,14 +501,11 @@ def added_lines(base_ref: str, globs: List[str], ignores: Patterns,
     old: Dict[str, Set[int]] = {}
     for side, entries in by_side.items():
         sections = "".join(section for _, section in entries)
-        added, deleted = diffscope.parse_diff(sections)
-        before = {rel: base_grams(base, rel) for rel, _ in entries}
-        moved: Set[int] = set()
-        for rel, held in before.items():
-            moved |= held - paragraph_grams(rel)
+        added, _deleted = diffscope.parse_diff(sections)
+        before = {rel: base_grams(base, rel) for rel, _section in entries}
+        moved = moved_grams(before)
         for rel, numbered in added.items():
-            keep = {n for n, text in numbered.items()
-                    if text.strip() and not is_moved(text, deleted, moved)}
+            keep = {n for n, text in numbered.items() if text.strip()}
             if not keep:
                 continue
             kept[rel] = (side, keep)

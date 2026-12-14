@@ -30,7 +30,8 @@ so the check has nothing to flag.
 A duplicate kept on purpose carries a reason:
 an HTML comment `<!-- outtakes-duplicate-ok: reason -->`
 in the paragraph, on either side, exempts it.
-The comment counts only outside a code span.
+The comment counts only outside a code span and only when it is closed,
+and it may run across lines.
 The check accepts any reason,
 so the reviewer reads it:
 it has to say why both copies must stay,
@@ -57,14 +58,17 @@ which leaves out headings, labels, and short boilerplate.
 Only new duplication counts in diff mode.
 In a changed file, a word 6-gram is not scored
 when that file held it at the merge base,
-or when another changed file on the same side held it there and no longer does,
-because the text moved.
+or when it moved:
+changed files on the same side held it at the base,
+fewer of them hold it now,
+and no more of them newly hold it than lost it.
 Both sets come from the shielded paragraphs,
 so text inside a comment counts as neither.
 So editing a word of a paragraph that is already duplicated,
 reflowing it, or moving it from one page to another passes.
 Copying a passage into a file that did not hold it is scored in full,
-unless the same change takes it off another file on that side.
+unless the same change takes it off as many other files on that side,
+so one deletion does not cover two new copies.
 
 Compared text is matched against each file on the other side
 by word 6-grams.
@@ -91,14 +95,9 @@ still leaves the outtakes readable here.
 Only text a pull request adds is reported,
 so existing duplicates are never reflagged.
 A blank added line is not content.
-An added line counts as moved rather than new
-when the diff deletes a line on the same side (live or outtakes)
-with the same text, or the same text with only its links
-or its British spelling changed,
-and every word 6-gram of the line has left the changed files on that side.
-A line deleted and re-added in place,
-as when its paragraph is edited or reflowed, moves nothing,
-and a line under six words is never counted as moved.
+Every other added line stays in its run,
+so a moved line between restored lines does not split the run;
+only the 6-grams that are not new go unscored.
 Adding the opt-out comment to a paragraph does not count as moving its text.
 A deletion in a path `paths-ignore` skips does not count.
 

@@ -9382,18 +9382,52 @@ jobs:
           whole-tree: 'true'
           fail: 'true'
           min-words: '200'
-      - name: Check again with min-run and density out of reach
+      - name: Check again with min-run out of reach
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
           fail: 'true'
           min-run: '200'
-          density: '1.1'
       - name: Check the staged duplicate with fail off
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
           fail: 'false'
+      # An edited copy whose longest shared run is 12 words is flagged only
+      # through density, so a low density must fail and one out of reach pass.
+      - name: Stage an edited copy with no 15-word run
+        shell: bash
+        run: |
+          set -euo pipefail
+          para='Setting aside a tenth of the data for validation and a tenth for testing leaves the model fitting on the remaining eighty percent of it, and on a small dataset that costs twice over because each split shrinks the training sample further still.'
+          edited='Setting aside a tenth of the data for validation and a fifth for testing leaves the model fitting on the remaining eighty percent of what, and on a small dataset that costs twice over because each cut shrinks the training sample further still.'
+          printf '%s\n' "$edited" > _ci-otd/page.qmd
+          printf '%s\n' "$para" > _ci-otd/outtakes/_page.qmd
+          git add -f _ci-otd/page.qmd _ci-otd/outtakes/_page.qmd
+      - name: Check the edited copy with a low density, expecting a failure
+        id: otd-density-failure
+        continue-on-error: true
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          density: '0.4'
+      - name: Check the edited copy with density out of reach
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          density: '1.1'
+      - name: Assert the low-density call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.otd-density-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected a density of 0.4 to flag the edited copy, got outcome='$OUTCOME'"
+            exit 1
+          fi
       - name: Remove the staged files
         if: always()
         shell: bash

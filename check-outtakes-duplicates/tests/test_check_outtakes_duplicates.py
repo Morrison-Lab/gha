@@ -307,6 +307,56 @@ def test_short_line_deleted_elsewhere_does_not_split_a_restore(
     assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
 
 
+def test_long_line_moved_elsewhere_does_not_split_a_restore(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    page_b = "chapters/other.qmd"
+    first, second, third = BLOCK.splitlines()
+    middle = "which the reviewers asked about twice in the spring term,"
+    restored = first + "\n" + middle + "\n" + third + "\n"
+    _commit(repo, {OUT: restored, LIVE: OTHER, page_b: OTHER + "\n" + middle + "\n"},
+            "base")
+    _commit(repo, {LIVE: OTHER + "\n" + restored, page_b: OTHER},
+            "restore, and move the middle line off another page")
+    assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
+
+
+def test_one_deletion_does_not_cover_two_new_copies(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    page_b = "chapters/other.qmd"
+    page_c = "chapters/third.qmd"
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER + "\n" + BLOCK, page_b: OTHER,
+                   page_c: OTHER}, "base")
+    _commit(repo, {LIVE: OTHER, page_b: OTHER + "\n" + BLOCK,
+                   page_c: OTHER + "\n" + BLOCK}, "move one copy into two pages")
+    assert _flagged(_run("HEAD~1")) == [(page_b, False), (page_c, False)]
+
+
+def test_opt_out_comment_across_lines_exempts(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    kept = "<!--\nouttakes-duplicate-ok: kept as the old wording\n-->\n" + BLOCK
+    _commit(repo, {LIVE: OTHER + "\n" + kept}, "restore on purpose")
+    assert _flagged(_run("HEAD~1")) == []
+
+
+def test_unclosed_opt_out_does_not_exempt(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    kept = "<!-- outtakes-duplicate-ok: kept as the old wording\n" + BLOCK
+    _commit(repo, {LIVE: OTHER + "\n" + kept}, "restore")
+    assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
+
+
+def test_opt_out_in_a_wrapped_code_span_does_not_exempt(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    named = ("See `the marker\n<!-- outtakes-duplicate-ok: why -->` for details.\n"
+             + BLOCK)
+    _commit(repo, {LIVE: OTHER + "\n" + named}, "restore")
+    assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
+
+
 def test_opting_out_one_holder_does_not_hide_a_new_copy(tmp_path, monkeypatch):
     repo = _repo(tmp_path, monkeypatch)
     page_b = "chapters/other.qmd"

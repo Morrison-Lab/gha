@@ -8,10 +8,10 @@ description: >-
   or lightly edited copy still counts; code, comments (so a disabled include),
   math, tables, shortcodes and text shorter than `min-words` are not
   compared. Only new duplication counts: in a changed file, a word sequence
-  is not scored when that file held it at the merge base, or when another
-  changed file on the same side held it there and no longer does, so
-  editing, reflowing, or moving a paragraph that is already duplicated
-  passes. A
+  is not scored when that file held it at the merge base, or when it moved
+  between changed files on the same side (one deletion covers one new
+  copy), so editing, reflowing, or moving a paragraph that is already
+  duplicated passes. A
   `<!-- outtakes-duplicate-ok: reason -->` comment in a paragraph is a
   justified exception. Blocking by default.
 inputs:
