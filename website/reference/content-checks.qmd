@@ -1,0 +1,104 @@
+---
+title: "content-checks.yml"
+---
+
+One job that runs every diff-scoped content check in this repository
+on the lines a pull request adds (gha#1848).
+A repository used to need one caller workflow per check,
+so a check merged here ran nowhere until someone opened a caller pull request
+in each notes repository, and most checks had none (gha#1803).
+With this workflow, a check merged here runs in every caller
+after the next tag slide.
+
+## Which checks run
+
+The runner, `content-checks/run-content-checks.py`,
+finds the checks from their `action.yml` files.
+A check is bundled when its composite action has a uniform shape:
+
+- it declares a `base-ref` input, so it is diff-scoped;
+- its steps are an optional `actions/setup-python` step
+  and one `run:` step whose command is
+  `python3 "$GITHUB_ACTION_PATH/<script>.py"`;
+- each `env:` value of that step is one of the action's own inputs.
+
+A check with any other shape, such as one that installs packages,
+renders a site, or reads a second repository,
+still needs its own caller workflow.
+Run `python3 content-checks/run-content-checks.py --list`
+in a clone of this repository to see the bundled checks.
+
+Each check gets the environment its action would set:
+the input defaults in its `action.yml`,
+then the config's `defaults:`,
+then the config's settings for that check.
+The pull request body goes to each check that declares a `pr-body` input.
+`base-ref` and `whole-tree` come from the workflow, never from the config.
+A check runs through `run-check/run-check.sh`,
+which groups its output and titles its annotations.
+The job fails when any check fails, and names the checks that failed.
+
+## Config file
+
+The config file is optional.
+Without one, every bundled check runs at its own defaults.
+
+```yaml
+# .github/content-checks.yml
+defaults:              # every check that declares the input gets this value
+  paths-ignore: '_extensions/**,latex-macros/**'
+checks:
+  check-def-wiktionary: false      # do not run this check
+  check-prose-symbols:             # set this check's inputs
+    fail: false
+    globs: '*.qmd *.md'
+```
+
+A name under `checks:` that is not a bundled check is an error,
+and so is an input the check does not declare,
+so a typo cannot silently leave a check at its defaults.
+
+## Inputs
+
+| Input          | Type    | Default    | Description |
+| -------------- | ------- | ---------- | ----------- |
+| `config`       | string  | `'.github/content-checks.yml'` | The config file, relative to the repository root. |
+| `only`         | string  | `''`       | Space-separated check names to run instead of all of them. |
+| `whole-tree`   | boolean | `false`    | Scan every tracked file instead of only a PR's added lines. A check with no `whole-tree` input of its own skips, since it has no base to diff against. |
+| `submodules`   | boolean | `true`     | Check out submodules, for checks that read a macros file from one. Set `false` when the job token cannot read a submodule. |
+| `python-version` | string | `'3.x'`   | Python version to set up; empty uses the runner's `python3`. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/content-checks.yml in your repo.
+# Runs every diff-scoped content check in Morrison-Lab/gha in one job, on the
+# lines a pull request adds. A check added to gha runs here after gha's next
+# tag slide, with no change to this file. Turn checks off or set their inputs
+# in .github/content-checks.yml (see the reference page for its format).
+# No push trigger: a push has no base to diff against, so every check would skip.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Content checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/content-checks.yml@v3
+    # with:
+    #   config: '.github/content-checks.yml'   # where the config file is
+    #   only: 'check-heading-titles'           # run only these checks
+    #   whole-tree: true                       # scan every file, not just a PR's additions
+    #   submodules: false                      # skip a private submodule
+```
+
+See
+[`examples/content-checks.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/content-checks.yml)
+for the full caller stub.

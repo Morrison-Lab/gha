@@ -22,6 +22,7 @@ updates:
       # check needs no line here; one with no external `uses:` costs nothing.
       - "/check-*"
       - "/build-dependency-graph"
+      - "/content-checks"
       - "/lint-changed-files"
       - "/lint-changed-lines"
       - "/lint-workflows"

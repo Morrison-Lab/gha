@@ -73,6 +73,7 @@ website:
           - reference/landing-page.qmd
           - reference/check-answer-space.qmd
           - reference/check-derivations.qmd
+          - reference/content-checks.qmd
           - reference/check-links.qmd
           - reference/check-quarto-links.qmd
           - reference/check-quarto-prose.qmd

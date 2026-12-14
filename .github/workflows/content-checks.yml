@@ -1,0 +1,71 @@
+name: Content checks (reusable)
+
+# Runs every diff-scoped content check in Morrison-Lab/gha from one job
+# (gha#1848). A check is found from its action.yml, so a check merged into
+# gha runs here after the next tag slide, with no new caller workflow. The
+# caller's .github/content-checks.yml turns checks off and sets their inputs.
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up; empty uses the runner's python3.
+        type: string
+        default: '3.x'
+      whole-tree:
+        description: >-
+          Scan every tracked file instead of only the lines a pull request
+          adds. Use it to measure a corpus.
+        type: boolean
+        default: false
+      config:
+        description: >-
+          The config file, relative to the repository root. A missing file
+          runs every check at its defaults.
+        type: string
+        default: '.github/content-checks.yml'
+      only:
+        description: Space-separated check names to run instead of all of them.
+        type: string
+        default: ''
+      submodules:
+        description: >-
+          Check out submodules, for checks that read a macros file from one
+          (such as check-fform-paren). Set false for a repository with a
+          private submodule the job token cannot read.
+        type: boolean
+        default: true
+
+jobs:
+  content-checks:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so PR runs can diff added lines against the base.
+          fetch-depth: 0
+          submodules: ${{ inputs.submodules }}
+
+      - name: Run the content checks
+        uses: Morrison-Lab/gha/content-checks@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          whole-tree: ${{ inputs.whole-tree }}
+          config: ${{ inputs.config }}
+          only: ${{ inputs.only }}
+          pr-body: ${{ github.event.pull_request.body || '' }}
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
+          # it was built on. The payload's pull_request.base.sha can lag that tip,
+          # counting the base's newer commits as added by the PR (gha#1007).
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
