@@ -32,10 +32,11 @@ the larger of the two settings is flagged, and ``OTD_MIN_RUN`` below 6 is an
 error.
 
 Only new duplication counts in diff mode. In a changed file, a 6-gram is not
-scored when that file held it at the merge base, or when it moved: changed
-files on the same side (ignored paths left out) held it at the base, fewer of
-them hold it now, and no more of them newly hold it than lost it. Both sets
-come from shielded paragraphs, so text inside a comment counts as neither.
+scored when that file held it at the merge base outside an opted-out
+paragraph, or when it moved: at least one changed file on the same side
+(ignored paths left out) held it at the base and no longer does, and no more
+changed files there newly hold it than lost it. Both sets come from shielded
+paragraphs, so text inside a comment counts as neither.
 Editing a word of a paragraph that is already duplicated, or reflowing it,
 adds no new shared 6-gram and passes, and so does moving a paragraph between
 files on one side. Copying a passage into a file that did not hold it is
@@ -381,26 +382,27 @@ def compare(chunks: List[Chunk], files: List[str], min_run: int,
     return found
 
 
-def paragraph_grams(rel: str, raw: Optional[List[str]] = None) -> Set[int]:
+def paragraph_grams(rel: str, raw: Optional[List[str]] = None,
+                    opted_in: bool = True) -> Set[int]:
     """Hashed 6-grams in the paragraphs of one file, shielded as for scoring.
-
-    Paragraphs that carry the opt-out comment are included, so adding the
-    opt-out to a paragraph does not count as moving its text away.
 
     Args:
         rel: The file's path.
         raw: The file's lines; read from ``rel`` when None.
+        opted_in: Include the paragraphs that carry the opt-out comment. They
+            are included when counting moves, so adding the opt-out to a
+            paragraph does not count as moving its text away.
 
     Returns:
         The hash of each 6-gram of each paragraph; none for a missing file.
     """
     held: Set[int] = set()
-    for chunk in file_chunks(rel, None, N, raw, opted_in=True):
+    for chunk in file_chunks(rel, None, N, raw, opted_in=opted_in):
         held.update(hash(gram) for gram in grams(chunk.words))
     return held
 
 
-def base_grams(base: str, rel: str) -> Set[int]:
+def base_grams(base: str, rel: str) -> Tuple[Set[int], Set[int]]:
     """Hashed 6-grams in the base version of one file.
 
     Args:
@@ -408,20 +410,26 @@ def base_grams(base: str, rel: str) -> Set[int]:
         rel: A file the diff touches.
 
     Returns:
-        The 6-grams of ``rel`` at ``base``, shielded as for scoring; none
-        when the base lacks the file.
+        ``(all, scored)``: the 6-grams of ``rel`` at ``base``, shielded as
+        for scoring, with and without the opted-out paragraphs; both empty
+        when the base lacks the file. Only ``scored`` exempts the file's
+        own added text, so an opted-out paragraph does not cover a new,
+        un-opted copy of itself in the same file.
     """
     text = diffscope.run_git(["show", f"{base}:{rel}"])
     if text is None:
-        return set()
-    return paragraph_grams(rel, text.splitlines())
+        return set(), set()
+    lines = text.splitlines()
+    return (paragraph_grams(rel, lines),
+            paragraph_grams(rel, lines, opted_in=False))
 
 
 def moved_grams(before: Dict[str, Set[int]]) -> Set[int]:
     """Hashed 6-grams that moved between the changed files of one side.
 
-    A 6-gram moved when as many changed files lost it as newly hold it, so
-    one deletion covers one new copy and not two.
+    A 6-gram moved when at least one changed file no longer holds it and
+    no more changed files newly hold it than lost it, so one deletion
+    covers one new copy and not two.
 
     Args:
         before: Each changed file of the side, with its 6-grams at the base.
@@ -502,8 +510,9 @@ def added_lines(base_ref: str, globs: List[str], ignores: Patterns,
     for side, entries in by_side.items():
         sections = "".join(section for _, section in entries)
         added, _deleted = diffscope.parse_diff(sections)
-        before = {rel: base_grams(base, rel) for rel, _section in entries}
-        moved = moved_grams(before)
+        bases = {rel: base_grams(base, rel) for rel, _section in entries}
+        moved = moved_grams({rel: full for rel, (full, _) in bases.items()})
+        before = {rel: scored for rel, (_, scored) in bases.items()}
         for rel, numbered in added.items():
             keep = {n for n, text in numbered.items() if text.strip()}
             if not keep:

@@ -57,11 +57,11 @@ which leaves out headings, labels, and short boilerplate.
 
 Only new duplication counts in diff mode.
 In a changed file, a word 6-gram is not scored
-when that file held it at the merge base,
+when that file held it at the merge base outside an opted-out paragraph,
 or when it moved:
-changed files on the same side held it at the base,
-fewer of them hold it now,
-and no more of them newly hold it than lost it.
+at least one changed file on the same side held it at the base and no longer does,
+and no more changed files there newly hold it than lost it.
+So an opted-out paragraph does not cover a new copy of itself in the same file.
 Both sets come from the shielded paragraphs,
 so text inside a comment counts as neither.
 So editing a word of a paragraph that is already duplicated,

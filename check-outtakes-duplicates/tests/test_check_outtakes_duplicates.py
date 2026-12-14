@@ -2,7 +2,7 @@
 
 Covers both directions (restored to a live page, sent to the outtakes without
 being removed), what is ignored (short paragraphs, disabled includes, code,
-the opt-out comment), the moved-line exemption, paths-ignore leaving the
+the opt-out comment), moves between files on one side, paths-ignore leaving the
 outtakes readable, diff scoping, the whole-tree count, the skip-not-fallback
 guard, and the defaults the action, the reusable workflow and the script
 share.
@@ -156,7 +156,7 @@ def test_opt_out_without_a_reason_does_not_exempt(tmp_path, monkeypatch):
     assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
 
 
-def test_moved_line_is_not_added(tmp_path, monkeypatch):
+def test_moving_a_paragraph_between_pages_passes(tmp_path, monkeypatch):
     repo = _repo(tmp_path, monkeypatch)
     page_b = "chapters/other.qmd"
     _commit(repo, {OUT: BLOCK, LIVE: OTHER + "\n" + BLOCK, page_b: OTHER}, "base")
@@ -330,6 +330,16 @@ def test_one_deletion_does_not_cover_two_new_copies(tmp_path, monkeypatch):
     _commit(repo, {LIVE: OTHER, page_b: OTHER + "\n" + BLOCK,
                    page_c: OTHER + "\n" + BLOCK}, "move one copy into two pages")
     assert _flagged(_run("HEAD~1")) == [(page_b, False), (page_c, False)]
+
+
+def test_opted_out_paragraph_does_not_cover_a_new_copy_in_its_file(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    kept = "<!-- outtakes-duplicate-ok: kept as the old wording -->\n" + BLOCK
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER + "\n" + kept}, "base")
+    _commit(repo, {LIVE: OTHER + "\n" + kept + "\n" + BLOCK},
+            "add an un-opted copy beside the opted-out one")
+    assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
 
 
 def test_opt_out_comment_across_lines_exempts(tmp_path, monkeypatch):
