@@ -120,8 +120,7 @@ class Finding(NamedTuple):
     def_source: str
     def_number: int
     once: str = ""  # findings sharing a non-empty key are reported once, the first in scope
-    via: Tuple[Tuple[str, int], ...] = ()      # the use line's include chain
-    def_via: Tuple[Tuple[str, int], ...] = ()  # the definition line's include chain
+    via: Tuple[Tuple[str, int], ...] = ()  # the use line's include chain, outermost first
     # What the finding is, without line numbers or paths: its kind, the use
     # line's text, and the label or term it reaches for. A diff-scoped run
     # reports the head findings whose key the base does not have.
@@ -251,7 +250,7 @@ def same_page(lines: List[Line], prefixes: Set[str],
                     f"further down ({d.source}:{d.number}), so the reader meets "
                     f"the citation first. Move the div below @{lab}, or move "
                     f"@{lab} above it.",
-                    d.source, d.number, via=ln.via, def_via=d.via,
+                    d.source, d.number, via=ln.via,
                     key=("same-page", ln.text.strip(), lab)))
     return out
 
@@ -322,7 +321,7 @@ def reading_order(pages: List[List[Line]], mentions: bool,
                     f"Cites @{lab}, which is first defined on a later page in "
                     f"reading order ({d.source}:{d.number}). Define it on or "
                     f"before this page, or move this passage after it.",
-                    d.source, d.number, via=ln.via, def_via=d.via,
+                    d.source, d.number, via=ln.via,
                     key=("citation", ln.text.strip(), lab)))
     if not mentions:
         return out
@@ -364,7 +363,7 @@ def reading_order(pages: List[List[Line]], mentions: bool,
                     f'Mentions "{m.group(0)}", whose definition is {where} '
                     f"({d.source}:{d.number}). Introduce the term first, or "
                     f"reword so this passage does not rely on it.",
-                    d.source, d.number, f"mention:{p}:{key}", ln.via, d.via,
+                    d.source, d.number, f"mention:{p}:{key}", ln.via,
                     ("mention", ln.text.strip(), key)))
     return out
 
@@ -373,7 +372,6 @@ class Report(NamedTuple):
     findings: List[Finding]
     pages: int
     skipped: str
-    note: str = ""
 
 
 def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
@@ -386,15 +384,14 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
     ``git archive``, which leaves out paths marked ``export-ignore`` while the
     HEAD side reads every file. A symlink that points inside the tree is
     written as it is, and an absolute one into the tree is rewritten to the
-    same path in `dest`. One that points outside the tree is linked to
-    whatever the same path resolves to in the checkout, the file an include
-    through it reads at HEAD, so both ends read the same outside content and
-    nothing it holds counts as new. When that path is missing in the checkout,
-    or resolves inside it (the PR replaced the link with a file, or pointed it
-    into the tree), the base link is left out rather than reading HEAD's
-    content.
+    same path in `dest`. One that points outside the tree is linked to its
+    own target, resolved from the checkout, so each end reads the content its
+    own link names; when that target is missing or inside the checkout, the
+    base link is left out rather than reading HEAD's content.
     A submodule is a gitlink with no files, so each one is linked to the
-    current checkout's copy, which is what an include into it reads at HEAD.
+    current checkout's copy, which is what an include into it reads at HEAD,
+    while the checkout still has a submodule there; a submodule the PR
+    replaced with ordinary files is left out.
     """
     base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     top = diffscope.run_git(["rev-parse", "--show-toplevel"])
@@ -433,20 +430,20 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
                 if (target.parent / link).resolve().is_relative_to(root):
                     target.symlink_to(link)
                     continue
+                own = ((checkout / path).parent / link).resolve()
             else:
-                absolute = Path(link).resolve()
-                if absolute.is_relative_to(checkout):
-                    inside = dest / absolute.relative_to(checkout)
+                own = Path(link).resolve()
+                if own.is_relative_to(checkout):
+                    inside = dest / own.relative_to(checkout)
                     target.symlink_to(os.path.relpath(inside, target.parent))
                     continue
-            here = (checkout / path).resolve()
-            if here.exists() and not here.is_relative_to(checkout):
-                target.symlink_to(here)
+            if own.exists() and not own.is_relative_to(checkout):
+                target.symlink_to(own)
         else:
             target.write_bytes(data)
     for mode, _, _, path in entries:
         here = Path(top.strip()) / path
-        if mode == "160000" and here.exists():
+        if mode == "160000" and (here / ".git").exists():
             there = dest / path
             there.parent.mkdir(parents=True, exist_ok=True)
             there.symlink_to(here, target_is_directory=True)
@@ -540,6 +537,14 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
     return Report(unique, npages, "")
 
 
+def included(via: Tuple[Tuple[str, int], ...]) -> str:
+    """The sentence naming the include lines that brought a line in, or ''."""
+    if not via:
+        return ""
+    chain = ", then ".join(f"{src}:{n}" for src, n in via)
+    return f" (This line is included through {chain}.)"
+
+
 def main() -> int:
     base_ref = os.environ.get("CFX_BASE_REF", "").strip()
     whole_tree = diffscope.env_flag("CFX_WHOLE_TREE", False)
@@ -565,14 +570,12 @@ def main() -> int:
               f"({report.skipped}; not falling back to a whole-tree scan, which "
               f"would report every forward reference the site already has).")
         return 0
-    if report.note:
-        print(f"::notice::{report.note}.")
     scope = ("whole tree" if whole_tree
              else f"forward references the site did not have at the merge base of {base_ref}")
     print(f"Read {report.pages} page(s) in sidebar order (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
-        print(f"::{severity} file={f.source},line={f.number}::{f.message}")
+        print(f"::{severity} file={f.source},line={f.number}::{f.message}{included(f.via)}")
     if not report.findings:
         print("No forward references found.")
         return 0

@@ -27,9 +27,10 @@ inputs:
     default: ''
   whole-tree:
     description: >-
-      Report every forward reference in the site, and print the total. Run it
-      before and after moving content between pages, and state the two counts
-      in the pull request. `base-ref` is ignored when this is 'true'.
+      Report every forward reference in the site, and print the total. Before
+      moving content between pages, read its findings to find the uses the
+      move strands, and count those uses by hand: the total misses repeated
+      mentions and short terms. `base-ref` is ignored when this is 'true'.
     default: 'false'
   config:
     description: >-

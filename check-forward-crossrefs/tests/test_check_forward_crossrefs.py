@@ -14,6 +14,7 @@ The script's name has a hyphen, so load it by path.
 
 import importlib.util
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -459,9 +460,9 @@ def test_an_outside_symlink_replaced_by_a_file_reports_the_files_findings(tmp_pa
     git(site, "commit", "-qm", "replace the link with a file")
     report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
     assert [f.key[2] for f in report.findings] == ["thm-later"]
-    # The checkout's path now resolves inside the tree, so the base leaves the link out.
+    # The base link keeps its own outside target, not the checkout's new directory.
     snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
-    assert snap is not None and not (snap / "ext").exists()
+    assert snap is not None and (snap / "ext").resolve() == outside.resolve()
 
 
 def test_an_absolute_symlink_into_the_tree_reads_the_base_copy(tmp_path, monkeypatch):
@@ -481,6 +482,65 @@ def test_an_absolute_symlink_into_the_tree_reads_the_base_copy(tmp_path, monkeyp
     assert snap is not None
     assert (snap / "ext").resolve() == (snap / "real").resolve()
     assert (snap / "ext" / "_ext.qmd").read_text(encoding="utf-8") == "Nothing here.\n"
+
+
+@pytest.mark.parametrize("absolute", [True, False])
+def test_an_outside_symlink_retargeted_outside_reports_the_new_targets_findings(
+        absolute, tmp_path, monkeypatch):
+    out1, out2 = tmp_path / "out1", tmp_path / "out2"
+    out1.mkdir()
+    out2.mkdir()
+    (out1 / "_ext.qmd").write_text("Nothing here.\n", encoding="utf-8")
+    (out2 / "_ext.qmd").write_text("See @thm-later for this.\n", encoding="utf-8")
+    site = tmp_path / "site"
+    later = "---\ntitle: B\n---\n\n::: {#thm-later}\n## Later\nA result.\n:::\n"
+    write_site(site, {"a.qmd": "---\ntitle: A\n---\n\n{{< include ext/_ext.qmd >}}\n",
+                      "b.qmd": later}, order=["a.qmd", "b.qmd"])
+    os.symlink(str(out1) if absolute else "../out1", site / "ext")
+    _commit_base(site)
+    (site / "ext").unlink()
+    os.symlink(str(out2) if absolute else "../out2", site / "ext")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "point the link at another directory")
+    report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert [f.key[2] for f in report.findings] == ["thm-later"]
+
+
+def test_a_submodule_replaced_by_files_reports_the_files_findings(tmp_path, monkeypatch):
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    (mod / "_ext.qmd").write_text("Nothing here.\n", encoding="utf-8")
+    _commit_base(mod)
+    site = tmp_path / "site"
+    later = "---\ntitle: B\n---\n\n::: {#thm-later}\n## Later\nA result.\n:::\n"
+    write_site(site, {"a.qmd": "---\ntitle: A\n---\n\n{{< include mod/_ext.qmd >}}\n",
+                      "b.qmd": later}, order=["a.qmd", "b.qmd"])
+    git(site, "init", "-q")
+    git(site, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(mod), "mod")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "base")
+    git(site, "rm", "-q", "--cached", "mod")
+    (site / ".gitmodules").unlink()
+    shutil.rmtree(site / "mod")
+    (site / "mod").mkdir()
+    (site / "mod" / "_ext.qmd").write_text("See @thm-later for this.\n", encoding="utf-8")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "vendor the submodule's files")
+    report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert [f.key[2] for f in report.findings] == ["thm-later"]
+
+
+def test_main_names_the_include_lines_of_a_finding(tmp_path, monkeypatch, capsys):
+    later = "---\ntitle: B\n---\n\n::: {#thm-later}\n## Later\nA result.\n:::\n"
+    write_site(tmp_path, {"a.qmd": "---\ntitle: A\n---\n\n{{< include _ext.qmd >}}\n",
+                          "_ext.qmd": "See @thm-later for this.\n", "b.qmd": later},
+               order=["a.qmd", "b.qmd"])
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CFX_WHOLE_TREE", "true")
+    assert cfx.main() == 0
+    out = capsys.readouterr().out
+    assert "file=_ext.qmd,line=1::" in out
+    assert "(This line is included through a.qmd:5.)" in out
 
 
 def test_a_page_that_opens_with_an_include_keeps_its_own_name(tmp_path, monkeypatch):

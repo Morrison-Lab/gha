@@ -50,8 +50,11 @@ A pragma with no reason exempts nothing.
 
 - Writers:
   before moving content between pages,
-  run the check with `whole-tree: true` before and after the move,
-  and state both totals in the pull request.
+  run the check with `whole-tree: true` to find the uses the move strands,
+  count those uses by hand,
+  and state the count in the pull request.
+  The total misses repeated mentions and short terms,
+  so it is not that count.
   Fix a finding by moving the use below its target,
   by moving the target up,
   or by rewording so the passage does not rely on the term.
