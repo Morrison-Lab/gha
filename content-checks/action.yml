@@ -1,0 +1,70 @@
+name: Content checks
+description: >-
+  Run every diff-scoped content check in this repository from one call.
+  The checks are found from their action.yml files, so a check merged here
+  runs in every caller after the next tag slide, with no new caller workflow
+  (gha#1848). A config file in the caller turns checks off and sets their
+  inputs. Installs PyYAML in a virtual environment under the runner's temp
+  directory.
+inputs:
+  python-version:
+    description: Python version to set up; empty uses the runner's python3.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Ref to diff against. Empty makes each check skip, as it does when called
+      alone.
+    default: ''
+  whole-tree:
+    description: Scan every tracked file instead of the lines a diff adds.
+    default: 'false'
+  config:
+    description: >-
+      The caller's config file. A missing file runs every check at its
+      defaults.
+    default: '.github/content-checks.yml'
+  pr-body:
+    description: >-
+      The pull request body, for the checks that declare a pr-body input
+      (such as check-removed-content).
+    default: ''
+  only:
+    description: Space-separated check names to run instead of all of them.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      if: inputs.python-version != ''
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install PyYAML
+      shell: bash
+      run: |
+        set -euo pipefail
+        python3 -m venv "$RUNNER_TEMP/content-checks-venv"
+        "$RUNNER_TEMP/content-checks-venv/bin/python" -m pip install --quiet \
+          -r "$GITHUB_ACTION_PATH/requirements.txt"
+
+    - name: Run the content checks
+      shell: bash
+      env:
+        CC_BASE_REF: ${{ inputs.base-ref }}
+        CC_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CC_CONFIG: ${{ inputs.config }}
+        CC_PR_BODY: ${{ inputs.pr-body }}
+        CC_ONLY: ${{ inputs.only }}
+      run: |
+        set -euo pipefail
+        args=(--base-ref "$CC_BASE_REF" --config "$CC_CONFIG")
+        if [ "$CC_WHOLE_TREE" = "true" ]; then args+=(--whole-tree); fi
+        if [ -n "$CC_PR_BODY" ]; then
+          printf '%s' "$CC_PR_BODY" > "$RUNNER_TEMP/content-checks-pr-body.txt"
+          args+=(--input-file "pr-body=$RUNNER_TEMP/content-checks-pr-body.txt")
+        fi
+        read -r -a only <<< "$CC_ONLY"
+        for name in "${only[@]}"; do args+=(--only "$name"); done
+        "$RUNNER_TEMP/content-checks-venv/bin/python" -u \
+          "$GITHUB_ACTION_PATH/run-content-checks.py" "${args[@]}"

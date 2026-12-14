@@ -1399,6 +1399,79 @@ jobs:
         if: always()
         shell: bash
         run: git rm -rf --cached -q _ci-heading-titles || true
+  # content-checks is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/content-checks@v3` does not resolve until the tag
+  # slides past the merge. Exercise the local composite directly. The unit
+  # tests cover discovery, the config and the precedence; the calls below
+  # prove action.yml wires the inputs and that a failing check fails the job.
+  content-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run content-checks unit tests and list the bundled checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 PyYAML==6.0.3
+          python3 -m pytest content-checks/tests/ -v
+          count=$(python3 content-checks/run-content-checks.py --list | wc -l)
+          if [ "$count" -lt 20 ]; then
+            echo "::error::expected at least 20 bundled checks, found $count"
+            exit 1
+          fi
+      # Stage a page with a clickbait heading and a config that ignores the
+      # rest of the tree, and assert that the bundled heading-titles check
+      # fails the call.
+      - name: Stage a page with a clickbait heading
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-content-checks
+          printf '%s\n' '---' 'title: "T"' '---' '' '# What the coefficients mean' > _ci-content-checks/page.qmd
+          git add -f _ci-content-checks/page.qmd
+          printf '%s\n' 'defaults:' "  globs: '_ci-content-checks/*.qmd'" > "$RUNNER_TEMP/cc-on.yml"
+          printf '%s\n' 'defaults:' "  globs: '_ci-content-checks/*.qmd'" 'checks:' '  check-heading-titles: false' > "$RUNNER_TEMP/cc-off.yml"
+      - name: Check the staged page, expecting a failure
+        id: content-checks-expected-failure
+        continue-on-error: true
+        uses: ./content-checks
+        with:
+          whole-tree: 'true'
+          only: 'check-heading-titles'
+          config: ${{ runner.temp }}/cc-on.yml
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.content-checks-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected content-checks to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # The config turns the check off, so the same page must pass:
+      # check-heading-titles is skipped with a notice and check-heading-levels,
+      # which the page satisfies, still runs.
+      - name: Check the staged page with the check turned off
+        uses: ./content-checks
+        with:
+          whole-tree: 'true'
+          only: 'check-heading-titles check-heading-levels'
+          config: ${{ runner.temp }}/cc-off.yml
+      - name: Remove the staged page
+        if: always()
+        shell: bash
+        run: git rm -rf --cached -q _ci-content-checks || true
   # check-result-titles is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-result-titles@v3` does not resolve until the
   # tag slides past the merge. Exercise the local composite directly. The unit
