@@ -61,8 +61,8 @@ when that file held it at the merge base outside an opted-out paragraph,
 or when it moved:
 at least one changed file on the same side held it at the base,
 outside an opted-out paragraph, and no longer does,
-and no more changed files there newly hold it,
-outside an opted-out paragraph, than lost it.
+and no more changed files there newly hold it outside an opted-out paragraph
+than lost it.
 Files are counted, not copies.
 Both sets come from the shielded paragraphs,
 so text inside a comment counts as neither.
