@@ -1,6 +1,6 @@
 # Copy to .github/workflows/check-forward-crossrefs.yml in your repo.
 # Flags a use of content the reader has not reached yet, in the sidebar's
-# reading order: an exercise or example that cites a table, figure or result
+# reading order: an exercise or example that cites a table, figure, or result
 # further down its page, a citation of a label first defined on a later page,
 # and a plain mention of a term whose definition comes later. Reported when a
 # PR adds the use or moves the definition. Exempt a line with

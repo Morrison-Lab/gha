@@ -250,6 +250,60 @@ def test_added_mention_after_an_untouched_one_is_reported(tmp_path, monkeypatch)
     assert [(f.source, f.number) for f in found] == [("one.qmd", 7)]
 
 
+DEF_SUB = """::: {#def-training-data}
+#### Training data
+The **training data** are the observations a model is fit to.
+:::
+"""
+
+
+def _commit_base(root: Path) -> None:
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "base")
+
+
+def test_moving_an_include_line_reports_the_stranded_use(tmp_path, monkeypatch):
+    # The lds pages are spines of includes, so a move is one include line moving.
+    inc = "{{< include _sub/_def.qmd >}}\n"
+    write_site(tmp_path, {"zero.qmd": "---\ntitle: Zero\n---\n\n" + inc,
+                          "one.qmd": "---\ntitle: One\n---\n\nWe split off some training data.\n",
+                          "two.qmd": "---\ntitle: Two\n---\n",
+                          "_sub/_def.qmd": DEF_SUB},
+               order=["zero.qmd", "one.qmd", "two.qmd"])
+    _commit_base(tmp_path)
+    (tmp_path / "zero.qmd").write_text("---\ntitle: Zero\n---\n", encoding="utf-8")
+    (tmp_path / "two.qmd").write_text("---\ntitle: Two\n---\n\n" + inc, encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "move the include to page two")
+    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
+    assert [(f.source, f.number) for f in found] == [("one.qmd", 5)]
+
+
+def test_renaming_a_subfile_puts_its_lines_in_scope(tmp_path, monkeypatch):
+    write_site(tmp_path, {"one.qmd": "---\ntitle: One\n---\n\n{{< include _sub/_use.qmd >}}\n",
+                          "_sub/_use.qmd": "Some training data.\n",
+                          "two.qmd": DEF_PAGE}, order=["one.qmd", "two.qmd"])
+    _commit_base(tmp_path)
+    git(tmp_path, "mv", "_sub/_use.qmd", "_sub/_uses.qmd")
+    (tmp_path / "one.qmd").write_text("---\ntitle: One\n---\n\n{{< include _sub/_uses.qmd >}}\n",
+                                      encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "rename the subfile")
+    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
+    assert [(f.source, f.number) for f in found] == [("_sub/_uses.qmd", 1)]
+
+
+def test_reordering_the_sidebar_reads_the_whole_tree(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\nWe split off some training data.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE}, order=["two.qmd", "one.qmd"])
+    _commit_base(tmp_path)
+    assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD").findings == []
+    write_site(tmp_path, {}, order=["one.qmd", "two.qmd"])
+    git(tmp_path, "commit", "-qam", "move page two after page one")
+    report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert [(f.source, f.number) for f in report.findings] == [("one.qmd", 5)]
+    assert "_quarto-website.yml changed" in report.note
+
+
 def test_whole_tree_reports_a_term_once_per_page(tmp_path, monkeypatch):
     one = "Some training data.\n\nMore training data.\n"
     write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
@@ -289,7 +343,7 @@ def test_main_reads_min_words(value, tmp_path, monkeypatch):
     assert cfx.main() == 0
 
 
-@pytest.mark.parametrize("value", ["x", "0", "-1", "1.5"])
+@pytest.mark.parametrize("value", ["x", "0", "-1", "1.5", "²"])
 def test_main_refuses_a_bad_min_words(value, tmp_path, monkeypatch, capsys):
     write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
     monkeypatch.chdir(tmp_path)

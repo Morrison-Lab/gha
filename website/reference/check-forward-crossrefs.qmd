@@ -10,9 +10,9 @@ The lab's notes are read in order,
 so a reader should meet a table, figure, term, or result
 before anything uses it.
 The rule is psw's
-[Make each paragraph follow from the one before](https://morrison-lab.github.io/psw/chapters/paper-organization.html#make-each-paragraph-follow-from-the-one-before),
-and the reading-path step of ai-config's
-[`reorganize-prose`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/reorganize-prose.md#check-the-reading-path-before-moving-content-between-pages)
+[Keep the text in reading order](https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order),
+and ai-config's
+[`reorganize-prose`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/reorganize-prose.md)
 asks for these counts before content moves between pages.
 
 The check reads each page the sidebar of `_quarto-website.yml` lists,
@@ -66,14 +66,22 @@ A pragma with no reason exempts nothing.
 A finding is reported when its use,
 or the line that defines its target,
 is a line the pull request adds.
+An include line that brings either one in counts too.
 Moved lines count, unlike most diff-scoped checks here,
 because a move is what changes the reading order.
-So moving a definition to a later page
+So moving a definition to a later page,
+or moving the include line that brings it in,
 reports the earlier mentions it strands,
 though the pull request never touched them.
+A renamed subfile counts as added, line by line.
+A change to the sidebar config can reorder every page,
+so it puts the whole tree in scope,
+and the check prints a notice saying so.
 
-With no `base-ref`, or when the diff cannot be computed,
-the check skips with a warning instead of scanning the whole tree.
+With no `base-ref`, the check skips quietly,
+and when the diff cannot be computed,
+it skips with a warning,
+instead of scanning the whole tree.
 Set `whole-tree: true` to report and count every forward reference.
 
 Measured on 2026-12-14 with `whole-tree: true`:
@@ -113,7 +121,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 ```yaml
 # Copy to .github/workflows/check-forward-crossrefs.yml in your repo.
 # Flags a use of content the reader has not reached yet, in the sidebar's
-# reading order: an exercise or example that cites a table, figure or result
+# reading order: an exercise or example that cites a table, figure, or result
 # further down its page, a citation of a label first defined on a later page,
 # and a plain mention of a term whose definition comes later. Reported when a
 # PR adds the use or moves the definition. Exempt a line with

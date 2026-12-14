@@ -5,5 +5,6 @@
   a citation of a label first defined on a later page,
   and a plain mention of a term whose definition comes later
   ([gha#2453](https://github.com/Morrison-Lab/gha/issues/2453)).
-  `build-dependency-graph` gains `expand_numbered`,
-  which keeps each expanded line's source line number.
+  A moved include line, a renamed subfile, and a sidebar change are in scope too.
+  `build-dependency-graph` gains `expand_numbered` and `expand_traced`,
+  which keep each expanded line's source line number and the include lines that brought it in.

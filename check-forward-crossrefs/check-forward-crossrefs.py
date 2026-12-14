@@ -4,11 +4,11 @@
 Flag a reference to content the reader has not reached yet (gha#2453).
 
 The lab's notes are read in order, so a reader should meet a table, figure,
-term or result before anything uses it (psw's "Make each paragraph follow from
+term, or result before anything uses it (psw's "Make each paragraph follow from
 the one before"; ai-config ``shared/writing/forward-references.md``). Two
 kinds of use are reported:
 
-- **Same page.** An exercise, example, definition or result div (``exr-``,
+- **Same page.** An exercise, example, solution, definition, or result div (``exr-``,
   ``exm-``, ``sol-``, ``def-``, ``thm-``, ``lem-``, ``cor-``, ``prp-`` by
   default; ``div-prefixes``) that cites, with ``@id`` or ``[text](#id)``, a
   label defined further down the same page, outside the div. Moving an
@@ -26,13 +26,17 @@ kinds of use are reported:
   before this one in the course sequence) counts as already introduced.
 
 Pages are read with their includes expanded, by ``build-dependency-graph``'s
-``expand_numbered``, so a finding names the subfile line that holds it.
+``expand_traced``, so a finding names the subfile line that holds it and
+the include lines that brought that subfile in.
 
 Design notes:
 
-- **Diff-scoped by default.** A finding is reported when its use line or the
-  line that defines its target is a line the diff adds. Moved lines count,
-  because a move is what changes the reading order.
+- **Diff-scoped by default.** A finding is reported when its use line, the
+  line that defines its target, or an include line that brings either one in,
+  is a line the diff adds. Moved lines count, because a move is what changes
+  the reading order, and renames are read as a deletion and an addition, so a
+  renamed subfile's lines are all in scope. A change to the sidebar config
+  can reorder every page, so it puts the whole tree in scope.
 - **Skip, not fall back.** With no base ref or an uncomputable diff the check
   skips. ``CFX_WHOLE_TREE=true`` scans everything and prints the total, which
   is the count to state before and after a move.
@@ -99,6 +103,7 @@ class Line(NamedTuple):
     masked: str   # comments, code and front matter blanked
     source: str   # path relative to the repository root
     number: int   # 1-based line in source
+    via: Tuple[Tuple[str, int], ...] = ()  # the include lines that brought it in, outermost first
 
 
 class Finding(NamedTuple):
@@ -108,6 +113,8 @@ class Finding(NamedTuple):
     def_source: str
     def_number: int
     once: str = ""  # findings sharing a non-empty key are reported once, the first in scope
+    via: Tuple[Tuple[str, int], ...] = ()      # the use line's include chain
+    def_via: Tuple[Tuple[str, int], ...] = ()  # the definition line's include chain
 
 
 def site_pages(config: Path) -> List[Path]:
@@ -136,10 +143,11 @@ def site_pages(config: Path) -> List[Path]:
 
 def read_page(page: Path, root: Path) -> List[Line]:
     """The page's lines with includes expanded, masked by check-term-links' preprocess."""
-    raw = list(bdg.expand_numbered(page, (page,)))
-    masked, _ = ctl.preprocess([text for text, _, _ in raw])
-    return [Line(text, m, os.path.relpath(src, root), n)
-            for (text, src, n), m in zip(raw, masked)]
+    raw = list(bdg.expand_traced(page, (page,)))
+    masked, _ = ctl.preprocess([text for text, _, _, _ in raw])
+    return [Line(text, m, os.path.relpath(src, root), n,
+                 tuple((os.path.relpath(s, root), k) for s, k in via))
+            for (text, src, n, via), m in zip(raw, masked)]
 
 
 def labels(lines: List[Line]) -> Dict[str, int]:
@@ -217,7 +225,7 @@ def same_page(lines: List[Line], prefixes: Set[str]) -> List[Finding]:
                     f"further down ({d.source}:{d.number}), so the reader meets "
                     f"the citation first. Move the div below @{lab}, or move "
                     f"@{lab} above it.",
-                    d.source, d.number))
+                    d.source, d.number, via=ln.via, def_via=d.via))
     return out
 
 
@@ -283,7 +291,7 @@ def reading_order(pages: List[List[Line]], mentions: bool,
                     f"Cites @{lab}, which is first defined on a later page in "
                     f"reading order ({d.source}:{d.number}). Define it on or "
                     f"before this page, or move this passage after it.",
-                    d.source, d.number))
+                    d.source, d.number, via=ln.via, def_via=d.via))
     if not mentions:
         return out
 
@@ -324,7 +332,7 @@ def reading_order(pages: List[List[Line]], mentions: bool,
                     f'Mentions "{m.group(0)}", whose definition is {where} '
                     f"({d.source}:{d.number}). Introduce the term first, or "
                     f"reword so this passage does not rely on it.",
-                    d.source, d.number, f"mention:{p}:{key}"))
+                    d.source, d.number, f"mention:{p}:{key}", ln.via, d.via))
     return out
 
 
@@ -332,15 +340,21 @@ class Report(NamedTuple):
     findings: List[Finding]
     pages: int
     skipped: str
+    note: str = ""
 
 
-def added_lines(base_ref: str) -> Optional[Dict[str, Set[int]]]:
-    """Every line the diff adds, moved lines included, by file."""
+def added_lines(base_ref: str, config: str = DEFAULT_CONFIG) -> Optional[Dict[str, Set[int]]]:
+    """Every line the diff adds, moved and renamed lines included, by file.
+
+    `--no-renames` makes a renamed subfile's lines added lines, since a
+    `git mv` with no edits otherwise shows no hunk at all. The sidebar
+    config is diffed too, so a reordering of pages can widen the scope.
+    """
     base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     if base is None or not base.strip():
         return None
-    diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
-                              base.strip(), "--", "*.qmd", "*.md"])
+    diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames",
+                              base.strip(), "--", "*.qmd", "*.md", config])
     if diff is None:
         return None
     added, _ = diffscope.parse_diff(diff)
@@ -352,12 +366,17 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
               min_words: int = 2) -> Report:
     root = Path.cwd().resolve()
     keep: Optional[Dict[str, Set[int]]] = None
+    note = ""
     if not whole_tree:
         if not base_ref:
             return Report([], 0, "no base-ref given")
-        keep = added_lines(base_ref)
+        keep = added_lines(base_ref, config)
         if keep is None:
             return Report([], 0, f"could not diff against '{base_ref}'")
+        if keep.get(os.path.normpath(config)):
+            # A changed sidebar can move any page, so every line is in scope.
+            keep = None
+            note = f"{config} changed, so the reading order may have changed; reading the whole tree"
     pages_paths = site_pages(root / config)
     if not pages_paths:
         return Report([], 0, f"no pages listed in {config}'s sidebar")
@@ -376,7 +395,14 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
             return False
         if keep is None:
             return True
-        return f.number in keep.get(f.source, ()) or f.def_number in keep.get(f.def_source, ())
+
+        def touched(source: str, number: int, via) -> bool:
+            # A line is in scope when it was added, or when an include line that
+            # brought it into the page was added (a move made by moving an include).
+            return number in keep.get(source, ()) or any(
+                n in keep.get(s, ()) for s, n in via)
+
+        return touched(f.source, f.number, f.via) or touched(f.def_source, f.def_number, f.def_via)
 
     # Filter by scope before reporting a term once per page, so a mention a
     # pull request adds is reported even when an untouched one comes first.
@@ -388,7 +414,7 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
                 continue
             once.add(f.once)
         unique.append(f)
-    return Report(unique, len(pages), "")
+    return Report(unique, len(pages), "", note)
 
 
 def main() -> int:
@@ -403,7 +429,7 @@ def main() -> int:
     mentions = diffscope.env_flag("CFX_MENTIONS", True)
     prior_dirs = os.environ.get("CFX_PRIOR_DIRS", "").split()
     raw_min = os.environ.get("CFX_MENTION_MIN_WORDS", "").strip() or "2"
-    if not raw_min.isdigit() or int(raw_min) < 1:
+    if not re.fullmatch(r"[0-9]+", raw_min) or int(raw_min) < 1:
         print(f"::error::mention-min-words must be a whole number of at least 1, got '{raw_min}'.")
         return 2
     min_words = int(raw_min)
@@ -416,7 +442,10 @@ def main() -> int:
               f"({report.skipped}; not falling back to a whole-tree scan, which "
               f"would report every forward reference the site already has).")
         return 0
-    scope = "whole tree" if whole_tree else f"uses or definitions on lines added since {base_ref}"
+    if report.note:
+        print(f"::notice::{report.note}.")
+    scope = ("whole tree" if whole_tree or report.note
+             else f"uses or definitions on lines added since {base_ref}, or brought in by an added include")
     print(f"Read {report.pages} page(s) in sidebar order (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
