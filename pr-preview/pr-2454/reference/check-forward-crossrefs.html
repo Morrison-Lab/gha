@@ -1544,15 +1544,15 @@ cookieconsent.run({
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>The check reads the site twice: as the pull request leaves it, and as it was at the merge base with <code>base-ref</code>. It reports the findings that the merge base does not have. A finding is matched by three things: its kind, the text of the line that uses it, and the label or term it cites. It is not matched by line number or file, so a renamed subfile or a shifted line reports nothing. Every change that creates a forward reference is reported, though the pull request may never touch the use:</p>
+<p>The check reads the site twice: as the pull request leaves it, and as it was at the merge base with <code>base-ref</code>. It reports the findings that the merge base does not have. A finding is matched by three things: its kind, the text of the line that uses it, and the label or term it cites. It is not matched by line number or file, so a renamed subfile or a shifted line reports nothing. A change to this repository that creates a forward reference is reported, though the pull request may never touch the use:</p>
 <ul>
 <li>moving a definition, or the include line that brings it in, to a later page;</li>
 <li>deleting an earlier copy of a definition, or its include line;</li>
 <li>renaming a term inside its definition div;</li>
 <li>reordering the pages in the sidebar config.</li>
 </ul>
-<p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. The merge base is read from a <code>git archive</code> of its tree, and each submodule in it is read from the checkout, so the workflow checks out full history.</p>
-<p>With no <code>base-ref</code>, the check skips quietly, and when the merge base cannot be read, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
+<p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. When a pull request copies a use line into another file, the copy is reported, not the original. The merge base is read from its tree with <code>git ls-tree</code>, including files marked <code>export-ignore</code>, so the workflow checks out full history. Each submodule is read from the checkout at both ends, so a submodule bump that moves a definition is not reported.</p>
+<p>With no <code>base-ref</code>, the check skips quietly. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
 <p>Measured on 2026-12-14 with <code>whole-tree: true</code>:</p>
 <table class="caption-top table">
 <thead>
