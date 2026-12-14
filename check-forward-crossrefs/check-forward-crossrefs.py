@@ -216,8 +216,21 @@ def allowed(line: Line) -> bool:
     return ALLOW_RE.search(line.text) is not None
 
 
-def same_page(lines: List[Line], prefixes: Set[str]) -> List[Finding]:
+def page_name(lines: List[Line], name: Optional[str]) -> str:
+    """The page's file name: `name` when given, else the first line's file.
+
+    The first expanded line comes from a subfile when a page opens with an
+    include, so callers that know the page pass its name.
+    """
+    if name is not None:
+        return name
+    return Path(lines[0].source).name if lines else ""
+
+
+def same_page(lines: List[Line], prefixes: Set[str],
+              name: Optional[str] = None) -> List[Finding]:
     """A div of a listed kind that cites a label defined further down, outside it."""
+    name = page_name(lines, name)
     defined = labels(lines)
     out: List[Finding] = []
     seen: Set[Tuple[int, str]] = set()
@@ -226,7 +239,7 @@ def same_page(lines: List[Line], prefixes: Set[str]) -> List[Finding]:
             ln = lines[i]
             if allowed(ln):
                 continue
-            for lab, other in refs(ln, Path(lines[0].source).name):
+            for lab, other in refs(ln, name):
                 j = defined.get(lab)
                 if other or j is None or j <= end or (i, lab) in seen:
                     continue
@@ -281,8 +294,12 @@ def content_word_ends(key: str) -> bool:
 
 
 def reading_order(pages: List[List[Line]], mentions: bool,
-                  prior_terms: Set[str], min_words: int = 2) -> List[Finding]:
-    """Citations of later pages' labels, and plain mentions of terms defined later."""
+                  prior_terms: Set[str], min_words: int = 2,
+                  names: Optional[List[str]] = None) -> List[Finding]:
+    """Citations of later pages' labels, and plain mentions of terms defined later.
+
+    `names` gives each page's file name, in the order of `pages`.
+    """
     first_label: Dict[str, Tuple[int, int]] = {}
     page_labels = [labels(lines) for lines in pages]
     for p, labs in enumerate(page_labels):
@@ -291,7 +308,7 @@ def reading_order(pages: List[List[Line]], mentions: bool,
 
     out: List[Finding] = []
     for p, lines in enumerate(pages):
-        name = Path(lines[0].source).name if lines else ""
+        name = page_name(lines, names[p] if names else None)
         for ln in lines:
             if allowed(ln):
                 continue
@@ -367,8 +384,11 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
 
     The tree is read with ``git ls-tree`` and ``git cat-file`` rather than
     ``git archive``, which leaves out paths marked ``export-ignore`` while the
-    HEAD side reads every file. A symlink is written only when it points
-    inside the tree, since an include cannot read outside it at HEAD either.
+    HEAD side reads every file. A symlink that points inside the tree is
+    written as it is. One that points outside the tree is linked to whatever
+    the same path resolves to in the checkout, the file an include through it
+    reads at HEAD, so both ends read the same outside content and nothing it
+    holds counts as new; with no such path in the checkout it is left out.
     A submodule is a gitlink with no files, so each one is linked to the
     current checkout's copy, which is what an include into it reads at HEAD.
     """
@@ -405,9 +425,12 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
         if mode == "120000":
             link = os.fsdecode(data)
             inside = (target.parent / link).resolve()
-            if os.path.isabs(link) or not inside.is_relative_to(root):
+            if not os.path.isabs(link) and inside.is_relative_to(root):
+                target.symlink_to(link)
                 continue
-            target.symlink_to(link)
+            here = Path(top.strip()) / path
+            if here.exists():
+                target.symlink_to(here.resolve())
         else:
             target.write_bytes(data)
     for mode, _, _, path in entries:
@@ -426,12 +449,14 @@ def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
     pages_paths = site_pages(root / config)
     if not pages_paths:
         return None
-    pages = [read_page(p, root) for p in pages_paths]
-    pages = [lines for lines in pages if lines]
+    read = [(Path(p).name, read_page(p, root)) for p in pages_paths]
+    read = [(name, lines) for name, lines in read if lines]
+    names = [name for name, _ in read]
+    pages = [lines for _, lines in read]
     findings: List[Finding] = []
-    for lines in pages:
-        findings.extend(same_page(lines, prefixes))
-    findings.extend(reading_order(pages, mentions, prior, min_words))
+    for name, lines in read:
+        findings.extend(same_page(lines, prefixes, name))
+    findings.extend(reading_order(pages, mentions, prior, min_words, names))
     return list(dict.fromkeys(findings)), len(pages)
 
 

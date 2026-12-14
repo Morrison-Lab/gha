@@ -402,13 +402,14 @@ def test_an_export_ignored_path_is_read_at_the_base(tmp_path, monkeypatch):
     assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings == []
 
 
-def test_a_symlink_out_of_the_tree_is_left_out_of_the_base(tmp_path, monkeypatch):
+def test_a_symlink_out_of_the_tree_reads_the_checkouts_target(tmp_path, monkeypatch):
     site = tmp_path / "site"
     write_site(site, {"one.qmd": "---\ntitle: One\n---\n\nWe split off some training data.\n",
                       "two.qmd": DEF_PAGE})
     os.symlink("/etc", site / "etc-link")
     os.symlink("../outside", site / "up-link")
     os.symlink(".", site / "self-link")
+    os.symlink("loop-link", site / "loop-link")
     _commit_base(site)
     (site / "three.qmd").write_text("Unrelated.\n", encoding="utf-8")
     git(site, "add", "-A")
@@ -417,7 +418,37 @@ def test_a_symlink_out_of_the_tree_is_left_out_of_the_base(tmp_path, monkeypatch
     assert report.findings == [] and not report.skipped
     snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
     assert snap is not None and (snap / "self-link").is_symlink()
-    assert not (snap / "etc-link").is_symlink() and not (snap / "up-link").is_symlink()
+    # /etc exists in the checkout, so the base reads the same directory.
+    assert (snap / "etc-link").resolve() == Path("/etc").resolve()
+    # ../outside resolves to nothing in the checkout, so it is left out.
+    assert not (snap / "up-link").is_symlink()
+    # A link to itself stays inside the tree and is copied as it is, without raising.
+    assert os.readlink(snap / "loop-link") == "loop-link"
+
+
+def test_an_include_through_an_outside_symlink_is_not_new(tmp_path, monkeypatch):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "_ext.qmd").write_text("See @thm-later for this.\n", encoding="utf-8")
+    site = tmp_path / "site"
+    later = "---\ntitle: B\n---\n\n::: {#thm-later}\n## Later\nA result.\n:::\n"
+    write_site(site, {"a.qmd": "---\ntitle: A\n---\n\n{{< include ext/_ext.qmd >}}\n",
+                      "b.qmd": later}, order=["a.qmd", "b.qmd"])
+    os.symlink(str(outside), site / "ext")
+    _commit_base(site)
+    (site / "b.qmd").write_text(later + "\nUnrelated edit.\n", encoding="utf-8")
+    git(site, "commit", "-qam", "unrelated")
+    report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert report.findings == [] and not report.skipped
+
+
+def test_a_page_that_opens_with_an_include_keeps_its_own_name(tmp_path, monkeypatch):
+    text = ("{{< include _intro.qmd >}}\n\n::: {#exr-a}\nUse [the table](a.qmd#tbl-data).\n:::\n\n"
+            "::: {#exr-b}\nUse [the table](#tbl-data).\n:::\n\n"
+            "| a | b |\n|---|---|\n| 1 | 2 |\n\n: Data {#tbl-data}\n")
+    write_site(tmp_path, {"a.qmd": text, "_intro.qmd": "Intro.\n"}, order=["a.qmd"])
+    found = scan(tmp_path, monkeypatch, mentions=False).findings
+    assert sorted(f.number for f in found if f.source == "a.qmd") == [4, 8]
 
 
 def test_a_short_closing_fence_closes_a_long_div(tmp_path, monkeypatch):
