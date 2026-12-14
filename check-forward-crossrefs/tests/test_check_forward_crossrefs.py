@@ -377,6 +377,69 @@ def test_an_unreadable_base_skips(tmp_path, monkeypatch):
     assert report.skipped and report.findings == []
 
 
+def test_a_base_with_no_sidebar_skips(tmp_path, monkeypatch):
+    # The base keeps its sidebar in another file, so it lists no pages under this config.
+    one = "---\ntitle: One\n---\n\nWe split off some training data.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    (tmp_path / "_quarto-website.yml").rename(tmp_path / "_quarto-site.yml")
+    _commit_base(tmp_path)
+    git(tmp_path, "mv", "_quarto-site.yml", "_quarto-website.yml")
+    git(tmp_path, "commit", "-qm", "rename the sidebar config")
+    report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert report.findings == [] and "merge base" in report.skipped
+    assert len(scan(tmp_path, monkeypatch).findings) == 1  # control
+
+
+def test_an_export_ignored_path_is_read_at_the_base(tmp_path, monkeypatch):
+    write_site(tmp_path, {"one.qmd": "---\ntitle: One\n---\n\n{{< include _sub/_use.qmd >}}\n",
+                          "_sub/_use.qmd": "Some training data.\n",
+                          "two.qmd": DEF_PAGE}, order=["one.qmd", "two.qmd"])
+    (tmp_path / ".gitattributes").write_text("_sub/** export-ignore\n", encoding="utf-8")
+    _commit_base(tmp_path)
+    (tmp_path / "three.qmd").write_text("Unrelated.\n", encoding="utf-8")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "unrelated")
+    assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings == []
+
+
+def test_a_symlink_out_of_the_tree_is_left_out_of_the_base(tmp_path, monkeypatch):
+    site = tmp_path / "site"
+    write_site(site, {"one.qmd": "---\ntitle: One\n---\n\nWe split off some training data.\n",
+                      "two.qmd": DEF_PAGE})
+    os.symlink("/etc", site / "etc-link")
+    os.symlink("../outside", site / "up-link")
+    os.symlink(".", site / "self-link")
+    _commit_base(site)
+    (site / "three.qmd").write_text("Unrelated.\n", encoding="utf-8")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "unrelated")
+    report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert report.findings == [] and not report.skipped
+    snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
+    assert snap is not None and (snap / "self-link").is_symlink()
+    assert not (snap / "etc-link").is_symlink() and not (snap / "up-link").is_symlink()
+
+
+def test_a_short_closing_fence_closes_a_long_div(tmp_path, monkeypatch):
+    # Pandoc ends the div at the ":::" line, so the table below is outside it.
+    text = ("::::: {#exr-a}\nUse @tbl-w.\n:::\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+            ": Words {#tbl-w}\n")
+    write_site(tmp_path, {"one.qmd": text})
+    assert [f.number for f in scan(tmp_path, monkeypatch, mentions=False).findings] == [2]
+
+
+def test_a_copied_use_line_reports_the_copy(tmp_path, monkeypatch):
+    zero = "---\ntitle: Zero\n---\n\nIntro.\n"
+    one = "---\ntitle: One\n---\n\nSome training data.\n"
+    write_site(tmp_path, {"zero.qmd": zero, "one.qmd": one, "two.qmd": DEF_PAGE},
+               order=["zero.qmd", "one.qmd", "two.qmd"])
+    _commit_base(tmp_path)
+    (tmp_path / "zero.qmd").write_text(zero + "\nSome training data.\n", encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "copy the sentence to page zero")
+    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
+    assert [(f.source, f.number) for f in found] == [("zero.qmd", 7)]
+
+
 def test_whole_tree_reports_a_term_once_per_page(tmp_path, monkeypatch):
     one = "Some training data.\n\nMore training data.\n"
     write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})

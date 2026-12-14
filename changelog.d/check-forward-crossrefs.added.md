@@ -8,5 +8,7 @@
   It reads the site at HEAD and at the merge base and reports the findings the base lacks,
   so moved or deleted includes, a term renamed in its definition, and a sidebar reorder count,
   while a rename alone reports nothing.
+  A merge base with no sidebar skips with a warning,
+  and a submodule bump is not seen, since submodules are read from the checkout.
   `build-dependency-graph` gains `expand_numbered` and `expand_traced`,
   which keep each expanded line's source line number and the include lines that brought it in.

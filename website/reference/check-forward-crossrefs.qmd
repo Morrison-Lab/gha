@@ -70,7 +70,7 @@ A finding is matched by three things:
 its kind, the text of the line that uses it, and the label or term it cites.
 It is not matched by line number or file,
 so a renamed subfile or a shifted line reports nothing.
-Every change that creates a forward reference is reported,
+A change to this repository that creates a forward reference is reported,
 though the pull request may never touch the use:
 
 - moving a definition, or the include line that brings it in,
@@ -81,12 +81,17 @@ though the pull request may never touch the use:
 
 A use whose line the pull request edits counts as new,
 as an added line does in the other diff-scoped checks.
-The merge base is read from a `git archive` of its tree,
-and each submodule in it is read from the checkout,
+When a pull request copies a use line into another file,
+the copy is reported, not the original.
+The merge base is read from its tree with `git ls-tree`,
+including files marked `export-ignore`,
 so the workflow checks out full history.
+Each submodule is read from the checkout at both ends,
+so a submodule bump that moves a definition is not reported.
 
-With no `base-ref`, the check skips quietly,
-and when the merge base cannot be read,
+With no `base-ref`, the check skips quietly.
+When the merge base cannot be read,
+or its sidebar config lists no pages,
 it skips with a warning,
 instead of scanning the whole tree.
 Set `whole-tree: true` to report and count every forward reference.
