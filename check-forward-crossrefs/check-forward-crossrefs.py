@@ -137,7 +137,11 @@ def site_pages(config: Path) -> List[Path]:
         """A safe loader that reads a Quarto tag such as `!expr` as no value."""
 
     Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-    data = yaml.load(config.read_text(encoding="utf-8"), Loader=Loader) or {}
+    try:
+        data = yaml.load(config.read_text(encoding="utf-8"), Loader=Loader) or {}
+    except yaml.YAMLError as err:
+        print(f"::error::cannot parse {config}: {err}")
+        raise SystemExit(2) from err
     website = data.get("website") if isinstance(data, dict) else None
     sidebar = website.get("sidebar") if isinstance(website, dict) else None
     sidebars = sidebar if isinstance(sidebar, list) else [sidebar or {}]

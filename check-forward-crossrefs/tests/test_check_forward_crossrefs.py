@@ -543,6 +543,16 @@ def test_main_names_the_include_lines_of_a_finding(tmp_path, monkeypatch, capsys
     assert "(This line is included through a.qmd:5.)" in out
 
 
+def test_a_malformed_sidebar_config_fails_with_a_clear_error(tmp_path, monkeypatch, capsys):
+    (tmp_path / "_quarto-website.yml").write_text("website: [unclosed\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CFX_WHOLE_TREE", "true")
+    with pytest.raises(SystemExit) as exc:
+        cfx.main()
+    assert exc.value.code == 2
+    assert "::error::cannot parse" in capsys.readouterr().out
+
+
 def test_a_page_that_opens_with_an_include_keeps_its_own_name(tmp_path, monkeypatch):
     text = ("{{< include _intro.qmd >}}\n\n::: {#exr-a}\nUse [the table](a.qmd#tbl-data).\n:::\n\n"
             "::: {#exr-b}\nUse [the table](#tbl-data).\n:::\n\n"

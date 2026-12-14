@@ -12,7 +12,8 @@ before anything uses it.
 The rule is psw's
 [Keep the text in reading order](https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order).
 [ai-config#6735](https://github.com/Morrison-Lab/ai-config/pull/6735) proposes
-asking for these counts before content moves between pages.
+that a change moving content between pages state how many forward references
+the move adds and removes.
 
 The check reads each page the sidebar of `_quarto-website.yml` lists,
 in order, with its includes expanded,
