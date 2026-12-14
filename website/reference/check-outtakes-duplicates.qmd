@@ -61,7 +61,8 @@ when that file held it at the merge base outside an opted-out paragraph,
 or when it moved:
 at least one changed file on the same side held it at the base,
 outside an opted-out paragraph, and no longer does,
-and no more changed files there newly hold it, outside an opted-out paragraph, than lost it.
+and no more changed files there newly hold it,
+outside an opted-out paragraph, than lost it.
 Files are counted, not copies.
 Both sets come from the shielded paragraphs,
 so text inside a comment counts as neither.
@@ -111,7 +112,8 @@ That covers restoring a passage by deleting or moving only the comment markers
 around a commented-out copy on a live page,
 deleting an opt-out comment
 (on its own line, or inline, where the edited line alone is too short to score),
-reordering paragraphs within a file when git diffs the neighbours rather than the paragraph,
+reordering paragraphs within a file
+when git diffs the neighbours rather than the paragraph,
 and adding a second copy to a file that already held one.
 The check does not look at disabled includes,
 so one left pointing at a deleted outtakes file is not flagged.
