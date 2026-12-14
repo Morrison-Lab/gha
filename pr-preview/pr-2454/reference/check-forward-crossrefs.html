@@ -1149,6 +1149,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-recall-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-recall-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-undefined-notation.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-undefined-notation.yml</span></a>
   </div>
@@ -1520,14 +1526,14 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, warn-only check that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (<a href="https://github.com/Morrison-Lab/gha/issues/2453">gha#2453</a>). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/paper-organization.html">Make each paragraph follow from the one before</a>, and the reading-path step of ai-config’s <a href="https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/reorganize-prose.md"><code>reorganize-prose</code></a> asks for these counts before content moves between pages.</p>
+<p>Diff-scoped, warn-only check that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (<a href="https://github.com/Morrison-Lab/gha/issues/2453">gha#2453</a>). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order">Keep the text in reading order</a>. <a href="https://github.com/Morrison-Lab/ai-config/pull/6735">ai-config#6735</a> proposes asking for these counts before content moves between pages.</p>
 <p>The check reads each page the sidebar of <code>_quarto-website.yml</code> lists, in order, with its includes expanded, and reports three kinds of use:</p>
 <ul>
 <li>An exercise, example, solution, definition, or result div that cites a label defined further down the same page, outside the div, with <code>@id</code> or <code>[text](#id)</code>. An exercise placed above the table it asks about is this case.</li>
 <li>A citation of a label first defined on a later page.</li>
 <li>A plain mention of a term whose definition div is on a later page or further down the same page. A term is a definition div’s title or bold term, learned as <code>check-term-links</code> learns them. Moving a definition to a later page turns every earlier mention into this case.</li>
 </ul>
-<p>Plain mentions are matched only for terms of two or more words (<code>mention-min-words</code>), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (<code>prior-repos</code>) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count.</p>
+<p>Plain mentions are matched only for terms of two or more words (<code>mention-min-words</code>), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (<code>prior-repos</code>) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count. Each term is reported once per page, at its first mention in scope. A link to another site (<code>https://...#tbl-x</code>) names that site’s label, so it is never read as a citation of this site’s label.</p>
 <p><code>&lt;!-- check-forward-crossrefs: allow: &lt;reason&gt; --&gt;</code> on the use’s line exempts it. A pragma with no reason exempts nothing.</p>
 <section id="writing-and-reviewing" class="level2">
 <h2 class="anchored" data-anchor-id="writing-and-reviewing">Writing and reviewing</h2>
@@ -1538,8 +1544,15 @@ cookieconsent.run({
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>A finding is reported when its use, or the line that defines its target, is a line the pull request adds. Moved lines count, unlike most diff-scoped checks here, because a move is what changes the reading order. So moving a definition to a later page reports the earlier mentions it strands, though the pull request never touched them.</p>
-<p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
+<p>The check reads the site twice: as the pull request leaves it, and as it was at the merge base with <code>base-ref</code>. It reports the findings that the merge base does not have. A finding is matched by three things: its kind, the text of the line that uses it, and the label or term it cites. It is not matched by line number or file, so a renamed subfile or a shifted line reports nothing. Every change that creates a forward reference is reported, though the pull request may never touch the use:</p>
+<ul>
+<li>moving a definition, or the include line that brings it in, to a later page;</li>
+<li>deleting an earlier copy of a definition, or its include line;</li>
+<li>renaming a term inside its definition div;</li>
+<li>reordering the pages in the sidebar config.</li>
+</ul>
+<p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. The merge base is read from a <code>git archive</code> of its tree, and each submodule in it is read from the checkout, so the workflow checks out full history.</p>
+<p>With no <code>base-ref</code>, the check skips quietly, and when the merge base cannot be read, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
 <p>Measured on 2026-12-14 with <code>whole-tree: true</code>:</p>
 <table class="caption-top table">
 <thead>
@@ -1554,19 +1567,19 @@ cookieconsent.run({
 <tr class="odd">
 <td>lds</td>
 <td style="text-align: right;">123</td>
-<td style="text-align: right;">658</td>
+<td style="text-align: right;">555</td>
 <td style="text-align: right;">144</td>
 </tr>
 <tr class="even">
 <td>mds</td>
 <td style="text-align: right;">9</td>
-<td style="text-align: right;">64</td>
+<td style="text-align: right;">62</td>
 <td style="text-align: right;">46</td>
 </tr>
 <tr class="odd">
 <td>pds</td>
 <td style="text-align: right;">6</td>
-<td style="text-align: right;">29</td>
+<td style="text-align: right;">28</td>
 <td style="text-align: right;">9</td>
 </tr>
 <tr class="even">
@@ -1668,10 +1681,10 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="example">Example</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-forward-crossrefs.yml in your repo.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Flags a use of content the reader has not reached yet, in the sidebar's</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># reading order: an exercise or example that cites a table, figure or result</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># reading order: an exercise or example that cites a table, figure, or result</span></span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># further down its page, a citation of a label first defined on a later page,</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># and a plain mention of a term whose definition comes later. Reported when a</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># PR adds the use or moves the definition. Exempt a line with</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># and a plain mention of a term whose definition comes later. Reports the</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># ones a PR creates, by comparing the site with its merge base. Exempt a line with</span></span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># &lt;!-- check-forward-crossrefs: allow: reason --&gt;.</span></span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Warn-only by default.</span></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Only contents:read is needed (the default), so no permissions block is required.</span></span>
