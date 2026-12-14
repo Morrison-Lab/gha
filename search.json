@@ -5872,7 +5872,7 @@
     "href": "reference/content-checks.html#permissions",
     "title": "content-checks.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read. Grant it on the calling job, as the example does: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5884,7 +5884,7 @@
     "href": "reference/content-checks.html#example",
     "title": "content-checks.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/content-checks.yml in your repo.\n# Runs every diff-scoped content check in Morrison-Lab/gha in one job, on the\n# lines a pull request adds. A check added to gha runs here after gha's next\n# tag slide, with no change to this file. Turn checks off or set their inputs\n# in .github/content-checks.yml (see the reference page for its format).\n# No push trigger: a push has no base to diff against, so every check would skip.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Content checks\n\non:\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/content-checks.yml@v3\n    # with:\n    #   config: '.github/content-checks.yml'   # where the config file is\n    #   only: 'check-heading-titles'           # run only these checks\n    #   whole-tree: true                       # scan every file, not just a PR's additions\n    #   submodules: false                      # skip a private submodule\nSee examples/content-checks.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/content-checks.yml in your repo.\n# Runs every diff-scoped content check in Morrison-Lab/gha in one job, on the\n# lines a pull request adds. A check added to gha runs here after gha's next\n# tag slide, with no change to this file. Turn checks off or set their inputs\n# in .github/content-checks.yml (see the reference page for its format).\n# No push trigger: a push has no base to diff against, so every check would skip.\n# Grant contents:read on the job: zizmor and CodeQL flag a caller with no permissions block.\nname: Content checks\n\non:\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/content-checks.yml@v3\n    # with:\n    #   config: '.github/content-checks.yml'   # where the config file is\n    #   only: 'check-heading-titles'           # run only these checks\n    #   whole-tree: true                       # scan every file, not just a PR's additions\n    #   submodules: false                      # skip a private submodule\nSee examples/content-checks.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
