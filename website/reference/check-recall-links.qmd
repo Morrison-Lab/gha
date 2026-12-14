@@ -1,0 +1,135 @@
+---
+title: "check-recall-links.yml"
+---
+
+Diff-scoped check that fails a recall div that links to no definition.
+
+A recall div, written `::: {.recall}`,
+restates in a page's own notation
+a definition that another page or site makes.
+It tells the reader that the passage is a reminder,
+not a new definition,
+and it sends them to the original.
+The rule is psw's recall-div rule,
+from Ezra's pick of 2026-12-14 in the lds project
+([#2451](https://github.com/Morrison-Lab/gha/issues/2451)).
+
+A recall div with no link to the definition it restates
+is an unsourced definition in a coloured box,
+so the check fails it.
+
+## What counts as a link
+
+Outside code and HTML comments,
+anywhere inside the div, nested divs included:
+
+- a cross-reference such as `@def-hyperplane`;
+- a cross-site reference such as `@mds:def-hyperplane`;
+- a Markdown link whose target holds `#def-`,
+  such as `[hyperplane](page.html#def-hyperplane)`
+  or `[hyperplane](#def-hyperplane)`;
+- a Markdown link to a cross-site reference,
+  such as `[hyperplane](@mds:def-hyperplane)`.
+
+A link to a theorem, an example, or a page with no `#def-` anchor
+does not count.
+
+## What it reads
+
+A div is a recall div when its attribute block holds the class `.recall`,
+as in `::: {.recall title="Recall: hyperplane"}`,
+or its fence names `recall` alone, as in `::: recall`.
+An unclosed recall div is reported too.
+Fences inside code blocks and HTML comments are not divs.
+
+A div passes when it carries `<!-- check-recall-links: allow: <reason> -->`.
+The comment may sit inside the div or on the line before its opening fence.
+The reason is required.
+
+## For writers
+
+When a page restates a definition from elsewhere in its own notation,
+put the restatement in a recall div
+and link the term to the original `#def-` div.
+When the passage defines something new,
+make it a `#def-` div instead.
+
+## For reviewers
+
+A restated definition in plain prose,
+such as "in this chapter's notation, X is ...",
+is a finding: ask for a recall div.
+A recall div whose link points at a different term
+from the one it restates is a finding the check cannot see.
+
+## Scope
+
+A recall div is reported when a pull request adds
+any line from its opening fence to its closing fence,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+- The check does not read the link's target,
+  so it cannot tell whether the definition linked
+  is the one the div restates.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a recall div links no definition. Set `false` to warn only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only the recall divs a PR touches. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-recall-links.yml in your repo.
+# Diff-scoped check: fails a recall div (`::: {.recall}`) that links to no
+# definition. A recall div restates, in the page's notation, a definition made
+# elsewhere, so it links the original `#def-` div.
+# Blocks by default; existing pages never block, since only recall divs a PR
+# touches count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check recall divs link a definition
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-recall-links.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every recall div, not just a PR's
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-recall-links.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-recall-links.yml)
+for the full caller stub.
