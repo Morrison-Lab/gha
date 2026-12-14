@@ -1,0 +1,92 @@
+name: Check forward cross-references
+description: >-
+  Flags a use of content the reader has not reached yet, in sidebar reading
+  order (gha#2453). On one page: an exercise, example, solution, definition or
+  result div that cites a label defined further down the page. Across pages: a
+  citation of a label first defined on a later page, and a plain mention of a
+  term (of two or more words) whose definition div is on a later page or
+  further down the same page. Pages are read with their includes expanded.
+  Diff-scoped: a finding is reported when its use or its target's definition is
+  on a line the diff adds, moved lines included, since a move is what changes
+  the reading order. `<!-- check-forward-crossrefs: allow: reason -->` on the
+  use's line exempts it. Warn-only by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only findings whose use or definition is on
+      a line added since this ref are reported. On a pull request the reusable
+      workflow passes `HEAD^1`. Diff mode needs the base commit in history
+      (checkout with fetch-depth: 0); when the diff can't be computed, the
+      check is skipped with a warning rather than falling back to a
+      whole-tree scan.
+    default: ''
+  whole-tree:
+    description: >-
+      Report every forward reference in the site, and print the total. Run it
+      before and after moving content between pages, and state the two counts
+      in the pull request. `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  config:
+    description: >-
+      The Quarto config whose `website.sidebar` lists the pages in reading
+      order.
+    default: '_quarto-website.yml'
+  div-prefixes:
+    description: >-
+      Space-separated id prefixes of the divs whose same-page citations are
+      checked.
+    default: 'exr exm sol def thm lem cor prp'
+  mentions:
+    description: >-
+      Also report plain mentions of terms defined later in reading order
+      ('true' or 'false').
+    default: 'true'
+  mention-min-words:
+    description: >-
+      The fewest words a term needs for its plain mentions to be reported. A
+      one-word term is usually an ordinary word where it appears.
+    default: '2'
+  prior-dirs:
+    description: >-
+      Space-separated directories of sites earlier in the course sequence (for
+      example checkouts of mds, pds and sds); a term one of them defines counts
+      as already introduced.
+    default: ''
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) whose findings are
+      not reported. Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a forward reference is found (else non-blocking).
+      Defaults to 'false'.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install PyYAML, to read the sidebar
+      shell: bash
+      run: python3 -m pip install --quiet pyyaml==6.0.3
+
+    - name: Check forward cross-references
+      shell: bash
+      env:
+        CFX_BASE_REF: ${{ inputs.base-ref }}
+        CFX_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CFX_CONFIG: ${{ inputs.config }}
+        CFX_DIV_PREFIXES: ${{ inputs.div-prefixes }}
+        CFX_MENTIONS: ${{ inputs.mentions }}
+        CFX_MENTION_MIN_WORDS: ${{ inputs.mention-min-words }}
+        CFX_PRIOR_DIRS: ${{ inputs.prior-dirs }}
+        CFX_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CFX_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-forward-crossrefs.py"

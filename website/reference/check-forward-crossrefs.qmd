@@ -1,0 +1,141 @@
+---
+title: "check-forward-crossrefs.yml"
+---
+
+Diff-scoped, warn-only check that flags a use of content
+the reader has not reached yet,
+in the reading order of the site's sidebar
+([gha#2453](https://github.com/Morrison-Lab/gha/issues/2453)).
+The lab's notes are read in order,
+so a reader should meet a table, figure, term, or result
+before anything uses it.
+The rule is psw's
+[Make each paragraph follow from the one before](https://morrison-lab.github.io/psw/chapters/paper-organization.html),
+and the reading-path step of ai-config's
+[`reorganize-prose`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/reorganize-prose.md)
+asks for these counts before content moves between pages.
+
+The check reads each page the sidebar of `_quarto-website.yml` lists,
+in order, with its includes expanded,
+and reports three kinds of use:
+
+- An exercise, example, solution, definition, or result div
+  that cites a label defined further down the same page, outside the div,
+  with `@id` or `[text](#id)`.
+  An exercise placed above the table it asks about is this case.
+- A citation of a label first defined on a later page.
+- A plain mention of a term whose definition div
+  is on a later page or further down the same page.
+  A term is a definition div's title or bold term,
+  learned as `check-term-links` learns them.
+  Moving a definition to a later page
+  turns every earlier mention into this case.
+
+Plain mentions are matched only for terms of two or more words
+(`mention-min-words`),
+because a one-word term such as "label" or "group"
+is usually an ordinary word where it appears.
+A term that a site earlier in the course sequence defines
+(`prior-repos`) counts as already introduced.
+Mentions inside links, code, math, comments, and headings do not count.
+
+`<!-- check-forward-crossrefs: allow: <reason> -->`
+on the use's line exempts it.
+A pragma with no reason exempts nothing.
+
+## Writing and reviewing
+
+- Writers:
+  before moving content between pages,
+  run the check with `whole-tree: true` before and after the move,
+  and state both totals in the pull request.
+  Fix a finding by moving the use below its target,
+  by moving the target up,
+  or by rewording so the passage does not rely on the term.
+- Reviewers:
+  read the page top to bottom as a student,
+  and treat an unexplained finding as a request to reorder,
+  not to add an allow comment.
+
+## Scope
+
+A finding is reported when its use,
+or the line that defines its target,
+is a line the pull request adds.
+Moved lines count, unlike most diff-scoped checks here,
+because a move is what changes the reading order.
+So moving a definition to a later page
+reports the earlier mentions it strands,
+though the pull request never touched them.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to report and count every forward reference.
+
+Measured on 2026-12-14 with `whole-tree: true`:
+
+| Site | Same-page citations | Later-page citations | Plain mentions |
+| ---- | ------------------: | -------------------: | -------------: |
+| lds  | 123 | 658 | 144 |
+| mds  |   9 |  64 |  46 |
+| pds  |   6 |  29 |   9 |
+| sds  |   8 |  75 |  76 |
+| psw  |   0 |  15 |   2 |
+
+Many of these are deliberate previews,
+so the check warns rather than fails by default.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `config`       | string  | `'_quarto-website.yml'` | The Quarto config whose `website.sidebar` lists the pages in reading order. |
+| `div-prefixes` | string  | `'exr exm sol def thm lem cor prp'` | Id prefixes of the divs whose same-page citations are checked. |
+| `mentions`     | boolean | `true`        | Also report plain mentions of terms defined later. |
+| `mention-min-words` | string | `'2'`    | The fewest words a term needs for its mentions to be reported. |
+| `prior-repos`  | string  | `''`          | Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) whose findings are not reported. |
+| `fail`         | boolean | `false`       | Fail the workflow when a forward reference is found. |
+| `whole-tree`   | boolean | `false`       | Report every forward reference in the site, not only a PR's. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-forward-crossrefs.yml in your repo.
+# Flags a use of content the reader has not reached yet, in the sidebar's
+# reading order: an exercise or example that cites a table, figure or result
+# further down its page, a citation of a label first defined on a later page,
+# and a plain mention of a term whose definition comes later. Reported when a
+# PR adds the use or moves the definition. Exempt a line with
+# <!-- check-forward-crossrefs: allow: reason -->.
+# Warn-only by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check forward cross-references
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3
+    # with:
+    #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked
+    #   fail: false                            # set true to block (defaults to false)
+    #   whole-tree: true                       # report and count every forward reference
+```
+
+See
+[`examples/check-forward-crossrefs.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-forward-crossrefs.yml)
+for the full caller stub.

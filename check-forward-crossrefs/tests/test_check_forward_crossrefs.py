@@ -1,0 +1,263 @@
+"""Unit tests for check-forward-crossrefs.
+
+Covers the same-page rule (an exercise citing a table further down, a
+citation inside the div's own content, a citation of an earlier label), the
+reading-order rule (a citation of a later page's label, a plain mention of a
+term defined later, a term defined earlier, a one-word term, a term a prior
+site defines, the allow pragma), include expansion with subfile line numbers,
+diff scoping (a moved definition is reported, an untouched use is not), the
+skip-not-fallback guard, and the defaults the action, the reusable workflow
+and the script must agree on.
+
+The script's name has a hyphen, so load it by path.
+"""
+
+import importlib.util
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+_DIR = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location(
+    "check_forward_crossrefs", _DIR / "check-forward-crossrefs.py"
+)
+assert _spec is not None and _spec.loader is not None
+cfx = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cfx)
+
+PREFIXES = set(cfx.DEFAULT_DIV_PREFIXES.split())
+
+
+def write_site(root: Path, pages: dict, order=None) -> None:
+    """Write pages (name -> text) and a sidebar listing them in `order`."""
+    for name, text in pages.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    names = order or [n for n in pages if not Path(n).name.startswith("_")]
+    config = {"website": {"sidebar": {"contents": names}}}
+    (root / "_quarto-website.yml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    (root / "_quarto.yml").write_text("project:\n  type: website\n", encoding="utf-8")
+
+
+def scan(root: Path, monkeypatch, **kw):
+    monkeypatch.chdir(root)
+    args = dict(base_ref="", whole_tree=True, config="_quarto-website.yml",
+                ignores=[], prefixes=PREFIXES, mentions=True, prior_dirs=[])
+    args.update(kw)
+    return cfx.run_check(**args)
+
+
+EXR_BEFORE_TABLE = """---
+title: One
+---
+
+::: {#exr-vocab}
+Use @tbl-words to name each word.
+:::
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+: Words {#tbl-words}
+"""
+
+DEF_PAGE = """---
+title: Two
+---
+
+::: {#def-training-data}
+#### Training data
+The **training data** are the observations a model is fit to.
+:::
+"""
+
+
+# -- same page -----------------------------------------------------------------
+
+def test_exercise_citing_a_later_table_is_flagged(tmp_path, monkeypatch):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
+    report = scan(tmp_path, monkeypatch)
+    assert [(f.source, f.number) for f in report.findings] == [("one.qmd", 6)]
+    assert "@tbl-words" in report.findings[0].message
+
+
+def test_exercise_after_its_table_is_clean(tmp_path, monkeypatch):
+    text = EXR_BEFORE_TABLE.replace("::: {#exr-vocab}\nUse @tbl-words to name each word.\n:::\n", "")
+    text += "\n::: {#exr-vocab}\nUse @tbl-words to name each word.\n:::\n"
+    write_site(tmp_path, {"one.qmd": text})
+    assert scan(tmp_path, monkeypatch).findings == []
+
+
+def test_label_inside_the_div_is_not_forward(tmp_path, monkeypatch):
+    text = ("::: {#exm-x}\nSee @fig-x.\n\n![A plot](x.svg){#fig-x}\n:::\n")
+    write_site(tmp_path, {"one.qmd": text})
+    assert scan(tmp_path, monkeypatch, mentions=False).findings == []
+
+
+def test_prose_outside_the_listed_divs_is_not_same_page_checked(tmp_path, monkeypatch):
+    text = "As @fig-x shows below.\n\n![A plot](x.svg){#fig-x}\n"
+    write_site(tmp_path, {"one.qmd": text})
+    assert scan(tmp_path, monkeypatch).findings == []
+
+
+def test_chunk_label_counts_as_a_definition(tmp_path, monkeypatch):
+    fence = "`" * 3
+    text = (f"::: {{#exr-plot}}\nRead @fig-plot.\n:::\n\n{fence}{{r}}\n"
+            f"#| label: fig-plot\nplot(1)\n{fence}\n")
+    write_site(tmp_path, {"one.qmd": text})
+    assert len(scan(tmp_path, monkeypatch).findings) == 1
+
+
+# -- reading order -------------------------------------------------------------
+
+def test_citing_a_later_page_is_flagged(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\nAs @def-training-data says.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    found = scan(tmp_path, monkeypatch, mentions=False).findings
+    assert [(f.source, f.number, f.def_source) for f in found] == [("one.qmd", 5, "two.qmd")]
+
+
+def test_citing_an_earlier_page_is_clean(tmp_path, monkeypatch):
+    two = "---\ntitle: Two\n---\n\nAs @def-training-data says.\n"
+    write_site(tmp_path, {"one.qmd": DEF_PAGE, "two.qmd": two})
+    assert scan(tmp_path, monkeypatch).findings == []
+
+
+def test_plain_mention_of_a_later_term_is_flagged(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\nWe split off some training data.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    found = scan(tmp_path, monkeypatch).findings
+    assert [(f.source, f.number) for f in found] == [("one.qmd", 5)]
+    assert '"training data"' in found[0].message
+
+
+def test_mention_above_the_definition_on_its_page_is_flagged(tmp_path, monkeypatch):
+    text = DEF_PAGE.replace("---\n\n", "---\n\nFirst we gather training data.\n\n", 1)
+    write_site(tmp_path, {"two.qmd": text})
+    found = scan(tmp_path, monkeypatch).findings
+    assert len(found) == 1 and "further down this page" in found[0].message
+
+
+def test_mention_after_the_definition_is_clean(tmp_path, monkeypatch):
+    two = "---\ntitle: Two\n---\n\nWe split off some training data.\n"
+    write_site(tmp_path, {"one.qmd": DEF_PAGE, "two.qmd": two})
+    assert scan(tmp_path, monkeypatch).findings == []
+
+
+def test_one_word_terms_are_not_matched_by_default(tmp_path, monkeypatch):
+    defs = "::: {#def-label}\nA **label** is an output.\n:::\n"
+    one = "Each point gets a label.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": defs})
+    assert scan(tmp_path, monkeypatch).findings == []
+    assert len(scan(tmp_path, monkeypatch, min_words=1).findings) == 1
+
+
+def test_a_term_a_prior_site_defines_is_introduced(tmp_path, monkeypatch):
+    prior = tmp_path / "prior"
+    prior.mkdir()
+    (prior / "p.qmd").write_text(DEF_PAGE, encoding="utf-8")
+    site = tmp_path / "site"
+    one = "We split off some training data.\n"
+    write_site(site, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    assert scan(site, monkeypatch, prior_dirs=[str(prior)]).findings == []
+
+
+def test_allow_pragma_with_a_reason_exempts(tmp_path, monkeypatch):
+    one = ("We split off some training data. "
+           "<!-- check-forward-crossrefs: allow: a preview of the next page -->\n")
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    assert scan(tmp_path, monkeypatch).findings == []
+
+
+def test_mention_in_a_link_or_code_is_not_a_mention(tmp_path, monkeypatch):
+    one = "See [the data](two.qmd) and `training data`.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    assert scan(tmp_path, monkeypatch).findings == []
+
+
+def test_includes_report_the_subfile_line(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\n{{< include _sub/_use.qmd >}}\n"
+    write_site(tmp_path, {"one.qmd": one, "_sub/_use.qmd": "Intro.\n\nSome training data.\n",
+                          "two.qmd": DEF_PAGE}, order=["one.qmd", "two.qmd"])
+    found = scan(tmp_path, monkeypatch).findings
+    assert [(f.source, f.number) for f in found] == [("_sub/_use.qmd", 3)]
+
+
+def test_fragment_terms_are_not_matched():
+    assert not cfx.content_word_ends("of the")
+    assert cfx.content_word_ends("training data")
+
+
+# -- diff scope ----------------------------------------------------------------
+
+def git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True,
+                   env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",  # phi-allow
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})  # phi-allow
+
+
+def test_moving_a_definition_later_reports_the_untouched_use(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\nWe split off some training data.\n"
+    zero = "---\ntitle: Zero\n---\n\nIntro.\n"
+    write_site(tmp_path, {"zero.qmd": zero + "\n" + DEF_PAGE.split("---\n", 2)[2],
+                          "one.qmd": one, "two.qmd": "---\ntitle: Two\n---\n"},
+               order=["zero.qmd", "one.qmd", "two.qmd"])
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "base")
+    assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD").findings == []
+    (tmp_path / "zero.qmd").write_text(zero, encoding="utf-8")
+    (tmp_path / "two.qmd").write_text(DEF_PAGE, encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "move the definition to page two")
+    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
+    assert [(f.source, f.number) for f in found] == [("one.qmd", 5)]
+
+
+def test_untouched_forward_reference_is_not_reported(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\nWe split off some training data.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "base")
+    (tmp_path / "three.qmd").write_text("Unrelated.\n", encoding="utf-8")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "unrelated")
+    assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings == []
+
+
+def test_no_base_ref_skips(tmp_path, monkeypatch):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
+    report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="")
+    assert report.skipped and report.findings == []
+
+
+def test_no_sidebar_skips(tmp_path, monkeypatch):
+    (tmp_path / "one.qmd").write_text(EXR_BEFORE_TABLE, encoding="utf-8")
+    assert scan(tmp_path, monkeypatch).skipped
+
+
+# -- defaults ------------------------------------------------------------------
+
+def test_defaults_agree():
+    action = yaml.safe_load((_DIR / "action.yml").read_text(encoding="utf-8"))["inputs"]
+    workflow = yaml.safe_load(
+        (_DIR.parent / ".github/workflows/check-forward-crossrefs.yml").read_text(encoding="utf-8"))
+    wf = workflow[True]["workflow_call"]["inputs"]
+    assert action["div-prefixes"]["default"] == wf["div-prefixes"]["default"] == cfx.DEFAULT_DIV_PREFIXES
+    assert action["config"]["default"] == wf["config"]["default"] == cfx.DEFAULT_CONFIG
+    assert action["fail"]["default"] == "false" and wf["fail"]["default"] is False
+    assert action["mention-min-words"]["default"] == wf["mention-min-words"]["default"] == "2"
+
+
+@pytest.mark.parametrize("value", ["", "2"])
+def test_main_reads_min_words(value, tmp_path, monkeypatch):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CFX_WHOLE_TREE", "true")
+    monkeypatch.setenv("CFX_MENTION_MIN_WORDS", value)
+    assert cfx.main() == 0

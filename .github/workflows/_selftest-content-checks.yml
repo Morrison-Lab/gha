@@ -9249,3 +9249,50 @@ jobs:
           python-version: ''
           working-directory: ${{ runner.temp }}/cdv/bad
           fail: 'false'
+
+  forward-crossrefs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Install PyYAML and pytest
+        shell: bash
+        run: python3 -m pip install --quiet pyyaml==6.0.3 pytest==9.1.1
+      - name: Run check-forward-crossrefs unit tests
+        shell: bash
+        run: python3 -m pytest check-forward-crossrefs/tests -q
+      - name: Write a site whose first page uses what its second page defines
+        shell: bash
+        run: python3 check-forward-crossrefs/tests/make_fixture.py cfx-fixture
+      - name: Check the fixture with fail on, expecting a failure
+        id: forward-crossrefs-expected-failure
+        continue-on-error: true
+        uses: ./check-forward-crossrefs
+        with:
+          whole-tree: 'true'
+          config: cfx-fixture/_quarto-website.yml
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.forward-crossrefs-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-forward-crossrefs to fail on the fixture's two forward references, got '$OUTCOME'"
+            exit 1
+          fi
+      - name: Check the fixture with the default, which only warns
+        uses: ./check-forward-crossrefs
+        with:
+          whole-tree: 'true'
+          config: cfx-fixture/_quarto-website.yml
