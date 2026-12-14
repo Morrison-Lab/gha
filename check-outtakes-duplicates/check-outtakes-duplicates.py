@@ -397,8 +397,9 @@ def paragraph_grams(rel: str, raw: Optional[List[str]] = None,
         rel: The file's path.
         raw: The file's lines; read from ``rel`` when None.
         opted_in: Include the paragraphs that carry the opt-out comment. They
-            are included when counting moves, so adding the opt-out to a
-            paragraph does not count as moving its text away.
+            are included only in a file's current text when counting its
+            losses, so adding the opt-out to a paragraph does not count as
+            moving its text away.
 
     Returns:
         The hash of each 6-gram of each paragraph; none for a missing file.
@@ -409,29 +410,27 @@ def paragraph_grams(rel: str, raw: Optional[List[str]] = None,
     return held
 
 
-def base_grams(base: str, rel: str) -> Tuple[Set[int], Set[int]]:
-    """Hashed 6-grams in the base version of one file.
+def base_grams(base: str, rel: str) -> Set[int]:
+    """Hashed 6-grams in the base version of one file, opt-outs left out.
 
     Args:
         base: The merge-base commit.
         rel: A file the diff touches.
 
     Returns:
-        ``(all, scored)``: the 6-grams of ``rel`` at ``base``, shielded as
-        for scoring, with and without the opted-out paragraphs; both empty
-        when the base lacks the file. Only ``scored`` exempts the file's
-        own added text, so an opted-out paragraph does not cover a new,
-        un-opted copy of itself in the same file.
+        The 6-grams of ``rel`` at ``base``, shielded as for scoring and
+        without the opted-out paragraphs; empty when the base lacks the
+        file. Leaving those paragraphs out means an opted-out paragraph
+        does not cover a new, un-opted copy of itself, in the same file or
+        through a move.
     """
     text = diffscope.run_git(["show", f"{base}:{rel}"])
     if text is None:
-        return set(), set()
-    lines = text.splitlines()
-    return (paragraph_grams(rel, lines),
-            paragraph_grams(rel, lines, opted_in=False))
+        return set()
+    return paragraph_grams(rel, text.splitlines(), opted_in=False)
 
 
-def moved_grams(bases: Dict[str, Tuple[Set[int], Set[int]]]) -> Set[int]:
+def moved_grams(bases: Dict[str, Set[int]]) -> Set[int]:
     """Hashed 6-grams that moved between the changed files of one side.
 
     A 6-gram moved when at least one changed file no longer holds it and
@@ -445,15 +444,15 @@ def moved_grams(bases: Dict[str, Tuple[Set[int], Set[int]]]) -> Set[int]:
     measured against all of the file's current paragraphs.
 
     Args:
-        bases: Each changed file of the side, with its ``(all, scored)``
-            6-grams at the base, as ``base_grams`` returns them.
+        bases: Each changed file of the side, with its 6-grams at the base
+            outside opted-out paragraphs, as ``base_grams`` returns them.
 
     Returns:
         The 6-grams some changed file lost and no more files newly hold.
     """
     lost: Counter = Counter()
     gained: Counter = Counter()
-    for rel, (_held, scored) in bases.items():
+    for rel, scored in bases.items():
         now = paragraph_grams(rel)
         now_scored = paragraph_grams(rel, opted_in=False)
         lost.update(scored - now)
@@ -527,13 +526,12 @@ def added_lines(base_ref: str, globs: List[str], ignores: Patterns,
         added, _deleted = diffscope.parse_diff(sections)
         bases = {rel: base_grams(base, rel) for rel, _section in entries}
         moved = moved_grams(bases)
-        before = {rel: scored for rel, (_, scored) in bases.items()}
         for rel, numbered in added.items():
             keep = {n for n, text in numbered.items() if text.strip()}
             if not keep:
                 continue
             kept[rel] = (side, keep)
-            old[rel] = before.get(rel, set()) | moved
+            old[rel] = bases.get(rel, set()) | moved
     return kept, old
 
 
