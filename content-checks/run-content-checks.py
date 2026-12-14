@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Run every diff-scoped content check in this repository from one caller.
 
 gha#1848, gha#1367: a check that merges here should run in every notes

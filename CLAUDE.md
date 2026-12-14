@@ -846,6 +846,11 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   and declares what differs in its own `.github/ci-image/` (`apt-packages.txt`, `tlmgr-packages.txt`, and the required `test.sh`),
   rather than gaining a recipe here (gha#2064).
   `.github/actions/student-copy-render` runs a grading repository's student-copy check as one such job, with its lines from `student-copy-render/`.
+- `content-checks/` (Python, gha#1848) is not a check either: it runs every bundled content check from one caller,
+  so merging a check here is all of its wiring.
+  It bundles a check whose `action.yml` has the uniform shape: a `base-ref` input, at most a setup-python step and one `python3` step on a script beside it, and env values that are all `${{ inputs.X }}`.
+  A check of another shape is not bundled and keeps its own caller.
+  It runs each check through `run-check/run-check.sh`, and the checks load `check-common/`, so keep both beside it.
 - `check-common/` (Python, stdlib only, gha#1856) is not a check: it holds `diffscope.py`, the one copy of the diff-scoping helpers.
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):

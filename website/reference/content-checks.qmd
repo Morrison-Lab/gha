@@ -64,7 +64,7 @@ so a typo cannot silently leave a check at its defaults.
 | -------------- | ------- | ---------- | ----------- |
 | `config`       | string  | `'.github/content-checks.yml'` | The config file, relative to the repository root. |
 | `only`         | string  | `''`       | Space-separated check names to run instead of all of them. |
-| `whole-tree`   | boolean | `false`    | Scan every tracked file instead of only a PR's added lines. |
+| `whole-tree`   | boolean | `false`    | Scan every tracked file instead of only a PR's added lines. A check with no `whole-tree` input of its own skips, since it has no base to diff against. |
 | `submodules`   | boolean | `true`     | Check out submodules, for checks that read a macros file from one. Set `false` when the job token cannot read a submodule. |
 | `python-version` | string | `'3.x'`   | Python version to set up; empty uses the runner's `python3`. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
@@ -81,13 +81,11 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # lines a pull request adds. A check added to gha runs here after gha's next
 # tag slide, with no change to this file. Turn checks off or set their inputs
 # in .github/content-checks.yml (see the reference page for its format).
+# No push trigger: a push has no base to diff against, so every check would skip.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Content checks
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
