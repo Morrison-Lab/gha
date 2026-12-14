@@ -60,6 +60,10 @@ deleting an opt-out comment (on its own line, or inline, where the edited
 line alone is too short to score), reordering paragraphs within a file when
 git diffs the neighbours rather than the paragraph, and adding a second copy
 to a file that already held one. A stale disabled include is not checked.
+Moves are counted by 6-gram, not by passage, so a same-side edit that drops
+a few 6-grams of a passage from one file can leave too few scored 6-grams in
+a full copy added to another. And a diff whose added lines start and end on
+the ``$$`` delimiters of two display equations is read as one equation.
 
 Live pages are the tracked files the globs match, leaving out the outtakes and
 the paths ``OTD_PATHS_IGNORE`` matches. Outtakes files are the tracked files
@@ -102,7 +106,6 @@ for _stream in (sys.stdout, sys.stderr):
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, os.pardir, "check-common"))
 import diffscope  # noqa: E402
-import mdmask  # noqa: E402
 
 
 def _load_overlap():
@@ -172,12 +175,30 @@ class Report(NamedTuple):
 def is_opted_out(lines: List[str]) -> bool:
     """Whether a paragraph's raw lines hold a closed opt-out comment.
 
-    Code spans are blanked over the whole paragraph first, since a span may
-    wrap across lines, so an opt-out quoted in a span does not count.
+    Fences, comments and code spans are matched in one left-to-right pass
+    over the whole paragraph, as ``paragraphs`` shields them, so an opt-out
+    quoted in a code span does not count, a backtick inside an earlier
+    comment cannot pair with one in the prose, and a reason written in
+    backticks still counts.
     """
-    text = mdmask.PARAGRAPH_CODE_SPAN_RE.sub(
-        lambda m: " " * len(m.group(0)), "\n".join(lines))
-    return OK_RE.search(text) is not None
+    for m in sov.CONSTRUCT.finditer("\n".join(lines)):
+        if m.group("fence") or m.group("tick"):
+            continue
+        if OK_RE.fullmatch(m.group(0)):
+            return True
+    return False
+
+
+def shield(m: re.Match) -> str:
+    """Shield a construct as check-source-overlap does, keeping spans whole.
+
+    A code span that wraps across lines keeps a non-space mark on each
+    continuation line, so it does not leave a blank line that would split
+    its paragraph in two.
+    """
+    if m.group("tick"):
+        return "`_`" + ("\n" + sov.KEEP) * m.group(0).count("\n")
+    return sov.shield_construct(m)
 
 
 def paragraphs(raw: List[str], opted_in: bool = False
@@ -191,7 +212,7 @@ def paragraphs(raw: List[str], opted_in: bool = False
     unless ``opted_in`` is set.
     """
     joined = "\n".join(raw)
-    shielded = sov.CONSTRUCT.sub(sov.shield_construct, joined).split("\n")
+    shielded = sov.CONSTRUCT.sub(shield, joined).split("\n")
     block: List[int] = []
     for number in range(1, len(shielded) + 2):
         text = shielded[number - 1] if number <= len(shielded) else ""

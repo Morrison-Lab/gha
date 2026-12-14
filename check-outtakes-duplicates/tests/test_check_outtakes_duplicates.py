@@ -382,6 +382,36 @@ def test_opted_out_copy_does_not_hide_a_new_copy_from_the_gain_count(
                                                 (page_c, False)]
 
 
+def test_opt_out_reason_in_backticks_exempts(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    kept = "<!-- outtakes-duplicate-ok: kept as `cv-summary` -->\n" + BLOCK
+    _commit(repo, {LIVE: OTHER + "\n" + kept}, "restore, kept on purpose")
+    assert _flagged(_run("HEAD~1")) == []
+
+
+def test_backtick_in_an_earlier_comment_does_not_hide_the_opt_out(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")
+    kept = ("<!-- a stray ` backtick -->\n"
+            "<!-- outtakes-duplicate-ok: kept as the old wording -->\n"
+            + BLOCK.rstrip("\n") + " `x`\n")
+    _commit(repo, {LIVE: OTHER + "\n" + kept}, "restore, kept on purpose")
+    assert _flagged(_run("HEAD~1")) == []
+
+
+def test_wrapped_code_span_does_not_split_a_duplicate(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    words = BLOCK.split()
+    half = len(words) // 2
+    wrapped = (" ".join(words[:half]) + " `a\nb\nc` "
+               + " ".join(words[half:]) + "\n")
+    _commit(repo, {OUT: wrapped, LIVE: OTHER}, "base")
+    _commit(repo, {LIVE: OTHER + "\n" + wrapped}, "restore by copying")
+    assert _flagged(_run("HEAD~1")) == [(LIVE, False)]
+
+
 def test_opt_out_comment_across_lines_exempts(tmp_path, monkeypatch):
     repo = _repo(tmp_path, monkeypatch)
     _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")

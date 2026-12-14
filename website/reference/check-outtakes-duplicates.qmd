@@ -116,6 +116,11 @@ where the edited line alone is too short to score),
 reordering paragraphs within a file
 when git diffs the neighbours rather than the paragraph,
 and adding a second copy to a file that already held one.
+Moves are counted by 6-gram, not by passage,
+so a same-side edit that drops a few 6-grams of a passage from one file
+can leave too few scored 6-grams in a full copy added to another.
+A diff whose added lines start and end on the `$$` delimiters
+of two display equations is read as one equation.
 The check does not look at disabled includes,
 so one left pointing at a deleted outtakes file is not flagged.
 A reviewer has to catch these cases.
