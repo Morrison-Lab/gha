@@ -10,7 +10,7 @@ description: >-
   compared. Only new duplication counts: in a changed file, a word sequence
   is not scored when that file held it at the merge base outside an
   opted-out paragraph, or when it moved between changed files on the same
-  side (one deletion covers one new copy), so editing, reflowing, or moving
+  side (one file's deletion covers one other file's new copy), so editing, reflowing, or moving
   a paragraph that is already duplicated passes. A
   `<!-- outtakes-duplicate-ok: reason -->` comment in a paragraph is a
   justified exception. Blocking by default.

@@ -367,6 +367,21 @@ def test_deleting_an_opted_out_copy_does_not_cover_a_new_copy(
     assert _flagged(_run("HEAD~1")) == [(page_c, False)]
 
 
+def test_opted_out_copy_does_not_hide_a_new_copy_from_the_gain_count(
+        tmp_path, monkeypatch):
+    repo = _repo(tmp_path, monkeypatch)
+    page_b = "chapters/other.qmd"
+    page_c = "chapters/third.qmd"
+    kept = "<!-- outtakes-duplicate-ok: kept as the old wording -->\n" + BLOCK
+    _commit(repo, {OUT: BLOCK, LIVE: OTHER + "\n" + BLOCK,
+                   page_b: OTHER + "\n" + kept, page_c: OTHER}, "base")
+    _commit(repo, {LIVE: OTHER, page_b: OTHER + "\n" + kept + "\n" + BLOCK,
+                   page_c: OTHER + "\n" + BLOCK},
+            "one deletion, two new un-opted copies")
+    assert sorted(_flagged(_run("HEAD~1"))) == [(page_b, False),
+                                                (page_c, False)]
+
+
 def test_opt_out_comment_across_lines_exempts(tmp_path, monkeypatch):
     repo = _repo(tmp_path, monkeypatch)
     _commit(repo, {OUT: BLOCK, LIVE: OTHER}, "base")

@@ -35,15 +35,17 @@ Only new duplication counts in diff mode. In a changed file, a 6-gram is not
 scored when that file held it at the merge base outside an opted-out
 paragraph, or when it moved: at least one changed file on the same side
 (ignored paths left out) held it at the base outside an opted-out paragraph
-and no longer does, and no more changed files there newly hold it than lost
-it. So an opted-out paragraph covers no new copy of itself, in its own file
-or by moving to another. Both sets come from shielded
+and no longer does, and no more changed files there newly hold it outside an
+opted-out paragraph than lost it. Files are counted, not copies. An
+opted-out paragraph covers no new copy of itself, in its own file or by
+moving to another. Both sets come from shielded
 paragraphs, so text inside a comment counts as neither.
 Editing a word of a paragraph that is already duplicated, or reflowing it,
 adds no new shared 6-gram and passes, and so does moving a paragraph between
 files on one side. Copying a passage into a file that did not hold it is
 scored in full unless the same change takes it off as many other files on
-that side, so one deletion does not cover two new copies. Every added line
+that side, so one file's deletion does not cover two other files' new
+copies. Every added line
 stays in its run, so a moved line between restored lines does not split the
 run; only the 6-grams that are not new go unscored.
 
@@ -53,10 +55,11 @@ that paragraph out, for a duplicate kept on purpose.
 
 Known gaps: only added lines are scored, so a change that adds no line of a
 duplicate is not seen. That covers restoring a passage by deleting or moving
-only the comment markers around a commented-out copy on a live page, deleting
-an opt-out comment that sits on its own line, and reordering paragraphs
-within a file when git diffs the neighbours rather than the paragraph. A
-stale disabled include is not checked.
+only the comment markers around a commented-out copy on a live page,
+deleting an opt-out comment (on its own line, or inline, where the edited
+line alone is too short to score), reordering paragraphs within a file when
+git diffs the neighbours rather than the paragraph, and adding a second copy
+to a file that already held one. A stale disabled include is not checked.
 
 Live pages are the tracked files the globs match, leaving out the outtakes and
 the paths ``OTD_PATHS_IGNORE`` matches. Outtakes files are the tracked files
@@ -432,11 +435,14 @@ def moved_grams(bases: Dict[str, Tuple[Set[int], Set[int]]]) -> Set[int]:
     """Hashed 6-grams that moved between the changed files of one side.
 
     A 6-gram moved when at least one changed file no longer holds it and
-    no more changed files newly hold it than lost it, so one deletion
-    covers one new copy and not two. A loss counts only for text outside
-    an opted-out paragraph at the base, so deleting an opted-out copy does
-    not cover a new, un-opted copy elsewhere; a gain counts any paragraph,
-    so adding an opt-out to a paragraph is not a move.
+    no more changed files newly hold it than lost it, so one file's
+    deletion covers one other file's new copy and not two. Files are
+    counted, not copies, so two copies added to one file count once.
+    Losses and gains are both taken from text outside opted-out
+    paragraphs: deleting an opted-out copy covers nothing, a file that
+    held only an opted-out copy and adds an un-opted one gains it, and
+    adding an opt-out to a paragraph loses nothing, because the loss is
+    measured against all of the file's current paragraphs.
 
     Args:
         bases: Each changed file of the side, with its ``(all, scored)``
@@ -447,10 +453,11 @@ def moved_grams(bases: Dict[str, Tuple[Set[int], Set[int]]]) -> Set[int]:
     """
     lost: Counter = Counter()
     gained: Counter = Counter()
-    for rel, (held, scored) in bases.items():
+    for rel, (_held, scored) in bases.items():
         now = paragraph_grams(rel)
+        now_scored = paragraph_grams(rel, opted_in=False)
         lost.update(scored - now)
-        gained.update(now - held)
+        gained.update(now_scored - scored)
     return {gram for gram, count in lost.items() if gained[gram] <= count}
 
 
