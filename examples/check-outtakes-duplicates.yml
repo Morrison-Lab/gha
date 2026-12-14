@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-outtakes-duplicates.yml in your repo.
+# Diff-scoped check: flags a paragraph a PR adds to a live page that is also
+# in an outtakes file (restored without trimming the outtakes copy), or adds
+# to an outtakes file while it is still on a live page.
+# Delete the other copy, or add <!-- outtakes-duplicate-ok: reason -->.
+# Blocking by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check outtakes duplicates
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-outtakes-duplicates.yml@v3
+    # with:
+    #   globs: '*.qmd *.md'                   # pathspecs to read (recursive)
+    #   outtakes: '**/outtakes/**'            # where the outtakes files are
+    #   paths-ignore: '_extensions/**'        # live paths to skip
+    #   fail: true                            # set false to warn only (defaults to true)
+    #   whole-tree: true                      # count every existing duplicate

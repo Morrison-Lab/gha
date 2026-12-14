@@ -9249,3 +9249,154 @@ jobs:
           python-version: ''
           working-directory: ${{ runner.temp }}/cdv/bad
           fail: 'false'
+
+  # check-outtakes-duplicates is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-outtakes-duplicates@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover both directions, the exemptions and both scopes; the
+  # composite calls below prove action.yml wires each input through.
+  outtakes-duplicates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-outtakes-duplicates unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-outtakes-duplicates/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-outtakes-duplicates
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # This repo has no outtakes, so stage a paragraph that is both on a page
+      # and in an outtakes file, and assert that the blocking call really fails.
+      - name: Stage a paragraph in both places
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-otd/outtakes
+          para='Setting aside a tenth of the data for validation and a tenth for testing leaves the model fitting on the remaining eighty percent of it.'
+          printf '%s\n' "$para" > _ci-otd/page.qmd
+          printf '%s\n' "$para" > _ci-otd/outtakes/_page.qmd
+          git add -f _ci-otd/page.qmd _ci-otd/outtakes/_page.qmd
+      - name: Check the staged duplicate, expecting a failure
+        id: otd-expected-failure
+        continue-on-error: true
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.otd-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-outtakes-duplicates to fail on a staged duplicate, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # The default is blocking, so the same finding must fail with no fail input.
+      - name: Check the staged duplicate with the default fail
+        id: otd-default-failure
+        continue-on-error: true
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: otd-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-outtakes-duplicates
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      # A shared ignore list that holds the outtakes must not hide them.
+      - name: Check again with the outtakes in paths-ignore, expecting a failure
+        id: otd-ignore-failure
+        continue-on-error: true
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          paths-ignore: '**/outtakes/**'
+      - name: Assert the default, diff-scoped and ignore calls failed
+        shell: bash
+        env:
+          DEFAULT: ${{ steps.otd-default-failure.outcome }}
+          DIFF: ${{ steps.otd-diff-expected-failure.outcome }}
+          IGNORE: ${{ steps.otd-ignore-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$DEFAULT" != "failure" ] || [ "$DIFF" != "failure" ] || [ "$IGNORE" != "failure" ]; then
+            echo "::error::expected the default, diff-scoped and ignore calls to fail, got '$DEFAULT', '$DIFF' and '$IGNORE'"
+            exit 1
+          fi
+      # A clean scan would also pass, so assert the skip from the output.
+      - name: Check again with no base, expecting a skip
+        shell: bash
+        env:
+          OTD_BASE_REF: ''
+          OTD_FAIL: 'true'
+        run: |
+          set -euo pipefail
+          out=$(python3 check-outtakes-duplicates/check-outtakes-duplicates.py)
+          printf '%s\n' "$out"
+          if ! grep -q '^Skipping the outtakes-duplicates check' <<< "$out"; then
+            echo "::error::expected a skip with no base-ref"
+            exit 1
+          fi
+      # Each of these must pass over the same staged files, so each proves
+      # its input reached the script.
+      - name: Check again with the page in paths-ignore
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          paths-ignore: '_ci-otd/page.qmd'
+      - name: Check again with outtakes pointing elsewhere
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          outtakes: 'no-such-dir/**'
+      - name: Check again with globs excluding the staged files
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          globs: 'website/reference/*.qmd'
+      - name: Check again with min-words above the paragraph
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          min-words: '200'
+      - name: Check again with min-run and density out of reach
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          min-run: '200'
+          density: '1.1'
+      - name: Check the staged duplicate with fail off
+        uses: ./check-outtakes-duplicates
+        with:
+          whole-tree: 'true'
+          fail: 'false'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-otd
+          rm -rf _ci-otd

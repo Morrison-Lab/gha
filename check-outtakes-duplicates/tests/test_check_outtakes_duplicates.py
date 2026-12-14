@@ -4,7 +4,8 @@ Covers both directions (restored to a live page, sent to the outtakes without
 being removed), what is ignored (short paragraphs, disabled includes, code,
 the opt-out comment), the moved-line exemption, paths-ignore leaving the
 outtakes readable, diff scoping, the whole-tree count, the skip-not-fallback
-guard, and the defaults the action and the script share.
+guard, and the defaults the action, the reusable workflow and the script
+share.
 
 The script's name has a hyphen, so load it by path.
 """
@@ -390,12 +391,16 @@ def test_main_exit_status(tmp_path, monkeypatch, capsys):
 
 def test_defaults_agree():
     action = (_DIR / "action.yml").read_text(encoding="utf-8")
+    workflow = (_DIR.parent / ".github/workflows/check-outtakes-duplicates.yml"
+                ).read_text(encoding="utf-8")
     for var, name in [("OTD_FAIL", "fail"), ("OTD_OUTTAKES", "outtakes"),
                       ("OTD_MIN_WORDS", "min-words"), ("OTD_MIN_RUN", "min-run"),
                       ("OTD_DENSITY", "density")]:
         assert f"{var}: ${{{{ inputs.{name} }}}}" in action
     assert "default: '**/outtakes/**'" in action
+    assert "default: '**/outtakes/**'" in workflow
     assert otd.DEFAULT_OUTTAKES == "**/outtakes/**"
     assert action.count("default: '15'") == 2
     assert otd.DEFAULT_MIN_WORDS == 15 and otd.DEFAULT_MIN_RUN == 15
     assert "default: '0.6'" in action
+    assert "Morrison-Lab/gha/check-outtakes-duplicates@v3" in workflow

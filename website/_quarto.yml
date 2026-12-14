@@ -119,6 +119,7 @@ website:
           - reference/check-function-graphs.qmd
           - reference/check-axis-titles.qmd
           - reference/check-tree-lists.qmd
+          - reference/check-outtakes-duplicates.qmd
           - reference/check-duplicate-definitions.qmd
           - reference/check-search-shortcut.qmd
           - reference/check-template-identity.qmd
