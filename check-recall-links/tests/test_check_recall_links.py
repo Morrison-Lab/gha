@@ -33,7 +33,7 @@ def lines_flagged(text):
     "::: {.recall}\n<!-- @def-hyperplane -->\n:::",
     "::: {.recall}\n```\n[x](#def-hyperplane)\n```\n:::",
     # An email address is not a cross-reference.
-    "::: {.recall}\nWrite to a@def-x.org.\n:::",
+    "::: {.recall}\nWrite to a@def-x.org.\n:::",  # phi-allow: synthetic address
     # The allow comment needs a reason.
     "::: {.recall}\n<!-- check-recall-links: allow -->\nText.\n:::",
 ])

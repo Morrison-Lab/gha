@@ -18,26 +18,28 @@ A recall div with no link to the definition it restates
 is an unsourced definition in a coloured box,
 so the check fails it.
 
-## What counts as a link
+## What it checks
+
+### What counts as a link
 
 Outside code and HTML comments,
 anywhere inside the div, nested divs included:
 
-- a cross-reference such as `@def-hyperplane`;
-- a cross-site reference such as `@mds:def-hyperplane`;
+- a cross-reference such as `@def-variance`;
+- a cross-site reference such as `@pds:def-variance`;
 - a Markdown link whose target holds `#def-`,
-  such as `[hyperplane](page.html#def-hyperplane)`
-  or `[hyperplane](#def-hyperplane)`;
+  such as `[variance](page.html#def-variance)`
+  or `[variance](#def-variance)`;
 - a Markdown link to a cross-site reference,
-  such as `[hyperplane](@mds:def-hyperplane)`.
+  such as `[variance](@pds:def-variance)`.
 
 A link to a theorem, an example, or a page with no `#def-` anchor
 does not count.
 
-## What it reads
+### What it reads
 
 A div is a recall div when its attribute block holds the class `.recall`,
-as in `::: {.recall title="Recall: hyperplane"}`,
+as in `::: {.recall title="Recall: variance"}`,
 or its fence names `recall` alone, as in `::: recall`.
 An unclosed recall div is reported too.
 Fences inside code blocks and HTML comments are not divs.
@@ -46,7 +48,9 @@ A div passes when it carries `<!-- check-recall-links: allow: <reason> -->`.
 The comment may sit inside the div or on the line before its opening fence.
 The reason is required.
 
-## For writers
+## Writers and reviewers
+
+### For writers
 
 When a page restates a definition from elsewhere in its own notation,
 put the restatement in a recall div
@@ -54,7 +58,7 @@ and link the term to the original `#def-` div.
 When the passage defines something new,
 make it a `#def-` div instead.
 
-## For reviewers
+### For reviewers
 
 A restated definition in plain prose,
 such as "in this chapter's notation, X is ...",
