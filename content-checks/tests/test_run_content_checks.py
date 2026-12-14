@@ -203,3 +203,19 @@ def test_end_to_end_runs_a_check_on_a_diff(tmp_path):
     git(repo, "commit", "-qam", "good heading")
     proc = bundle()
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_a_whole_tree_by_default_check_is_diff_scoped(tmp_path):
+    text = UNIFORM.replace("  whole-tree:\n    default: 'false'\n",
+                           "  diff-scoped:\n    default: 'false'\n").replace(
+        "XX_WHOLE_TREE: ${{ inputs.whole-tree }}",
+        "XX_DIFF_SCOPED: ${{ inputs.diff-scoped }}")
+    check = rcc.load_check(write_action(tmp_path, "check-d", text))
+    assert check is not None
+    checks = {"check-d": check}
+    runs = rcc.plan(checks, {}, "HEAD^1", False)
+    assert runs[0][1]["diff-scoped"] == "true"
+    assert "whole-tree" not in runs[0][1]
+    assert rcc.plan(checks, {}, "", True)[0][1]["diff-scoped"] == "false"
+    with pytest.raises(rcc.ConfigError):
+        rcc.plan(checks, {"checks": {"check-d": {"diff-scoped": "false"}}}, "", False)

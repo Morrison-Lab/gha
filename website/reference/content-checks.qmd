@@ -34,6 +34,8 @@ then the config's `defaults:`,
 then the config's settings for that check.
 The pull request body goes to each check that declares a `pr-body` input.
 `base-ref` and `whole-tree` come from the workflow, never from the config.
+So does `diff-scoped`, the opposite of `whole-tree`,
+for a check that scans the whole tree by default, such as `check-informal-definitions`.
 A check runs through `run-check/run-check.sh`,
 which groups its output and titles its annotations.
 The job fails when any check fails, and names the checks that failed.
