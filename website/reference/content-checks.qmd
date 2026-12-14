@@ -37,7 +37,8 @@ The pull request's labels lift each check that declares an `exempt` input:
 `check-pr-concerns` is lifted by `mixed-ok` and `check-pr-size` by `size-exempt`,
 the labels their standalone workflows use.
 The labels come from the event payload, so the job needs no extra permission.
-A reopen or a push refreshes them, and a label added afterwards is not seen until then.
+A reopen or a push refreshes them,
+and a label added afterwards is not seen until then.
 `base-ref` and `whole-tree` come from the workflow, never from the config.
 So does `diff-scoped`, the opposite of `whole-tree`,
 for a check that scans the whole tree by default, such as `check-informal-definitions`.
@@ -67,7 +68,8 @@ A name under `checks:` that is not a bundled check is an error,
 and so is an input the check does not declare,
 so a typo cannot silently leave a check at its defaults.
 `exempt-labels:` maps a check to the label that lifts it, in place of its default.
-A check that declares no `exempt` input, an empty label, or a label containing a comma is an error as well,
+A check that declares no `exempt` input, an empty label,
+or a label containing a comma is an error as well,
 because label names are split on commas and newlines.
 
 ## Inputs
