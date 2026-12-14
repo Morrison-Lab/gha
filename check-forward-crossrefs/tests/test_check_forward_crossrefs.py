@@ -279,7 +279,8 @@ def test_moving_an_include_line_reports_the_stranded_use(tmp_path, monkeypatch):
     assert [(f.source, f.number) for f in found] == [("one.qmd", 5)]
 
 
-def test_renaming_a_subfile_puts_its_lines_in_scope(tmp_path, monkeypatch):
+def test_renaming_a_subfile_reports_nothing_new(tmp_path, monkeypatch):
+    # The base already had this forward reference, and a rename does not change the reading order.
     write_site(tmp_path, {"one.qmd": "---\ntitle: One\n---\n\n{{< include _sub/_use.qmd >}}\n",
                           "_sub/_use.qmd": "Some training data.\n",
                           "two.qmd": DEF_PAGE}, order=["one.qmd", "two.qmd"])
@@ -288,20 +289,92 @@ def test_renaming_a_subfile_puts_its_lines_in_scope(tmp_path, monkeypatch):
     (tmp_path / "one.qmd").write_text("---\ntitle: One\n---\n\n{{< include _sub/_uses.qmd >}}\n",
                                       encoding="utf-8")
     git(tmp_path, "commit", "-qam", "rename the subfile")
-    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
-    assert [(f.source, f.number) for f in found] == [("_sub/_uses.qmd", 1)]
+    assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings == []
+    # Control: the same tree read whole does have the finding.
+    assert [(f.source, f.number) for f in scan(tmp_path, monkeypatch).findings] == [("_sub/_uses.qmd", 1)]
 
 
-def test_reordering_the_sidebar_reads_the_whole_tree(tmp_path, monkeypatch):
+def test_reordering_the_sidebar_reports_only_new_findings(tmp_path, monkeypatch):
     one = "---\ntitle: One\n---\n\nWe split off some training data.\n"
-    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE}, order=["two.qmd", "one.qmd"])
+    old = "---\ntitle: Old\n---\n\nSome test error.\n"
+    err = "::: {#def-test-error}\n#### Test error\nThe **test error** is the error on new data.\n:::\n"
+    write_site(tmp_path, {"old.qmd": old, "one.qmd": one, "two.qmd": DEF_PAGE, "err.qmd": err},
+               order=["old.qmd", "two.qmd", "one.qmd", "err.qmd"])
     _commit_base(tmp_path)
-    assert scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD").findings == []
-    write_site(tmp_path, {}, order=["one.qmd", "two.qmd"])
+    write_site(tmp_path, {}, order=["old.qmd", "one.qmd", "two.qmd", "err.qmd"])
     git(tmp_path, "commit", "-qam", "move page two after page one")
     report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    # The test-error mention on old.qmd was a forward reference before the change too.
     assert [(f.source, f.number) for f in report.findings] == [("one.qmd", 5)]
-    assert "_quarto-website.yml changed" in report.note
+
+
+def test_a_config_edit_that_keeps_the_order_reports_nothing(tmp_path, monkeypatch):
+    old = "---\ntitle: Old\n---\n\nSome training data.\n"
+    write_site(tmp_path, {"old.qmd": old, "two.qmd": DEF_PAGE})
+    _commit_base(tmp_path)
+    with open(tmp_path / "_quarto-website.yml", "a", encoding="utf-8") as fh:
+        fh.write("format:\n  html:\n    toc: true\n")
+    git(tmp_path, "commit", "-qam", "turn on the table of contents")
+    report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1")
+    assert report.findings == [] and not report.skipped
+    assert len(scan(tmp_path, monkeypatch).findings) == 1  # control
+
+
+def test_editing_a_term_inside_its_definition_reports_old_mentions(tmp_path, monkeypatch):
+    one = "---\ntitle: One\n---\n\nWe hold out a training set.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    _commit_base(tmp_path)
+    renamed = DEF_PAGE.replace("Training data", "Training set").replace(
+        "**training data** are", "**training set** is")
+    (tmp_path / "two.qmd").write_text(renamed, encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "rename the term in place")
+    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
+    assert [(f.source, f.number) for f in found] == [("one.qmd", 5)]
+
+
+def test_deleting_an_earlier_include_reports_the_stranded_use(tmp_path, monkeypatch):
+    # Only lines are deleted: the earlier copy of the definition goes, and the later one stays.
+    inc = "{{< include _sub/_def.qmd >}}\n"
+    write_site(tmp_path, {"zero.qmd": "---\ntitle: Zero\n---\n\n" + inc,
+                          "one.qmd": "---\ntitle: One\n---\n\nWe split off some training data.\n",
+                          "two.qmd": "---\ntitle: Two\n---\n\n" + inc,
+                          "_sub/_def.qmd": DEF_SUB},
+               order=["zero.qmd", "one.qmd", "two.qmd"])
+    _commit_base(tmp_path)
+    (tmp_path / "zero.qmd").write_text("---\ntitle: Zero\n---\n", encoding="utf-8")
+    git(tmp_path, "commit", "-qam", "drop the earlier include")
+    found = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings
+    assert [(f.source, f.number) for f in found] == [("one.qmd", 5)]
+
+
+def test_the_base_reads_includes_from_a_submodule(tmp_path, monkeypatch):
+    # The archive of the base holds a submodule as an empty directory; the
+    # check links it to the checkout's copy, or the base would lack the
+    # definition and an old forward reference would read as new.
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    (mod / "_def.qmd").write_text(DEF_SUB, encoding="utf-8")
+    _commit_base(mod)
+    site = tmp_path / "site"
+    write_site(site, {"one.qmd": "---\ntitle: One\n---\n\nWe split off some training data.\n",
+                      "two.qmd": "---\ntitle: Two\n---\n\n{{< include mod/_def.qmd >}}\n"},
+               order=["one.qmd", "two.qmd"])
+    git(site, "init", "-q")
+    git(site, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(mod), "mod")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "base")
+    (site / "three.qmd").write_text("Unrelated.\n", encoding="utf-8")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "unrelated")
+    assert scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1").findings == []
+    assert len(scan(site, monkeypatch).findings) == 1  # control: the forward reference exists
+
+
+def test_an_unreadable_base_skips(tmp_path, monkeypatch):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
+    _commit_base(tmp_path)
+    report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="no-such-ref")
+    assert report.skipped and report.findings == []
 
 
 def test_whole_tree_reports_a_term_once_per_page(tmp_path, monkeypatch):

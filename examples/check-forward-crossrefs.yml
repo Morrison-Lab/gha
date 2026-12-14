@@ -2,8 +2,8 @@
 # Flags a use of content the reader has not reached yet, in the sidebar's
 # reading order: an exercise or example that cites a table, figure, or result
 # further down its page, a citation of a label first defined on a later page,
-# and a plain mention of a term whose definition comes later. Reported when a
-# PR adds the use or moves the definition. Exempt a line with
+# and a plain mention of a term whose definition comes later. Reports the
+# ones a PR creates, by comparing the site with its merge base. Exempt a line with
 # <!-- check-forward-crossrefs: allow: reason -->.
 # Warn-only by default.
 # Only contents:read is needed (the default), so no permissions block is required.

@@ -6,9 +6,11 @@ description: >-
   citation of a label first defined on a later page, and a plain mention of a
   term (of two or more words) whose definition div is on a later page or
   further down the same page. Pages are read with their includes expanded.
-  Diff-scoped: a finding is reported when its use or its target's definition is
-  on a line the diff adds, moved lines included, since a move is what changes
-  the reading order. `<!-- check-forward-crossrefs: allow: reason -->` on the
+  Diff-scoped: the site is read at HEAD and at the merge base, and the findings
+  the merge base does not have are reported, matched by kind, use-line text and
+  label or term, so moved or deleted lines and includes, a term renamed in its
+  definition, and a sidebar reorder all count, and a rename alone reports
+  nothing. `<!-- check-forward-crossrefs: allow: reason -->` on the
   use's line exempts it. Warn-only by default.
 inputs:
   python-version:
@@ -16,11 +18,11 @@ inputs:
     default: '3.x'
   base-ref:
     description: >-
-      Git ref/SHA to diff against; only findings whose use or definition is on
-      a line added since this ref are reported. On a pull request the reusable
-      workflow passes `HEAD^1`. Diff mode needs the base commit in history
-      (checkout with fetch-depth: 0); when the diff can't be computed, the
-      check is skipped with a warning rather than falling back to a
+      Git ref/SHA to compare against; only findings the site did not have at
+      the merge base of this ref and HEAD are reported. On a pull request the
+      reusable workflow passes `HEAD^1`. Diff mode needs the base commit in
+      history (checkout with fetch-depth: 0); when the merge base can't be
+      read, the check is skipped with a warning rather than falling back to a
       whole-tree scan.
     default: ''
   whole-tree:

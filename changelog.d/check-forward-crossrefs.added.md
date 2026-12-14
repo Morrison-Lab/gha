@@ -5,6 +5,8 @@
   a citation of a label first defined on a later page,
   and a plain mention of a term whose definition comes later
   ([gha#2453](https://github.com/Morrison-Lab/gha/issues/2453)).
-  A moved include line, a renamed subfile, and a sidebar change are in scope too.
+  It reads the site at HEAD and at the merge base and reports the findings the base lacks,
+  so moved or deleted includes, a term renamed in its definition, and a sidebar reorder count,
+  while a rename alone reports nothing.
   `build-dependency-graph` gains `expand_numbered` and `expand_traced`,
   which keep each expanded line's source line number and the include lines that brought it in.

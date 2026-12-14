@@ -17,7 +17,7 @@ on:
       whole-tree:
         description: >-
           Report every forward reference in the site, instead of only those a
-          pull request's added lines touch. Use it to measure a site.
+          pull request creates. Use it to measure a site.
         type: boolean
         default: false
       config:
@@ -72,7 +72,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history so PR runs can diff added lines against the base.
+          # Full history so PR runs can read the site at the merge base.
           fetch-depth: 0
 
       - name: Clone the earlier sites

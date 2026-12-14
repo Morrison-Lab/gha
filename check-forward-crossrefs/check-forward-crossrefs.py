@@ -31,12 +31,14 @@ the include lines that brought that subfile in.
 
 Design notes:
 
-- **Diff-scoped by default.** A finding is reported when its use line, the
-  line that defines its target, or an include line that brings either one in,
-  is a line the diff adds. Moved lines count, because a move is what changes
-  the reading order, and renames are read as a deletion and an addition, so a
-  renamed subfile's lines are all in scope. A change to the sidebar config
-  can reorder every page, so it puts the whole tree in scope.
+- **Diff-scoped by default.** The check reads the site twice, at HEAD and at
+  the merge base with the base ref, and reports the HEAD findings the base
+  does not have. A finding is matched by its kind, its use line's text, and
+  its label or term, not by line number or path, so a rename or an unrelated
+  shift reports nothing, while every change that creates a forward reference
+  does: a moved line or include, a deleted include, a definition edited in
+  place, or a reordered sidebar. A use line whose text the change edits is
+  new by this match, as an added line is in the other diff-scoped checks.
 - **Skip, not fall back.** With no base ref or an uncomputable diff the check
   skips. ``CFX_WHOLE_TREE=true`` scans everything and prints the total, which
   is the count to state before and after a move.
@@ -52,9 +54,14 @@ Configuration (environment variables, set by the composite action):
 """
 
 import importlib.util
+import io
 import os
 import re
+import subprocess
 import sys
+import tarfile
+import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
@@ -115,6 +122,10 @@ class Finding(NamedTuple):
     once: str = ""  # findings sharing a non-empty key are reported once, the first in scope
     via: Tuple[Tuple[str, int], ...] = ()      # the use line's include chain
     def_via: Tuple[Tuple[str, int], ...] = ()  # the definition line's include chain
+    # What the finding is, without line numbers or paths: its kind, the use
+    # line's text, and the label or term it reaches for. A diff-scoped run
+    # reports the head findings whose key the base does not have.
+    key: Tuple[str, str, str] = ("", "", "")
 
 
 def site_pages(config: Path) -> List[Path]:
@@ -225,7 +236,8 @@ def same_page(lines: List[Line], prefixes: Set[str]) -> List[Finding]:
                     f"further down ({d.source}:{d.number}), so the reader meets "
                     f"the citation first. Move the div below @{lab}, or move "
                     f"@{lab} above it.",
-                    d.source, d.number, via=ln.via, def_via=d.via))
+                    d.source, d.number, via=ln.via, def_via=d.via,
+                    key=("same-page", ln.text.strip(), lab)))
     return out
 
 
@@ -291,7 +303,8 @@ def reading_order(pages: List[List[Line]], mentions: bool,
                     f"Cites @{lab}, which is first defined on a later page in "
                     f"reading order ({d.source}:{d.number}). Define it on or "
                     f"before this page, or move this passage after it.",
-                    d.source, d.number, via=ln.via, def_via=d.via))
+                    d.source, d.number, via=ln.via, def_via=d.via,
+                    key=("citation", ln.text.strip(), lab)))
     if not mentions:
         return out
 
@@ -332,7 +345,8 @@ def reading_order(pages: List[List[Line]], mentions: bool,
                     f'Mentions "{m.group(0)}", whose definition is {where} '
                     f"({d.source}:{d.number}). Introduce the term first, or "
                     f"reword so this passage does not rely on it.",
-                    d.source, d.number, f"mention:{p}:{key}", ln.via, d.via))
+                    d.source, d.number, f"mention:{p}:{key}", ln.via, d.via,
+                    ("mention", ln.text.strip(), key)))
     return out
 
 
@@ -343,78 +357,104 @@ class Report(NamedTuple):
     note: str = ""
 
 
-def added_lines(base_ref: str, config: str = DEFAULT_CONFIG) -> Optional[Dict[str, Set[int]]]:
-    """Every line the diff adds, moved and renamed lines included, by file.
+def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
+    """Write the tree at the merge base of `base_ref` and HEAD into `dest`.
 
-    `--no-renames` makes a renamed subfile's lines added lines, since a
-    `git mv` with no edits otherwise shows no hunk at all. The sidebar
-    config is diffed too, so a reordering of pages can widen the scope.
+    Returns the directory in `dest` that matches the current directory, or
+    None when the merge base or its tree cannot be read. A submodule is a
+    gitlink with no files in the archive, so each one is linked to the
+    current checkout's copy, which is what an include into it reads at HEAD.
     """
     base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     if base is None or not base.strip():
         return None
-    diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames",
-                              base.strip(), "--", "*.qmd", "*.md", config])
-    if diff is None:
+    base = base.strip()
+    archive = subprocess.run(["git", "archive", "--format=tar", base],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if archive.returncode != 0:
         return None
-    added, _ = diffscope.parse_diff(diff)
-    return {rel: set(numbered) for rel, numbered in added.items()}
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(dest, filter="data")
+        else:  # Python before 3.12 has no extraction filters
+            tar.extractall(dest)
+    top = diffscope.run_git(["rev-parse", "--show-toplevel"])
+    tree = diffscope.run_git(["ls-tree", "-r", "-z", base])
+    if top is None or tree is None:
+        return None
+    for entry in tree.split("\0"):
+        meta, _, path = entry.partition("\t")
+        if not meta.startswith("160000 "):
+            continue
+        here = Path(top.strip()) / path
+        there = dest / path
+        if here.exists() and there.is_dir() and not any(there.iterdir()):
+            there.rmdir()
+            there.symlink_to(here, target_is_directory=True)
+    prefix = diffscope.run_git(["rev-parse", "--show-prefix"]) or ""
+    return dest / prefix.strip()
+
+
+def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
+            prior: Set[str], min_words: int) -> Optional[Tuple[List[Finding], int]]:
+    """Every finding in the site at `root`, and its page count; None with no sidebar."""
+    pages_paths = site_pages(root / config)
+    if not pages_paths:
+        return None
+    pages = [read_page(p, root) for p in pages_paths]
+    pages = [lines for lines in pages if lines]
+    findings: List[Finding] = []
+    for lines in pages:
+        findings.extend(same_page(lines, prefixes))
+    findings.extend(reading_order(pages, mentions, prior, min_words))
+    return list(dict.fromkeys(findings)), len(pages)
 
 
 def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
               prefixes: Set[str], mentions: bool, prior_dirs: List[str],
               min_words: int = 2) -> Report:
     root = Path.cwd().resolve()
-    keep: Optional[Dict[str, Set[int]]] = None
-    note = ""
-    if not whole_tree:
-        if not base_ref:
-            return Report([], 0, "no base-ref given")
-        keep = added_lines(base_ref, config)
-        if keep is None:
-            return Report([], 0, f"could not diff against '{base_ref}'")
-        if keep.get(os.path.normpath(config)):
-            # A changed sidebar can move any page, so every line is in scope.
-            keep = None
-            note = f"{config} changed, so the reading order may have changed; reading the whole tree"
-    pages_paths = site_pages(root / config)
-    if not pages_paths:
-        return Report([], 0, f"no pages listed in {config}'s sidebar")
-    pages = [read_page(p, root) for p in pages_paths]
-    pages = [lines for lines in pages if lines]
+    if not whole_tree and not base_ref:
+        return Report([], 0, "no base-ref given")
     prior: Set[str] = set()
     if mentions and prior_dirs:
         prior = set(ctl.harvest_dirs(prior_dirs, set()))
-    findings: List[Finding] = []
-    for lines in pages:
-        findings.extend(same_page(lines, prefixes))
-    findings.extend(reading_order(pages, mentions, prior, min_words))
+    head = analyze(root, config, prefixes, mentions, prior, min_words)
+    if head is None:
+        return Report([], 0, f"no pages listed in {config}'s sidebar")
+    findings, npages = head
+    if not whole_tree:
+        # Read the site at the merge base too, and keep the findings it does
+        # not have. That one comparison covers every way a change creates a
+        # forward reference: a moved line or include, an edited definition, a
+        # deleted include, a renamed term, or a reordered sidebar.
+        with tempfile.TemporaryDirectory() as tmp:
+            base_root = base_snapshot(base_ref, Path(tmp))
+            if base_root is None:
+                return Report([], 0, f"could not read the tree at the merge base of '{base_ref}'")
+            base = analyze(base_root, config, prefixes, mentions, prior, min_words)
+        before = Counter(f.key for f in (base[0] if base else []))
+        new: List[Finding] = []
+        for f in findings:
+            if before[f.key]:
+                before[f.key] -= 1
+            else:
+                new.append(f)
+        findings = new
 
-    def wanted(f: Finding) -> bool:
-        if diffscope.ignored(f.source, ignores):
-            return False
-        if keep is None:
-            return True
-
-        def touched(source: str, number: int, via) -> bool:
-            # A line is in scope when it was added, or when an include line that
-            # brought it into the page was added (a move made by moving an include).
-            return number in keep.get(source, ()) or any(
-                n in keep.get(s, ()) for s, n in via)
-
-        return touched(f.source, f.number, f.via) or touched(f.def_source, f.def_number, f.def_via)
-
-    # Filter by scope before reporting a term once per page, so a mention a
-    # pull request adds is reported even when an untouched one comes first.
+    # Compare with the base before reporting a term once per page, so a
+    # mention a pull request adds is reported even when an older one comes first.
     unique: List[Finding] = []
     once: Set[str] = set()
-    for f in dict.fromkeys(f for f in findings if wanted(f)):
+    for f in findings:
+        if diffscope.ignored(f.source, ignores):
+            continue
         if f.once:
             if f.once in once:
                 continue
             once.add(f.once)
         unique.append(f)
-    return Report(unique, len(pages), "", note)
+    return Report(unique, npages, "")
 
 
 def main() -> int:
@@ -444,8 +484,8 @@ def main() -> int:
         return 0
     if report.note:
         print(f"::notice::{report.note}.")
-    scope = ("whole tree" if whole_tree or report.note
-             else f"uses or definitions on lines added since {base_ref}, or brought in by an added include")
+    scope = ("whole tree" if whole_tree
+             else f"forward references the site did not have at the merge base of {base_ref}")
     print(f"Read {report.pages} page(s) in sidebar order (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
