@@ -104,7 +104,7 @@ and moving lines out of a comment into the text around it
 adds none either, since a moved line is not added.
 The check does not look at disabled includes,
 so one left pointing at a deleted outtakes file is not flagged.
-A reviewer has to catch these.
+A reviewer has to catch these three cases.
 
 With no `base-ref` the check skips with a notice,
 and when a given `base-ref` cannot be diffed it skips with a warning,

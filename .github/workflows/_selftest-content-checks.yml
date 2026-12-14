@@ -9352,7 +9352,7 @@ jobs:
           set -euo pipefail
           out=$(python3 check-outtakes-duplicates/check-outtakes-duplicates.py)
           printf '%s\n' "$out"
-          if ! grep -q '^Skipping the outtakes-duplicates check' <<< "$out"; then
+          if ! grep -q '^::notice::Skipping the outtakes-duplicates check' <<< "$out"; then
             echo "::error::expected a skip with no base-ref"
             exit 1
           fi
