@@ -36,7 +36,8 @@ optional::
 A name in ``checks:`` that is not a bundled check, or an input a check does
 not declare, is an error, so a typo cannot silently leave a check at its
 defaults. ``base-ref`` and ``whole-tree`` come from the command line, never
-from the config.
+from the config, and so does ``diff-scoped``, the opposite of ``whole-tree``,
+for a check that scans the whole tree by default.
 
 Exit status: 0 when every check passed, 1 when any failed, 2 on a usage or
 config error.
@@ -57,7 +58,7 @@ GHA_ROOT = Path(__file__).resolve().parent.parent
 RUN_CHECK = GHA_ROOT / "run-check" / "run-check.sh"
 RUN_RE = re.compile(r'python3(?: -u)? "\$GITHUB_ACTION_PATH/([\w.-]+\.py)"')
 INPUT_RE = re.compile(r"\$\{\{\s*inputs\.([\w-]+)\s*\}\}")
-RESERVED = {"base-ref", "whole-tree"}
+RESERVED = {"base-ref", "whole-tree", "diff-scoped"}
 
 
 class ConfigError(Exception):
@@ -182,6 +183,11 @@ def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool
         values["base-ref"] = base_ref
         if "whole-tree" in check.defaults:
             values["whole-tree"] = "true" if whole_tree else "false"
+        # A check that scans the whole tree unless told otherwise (such as
+        # check-informal-definitions) is diff-scoped here like every other,
+        # or its findings on old lines fail a caller's annotation gate.
+        if "diff-scoped" in check.defaults:
+            values["diff-scoped"] = "false" if whole_tree else "true"
         runs.append((check, values))
     return runs
 
