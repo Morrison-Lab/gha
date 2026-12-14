@@ -3088,7 +3088,7 @@
     "href": "reference/check-forward-crossrefs.html#writing-and-reviewing",
     "title": "check-forward-crossrefs.yml",
     "section": "Writing and reviewing",
-    "text": "Writing and reviewing\n\nWriters: before moving content between pages, run the check with whole-tree: true before and after the move, and state both totals in the pull request. Fix a finding by moving the use below its target, by moving the target up, or by rewording so the passage does not rely on the term.\nReviewers: read the page top to bottom as a student, and treat an unexplained finding as a request to reorder, not to add an allow comment.",
+    "text": "Writing and reviewing\n\nWriters: before moving content between pages, run the check with whole-tree: true to find the uses the move strands, count those uses by hand, and state the count in the pull request. The total misses repeated mentions and short terms, so it is not that count. Fix a finding by moving the use below its target, by moving the target up, or by rewording so the passage does not rely on the term.\nReviewers: read the page top to bottom as a student, and treat an unexplained finding as a request to reorder, not to add an allow comment.",
     "crumbs": [
       "Overview",
       "Reference",
