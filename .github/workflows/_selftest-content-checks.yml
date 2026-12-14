@@ -9102,7 +9102,8 @@ jobs:
         with:
           base-ref: HEAD^1
           only: check-pr-concerns
-          pr-labels: 'docs,mixed-ok'
+          # The JSON array form the reusable workflow passes.
+          pr-labels: '["docs", "mixed-ok"]'
       - name: Check again with custom infra paths, expecting a pass
         uses: ./check-pr-concerns
         with:

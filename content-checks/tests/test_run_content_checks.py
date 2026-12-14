@@ -313,7 +313,16 @@ def test_end_to_end_mixed_ok_label_lifts_check_pr_concerns(tmp_path):
     {"exempt-labels": {"check-pr-concerns": None}},  # null label
     {"exempt-labels": {"check-pr-concerns": "  "}},  # blank label
     {"exempt-labels": {"check-pr-concerns": "a,b"}},  # a comma splits it
+    {"exempt-labels": {"check-pr-concerns": "a\nb"}},  # so does a line break
+    {"exempt-labels": {"check-pr-concerns": ["mixed-ok"]}},  # a list, not a string
+    {"exempt-labels": {"check-pr-concerns": {"label": "x"}}},  # a mapping
+    {"exempt-labels": {"check-pr-concerns": False}},  # a boolean
+    {"exempt-labels": {"check-pr-concerns": 5}},  # a number
+    {"exempt-labels": {123: "x"}},  # a key that is not a check name
     {"exempt-labels": ["check-pr-concerns"]},  # not a mapping
+    {"exempt-labels": []},  # an empty list is not a mapping either
+    {"exempt-labels": False},
+    {"exempt-labels": ""},
 ])
 def test_bad_exempt_labels_are_rejected(tmp_path, config):
     checks = exemptable_checks(tmp_path, "check-pr-concerns")
@@ -330,3 +339,34 @@ def test_main_splits_pr_labels_on_commas_and_newlines(tmp_path, monkeypatch):
     rcc.main(["--config", str(tmp_path / "none.yml"), "--list",
               "--input", f"pr-labels=docs,mixed-ok{nl}size-exempt"])
     assert seen == [["docs", "mixed-ok", "size-exempt"]]
+
+
+def test_parse_labels_reads_a_json_array_whole():
+    # The reusable workflow passes toJSON of the payload's label names, so a
+    # name holding a comma stays one name and cannot lift a check by a part.
+    assert rcc.parse_labels('[\n  "not, mixed-ok",\n  "docs"\n]') == ["not, mixed-ok", "docs"]
+    assert rcc.parse_labels("[]") == []
+    assert rcc.parse_labels("null") == []
+    assert rcc.parse_labels("") == []
+    assert rcc.parse_labels("docs, mixed-ok") == ["docs", " mixed-ok"]
+
+
+@pytest.mark.parametrize("text", ['["docs", 1]', '["docs", null]', "[not json"])
+def test_parse_labels_rejects_a_bad_json_value(text):
+    with pytest.raises(rcc.ConfigError):
+        rcc.parse_labels(text)
+
+
+def test_a_comma_label_in_json_does_not_lift_a_check(tmp_path):
+    checks = exemptable_checks(tmp_path, "check-pr-concerns")
+    labels = rcc.parse_labels('["not, mixed-ok"]')
+    assert "exempt" not in rcc.plan(checks, {}, "", False, labels=labels)[0][1]
+
+
+def test_read_config_accepts_exempt_labels(tmp_path):
+    path = tmp_path / "content-checks.yml"
+    path.write_text("exempt-labels:\n  check-pr-concerns: split-later\n")
+    config = rcc.read_config(path)
+    checks = exemptable_checks(tmp_path, "check-pr-concerns")
+    runs = rcc.plan(checks, config, "", False, labels=["split-later"])
+    assert runs[0][1]["exempt"] == "true"

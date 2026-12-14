@@ -39,8 +39,9 @@ defaults.
 
 A check that declares an ``exempt`` input is lifted by a pull request label,
 as its standalone workflow is (gha#2456). The caller passes the labels (the
-``pr-labels`` event input, separated by commas or newlines, which the
-reusable workflow takes from the event payload), and the script sets ``exempt`` to ``true`` for a check
+``pr-labels`` event input: a JSON array of names, as the reusable workflow
+passes from the event payload, or names separated by commas or newlines),
+and the script sets ``exempt`` to ``true`` for a check
 whose label is among them. The labels are the standalone workflows' defaults
 (``EXEMPT_LABELS``), and a top-level ``exempt-labels:`` mapping in the
 config renames one::
@@ -59,6 +60,7 @@ config error.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -102,6 +104,57 @@ def as_text(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return "" if value is None else str(value)
+
+
+def parse_labels(text: str) -> list[str]:
+    """Return the label names in a pr-labels value.
+
+    A value that opens with ``[`` is a JSON array of names, which keeps a
+    name holding a comma whole; ``null`` (no pull request) is no labels.
+    Any other value is names separated by commas or newlines.
+    """
+    stripped = text.strip()
+    if stripped == "null":
+        return []
+    if not stripped.startswith("["):
+        return stripped.replace(",", "\n").splitlines()
+    try:
+        names = json.loads(stripped)
+    except json.JSONDecodeError as err:
+        raise ConfigError(f"pr-labels: not a valid JSON array: {err}") from err
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ConfigError("pr-labels: the JSON array must hold only strings")
+    return names
+
+
+def exempt_label_overrides(config: dict, checks: dict[str, Check]) -> dict[str, str]:
+    """Return the validated ``exempt-labels:`` mapping of check name to label."""
+    renamed = config.get("exempt-labels")
+    if renamed is None:
+        return {}
+    if not isinstance(renamed, dict):
+        raise ConfigError("'exempt-labels' must be a mapping")
+    keys = sorted(str(k) for k in renamed if not isinstance(k, str))
+    if keys:
+        raise ConfigError(f"exempt-labels: a key must be a check name: {', '.join(keys)}")
+    bad_labels = sorted(
+        k for k in renamed if k not in checks or "exempt" not in checks[k].defaults)
+    if bad_labels:
+        raise ConfigError("exempt-labels: not a bundled check with an exempt input: "
+                          + ", ".join(bad_labels))
+    not_text = sorted(k for k, v in renamed.items() if not isinstance(v, str))
+    if not_text:
+        raise ConfigError("exempt-labels: each label must be a string: "
+                          + ", ".join(not_text))
+    empty = sorted(k for k, v in renamed.items() if not v.strip())
+    if empty:
+        raise ConfigError(f"exempt-labels: empty label for: {', '.join(empty)}")
+    split = sorted(k for k, v in renamed.items()
+                   if "," in v or len(v.strip().splitlines()) > 1)
+    if split:
+        raise ConfigError("exempt-labels: a label may not contain a comma or a "
+                          f"line break: {', '.join(split)}")
+    return renamed
 
 
 def load_check(action: Path) -> Check | None:
@@ -177,22 +230,7 @@ def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool
     """
     event_inputs = event_inputs or {}
     have = {label.strip().lower() for label in labels or [] if label.strip()}
-    renamed = config.get("exempt-labels") or {}
-    if not isinstance(renamed, dict):
-        raise ConfigError("'exempt-labels' must be a mapping")
-    bad_labels = sorted(
-        k for k in renamed if k not in checks or "exempt" not in checks[k].defaults)
-    if bad_labels:
-        raise ConfigError("exempt-labels: not a bundled check with an exempt input: "
-                          + ", ".join(bad_labels))
-    empty = sorted(k for k, v in renamed.items() if not as_text(v).strip())
-    if empty:
-        raise ConfigError(f"exempt-labels: empty label for: {', '.join(empty)}")
-    comma = sorted(k for k, v in renamed.items() if "," in as_text(v))
-    if comma:
-        raise ConfigError("exempt-labels: a label may not contain a comma "
-                          f"(labels are split on commas): {', '.join(comma)}")
-    exempt_labels = {**EXEMPT_LABELS, **renamed}
+    exempt_labels = {**EXEMPT_LABELS, **exempt_label_overrides(config, checks)}
     defaults = config.get("defaults") or {}
     per_check = config.get("checks") or {}
     if not isinstance(defaults, dict) or not isinstance(per_check, dict):
@@ -219,7 +257,7 @@ def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool
         values = {k: as_text(v) for k, v in defaults.items() if k in check.defaults}
         values.update({k: as_text(v) for k, v in setting.items()})
         values.update({k: v for k, v in event_inputs.items() if k in check.defaults})
-        label = as_text(exempt_labels.get(name)).strip().lower()
+        label = exempt_labels.get(name, "").strip().lower()
         if "exempt" in check.defaults and label and label in have:
             values["exempt"] = "true"
         values["base-ref"] = base_ref
@@ -273,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         event_inputs = parse_inputs(args.input, args.input_file)
-        labels = event_inputs.pop("pr-labels", "").replace(",", chr(10)).splitlines()
+        labels = parse_labels(event_inputs.pop("pr-labels", ""))
         checks = discover()
         runs = plan(checks, read_config(args.config), args.base_ref, args.whole_tree,
                     event_inputs, labels)
