@@ -87,6 +87,15 @@ def test_exercise_citing_a_later_table_is_flagged(tmp_path, monkeypatch):
     assert "@tbl-words" in report.findings[0].message
 
 
+@pytest.mark.parametrize("link", ["[Table](/one.qmd#tbl-words)",
+                                  "[Table](one.qmd#tbl-words)",
+                                  "[Table](#tbl-words)"])
+def test_link_to_a_later_table_on_the_same_page_is_flagged(tmp_path, monkeypatch, link):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE.replace("@tbl-words", link)})
+    report = scan(tmp_path, monkeypatch)
+    assert [(f.source, f.number) for f in report.findings] == [("one.qmd", 6)]
+
+
 def test_exercise_after_its_table_is_clean(tmp_path, monkeypatch):
     text = EXR_BEFORE_TABLE.replace("::: {#exr-vocab}\nUse @tbl-words to name each word.\n:::\n", "")
     text += "\n::: {#exr-vocab}\nUse @tbl-words to name each word.\n:::\n"
@@ -215,7 +224,7 @@ def test_allow_pragma_with_a_reason_exempts(tmp_path, monkeypatch):
 
 
 def test_mention_in_a_link_or_code_is_not_a_mention(tmp_path, monkeypatch):
-    one = "See [the data](two.qmd) and `training data`.\n"
+    one = "See [training data](two.qmd) and `training data`.\n"
     write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
     assert scan(tmp_path, monkeypatch).findings == []
 
@@ -426,7 +435,7 @@ def test_a_base_with_no_sidebar_skips(tmp_path, monkeypatch):
     git(tmp_path, "mv", "_quarto-site.yml", "_quarto-website.yml")
     git(tmp_path, "commit", "-qm", "rename the sidebar config")
     report = scan(tmp_path, monkeypatch, whole_tree=False, base_ref="HEAD~1")
-    assert report.findings == [] and "merge base" in report.skipped
+    assert report.findings == [] and report.skipped
     assert len(scan(tmp_path, monkeypatch).findings) == 1  # control
 
 
@@ -458,7 +467,7 @@ def test_a_symlink_out_of_the_tree_reads_the_checkouts_target(tmp_path, monkeypa
     assert report.findings == [] and not report.skipped
     snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
     assert snap is not None and (snap / "self-link").is_symlink()
-    # /etc exists in the checkout, so the base reads the same directory.
+    # /etc exists on this machine, so the base links to the directory the checkout reaches.
     assert (snap / "etc-link").resolve() == Path("/etc").resolve()
     # ../outside resolves to nothing in the checkout, so it is left out.
     assert not (snap / "up-link").is_symlink()

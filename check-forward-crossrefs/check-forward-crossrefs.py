@@ -35,7 +35,7 @@ Design notes:
 - **Diff-scoped by default.** The check reads the site twice, at HEAD and at
   the merge base with the base ref, and reports the HEAD findings the base
   does not have. A finding is matched by its kind, its use line's text, and
-  its label or term, not by line number or path, so a rename or an unrelated
+  its label or term, not by line number or path, so renaming a file or an unrelated
   shift reports nothing, while a change in this repository that creates a
   forward reference does: a moved line or include, a deleted include, a
   definition edited in place, or a reordered sidebar. A use line whose text
@@ -498,7 +498,11 @@ def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
     pages_paths = site_pages(root / config)
     if not pages_paths:
         return None
-    read = [(Path(p).as_posix(), read_page(p, root)) for p in pages_paths]
+    site = (root / config).parent
+    # Names are relative to the site root, so a root-relative link such as
+    # /page.qmd#id compares equal to the page it names.
+    read = [(Path(os.path.relpath(p, site)).as_posix(), read_page(p, root))
+            for p in pages_paths]
     read = [(name, lines) for name, lines in read if lines]
     names = [name for name, _ in read]
     pages = [lines for _, lines in read]
@@ -596,7 +600,7 @@ def main() -> int:
     prefixes = set((os.environ.get("CFX_DIV_PREFIXES", "").strip()
                     or DEFAULT_DIV_PREFIXES).split())
     compile_label_res(prefixes)
-    mentions =diffscope.env_flag("CFX_MENTIONS", True)
+    mentions = diffscope.env_flag("CFX_MENTIONS", True)
     prior_dirs = os.environ.get("CFX_PRIOR_DIRS", "").split()
     raw_min = os.environ.get("CFX_MENTION_MIN_WORDS", "").strip() or "2"
     if not re.fullmatch(r"[0-9]+", raw_min) or int(raw_min) < 1:

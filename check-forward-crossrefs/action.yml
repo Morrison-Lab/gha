@@ -2,15 +2,17 @@ name: Check forward cross-references
 description: >-
   Flags a use of content the reader has not reached yet, in sidebar reading
   order (gha#2453). On one page: an exercise, example, solution, definition or
-  result div that cites a label defined further down the page. Across pages: a
-  citation of a label first defined on a later page. On a page or across
-  pages: a plain mention of a term (of two or more words) whose definition div
-  comes later in reading order. Pages are read with their includes expanded.
-  Diff-scoped: the site is read at HEAD and at the merge base, and the findings
-  the merge base does not have are reported, matched by kind, use-line text and
-  label or term, so moved or deleted lines and includes, a term renamed in its
-  definition, and a sidebar reorder all count, and a rename alone reports
-  nothing. `<!-- check-forward-crossrefs: allow: reason -->` on the
+  result div that cites a label defined further down the page, outside the
+  div. Across pages: an `@id` citation of, or a link to, a label first defined
+  on a later page. On a page or across pages: a plain mention of a term (of
+  two or more words) whose definition div comes later in reading order. Pages
+  are read with their includes expanded. Diff-scoped: the site is read at HEAD
+  and at the merge base, and the findings the merge base does not have are
+  reported, matched by kind, use-line text and label or term. So a moved or
+  deleted line or include, a term renamed in its definition, or a sidebar
+  reorder is reported only when it creates a forward reference the base did
+  not have, and renaming a file alone reports nothing.
+  `<!-- check-forward-crossrefs: allow: reason -->` on the
   use's line exempts it. Warn-only by default.
 inputs:
   python-version:
@@ -27,7 +29,8 @@ inputs:
     default: ''
   whole-tree:
     description: >-
-      Report every forward reference in the site, and print the total. Before
+      Report every forward reference in the site, pre-existing ones included,
+      and print their total. Before
       moving content between pages, read its findings to find the uses the
       move strands, and count those uses by hand: the total misses repeated
       mentions and short terms. `base-ref` is ignored when this is 'true'.
@@ -35,12 +38,14 @@ inputs:
   config:
     description: >-
       The Quarto config whose `website.sidebar` lists the pages in reading
-      order.
+      order. When the file is missing or its sidebar lists no pages, the check
+      skips (with a warning when `base-ref` or `whole-tree` is set).
     default: '_quarto-website.yml'
   div-prefixes:
     description: >-
       Space-separated id prefixes of the divs whose same-page citations are
-      checked. A prefix not among the defaults is also matched as a label.
+      checked. A prefix not among the standard Quarto ones is added to them,
+      so its labels are found and their citations checked too.
     default: 'exr exm sol def thm lem cor prp'
   mentions:
     description: >-
@@ -60,8 +65,9 @@ inputs:
     default: ''
   paths-ignore:
     description: >-
-      Comma/newline-separated glob patterns (relative paths) whose findings are
-      not reported. Supports `*`, `?`, and recursive `**`.
+      Comma/newline-separated glob patterns (relative paths). A finding whose
+      use sits in a matching file is not reported; matching files are still
+      read for definitions. Supports `*`, `?`, and recursive `**`.
     default: ''
   fail:
     description: >-
