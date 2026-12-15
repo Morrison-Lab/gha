@@ -108,6 +108,9 @@ runs:
         SPLIT_SCRIPT: ${{ github.action_path }}/../.github/workflows/scripts/split-csv-list.sh
       run: |
         set -euo pipefail
+        # Report the PR as plain log and step-summary lines, never ::notice::
+        # annotations: a caller's annotation-gate fails on any notice it does
+        # not allow, so an informational notice turned lds main red (2026-12-15).
         # Force-push (the branch is bot-owned and reset each run) using the
         # credentials the caller's checkout persisted, so the token never appears
         # in the remote URL -- a failed push can't leak it in the log output.
@@ -115,11 +118,11 @@ runs:
         existing=$(gh pr list --repo "$REPO" --head "$BRANCH" --base "$BASE" --state open --json url --jq '.[0].url // ""')
         if [ -n "$existing" ]; then
           url="$existing"
-          echo "::notice::Updated existing PR: ${url}"
+          echo "Updated existing PR: ${url}" | tee -a "$GITHUB_STEP_SUMMARY"
         else
           url=$(gh pr create --repo "$REPO" --base "$BASE" --head "$BRANCH" \
             --title "$PR_TITLE" --body "$PR_BODY")
-          echo "::notice::Opened PR: ${url}"
+          echo "Opened PR: ${url}" | tee -a "$GITHUB_STEP_SUMMARY"
         fi
         echo "pr-url=${url}" >> "$GITHUB_OUTPUT"
         if [ -n "$LABELS" ]; then
