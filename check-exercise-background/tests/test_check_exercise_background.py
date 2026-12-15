@@ -127,6 +127,13 @@ def test_added_lines_scopes_the_diff():
     assert exb.added_lines(diff) == {"a.qmd": {5, 6}}
 
 
+def test_added_lines_skips_a_link_only_edit():
+    diff = ("--- a/a.qmd\n+++ b/a.qmd\n@@ -5 +5 @@\n"
+            "-The [gradient](https://x.org/p.html#def-g) of it.\n"
+            "+The [gradient](#def-g) of it.\n")
+    assert exb.added_lines(diff) == {"a.qmd": set()}
+
+
 def test_a_finding_needs_an_added_line_inside_the_exercise():
     finding = exb.Finding(line=3, title="t", missing=["x"], start=2, end=8)
     assert exb.touched(finding, {5}) is True
