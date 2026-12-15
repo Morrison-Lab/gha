@@ -237,9 +237,14 @@ def findings(lines: List[str]) -> List[Tuple[int, str]]:
 
 
 def added_lines(diff: str) -> Dict[str, Set[int]]:
-    """Added line numbers per path from ``git diff -U0`` output."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: set(numbered) for path, numbered in added.items()}
+    """Added line numbers per path from ``git diff -U0`` output.
+
+    A line whose text the diff also deleted (a moved line, or one whose only
+    change is to its spelling or inline links) is not new, so it is left out.
+    """
+    added, deleted = diffscope.parse_diff(diff)
+    return {path: {n for n, text in numbered.items() if text not in deleted}
+            for path, numbered in added.items()}
 
 
 def exclude_specs(patterns: List[str]) -> List[str]:
