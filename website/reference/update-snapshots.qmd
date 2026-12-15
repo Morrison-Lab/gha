@@ -13,6 +13,7 @@ Julia project.
 
 | Input | Type | Default | Description |
 |---|---|---|---|
+| `runs-on` | string | `''` | Runner label for both jobs. Empty keeps the default: `vars.CI_RUNNER` in a private repository, `ubuntu-latest` otherwise. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it. |
 | `ref` | string | `''` | Branch or SHA to check out. Defaults to the event ref when empty; pass a branch name for `workflow_dispatch` callers or `github.head_ref` for `pull_request` callers. |
 | `pr-mode` | boolean | `false` | Fetch the PR's head branch with `r-lib/actions/pr-fetch` and push back to it, instead of checking out and pushing `ref` directly. Set `true` for PR-comment (`issue_comment`) triggers. |
 | `julia` | boolean | `false` | Set up the Julia runtime before running tests. |
@@ -67,6 +68,10 @@ Its test-and-accept step:
 3. runs `devtools::test(stop_on_failure = TRUE)` a second time, failing
    the job, and skipping the commit-and-push steps, if the suite still
    fails.
+
+When the first run changed no snapshot and failed no test,
+steps 2 and 3 are skipped:
+the suite has just passed as it stands, so a second run would repeat it.
 
 That second test run proves the suite passes against the freshly accepted
 snapshots.
@@ -151,6 +156,7 @@ jobs:
       contents: write
     with:
       ref: ${{ inputs.branch }}
+      # runs-on: ubuntu-latest   # empty: vars.CI_RUNNER in a private repository
       # julia: true
       # julia-version: '1'
       # julia-project: inst/julia
