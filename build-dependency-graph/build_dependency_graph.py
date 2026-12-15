@@ -153,8 +153,30 @@ def project_root(path):
 
 def expand(path, seen=()):
     """Yield (line, source_path) of a .qmd with includes expanded in place."""
+    for line, source, _ in expand_numbered(path, seen):
+        yield line, source
+
+
+def expand_numbered(path, seen=()):
+    """Yield (line, source_path, line_number) of a .qmd with includes expanded in place.
+
+    The line number is 1-based in `source_path`, so a check that reads the expanded page
+    can report a finding at the subfile line that holds it (check-forward-crossrefs).
+    """
+    for line, source, number, _ in expand_traced(path, seen):
+        yield line, source, number
+
+
+def expand_traced(path, seen=(), via=()):
+    """Like `expand_numbered`, with a fourth item: the include lines the line came through.
+
+    `via` is a tuple of (source_path, line_number), outermost first, one per
+    `{{< include >}}` shortcode that brought the line into the page, so a diff that
+    adds or moves an include line can be traced to every line it brings in.
+    """
+    seen = seen or (path,)
     in_code = False
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if line.lstrip().startswith("```"):
             in_code = not in_code
         m = None if in_code else INCLUDE.search(line)
@@ -169,11 +191,11 @@ def expand(path, seen=()):
             if not sub.exists() and not target.startswith("/"):
                 sub = (seen[0].parent / target).resolve()
             if sub.exists() and sub not in seen:
-                yield from expand(sub, seen + (sub,))
+                yield from expand_traced(sub, seen + (sub,), via + ((path, number),))
                 continue
             if not sub.exists():
                 print(f"warning: {path}: include target not found: {m.group(1)}", file=sys.stderr)
-        yield line, path
+        yield line, path, number, via
 
 
 def parse_page(qmd, site):

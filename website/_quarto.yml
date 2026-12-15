@@ -127,6 +127,7 @@ website:
           - reference/check-stub-sections.qmd
           - reference/check-bitmap-figures.qmd
           - reference/check-equation-labels.qmd
+          - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
           - reference/check-visualization-figures.qmd
           - reference/check-geometric-figures.qmd

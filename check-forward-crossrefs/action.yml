@@ -1,0 +1,103 @@
+name: Check forward cross-references
+description: >-
+  Flags a use of content the reader has not reached yet, in sidebar reading
+  order (gha#2453). On one page: an exercise, example, solution, definition or
+  result div that cites a label defined further down the page, outside the
+  div. Across pages: an `@id` citation of, or a link to, a label first defined
+  on a later page. On a page or across pages: a plain mention of a term (of
+  two or more words, by default) whose definition div comes later in reading order. Pages
+  are read with their includes expanded. Diff-scoped: the site is read at HEAD
+  and at the merge base, and the findings the merge base does not have are
+  reported, matched by kind, use-line text and label or term. So a moved or
+  deleted line or include, a term renamed in its definition, or a sidebar
+  reorder is reported only when it creates a forward reference the base did
+  not have, and renaming a file alone reports nothing.
+  `<!-- check-forward-crossrefs: allow: reason -->` on the
+  use's line exempts it. Warn-only by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to compare against; only findings the site did not have at
+      the merge base of this ref and HEAD are reported. On a pull request the
+      reusable workflow passes `HEAD^1`. Diff mode needs the base commit in
+      history (checkout with fetch-depth: 0); when the merge base can't be
+      read, the check is skipped with a warning rather than falling back to a
+      whole-tree scan.
+    default: ''
+  whole-tree:
+    description: >-
+      Report every forward reference in the site, pre-existing ones included,
+      and print their total. Before
+      moving content between pages, read its findings to find the uses the
+      move strands, and count those uses by hand: the total misses repeated
+      mentions and short terms. `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  config:
+    description: >-
+      The Quarto config whose `website.sidebar` lists the pages in reading
+      order. When the file is missing or its sidebar lists no pages, the check
+      skips: with a warning when `base-ref` is non-empty or `whole-tree` is
+      'true', and with a plain log line otherwise.
+    default: '_quarto-website.yml'
+  div-prefixes:
+    description: >-
+      Space-separated id prefixes of the divs whose citations of a label
+      further down the same page are checked. A prefix that is not a
+      standard Quarto cross-reference prefix is also matched as a label and
+      as a citation.
+    default: 'exr exm sol def thm lem cor prp'
+  mentions:
+    description: >-
+      Also report plain mentions of terms defined later in reading order
+      ('true' or 'false').
+    default: 'true'
+  mention-min-words:
+    description: >-
+      The fewest words a term needs for its plain mentions to be reported. A
+      one-word term is usually an ordinary word where it appears.
+    default: '2'
+  prior-dirs:
+    description: >-
+      Space-separated directories of sites earlier in the course sequence (for
+      example checkouts of mds, pds and sds); a term one of them defines counts
+      as already introduced.
+    default: ''
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths). A finding whose
+      use sits in a matching file is not reported; matching files are still
+      read for definitions. Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      When 'true', fail the action on a forward reference; when 'false',
+      report it as a warning without failing.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install PyYAML, to read the sidebar
+      shell: bash
+      run: python3 -m pip install --quiet pyyaml==6.0.3
+
+    - name: Check forward cross-references
+      shell: bash
+      env:
+        CFX_BASE_REF: ${{ inputs.base-ref }}
+        CFX_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CFX_CONFIG: ${{ inputs.config }}
+        CFX_DIV_PREFIXES: ${{ inputs.div-prefixes }}
+        CFX_MENTIONS: ${{ inputs.mentions }}
+        CFX_MENTION_MIN_WORDS: ${{ inputs.mention-min-words }}
+        CFX_PRIOR_DIRS: ${{ inputs.prior-dirs }}
+        CFX_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CFX_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-forward-crossrefs.py"

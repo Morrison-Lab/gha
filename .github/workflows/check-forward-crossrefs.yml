@@ -1,0 +1,138 @@
+name: Check forward cross-references (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      whole-tree:
+        description: >-
+          Report every forward reference in the site, instead of only those a
+          pull request creates. Use it to measure a site.
+        type: boolean
+        default: false
+      config:
+        description: >-
+          The Quarto config whose `website.sidebar` lists the pages in
+          reading order.
+        type: string
+        default: '_quarto-website.yml'
+      div-prefixes:
+        description: >-
+          Space-separated id prefixes of the divs whose citations of a label
+          further down the same page are checked. A prefix that is not a
+          standard Quarto cross-reference prefix is also matched as a label
+          and as a citation.
+        type: string
+        default: 'exr exm sol def thm lem cor prp'
+      mentions:
+        description: >-
+          Also report plain mentions of terms defined later in reading order.
+        type: boolean
+        default: true
+      mention-min-words:
+        description: >-
+          The fewest words a term needs for its plain mentions to be reported.
+        type: string
+        default: '2'
+      prior-repos:
+        description: >-
+          Space-separated public repositories (owner/name) of sites earlier in
+          the course sequence; a term one of them defines counts as already
+          introduced. Each is cloned at the tip of its default branch.
+        type: string
+        default: ''
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) whose findings
+          are not reported.
+        type: string
+        default: ''
+      submodules:
+        description: >-
+          Passed to actions/checkout as its submodules input ('true',
+          'recursive' or 'false'), so a page that includes a subfile from a
+          submodule is read with it.
+        type: string
+        default: 'true'
+      submodule-paths:
+        description: >-
+          Whitespace-separated submodule paths to initialize, for example
+          `latex-macros`, instead of the `submodules` input. Use it when the
+          repository has a private submodule that a full checkout cannot
+          fetch. Empty (the default) uses `submodules`.
+        type: string
+        default: ''
+      fail:
+        description: >-
+          When true, fail the workflow on a forward reference; when false,
+          report it as a warning without failing.
+        type: boolean
+        default: false
+
+jobs:
+  check-forward-crossrefs:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so PR runs can read the site at the merge base.
+          fetch-depth: 0
+          # A page may include a subfile from a submodule, and the check
+          # reads includes, so fetch submodules too.
+          submodules: ${{ inputs.submodule-paths == '' && inputs.submodules || 'false' }}
+
+      - name: Check out only the named submodules
+        if: inputs.submodule-paths != ''
+        uses: Morrison-Lab/gha/.github/actions/checkout-submodules@v3
+        with:
+          paths: ${{ inputs.submodule-paths }}
+
+      - name: Clone the earlier sites
+        id: prior
+        shell: bash
+        env:
+          PRIOR_REPOS: ${{ inputs.prior-repos }}
+        run: |
+          set -euo pipefail
+          dirs=""
+          for repo in $PRIOR_REPOS; do
+            if ! [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+              echo "::error::prior-repos entry '$repo' is not owner/name"
+              exit 1
+            fi
+            dest="$RUNNER_TEMP/cfx-prior/${repo//\//-}"
+            git clone --quiet --depth 1 "https://github.com/$repo.git" "$dest"
+            dirs="$dirs $dest"
+          done
+          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+
+      - name: Check forward cross-references
+        uses: Morrison-Lab/gha/check-forward-crossrefs@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          whole-tree: ${{ inputs.whole-tree }}
+          config: ${{ inputs.config }}
+          div-prefixes: ${{ inputs.div-prefixes }}
+          mentions: ${{ inputs.mentions }}
+          mention-min-words: ${{ inputs.mention-min-words }}
+          prior-dirs: ${{ steps.prior.outputs.dirs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          fail: ${{ inputs.fail }}
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base
+          # tip it was built on (gha#1007). On push there is no base, so the
+          # check skips unless whole-tree is 'true'.
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
