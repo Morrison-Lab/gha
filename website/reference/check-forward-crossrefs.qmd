@@ -1,0 +1,183 @@
+---
+title: "check-forward-crossrefs.yml"
+---
+
+Diff-scoped check, warn-only by default, that flags a use of content
+the reader has not reached yet,
+in the reading order of the site's sidebar
+([gha#2453](https://github.com/Morrison-Lab/gha/issues/2453)).
+The lab's notes are read in order,
+so a reader should meet a table, figure, term, or result
+before anything uses it.
+The rule is psw's
+[Keep the text in reading order](https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order).
+[ai-config#6735](https://github.com/Morrison-Lab/ai-config/pull/6735) proposes
+that a change moving content between pages state how many forward references
+the move adds and removes.
+
+The check reads each page the sidebar of `_quarto-website.yml` lists,
+in order, with its includes expanded,
+and reports three kinds of use:
+
+- An exercise, example, solution, definition, or result div
+  that cites a label defined further down the same page, outside that div,
+  with `@id` or a same-page link ending in `#id`.
+  An exercise placed above the table it asks about is this case.
+- An `@id` citation of, or link to,
+  a label first defined on a later page.
+- A plain mention of a term whose definition div
+  is on a later page or further down the same page.
+  A term is a definition div's title or bold term,
+  learned as `check-term-links` learns them.
+  Moving a definition to a later page
+  turns every earlier mention into this case.
+
+Plain mentions are matched only for terms of two or more words
+(`mention-min-words`),
+because a one-word term such as "label" or "group"
+is usually an ordinary word where it appears.
+A term that a site earlier in the course sequence defines
+(`prior-repos`) counts as already introduced.
+Mentions inside links, code, math, comments, and headings do not count.
+A whole-tree run reports each term once per page,
+at its first mention before its definition.
+A diff-scoped run reports each forward mention at the head
+that the merge base's run lacks, matched by its line's text and its term,
+so an added mention after an untouched one is reported too.
+A link to another site (`https://...#tbl-x`) names that site's label,
+so it is never read as a citation of this site's label.
+
+`<!-- check-forward-crossrefs: allow: <reason> -->`
+on the use's line exempts it.
+A pragma with no reason exempts nothing.
+
+## Writing and reviewing
+
+- Writers:
+  before moving content between pages,
+  run the check with `whole-tree: true` to find the uses the move strands,
+  count those uses by hand,
+  and state the count in the pull request.
+  The total misses repeated mentions and short terms,
+  so it is not that count.
+  Fix a finding by moving the use below its target,
+  by moving the target up,
+  or by rewording so the passage does not rely on the term.
+- Reviewers:
+  read the page top to bottom as a student,
+  and treat an unexplained finding as a request to reorder,
+  not to add an allow comment.
+
+## Scope
+
+The check reads the site twice:
+as the pull request leaves it,
+and as it was at the merge base with `base-ref`.
+It reports the findings that the merge base does not have.
+A finding is matched by three things:
+its kind, the text of the line that uses it, and the label or term it cites.
+It is not matched by line number or file,
+so renaming a subfile, or shifting a line,
+reports nothing unless it creates a new forward reference.
+A change to this repository that creates a forward reference is reported,
+though the pull request may never touch the use:
+
+- moving a definition, or the include line that brings it in,
+  to a later page;
+- deleting an earlier copy of a definition, or its include line;
+- renaming a term inside its definition div;
+- reordering the pages in the sidebar config.
+
+A use whose line the pull request edits counts as new,
+as an added line does in the other diff-scoped checks.
+When a pull request copies a use line into another file,
+the copy is reported, not the original.
+The workflow checks out full history, so the merge base can be found.
+The merge base's files are read with `git ls-tree` and `git cat-file`,
+because `git archive` drops files marked `export-ignore`.
+The workflow checks out submodules at the head commit (`submodules`),
+and each one is read from that checkout at both ends,
+so a submodule bump that moves a definition is not reported.
+
+In diff-scoped mode with no `base-ref`,
+the check skips with a plain log line, not a warning.
+When the config is missing or its sidebar lists no pages,
+it also skips:
+with a warning when `base-ref` is non-empty or `whole-tree` is `'true'`,
+and with a plain log line otherwise.
+When the merge base cannot be read,
+or its sidebar config lists no pages,
+it skips with a warning,
+instead of scanning the whole tree.
+Set `whole-tree: true` to report and count every forward reference.
+
+Measured on 2026-12-14 with `whole-tree: true`:
+
+| Site | Same-page citations | Later-page citations | Plain mentions |
+| ---- | ------------------: | -------------------: | -------------: |
+| lds  | 123 | 555 | 144 |
+| mds  |   9 |  62 |  46 |
+| pds  |   6 |  28 |   9 |
+| sds  |   8 |  75 |  76 |
+| psw  |   0 |  15 |   2 |
+
+Many of these forward references are deliberate previews,
+so the check warns rather than fails by default.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `config`       | string  | `'_quarto-website.yml'` | The Quarto config whose `website.sidebar` lists the pages in reading order. A missing config skips the check. |
+| `div-prefixes` | string  | `'exr exm sol def thm lem cor prp'` | Id prefixes of the divs whose citations of a label further down the same page are checked. A prefix that is not a standard Quarto one is also matched as a label and as a citation. |
+| `mentions`     | boolean | `true`        | Also report plain mentions of terms defined later. |
+| `mention-min-words` | string | `'2'`    | The fewest words a term needs for its mentions to be reported. |
+| `prior-repos`  | string  | `''`          | Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) whose findings are not reported; their files are still read for definitions. |
+| `submodules`   | string  | `'true'`      | Passed to `actions/checkout`, so a page that includes a subfile from a submodule is read with it. |
+| `submodule-paths` | string | `''`       | Submodule paths to initialize instead, for a repository with a private submodule a full checkout cannot fetch. |
+| `fail`         | boolean | `false`       | When true, fail on a forward reference; when false, report it as a warning. |
+| `whole-tree`   | boolean | `false`       | Report every forward reference in the site, pre-existing ones included, and print their total. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-forward-crossrefs.yml in your repo.
+# Flags a use of content the reader has not reached yet, in the sidebar's
+# reading order: an exercise or example that cites a table, figure, or result
+# further down its page, a citation of a label first defined on a later page,
+# and a plain mention of a term whose definition comes later. Reports the
+# ones a PR creates, by comparing the site with its merge base. Exempt a line with
+# <!-- check-forward-crossrefs: allow: reason -->.
+# Warn-only by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check forward cross-references
+
+on:
+  # No push trigger: a push to main has no base to compare against, so the
+  # check would only skip. To count everything, uncomment whole-tree: true
+  # under with: below, then dispatch.
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3
+    # with:
+    #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked
+    #   fail: false                            # set true to block (defaults to false)
+    #   whole-tree: true                       # report and count every forward reference
+    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail
+```
+
+See
+[`examples/check-forward-crossrefs.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-forward-crossrefs.yml)
+for the full caller stub.
