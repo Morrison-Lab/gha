@@ -89,10 +89,13 @@
   function arc(svg, a, b, D, uid, opacity, compact, e) {
     if (!a || !b) return;
     var x1 = a.x + D.W / 2, y1 = a.y + D.H, x2 = b.x + D.W / 2, y2 = b.y, my = (y1 + y2) / 2;
-    /* At bend 1 the control points sit straight below and above the ends (an S-curve);
-       at bend 0 they sit a third of the way along the line, which draws it straight. */
-    var cx1 = x1 + (1 - bend) * (x2 - x1) / 3, cx2 = x2 - (1 - bend) * (x2 - x1) / 3;
-    edgeKeys(el("path", { d: "M" + x1 + " " + y1 + "C" + cx1 + " " + my + " " + cx2 + " " + my + " " + x2 + " " + y2,
+    /* At bend 1 the control points sit at mid-height straight below and above the ends (an S-curve);
+       at bend 0 they sit a third and two thirds of the way along the line, which draws it straight.
+       In between, each coordinate moves linearly from the one to the other. */
+    var s = 1 - bend, dx = x2 - x1, dy = y2 - y1;
+    var cx1 = x1 + s * dx / 3, cy1 = my + s * (y1 + dy / 3 - my);
+    var cx2 = x2 - s * dx / 3, cy2 = my + s * (y2 - dy / 3 - my);
+    edgeKeys(el("path", { d: "M" + x1 + " " + y1 + "C" + cx1 + " " + cy1 + " " + cx2 + " " + cy2 + " " + x2 + " " + y2,
       fill: "none", stroke: "#888", "stroke-width": compact ? 0.6 : 1.2, "stroke-opacity": opacity,
       "marker-end": "url(#" + uid + ")" }, svg), e);
   }
@@ -829,10 +832,13 @@
     function redraw() {
       var bands = hierarchy(state.group, keys, nodes, g), svg;
       bend = state.bend;
-      if (state.layout !== "layered") svg = drawRadial(bands, nodes, edges, g, state.layout === "rings");
-      else if (state.group === "none") svg = draw(levels, edges, null, g, true);
-      else svg = drawClusters(bands, nodes, uses, edges, g);
-      bend = BEND_DEFAULT;  // graphs drawn later (an opened foldout) keep the default
+      try {
+        if (state.layout !== "layered") svg = drawRadial(bands, nodes, edges, g, state.layout === "rings");
+        else if (state.group === "none") svg = draw(levels, edges, null, g, true);
+        else svg = drawClusters(bands, nodes, uses, edges, g);
+      } finally {
+        bend = BEND_DEFAULT;  // graphs drawn later (an opened foldout) keep the default
+      }
       var how0 = state.layout === "layered" && state.group !== "none" ?
         "Inside a frame, a box sits below every box of that frame it uses. " :
         HOW[state.layout === "rings" && state.group === "none" ? "radial" : state.layout];  // one ring: drawn as radial
