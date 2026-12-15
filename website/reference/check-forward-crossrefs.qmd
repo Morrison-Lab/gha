@@ -20,8 +20,8 @@ in order, with its includes expanded,
 and reports three kinds of use:
 
 - An exercise, example, solution, definition, or result div
-  that cites a label defined further down the same page, outside the div,
-  with `@id` or `[text](#id)`.
+  that cites a label defined further down the same page, outside that div,
+  with `@id` or a same-page link ending in `#id`.
   An exercise placed above the table it asks about is this case.
 - An `@id` citation of, or link to,
   a label first defined on a later page.
@@ -96,7 +96,8 @@ The workflow checks out submodules at the head commit (`submodules`),
 and each one is read from that checkout at both ends,
 so a submodule bump that moves a definition is not reported.
 
-With no `base-ref`, the check skips with a plain log line, not a warning.
+In diff-scoped mode with no `base-ref`,
+the check skips with a plain log line, not a warning.
 When the config is missing or its sidebar lists no pages,
 it also skips, with a warning when `base-ref` or `whole-tree` is set.
 When the merge base cannot be read,
@@ -123,14 +124,14 @@ so the check warns rather than fails by default.
 | Input          | Type    | Default       | Description |
 | -------------- | ------- | ------------- | ----------- |
 | `config`       | string  | `'_quarto-website.yml'` | The Quarto config whose `website.sidebar` lists the pages in reading order. A missing config skips the check. |
-| `div-prefixes` | string  | `'exr exm sol def thm lem cor prp'` | Id prefixes of the divs whose same-page citations are checked. A prefix not among the standard Quarto ones is added to them. |
+| `div-prefixes` | string  | `'exr exm sol def thm lem cor prp'` | Id prefixes of the divs whose citations of a label further down the same page are checked. A prefix that is not a standard Quarto one is also matched as a label and as a citation. |
 | `mentions`     | boolean | `true`        | Also report plain mentions of terms defined later. |
 | `mention-min-words` | string | `'2'`    | The fewest words a term needs for its mentions to be reported. |
 | `prior-repos`  | string  | `''`          | Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) whose findings are not reported; their files are still read for definitions. |
 | `submodules`   | string  | `'true'`      | Passed to `actions/checkout`, so a page that includes a subfile from a submodule is read with it. |
 | `submodule-paths` | string | `''`       | Submodule paths to initialize instead, for a repository with a private submodule a full checkout cannot fetch. |
-| `fail`         | boolean | `false`       | Fail the workflow when a forward reference is found. |
+| `fail`         | boolean | `false`       | When true, fail on a forward reference; when false, report it as a warning. |
 | `whole-tree`   | boolean | `false`       | Report every forward reference in the site, pre-existing ones included, and print their total. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -155,7 +156,8 @@ name: Check forward cross-references
 
 on:
   # No push trigger: a push to main has no base to compare against, so the
-  # check would only skip. Dispatch with whole-tree: true to count everything.
+  # check would only skip. To count everything, uncomment whole-tree: true
+  # under with: below, then dispatch.
   pull_request:
   workflow_dispatch:
 

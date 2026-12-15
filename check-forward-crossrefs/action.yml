@@ -43,9 +43,10 @@ inputs:
     default: '_quarto-website.yml'
   div-prefixes:
     description: >-
-      Space-separated id prefixes of the divs whose same-page citations are
-      checked. A prefix not among the standard Quarto ones is added to them,
-      so its labels are found and their citations checked too.
+      Space-separated id prefixes of the divs whose citations of a label
+      further down the same page are checked. A prefix that is not a
+      standard Quarto cross-reference prefix is also matched as a label and
+      as a citation.
     default: 'exr exm sol def thm lem cor prp'
   mentions:
     description: >-
@@ -71,8 +72,8 @@ inputs:
     default: ''
   fail:
     description: >-
-      Fail the action when a forward reference is found (else non-blocking).
-      Defaults to 'false'.
+      When 'true', fail the action on a forward reference; when 'false',
+      report it as a warning without failing.
     default: 'false'
 runs:
   using: composite

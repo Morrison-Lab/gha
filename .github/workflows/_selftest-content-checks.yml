@@ -9399,6 +9399,24 @@ jobs:
             echo "::error::expected check-forward-crossrefs to fail on the fixture's two forward references, got '$OUTCOME'"
             exit 1
           fi
+      - name: Assert the failure is the fixture's two findings, not a crash
+        shell: bash
+        env:
+          CFX_WHOLE_TREE: 'true'
+          CFX_CONFIG: cfx-fixture/_quarto-website.yml
+          CFX_FAIL: 'true'
+        run: |
+          set -uo pipefail
+          python3 check-forward-crossrefs/check-forward-crossrefs.py > cfx-out.txt
+          status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "::error::expected exit 1 from the fixture's findings, got $status"
+            exit 1
+          fi
+          if ! grep -qx '2 forward reference(s).' cfx-out.txt; then
+            echo "::error::expected exactly two forward references on the fixture"
+            exit 1
+          fi
       - name: Check the fixture with the default, which only warns
         uses: ./check-forward-crossrefs
         with:

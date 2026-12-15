@@ -11,7 +11,8 @@ name: Check forward cross-references
 
 on:
   # No push trigger: a push to main has no base to compare against, so the
-  # check would only skip. Dispatch with whole-tree: true to count everything.
+  # check would only skip. To count everything, uncomment whole-tree: true
+  # under with: below, then dispatch.
   pull_request:
   workflow_dispatch:
 

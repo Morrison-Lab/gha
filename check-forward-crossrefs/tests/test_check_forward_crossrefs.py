@@ -144,6 +144,15 @@ def test_citing_a_later_page_is_flagged(tmp_path, monkeypatch):
     assert [(f.source, f.number, f.def_source) for f in found] == [("one.qmd", 5, "two.qmd")]
 
 
+@pytest.mark.parametrize("link", ["[training data](two.qmd#def-training-data)",
+                                  "[training data](#def-training-data)"])
+def test_linking_a_later_pages_unique_label_is_flagged(tmp_path, monkeypatch, link):
+    one = f"---\ntitle: One\n---\n\nSee {link}.\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    found = scan(tmp_path, monkeypatch, mentions=False).findings
+    assert [(f.source, f.number, f.def_source) for f in found] == [("one.qmd", 5, "two.qmd")]
+
+
 def test_citing_an_earlier_page_is_clean(tmp_path, monkeypatch):
     two = "---\ntitle: Two\n---\n\nAs @def-training-data says.\n"
     write_site(tmp_path, {"one.qmd": DEF_PAGE, "two.qmd": two})
