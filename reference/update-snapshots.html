@@ -1553,72 +1553,78 @@ cookieconsent.run({
 </thead>
 <tbody>
 <tr class="odd">
+<td><code>runs-on</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Runner label for both jobs. Empty keeps the default: <code>vars.CI_RUNNER</code> in a private repository, <code>ubuntu-latest</code> otherwise. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it.</td>
+</tr>
+<tr class="even">
 <td><code>ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Branch or SHA to check out. Defaults to the event ref when empty; pass a branch name for <code>workflow_dispatch</code> callers or <code>github.head_ref</code> for <code>pull_request</code> callers.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>pr-mode</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Fetch the PR’s head branch with <code>r-lib/actions/pr-fetch</code> and push back to it, instead of checking out and pushing <code>ref</code> directly. Set <code>true</code> for PR-comment (<code>issue_comment</code>) triggers.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>julia</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Set up the Julia runtime before running tests.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>julia-version</code></td>
 <td>string</td>
 <td><code>'1'</code></td>
 <td>Julia version to install. Only used when <code>julia</code> is true.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>julia-project</code></td>
 <td>string</td>
 <td><code>'inst/julia'</code></td>
 <td>Path to the Julia project to instantiate. Only used when <code>julia</code> is true.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>extra-packages</code></td>
 <td>string</td>
 <td><code>'any::testthat'</code></td>
 <td>Extra R packages forwarded to <code>r-lib/actions/setup-r-dependencies</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>needs</code></td>
 <td>string</td>
 <td><code>'check'</code></td>
 <td><code>needs</code> label forwarded to <code>r-lib/actions/setup-r-dependencies</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>apt-packages</code></td>
 <td>string</td>
 <td>(standard R system-deps list)</td>
 <td>Space-separated apt packages to install before R setup. The default covers the system libraries a typical R package’s dependencies need to build from source (Cairo, fonts, graphics, gettext, OpenMP). Pass your own list to override, or an empty string to skip the install step.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>preinstalled-toolchain</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>The runner already provides R with pak, Julia and the <code>apt-packages</code>, and has no sudo, as a self-hosted runner does. Skips the Julia setup and cache, the apt install, <code>setup-r</code> and <code>setup-r-dependencies</code>, and installs the package’s dependencies (Suggests included) and <code>extra-packages</code> with pak. <code>needs</code> then has no effect.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>commit-message</code></td>
 <td>string</td>
 <td><code>'Update testthat snapshots [auto]'</code></td>
 <td>Commit message for the snapshot update commit.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>committer-name</code></td>
 <td>string</td>
 <td><code>'github-actions[bot]'</code></td>
 <td>Git committer name.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>committer-email</code></td>
 <td>string</td>
 <td><code>'41898282+github-actions[bot]@users.noreply.github.com'</code></td>
@@ -1659,6 +1665,7 @@ cookieconsent.run({
 <li>calls <a href="https://testthat.r-lib.org/reference/snapshot_accept.html"><code>testthat::snapshot_accept()</code></a>, which accepts whatever the new output is, unconditionally;</li>
 <li>runs <code>devtools::test(stop_on_failure = TRUE)</code> a second time, failing the job, and skipping the commit-and-push steps, if the suite still fails.</li>
 </ol>
+<p>When the first run changed no snapshot and failed no test, steps 2 and 3 are skipped: the suite has just passed as it stands, so a second run would repeat it.</p>
 <p>That second test run proves the suite passes against the freshly accepted snapshots. It cannot judge whether the new output is <em>right</em>: code that produces wrong-but-stable output passes it.</p>
 <p>The semantic check, “do the updated snapshots make sense?”, is left to <strong>pull request review</strong>. When the workflow runs against a PR’s head branch (<code>pr-mode: true</code> from an <code>issue_comment</code> trigger, a <code>workflow_dispatch</code> with <code>ref</code> set to the PR’s branch, or a <code>pull_request</code>-triggered caller passing <code>ref: github.head_ref</code>), the snapshot commit lands on the PR, and the reviewer inspects the <code>tests/testthat/_snaps/</code> diff before merge. That review is the only point where snapshot <em>content</em> is judged; nothing re-checks it after merge.</p>
 <p>Two consequences worth planning around:</p>
@@ -1695,19 +1702,20 @@ cookieconsent.run({
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> write</span></span>
 <span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">ref</span><span class="kw">:</span><span class="at"> ${{ inputs.branch }}</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">      # julia: true</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # julia-version: '1'</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # julia-project: inst/julia</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # apt-packages: ''   # default installs the standard R system-deps list; set '' to skip, or pass your own</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # extra-packages: any::testthat</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # needs: check</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # preinstalled-toolchain: true   # runner has R with pak, Julia and the apt packages, and no sudo</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # commit-message: 'Update testthat snapshots [auto]'</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # committer-name: github-actions[bot]</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # committer-email: 41898282+github-actions[bot]@users.noreply.github.com</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    # Optional: push with a token so the snapshot commit triggers CI.</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    # secrets:</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">    #   WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: ubuntu-latest   # empty: vars.CI_RUNNER in a private repository</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # julia: true</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # julia-version: '1'</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # julia-project: inst/julia</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # apt-packages: ''   # default installs the standard R system-deps list; set '' to skip, or pass your own</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # extra-packages: any::testthat</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # needs: check</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # preinstalled-toolchain: true   # runner has R with pak, Julia and the apt packages, and no sudo</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # commit-message: 'Update testthat snapshots [auto]'</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # committer-name: github-actions[bot]</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # committer-email: 41898282+github-actions[bot]@users.noreply.github.com</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    # Optional: push with a token so the snapshot commit triggers CI.</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">    # secrets:</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="co">    #   WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/update-snapshots.yml"><code>examples/update-snapshots.yml</code></a> for the full caller stub.</p>
 
 
