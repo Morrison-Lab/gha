@@ -9422,3 +9422,21 @@ jobs:
         with:
           whole-tree: 'true'
           config: cfx-fixture/_quarto-website.yml
+      - name: Assert the default run warns on the fixture and passes
+        shell: bash
+        env:
+          CFX_WHOLE_TREE: 'true'
+          CFX_CONFIG: cfx-fixture/_quarto-website.yml
+        run: |
+          set -uo pipefail
+          python3 check-forward-crossrefs/check-forward-crossrefs.py > cfx-warn.txt
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error::expected exit 0 from the warn-only default, got $status"
+            exit 1
+          fi
+          warnings=$(grep -c '^::warning file=' cfx-warn.txt || true)
+          if [ "$warnings" -ne 2 ]; then
+            echo "::error::expected two warnings from the warn-only default, got $warnings"
+            exit 1
+          fi

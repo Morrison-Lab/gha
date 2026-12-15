@@ -5,7 +5,7 @@ description: >-
   result div that cites a label defined further down the page, outside the
   div. Across pages: an `@id` citation of, or a link to, a label first defined
   on a later page. On a page or across pages: a plain mention of a term (of
-  two or more words) whose definition div comes later in reading order. Pages
+  two or more words, by default) whose definition div comes later in reading order. Pages
   are read with their includes expanded. Diff-scoped: the site is read at HEAD
   and at the merge base, and the findings the merge base does not have are
   reported, matched by kind, use-line text and label or term. So a moved or
@@ -39,7 +39,8 @@ inputs:
     description: >-
       The Quarto config whose `website.sidebar` lists the pages in reading
       order. When the file is missing or its sidebar lists no pages, the check
-      skips (with a warning when `base-ref` or `whole-tree` is set).
+      skips: with a warning when `base-ref` is non-empty or `whole-tree` is
+      'true', and silently with the defaults.
     default: '_quarto-website.yml'
   div-prefixes:
     description: >-
