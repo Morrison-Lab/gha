@@ -116,7 +116,8 @@ jobs:
           MANIFEST_PATH: ${{ inputs.manifest-path }}
         run: |
           set -euo pipefail
-          echo "::notice::Vendoring from ${SOURCE_REPO}@${SOURCE_REF}"
+          # A plain log line, not a ::notice:: annotation: annotation-gate fails on notices.
+          echo "Vendoring from ${SOURCE_REPO}@${SOURCE_REF}"
 
           # Build one "source<TAB>destination" line per file, from either input.
           tab=$(printf '\t')
