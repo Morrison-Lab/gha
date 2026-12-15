@@ -229,6 +229,22 @@ def test_main_leaves_an_untouched_finding_alone(tmp_path, monkeypatch, capsys):
     assert "No citation splits a defined phrase." in capsys.readouterr().out
 
 
+def test_main_exempts_lines_moved_to_another_file(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    # Both files exist at the base, so git reports no rename: the lines are
+    # deleted from page.qmd and added to other.qmd.
+    (repo / "page.qmd").write_text("Keep.\n\n" + in_def("A **t**\n[@k]\nis x."))
+    (repo / "other.qmd").write_text("Other.\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "old prose")
+    (repo / "page.qmd").write_text("Keep.\n")
+    (repo / "other.qmd").write_text("Other.\n\n" + in_def("A **t**\n[@k]\nis x."))
+    git("add", "-A")
+    _main_env(monkeypatch, repo)
+    assert ccp.main() == 0
+    assert "No citation splits a defined phrase." in capsys.readouterr().out
+
+
 def test_main_without_base_skips_under_its_own_name(tmp_path, monkeypatch, capsys):
     repo, git = _repo(tmp_path)
     (repo / "page.qmd").write_text(in_def("A **t** [@k] is x."))
