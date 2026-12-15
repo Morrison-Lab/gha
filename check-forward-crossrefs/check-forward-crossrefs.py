@@ -39,7 +39,7 @@ Design notes:
   forward reference does: a moved line or include, a deleted include, a
   definition edited in place, or a reordered sidebar. A use line whose text
   the change edits is new by this match, as an added line is in the other
-  diff-scoped checks. A submodule is read from the checkout at both ends, so
+  diff-scoped checks. A submodule is read from the head checkout at both ends, so
   a submodule bump that moves a definition is not seen.
 - **Skip, not fall back.** With no base ref, an unreadable merge base, or no
   sidebar at the merge base, the check skips. ``CFX_WHOLE_TREE=true`` scans
@@ -57,6 +57,7 @@ Configuration (environment variables, set by the composite action):
 
 import importlib.util
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -177,14 +178,30 @@ def labels(lines: List[Line]) -> Dict[str, int]:
     return out
 
 
+def names_other_page(target: str, page: str) -> bool:
+    """Whether a link target names a page other than `page`.
+
+    Quarto resolves a link in an included subfile from the top-level page's
+    directory, so the target is resolved from `page`'s directory and the two
+    paths are compared whole: ``foo/index.qmd`` and ``bar/index.qmd`` differ.
+    """
+    if not target:
+        return False
+    here = posixpath.dirname(page)
+    return posixpath.normpath(posixpath.join(here, target)) != posixpath.normpath(page)
+
+
 def refs(line: Line, page_name: str) -> List[Tuple[str, bool]]:
-    """(label, names another page) for each citation on a line."""
+    """(label, names another page) for each citation on a line.
+
+    `page_name` is the page's path relative to the site root.
+    """
     text = ctl.SHORTCODE_RE.sub(" ", line.masked)
     out = [(lab, False) for lab in AT_REF_RE.findall(text)]
     for target, lab in LINK_REF_RE.findall(text):
         if EXTERNAL_RE.match(target):
             continue  # a link to another site names that site's label, not this one's
-        other = bool(target) and Path(target).name != page_name
+        other = names_other_page(target, page_name)
         out.append((lab, other))
     return out
 
@@ -220,14 +237,14 @@ def allowed(line: Line) -> bool:
 
 
 def page_name(lines: List[Line], name: Optional[str]) -> str:
-    """The page's file name: `name` when given, else the first line's file.
+    """The page's path: `name` when given, else the first line's file.
 
     The first expanded line comes from a subfile when a page opens with an
     include, so callers that know the page pass its name.
     """
     if name is not None:
         return name
-    return Path(lines[0].source).name if lines else ""
+    return lines[0].source if lines else ""
 
 
 def same_page(lines: List[Line], prefixes: Set[str],
@@ -285,6 +302,9 @@ def def_spans(lines: List[Line]) -> Dict[str, Tuple[int, int]]:
         if m:
             d = ctl.DEF_ID_RE.search(m.group(2) or "")
             stack.append((len(m.group(1)), i, d.group("id") if d else None))
+    for _, start, did in stack:  # a div still open at the end runs to the last line
+        if did:
+            out.setdefault(did, (start, len(lines) - 1))
     return out
 
 
@@ -461,7 +481,7 @@ def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
     pages_paths = site_pages(root / config)
     if not pages_paths:
         return None
-    read = [(Path(p).name, read_page(p, root)) for p in pages_paths]
+    read = [(Path(p).as_posix(), read_page(p, root)) for p in pages_paths]
     read = [(name, lines) for name, lines in read if lines]
     names = [name for name, _ in read]
     pages = [lines for _, lines in read]
@@ -570,9 +590,11 @@ def main() -> int:
                        prior_dirs, min_words)
     if report.skipped:
         level = "::warning::" if base_ref or whole_tree else ""
+        why = ("" if whole_tree else
+               "; not falling back to a whole-tree scan, which would report "
+               "every forward reference the site already has")
         print(f"{level}Skipping the forward-reference check for this run "
-              f"({report.skipped}; not falling back to a whole-tree scan, which "
-              f"would report every forward reference the site already has).")
+              f"({report.skipped}{why}).")
         return 0
     scope = ("whole tree" if whole_tree
              else f"forward references the site did not have at the merge base of {base_ref}")

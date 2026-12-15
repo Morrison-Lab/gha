@@ -2,7 +2,7 @@
 title: "check-forward-crossrefs.yml"
 ---
 
-Diff-scoped, warn-only check that flags a use of content
+Diff-scoped check, warn-only by default, that flags a use of content
 the reader has not reached yet,
 in the reading order of the site's sidebar
 ([gha#2453](https://github.com/Morrison-Lab/gha/issues/2453)).
@@ -90,7 +90,8 @@ the copy is reported, not the original.
 The merge base is read from its tree with `git ls-tree`,
 including files marked `export-ignore`,
 so the workflow checks out full history.
-Each submodule is read from the checkout at both ends,
+The workflow checks out submodules at the head commit (`submodules`),
+and each one is read from that checkout at both ends,
 so a submodule bump that moves a definition is not reported.
 
 With no `base-ref`, the check skips quietly.
@@ -123,6 +124,8 @@ so the check warns rather than fails by default.
 | `mention-min-words` | string | `'2'`    | The fewest words a term needs for its mentions to be reported. |
 | `prior-repos`  | string  | `''`          | Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) whose findings are not reported. |
+| `submodules`   | string  | `'true'`      | Passed to `actions/checkout`, so a page that includes a subfile from a submodule is read with it. |
+| `submodule-paths` | string | `''`       | Submodule paths to initialize instead, for a repository with a private submodule a full checkout cannot fetch. |
 | `fail`         | boolean | `false`       | Fail the workflow when a forward reference is found. |
 | `whole-tree`   | boolean | `false`       | Report every forward reference in the site, not only a PR's. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |
@@ -162,6 +165,7 @@ jobs:
     #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked
     #   fail: false                            # set true to block (defaults to false)
     #   whole-tree: true                       # report and count every forward reference
+    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail
 ```
 
 See

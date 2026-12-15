@@ -25,3 +25,4 @@ jobs:
     #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked
     #   fail: false                            # set true to block (defaults to false)
     #   whole-tree: true                       # report and count every forward reference
+    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail

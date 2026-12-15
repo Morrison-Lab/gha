@@ -3,9 +3,9 @@ description: >-
   Flags a use of content the reader has not reached yet, in sidebar reading
   order (gha#2453). On one page: an exercise, example, solution, definition or
   result div that cites a label defined further down the page. Across pages: a
-  citation of a label first defined on a later page, and a plain mention of a
-  term (of two or more words) whose definition div is on a later page or
-  further down the same page. Pages are read with their includes expanded.
+  citation of a label first defined on a later page. On a page or across
+  pages: a plain mention of a term (of two or more words) whose definition div
+  comes later in reading order. Pages are read with their includes expanded.
   Diff-scoped: the site is read at HEAD and at the merge base, and the findings
   the merge base does not have are reported, matched by kind, use-line text and
   label or term, so moved or deleted lines and includes, a term renamed in its

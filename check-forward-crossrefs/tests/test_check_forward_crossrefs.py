@@ -150,6 +150,31 @@ def test_mention_after_the_definition_is_clean(tmp_path, monkeypatch):
     assert scan(tmp_path, monkeypatch).findings == []
 
 
+@pytest.mark.parametrize("target, page, other", [
+    ("../bar/index.qmd", "foo/index.qmd", True),
+    ("index.qmd", "foo/index.qmd", False),
+    ("../foo/index.qmd", "foo/index.qmd", False),
+    ("", "foo/index.qmd", False),
+])
+def test_pages_are_compared_by_path_not_basename(target, page, other):
+    assert cfx.names_other_page(target, page) is other
+
+
+def test_a_link_to_a_same_named_page_elsewhere_is_another_page(tmp_path, monkeypatch):
+    foo = ("::: {#exr-x}\nUse [the table](../bar/index.qmd#tbl-words).\n:::\n\n"
+           "| a |\n|---|\n| 1 |\n\n: Words {#tbl-words}\n")
+    bar = "| a |\n|---|\n| 1 |\n\n: Words {#tbl-words}\n"
+    write_site(tmp_path, {"foo/index.qmd": foo, "bar/index.qmd": bar})
+    # The link names bar's table, which is not further down foo's page.
+    assert scan(tmp_path, monkeypatch, mentions=False).findings == []
+
+
+def test_a_definition_div_left_open_still_defines_its_term(tmp_path, monkeypatch):
+    lines = [cfx.Line("::: {#def-x}", "::: {#def-x}", "one.qmd", 1),
+             cfx.Line("Text.", "Text.", "one.qmd", 2)]
+    assert cfx.def_spans(lines) == {"def-x": (0, 1)}
+
+
 def test_one_word_terms_are_not_matched_by_default(tmp_path, monkeypatch):
     defs = "::: {#def-label}\nA **label** is an output.\n:::\n"
     one = "Each point gets a label.\n"
