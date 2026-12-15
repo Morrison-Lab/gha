@@ -53,6 +53,20 @@ def test_moved_sentence_passes(tmp_path, monkeypatch):
                {"a.qmd": "", "b.qmd": "x\n\n" + SENT + "\n"}) == 0
 
 
+def test_link_repoints_beside_inline_math_pass(tmp_path, monkeypatch):
+    # Joined with spaces, the "$" ending one added line paired with the "$"
+    # opening the next as one inline math span, blanking the words between.
+    # Here each file's one changed line holds one "$" (R inline code), so the
+    # pool of added lines read b.qmd's sentence as math.
+    before = {
+        "a.qmd": "The [intercept](https://x.org/p.html#def-i) is `r py$b0` here.\n",
+        "b.qmd": "So the [residual](https://x.org/p.html#def-r) is left over at the origin.\n",
+        "c.qmd": "The [slope](https://x.org/p.html#def-s) is `r py$b1` here.\n",
+    }
+    after = {k: v.replace("https://x.org/p.html", "") for k, v in before.items()}
+    assert run(tmp_path, monkeypatch, before, after) == 0
+
+
 def test_reflow_passes(tmp_path, monkeypatch):
     assert run(tmp_path, monkeypatch, {"a.qmd": SENT + "\n"},
                {"a.qmd": "The estimator is unbiased\nwhen the errors have mean zero\ngiven the design.\n"}) == 0

@@ -146,7 +146,7 @@ def sentences_of(removed: List[Removed], min_words: int
     def flush() -> None:
         if not run:
             return
-        text = " ".join(r.text.strip() for r in run)
+        text = "\n".join(r.text.strip() for r in run)
         for sent in SENT_RE.split(text):
             words = normalize(sent)
             if sum(1 for w in words if w.isalpha() and len(w) > 1) >= min_words:
@@ -167,7 +167,10 @@ def sentences_of(removed: List[Removed], min_words: int
 def missing(removed: List[Removed], added: List[str], min_overlap: float,
             min_words: int) -> List[Tuple[str, int, str]]:
     """Removed sentences whose trigrams are not found among the added lines."""
-    pool = trigrams(normalize(" ".join(a.strip() for a in added)))
+    # Join with newlines, not spaces: inline math cannot cross a line break,
+    # so a "$" on one added line must not pair with a "$" on another and blank
+    # out every word between them.
+    pool = trigrams(normalize("\n".join(a.strip() for a in added)))
     found: List[Tuple[str, int, str]] = []
     for path, line, snippet, words in sentences_of(removed, min_words):
         grams = trigrams(words)
