@@ -7,6 +7,14 @@ name: Update testthat Snapshots (reusable)
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: >-
+          Runner label for both jobs. Empty keeps the default:
+          vars.CI_RUNNER in a private repository, ubuntu-latest otherwise.
+          Use a self-hosted label only for a private repository; never for a
+          public one, whose pull requests can run arbitrary code on it.
+        type: string
+        default: ''
       ref:
         description: >
           Branch or SHA to check out. Defaults to the event ref when empty;
@@ -94,7 +102,7 @@ on:
 
 jobs:
   update-snapshots:
-    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 60
     # Read-only: this job runs the branch's own code, so the push happens in
     # the separate `push` job below.
@@ -251,9 +259,24 @@ jobs:
         shell: Rscript {0}
         run: |
           devtools::load_all()
-          tryCatch(devtools::test(), error = function(e) {
+          first <- tryCatch(devtools::test(), error = function(e) {
             message("First test run: ", conditionMessage(e))
+            NULL
           })
+          pending <- list.files(
+            "tests/testthat/_snaps", pattern = "[.]new[.]",
+            recursive = TRUE
+          )
+          results <- if (is.null(first)) NULL else as.data.frame(first)
+          clean <- !is.null(results) &&
+            !any(results$failed > 0 | results$error)
+          # A first pass that changed no snapshot and failed nothing needs no
+          # second one: the suite is the one it just ran. Skipping it halves
+          # the job for the common case, where nothing changed.
+          if (clean && length(pending) == 0) {
+            message("No snapshot changed and no test failed; skipping the verification pass.")
+            quit(status = 0)
+          }
           testthat::snapshot_accept()
           # devtools::test() defaults to stop_on_failure = FALSE, which would
           # let a still-failing suite exit 0 and push broken snapshots anyway.
@@ -297,7 +320,7 @@ jobs:
   push:
     needs: update-snapshots
     if: needs.update-snapshots.outputs.committed == 'true'
-    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write

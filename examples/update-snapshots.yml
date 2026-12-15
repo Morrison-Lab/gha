@@ -21,6 +21,7 @@ jobs:
       contents: write
     with:
       ref: ${{ inputs.branch }}
+      # runs-on: ubuntu-latest   # empty: vars.CI_RUNNER in a private repository
       # julia: true
       # julia-version: '1'
       # julia-project: inst/julia
