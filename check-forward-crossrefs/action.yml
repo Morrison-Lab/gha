@@ -40,7 +40,7 @@ inputs:
       The Quarto config whose `website.sidebar` lists the pages in reading
       order. When the file is missing or its sidebar lists no pages, the check
       skips: with a warning when `base-ref` is non-empty or `whole-tree` is
-      'true', and silently with the defaults.
+      'true', and with a plain log line otherwise.
     default: '_quarto-website.yml'
   div-prefixes:
     description: >-

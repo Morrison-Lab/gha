@@ -41,7 +41,8 @@ A term that a site earlier in the course sequence defines
 Mentions inside links, code, math, comments, and headings do not count.
 A whole-tree run reports each term once per page,
 at its first mention before its definition.
-A diff-scoped run reports each added mention that the merge base lacks,
+A diff-scoped run reports each forward mention at the head
+that the merge base's run lacks, matched by its line's text and its term,
 so an added mention after an untouched one is reported too.
 A link to another site (`https://...#tbl-x`) names that site's label,
 so it is never read as a citation of this site's label.
@@ -103,7 +104,7 @@ the check skips with a plain log line, not a warning.
 When the config is missing or its sidebar lists no pages,
 it also skips:
 with a warning when `base-ref` is non-empty or `whole-tree` is `'true'`,
-and silently with the defaults.
+and with a plain log line otherwise.
 When the merge base cannot be read,
 or its sidebar config lists no pages,
 it skips with a warning,

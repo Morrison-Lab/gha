@@ -9422,7 +9422,7 @@ jobs:
         with:
           whole-tree: 'true'
           config: cfx-fixture/_quarto-website.yml
-      - name: Assert the default run warns on the fixture and passes
+      - name: Assert a whole-tree run with the warn-only default warns and passes
         shell: bash
         env:
           CFX_WHOLE_TREE: 'true'
