@@ -83,7 +83,8 @@ runs:
         fi
         git add -A -- "${add_paths[@]}"
         if git diff --cached --quiet; then
-          echo "::notice::No changes to sync; nothing to do."
+          # Plain log line, not a ::notice:: annotation (annotation-gate fails on notices).
+          echo "No changes to sync; nothing to do."
           echo "changed=false" >> "$GITHUB_OUTPUT"
           exit 0
         fi
