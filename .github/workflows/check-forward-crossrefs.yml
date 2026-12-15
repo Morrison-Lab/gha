@@ -29,7 +29,8 @@ on:
       div-prefixes:
         description: >-
           Space-separated id prefixes of the divs whose same-page citations
-          are checked.
+          are checked. A prefix not among the defaults is also matched as a
+          label.
         type: string
         default: 'exr exm sol def thm lem cor prp'
       mentions:

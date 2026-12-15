@@ -114,6 +114,18 @@ def test_chunk_label_counts_as_a_definition(tmp_path, monkeypatch):
     assert len(scan(tmp_path, monkeypatch).findings) == 1
 
 
+def test_a_custom_div_prefix_is_matched_as_a_label(tmp_path, monkeypatch):
+    text = ("::: {#ex-first}\nUse @ex-second.\n:::\n\n"
+            "::: {#ex-second}\nA later example.\n:::\n")
+    write_site(tmp_path, {"one.qmd": text})
+    cfx.compile_label_res({"ex"})
+    try:
+        found = scan(tmp_path, monkeypatch, prefixes={"ex"}, mentions=False).findings
+    finally:
+        cfx.compile_label_res()
+    assert [(f.source, f.number) for f in found] == [("one.qmd", 2)]
+
+
 # -- reading order -------------------------------------------------------------
 
 def test_citing_a_later_page_is_flagged(tmp_path, monkeypatch):
@@ -155,6 +167,8 @@ def test_mention_after_the_definition_is_clean(tmp_path, monkeypatch):
     ("index.qmd", "foo/index.qmd", False),
     ("../foo/index.qmd", "foo/index.qmd", False),
     ("", "foo/index.qmd", False),
+    ("/foo/index.qmd", "foo/index.qmd", False),
+    ("/bar/index.qmd", "foo/index.qmd", True),
 ])
 def test_pages_are_compared_by_path_not_basename(target, page, other):
     assert cfx.names_other_page(target, page) is other

@@ -10,9 +10,8 @@
 name: Check forward cross-references
 
 on:
-  push:
-    branches:
-      - main
+  # No push trigger: a push to main has no base to compare against, so the
+  # check would only skip. Dispatch with whole-tree: true to count everything.
   pull_request:
   workflow_dispatch:
 

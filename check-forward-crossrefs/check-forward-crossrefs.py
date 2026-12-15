@@ -5,8 +5,9 @@ Flag a reference to content the reader has not reached yet (gha#2453).
 
 The lab's notes are read in order, so a reader should meet a table, figure,
 term, or result before anything uses it (psw's "Make each paragraph follow from
-the one before"; ai-config ``shared/writing/forward-references.md``). Two
-kinds of use are reported:
+the one before"; ai-config ``shared/writing/forward-references.md``). Uses
+are reported in two scopes, which cover the three kinds the reference page
+lists (a same-page citation, a later-page citation, and a plain mention):
 
 - **Same page.** An exercise, example, solution, definition, or result div (``exr-``,
   ``exm-``, ``sol-``, ``def-``, ``thm-``, ``lem-``, ``cor-``, ``prp-`` by
@@ -94,11 +95,24 @@ DEFAULT_CONFIG = "_quarto-website.yml"
 DEFAULT_DIV_PREFIXES = "exr exm sol def thm lem cor prp"
 PREFIXES = ("fig tbl eq sec def thm lem cor prp cnj exm exr rem sol dat alg "
             "lst nte tip wrn imp cau").split()
-_P = "|".join(PREFIXES)
-LABEL_ATTR_RE = re.compile(r"\{[^{}]*?#((?:%s)-[\w:.-]*\w)" % _P)
-CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*[\"']?((?:%s)-[\w:.-]*\w)" % _P)
-AT_REF_RE = re.compile(r"(?<![\w@/.])@((?:%s)-[\w:.-]*\w)" % _P)
-LINK_REF_RE = re.compile(r"\]\(\s*<?([^)\s#>]*)#((?:%s)-[\w:.-]*\w)>?[^)]*\)" % _P)
+
+
+def compile_label_res(extra: Optional[Set[str]] = None) -> None:
+    """Build the label and citation patterns from PREFIXES plus `extra`.
+
+    `main()` passes the ``div-prefixes`` it reads, so a custom div prefix
+    is matched as a label and as a citation too.
+    """
+    global LABEL_ATTR_RE, CHUNK_LABEL_RE, AT_REF_RE, LINK_REF_RE
+    names = sorted(set(PREFIXES) | set(extra or ()), key=len, reverse=True)
+    p = "|".join(re.escape(n) for n in names)
+    LABEL_ATTR_RE = re.compile(r"\{[^{}]*?#((?:%s)-[\w:.-]*\w)" % p)
+    CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*[\"']?((?:%s)-[\w:.-]*\w)" % p)
+    AT_REF_RE = re.compile(r"(?<![\w@/.])@((?:%s)-[\w:.-]*\w)" % p)
+    LINK_REF_RE = re.compile(r"\]\(\s*<?([^)\s#>]*)#((?:%s)-[\w:.-]*\w)>?[^)]*\)" % p)
+
+
+compile_label_res()
 EXTERNAL_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*(\{[^}]*\}|\S.*)?$")
 DIV_CLOSE_RE = re.compile(r"^(:{3,})\s*$")
@@ -187,6 +201,9 @@ def names_other_page(target: str, page: str) -> bool:
     """
     if not target:
         return False
+    if target.startswith("/"):
+        # A root-relative link resolves from the site root, not the page's directory.
+        return posixpath.normpath(target.lstrip("/")) != posixpath.normpath(page)
     here = posixpath.dirname(page)
     return posixpath.normpath(posixpath.join(here, target)) != posixpath.normpath(page)
 
@@ -578,7 +595,8 @@ def main() -> int:
     fail = diffscope.env_flag("CFX_FAIL", False)
     prefixes = set((os.environ.get("CFX_DIV_PREFIXES", "").strip()
                     or DEFAULT_DIV_PREFIXES).split())
-    mentions = diffscope.env_flag("CFX_MENTIONS", True)
+    compile_label_res(prefixes)
+    mentions =diffscope.env_flag("CFX_MENTIONS", True)
     prior_dirs = os.environ.get("CFX_PRIOR_DIRS", "").split()
     raw_min = os.environ.get("CFX_MENTION_MIN_WORDS", "").strip() or "2"
     if not re.fullmatch(r"[0-9]+", raw_min) or int(raw_min) < 1:

@@ -87,14 +87,14 @@ A use whose line the pull request edits counts as new,
 as an added line does in the other diff-scoped checks.
 When a pull request copies a use line into another file,
 the copy is reported, not the original.
-The merge base is read from its tree with `git ls-tree`,
-including files marked `export-ignore`,
-so the workflow checks out full history.
+The workflow checks out full history, so the merge base can be found.
+The merge base's files are read with `git ls-tree` and `git cat-file`,
+because `git archive` drops files marked `export-ignore`.
 The workflow checks out submodules at the head commit (`submodules`),
 and each one is read from that checkout at both ends,
 so a submodule bump that moves a definition is not reported.
 
-With no `base-ref`, the check skips quietly.
+With no `base-ref`, the check skips with a plain log line, not a warning.
 When the merge base cannot be read,
 or its sidebar config lists no pages,
 it skips with a warning,
@@ -150,9 +150,8 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 name: Check forward cross-references
 
 on:
-  push:
-    branches:
-      - main
+  # No push trigger: a push to main has no base to compare against, so the
+  # check would only skip. Dispatch with whole-tree: true to count everything.
   pull_request:
   workflow_dispatch:
 
