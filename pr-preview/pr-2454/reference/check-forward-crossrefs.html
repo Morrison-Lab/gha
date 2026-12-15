@@ -1526,7 +1526,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, warn-only check that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (<a href="https://github.com/Morrison-Lab/gha/issues/2453">gha#2453</a>). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order">Keep the text in reading order</a>. <a href="https://github.com/Morrison-Lab/ai-config/pull/6735">ai-config#6735</a> proposes that a change moving content between pages state how many forward references the move adds and removes.</p>
+<p>Diff-scoped check, warn-only by default, that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (<a href="https://github.com/Morrison-Lab/gha/issues/2453">gha#2453</a>). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order">Keep the text in reading order</a>. <a href="https://github.com/Morrison-Lab/ai-config/pull/6735">ai-config#6735</a> proposes that a change moving content between pages state how many forward references the move adds and removes.</p>
 <p>The check reads each page the sidebar of <code>_quarto-website.yml</code> lists, in order, with its includes expanded, and reports three kinds of use:</p>
 <ul>
 <li>An exercise, example, solution, definition, or result div that cites a label defined further down the same page, outside the div, with <code>@id</code> or <code>[text](#id)</code>. An exercise placed above the table it asks about is this case.</li>
@@ -1551,7 +1551,7 @@ cookieconsent.run({
 <li>renaming a term inside its definition div;</li>
 <li>reordering the pages in the sidebar config.</li>
 </ul>
-<p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. When a pull request copies a use line into another file, the copy is reported, not the original. The merge base is read from its tree with <code>git ls-tree</code>, including files marked <code>export-ignore</code>, so the workflow checks out full history. Each submodule is read from the checkout at both ends, so a submodule bump that moves a definition is not reported.</p>
+<p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. When a pull request copies a use line into another file, the copy is reported, not the original. The merge base is read from its tree with <code>git ls-tree</code>, including files marked <code>export-ignore</code>, so the workflow checks out full history. The workflow checks out submodules at the head commit (<code>submodules</code>), and each one is read from that checkout at both ends, so a submodule bump that moves a definition is not reported.</p>
 <p>With no <code>base-ref</code>, the check skips quietly. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
 <p>Measured on 2026-12-14 with <code>whole-tree: true</code>:</p>
 <table class="caption-top table">
@@ -1647,6 +1647,18 @@ cookieconsent.run({
 <td>Comma- or newline-separated glob patterns (relative paths) whose findings are not reported.</td>
 </tr>
 <tr class="odd">
+<td><code>submodules</code></td>
+<td>string</td>
+<td><code>'true'</code></td>
+<td>Passed to <code>actions/checkout</code>, so a page that includes a subfile from a submodule is read with it.</td>
+</tr>
+<tr class="even">
+<td><code>submodule-paths</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Submodule paths to initialize instead, for a repository with a private submodule a full checkout cannot fetch.</td>
+</tr>
+<tr class="odd">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
@@ -1705,7 +1717,8 @@ cookieconsent.run({
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                            # set true to block (defaults to false)</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # report and count every forward reference</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # report and count every forward reference</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-forward-crossrefs.yml"><code>examples/check-forward-crossrefs.yml</code></a> for the full caller stub.</p>
 
 
