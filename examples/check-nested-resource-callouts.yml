@@ -1,0 +1,21 @@
+# Copy to .github/workflows/check-nested-resource-callouts.yml in your repo.
+# Diff-scoped check: fails a Watch (.videos) or Read (.reading) callout
+# nested inside a labeled div, such as a definition, example, or remark.
+# <!-- check-nested-resource-callouts: allow: reason --> exempts a callout.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check nested resource callouts
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-nested-resource-callouts.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'mds/**,latex-macros/**' # skip vendored or submodule paths
+      # classes: 'videos reading'              # callout classes to check
+      # fail: false                            # warn instead of block (defaults to true)
