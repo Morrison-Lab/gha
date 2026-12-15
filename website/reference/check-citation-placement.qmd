@@ -84,6 +84,8 @@ With no `base-ref`, or when the diff cannot be computed
 the check skips with a warning.
 It never falls back to a whole-tree scan.
 Set `whole-tree: true` to scan every tracked file in full on purpose.
+A whole-tree run that cannot list the tracked files fails with exit status 2,
+since it examined nothing.
 
 The check blocks by default,
 because the shape is decidable and the fix only moves the citation.

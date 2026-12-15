@@ -110,7 +110,7 @@ TERM = (
 GAP_WORD = r"[^\s.,:;!?\[\]()*_]+(?=[\s\[])"
 GAP = rf"(?P<gap>(?:(?:[ \t]+|[ \t]*\n[ \t]*){GAP_WORD}){{0,{MAX_GAP_WORDS}}})"
 # A citation bracket, not a link, reference link or span.
-CITE = r"(?P<cite>\[[^\[\]]*?(?<![\w@])-?@[A-Za-z_][^\[\]]*\])(?![(\[{])"
+CITE = r"(?P<cite>\[[^\[\]]*?(?<![\w@])-?@[A-Za-z0-9_][^\[\]]*\])(?![(\[{])"
 # More of the same sentence after the citation.
 AFTER = r"[ \t]*\n?[ \t]*(?=[^\s.:;!?)\]])"
 PATTERN = re.compile(rf"(?P<term>{TERM}){GAP}[ \t]*\n?[ \t]*{CITE}{AFTER}")
@@ -118,7 +118,7 @@ PATTERN = re.compile(rf"(?P<term>{TERM}){GAP}[ \t]*\n?[ \t]*{CITE}{AFTER}")
 COPULA_RE = re.compile(
     r"\b(?:is|are|was|were|be|means|mean|denotes|denote|equals|equal|"
     r"refers|consists|holds)\b", re.IGNORECASE)
-KEY_RE = re.compile(r"(?<![\w@])-?@([A-Za-z_][\w:.#$%&+?<>~/-]*)")
+KEY_RE = re.compile(r"(?<![\w@])-?@([A-Za-z0-9_][\w:.#$%&+?<>~/-]*)")
 CROSSREF_PREFIXES = {
     "fig", "tbl", "lst", "eq", "sec", "def", "thm", "lem", "cor", "prp", "cnj",
     "exm", "exr", "rem", "sol", "alg", "dat",
@@ -326,6 +326,12 @@ def main() -> int:
 
     report = run_check(base_ref, globs, ignores, whole_tree, prefixes)
 
+    if report.skipped and whole_tree:
+        # A whole-tree run that cannot list files examined nothing: fail fast
+        # rather than report a skip that blames the base ref.
+        print("::error::The citation-placement check could not list files "
+              "for its whole-tree scan (git ls-files failed).")
+        return 2
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         level = "::warning::" if base_ref else ""

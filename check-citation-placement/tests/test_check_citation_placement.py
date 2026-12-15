@@ -67,6 +67,8 @@ def test_term_line_is_reported_with_the_finding():
     ("A **term** [@k, p. 3] is a thing.", "**term**"),
     ("A **term** [-@k] is a thing.", "**term**"),
     ("A **term** [@a; @b] is a thing.", "**term**"),
+    # Pandoc lets a citation key start with a digit.
+    ("A **term** [@2019ncov] is a thing.", "**term**"),
     ("A **[term](https://en.wiktionary.org/wiki/term)** [@k] is a thing.",
      "**[term](https://en.wiktionary.org/wiki/term)**"),
     ("A **proof by cases** [@k], also called a **proof by exhaustion**, is x.",
@@ -264,6 +266,16 @@ def test_main_whole_tree_and_prefixes(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CCP_PREFIXES", "def thm")
     assert ccp.main() == 1
     assert "#thm- div" in capsys.readouterr().out
+
+
+def test_main_whole_tree_errors_when_files_cannot_be_listed(tmp_path, monkeypatch, capsys):
+    # Not a git repository, so git ls-files fails: an error, not a skip.
+    _main_env(monkeypatch, tmp_path, CCP_WHOLE_TREE="true")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    assert ccp.main() == 2
+    out = capsys.readouterr().out
+    assert out.startswith("::error::")
+    assert "base-ref" not in out
 
 
 # -- the action, the workflow and the script agree ---------------------------
