@@ -34,6 +34,14 @@ such as "Hastie and Tibshirani open their slides on this topic with".
 Quote the source as a block quote followed by its citation instead
 (psw, "Put the content first").
 
+The check also flags a possessive of a structural noun after "this" or
+"these", such as "In this chapter's notation, the loss is",
+because it makes the notes the owner of the content.
+State the content directly instead:
+"The loss is"
+(psw, "Write about the subject, not about the text").
+Measured 2026-12-14 with `whole-tree: true` over lds: 11 hits.
+
 The check does not count:
 
 - a line inside a code fence, an HTML comment or the YAML front matter;

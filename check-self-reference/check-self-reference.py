@@ -28,6 +28,12 @@ them and move on"). Quote the source as a block quote with its citation.
 Rule text: psw, ``chapters/citations-evidence.qmd``, "Put the content
 first".
 
+Also flagged: a possessive of a structural noun after "this" or "these", such
+as "In this chapter's notation" or "this section's $p$" (Ezra, 2026-12-14,
+"fix metacommentary", on lds#4031). It makes the notes the owner of the
+content. Rule text: psw, ``chapters/conciseness.qmd``, "Write about the
+subject, not about the text".
+
 What is not counted: code fences, HTML comments, YAML front matter; a
 sentence that names a figure or table placed beside it ("Table 2 shows the
 estimates" and "This figure shows" are fine, so figure, table and example are
@@ -80,6 +86,9 @@ def _load_sibling(name: str):
 
 hl = _load_sibling("check-heading-levels")
 ods = hl.ods
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
@@ -120,6 +129,17 @@ SOURCE_PATTERN = re.compile(
     r"|closed)\s+(?:their|his|her|its)\s+(?:own\s+)?(?:slides?|lectures?"
     r"|book|textbook|chapters?|notes|talks?)\b",
     re.IGNORECASE)
+# "In this chapter's notation", "this section's p = 0.8": a possessive that
+# makes the notes the owner of the content (Ezra, 2026-12-14, lds#4031).
+POSSESSIVE_PATTERN = re.compile(
+    r"\b(?:this|these)\s+(?:" + "|".join(NOUNS) + r")s?(?:'s|’s|'|’)"
+    r"(?!\w)", re.IGNORECASE)
+POSSESSIVE_ADVICE = ("state the content directly, as in \"A hyperplane in "
+                     "$\\reals^p$ is ...\" rather than \"In this chapter's "
+                     "notation, a hyperplane is ...\" (psw, Write about the "
+                     "subject, not about the text), or add "
+                     "<!-- check-self-reference: allow -->")
+
 SOURCE_ADVICE = ("quote the source as a block quote followed by its "
                  "citation, and move on (psw, Put the content first), or add "
                  "<!-- check-self-reference: allow -->")
@@ -185,6 +205,11 @@ def line_findings(text: str) -> Optional[str]:
         phrase = text[src.start():src.end()]
         return (f"'{phrase}' narrates a source's materials. "
                 f"Fix: {SOURCE_ADVICE}")
+    own = POSSESSIVE_PATTERN.search(mdmask.mask_code_spans(text))
+    if own:
+        phrase = text[own.start():own.end()]
+        return (f"'{phrase}' makes the notes the owner of the content. "
+                f"Fix: {POSSESSIVE_ADVICE}")
     m = PATTERN.search(text)
     if not m:
         return None
