@@ -99,7 +99,9 @@ A sample of 34 read by hand was all the shape the rule forbids.
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
 
-## Inputs
+## Usage
+
+### Inputs
 
 | Input            | Type    | Default | Description |
 | ---------------- | ------- | ------- | ----------- |
@@ -111,11 +113,11 @@ A sample of 34 read by hand was all the shape the rule forbids.
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
 
-## Permissions
+### Permissions
 
 Only `contents: read` (the default), so no `permissions:` block is needed.
 
-## Example
+### Example
 
 ```yaml
 # Copy to .github/workflows/check-citation-placement.yml in your repo.
