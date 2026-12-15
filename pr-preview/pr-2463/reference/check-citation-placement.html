@@ -885,6 +885,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-forward-crossrefs.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
   </div>
@@ -1567,7 +1573,7 @@ cookieconsent.run({
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>A finding is reported when a pull request adds the line of its term or the line of its citation, so existing pages never block. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
-<p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose.</p>
+<p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose. A whole-tree run that cannot list the tracked files fails with exit status 2, since it examined nothing.</p>
 <p>The check blocks by default, because the shape is decidable and the fix only moves the citation. Measured 2026-12-15 with <code>whole-tree: true</code>: 96 hits in mcs, 85 in lads, 61 in mds, 13 in pds, 11 in lds, 4 in ifp, 2 in ids, and none in sds. A sample of 34 read by hand was all the shape the rule forbids.</p>
 </section>
 <section id="limitations" class="level2">
