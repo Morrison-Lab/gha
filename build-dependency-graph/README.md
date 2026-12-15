@@ -38,6 +38,8 @@ An element with id `dependency-graph-all` and a `data-json` attribute,
 a comma-separated list of several sites' `dependency-graph.json` URLs,
 gets one tree of all those sites.
 Those two large trees have a Layout menu (radial, the default, rings, or layered) and a Group-by menu.
+They also have a Curvature slider, from straight arrows (0) to the bend of earlier versions (1), at 0.3 by default.
+Every other graph draws its arrows at that default.
 The single-site tree groups by module and page.
 The graph's `modules` are the sidebar sections of `_quarto-website.yml`, in reading order.
 A page listed beside the sections is a one-page module, titled by its sidebar text or else its page title,
