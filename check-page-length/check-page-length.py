@@ -27,7 +27,10 @@ its calibration are recorded in ``website/reference/check-page-length.qmd``.
 
 What is flagged: a page (a ``.qmd`` file with a ``title:``) whose expanded text
 passes either limit, when the diff adds a line to the page or to a file it
-includes. The finding sits on the first added line.
+includes. The finding sits on the first added line. A moved line, and a line
+whose only change is to its spelling or its inline links, does not count as
+added (``diffscope.DeletedTexts``), so repointing links on a long page is not
+flagged.
 
 What is not flagged: a page the diff did not touch, and a page carrying
 ``<!-- check-page-length: allow -->`` anywhere in its own file.
@@ -188,9 +191,15 @@ def format_message(f: Finding) -> str:
 
 
 def parse_diff(diff: str) -> Dict[str, List[int]]:
-    """``{path: [added line numbers]}`` of non-blank added lines."""
-    added = diffscope.parse_diff(diff)[0]
-    return {path: [n for n, text in sorted(lines.items()) if text.strip()]
+    """``{path: [added line numbers]}`` of non-blank added lines.
+
+    A line whose text the diff also deleted (a moved line, a spelling-only
+    fix, or a line whose only change is to its inline links) adds nothing to
+    the page, so it is left out: a link repoint does not lengthen a page.
+    """
+    added, deleted = diffscope.parse_diff(diff)
+    return {path: [n for n, text in sorted(lines.items())
+                   if text.strip() and text not in deleted]
             for path, lines in added.items()}
 
 
