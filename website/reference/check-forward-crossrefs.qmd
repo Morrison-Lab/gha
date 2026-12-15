@@ -110,7 +110,7 @@ Measured on 2026-12-14 with `whole-tree: true`:
 | sds  |   8 |  75 |  76 |
 | psw  |   0 |  15 |   2 |
 
-Many of these are deliberate previews,
+Many of these forward references are deliberate previews,
 so the check warns rather than fails by default.
 
 ## Inputs
