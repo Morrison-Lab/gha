@@ -1,0 +1,107 @@
+---
+title: "check-nested-resource-callouts.yml"
+---
+
+Diff-scoped check for the lab's rule
+(Ezra, 2026-12-15, gha#2470)
+that a Watch box (`::: {.videos}`) or a Read box (`::: {.reading}`)
+is a unit of its own.
+It sits after the definition, result, example, or remark it explains,
+not inside it,
+so that the definition box holds only the definition.
+The motivating case was Morrison-Lab/ifp,
+where 14 definition, example, and remark subfiles
+held their Watch box inside the div,
+so the video rendered as part of the definition
+(moved out in Morrison-Lab/ifp#40).
+
+The check fails a fenced div whose classes include one in `classes`
+(by default `videos` and `reading`)
+when it sits inside a div with an `#id`,
+such as a definition, theorem, example, remark, exercise, or figure.
+A wrapper with no id,
+such as a `.content-visible` or `.panel-tabset` div,
+is not a parent by itself,
+but a labeled div around the wrapper still is.
+
+It skips divs inside code fences and HTML comments.
+
+## Writer instruction
+
+Put each Watch or Read box in its own subfile,
+named for the div it explains with the callout's class as the type,
+such as `_lambda_videos.qmd` for the box after `_lambda_def.qmd`
+or `_lambda_reading.qmd` for a Read box.
+Include it on the page right after the include of the div it explains:
+
+```markdown
+{{</* include _subfiles/functional-programming/_lambda_def.qmd */>}}
+
+{{</* include _subfiles/functional-programming/_lambda_videos.qmd */>}}
+```
+
+Keep a box inside a div only when the box is part of what the div says,
+which should be rare.
+Mark such a box with
+`<!-- check-nested-resource-callouts: allow: reason -->`
+on its opening line or the line before it,
+and give the reason in words a reviewer can check.
+An allow comment with no reason does not count.
+
+## Reviewer instruction
+
+For each Watch or Read box the pull request adds or edits,
+check that it sits after the div it explains, in its own subfile,
+and not inside that div or any other labeled div.
+The check reads only the classes it is given,
+so also look for a video or reading list written as a plain callout
+(`.callout-note` with "Watch" in the title)
+inside a definition, and ask for the `.videos` or `.reading` class instead.
+Accept an allow comment only when its reason says
+why the box is part of the div's statement.
+
+## Measurements
+
+Measured 2026-12-15 with `whole-tree: true` and the default `globs` and `classes`:
+
+| Repository | Findings |
+| --- | --- |
+| Morrison-Lab/ifp (before ifp#40) | 14 |
+| Morrison-Lab/ifp (with ifp#40) | 0 |
+| Morrison-Lab/mcs | 0 |
+| Morrison-Lab/dsc | 0 |
+| Morrison-Lab/ccds | 0 |
+| Morrison-Lab/csci201 | 0 |
+
+Every ifp finding was a Watch box inside a definition, example, or remark.
+Whether a box is nested is not a judgment call,
+so the check blocks by default.
+
+## Scope
+
+A callout is reported when the pull request adds any line
+from its opening fence to its closing fence.
+The whole file is parsed,
+since the parent div opens far above the callout.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+With no base to diff against,
+the check skips instead of scanning the whole tree.
+
+## Inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
+| `paths-ignore` | none | Comma or newline separated globs to skip |
+| `classes` | `videos reading` | Callout classes that must not be nested |
+| `fail` | `true` | Fail on a finding; `false` warns |
+| `whole-tree` | `false` | Check every callout, to measure a corpus |
+| `python-version` | `3.x` | Python version |
+| `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
+
+## Usage
+
+Copy `examples/check-nested-resource-callouts.yml` to
+`.github/workflows/check-nested-resource-callouts.yml`.
+A repository that calls `content-checks` runs it already.
