@@ -1551,8 +1551,8 @@ cookieconsent.run({
 <li>renaming a term inside its definition div;</li>
 <li>reordering the pages in the sidebar config.</li>
 </ul>
-<p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. When a pull request copies a use line into another file, the copy is reported, not the original. The merge base is read from its tree with <code>git ls-tree</code>, including files marked <code>export-ignore</code>, so the workflow checks out full history. The workflow checks out submodules at the head commit (<code>submodules</code>), and each one is read from that checkout at both ends, so a submodule bump that moves a definition is not reported.</p>
-<p>With no <code>base-ref</code>, the check skips quietly. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
+<p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. When a pull request copies a use line into another file, the copy is reported, not the original. The workflow checks out full history, so the merge base can be found. The merge base’s files are read with <code>git ls-tree</code> and <code>git cat-file</code>, because <code>git archive</code> drops files marked <code>export-ignore</code>. The workflow checks out submodules at the head commit (<code>submodules</code>), and each one is read from that checkout at both ends, so a submodule bump that moves a definition is not reported.</p>
+<p>With no <code>base-ref</code>, the check skips with a plain log line, not a warning. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
 <p>Measured on 2026-12-14 with <code>whole-tree: true</code>:</p>
 <table class="caption-top table">
 <thead>
@@ -1703,22 +1703,21 @@ cookieconsent.run({
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check forward cross-references</span></span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> main</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                            # set true to block (defaults to false)</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # report and count every forward reference</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="co">  # No push trigger: a push to main has no base to compare against, so the</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co">  # check would only skip. Dispatch with whole-tree: true to count everything.</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                            # set true to block (defaults to false)</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # report and count every forward reference</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-forward-crossrefs.yml"><code>examples/check-forward-crossrefs.yml</code></a> for the full caller stub.</p>
 
 
