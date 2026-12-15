@@ -9078,6 +9078,32 @@ jobs:
         with:
           base-ref: HEAD^1
           exempt: 'true'
+      # The content-checks bundle must forward the labels too (gha#2456):
+      # without the label it fails on the same mix, with it the check passes.
+      - name: Run the bundle on the mix, expecting a failure
+        id: bundle-concerns-expected-failure
+        continue-on-error: true
+        uses: ./content-checks
+        with:
+          base-ref: HEAD^1
+          only: check-pr-concerns
+      - name: Assert the bundle call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.bundle-concerns-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the bundle to fail check-pr-concerns on the mix, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Run the bundle with the mixed-ok label, expecting a pass
+        uses: ./content-checks
+        with:
+          base-ref: HEAD^1
+          only: check-pr-concerns
+          # The JSON array form the reusable workflow passes.
+          pr-labels: '["docs", "mixed-ok"]'
       - name: Check again with custom infra paths, expecting a pass
         uses: ./check-pr-concerns
         with:

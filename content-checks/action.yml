@@ -28,6 +28,14 @@ inputs:
       The pull request body, for the checks that declare a pr-body input
       (such as check-removed-content).
     default: ''
+  pr-labels:
+    description: >-
+      The pull request's labels as a JSON array of names, as the reusable
+      workflow passes them with toJSON; empty or null means none. A check that declares an
+      exempt input (check-pr-concerns, check-pr-size) is lifted when its
+      label is among them: mixed-ok and size-exempt by default, renamed
+      through exempt-labels in the config (gha#2456).
+    default: ''
   only:
     description: Space-separated check names to run instead of all of them.
     default: ''
@@ -55,6 +63,7 @@ runs:
         CC_WHOLE_TREE: ${{ inputs.whole-tree }}
         CC_CONFIG: ${{ inputs.config }}
         CC_PR_BODY: ${{ inputs.pr-body }}
+        CC_PR_LABELS: ${{ inputs.pr-labels }}
         CC_ONLY: ${{ inputs.only }}
       run: |
         set -euo pipefail
@@ -63,6 +72,10 @@ runs:
         if [ -n "$CC_PR_BODY" ]; then
           printf '%s' "$CC_PR_BODY" > "$RUNNER_TEMP/content-checks-pr-body.txt"
           args+=(--input-file "pr-body=$RUNNER_TEMP/content-checks-pr-body.txt")
+        fi
+        if [ -n "$CC_PR_LABELS" ]; then
+          printf '%s' "$CC_PR_LABELS" > "$RUNNER_TEMP/content-checks-pr-labels.txt"
+          args+=(--input-file "pr-labels=$RUNNER_TEMP/content-checks-pr-labels.txt")
         fi
         read -r -a only <<< "$CC_ONLY"
         for name in "${only[@]}"; do args+=(--only "$name"); done

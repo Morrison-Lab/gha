@@ -35,7 +35,21 @@ optional::
 
 A name in ``checks:`` that is not a bundled check, or an input a check does
 not declare, is an error, so a typo cannot silently leave a check at its
-defaults. ``base-ref`` and ``whole-tree`` come from the command line, never
+defaults.
+
+A check that declares an ``exempt`` input is lifted by a pull request label,
+as its standalone workflow is (gha#2456). The caller passes the labels (the
+``pr-labels`` event input: a JSON array of names, as the reusable workflow
+passes from the event payload),
+and the script sets ``exempt`` to ``true`` for a check
+whose label is among them. The labels are the standalone workflows' defaults
+(``EXEMPT_LABELS``), and a top-level ``exempt-labels:`` mapping in the
+config renames one::
+
+    exempt-labels:
+      check-pr-concerns: mixed-ok
+
+``base-ref`` and ``whole-tree`` come from the command line, never
 from the config, and so does ``diff-scoped``, the opposite of ``whole-tree``,
 for a check that scans the whole tree by default.
 
@@ -46,6 +60,7 @@ config error.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -59,6 +74,12 @@ RUN_CHECK = GHA_ROOT / "run-check" / "run-check.sh"
 RUN_RE = re.compile(r'python3(?: -u)? "\$GITHUB_ACTION_PATH/([\w.-]+\.py)"')
 INPUT_RE = re.compile(r"\$\{\{\s*inputs\.([\w-]+)\s*\}\}")
 RESERVED = {"base-ref", "whole-tree", "diff-scoped"}
+# The label that lifts each check, as in its standalone workflow's
+# exempt-label input (gha#2456).
+EXEMPT_LABELS = {
+    "check-pr-concerns": "mixed-ok",
+    "check-pr-size": "size-exempt",
+}
 
 
 class ConfigError(Exception):
@@ -83,6 +104,51 @@ def as_text(value) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return "" if value is None else str(value)
+
+
+def parse_labels(text: str) -> list[str]:
+    """Return the label names in a pr-labels value.
+
+    The value is a JSON array of names, as ``toJSON`` writes it, so a name
+    holding a comma or a bracket stays whole. An empty value or ``null``
+    (no pull request) is no labels. Anything else is a usage error rather
+    than a guess at another format.
+    """
+    stripped = text.strip()
+    if stripped in ("", "null"):
+        return []
+    try:
+        names = json.loads(stripped)
+    except json.JSONDecodeError as err:
+        raise ConfigError(f"pr-labels: not a valid JSON array: {err}") from err
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ConfigError("pr-labels: the JSON array must hold only strings")
+    return names
+
+
+def exempt_label_overrides(config: dict, checks: dict[str, Check]) -> dict[str, str]:
+    """Return the validated ``exempt-labels:`` mapping of check name to label."""
+    renamed = config.get("exempt-labels")
+    if renamed is None:
+        return {}
+    if not isinstance(renamed, dict):
+        raise ConfigError("'exempt-labels' must be a mapping")
+    keys = sorted(str(k) for k in renamed if not isinstance(k, str))
+    if keys:
+        raise ConfigError(f"exempt-labels: a key must be a check name: {', '.join(keys)}")
+    bad_labels = sorted(
+        k for k in renamed if k not in checks or "exempt" not in checks[k].defaults)
+    if bad_labels:
+        raise ConfigError("exempt-labels: not a bundled check with an exempt input: "
+                          + ", ".join(bad_labels))
+    not_text = sorted(k for k, v in renamed.items() if not isinstance(v, str))
+    if not_text:
+        raise ConfigError("exempt-labels: each label must be a string: "
+                          + ", ".join(not_text))
+    empty = sorted(k for k, v in renamed.items() if not v.strip())
+    if empty:
+        raise ConfigError(f"exempt-labels: empty label for: {', '.join(empty)}")
+    return renamed
 
 
 def load_check(action: Path) -> Check | None:
@@ -139,21 +205,26 @@ def read_config(path: Path | None) -> dict:
         return {}
     if not isinstance(data, dict):
         raise ConfigError(f"{path}: the top level must be a mapping")
-    unknown = set(data) - {"defaults", "checks"}
+    unknown = set(data) - {"defaults", "checks", "exempt-labels"}
     if unknown:
         raise ConfigError(f"{path}: unknown key(s): {', '.join(sorted(unknown))}")
     return data
 
 
 def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool,
-         event_inputs: dict[str, str] | None = None):
+         event_inputs: dict[str, str] | None = None,
+         labels: list[str] | None = None):
     """Return (check, inputs) for each check to run, in name order.
 
     ``event_inputs`` (from --input) are values the event supplies, such as the
     pull request body; each goes to every check that declares the input, and
-    wins over the config.
+    wins over the config. ``labels`` are the pull request's labels; a check
+    with an ``exempt`` input gets ``exempt=true`` when its label is among them,
+    compared case-insensitively as the standalone workflows do.
     """
     event_inputs = event_inputs or {}
+    have = {label.strip().lower() for label in labels or [] if label.strip()}
+    exempt_labels = {**EXEMPT_LABELS, **exempt_label_overrides(config, checks)}
     defaults = config.get("defaults") or {}
     per_check = config.get("checks") or {}
     if not isinstance(defaults, dict) or not isinstance(per_check, dict):
@@ -180,6 +251,9 @@ def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool
         values = {k: as_text(v) for k, v in defaults.items() if k in check.defaults}
         values.update({k: as_text(v) for k, v in setting.items()})
         values.update({k: v for k, v in event_inputs.items() if k in check.defaults})
+        label = exempt_labels.get(name, "").strip().lower()
+        if "exempt" in check.defaults and label and label in have:
+            values["exempt"] = "true"
         values["base-ref"] = base_ref
         if "whole-tree" in check.defaults:
             values["whole-tree"] = "true" if whole_tree else "false"
@@ -231,9 +305,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         event_inputs = parse_inputs(args.input, args.input_file)
+        labels = parse_labels(event_inputs.pop("pr-labels", ""))
         checks = discover()
         runs = plan(checks, read_config(args.config), args.base_ref, args.whole_tree,
-                    event_inputs)
+                    event_inputs, labels)
         if args.only:
             unknown = sorted(set(args.only) - set(checks))
             if unknown:

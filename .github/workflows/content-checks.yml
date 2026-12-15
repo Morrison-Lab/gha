@@ -65,6 +65,11 @@ jobs:
           config: ${{ inputs.config }}
           only: ${{ inputs.only }}
           pr-body: ${{ github.event.pull_request.body || '' }}
+          # The labels frozen into the event payload, so the job needs no
+          # pull-requests permission (widening permissions breaks callers,
+          # gha#685). A reopen or a push refreshes them. Passed as a JSON
+          # array, so a label name holding a comma stays one name.
+          pr-labels: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
           # it was built on. The payload's pull_request.base.sha can lag that tip,
           # counting the base's newer commits as added by the PR (gha#1007).
