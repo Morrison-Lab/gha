@@ -1,0 +1,149 @@
+---
+title: "check-citation-placement.yml"
+---
+
+Diff-scoped check that flags a citation
+that splits the phrase a definition defines.
+psw's rule is to
+[place a citation right after the claim it supports](https://morrison-lab.github.io/psw/chapters/citations-evidence.html#place-citation-after-claim),
+at the end of its sentence or clause,
+not between the defined term and the rest of the sentence
+([gha#2346](https://github.com/Morrison-Lab/gha/issues/2346), part 1).
+
+Flagged:
+
+```markdown
+A **unit vector**
+[@wikipedia_unit_vector]
+is a vector whose Euclidean norm is $1$.
+```
+
+Preferred:
+
+```markdown
+A **unit vector** is a vector whose Euclidean norm is $1$
+[@wikipedia_unit_vector].
+```
+
+## What it flags
+
+In `.qmd` and `.md` files,
+inside a div whose id prefix is in `prefixes` (default `def`),
+a bracketed citation that
+
+- follows a bold or italic term
+  (`**term**`, `__term__`, `*term*`, or `_term_`),
+  with at most one line break between them,
+  or after up to eight more words of the defined phrase
+  that hold no punctuation and no copula such as "is" or "means",
+  as in `an **operation** on $S$ with $k$ inputs [@key] is ...`;
+- and is followed, with at most one line break,
+  by more of the same sentence:
+  anything but `.`, `:`, `;`, `!`, `?`, a closing parenthesis, a closing bracket,
+  or the end of the paragraph.
+
+A comma does not end the sentence,
+so `**term** [@key], also called ...` is flagged.
+A div with no id, such as a callout, takes the kind of the div around it.
+
+## What it does not flag
+
+- a citation that ends its sentence or clause,
+  as in `are the **normal equations** [@key].`;
+- a citation after a copula,
+  as in `A **unit vector** is a vector [@key] of norm 1`,
+  which sits in the claim rather than in the term;
+- a crossref in brackets, such as `[@def-x]` or `[@fig-x]`,
+  a link `[@key](url)`, and a span `[@key]{.x}`;
+- code fences and code spans, display math, HTML comments,
+  headings (a div's title line), and YAML front matter;
+- a citation on a line carrying, or following,
+  `<!-- check-citation-placement: allow: <reason> -->`.
+  The reason is required.
+
+## Writer and reviewer instructions
+
+Writer: put the citation after the last word of the sentence or clause it supports,
+before its closing punctuation.
+A source for the term alone, such as a Wikipedia entry for its name,
+still goes at the end of the defining sentence.
+
+Reviewer: flag a citation between a defined term and the rest of its sentence,
+in any div kind, even where this check does not read it.
+
+## Scope
+
+A finding is reported when a pull request adds the line of its term
+or the line of its citation,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+The check blocks by default,
+because the shape is decidable and the fix only moves the citation.
+Measured 2026-12-15 with `whole-tree: true`:
+96 hits in mcs, 85 in lads, 61 in mds, 13 in pds, 11 in lds,
+4 in ifp, 2 in ids, and none in sds.
+A sample of 34 read by hand was all the shape the rule forbids.
+
+## Limitations
+
+- Only a bold or italic term starts a match,
+  so a citation that splits a sentence elsewhere is left to review.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `prefixes`       | string  | `'def'` | Space-separated div id prefixes whose divs are read. |
+| `fail`           | boolean | `true`  | Fail the workflow when a citation splits a defined phrase. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-citation-placement.yml in your repo.
+# Diff-scoped check: flags a citation, on a line a PR adds, that splits the
+# phrase a #def- div defines, such as "A **unit vector** [@key] is a vector
+# ...", where the citation belongs at the end of the sentence.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check citation placement
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-citation-placement.yml@v3
+    # with:
+    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   prefixes: 'def thm'                     # div kinds to read (defaults to def)
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+```
+
+See
+[`examples/check-citation-placement.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-citation-placement.yml)
+for the full caller stub.
