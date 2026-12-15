@@ -1530,10 +1530,10 @@ cookieconsent.run({
 <p>The check reads each page the sidebar of <code>_quarto-website.yml</code> lists, in order, with its includes expanded, and reports three kinds of use:</p>
 <ul>
 <li>An exercise, example, solution, definition, or result div that cites a label defined further down the same page, outside the div, with <code>@id</code> or <code>[text](#id)</code>. An exercise placed above the table it asks about is this case.</li>
-<li>A citation of a label first defined on a later page.</li>
+<li>An <code>@id</code> citation of, or link to, a label first defined on a later page.</li>
 <li>A plain mention of a term whose definition div is on a later page or further down the same page. A term is a definition div’s title or bold term, learned as <code>check-term-links</code> learns them. Moving a definition to a later page turns every earlier mention into this case.</li>
 </ul>
-<p>Plain mentions are matched only for terms of two or more words (<code>mention-min-words</code>), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (<code>prior-repos</code>) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count. Each term is reported once per page, at its first mention in scope. A link to another site (<code>https://...#tbl-x</code>) names that site’s label, so it is never read as a citation of this site’s label.</p>
+<p>Plain mentions are matched only for terms of two or more words (<code>mention-min-words</code>), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (<code>prior-repos</code>) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count. Each term is reported once per page, at its first mention before its definition. A link to another site (<code>https://...#tbl-x</code>) names that site’s label, so it is never read as a citation of this site’s label.</p>
 <p><code>&lt;!-- check-forward-crossrefs: allow: &lt;reason&gt; --&gt;</code> on the use’s line exempts it. A pragma with no reason exempts nothing.</p>
 <section id="writing-and-reviewing" class="level2">
 <h2 class="anchored" data-anchor-id="writing-and-reviewing">Writing and reviewing</h2>
@@ -1544,7 +1544,7 @@ cookieconsent.run({
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>The check reads the site twice: as the pull request leaves it, and as it was at the merge base with <code>base-ref</code>. It reports the findings that the merge base does not have. A finding is matched by three things: its kind, the text of the line that uses it, and the label or term it cites. It is not matched by line number or file, so a renamed subfile or a shifted line reports nothing. A change to this repository that creates a forward reference is reported, though the pull request may never touch the use:</p>
+<p>The check reads the site twice: as the pull request leaves it, and as it was at the merge base with <code>base-ref</code>. It reports the findings that the merge base does not have. A finding is matched by three things: its kind, the text of the line that uses it, and the label or term it cites. It is not matched by line number or file, so renaming a subfile, or shifting a line, reports nothing unless it creates a new forward reference. A change to this repository that creates a forward reference is reported, though the pull request may never touch the use:</p>
 <ul>
 <li>moving a definition, or the include line that brings it in, to a later page;</li>
 <li>deleting an earlier copy of a definition, or its include line;</li>
@@ -1552,7 +1552,7 @@ cookieconsent.run({
 <li>reordering the pages in the sidebar config.</li>
 </ul>
 <p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. When a pull request copies a use line into another file, the copy is reported, not the original. The workflow checks out full history, so the merge base can be found. The merge base’s files are read with <code>git ls-tree</code> and <code>git cat-file</code>, because <code>git archive</code> drops files marked <code>export-ignore</code>. The workflow checks out submodules at the head commit (<code>submodules</code>), and each one is read from that checkout at both ends, so a submodule bump that moves a definition is not reported.</p>
-<p>With no <code>base-ref</code>, the check skips with a plain log line, not a warning. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
+<p>With no <code>base-ref</code>, the check skips with a plain log line, not a warning. When the config is missing or its sidebar lists no pages, it also skips, with a warning when <code>base-ref</code> or <code>whole-tree</code> is set. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
 <p>Measured on 2026-12-14 with <code>whole-tree: true</code>:</p>
 <table class="caption-top table">
 <thead>
@@ -1614,13 +1614,13 @@ cookieconsent.run({
 <td><code>config</code></td>
 <td>string</td>
 <td><code>'_quarto-website.yml'</code></td>
-<td>The Quarto config whose <code>website.sidebar</code> lists the pages in reading order.</td>
+<td>The Quarto config whose <code>website.sidebar</code> lists the pages in reading order. A missing config skips the check.</td>
 </tr>
 <tr class="even">
 <td><code>div-prefixes</code></td>
 <td>string</td>
 <td><code>'exr exm sol def thm lem cor prp'</code></td>
-<td>Id prefixes of the divs whose same-page citations are checked.</td>
+<td>Id prefixes of the divs whose same-page citations are checked. A prefix not among the standard Quarto ones is added to them.</td>
 </tr>
 <tr class="odd">
 <td><code>mentions</code></td>
@@ -1644,7 +1644,7 @@ cookieconsent.run({
 <td><code>paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Comma- or newline-separated glob patterns (relative paths) whose findings are not reported.</td>
+<td>Comma- or newline-separated glob patterns (relative paths) whose findings are not reported; their files are still read for definitions.</td>
 </tr>
 <tr class="odd">
 <td><code>submodules</code></td>
@@ -1668,7 +1668,7 @@ cookieconsent.run({
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Report every forward reference in the site, not only a PR’s.</td>
+<td>Report every forward reference in the site, pre-existing ones included, and print their total.</td>
 </tr>
 <tr class="odd">
 <td><code>python-version</code></td>
