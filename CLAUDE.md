@@ -745,7 +745,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - `check-citation-placement/` (Python, stdlib only, gha#2346 part 1, from Ezra's question of 2026-12-15 on Morrison-Lab/lads#16, "why is the citation in the middle of the phrase") flags a bracketed citation that follows a bold or italic term inside a div whose id prefix is in `prefixes` (default `def`) while the sentence goes on after it, such as `A **unit vector** [@key] is a vector ...`.
   The citation then splits the defined phrase, where psw's "place a citation right after the claim it supports" puts it at the end of the sentence or clause.
   Up to eight words may sit between the term and the citation (`an **operation** on $S$ with $k$ inputs [@key] is ...`), across line breaks within a paragraph, but not a copula such as "is", which starts the claim the citation may close.
-  A citation followed by `.`, `:`, `;`, `!`, `?`, a closing bracket, or the end of the paragraph passes, and so does a cross-reference such as `[@def-x]`.
+  A citation followed by `.`, `:`, `;`, `!`, `?`, `)`, `]`, or the end of the paragraph passes, and so does a cross-reference such as `[@def-x]`.
   It reads paragraphs with math, code spans, comments, fences, display math, headings, and front matter masked, and an id-less div takes the kind of the div around it.
   The gap words must be separated by whitespace and end before whitespace or a bracket, which keeps the match linear: the first draft let a word split two ways and hung on a long paragraph.
   Measured 2026-12-15 with `whole-tree: true`: 96 hits in mcs, 85 in lads, 61 in mds, 13 in pds, 11 in lds, 4 in ifp, 2 in ids, and none in sds or gha.
