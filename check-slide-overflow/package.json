@@ -1,0 +1,8 @@
+{
+  "name": "check-slide-overflow",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

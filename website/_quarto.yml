@@ -207,6 +207,7 @@ website:
           - reference/preview.qmd
           - reference/preview-deploy.qmd
           - reference/check-equation-renders.qmd
+          - reference/check-slide-overflow.qmd
           - reference/cleanup-pr-previews.qmd
           - reference/claude.qmd
           - reference/claude-code-review.qmd
