@@ -1,0 +1,295 @@
+#!/usr/bin/env node
+// check-one-function-per-file: allow-multiple
+// Open each reveal.js deck of a built Quarto site in a headless browser, show
+// each slide, and report the slides whose content is taller than the frame.
+//
+// A deck with `scrollable: true` lets such a slide scroll, so nothing in the
+// build or in the static HTML shows that it runs past the screen: only a
+// layout in a browser does. The audience sees one screen at a time, so psw
+// asks for each slide to fit on one (Morrison-Lab/psw "Structure slides for
+// the reader").
+//
+// A slide's height is the bottom of its lowest child block minus the top of
+// the slide, divided by reveal.js's scale, so it is in the same units as the
+// deck's configured `height`. With `--baseline-dir`, a deck is also measured
+// in that directory (the published site), and only slides that newly overflow,
+// or grew by at least `--growth` pixels, are reported, so a pull request is
+// answerable for what it changed and not for the backlog.
+
+import { chromium } from 'playwright';
+import { createServer } from 'node:http';
+import { appendFile, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { extname, join, relative } from 'node:path';
+import { escapeCell } from './escape_cell.mjs';
+import { formatFinding } from './format_finding.mjs';
+import { newOverflows } from './new_overflows.mjs';
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+};
+
+const READY_TIMEOUT_MS = 20_000;
+const PAGE_LOAD_TIMEOUT_MS = 30_000;
+const SETTLE_MS = 500;
+const VIEWPORT = { width: 1280, height: 720 };
+
+function parseArgs(argv) {
+  const args = {
+    siteDir: '.',
+    baselineDir: '',
+    fail: false,
+    tolerance: 2,
+    growth: 50,
+    suffix: '-slides.html',
+    report: '',
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const value = argv[++i];
+    if (arg === '--site-dir') args.siteDir = value;
+    else if (arg === '--baseline-dir') args.baselineDir = value ?? '';
+    else if (arg === '--fail') args.fail = value === 'true';
+    else if (arg === '--tolerance') args.tolerance = positiveNumber(arg, value);
+    else if (arg === '--growth') args.growth = positiveNumber(arg, value);
+    else if (arg === '--suffix') args.suffix = value;
+    else if (arg === '--report') args.report = value ?? '';
+    else throw new Error(`Unrecognized argument: ${arg}`);
+  }
+  return args;
+}
+
+function positiveNumber(name, value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`${name} must be a number >= 0, got '${value}'`);
+  return n;
+}
+
+async function findDecks(dir, suffix, root = dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await findDecks(full, suffix, root)));
+    else if (entry.isFile() && entry.name.endsWith(suffix)) files.push(relative(root, full));
+  }
+  return files.sort();
+}
+
+function startStaticServer(siteDir) {
+  const server = createServer(async (req, res) => {
+    try {
+      const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      let filePath = join(siteDir, urlPath);
+      if (urlPath.endsWith('/')) filePath = join(filePath, 'index.html');
+      const body = await readFile(filePath);
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[extname(filePath)] || 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404);
+      res.end('Not found');
+    }
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+// Measures every slide of one deck. Returns { slides } or { error }.
+async function measureDeck(browser, baseUrl, relPath) {
+  const page = await browser.newPage({ viewport: VIEWPORT });
+  try {
+    await page.goto(`${baseUrl}/${relPath}`, { waitUntil: 'load', timeout: PAGE_LOAD_TIMEOUT_MS });
+    const ready = await page
+      .waitForFunction(() => window.Reveal?.isReady?.(), null, { timeout: READY_TIMEOUT_MS })
+      .then(() => true)
+      .catch(() => false);
+    if (!ready) return { error: 'reveal.js never became ready, so the slides could not be measured' };
+    await page.waitForTimeout(SETTLE_MS);
+    const slides = await page.evaluate(measureAllSlides);
+    return { slides };
+  } catch (err) {
+    return { error: `deck failed to load: ${err.message.split('\n')[0]}` };
+  } finally {
+    await page.close();
+  }
+}
+
+// Runs in the page.
+async function measureAllSlides() {
+  const describe = (el) => {
+    const id = el.id ? `#${el.id}` : '';
+    const cls = [...el.classList].slice(0, 2).map((c) => `.${c}`).join('');
+    return `${el.tagName.toLowerCase()}${cls}${id}`;
+  };
+  const limit = Reveal.getConfig().height;
+  const out = [];
+  for (const slide of Reveal.getSlides()) {
+    const { h, v } = Reveal.getIndices(slide);
+    Reveal.slide(h, v);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const scale = Reveal.getScale() || 1;
+    const top = slide.getBoundingClientRect().top;
+    let bottom = top;
+    let tallest = 0;
+    let tallestBlock = '';
+    for (const child of slide.children) {
+      if (child.matches('aside.notes, .notes')) continue;
+      const rect = child.getBoundingClientRect();
+      if (rect.height <= 0) continue;
+      bottom = Math.max(bottom, rect.bottom);
+      if (rect.height > tallest) {
+        tallest = rect.height;
+        tallestBlock = describe(child);
+      }
+    }
+    // A continuation slide has no heading, so it is named by the first block
+    // with an id (a div's label), else by the start of its text; the name is
+    // what matches a slide between the pull request's render and the baseline.
+    const clean = (text) => (text ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    const heading = slide.querySelector('h1, h2, h3');
+    const labelled = slide.querySelector('[id]:not(section)');
+    const title = clean(heading?.textContent) || (labelled ? `#${labelled.id}` : clean(slide.textContent));
+    out.push({
+      h,
+      v,
+      title,
+      height: Math.round((bottom - top) / scale),
+      limit,
+      tallest: Math.round(tallest / scale),
+      tallestBlock,
+    });
+  }
+  return out;
+}
+
+async function measureSite(browser, siteDir, decks) {
+  const server = await startStaticServer(siteDir);
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const measured = {};
+  const errors = [];
+  try {
+    for (const deck of decks) {
+      const result = await measureDeck(browser, baseUrl, deck);
+      if (result.error) errors.push({ deck, message: result.error });
+      else measured[deck] = result.slides;
+    }
+  } finally {
+    server.close();
+  }
+  return { measured, errors };
+}
+
+async function writeSummary(findings, deckCount, slideCount, baselineDir) {
+  const path = process.env.GITHUB_STEP_SUMMARY;
+  if (!path) return;
+  const scope = baselineDir ? ' that are new or taller than on the published site' : '';
+  const lines = [
+    '## Slide overflow',
+    '',
+    `Measured ${slideCount} slide(s) in ${deckCount} deck(s); ${findings.length} run past the frame${scope}.`,
+    '',
+  ];
+  if (findings.length > 0) {
+    lines.push('| Slide | Title | Height | Was | Tallest block |', '| --- | --- | --- | --- | --- |');
+    for (const f of findings) {
+      const where = escapeCell(`${f.deck}#/${f.h}${f.v ? `/${f.v}` : ''}`);
+      const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
+      const title = escapeCell(f.title ?? '');
+      const block = escapeCell(f.tallestBlock ?? '');
+      lines.push(`| ${where} | ${title} | ${f.height}px / ${f.limit}px | ${was} | ${block} ${f.tallest}px |`);
+    }
+  }
+  await appendFile(path, `${lines.join('\n')}\n`);
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const siteStat = await stat(args.siteDir).catch(() => null);
+  if (!siteStat?.isDirectory()) {
+    console.log(`::error::check-slide-overflow: site-dir "${args.siteDir}" is not a directory`);
+    process.exitCode = 2;
+    return;
+  }
+  const decks = await findDecks(args.siteDir, args.suffix);
+  console.log(`check-slide-overflow: found ${decks.length} deck(s) ending in ${args.suffix} under ${args.siteDir}`);
+
+  let baselineDecks = [];
+  if (args.baselineDir) {
+    const baseStat = await stat(args.baselineDir).catch(() => null);
+    if (!baseStat?.isDirectory()) {
+      console.log(`::error::check-slide-overflow: baseline-dir "${args.baselineDir}" is not a directory`);
+      process.exitCode = 2;
+      return;
+    }
+    const inBaseline = new Set(await findDecks(args.baselineDir, args.suffix));
+    baselineDecks = decks.filter((deck) => inBaseline.has(deck));
+  }
+
+  // CSO_CHROMIUM points at a Chromium build other than the one Playwright
+  // installed, for a local run where that download is not possible.
+  const executablePath = process.env.CSO_CHROMIUM || undefined;
+  const browser = await chromium.launch({ executablePath });
+  let current;
+  let baseline = null;
+  try {
+    current = await measureSite(browser, args.siteDir, decks);
+    if (args.baselineDir) baseline = await measureSite(browser, args.baselineDir, baselineDecks);
+  } finally {
+    await browser.close();
+  }
+
+  const level = args.fail ? 'error' : 'warning';
+  for (const { deck, message } of current.errors) {
+    console.log(`::${level} file=${deck}::check-slide-overflow could not measure ${deck}: ${message}`);
+  }
+
+  // A baseline deck that could not be measured has nothing to compare against;
+  // left in, every overflowing slide of it would read as new. Skip it instead.
+  const compared = { ...current.measured };
+  for (const { deck, message } of baseline?.errors ?? []) {
+    delete compared[deck];
+    console.log(`::notice file=${deck}::check-slide-overflow skipped ${deck}: its baseline could not be measured (${message})`);
+  }
+  const findings = newOverflows(compared, baseline?.measured ?? null, {
+    tolerance: args.tolerance,
+    growth: args.growth,
+  });
+  for (const f of findings) {
+    console.log(`::${level} file=${f.deck},title=Slide taller than the screen::${formatFinding(f)}`);
+  }
+
+  const slideCount = Object.values(current.measured).reduce((n, s) => n + s.length, 0);
+  console.log(
+    `check-slide-overflow: measured ${slideCount} slide(s) in ${Object.keys(current.measured).length} deck(s); ` +
+      `${findings.length} overflow${args.baselineDir ? ' newly or by more than before' : ''}.`,
+  );
+  await writeSummary(findings, Object.keys(current.measured).length, slideCount, args.baselineDir);
+  if (args.report) {
+    const skipped = (baseline?.errors ?? []).map(({ deck }) => deck);
+    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, skipped, growth: args.growth, baseline: Boolean(args.baselineDir) }, null, 2));
+  }
+  if (process.env.GITHUB_OUTPUT) {
+    await appendFile(process.env.GITHUB_OUTPUT, `count=${findings.length}\n`);
+  }
+
+  // A deck that could not be measured was not checked, so it never reads as clean.
+  if (current.errors.length > 0 && decks.length > 0 && Object.keys(current.measured).length === 0) {
+    process.exitCode = 2;
+  } else if (args.fail && (findings.length > 0 || current.errors.length > 0)) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((err) => {
+  console.log(`::error::check-slide-overflow failed: ${err.stack || err.message}`);
+  process.exitCode = 2;
+});
+

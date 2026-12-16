@@ -1,0 +1,60 @@
+// The body of check-slide-overflow's pull request comment: a table of
+// findings, then the decks that could not be measured or compared. The
+// all-clear line is written only when there is neither, and says only what
+// the check compared: newly overflowing slides when there was a baseline, and
+// every overflowing slide when there was not.
+import { escapeCell } from './escape_cell.mjs';
+
+export const MARKER = '<!-- check-slide-overflow -->';
+
+// `base` is the deployed preview's root; without it, slides are not linked.
+// The deck path comes from the preview artifact, which a pull request
+// controls, so every character that could end the Markdown link target or
+// start a mention is percent-encoded, not only what encodeURI encodes.
+export function renderComment({ findings = [], errors = [], skipped = [], growth = 50, baseline = true }, base = '') {
+  const root = base.replace(/\/$/, '');
+  const lines = [MARKER];
+  if (findings.length === 0 && errors.length === 0 && skipped.length === 0) {
+    lines.push(
+      baseline
+        ? `**Slide overflow:** no slide newly runs past the bottom of the screen or grew by ${growth}px or more. ` +
+            'Slides that already ran past it are not listed.'
+        : '**Slide overflow:** no slide runs past the bottom of the screen.',
+    );
+  }
+  if (findings.length > 0) {
+    lines.push(
+      baseline
+        ? `**Slide overflow:** ${findings.length} slide(s) run past the bottom of the screen ` +
+            `that did not before, or grew by ${growth}px or more `
+        : `**Slide overflow:** ${findings.length} slide(s) run past the bottom of the screen `,
+    );
+    lines[lines.length - 1] +=
+      '([psw: fit each slide on one screen](https://morrison-lab.github.io/psw/chapters/teaching.html#structure-slides-for-the-reader)).';
+    lines.push(
+      'Put a `{{< slidebreak >}}` between two blocks of each slide, or split its tallest box.',
+      '',
+      '| Slide | Height | Was | Tallest block |',
+      '| --- | --- | --- | --- |',
+    );
+  }
+  for (const f of findings) {
+    const anchor = `#/${f.h}${f.v ? `/${f.v}` : ''}`;
+    const label = `${escapeCell(f.deck)}${anchor}${f.title ? ` (${escapeCell(f.title)})` : ''}`;
+    const path = encodeURI(f.deck).replace(/[()@<>[\]|`]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    const cell = root ? `[${label}](${root}/${path}${anchor})` : label;
+    const was = f.previousHeight === null ? 'new' : `${f.previousHeight}px`;
+    const block = f.tallestBlock ? `${escapeCell(f.tallestBlock)} (${f.tallest}px)` : '';
+    lines.push(`| ${cell} | ${f.height}px of ${f.limit}px | ${was} | ${block} |`);
+  }
+  if (errors.length > 0) {
+    lines.push('', `**Not checked:** ${errors.length} deck(s) could not be measured, so their slides were not checked.`, '');
+    for (const { deck, message } of errors) lines.push(`- ${escapeCell(deck)}: ${escapeCell(message, 300)}`);
+  }
+  if (skipped.length > 0) {
+    lines.push('', `**Not compared:** ${skipped.length} deck(s) could not be measured on the published site, so there was nothing to compare against.`, '');
+    for (const deck of skipped) lines.push(`- ${escapeCell(deck)}`);
+  }
+  lines.push('', '---', '_Posted by the `check-slide-overflow` workflow ([Morrison-Lab/gha](https://github.com/Morrison-Lab/gha))._');
+  return `${lines.join('\n')}\n`;
+}

@@ -1,0 +1,75 @@
+name: Check slide overflow
+description: >-
+  Open each reveal.js deck (`*-slides.html`) of a built Quarto site in a
+  headless browser, show each slide, and report the slides whose content is
+  taller than the frame. A deck with `scrollable: true` lets such a slide
+  scroll, so neither the build log nor the static HTML shows it. With
+  `baseline-dir`, only slides that newly run past the frame, or grew, are
+  reported.
+inputs:
+  site-dir:
+    description: >-
+      Path to the built site directory (the directory holding the rendered
+      `.html` files).
+    required: true
+  baseline-dir:
+    description: >-
+      Optional path to another build of the same site, normally the published
+      one. When set, a slide is reported only when it overflows here and did
+      not overflow there, or is at least `growth` pixels taller than there.
+      Slides are matched by deck path and title, not by position.
+    default: ''
+  fail:
+    description: >-
+      Fail when a slide is reported. The default only warns, since most decks
+      already hold slides that scroll.
+    default: 'false'
+  tolerance:
+    description: Pixels a slide may run past the frame before it counts.
+    default: '2'
+  growth:
+    description: >-
+      With `baseline-dir`, how many pixels taller an already overflowing slide
+      must get to be reported again.
+    default: '50'
+  suffix:
+    description: File-name ending that marks a deck.
+    default: '-slides.html'
+outputs:
+  count:
+    description: Number of slides reported.
+    value: ${{ steps.check.outputs.count }}
+runs:
+  using: composite
+  steps:
+    # The check starts headless Chromium, which is CI rendering, banned on
+    # the self-hosted runners (gha#2108), so it skips there as
+    # check-equation-renders does.
+    - name: Skip on a self-hosted runner
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: echo "::notice::slide-overflow check skipped on a self-hosted runner (gha#2108)"
+    - name: Install Playwright
+      if: runner.environment != 'self-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm ci --prefix "$GITHUB_ACTION_PATH" --no-audit --no-fund
+        npx --prefix "$GITHUB_ACTION_PATH" playwright install --with-deps chromium
+    - name: Check slide overflow
+      id: check
+      if: runner.environment != 'self-hosted'
+      shell: bash
+      env:
+        SITE_DIR: ${{ inputs.site-dir }}
+        BASELINE_DIR: ${{ inputs.baseline-dir }}
+        FAIL: ${{ inputs.fail }}
+        TOLERANCE: ${{ inputs.tolerance }}
+        GROWTH: ${{ inputs.growth }}
+        SUFFIX: ${{ inputs.suffix }}
+      run: |
+        set -euo pipefail
+        node "$GITHUB_ACTION_PATH/check_slide_overflow.mjs" \
+          --site-dir "$SITE_DIR" --baseline-dir "$BASELINE_DIR" --fail "$FAIL" \
+          --tolerance "$TOLERANCE" --growth "$GROWTH" --suffix "$SUFFIX" \
+          --report "$RUNNER_TEMP/slide-overflow.json"
