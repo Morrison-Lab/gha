@@ -1,4 +1,4 @@
-name: Check definition Wiktionary links (reusable)
+name: Check definition Wiktionary citations (reusable)
 
 on:
   workflow_call:
@@ -22,6 +22,12 @@ on:
         description: Space-separated git pathspecs of tracked files to check.
         type: string
         default: '*.qmd'
+      bib:
+        description: >-
+          Space-separated bibliography files whose entries' URLs count as
+          citations. Empty reads every tracked `*.bib` file.
+        type: string
+        default: ''
       fail:
         description: Fail the workflow on a finding (else warnings only).
         type: boolean
@@ -40,12 +46,13 @@ jobs:
           # Full history so PR runs can diff added lines against the base.
           fetch-depth: 0
 
-      - name: Check definition Wiktionary links
+      - name: Check definition Wiktionary citations
         uses: Morrison-Lab/gha/check-def-wiktionary@v3
         with:
           python-version: ${{ inputs.python-version }}
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}
+          bib: ${{ inputs.bib }}
           fail: ${{ inputs.fail }}
           # On pull_request, HEAD^1 is the base tip GitHub built the merge ref on
           # (see check-one-div-per-subfile, gha#1007); on push there is no base.

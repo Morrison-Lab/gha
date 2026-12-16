@@ -3,9 +3,14 @@ title: "check-def-wiktionary.yml"
 ---
 
 Diff-scoped, warn-only check that flags a definition div
-whose first bolded defined term is not linked to its Wiktionary entry.
+whose first bolded defined term does not cite its Wiktionary entry.
 The lab's rule (Ezra, 2026-11-06) is that the reader sees
 the ordinary meaning of a word before its technical one.
+Since 2026-12-16 the entry is cited like any other source,
+with a `[@key]` citation at the end of the defining sentence,
+and the bold carries no link (Ezra: "instead of hyperlinking definitions
+to Wiktionary/Wikipedia, let's just cite them normally";
+[psw#835](https://github.com/Morrison-Lab/psw/pull/835)).
 This implements
 [gha#1558](https://github.com/Morrison-Lab/gha/issues/1558),
 for the rule in [psw#505](https://github.com/Morrison-Lab/psw/issues/505).
@@ -15,12 +20,20 @@ ignoring math.
 A bolded instance is `**term**`, `**[term](url)**`, or `[**term**](url)`.
 The check reports a definition the pull request edits when
 
-- a subphrase of the first bolded instance of a title name
-  is not linked to its entry,
+- the first bolded instance of a title name links to Wiktionary or Wikipedia,
+- the definition does not cite the entry of a subphrase of that instance,
 - a content word of that instance has no entry
   and the definition does not say so, or
-- the definition links a Wiktionary page that does not exist,
-  or its bold links a Wikipedia article that does not exist.
+- the definition cites a Wiktionary page or Wikipedia article
+  that does not exist.
+
+A citation counts when its key's bibliography entry has the entry's URL.
+The URLs are compared without their fragment,
+with underscores read as spaces and case ignored,
+so `@wiktionary_tree` and a key of another name with the same URL both count.
+The `bib` input names the bibliography files;
+left empty, the check reads every tracked `*.bib` file,
+including those in checked-out submodules.
 
 An entry is a Wiktionary page or, where Wiktionary has none,
 a Wikipedia article;
@@ -29,12 +42,12 @@ A name of several words is split into its longest subphrases
 that have an entry, read left to right (Ezra, 2026-12-09:
 "link the maximal phrase with a wiktionary or wikipedia entry").
 "standard deviation" has a Wiktionary entry, so it stays whole,
-and "direct proof" links its Wikipedia article.
-"strongly connected component" becomes
-`**[strongly connected](...) [component](...)**`
+and "direct proof" cites its Wikipedia article.
+"strongly connected component" cites two entries,
+one for "strongly connected" and one for "component",
 when only those two have entries.
-Only whole words are linked, never a prefix or a root,
-and a function word such as "of" or "the" is never linked on its own.
+Only whole words count, never a prefix or a root,
+and a function word such as "of" or "the" is never cited on its own.
 A name holding math is skipped.
 A content word with no entry needs
 `<!-- wiktionary-link: no-entry: <word>, ... -->` in the definition.
@@ -60,13 +73,15 @@ as Wikimedia's User-Agent policy asks.
 such as when the entry is the wrong sense.
 
 Run the script by hand to fix a corpus:
-`DWK_WHOLE_TREE=true DWK_FIX=true` rewrites each flagged bold term,
-adding its links, and exits 0;
-a word with no entry still needs its `no-entry` note by hand.
-A single link around a whole phrase is replaced by links on its subphrases
-when the whole phrase has no entry,
-and links on words are replaced by one link
-when a longer phrase has one.
+`DWK_WHOLE_TREE=true DWK_FIX=true` removes the wiki links from each flagged
+bold term, cites each missing entry at the end of the defining sentence,
+and exits 0.
+A citation joins an existing citation bracket there,
+such as `[@casella2002, p. 4; @wiktionary_variance]`.
+The entries the citations need are appended to `DWK_BIB_FILE`
+(default `references.bib`) as `@misc` entries
+keyed `wiktionary_<entry>` or `wikipedia_<article>`.
+A word with no entry still needs its `no-entry` note by hand.
 Where Wiktionary or Wikipedia is unreachable,
 `DWK_LIST_TITLES=true` prints every title the run would look up,
 with `wikipedia:` before each Wikipedia title,
@@ -88,6 +103,7 @@ to `.github/workflows/` in your repository.
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
+| `bib` | empty (every tracked `*.bib`) | Space-separated bibliography files whose URLs count as citations |
 | `fail` | `false` | Fail the workflow on a finding instead of warning |
 | `whole-tree` | `false` | Scan every definition, not only a pull request's additions |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; self-hosted only for a private repository |

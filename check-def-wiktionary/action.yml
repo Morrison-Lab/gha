@@ -1,10 +1,11 @@
-name: Check definition Wiktionary links
+name: Check definition Wiktionary citations
 description: >-
   Diff-scoped check that flags a `#def-` div whose first bolded defined term
-  is not linked, longest phrase first, to its Wiktionary entry or else its
-  Wikipedia article, whose content word with neither is not marked no-entry,
-  or that links a page that does not exist (Ezra, 2026-11-06 and 2026-12-09;
-  Morrison-Lab/psw#505). Warn-only by default.
+  does not cite, as a bibliography citation, the Wiktionary entry or else the
+  Wikipedia article of each longest run of its words that has one, whose
+  content word with neither is not marked no-entry, whose bold still carries
+  a wiki link, or that cites a page that does not exist (Ezra, 2026-11-06,
+  2026-12-09 and 2026-12-16; Morrison-Lab/psw#835). Warn-only by default.
 inputs:
   python-version:
     description: Python version to set up.
@@ -21,6 +22,11 @@ inputs:
   globs:
     description: Space-separated git pathspecs of tracked files to check.
     default: '*.qmd'
+  bib:
+    description: >-
+      Space-separated bibliography files whose entries' URLs count as
+      citations. Empty reads every tracked `*.bib` file, submodules included.
+    default: ''
   fail:
     description: Fail the action on a finding (else warnings only).
     default: 'false'
@@ -32,11 +38,12 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
-    - name: Check definition Wiktionary links
+    - name: Check definition Wiktionary citations
       shell: bash
       env:
         DWK_BASE_REF: ${{ inputs.base-ref }}
         DWK_WHOLE_TREE: ${{ inputs.whole-tree }}
         DWK_GLOBS: ${{ inputs.globs }}
+        DWK_BIB: ${{ inputs.bib }}
         DWK_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-def-wiktionary.py"

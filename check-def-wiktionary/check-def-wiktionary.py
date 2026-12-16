@@ -1,31 +1,38 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a definition whose bolded defined term is not linked to Wiktionary.
+Flag a definition that does not cite the Wiktionary or Wikipedia entries of
+its defined name.
 
-The lab's rule (Ezra, 2026-11-06; Morrison-Lab/psw#505, refined 2026-12-09):
-in a ``#def-`` div, the first bolded instance of each term being defined links
-to its entry in Wiktionary. The terms are the comma-separated names in the div
-title. Math in a title is ignored, and a name holding math is skipped.
+The lab's rule (psw "Cite the Wiktionary or Wikipedia entries for a defined
+name"; Ezra, 2026-12-16: "instead of hyperlinking definitions to
+Wiktionary/Wikipedia, let's just cite them normally"): in a ``#def-`` div,
+the entry for each longest run of words in a defined name is cited as an
+ordinary ``[@key]`` citation, and the bolded name carries no link. This
+replaced the rule of 2026-11-06 (Morrison-Lab/psw#505), which linked the bold.
+The names are the comma-separated names in the div title. Math in a title is
+ignored, and a name holding math is skipped.
 
 A name of several words is split into its longest subphrases that have a
 Wiktionary entry or a Wikipedia article, read left to right (Ezra,
-2026-12-09: "link the maximal phrase with a wiktionary or wikipedia entry"):
-"standard deviation" stays whole, while "strongly connected component" becomes
-"strongly connected" and "component" when only those have entries. At each
-length Wiktionary is tried first, then Wikipedia, so a span links Wiktionary
-when it can. Each such subphrase is linked to its own entry, inside the bold.
-Whole words only: a word is never split into a prefix or a root. Function
-words ("of", "the", "a", ...) on their own are not linked. A Wikipedia
+2026-12-09): "standard deviation" stays whole, while "strongly connected
+component" becomes "strongly connected" and "component" when only those have
+entries. At each length Wiktionary is tried first, then Wikipedia. Whole
+words only: a word is never split into a prefix or a root. Function words
+("of", "the", "a", ...) on their own need no entry. A Wikipedia
 disambiguation page does not count as an article.
+
+A citation counts when its key's bibliography entry has the entry's URL.
+Keys are read from the tracked ``*.bib`` files (submodules included), or from
+the files ``DWK_BIB`` names.
 
 A definition is flagged when
 
-- a subphrase of a name's first bolded instance is not linked to its entry,
+- the first bolded instance of a name links to Wiktionary or Wikipedia,
+- the definition cites no key whose URL is a subphrase's entry,
 - a content word of that instance has neither entry and the definition does
   not say so with ``<!-- wiktionary-link: no-entry: <word>, ... -->``, or
-- it links a Wiktionary page, or (in the bold) a Wikipedia article, that does
-  not exist.
+- it cites a Wiktionary page, or a Wikipedia article, that does not exist.
 
 ``<!-- wiktionary-link: wrong-sense: <phrase>, ... -->`` names a subphrase
 whose entry has another meaning; it is treated as having none, so the split
@@ -53,8 +60,12 @@ Configuration (environment variables, set by the composite action):
                   the network, for runs where Wiktionary is unreachable.
   DWK_LIST_TITLES "true" => print every title the run would look up, one per
                   line, and exit; feed the answers back through DWK_CACHE.
-  DWK_FIX         "true" => rewrite each flagged first bolded instance with
-                  the links it needs, in place.
+  DWK_FIX         "true" => in place, drop the wiki links from each flagged
+                  bolded name, cite the missing entries at the end of the
+                  defining sentence, and append their entries to DWK_BIB_FILE.
+  DWK_BIB         Space-separated bibliography files to read keys from
+                  (default: every tracked ``*.bib`` file, submodules included).
+  DWK_BIB_FILE    Where the fix writes new entries (default: references.bib).
 """
 
 import json
@@ -99,11 +110,18 @@ WRONG_SENSE_RE = re.compile(r"<!--\s*wiktionary-link\s*:\s*wrong-sense\s*:(.*?)-
 # Group 1/2: link around bold text; 3: bold text, which may hold links.
 BOLD_RE = re.compile(r"\[\*\*(.+?)\*\*\]\(([^)\s]*)\)|\*\*(.+?)\*\*")
 LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
-WIKT_LINK_RE = re.compile(r"\]\((https://en\.wiktionary\.org/wiki/[^)\s]+)\)")
 WORD_RE = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
 FUNCTION_WORDS = frozenset(
     "a an the of in on to for and or by with at from as is are be into onto "
     "over under its their that which".split())
+# A Pandoc citation key: ``@key`` or ``-@key`` not preceded by a word
+# character, ``@`` or ``.`` (so an email address is not read as one).
+CITE_RE = re.compile(r"(?<![\w@.])-?@([A-Za-z0-9_][\w:.#$%&+?<>~/-]*)")
+BIB_ENTRY_RE = re.compile(r"@\s*(\w+)\s*\{\s*([^,\s{}]+)\s*,")
+BIB_URL_RE = re.compile(r"""\burl\s*=\s*[{"]\s*([^}"\s]+)""", re.IGNORECASE)
+SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)")
+RULE_URL = ("https://morrison-lab.github.io/psw/chapters/defining-terms.html"
+            "#cite-defined-name-entries")
 
 Lookup = Callable[[str], Optional[bool]]
 Link = Tuple[str, str]
@@ -269,19 +287,6 @@ def wiktionary_title(url: str) -> str:
     return urllib.parse.unquote(url[len(WIKI_PREFIX):].split("#")[0]).replace("_", " ")
 
 
-def linked_text(text: str, segs: List[Tuple[int, int, Optional[str]]]) -> str:
-    """``text`` with each segment that has an entry wrapped in its link."""
-    out, pos = [], 0
-    for start, end, url in segs:
-        if url is None:
-            continue
-        out.append(text[pos:start])
-        out.append(f"[{text[start:end]}]({url})")
-        pos = end
-    out.append(text[pos:])
-    return "".join(out)
-
-
 def no_entry_words(body: str) -> Set[str]:
     return {w.strip().lower() for m in NO_ENTRY_RE.finditer(body)
             for w in m.group(1).split(",") if w.strip()}
@@ -319,27 +324,127 @@ def wikipedia_title(url: str) -> str:
     return urllib.parse.unquote(url[len(WP_PREFIX):].split("#")[0]).replace("_", " ")
 
 
-def segment_linked(seg_text: str, links: List[Link]) -> bool:
-    """Whether a Wiktionary or Wikipedia link in the bold span has exactly ``seg_text`` as its text."""
-    return any((is_wikt(url) or is_wp(url)) and text.strip().lower() == seg_text.lower()
-               for text, url in links)
+def norm_url(url: str) -> str:
+    """A wiki URL reduced to compare equal across spellings of one page."""
+    page = urllib.parse.unquote(url.strip()).split("#")[0].rstrip("/")
+    return page.replace("_", " ").lower()
+
+
+def parse_bib(text: str) -> Dict[str, str]:
+    """``{key: url}`` for each BibTeX entry in ``text`` that has a ``url`` field."""
+    out: Dict[str, str] = {}
+    starts = list(BIB_ENTRY_RE.finditer(text))
+    for i, m in enumerate(starts):
+        if m.group(1).lower() in ("comment", "string", "preamble"):
+            continue
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        url = BIB_URL_RE.search(text, m.end(), end)
+        if url:
+            out[m.group(2)] = url.group(1)
+    return out
+
+
+def cited_keys(body: str) -> List[str]:
+    """Every ``@key`` in ``body``, in order, with trailing punctuation dropped."""
+    return [m.group(1).rstrip(".:") for m in CITE_RE.finditer(body)]
+
+
+def entry_title(url: str) -> str:
+    if is_wikt(url):
+        return wiktionary_title(url)
+    return wikipedia_title(url)
+
+
+def proposed_key(url: str, bib: Dict[str, str]) -> str:
+    """The key of the entry ``bib`` holds for ``url``, else a new one.
+
+    New keys follow psw: ``wiktionary_<entry>`` or ``wikipedia_<article>``.
+    """
+    want = norm_url(url)
+    for key, have in bib.items():
+        if norm_url(have) == want:
+            return key
+    site = "wiktionary_" if is_wikt(url) else "wikipedia_"
+    stem = site + re.sub(r"[^a-z0-9-]+", "_", entry_title(url).lower()).strip("_")
+    key, n = stem, 2
+    while key in bib:
+        key, n = f"{stem}_{n}", n + 1
+    return key
+
+
+def bib_entry(key: str, url: str, today: Optional[time.struct_time] = None) -> str:
+    """A ``@misc`` entry for a Wiktionary entry or Wikipedia article, in psw's form."""
+    today = today or time.localtime()
+    title = entry_title(url)
+    if is_wikt(url):
+        who, name = "Wiktionary contributors", "{Wiktionary}{,} The Free Dictionary"
+    else:
+        who, name = "Wikipedia contributors", "{Wikipedia}{,} The Free Encyclopedia"
+    accessed = f"{today.tm_mday}-{time.strftime('%B', today)}-{today.tm_year}"
+    return (f"@misc{{{key},\n  author = {{{{{who}}}}},\n"
+            f"  title = {{{title} --- {name}}},\n  year = {{{today.tm_year}}},\n"
+            f"  url = {{{url}}},\n  note = {{[Online; accessed {accessed}]}}\n}}\n")
+
+
+def _mask(text: str) -> str:
+    """``text`` with math, code spans and comments blanked, same length."""
+    def blank(m: "re.Match[str]") -> str:
+        return re.sub(r"[^\n]", " ", m.group(0))
+    for pattern in (r"\$\$.*?\$\$", r"\$[^$\n]*\$", r"`[^`\n]*`", r"<!--.*?-->"):
+        text = re.sub(pattern, blank, text, flags=re.DOTALL)
+    return text
+
+
+def citation_spot(body: str, after: int) -> Optional[Tuple[int, bool]]:
+    """Where to cite for a sentence holding offset ``after``.
+
+    Returns ``(offset, inside)``: ``inside`` means ``offset`` is just before
+    the ``]`` of a citation bracket that already ends the sentence, so keys
+    join it; otherwise a new bracket goes at ``offset``, before the period.
+    None when the paragraph has no sentence end after ``after``.
+    """
+    masked = _mask(body)
+    para_end = masked.find("\n\n", after)
+    para_end = len(masked) if para_end == -1 else para_end
+    for m in SENTENCE_END_RE.finditer(masked, after, para_end):
+        if masked[max(0, m.start() - 3):m.start() + 1].lower() in ("e.g.", "i.e."):
+            continue
+        if masked.rfind("[", 0, m.start()) > masked.rfind("]", 0, m.start()):
+            continue  # inside a bracket, such as a locator "p. 4"
+        stop = m.start()
+        before = masked[:stop].rstrip()
+        if before.endswith("]"):
+            open_at = before.rfind("[")
+            if open_at != -1 and "@" in masked[open_at:len(before)] \
+                    and "](" not in masked[open_at:len(before)]:
+                return len(before) - 1, True
+        return stop, False
+    return None
 
 
 def check_block(title: str, body: str, lookup: Lookup,
-                fixes: Optional[List[Tuple[Tuple[int, int], str]]] = None) -> List[str]:
+                fixes: Optional[List[Tuple[Tuple[int, int], str]]] = None,
+                bib: Optional[Dict[str, str]] = None,
+                new_entries: Optional[Dict[str, str]] = None) -> List[str]:
     """Messages for one definition; empty when it follows the rule.
 
-    When ``fixes`` is a list, each flagged bold span's replacement is appended
-    to it as ``((start, end), new_text)``, offsets into ``body``.
+    ``bib`` maps citation keys to URLs. When ``fixes`` is a list, each fix is
+    appended as ``((start, end), new_text)``, offsets into ``body``; when
+    ``new_entries`` is a dict, each bibliography entry the fixes cite and
+    ``bib`` lacks is added to it as ``{key: entry}``.
     """
     if ALLOW_RE.search(body):
         return []
+    bib = dict(bib or {})
     messages: List[str] = []
     spans = bold_spans(body)
     exempt = no_entry_words(body)
     wrong = wrong_sense_phrases(body)
     if wrong:
         lookup = skipping(lookup, wrong)
+    cited = cited_keys(body)
+    cited_urls = {norm_url(bib[k]) for k in cited if k in bib}
+    inserts: Dict[Tuple[int, bool], List[str]] = {}
     raw = raw_title_names(title)
     for name in title_names(title):
         if any(MATH_RE.search(r) and MATH_RE.sub("", r).strip() == name for r in raw):
@@ -348,6 +453,14 @@ def check_block(title: str, body: str, lookup: Lookup,
         if first is None:
             continue
         text, links, span = first
+        wiki_links = [url for _t, url in links if is_wikt(url) or is_wp(url)]
+        if wiki_links:
+            messages.append(
+                f"The bolded '{text}' links to Wiktionary or Wikipedia. "
+                f"Fix: write **{text}** with no link, and cite the entry at the end "
+                f"of the sentence that defines it ({RULE_URL}).")
+            if fixes is not None:
+                fixes.append((span, f"**{text}**"))
         LAST_ERROR["reason"] = ""
         try:
             segs = segments(text, lookup)
@@ -356,32 +469,47 @@ def check_block(title: str, body: str, lookup: Lookup,
             messages.append(f"::NOTE::could not reach Wiktionary or Wikipedia to look up "
                             f"'{name}' ({reason}); skipped.")
             continue
-        for _text, url in links:
-            if is_wp(url) and lookup_quiet(lookup, WP_KEY + wikipedia_title(url)) is False:
-                messages.append(f"The Wikipedia link {url} points to no article "
-                                "(or to a disambiguation page).")
-        missing_links = [(text[s:e], p) for s, e, p in segs
-                         if p and not segment_linked(text[s:e], links)]
+        missing = [(text[s:e], p) for s, e, p in segs
+                   if p and norm_url(p) not in cited_urls]
+        if missing:
+            keys = []
+            for _seg, url in missing:
+                key = proposed_key(url, bib)
+                if key not in bib:
+                    bib[key] = url
+                    if new_entries is not None:
+                        new_entries[key] = bib_entry(key, url)
+                keys.append(key)
+            cites = "; ".join(f"@{k}" for k in keys)
+            wanted = ", ".join(f"'{t}' ({u})" for t, u in missing)
+            messages.append(
+                f"The definition of '{text}' does not cite the entry for {wanted}. "
+                f"Fix: cite [{cites}] at the end of the sentence that defines it, "
+                f"with a bibliography entry for each key ({RULE_URL}), or add "
+                f"<!-- wiktionary-link: wrong-sense: <phrase> --> if an entry has another meaning.")
+            spot = citation_spot(body, span[1])
+            if spot is not None:
+                inserts.setdefault(spot, []).extend(k for k in keys
+                                                    if k not in inserts.get(spot, []))
         no_entry = [text[s:e] for s, e, p in segs
                     if p is None and text[s:e].lower() not in exempt]
-        if missing_links:
-            fix = linked_text(text, segs)
-            wanted = ", ".join(f"'{t}'" for t, _ in missing_links)
-            messages.append(
-                f"The first bolded '{text}' does not link {wanted} to its Wiktionary "
-                f"or Wikipedia entry. Fix: **{fix}**, or add "
-                f"<!-- wiktionary-link: allow: <reason> --> if the entry is the wrong sense.")
-            if fixes is not None:
-                fixes.append((span, f"**{fix}**"))
         if no_entry:
             listed = ", ".join(no_entry)
             messages.append(
                 f"Neither Wiktionary nor Wikipedia has an entry for {listed} "
                 f"in the bolded '{text}'. "
                 f"Say so in the definition with <!-- wiktionary-link: no-entry: {listed} -->.")
-    for url in WIKT_LINK_RE.findall(body):
-        if lookup_quiet(lookup, wiktionary_title(url)) is False:
-            messages.append(f"The Wiktionary link {url} points to a page that does not exist.")
+    if fixes is not None:
+        for (pos, inside), keys in inserts.items():
+            cites = "; ".join(f"@{k}" for k in keys)
+            fixes.append(((pos, pos), f"; {cites}" if inside else f" [{cites}]"))
+    for key in dict.fromkeys(cited):
+        url = bib.get(key, "")
+        if is_wikt(url) and lookup_quiet(lookup, wiktionary_title(url)) is False:
+            messages.append(f"The cited entry {key} ({url}) is a Wiktionary page that does not exist.")
+        if is_wp(url) and lookup_quiet(lookup, WP_KEY + wikipedia_title(url)) is False:
+            messages.append(f"The cited entry {key} ({url}) is no Wikipedia article "
+                            "(or is a disambiguation page).")
     return messages
 
 
@@ -393,7 +521,8 @@ def lookup_quiet(lookup: Lookup, key: str) -> Optional[bool]:
         return None
 
 
-def titles_to_look_up(title: str, body: str) -> Set[str]:
+def titles_to_look_up(title: str, body: str,
+                      bib: Optional[Dict[str, str]] = None) -> Set[str]:
     """Every key a check of this definition could look up.
 
     Wiktionary titles are bare; Wikipedia titles carry the ``wikipedia:`` prefix.
@@ -407,8 +536,12 @@ def titles_to_look_up(title: str, body: str) -> Set[str]:
         for sub in subphrases(first[0]):
             out.update(candidates(sub))
             out.update(WP_KEY + c for c in wp_candidates(sub))
-        out.update(WP_KEY + wikipedia_title(u) for _t, u in first[1] if is_wp(u))
-    out.update(wiktionary_title(u) for u in WIKT_LINK_RE.findall(body))
+    for key in cited_keys(body):
+        url = (bib or {}).get(key, "")
+        if is_wikt(url):
+            out.add(wiktionary_title(url))
+        elif is_wp(url):
+            out.add(WP_KEY + wikipedia_title(url))
     return out
 
 
@@ -570,6 +703,33 @@ def apply_fixes(rel: str, lines: List[str], start: int, end: int, body: str,
     lines[start:end - 1] = new_body.split("\n")
 
 
+def load_bibs(spec: str) -> Dict[str, str]:
+    """``{key: url}`` from the files ``spec`` names, else every tracked ``*.bib``."""
+    paths = spec.split() if spec.strip() else (
+        diffscope.git_paths(["ls-files", "--recurse-submodules", "--", "*.bib"]) or [])
+    bib: Dict[str, str] = {}
+    for rel in paths:
+        try:
+            with open(rel, encoding="utf-8", errors="replace") as handle:
+                for key, url in parse_bib(handle.read()).items():
+                    bib.setdefault(key, url)
+        except OSError:
+            continue
+    return bib
+
+
+def append_entries(path: str, entries: Dict[str, str]) -> None:
+    """Append each new bibliography entry to ``path``, creating it if needed."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            old = handle.read()
+    except FileNotFoundError:
+        old = ""
+    sep = "" if not old or old.endswith("\n\n") else ("\n" if old.endswith("\n") else "\n\n")
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(sep + "\n".join(entries.values()))
+
+
 def main() -> int:
     env = os.environ.get
     base_ref = env("DWK_BASE_REF", "").strip()
@@ -584,27 +744,34 @@ def main() -> int:
               "check the pathspecs (write ':(exclude)_dir', not ':!_dir').")
         return 2
     if wanted is None or (offline and not list_titles):
-        print("Skipping the Wiktionary link check for this run "
+        print("Skipping the Wiktionary citation check for this run "
               f"({'offline' if offline else 'no base to diff against'}).")
         return 0
     found = list(scan(wanted))
+    bib = load_bibs(env("DWK_BIB", ""))
     if list_titles:
         titles: Set[str] = set()
         for *_rest, title, body in found:
-            titles |= titles_to_look_up(title, body)
+            titles |= titles_to_look_up(title, body, bib)
         print("\n".join(sorted(titles)))
         return 0
     cache_path = env("DWK_CACHE", "").strip()
     # A cache stands in for an unreachable Wiktionary, so it is the only source:
     # a title it lacks is skipped with a note rather than retried online.
     lookup = CachedLookup(load_cache(cache_path), online=not cache_path)
-    lookup.prefetch(t for *_r, title, body in found for t in titles_to_look_up(title, body))
+    lookup.prefetch(t for *_r, title, body in found for t in titles_to_look_up(title, body, bib))
     severity = "error" if fail else "warning"
     findings = 0
     edited: Dict[str, List[str]] = {}
+    new_entries: Dict[str, str] = {}
     for rel, lines, start, end, title, body in reversed(found):
         fixes: List[Tuple[Tuple[int, int], str]] = []
-        for msg in check_block(title, body, lookup, fixes):
+        added: Dict[str, str] = {}
+        messages = check_block(title, body, lookup, fixes, bib, added)
+        for entry in added.values():
+            bib.update(parse_bib(entry))
+        new_entries.update(added)
+        for msg in messages:
             if msg.startswith("::NOTE::"):
                 print(f"::warning file={rel},line={start}::{msg[8:]}")
                 continue
@@ -616,8 +783,12 @@ def main() -> int:
     for rel, lines in edited.items():
         with open(rel, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines))
+    bib_file = env("DWK_BIB_FILE", "").strip() or "references.bib"
+    if fix and edited and new_entries:
+        append_entries(bib_file, new_entries)
     print(f"Examined {len(found)} definition(s) in {len(wanted)} file(s); {findings} flagged"
-          + (f"; fixed {len(edited)} file(s)." if fix else "."))
+          + (f"; fixed {len(edited)} file(s), adding {len(new_entries)} entry(ies) "
+             f"to {bib_file}." if fix else "."))
     return 1 if findings and fail and not fix else 0
 
 
