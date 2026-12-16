@@ -302,3 +302,6 @@ runs:
       uses: Morrison-Lab/gha/check-bibliography-dois@v3
       with:
         exclude-keys: ${{ inputs.bib-exclude-keys }}
+        # A self-hosted runner has no passwordless sudo, so setup-r cannot
+        # apt-get install R there. It already carries R and pak (gha#2483).
+        preinstalled-toolchain: ${{ runner.environment == 'self-hosted' }}
