@@ -82,7 +82,7 @@ uses_line="$(grep -E '^[[:space:]]*uses: posit-dev/setup-air@' "$action_yml" || 
 if [ -z "$uses_line" ]; then
   fail "$action_yml has no posit-dev/setup-air uses: line"
 else
-  echo "$uses_line" | grep -Eq "posit-dev/setup-air@${SETUP_AIR_SHA} # ${SETUP_AIR_RELEASE}$" \
+  echo "$uses_line" | grep -Eq "posit-dev/setup-air@${SETUP_AIR_SHA} +# ${SETUP_AIR_RELEASE}$" \
     || fail "expected 'uses: posit-dev/setup-air@${SETUP_AIR_SHA} # ${SETUP_AIR_RELEASE}', got: $uses_line"
   echo "$uses_line" | grep -Eq '# v[0-9]+\.[0-9]+\.[0-9]+$' \
     || fail "setup-air pin comment must be a dotted release, not a floating major tag: $uses_line"
