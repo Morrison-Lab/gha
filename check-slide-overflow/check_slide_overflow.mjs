@@ -200,10 +200,11 @@ async function writeSummary(findings, deckCount, slideCount, baselineDir) {
   if (findings.length > 0) {
     lines.push('| Slide | Title | Height | Was | Tallest block |', '| --- | --- | --- | --- | --- |');
     for (const f of findings) {
-      const where = `${f.deck}#/${f.h}${f.v ? `/${f.v}` : ''}`;
+      const where = escapeCell(`${f.deck}#/${f.h}${f.v ? `/${f.v}` : ''}`);
       const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
-      const title = escapeCell(f.title);
-      lines.push(`| \`${where}\` | ${title} | ${f.height}px / ${f.limit}px | ${was} | \`${f.tallestBlock}\` ${f.tallest}px |`);
+      const title = escapeCell(f.title ?? '');
+      const block = escapeCell(f.tallestBlock ?? '');
+      lines.push(`| ${where} | ${title} | ${f.height}px / ${f.limit}px | ${was} | ${block} ${f.tallest}px |`);
     }
   }
   await appendFile(path, `${lines.join('\n')}\n`);
@@ -250,7 +251,14 @@ async function main() {
     console.log(`::${level} file=${deck}::check-slide-overflow could not measure ${deck}: ${message}`);
   }
 
-  const findings = newOverflows(current.measured, baseline?.measured ?? null, {
+  // A baseline deck that could not be measured has nothing to compare against;
+  // left in, every overflowing slide of it would read as new. Skip it instead.
+  const compared = { ...current.measured };
+  for (const { deck, message } of baseline?.errors ?? []) {
+    delete compared[deck];
+    console.log(`::notice file=${deck}::check-slide-overflow skipped ${deck}: its baseline could not be measured (${message})`);
+  }
+  const findings = newOverflows(compared, baseline?.measured ?? null, {
     tolerance: args.tolerance,
     growth: args.growth,
   });
@@ -264,7 +272,10 @@ async function main() {
       `${findings.length} overflow${args.baselineDir ? ' newly or by more than before' : ''}.`,
   );
   await writeSummary(findings, Object.keys(current.measured).length, slideCount, args.baselineDir);
-  if (args.report) await writeFile(args.report, JSON.stringify({ findings, errors: current.errors }, null, 2));
+  if (args.report) {
+    const skipped = (baseline?.errors ?? []).map(({ deck }) => deck);
+    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, skipped, growth: args.growth }, null, 2));
+  }
   if (process.env.GITHUB_OUTPUT) {
     await appendFile(process.env.GITHUB_OUTPUT, `count=${findings.length}\n`);
   }

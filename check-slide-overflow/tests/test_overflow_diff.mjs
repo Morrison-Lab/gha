@@ -64,3 +64,13 @@ test('a table cell escapes backslashes before pipes', () => {
   // A trailing backslash must not swallow the escape of the pipe after it.
   assert.equal(escapeCell('a\\|b'), 'a\\\\\\|b');
 });
+
+test('a table cell cannot link, tag, close a code span or mention anyone', () => {
+  assert.equal(escapeCell('[x](y) <b> `c` @me'), '\\[x\\](y) \\<b\\> \\`c\\` @​me');
+  assert.equal(escapeCell('a\nb'), 'a b');
+});
+
+test('a long table cell is cut', () => {
+  assert.equal(escapeCell('x'.repeat(130)), `${'x'.repeat(120)}...`);
+  assert.equal(escapeCell('abcdef', 3), 'abc...');
+});
