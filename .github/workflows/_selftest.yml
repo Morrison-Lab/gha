@@ -213,6 +213,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Lint YAML
         uses: ./lint-yaml
+        with:
+          # Fail on warnings too: GitHub shows at most ten annotations per
+          # step, so 793 warnings piled up here unseen (gha#2209).
+          strict: 'true'
   lint-markdown:
     runs-on: ubuntu-latest
     timeout-minutes: 20
