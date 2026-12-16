@@ -648,6 +648,11 @@ request_disk = $disk
 periodic_remove = JobStatus == 5
 output = $dir/out.log
 error = $dir/err.log
+# Stream the job's stdout and stderr to the head while it runs. Without this
+# they arrive only when the job exits, so a job removed at the wait limit
+# leaves no output at all and nobody can see which step stalled (mlg#488).
+stream_output = True
+stream_error = True
 log = $dir/condor.log
 should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
