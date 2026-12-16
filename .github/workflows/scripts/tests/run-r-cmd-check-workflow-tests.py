@@ -841,7 +841,7 @@ def run_self_test(workflow: pathlib.Path, example: pathlib.Path) -> int:
         cache_match = re.search(
             r"      - name: Cache Julia packages\n"
             r"        if: inputs\.setup-julia && inputs\.julia-project != ''\n"
-            r"        uses: julia-actions/cache@[0-9a-f]{40} # v[0-9.]+\n",
+            r"        uses: julia-actions/cache@[0-9a-f]{40} +# v[0-9.]+\n",
             mutated,
         )
         cache_step = cache_match.group(0) if cache_match else ""

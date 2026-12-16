@@ -272,7 +272,7 @@ jobs:
       _R_CHECK_STOP_ON_INVALID_NUMERIC_VERSION_INPUTS_: ${{ inputs.stop-on-invalid-numeric-version-inputs }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -284,17 +284,17 @@ jobs:
 
       - name: Set up Pandoc
         if: inputs.setup-pandoc
-        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Set up Julia
         if: inputs.setup-julia
-        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687  # v3.0.3
         with:
           version: ${{ inputs.julia-version }}
 
       - name: Cache Julia packages
         if: inputs.setup-julia && inputs.julia-project != ''
-        uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
+        uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36  # v3.5.0
 
       - name: Install apt packages
         if: runner.os == 'Linux' && inputs.apt-packages != '' && inputs.linux-container == ''
@@ -331,16 +331,16 @@ jobs:
 
       - name: Set up Quarto
         if: inputs.install-quarto && !(matrix.config.os == 'ubuntu-latest' && contains(inputs.linux-container, 'verse'))
-        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
+        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b  # v2.2.0
 
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
 
       - name: Set up R dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           working-directory: ${{ inputs.path }}
           extra-packages: |
@@ -358,7 +358,7 @@ jobs:
             -e "using Pkg; Pkg.instantiate(); Pkg.precompile()"
 
       - name: Check
-        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           working-directory: ${{ inputs.path }}
           upload-snapshots: ${{ inputs.upload-snapshots }}
@@ -375,7 +375,7 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -400,7 +400,7 @@ jobs:
 
       - name: Upload check results
         if: ${{ !cancelled() && inputs.upload-results }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: cluster-check-results
           path: check
@@ -425,7 +425,7 @@ jobs:
       _R_CHECK_STOP_ON_INVALID_NUMERIC_VERSION_INPUTS_: ${{ inputs.stop-on-invalid-numeric-version-inputs }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -437,17 +437,17 @@ jobs:
 
       - name: Set up Pandoc
         if: inputs.setup-pandoc
-        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Set up Julia
         if: inputs.setup-julia
-        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687  # v3.0.3
         with:
           version: ${{ inputs.julia-version }}
 
       - name: Cache Julia packages
         if: inputs.setup-julia && inputs.julia-project != ''
-        uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
+        uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36  # v3.5.0
 
       - name: Install apt packages
         if: inputs.apt-packages != ''
@@ -468,10 +468,10 @@ jobs:
         uses: Morrison-Lab/gha/.github/actions/install-quarto@v3
 
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Set up R dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           working-directory: ${{ inputs.path }}
           dependencies: '"hard"'
@@ -498,7 +498,7 @@ jobs:
             -e "using Pkg; Pkg.instantiate(); Pkg.precompile()"
 
       - name: Check
-        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           working-directory: ${{ inputs.path }}
           upload-snapshots: ${{ inputs.upload-snapshots }}

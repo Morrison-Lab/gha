@@ -43,7 +43,7 @@ runs:
   steps:
     - name: Set up R
       if: inputs.preinstalled-toolchain != 'true'
-      uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
     - name: Install R packages (preinstalled R)
       if: inputs.preinstalled-toolchain == 'true'
@@ -56,7 +56,7 @@ runs:
 
     - name: Set up R dependencies
       if: inputs.preinstalled-toolchain != 'true'
-      uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       env:
         GITHUB_PAT: ${{ github.token }}
         RENV_CONFIG_AUTOLOADER_ENABLED: 'FALSE'

@@ -107,7 +107,7 @@ runs:
   using: composite
   steps:
     - name: Set up Java
-      uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78  # v6.2.0
       with:
         distribution: temurin
         java-version: ${{ inputs.java-version }}
@@ -121,7 +121,7 @@ runs:
       # is a consumer-settable input, so an older self-hosted runner would
       # break on it. Kept at v5 because the hosted runners this targets are
       # well past that floor; a consumer on an older runner should pin v4.
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ runner.temp }}/jplag-cache
         key: jplag-${{ inputs.jplag-version }}-${{ inputs.jplag-sha256 }}
@@ -170,7 +170,7 @@ runs:
 
     - name: Upload the JPlag report
       if: ${{ inputs.upload-report == 'true' && always() }}
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: ${{ inputs.report-artifact-name }}
         path: ${{ runner.temp }}/jplag-run/result

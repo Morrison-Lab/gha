@@ -315,7 +315,7 @@ jobs:
 
       - name: Checkout repository
         if: steps.gate.outputs.skip != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 1
           submodules: false
@@ -435,11 +435,11 @@ jobs:
 
       - name: Set up pandoc
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r
-        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Set up R
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Set up Quarto
         if: steps.gate.outputs.skip != 'true' && inputs.install-quarto
@@ -451,7 +451,7 @@ jobs:
 
       - name: Restore renv
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r && inputs.use-renv
-        uses: r-lib/actions/setup-renv@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-renv@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         env:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
           RENV_CONFIG_INSTALL_REMOTES: false
@@ -460,7 +460,7 @@ jobs:
 
       - name: Install R dependencies
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r && !inputs.use-renv
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         env:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -481,7 +481,7 @@ jobs:
         id: gemini-run
         if: steps.gate.outputs.skip != 'true'
         continue-on-error: true
-        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489  # v0.1.22
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_CLI_TRUST_WORKSPACE: 'true'

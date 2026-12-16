@@ -45,7 +45,7 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # Full history so added-only can diff against the PR base. Quoted,
           # because a bare 0 is falsy and `&& 0 || 1` would always give 1.

@@ -351,7 +351,7 @@ runs:
         exit 1
     - name: Check out repository
       if: github.event.action != 'closed'
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         submodules: ${{ inputs.submodules }}
 
@@ -436,7 +436,7 @@ runs:
 
     - name: Set up R
       if: github.event.action != 'closed' && inputs.preinstalled-toolchain != 'true' && steps.quarto-skip.outputs.skip != 'true'
-      uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       with:
         r-version: ${{ inputs.r-version }}
 
@@ -476,13 +476,13 @@ runs:
 
     - name: Setup Chrome
       if: github.event.action != 'closed' && inputs.setup-chrome == 'true' && inputs.preinstalled-toolchain != 'true'
-      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+      uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4  # v2.2.0
       with:
         no-sudo: ${{ steps.sudo.outputs.none }}
 
     - name: Restore R dependencies (renv)
       if: github.event.action != 'closed' && inputs.use-renv == 'true'
-      uses: r-lib/actions/setup-renv@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      uses: r-lib/actions/setup-renv@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       env:
         GITHUB_PAT: ${{ github.token }}
         # renv::restore() only needs each package's already-pinned RemoteSha
@@ -532,7 +532,7 @@ runs:
     # everything (gha#1174).
     - name: Install R dependencies
       if: github.event.action != 'closed' && inputs.use-renv != 'true' && inputs.r-packages != '' && inputs.preinstalled-toolchain != 'true'
-      uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       env:
         GITHUB_PAT: ${{ github.token }}
       with:
@@ -563,7 +563,7 @@ runs:
 
     - name: Set up Julia
       if: github.event.action != 'closed' && inputs.setup-julia == 'true' && inputs.preinstalled-toolchain != 'true'
-      uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+      uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687  # v3.0.3
       with:
         version: ${{ inputs.julia-version }}
 
@@ -578,7 +578,7 @@ runs:
     # entries.
     - name: Cache Julia packages
       if: github.event.action != 'closed' && inputs.setup-julia == 'true' && inputs.preinstalled-toolchain != 'true'
-      uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
+      uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36  # v3.5.0
       with:
         # Save only when the job succeeds. The action saves on failure and
         # cancel by default, so a build cancelled mid-install stored a
@@ -657,7 +657,7 @@ runs:
       if: >-
         github.event.action != 'closed' && inputs.incremental != 'true' &&
         !contains(github.event.pull_request.labels.*.name, 'clear freezer')
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
         key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
@@ -673,7 +673,7 @@ runs:
       if: >-
         github.event.action != 'closed' && inputs.incremental == 'true' &&
         !contains(github.event.pull_request.labels.*.name, 'clear freezer')
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: |
           ${{ inputs.path }}/_freeze
@@ -697,7 +697,7 @@ runs:
         github.event.action != 'closed' && inputs.incremental == 'true' &&
         steps.restore-incremental.outputs.cache-matched-key == '' &&
         !contains(github.event.pull_request.labels.*.name, 'clear freezer')
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
         key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
@@ -910,7 +910,7 @@ runs:
     # key claims every page is from this commit.
     - name: Save incremental render cache
       if: success() && github.event.action != 'closed' && inputs.incremental == 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: |
           ${{ inputs.path }}/_freeze
@@ -1027,7 +1027,7 @@ runs:
         always() && github.event.action != 'closed' && inputs.incremental != 'true' &&
         (steps.restore-freeze.outputs.cache-matched-key == '' ||
          steps.freeze-before.outputs.fingerprint != steps.freeze-after.outputs.fingerprint)
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
         key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
@@ -1058,7 +1058,7 @@ runs:
       run: python3 "$GITHUB_ACTION_PATH/prune-unchanged-pages.py"
 
     - name: Upload preview artifact
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: pr-preview-site
         path: _preview_upload/

@@ -114,7 +114,7 @@ jobs:
 
       - name: Checkout repository
         if: steps.live-labels.outputs.exempt != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
 
@@ -137,6 +137,6 @@ jobs:
         if: >-
           steps.live-labels.outputs.exempt != 'true' &&
           steps.check-fragments.outputs.fragment_found != 'true'
-        uses: UCD-SERG/changelog-check-action@0189fc7eedec3ef3e9648c713908f6f2a6e99057 # v2 (major-only tag; no vX.Y.Z published)
+        uses: UCD-SERG/changelog-check-action@0189fc7eedec3ef3e9648c713908f6f2a6e99057  # v2 (major-only tag; no vX.Y.Z published)
         with:
           changelog: ${{ inputs.changelog }}

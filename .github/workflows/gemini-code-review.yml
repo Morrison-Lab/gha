@@ -198,7 +198,7 @@ jobs:
       # claude-code-review.yml already uses.
       - name: Checkout repository
         if: success() && steps.dispatch-guard.outputs.blocked != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Checkout submodules
         if: success() && steps.dispatch-guard.outputs.blocked != 'true' && inputs.checkout-submodules
@@ -262,7 +262,7 @@ jobs:
         id: gemini-run
         if: success() && steps.dispatch-guard.outputs.blocked != 'true' && steps.preflight-gemini-quota.outputs.quota_skip != 'true'
         continue-on-error: true
-        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489  # v0.1.22
         env:
           GITHUB_TOKEN: ${{ github.token }}
           # Without this the CLI refuses to start: "Gemini CLI is not running

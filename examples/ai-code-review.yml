@@ -48,7 +48,7 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}               # direct API key; empty when using OAuth
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}     # Enterprise Bugbot API; empty when unused
-      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }} # OpenCode Zen key; empty when unused
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}  # OpenCode Zen key; empty when unused
     with:
       pr-number: ${{ inputs.pr_number }}
       # agents: 'claude, gemini, antigravity, cursor, opencode'   # pool to choose from
