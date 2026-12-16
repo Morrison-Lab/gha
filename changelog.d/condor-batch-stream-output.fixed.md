@@ -1,5 +1,5 @@
 - **`condor-batch` streams the job's output while it runs**
-  ([Morrison-Lab/mlg#488](https://github.com/Morrison-Lab/mlg/issues/488)).
+  (Morrison-Lab/mlg#488, a private repository).
   The submit file now sets `stream_output` and `stream_error`.
   Before, stdout and stderr came back only when the job exited.
   So a job removed at the `wait-minutes` limit printed nothing,
