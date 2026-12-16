@@ -181,6 +181,14 @@ def test_fix_adds_a_bibliography_entry_in_psw_form():
     assert dwk.parse_bib(entry) == {"wiktionary_variance": WIKT + "variance"}
 
 
+def test_fix_adds_no_entry_where_it_cannot_cite():
+    lines, entries = fixed("Variance", "The **variance** of $X$", bib={})
+    msgs = run("Variance", "The **variance** of $X$", bib={})
+    assert any("[@wiktionary_variance]" in m for m in msgs)
+    assert "The **variance** of $X$" in lines
+    assert not entries
+
+
 def test_bib_entry_for_wikipedia():
     entry = dwk.bib_entry("wikipedia_direct_proof", "https://en.wikipedia.org/wiki/Direct_proof",
                           time.strptime("2026-12-16", "%Y-%m-%d"))
@@ -374,3 +382,24 @@ def test_main_fix_writes_citation_and_bibliography(tmp_path):
     out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
                          capture_output=True, text=True, check=True).stdout
     assert "0 flagged" in out
+
+
+def test_main_reads_the_fix_file_beside_an_explicit_bib(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    page = tmp_path / "page.qmd"
+    page.write_text("\n".join(def_text("Variance",
+                                       "The **variance** of $X$ is 1 [@wiktionary_variance].")) + "\n")
+    (tmp_path / "a.bib").write_text("@book{casella2002,\n  title = {B}\n}\n")
+    (tmp_path / "new.bib").write_text(dwk.bib_entry("wiktionary_variance", WIKT + "variance"))
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    cache = tmp_path / "cache.json"
+    cache.write_text(json.dumps({"variance": True}))
+    env = dict(os.environ, DWK_WHOLE_TREE="true", DWK_CACHE=str(cache),
+               DWK_BIB="a.bib", DWK_BIB_FILE="new.bib")
+    out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
+                         capture_output=True, text=True, check=True).stdout
+    assert "0 flagged" in out
+    env["DWK_BIB_FILE"] = "absent.bib"
+    out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
+                         capture_output=True, text=True, check=True).stdout
+    assert "1 flagged" in out

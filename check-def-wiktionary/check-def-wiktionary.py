@@ -65,7 +65,8 @@ Configuration (environment variables, set by the composite action):
                   defining sentence, and append their entries to DWK_BIB_FILE.
   DWK_BIB         Space-separated bibliography files to read keys from
                   (default: every tracked ``*.bib`` file, submodules included).
-  DWK_BIB_FILE    Where the fix writes new entries (default: references.bib).
+  DWK_BIB_FILE    Where the fix writes new entries (default: references.bib);
+                  read too when DWK_BIB names other files.
 """
 
 import json
@@ -472,12 +473,15 @@ def check_block(title: str, body: str, lookup: Lookup,
         missing = [(text[s:e], p) for s, e, p in segs
                    if p and norm_url(p) not in cited_urls]
         if missing:
+            # Propose an entry only where the fix can insert its citation,
+            # so the fix never leaves an unused entry in the bibliography.
+            spot = citation_spot(body, span[1])
             keys = []
             for _seg, url in missing:
                 key = proposed_key(url, bib)
                 if key not in bib:
                     bib[key] = url
-                    if new_entries is not None:
+                    if new_entries is not None and spot is not None:
                         new_entries[key] = bib_entry(key, url)
                 keys.append(key)
             cites = "; ".join(f"@{k}" for k in keys)
@@ -487,7 +491,6 @@ def check_block(title: str, body: str, lookup: Lookup,
                 f"Fix: cite [{cites}] at the end of the sentence that defines it, "
                 f"with a bibliography entry for each key ({RULE_URL}), or add "
                 f"<!-- wiktionary-link: wrong-sense: <phrase> --> if an entry has another meaning.")
-            spot = citation_spot(body, span[1])
             if spot is not None:
                 inserts.setdefault(spot, []).extend(k for k in keys
                                                     if k not in inserts.get(spot, []))
@@ -748,7 +751,12 @@ def main() -> int:
               f"({'offline' if offline else 'no base to diff against'}).")
         return 0
     found = list(scan(wanted))
-    bib = load_bibs(env("DWK_BIB", ""))
+    bib_file = env("DWK_BIB_FILE", "").strip() or "references.bib"
+    bib_spec = env("DWK_BIB", "").split()
+    # Read back the file the fix writes to, so its entries count as cited next run.
+    if bib_spec and bib_file not in bib_spec:
+        bib_spec.append(bib_file)
+    bib = load_bibs(" ".join(bib_spec))
     if list_titles:
         titles: Set[str] = set()
         for *_rest, title, body in found:
@@ -783,7 +791,6 @@ def main() -> int:
     for rel, lines in edited.items():
         with open(rel, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines))
-    bib_file = env("DWK_BIB_FILE", "").strip() or "references.bib"
     if fix and edited and new_entries:
         append_entries(bib_file, new_entries)
     print(f"Examined {len(found)} definition(s) in {len(wanted)} file(s); {findings} flagged"
