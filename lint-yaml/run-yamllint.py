@@ -19,17 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from _config import resolve_config
 from _pathspec import compile_ignores, split_list, tracked_files
-
-
-def resolve_config(action_path: Path) -> Path:
-    override = os.environ.get("YAMLLINT_CONFIG_FILE", "").strip()
-    if override and os.path.isfile(override):
-        print(f"Using caller-provided yamllint config: {override}")
-        return Path(override)
-    default = action_path / ".yamllint.default.yml"
-    print("Using bundled default yamllint config")
-    return default
 
 
 def main() -> int:
