@@ -54,6 +54,9 @@ if [ -n "${STUB_QUEUE_LOG:-}" ]; then
   echo "000 (077.000.000) 2026-11-17 10:00:00 Job submitted from host: <1.2.3.4>" >> condor.log
   echo "001 (077.000.000) 2026-11-17 10:03:20 Job executing on host: <5.6.7.8>" >> condor.log
 fi
+if [ -n "${STUB_SUBMIT_ONLY_LOG:-}" ]; then
+  echo "000 (077.000.000) 2026-11-17 10:00:00 Job submitted from host: <1.2.3.4>" >> condor.log
+fi
 """
 
 WAIT_STUB = """\
@@ -72,9 +75,11 @@ if [ -n "${STUB_RV:-}" ] && [ "$w" -ge "${STUB_RV_FROM_WAIT:-1}" ]; then
   if [ "${STUB_RESOURCES:-}" = evicted ]; then
     # An eviction carries a table for one earlier run of the job.
     echo "004 (077.000.000) 2026-11-17 10:05:00 Job was evicted." >> condor.log
+    [ -z "${STUB_EVICT_REASON:-}" ] || printf '\\tReason: %s\\n' "$STUB_EVICT_REASON" >> condor.log
     printf '\\tPartitionable Resources :    Usage  Request Allocated\\n' >> condor.log
     printf '\\t   Cpus                 :     9.90        4         4\\n' >> condor.log
     echo "..." >> condor.log
+    [ -z "${STUB_EVICT_REASON:-}" ] || printf '009 (077.000.000) 2026-11-17 10:06:00 Job was aborted.\\n\\tReason: via condor_rm\\n...\\n' >> condor.log
   fi
   echo "005 (1.0) Job terminated. (1) Normal termination (return value $STUB_RV)" >> condor.log
   if [ -n "${STUB_RESOURCES:-}" ]; then
@@ -892,6 +897,43 @@ def test_a_job_that_started_is_not_removed_by_the_idle_limit(tmp_path):
     assert _count(calls, "condor_rm") == 0
 
 
+def test_an_evicted_job_is_not_removed_as_never_started(tmp_path):
+    # gha#2488: a desktop pool's PREEMPT policy evicted a running render, which
+    # put it back in the queue (JobStatus 1). Its execute event (001) shows it
+    # started, so the idle limit leaves it to the wait limit.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1",
+        STUB_QUEUE_LOG="1", STUB_Q_STATUS="1", STUB_RV="0", STUB_RV_FROM_WAIT="2",
+        STUB_RESOURCES="evicted",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "did not start within" not in proc.stderr
+    assert _count(calls, "condor_rm") == 0
+    assert "condor_wait condor.log" in calls
+    assert "evicted 1 time(s) and restarted from the beginning" in proc.stderr
+
+
+def test_an_eviction_reports_its_reason(tmp_path):
+    # Only the eviction's Reason line counts, not an abort's.
+    proc, _ = _run(
+        tmp_path, ["a", "b"], STUB_RV="0", STUB_RESOURCES="evicted",
+        STUB_EVICT_REASON="PREEMPT expression evaluated to True",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "evicted 1 time(s) and restarted from the beginning (1 PREEMPT expression evaluated to True)" in proc.stderr
+
+
+def test_a_never_started_job_still_idle_is_removed_even_with_a_log(tmp_path):
+    # A submit event alone is not a start: the idle limit still applies.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1",
+        STUB_Q_STATUS="1", STUB_SUBMIT_ONLY_LOG="1",
+    )
+    assert proc.returncode == 70
+    assert "did not start within 20 minutes" in proc.stderr
+    assert "condor_rm 77" in calls
+
+
 def test_an_unknown_job_status_does_not_remove_the_job(tmp_path):
     # condor_q failing says nothing about the job, so it is not removed.
     proc, calls = _run(
@@ -1432,6 +1474,25 @@ def test_cluster_head_ignores_the_image_file_and_the_desktop_pool(tmp_path):
     assert "+CSCI_GrpDesktop = True" not in _submit_lines(tmp_path)
     assert "arguments = /c/x.sif" in _submit_lines(tmp_path)
     assert not any("lds-ci.sif" in c for c in calls if c.startswith("rsync "))
+
+
+def test_a_cluster_head_after_a_desktop_head_still_gets_the_image(tmp_path):
+    # gha#2488: the desktop head cleared the exported CONDOR_IMAGE, so the
+    # retry on the next head ran its steps on the host with no image.
+    image = tmp_path / "lds-ci.sif"
+    image.write_text("sif")
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="desk.example:922 a.example",
+        CONDOR_DESKTOP_HEADS="desk.example", CONDOR_DESKTOP_ROOT="lds-ci",
+        STUB_SSH_HOME=str(tmp_path), CONDOR_IMAGE="/c/x.sif",
+        CONDOR_IMAGE_FILE=str(image), CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1",
+        STUB_Q_STATUSES="1 2", STUB_RV="0", STUB_RV_FROM_WAIT="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "trying a.example" in proc.stderr
+    lines = _submit_lines(tmp_path)
+    assert "+CSCI_GrpDesktop = True" not in lines
+    assert "arguments = /c/x.sif" in lines
 
 
 def test_unreadable_desktop_image_file_exits_70(tmp_path):
