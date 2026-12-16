@@ -261,7 +261,7 @@ jobs:
       contents: read
     env:
       GITHUB_PAT: ${{ github.token }}
-      R_KEEP_PKG_SOURCE: yes
+      R_KEEP_PKG_SOURCE: 'yes'
       PKG_INCLUDE_LINKINGTO: "true"
       # r-lib/check-r-package sets INCOMING false when unset, so REMOTE
       # alone cannot enable incoming checks. Drive both from this input
@@ -415,7 +415,7 @@ jobs:
       contents: read
     env:
       GITHUB_PAT: ${{ github.token }}
-      R_KEEP_PKG_SOURCE: yes
+      R_KEEP_PKG_SOURCE: 'yes'
       PKG_INCLUDE_LINKINGTO: "true"
       _R_CHECK_CRAN_INCOMING_: ${{ inputs.cran-incoming-remote }}
       _R_CHECK_CRAN_INCOMING_REMOTE_: ${{ inputs.cran-incoming-remote }}

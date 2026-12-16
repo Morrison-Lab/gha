@@ -28,7 +28,7 @@ on:
         default: true
 
       check-fragments:
-        description: Also verify the #fragment of each link to a page (a moved anchor is a dead link).
+        description: "Also verify the #fragment of each link to a page (a moved anchor is a dead link)."
         type: boolean
         default: false
 
@@ -43,7 +43,7 @@ on:
         default: ''
 
       site-urls:
-        description: URL prefixes of published sites (not this one) whose page is fetched to verify the #fragment of each absolute link into it.
+        description: "URL prefixes of published sites (not this one) whose page is fetched to verify the #fragment of each absolute link into it."
         type: string
         default: ''
 

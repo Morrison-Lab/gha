@@ -10,6 +10,8 @@ Configuration (all via environment variables, set by the composite action):
   YAMLLINT_FAIL          "true" (default) => exit 1 when yamllint reports an
                           error; otherwise warn (yamllint's own report is
                           still printed) but exit 0.
+  YAMLLINT_STRICT        "true" => run yamllint with --strict, so a warning
+                          fails the run too (exit 2). Default "false".
 """
 
 import os
@@ -34,6 +36,7 @@ def main() -> int:
     action_path = Path(os.environ["GITHUB_ACTION_PATH"])
     ignores = compile_ignores(split_list(os.environ.get("YAMLLINT_PATHS_IGNORE", "")))
     fail = os.environ.get("YAMLLINT_FAIL", "true").strip().lower() != "false"
+    strict = os.environ.get("YAMLLINT_STRICT", "false").strip().lower() == "true"
 
     files = tracked_files(["*.yml", "*.yaml"], ignores)
     if not files:
@@ -41,12 +44,13 @@ def main() -> int:
         return 0
 
     config = resolve_config(action_path)
-    result = subprocess.run(
-        [sys.executable, "-m", "yamllint", "-c", str(config), "--", *files]
-    )
+    args = [sys.executable, "-m", "yamllint", "-c", str(config)]
+    if strict:
+        args.append("--strict")
+    result = subprocess.run([*args, "--", *files])
 
     if result.returncode != 0 and not fail:
-        print("yamllint reported errors above, but fail=false; continuing.")
+        print("yamllint reported problems above, but fail=false; continuing.")
         return 0
     return result.returncode
 
