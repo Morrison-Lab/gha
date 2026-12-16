@@ -31,13 +31,13 @@ A citation counts when its key's bibliography entry has the entry's URL.
 The URLs are compared without their fragment,
 with underscores read as spaces and case ignored,
 so `@wiktionary_tree` and a key of another name with the same URL both count.
-The `bib` input names the bibliography files;
-left empty, the check reads every tracked `*.bib` file,
+The `bib` input names the bibliography files.
+Left empty, the check reads every tracked `*.bib` file,
 including those in checked-out submodules.
 
 An entry is a Wiktionary page or, where Wiktionary has none,
-a Wikipedia article;
-a Wikipedia disambiguation page does not count.
+a Wikipedia article.
+A Wikipedia disambiguation page does not count.
 A name of several words is split into its longest subphrases
 that have an entry, read left to right (Ezra, 2026-12-09:
 "link the maximal phrase with a wiktionary or wikipedia entry").
