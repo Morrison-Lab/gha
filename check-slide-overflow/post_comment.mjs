@@ -11,9 +11,8 @@
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, PREVIEW_URL (optional:
 // the deployed preview's root, so each slide links to itself).
 import { readFile } from 'node:fs/promises';
-import { escapeCell } from './escape_cell.mjs';
+import { MARKER, renderComment } from './render_comment.mjs';
 
-const MARKER = '<!-- check-slide-overflow -->';
 const [reportPath, prNumber] = process.argv.slice(2);
 const api = process.env.GITHUB_API_URL || 'https://api.github.com';
 const repo = process.env.GITHUB_REPOSITORY;
@@ -38,50 +37,6 @@ async function findComment() {
   }
 }
 
-// The comment body for a report: a table of findings, then the decks that
-// could not be measured or compared. The all-clear line is written only when
-// there is neither, and says only what the check compared.
-function render({ findings = [], errors = [], skipped = [], growth = 50 }) {
-  const base = (process.env.PREVIEW_URL || '').replace(/\/$/, '');
-  const lines = [MARKER];
-  if (findings.length === 0 && errors.length === 0 && skipped.length === 0) {
-    lines.push(
-      `**Slide overflow:** no slide newly runs past the bottom of the screen or grew by ${growth}px or more. ` +
-        'Slides that already ran past it are not listed.',
-    );
-  }
-  if (findings.length > 0) {
-    lines.push(
-      `**Slide overflow:** ${findings.length} slide(s) run past the bottom of the screen ` +
-        `that did not before, or grew by ${growth}px or more ` +
-        '([psw: fit each slide on one screen](https://morrison-lab.github.io/psw/chapters/teaching.html#structure-slides-for-the-reader)).',
-      'Put a `{{< slidebreak >}}` between two blocks of each slide, or split its tallest box.',
-      '',
-      '| Slide | Height | Was | Tallest block |',
-      '| --- | --- | --- | --- |',
-    );
-  }
-  for (const f of findings) {
-    const anchor = `#/${f.h}${f.v ? `/${f.v}` : ''}`;
-    const label = `${escapeCell(f.deck)}${anchor}${f.title ? ` (${escapeCell(f.title)})` : ''}`;
-    const url = `${base}/${encodeURI(f.deck).replace(/[()]/g, encodeURIComponent)}${anchor}`;
-    const cell = base ? `[${label}](${url})` : label;
-    const was = f.previousHeight === null ? 'new' : `${f.previousHeight}px`;
-    const block = f.tallestBlock ? `${escapeCell(f.tallestBlock)} (${f.tallest}px)` : '';
-    lines.push(`| ${cell} | ${f.height}px of ${f.limit}px | ${was} | ${block} |`);
-  }
-  if (errors.length > 0) {
-    lines.push('', `**Not checked:** ${errors.length} deck(s) could not be measured, so their slides were not checked.`, '');
-    for (const { deck, message } of errors) lines.push(`- ${escapeCell(deck)}: ${escapeCell(message, 300)}`);
-  }
-  if (skipped.length > 0) {
-    lines.push('', `**Not compared:** ${skipped.length} deck(s) could not be measured on the published site, so there was nothing to compare against.`, '');
-    for (const deck of skipped) lines.push(`- ${escapeCell(deck)}`);
-  }
-  lines.push('', '---', '_Posted by the `check-slide-overflow` workflow ([Morrison-Lab/gha](https://github.com/Morrison-Lab/gha))._');
-  return `${lines.join('\n')}\n`;
-}
-
 async function main() {
   if (!/^\d+$/.test(prNumber ?? '')) throw new Error(`PR number must be digits, got '${prNumber}'`);
   const report = JSON.parse(await readFile(reportPath, 'utf8'));
@@ -92,7 +47,7 @@ async function main() {
     console.log('check-slide-overflow: nothing to report and no earlier comment.');
     return;
   }
-  const body = render(report);
+  const body = renderComment(report, process.env.PREVIEW_URL || '');
   if (existing) {
     await request('PATCH', `/repos/${repo}/issues/comments/${existing.id}`, { body });
     console.log(`check-slide-overflow: updated comment ${existing.html_url}`);

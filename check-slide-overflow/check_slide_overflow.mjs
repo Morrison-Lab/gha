@@ -274,7 +274,7 @@ async function main() {
   await writeSummary(findings, Object.keys(current.measured).length, slideCount, args.baselineDir);
   if (args.report) {
     const skipped = (baseline?.errors ?? []).map(({ deck }) => deck);
-    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, skipped, growth: args.growth }, null, 2));
+    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, skipped, growth: args.growth, baseline: Boolean(args.baselineDir) }, null, 2));
   }
   if (process.env.GITHUB_OUTPUT) {
     await appendFile(process.env.GITHUB_OUTPUT, `count=${findings.length}\n`);

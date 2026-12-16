@@ -1,10 +1,11 @@
-// Run with: node --test check-slide-overflow/tests/
+// Run with: node --test check-slide-overflow/tests/test_overflow_diff.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { escapeCell } from '../escape_cell.mjs';
 import { formatFinding } from '../format_finding.mjs';
 import { newOverflows } from '../new_overflows.mjs';
 import { overflows } from '../overflows.mjs';
+import { renderComment } from '../render_comment.mjs';
 import { slideKeys } from '../slide_keys.mjs';
 
 const slide = (title, height, extra = {}) => ({
@@ -73,4 +74,25 @@ test('a table cell cannot link, tag, close a code span or mention anyone', () =>
 test('a long table cell is cut', () => {
   assert.equal(escapeCell('x'.repeat(130)), `${'x'.repeat(120)}...`);
   assert.equal(escapeCell('abcdef', 3), 'abc...');
+});
+
+test('a deck path cannot end the link target or start a mention', () => {
+  const finding = { ...slide('t', 900), deck: 'x).html)@user', previousHeight: null };
+  const body = renderComment({ findings: [finding] }, 'https://example.org/pr/');
+  assert.ok(body.includes('(https://example.org/pr/x%29.html%29%40user#/0)'));
+  assert.ok(!body.includes(')@user'));
+});
+
+test('the all-clear names what was compared', () => {
+  assert.match(renderComment({ baseline: true }), /newly runs past/);
+  const noBase = renderComment({ baseline: false });
+  assert.ok(noBase.includes('no slide runs past the bottom of the screen.'));
+  assert.ok(!noBase.includes('already ran past'));
+});
+
+test('errors and skipped decks withhold the all-clear', () => {
+  const body = renderComment({ errors: [{ deck: 'a.html', message: 'boom' }], skipped: ['b.html'] });
+  assert.match(body, /Not checked/);
+  assert.match(body, /Not compared/);
+  assert.ok(!body.includes('no slide'));
 });
