@@ -1,0 +1,29 @@
+# Copy to .github/workflows/check-slide-overflow.yml in your repo.
+# Part of the PR-preview family, beside preview.yml, preview-deploy.yml and
+# check-equation-renders.yml: triggered when the build workflow finishes, it
+# downloads the build artifact, measures every slide of every reveal.js deck in
+# a headless browser, and comments on the pull request with the slides that
+# newly run past the bottom of the screen (a `scrollable: true` deck lets them
+# scroll, so the build never shows it).
+#
+# NOTE: the `workflows:` value below MUST match the `name:` of your build
+# workflow (examples/preview.yml). `workflow_run` triggers only fire when this
+# file lives on the default branch.
+name: Check Slide Overflow
+
+on:
+  workflow_run:
+    workflows: ["Quarto Preview Build"]
+    types: [completed]
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      actions: read  # download the build artifact
+      pull-requests: write  # comment the findings
+    uses: Morrison-Lab/gha/.github/workflows/check-slide-overflow.yml@v3
+    # with:
+    #   fail: true   # fail the run when a slide is reported (default: warn)
+    #   baseline-branch: ''   # report every overflowing slide, not only new ones
+    #   comment: false   # do not comment on the pull request

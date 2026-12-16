@@ -1,0 +1,56 @@
+// Run with: node --test check-slide-overflow/tests/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatFinding, newOverflows, overflows, slideKeys } from '../overflow_diff.mjs';
+
+const slide = (title, height, extra = {}) => ({
+  h: 0, v: 0, title, height, limit: 700, tallest: height, tallestBlock: 'div.remark#rem-x', ...extra,
+});
+
+test('a slide within the tolerance does not overflow', () => {
+  assert.equal(overflows(slide('a', 702)), false);
+  assert.equal(overflows(slide('a', 703)), true);
+});
+
+test('repeated titles get distinct keys in deck order', () => {
+  assert.deepEqual(slideKeys([slide('A', 1), slide('B', 1), slide('A', 1)]), ['A\u00000', 'B\u00000', 'A\u00001']);
+});
+
+test('with no baseline every overflowing slide is reported', () => {
+  const found = newOverflows({ 'a-slides.html': [slide('A', 900), slide('B', 300)] }, null);
+  assert.deepEqual(found.map((f) => f.title), ['A']);
+  assert.equal(found[0].previousHeight, null);
+});
+
+test('a slide that already overflowed by about as much is not reported', () => {
+  const current = { 'a-slides.html': [slide('A', 920)] };
+  const baseline = { 'a-slides.html': [slide('A', 900)] };
+  assert.deepEqual(newOverflows(current, baseline), []);
+});
+
+test('a slide that grew by the growth threshold or more is reported', () => {
+  const current = { 'a-slides.html': [slide('A', 950)] };
+  const baseline = { 'a-slides.html': [slide('A', 900)] };
+  const found = newOverflows(current, baseline);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].previousHeight, 900);
+});
+
+test('a slide that newly overflows is reported, matched by title not index', () => {
+  // A new slide at the top shifts every index; "B" was short and is now long.
+  const current = { 'a-slides.html': [slide('New', 200), slide('A', 900), slide('B', 800)] };
+  const baseline = { 'a-slides.html': [slide('A', 900), slide('B', 400)] };
+  assert.deepEqual(newOverflows(current, baseline).map((f) => f.title), ['B']);
+});
+
+test('a deck missing from the baseline reports every overflowing slide', () => {
+  const current = { 'new-slides.html': [slide('A', 900)] };
+  const baseline = { 'old-slides.html': [slide('A', 900)] };
+  assert.equal(newOverflows(current, baseline).length, 1);
+});
+
+test('the finding names the slide, its height and the block to split', () => {
+  const text = formatFinding({ deck: 'c/x-slides.html', ...slide('Intro', 900, { h: 2, v: 1 }), previousHeight: null });
+  assert.match(text, /c\/x-slides\.html#\/2\/1 "Intro" is 900px tall, taller than the 700px frame/);
+  assert.match(text, /div\.remark#rem-x/);
+});
