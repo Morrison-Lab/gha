@@ -92,7 +92,7 @@ jobs:
           exit 1
 
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # changed-files lints the PR's own files, so check out the PR head
           # (not the merge ref). package/project scopes use github.sha, which

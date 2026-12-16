@@ -130,7 +130,7 @@ runs:
 
     - name: Set up Python
       if: steps.python.outputs.installed != 'true'
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
 
@@ -151,7 +151,7 @@ runs:
 
     - name: Set up Quarto (second attempt)
       if: steps.quarto-setup-1.outcome == 'failure' && (inputs.install-quarto == 'true')
-      uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
+      uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b  # v2.2.0
       with:
         version: ${{ inputs.quarto-version }}
 

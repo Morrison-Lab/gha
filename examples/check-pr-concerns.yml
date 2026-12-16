@@ -14,12 +14,12 @@ on:
 jobs:
   check:
     uses: Morrison-Lab/gha/.github/workflows/check-pr-concerns.yml@v3
-    permissions:
-      contents: read
-      pull-requests: read
     # with:
     #   content-paths: 'chapters/**'    # replaces the default content globs
     #   infra-paths: '.github/**'       # replaces the default infrastructure globs
     #   paths-ignore: 'data/**'         # counted as neither
     #   exempt-label: mixed-ok          # label that lifts the check
     #   fail: false                     # warn instead of block (defaults to true)
+    permissions:
+      contents: read
+      pull-requests: read

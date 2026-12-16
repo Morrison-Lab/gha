@@ -19,7 +19,7 @@ jobs:
       - run: echo "your checks go here, or call other reusable workflows"
   gate:
     if: ${{ always() }}
-    needs: [check] # every other job in this workflow
+    needs: [check]  # every other job in this workflow
     permissions:
       actions: read
       checks: read

@@ -30,6 +30,6 @@ jobs:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/pr-ci-watchdog.yml@v3
     with:
-      workflows: ci.yml # replace with your always-on PR workflows
-    #   min-age-minutes: 20
-    #   dry-run: true
+      workflows: ci.yml  # replace with your always-on PR workflows
+      # min-age-minutes: 20
+      # dry-run: true

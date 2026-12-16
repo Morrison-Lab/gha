@@ -10,7 +10,7 @@ name: Triage backlog
 
 on:
   schedule:
-    - cron: '17 14 * * 1' # Mondays, 14:17 UTC
+    - cron: '17 14 * * 1'  # Mondays, 14:17 UTC
   workflow_dispatch:
     inputs:
       dry-run:

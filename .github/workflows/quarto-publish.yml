@@ -333,7 +333,7 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.matrix || format('[{{"name":"site","formats":{0},"per-file-formats":{1},"per-file-shard":"","skip-project-render":"false","save-cache":true,"artifact":"quarto-publish-site"}}]', toJSON(inputs.formats), toJSON(inputs.per-file-formats))) }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Checkout submodules
         if: inputs.checkout-submodules
@@ -346,7 +346,7 @@ jobs:
         # produced nothing; the site still renders (with fallbacks) without it.
         if: inputs.pre-render-artifact != ''
         continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: ${{ inputs.pre-render-artifact }}
           path: ${{ inputs.pre-render-artifact-path }}
@@ -391,7 +391,7 @@ jobs:
           cluster-image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_IMAGE_FILE }}
 
       - name: Stage rendered site
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ matrix.shard.artifact }}
           path: ${{ inputs.path }}/${{ inputs.output-dir }}
@@ -405,7 +405,7 @@ jobs:
       # results no other job has. The merge job saves their union.
       - name: Stage the freeze results
         if: inputs.parallel-formats && inputs.freeze-cache
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: quarto-publish-freeze-${{ matrix.shard.name }}
           path: ${{ inputs.path }}/_freeze
@@ -430,13 +430,13 @@ jobs:
       # so the freeze key below matches the one the composite restores from.
       - name: Check out repository
         if: inputs.freeze-cache
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           sparse-checkout: ${{ inputs.path }}/renv.lock
           sparse-checkout-cone-mode: false
 
       - name: Download the parts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: quarto-publish-part-*
           path: _quarto_publish_parts
@@ -466,7 +466,7 @@ jobs:
           echo "Merged site: $(find _quarto_publish_site -type f | wc -l) files"
 
       - name: Stage merged site
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: quarto-publish-site
           path: _quarto_publish_site
@@ -474,7 +474,7 @@ jobs:
 
       - name: Download the freeze results
         if: inputs.freeze-cache
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: quarto-publish-freeze-*
           merge-multiple: true
@@ -482,7 +482,7 @@ jobs:
 
       - name: Save Quarto freeze
         if: inputs.freeze-cache
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ inputs.path }}/_freeze
           key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
@@ -524,10 +524,10 @@ jobs:
     steps:
       # JamesIves pushes to gh-pages from a git working copy, so check out first.
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Download staged site
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: quarto-publish-site
           path: _quarto_publish_site
@@ -542,7 +542,7 @@ jobs:
         run: touch _quarto_publish_site/.nojekyll
 
       - name: Deploy to gh-pages
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
         with:
           folder: _quarto_publish_site
           branch: gh-pages

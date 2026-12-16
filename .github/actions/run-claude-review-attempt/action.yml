@@ -259,7 +259,7 @@ runs:
 
     - name: Run Claude Code Review
       id: run
-      uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe # v1.0.269
+      uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe  # v1.0.269
       with:
         path_to_bun_executable: ${{ steps.bun.outputs.path }}
         path_to_claude_code_executable: ${{ steps.claude-bin.outputs.path }}

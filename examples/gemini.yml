@@ -37,10 +37,6 @@ jobs:
       id-token: write
       actions: write
     uses: Morrison-Lab/gha/.github/workflows/gemini.yml@v2
-    secrets:
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}   # optional; needed for pushing workflow edits
-      SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}   # optional; empty when unset
     # with:
     #   setup-r: false               # skip R setup for non-R repos (default true)
     #   install-quarto: true         # install Quarto so .qmd files can be rendered
@@ -57,3 +53,7 @@ jobs:
     #   extra-secret-names: EPI202_TOKEN EPI204_TOKEN  # export caller secrets to agent env (needs secrets: inherit)
     #   prompt-addendum: |
     #     Repo-specific guidance (e.g. Quarto/R conventions to follow).
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}   # optional; needed for pushing workflow edits
+      SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}   # optional; empty when unset

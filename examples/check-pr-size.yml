@@ -15,12 +15,12 @@ on:
 jobs:
   check:
     uses: Morrison-Lab/gha/.github/workflows/check-pr-size.yml@v3
-    permissions:
-      contents: read
-      pull-requests: read
     # with:
     #   max-files: '40'                  # most files a PR may change
     #   max-lines: '1200'                # most added plus deleted lines
     #   paths-ignore: 'data/**'          # paths not counted, on top of the built-ins
     #   exempt-label: size-exempt        # label that lifts the cap
     #   fail: false                      # warn instead of block (defaults to true)
+    permissions:
+      contents: read
+      pull-requests: read

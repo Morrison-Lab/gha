@@ -69,7 +69,7 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Checkout submodules
         if: inputs.checkout-submodules
@@ -78,7 +78,7 @@ jobs:
           submodules-token: ${{ secrets.SUBMODULES_TOKEN }}
 
       - name: Set up Quarto with TinyTeX
-        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b # v2.2.0
+        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b  # v2.2.0
         with:
           tinytex: true
 
