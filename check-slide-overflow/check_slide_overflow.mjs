@@ -20,7 +20,9 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { appendFile, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
-import { formatFinding, newOverflows } from './overflow_diff.mjs';
+import { escapeCell } from './escape_cell.mjs';
+import { formatFinding } from './format_finding.mjs';
+import { newOverflows } from './new_overflows.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -200,7 +202,7 @@ async function writeSummary(findings, deckCount, slideCount, baselineDir) {
     for (const f of findings) {
       const where = `${f.deck}#/${f.h}${f.v ? `/${f.v}` : ''}`;
       const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
-      const title = f.title.replace(/\|/g, '\\|');
+      const title = escapeCell(f.title);
       lines.push(`| \`${where}\` | ${title} | ${f.height}px / ${f.limit}px | ${was} | \`${f.tallestBlock}\` ${f.tallest}px |`);
     }
   }

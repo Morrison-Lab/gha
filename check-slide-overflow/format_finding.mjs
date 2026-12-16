@@ -1,0 +1,12 @@
+// The message for one overflowing slide, as the step summary and the PR
+// comment print it.
+export function formatFinding(f) {
+  const where = `${f.deck}#/${f.h}${f.v ? `/${f.v}` : ''}`;
+  const title = f.title ? ` "${f.title}"` : '';
+  const was = f.previousHeight === null ? '' : ` (was ${f.previousHeight}px)`;
+  const block = f.tallestBlock
+    ? `; its tallest block, ${f.tallestBlock}, is ${f.tallest}px`
+    : '';
+  return `Slide ${where}${title} is ${f.height}px tall${was}, taller than the ${f.limit}px frame${block}. ` +
+    'Put a slidebreak between two of its blocks, or split a long box.';
+}

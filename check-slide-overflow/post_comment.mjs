@@ -9,6 +9,7 @@
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, PREVIEW_URL (optional:
 // the deployed preview's root, so each slide links to itself).
 import { readFile } from 'node:fs/promises';
+import { escapeCell } from './escape_cell.mjs';
 
 const MARKER = '<!-- check-slide-overflow -->';
 const [reportPath, prNumber] = process.argv.slice(2);
@@ -52,7 +53,7 @@ function render(findings) {
   ];
   for (const f of findings) {
     const anchor = `#/${f.h}${f.v ? `/${f.v}` : ''}`;
-    const label = `${f.deck}${anchor}${f.title ? ` (${f.title.replace(/\|/g, '\\|')})` : ''}`;
+    const label = `${f.deck}${anchor}${f.title ? ` (${escapeCell(f.title)})` : ''}`;
     const cell = base ? `[${label}](${base}/${f.deck}${anchor})` : `\`${label}\``;
     const was = f.previousHeight === null ? 'new' : `${f.previousHeight}px`;
     lines.push(`| ${cell} | ${f.height}px of ${f.limit}px | ${was} | \`${f.tallestBlock}\` (${f.tallest}px) |`);

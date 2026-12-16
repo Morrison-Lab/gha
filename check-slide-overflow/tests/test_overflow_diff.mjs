@@ -1,7 +1,11 @@
 // Run with: node --test check-slide-overflow/tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatFinding, newOverflows, overflows, slideKeys } from '../overflow_diff.mjs';
+import { escapeCell } from '../escape_cell.mjs';
+import { formatFinding } from '../format_finding.mjs';
+import { newOverflows } from '../new_overflows.mjs';
+import { overflows } from '../overflows.mjs';
+import { slideKeys } from '../slide_keys.mjs';
 
 const slide = (title, height, extra = {}) => ({
   h: 0, v: 0, title, height, limit: 700, tallest: height, tallestBlock: 'div.remark#rem-x', ...extra,
@@ -53,4 +57,10 @@ test('the finding names the slide, its height and the block to split', () => {
   const text = formatFinding({ deck: 'c/x-slides.html', ...slide('Intro', 900, { h: 2, v: 1 }), previousHeight: null });
   assert.match(text, /c\/x-slides\.html#\/2\/1 "Intro" is 900px tall, taller than the 700px frame/);
   assert.match(text, /div\.remark#rem-x/);
+});
+
+test('a table cell escapes backslashes before pipes', () => {
+  assert.equal(escapeCell('a | b'), 'a \\| b');
+  // A trailing backslash must not swallow the escape of the pipe after it.
+  assert.equal(escapeCell('a\\|b'), 'a\\\\\\|b');
 });
