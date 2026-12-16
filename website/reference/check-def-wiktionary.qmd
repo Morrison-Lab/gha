@@ -43,9 +43,8 @@ that have an entry, read left to right (Ezra, 2026-12-09:
 "link the maximal phrase with a wiktionary or wikipedia entry").
 "standard deviation" has a Wiktionary entry, so it stays whole,
 and "direct proof" cites its Wikipedia article.
-"strongly connected component" cites two entries,
-one for "strongly connected" and one for "component",
-when only those two have entries.
+When only "strongly connected" and "component" have entries,
+"strongly connected component" cites both.
 Only whole words count, never a prefix or a root,
 and a function word such as "of" or "the" is never cited on its own.
 A name holding math is skipped.
