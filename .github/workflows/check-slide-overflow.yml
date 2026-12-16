@@ -1,0 +1,147 @@
+name: Check Slide Overflow (reusable)
+
+# Another leg of the PR-preview family, beside preview.yml (build),
+# preview-deploy.yml (deploy) and check-equation-renders.yml. The caller stub
+# (examples/check-slide-overflow.yml) triggers this on `workflow_run`
+# completion of the build workflow. It downloads the build artifact, measures
+# every slide of every reveal.js deck in a headless browser, compares each deck
+# with the published site on the `baseline-branch`, and comments on the pull
+# request with the slides that newly run past the bottom of the screen.
+#
+# A `workflow_run` job's annotations attach to the default branch, not to the
+# pull request, which is why the findings go into a pull request comment.
+
+on:
+  workflow_call:
+    inputs:
+      fail:
+        description: Fail the run when a slide is reported.
+        type: boolean
+        default: false
+      baseline-branch:
+        description: >-
+          Branch holding the published site to compare against (its
+          `pr-preview/` directory is left out). Empty measures and reports
+          every overflowing slide in the preview.
+        type: string
+        default: gh-pages
+      comment:
+        description: Comment the findings on the pull request.
+        type: boolean
+        default: true
+      pages-base-url:
+        description: >-
+          Root URL of the published site, used to link each reported slide in
+          its preview. Empty derives `https://<owner>.github.io/<repo>`.
+        type: string
+        default: ''
+      growth:
+        description: >-
+          How many pixels taller a slide that already overflowed on the
+          baseline must get to be reported again.
+        type: string
+        default: '50'
+
+jobs:
+  # Same gate as check-equation-renders.yml: a build whose jobs were all
+  # skipped still concludes `success`, with no artifact to download.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    if: github.event.workflow_run.conclusion == 'success'
+    outputs:
+      has-artifact: ${{ steps.check.outputs.found }}
+    steps:
+      - name: Check artifact exists
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          count=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
+            --jq '[.artifacts[] | select(.name == "pr-preview-site")] | length')
+          echo "found=$([ "$count" -gt 0 ] && echo 'true' || echo 'false')" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: gate
+    if: needs.gate.outputs.has-artifact == 'true'
+    # Headless Chromium is banned on the self-hosted runners (gha#2108), so
+    # this job always runs on a GitHub-hosted one. The artifact is a built
+    # site, not code from the pull request, so that is safe for a public repo.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read  # download the build artifact
+      pull-requests: write  # comment the findings
+    steps:
+      - name: Check out this action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: Morrison-Lab/gha
+          ref: v3
+          path: _gha
+          sparse-checkout: check-slide-overflow
+
+      - name: Download preview artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: pr-preview-site
+          path: _preview_download/
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Read PR metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          action=$(cat _preview_download/meta/action.txt) || { echo "::error::Missing action.txt in preview artifact"; exit 1; }
+          pr=$(cat _preview_download/meta/pr-number.txt) || { echo "::error::Missing pr-number.txt in preview artifact"; exit 1; }
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the published site
+        id: baseline
+        if: steps.meta.outputs.action == 'deploy' && inputs.baseline-branch != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ inputs.baseline-branch }}
+          path: _published
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/pr-preview/
+
+      - name: Check slide overflow
+        id: overflow
+        if: steps.meta.outputs.action == 'deploy'
+        uses: ./_gha/check-slide-overflow
+        with:
+          site-dir: _preview_download/site/
+          baseline-dir: ${{ inputs.baseline-branch != '' && '_published' || '' }}
+          fail: ${{ inputs.fail }}
+          growth: ${{ inputs.growth }}
+
+      - name: Comment on the pull request
+        if: >-
+          always() && inputs.comment && steps.meta.outputs.action == 'deploy'
+          && steps.overflow.outcome != 'skipped' && steps.overflow.outcome != 'cancelled'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.meta.outputs.pr }}
+          PAGES_BASE_URL: ${{ inputs.pages-base-url }}
+          OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          if [ ! -f "$RUNNER_TEMP/slide-overflow.json" ]; then
+            echo "::warning::check-slide-overflow wrote no report, so there is nothing to comment."
+            exit 0
+          fi
+          base="${PAGES_BASE_URL:-https://${OWNER,,}.github.io/${REPO_NAME}}"
+          PREVIEW_URL="${base%/}/pr-preview/pr-${PR_NUMBER}" \
+            node _gha/check-slide-overflow/post_comment.mjs "$RUNNER_TEMP/slide-overflow.json" "$PR_NUMBER"

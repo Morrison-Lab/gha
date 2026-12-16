@@ -3720,6 +3720,57 @@ jobs:
             exit 1
           fi
           echo "check-equation-renders caught the untypeset formula and passed the typeset ones."
+  # check-slide-overflow is new, so it is exercised through the local
+  # composite until the v3 slide. The fixture has one deck with a slide taller
+  # than the frame, one deck that fits, and one tall page that is not a deck.
+  # A blocking run must fail on the tall slide, and a run with the fixture as
+  # its own baseline must pass, which proves the baseline input arrives.
+  slide-overflow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run the unit tests
+        shell: bash
+        run: node --test check-slide-overflow/tests/test_overflow_diff.mjs
+      - name: Generate the fixture site
+        shell: bash
+        run: bash check-slide-overflow/tests/make-fixture.sh _ci-slide-fixture
+      - name: Check slide overflow (expect failure)
+        id: check
+        continue-on-error: true
+        uses: ./check-slide-overflow
+        with:
+          site-dir: _ci-slide-fixture
+          fail: 'true'
+      - name: Check slide overflow against itself as baseline (expect success)
+        id: check-baseline
+        continue-on-error: true
+        uses: ./check-slide-overflow
+        with:
+          site-dir: _ci-slide-fixture
+          baseline-dir: _ci-slide-fixture
+          fail: 'true'
+      - name: Assert only the run without a baseline failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+          COUNT: ${{ steps.check.outputs.count }}
+          BASELINE: ${{ steps.check-baseline.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "1" ]; then
+            echo "::error::check-slide-overflow should have reported the one tall slide (outcome=$OUTCOME, count=$COUNT)"
+            exit 1
+          fi
+          if [ "$BASELINE" != "success" ]; then
+            echo "::error::check-slide-overflow should have passed with the fixture as its own baseline (outcome=$BASELINE)"
+            exit 1
+          fi
+          echo "check-slide-overflow reported the tall slide and passed against the baseline."
   # bump-submodule / sync-shared-fragments open PRs (write side effects), so the
   # selftest can't run them end-to-end. Exercise the shared open-sync-pr
   # composite's no-op path instead: on a clean tree it must report no change and
