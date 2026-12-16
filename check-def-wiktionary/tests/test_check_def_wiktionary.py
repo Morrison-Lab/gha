@@ -3,11 +3,15 @@
 import importlib.util
 import io
 import json
+import os
+import subprocess
+import time
 from pathlib import Path
 from unittest import mock
 
 _DIR = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location("check_def_wiktionary", _DIR / "check-def-wiktionary.py")
+_SCRIPT = _DIR / "check-def-wiktionary.py"
+_spec = importlib.util.spec_from_file_location("check_def_wiktionary", _SCRIPT)
 assert _spec is not None and _spec.loader is not None
 dwk = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(dwk)
@@ -17,6 +21,13 @@ FOUND = {"batchcomplete": "", "query": {"pages": {"12345": {"pageid": 12345, "ns
 MISSING = {"batchcomplete": "", "query": {"pages": {"-1": {"ns": 0, "title": "residual sum of squares", "missing": ""}}}}
 
 ENTRIES = {"variance", "estimator", "residual"}
+WIKT = "https://en.wiktionary.org/wiki/"
+BIB = {
+    "wiktionary_variance": WIKT + "variance",
+    "wiktionary_estimator": WIKT + "estimator",
+    "wiktionary_residual": WIKT + "residual",
+    "wikipedia_direct_proof": "https://en.wikipedia.org/wiki/Direct_proof",
+}
 
 
 def lookup(title):
@@ -27,9 +38,24 @@ def def_text(title, body):
     return f"::: {{#def-x}}\n\n## {title}\n\n{body}\n\n:::".split("\n")
 
 
-def run(title, body):
+def block(title, body):
     (_, _, t, b), = dwk.def_blocks(def_text(title, body))
-    return dwk.check_block(t, b, lookup)
+    return t, b
+
+
+def run(title, body, look=lookup, bib=None):
+    t, b = block(title, body)
+    return dwk.check_block(t, b, look, bib=BIB if bib is None else bib)
+
+
+def fixed(title, body, look=lookup, bib=None):
+    """The definition's lines after the fix, and the new bibliography entries."""
+    lines = def_text(title, body)
+    (start, end, t, b), = dwk.def_blocks(lines)
+    fixes, entries = [], {}
+    dwk.check_block(t, b, look, fixes, BIB if bib is None else bib, entries)
+    dwk.apply_fixes("x.qmd", lines, start, end, b, fixes)
+    return lines, entries
 
 
 class FakeResponse(io.BytesIO):
@@ -56,33 +82,58 @@ def test_api_lookup_network_error_is_none():
         assert dwk.api_lookup("variance") is None
 
 
-def test_unlinked_term_with_entry_is_flagged():
+def test_uncited_entry_is_flagged():
     msgs = run("Variance", "The **variance** of $X$ is 1.")
-    assert len(msgs) == 1 and "en.wiktionary.org/wiki/variance" in msgs[0]
+    assert len(msgs) == 1 and "[@wiktionary_variance]" in msgs[0]
 
 
-def test_linked_term_passes():
-    assert not run("Variance", "The **[variance](https://en.wiktionary.org/wiki/variance)** of $X$ is 1.")
-    assert not run("Variance", "The [**variance**](https://en.wiktionary.org/wiki/variance) of $X$ is 1.")
+def test_cited_entry_passes():
+    assert not run("Variance", "The **variance** of $X$ is 1 [@wiktionary_variance].")
+
+
+def test_citation_with_another_key_for_the_same_url_passes():
+    bib = {"var_wikt": "https://en.wiktionary.org/wiki/variance#English"}
+    assert not run("Variance", "The **variance** of $X$ is 1 [@var_wikt].", bib=bib)
+
+
+def test_citation_of_an_unrelated_source_does_not_count():
+    bib = dict(BIB, casella2002 = "https://example.org/book")
+    msgs = run("Variance", "The **variance** of $X$ is 1 [@casella2002].", bib=bib)
+    assert len(msgs) == 1 and "does not cite" in msgs[0]
+
+
+def test_bold_link_is_flagged_even_when_cited():
+    msgs = run("Variance", f"The **[variance]({WIKT}variance)** of $X$ is 1 [@wiktionary_variance].")
+    assert len(msgs) == 1 and "links to Wiktionary or Wikipedia" in msgs[0]
+    msgs = run("Variance", f"The [**variance**]({WIKT}variance) of $X$ is 1 [@wiktionary_variance].")
+    assert len(msgs) == 1 and "links to Wiktionary or Wikipedia" in msgs[0]
+
+
+def test_bold_link_alone_is_flagged_twice():
+    msgs = run("Variance", f"The **[variance]({WIKT}variance)** of $X$ is 1.")
+    assert len(msgs) == 2
 
 
 def test_word_without_entry_needs_no_entry_comment():
-    msgs = run("Squarish", "A **squarish** thing.")
+    msgs = run("Squarish", "A **squarish** shape.")
     assert len(msgs) == 1 and "no-entry: squarish" in msgs[0]
-    assert not run("Squarish", "<!-- wiktionary-link: no-entry: squarish -->\nA **squarish** thing.")
+    assert not run("Squarish", "<!-- wiktionary-link: no-entry: squarish -->\nA **squarish** shape.")
 
 
-def test_phrase_without_entry_links_its_words():
+def test_phrase_without_entry_cites_its_words():
     msgs = run("Residual estimator", "The **residual estimator** is 1.")
     assert len(msgs) == 1
-    assert ("**[residual](https://en.wiktionary.org/wiki/residual) "
-            "[estimator](https://en.wiktionary.org/wiki/estimator)**") in msgs[0]
+    assert "[@wiktionary_residual; @wiktionary_estimator]" in msgs[0]
 
 
-def test_phrase_with_linked_words_passes():
-    body = ("The **[residual](https://en.wiktionary.org/wiki/residual) "
-            "[estimator](https://en.wiktionary.org/wiki/estimator)** is 1.")
+def test_phrase_with_cited_words_passes():
+    body = "The **residual estimator** is 1 [@wiktionary_residual; @wiktionary_estimator]."
     assert not run("Residual estimator", body)
+
+
+def test_phrase_with_one_word_cited_is_flagged_for_the_other():
+    msgs = run("Residual estimator", "The **residual estimator** is 1 [@wiktionary_residual].")
+    assert len(msgs) == 1 and "'estimator'" in msgs[0] and "'residual'" not in msgs[0]
 
 
 def test_longest_subphrase_wins_and_function_words_are_skipped():
@@ -97,17 +148,72 @@ def test_whole_words_only():
     assert segs == [(0, 9, None)]
 
 
-def test_fix_rewrites_the_bold_span():
-    lines = def_text("Variance", "The **variance** of $X$ is 1.")
-    (start, end, t, b), = dwk.def_blocks(lines)
-    fixes = []
-    dwk.check_block(t, b, lookup, fixes)
-    dwk.apply_fixes("x.qmd", lines, start, end, b, fixes)
-    assert "The **[variance](https://en.wiktionary.org/wiki/variance)** of $X$ is 1." in lines
+def test_fix_cites_at_the_end_of_the_sentence():
+    lines, entries = fixed("Variance", "The **variance** of $X$ is 1. It is positive.")
+    assert "The **variance** of $X$ is 1 [@wiktionary_variance]. It is positive." in lines
+    assert not entries
+
+
+def test_fix_drops_the_link_and_keeps_an_existing_citation():
+    body = f"The **[variance]({WIKT}variance)** of $X$ is 1 [@wiktionary_variance]."
+    lines, _ = fixed("Variance", body)
+    assert "The **variance** of $X$ is 1 [@wiktionary_variance]." in lines
+
+
+def test_fix_joins_an_existing_citation_bracket():
+    lines, _ = fixed("Variance", "The **variance** of $X$ is 1 [@casella2002, p. 4].")
+    assert "The **variance** of $X$ is 1 [@casella2002, p. 4; @wiktionary_variance]." in lines
+
+
+def test_fix_skips_a_period_in_math_and_e_g():
+    lines, _ = fixed("Variance", "The **variance** of $X.Y$, e.g. this, is 1.")
+    assert "The **variance** of $X.Y$, e.g. this, is 1 [@wiktionary_variance]." in lines
+
+
+def test_fix_adds_a_bibliography_entry_in_psw_form():
+    lines, entries = fixed("Variance", "The **variance** of $X$ is 1.", bib={})
+    assert "The **variance** of $X$ is 1 [@wiktionary_variance]." in lines
+    entry = entries["wiktionary_variance"]
+    assert entry.startswith("@misc{wiktionary_variance,")
+    assert "author = {{Wiktionary contributors}}" in entry
+    assert "title = {variance --- {Wiktionary}{,} The Free Dictionary}" in entry
+    assert "url = {https://en.wiktionary.org/wiki/variance}" in entry
+    assert dwk.parse_bib(entry) == {"wiktionary_variance": WIKT + "variance"}
+
+
+def test_fix_adds_no_entry_where_it_cannot_cite():
+    lines, entries = fixed("Variance", "The **variance** of $X$", bib={})
+    msgs = run("Variance", "The **variance** of $X$", bib={})
+    assert any("[@wiktionary_variance]" in m for m in msgs)
+    assert "The **variance** of $X$" in lines
+    assert not entries
+
+
+def test_bib_entry_for_wikipedia():
+    entry = dwk.bib_entry("wikipedia_direct_proof", "https://en.wikipedia.org/wiki/Direct_proof",
+                          time.strptime("2026-12-16", "%Y-%m-%d"))
+    assert "author = {{Wikipedia contributors}}" in entry
+    assert "title = {Direct proof --- {Wikipedia}{,} The Free Encyclopedia}" in entry
+    assert "accessed 16-December-2026" in entry
+
+
+def test_proposed_key_avoids_a_taken_key():
+    bib = {"wiktionary_variance": "https://example.org/other"}
+    assert dwk.proposed_key(WIKT + "variance", bib) == "wiktionary_variance_2"
+
+
+def test_parse_bib_reads_keys_and_urls():
+    text = ('@misc{a_b,\n  title = {T},\n  url = {https://x.org/a}\n}\n'
+            '@book{c, title = "B"}\n@misc{d,\n url = "https://x.org/d"}\n')
+    assert dwk.parse_bib(text) == {"a_b": "https://x.org/a", "d": "https://x.org/d"}
+
+
+def test_cited_keys_ignores_emails_and_reads_suppressed_author():
+    assert dwk.cited_keys("x [-@a; @b_c.] me@ex.org") == ["a", "b_c"]  # phi-allow
 
 
 def test_titles_to_look_up_lists_every_subphrase():
-    (_, _, t, b), = dwk.def_blocks(def_text("Residual estimator", "The **residual estimator** is 1."))
+    t, b = block("Residual estimator", "The **residual estimator** is 1.")
     titles = dwk.titles_to_look_up(t, b)
     assert {"residual estimator", "residual", "estimator"} <= titles
 
@@ -127,13 +233,14 @@ def test_capitalised_title_tries_lowercase_entry():
 
 
 def test_only_first_bold_instance_matters():
-    body = "The **[variance](https://en.wiktionary.org/wiki/variance)** is 1; the **variance** again."
+    body = "The **variance** is 1 [@wiktionary_variance]. The **variance** again."
     assert not run("Variance", body)
 
 
-def test_link_to_missing_page_is_flagged():
-    body = "The **[sum of squares](https://en.wiktionary.org/wiki/sum_of_squares)** is 1."
-    msgs = run("Sum of squares", body)
+def test_citing_a_missing_page_is_flagged():
+    bib = dict(BIB, wiktionary_sum_of_squares=WIKT + "sum_of_squares")
+    body = "The **sum of squares** is 1 [@wiktionary_sum_of_squares]."
+    msgs = run("Sum of squares", body, bib=bib)
     assert any("does not exist" in m for m in msgs)
 
 
@@ -142,16 +249,14 @@ def test_allow_comment_exempts():
 
 
 def test_unreachable_lookup_skips_with_note():
-    (_, _, t, b), = dwk.def_blocks(def_text("Variance", "The **variance** is 1."))
-    msgs = dwk.check_block(t, b, lambda _title: None)
+    msgs = run("Variance", "The **variance** is 1.", look=lambda _title: None)
     assert msgs and msgs[0].startswith("::NOTE::")
 
 
 def test_unreachable_note_names_the_http_error():
     err = dwk.urllib.error.HTTPError(dwk.API, 403, "Forbidden", {}, None)
     with mock.patch.object(dwk.urllib.request, "urlopen", side_effect=err):
-        (_, _, t, b), = dwk.def_blocks(def_text("Variance", "The **variance** is 1."))
-        msgs = dwk.check_block(t, b, dwk.api_lookup)
+        msgs = run("Variance", "The **variance** is 1.", look=dwk.api_lookup)
     assert msgs and "HTTP 403 Forbidden" in msgs[0]
 
 
@@ -185,9 +290,8 @@ def test_request_names_a_contact_url():
 
 
 def test_no_entry_comment_covers_a_word_with_neither_entry():
-    (_, _, t, b), = dwk.def_blocks(def_text(
-        "Big-O", "<!-- wiktionary-link: no-entry: big-O -->\nWe write **big-O** for it."))
-    assert not dwk.check_block(t, b, lambda _title: False)
+    body = "<!-- wiktionary-link: no-entry: big-O -->\nWe write **big-O** for it."
+    assert not run("Big-O", body, look=lambda _title: False)
 
 
 def wp_lookup(entries, articles):
@@ -195,7 +299,7 @@ def wp_lookup(entries, articles):
                         else key in entries)
 
 
-def test_phrase_with_only_a_wikipedia_article_is_linked_whole():
+def test_phrase_with_only_a_wikipedia_article_is_one_segment():
     look = wp_lookup({"direct", "proof"}, {"Direct proof"})
     segs = dwk.segments("direct proof", look)
     assert segs == [(0, 12, "https://en.wikipedia.org/wiki/Direct_proof")]
@@ -214,32 +318,27 @@ def test_longer_wikipedia_phrase_beats_shorter_wiktionary_words():
 
 def test_wrong_sense_comment_splits_the_phrase():
     body = ("<!-- wiktionary-link: wrong-sense: inner function -->\n"
-            "$g$ is the **[inner](https://en.wiktionary.org/wiki/inner) "
-            "[function](https://en.wiktionary.org/wiki/function)**.")
-    (_, _, t, b), = dwk.def_blocks(def_text("Inner function", body))
+            "$g$ is the **inner function** [@wiktionary_inner; @wiktionary_function].")
+    bib = {"wiktionary_inner": WIKT + "inner", "wiktionary_function": WIKT + "function"}
     look = wp_lookup({"inner", "function"}, {"Inner function"})
-    assert not dwk.check_block(t, b, look)
-    (_, _, t2, b2), = dwk.def_blocks(def_text("Inner function", body.split("\n", 1)[1]))
-    assert dwk.check_block(t2, b2, look)
+    assert not run("Inner function", body, look=look, bib=bib)
+    assert run("Inner function", body.split("\n", 1)[1], look=look, bib=bib)
 
 
-def test_wikipedia_link_passes_and_split_words_are_flagged():
-    (_, _, t, b), = dwk.def_blocks(def_text(
-        "Direct proof", "A **[direct proof](https://en.wikipedia.org/wiki/Direct_proof)** is one."))
+def test_wikipedia_citation_passes_and_split_word_citations_are_flagged():
     look = wp_lookup({"direct", "proof"}, {"Direct proof"})
-    assert not dwk.check_block(t, b, look)
-    (_, _, t, b), = dwk.def_blocks(def_text(
-        "Direct proof", "A **[direct](https://en.wiktionary.org/wiki/direct) "
-                        "[proof](https://en.wiktionary.org/wiki/proof)** is one."))
-    msgs = dwk.check_block(t, b, look)
-    assert msgs and "[direct proof](https://en.wikipedia.org/wiki/Direct_proof)" in msgs[0]
+    assert not run("Direct proof", "A **direct proof** is one [@wikipedia_direct_proof].", look=look)
+    bib = dict(BIB, wiktionary_direct=WIKT + "direct", wiktionary_proof=WIKT + "proof")
+    msgs = run("Direct proof", "A **direct proof** is one [@wiktionary_direct; @wiktionary_proof].",
+               look=look, bib=bib)
+    assert msgs and "@wikipedia_direct_proof" in msgs[0]
 
 
-def test_wikipedia_link_to_no_article_is_flagged():
-    (_, _, t, b), = dwk.def_blocks(def_text(
-        "Direct proof", "A **[direct proof](https://en.wikipedia.org/wiki/Direct_proofs)** is one."))
+def test_citing_no_wikipedia_article_is_flagged():
+    bib = dict(BIB, wikipedia_direct_proofs="https://en.wikipedia.org/wiki/Direct_proofs")
     look = wp_lookup({"direct", "proof"}, {"Direct proof"})
-    assert any("points to no article" in m for m in dwk.check_block(t, b, look))
+    msgs = run("Direct proof", "A **direct proof** is one [@wikipedia_direct_proofs].", look=look, bib=bib)
+    assert any("no Wikipedia article" in m for m in msgs)
 
 
 def test_disambiguation_page_is_not_an_article():
@@ -249,9 +348,10 @@ def test_disambiguation_page_is_not_an_article():
         assert dwk.api_lookup(dwk.WP_KEY + "Mercury") is False
 
 
-def test_titles_to_look_up_includes_wikipedia_keys():
-    (_, _, t, b), = dwk.def_blocks(def_text("Direct proof", "A **direct proof** is one."))
-    assert {"wikipedia:Direct proof", "direct proof"} <= dwk.titles_to_look_up(t, b)
+def test_titles_to_look_up_includes_wikipedia_and_cited_keys():
+    t, b = block("Direct proof", "A **direct proof** is one [@wikipedia_direct_proof].")
+    titles = dwk.titles_to_look_up(t, b, BIB)
+    assert {"wikipedia:Direct proof", "direct proof"} <= titles
 
 
 def test_synonym_title_checks_each_name():
@@ -261,3 +361,45 @@ def test_synonym_title_checks_each_name():
 
 def test_math_in_title_ignored():
     assert dwk.title_names("Norm $x$, length") == ["Norm", "length"]
+
+
+def test_main_fix_writes_citation_and_bibliography(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    page = tmp_path / "page.qmd"
+    page.write_text("\n".join(def_text("Variance", "The **variance** of $X$ is 1.")) + "\n")
+    (tmp_path / "references.bib").write_text("@book{casella2002,\n  title = {B}\n}\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    cache = tmp_path / "cache.json"
+    cache.write_text(json.dumps({"variance": True}))
+    env = dict(os.environ, DWK_WHOLE_TREE="true", DWK_FIX="true", DWK_CACHE=str(cache))
+    out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
+                         capture_output=True, text=True, check=True).stdout
+    assert "adding 1 entry(ies) to references.bib" in out
+    assert "The **variance** of $X$ is 1 [@wiktionary_variance]." in page.read_text()
+    bib = dwk.parse_bib((tmp_path / "references.bib").read_text())
+    assert bib == {"wiktionary_variance": WIKT + "variance"}
+    env["DWK_FIX"] = "false"
+    out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
+                         capture_output=True, text=True, check=True).stdout
+    assert "0 flagged" in out
+
+
+def test_main_reads_the_fix_file_beside_an_explicit_bib(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    page = tmp_path / "page.qmd"
+    page.write_text("\n".join(def_text("Variance",
+                                       "The **variance** of $X$ is 1 [@wiktionary_variance].")) + "\n")
+    (tmp_path / "a.bib").write_text("@book{casella2002,\n  title = {B}\n}\n")
+    (tmp_path / "new.bib").write_text(dwk.bib_entry("wiktionary_variance", WIKT + "variance"))
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    cache = tmp_path / "cache.json"
+    cache.write_text(json.dumps({"variance": True}))
+    env = dict(os.environ, DWK_WHOLE_TREE="true", DWK_CACHE=str(cache),
+               DWK_BIB="a.bib", DWK_BIB_FILE="new.bib")
+    out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
+                         capture_output=True, text=True, check=True).stdout
+    assert "0 flagged" in out
+    env["DWK_BIB_FILE"] = "absent.bib"
+    out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
+                         capture_output=True, text=True, check=True).stdout
+    assert "1 flagged" in out
