@@ -94,6 +94,13 @@ def test_added_lines_scope():
     assert sc.added_lines(diff) == {"a.qmd": {2, 3}, "b.qmd": {3}}
 
 
+def test_added_lines_skips_a_link_only_edit():
+    diff = ("--- a/a.qmd\n+++ b/a.qmd\n@@ -4 +4 @@\n"
+            "-The [value](https://x.org/p.html#def-v) is 20, 25 and 30.\n"
+            "+The [value](#def-v) is 20, 25 and 30.\n")
+    assert sc.added_lines(diff) == {"a.qmd": set()}
+
+
 def test_split_list_accepts_commas_and_newlines():
     assert sc.split_list("a/**, b\n\nc ,") == ["a/**", "b", "c"]
     assert sc.split_list("") == []

@@ -101,6 +101,13 @@ def test_added_lines_reads_a_zero_context_diff():
     assert eqp.added_lines(diff) == {"a.qmd": {4, 5}}
 
 
+def test_added_lines_skips_a_link_only_edit():
+    diff = ("--- a/a.qmd\n+++ b/a.qmd\n@@ -4 +4 @@\n"
+            "-Use the [data](https://x.org/p.html#def-d) here.\n"
+            "+Use the [data](#def-d) here.\n")
+    assert eqp.added_lines(diff) == {"a.qmd": set()}
+
+
 def test_a_finding_is_kept_only_when_the_diff_adds_a_line_of_its_paragraph():
     text = exercise("A clinic records 40 visits.\nHow many were new patients?")
     lines = text.split("\n")

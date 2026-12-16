@@ -5448,6 +5448,83 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-inline-examples || true
           rm -rf _ci-inline-examples
 
+  # check-nested-resource-callouts is brand new, so its reusable workflow's
+  # internal `uses: Morrison-Lab/gha/check-nested-resource-callouts@v3` does not
+  # resolve until the tag slides past the merge. Exercise the local composite.
+  nested-resource-callouts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-nested-resource-callouts unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-nested-resource-callouts/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-nested-resource-callouts
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a Watch box inside a definition, and assert that the check
+      # blocks by default and only warns with fail off.
+      - name: Stage a Watch box inside a definition
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-nested-callouts
+          printf '%s\n' '::: {#def-x}' 'A thing.' '' '::: {.videos}' 'A video.' ':::' ':::' > _ci-nested-callouts/page.qmd
+          git add -f _ci-nested-callouts/page.qmd
+      - name: Check the staged definition with the default fail, expecting a failure
+        id: nested-callouts-expected-failure
+        continue-on-error: true
+        uses: ./check-nested-resource-callouts
+        with:
+          whole-tree: 'true'
+          globs: '_ci-nested-callouts/*.qmd'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.nested-callouts-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-nested-resource-callouts to fail by default, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with only Read boxes checked, expecting a pass
+        shell: bash
+        env:
+          CNRC_WHOLE_TREE: 'true'
+          CNRC_GLOBS: '_ci-nested-callouts/*.qmd'
+          CNRC_CLASSES: 'reading'
+        run: |
+          set -euo pipefail
+          python3 check-nested-resource-callouts/check-nested-resource-callouts.py
+      - name: Check again with no base, expecting a skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(python3 check-nested-resource-callouts/check-nested-resource-callouts.py)
+          echo "$out"
+          grep -q '^Skipping the nested-resource-callouts' <<<"$out" \
+            || { echo "::error::expected a skip with no base ref"; exit 1; }
+      - name: Remove the staged definition
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-nested-callouts || true
+          rm -rf _ci-nested-callouts
+
   # check-rubric-checklists is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-rubric-checklists@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly.

@@ -129,13 +129,20 @@ def _has_no_diff_claim():
 # Matched over the whole review, outside quotes, code, fences, and blockquotes,
 # because the admission sat in the body as well as under the verdict.
 _PRIOR = r"(?:earlier|prior|previous|last\s+round(?:['’]s)?|open)"
+# Nouns a review re-checks that are not earlier findings.
+_NOT_FINDINGS = (
+    r"(?:lines?|files?|hunks?|macros?|definitions?|parts?|sections?|commits?|"
+    r"changes?|pages?|steps?|cases?|tests?|paths?|links?|cells?|chunks?|blocks?)\b"
+)
 _UNSETTLED_PRIOR_RE = re.compile(
     r"(?i)(?<!\bno\s)(?<!\bnone\sof\s)(?<!\bnone\sof\sthe\s)(?:"
     # "not settled by this review", "is not settled in this round"
     r"\bnot\s+(?:been\s+)?settled\s+(?:by|in)\s+this\s+(?:review|round)\b|"
     # "I did not recheck them", "did not re-verify the earlier findings"
     r"\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+"
-    rf"(?:them|those|these|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
+    # "those" or "these" before another noun names that thing, not the
+    # findings: "I did not re-check those lines" (Morrison-Lab/csci201#164).
+    rf"(?:them|(?:those|these)(?!\s+{_NOT_FINDINGS})|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
     # "they remain for the author to settle"
     r"\bremains?\s+for\s+the\s+(?:author|maintainer|reviewer)s?\s+to\s+(?:settle|resolve|verify|confirm|check)\b|"
     # "the earlier findings remain unsettled / unverified / unchecked"
