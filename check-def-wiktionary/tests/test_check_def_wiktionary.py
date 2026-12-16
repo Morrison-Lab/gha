@@ -201,7 +201,7 @@ def test_parse_bib_reads_keys_and_urls():
 
 
 def test_cited_keys_ignores_emails_and_reads_suppressed_author():
-    assert dwk.cited_keys("x [-@a; @b_c.] me@ex.org") == ["a", "b_c"]
+    assert dwk.cited_keys("x [-@a; @b_c.] me@ex.org") == ["a", "b_c"]  # phi-allow
 
 
 def test_titles_to_look_up_lists_every_subphrase():
