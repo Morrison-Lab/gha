@@ -5,3 +5,5 @@
   stopped with `zero-length 'path' argument` before the spell check ran.
   The action now puts a small `sudo` shim first on `PATH` that re-passes the
   environment when the installed sudo is sudo-rs, and leaves every other call alone.
+  Other capabilities that call `setup-r-dependencies` (`r-cmd-check`,
+  `test-coverage`, `check-extra`) have the same exposure and are not covered here.
