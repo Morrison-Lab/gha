@@ -1580,18 +1580,24 @@ cookieconsent.run({
 <td>Fail the workflow when yamllint reports an error (not a warning).</td>
 </tr>
 <tr class="odd">
+<td><code>strict</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Fail on yamllint warnings too (<code>yamllint --strict</code>). GitHub shows at most ten annotations per step, so warnings can pile up unseen unless they fail the run (<a href="https://github.com/Morrison-Lab/gha/issues/2209">#2209</a>). At <code>@v3</code> only.</td>
+</tr>
+<tr class="even">
 <td><code>max-script-lines</code></td>
 <td>string</td>
 <td><code>'150'</code></td>
 <td>Flag a <code>run:</code> block longer than this many lines. Matches the <a href="https://ucd-serg.github.io/lab-manual/coding-practices.html">lab manual’s</a> <code>&lt;150</code>-line function-length heuristic.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>fail-on-long-scripts</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Fail when a <code>run:</code> block exceeds <code>max-script-lines</code>. Defaults to warn-only, since the lab manual documents its line-count heuristic as a provisional trigger to reassess decomposition, not a hard constraint.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
