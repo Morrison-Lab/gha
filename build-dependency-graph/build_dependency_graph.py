@@ -21,6 +21,7 @@ modules needs PyYAML, and without it the graph is written with no modules.
 """
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -357,6 +358,12 @@ def find_cycles(nodes, edges):
     return out
 
 
+def pages_prefix(pages: Path, out: Path) -> str:
+    """The path from `out`'s folder to `pages`, as a URL prefix: "" or ending in "/"."""
+    rel = Path(os.path.relpath(pages.resolve(), out.parent.resolve())).as_posix()
+    return "" if rel == "." else rel + "/"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", default=".")
@@ -374,6 +381,9 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({
         "site": a.site,
+        # The pages' folder relative to this file, which the script resolves against its own
+        # folder, so a node's link works wherever the page showing the graph sits (mcs#390).
+        "pages": pages_prefix(root / a.pages, out),
         # Where the pages are published, so a tree of several sites can link a node to its page.
         "base": f"https://morrison-lab.github.io/{a.site}/" + ("" if a.pages == "." else a.pages.strip("/") + "/"),
         "meaning": "edge [A, B] means A uses B: B is a prerequisite of A, A a postrequisite of B",
