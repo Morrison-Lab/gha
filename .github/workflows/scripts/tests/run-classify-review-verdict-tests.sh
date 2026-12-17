@@ -2825,6 +2825,27 @@ All earlier rounds were CLEAN, so there is nothing to settle.
 **Ready for merge**" \
 "true" "ready-for-merge"
 
+# Morrison-Lab/qwx#7: "them" is the PR description and the issue here.
+run_test "gha#2270: not re-reading the description is not an unsettled finding" \
+"## Review
+
+I took the goal from the earlier rounds' reading of the PR description and the issue, and did not re-read them this round.
+
+### Earlier findings
+
+All earlier findings are fixed at this head.
+
+### Verdict
+
+**Ready for merge**" \
+"true" "ready-for-merge"
+
+run_test "gha#2270: not re-checking them after naming the findings fails closed" \
+"### Verdict
+
+**Ready for merge.** The earlier findings are listed above, and I did not re-check them." \
+"false" "unsettled-prior-findings"
+
 run_test "gha#2270: not re-checking those earlier findings still fails closed" \
 "### Verdict
 

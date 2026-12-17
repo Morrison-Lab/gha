@@ -142,7 +142,7 @@ _UNSETTLED_PRIOR_RE = re.compile(
     r"\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+"
     # "those" or "these" before another noun names that thing, not the
     # findings: "I did not re-check those lines" (Morrison-Lab/csci201#164).
-    rf"(?:them|(?:those|these)(?!\s+{_NOT_FINDINGS})|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
+    rf"(?:(?:those|these)(?!\s+{_NOT_FINDINGS})|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
     # "they remain for the author to settle"
     r"\bremains?\s+for\s+the\s+(?:author|maintainer|reviewer)s?\s+to\s+(?:settle|resolve|verify|confirm|check)\b|"
     # "the earlier findings remain unsettled / unverified / unchecked"
@@ -164,11 +164,28 @@ _UNSETTLED_PRIOR_RE = re.compile(
 )
 
 
+# "did not re-read them" is an unsettled finding only when the same sentence
+# names findings ("the earlier findings ... I did not re-check them"). A bare
+# "them" can be the PR description and the issue (Morrison-Lab/qwx#7).
+_RECHECK_THEM_RE = re.compile(
+    r"(?i)\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+them\b"
+)
+
+
+def _recheck_them_names_findings(joined):
+    for m in _RECHECK_THEM_RE.finditer(joined):
+        sentence_start = max(joined.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+        if re.search(r"(?i)\bfindings?\b", joined[sentence_start:m.start()]):
+            return True
+    return False
+
+
 def _has_unsettled_prior_findings():
     if not text:
         return False
     stripped_lines = strip_machine_payloads(strip_quoted_strings(strip_code_spans(text.splitlines())))
-    return bool(_UNSETTLED_PRIOR_RE.search("\n".join(stripped_lines)))
+    joined = "\n".join(stripped_lines)
+    return bool(_UNSETTLED_PRIOR_RE.search(joined)) or _recheck_them_names_findings(joined)
 
 
 def record(clean, slug):
