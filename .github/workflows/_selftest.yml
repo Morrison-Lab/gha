@@ -5504,6 +5504,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Run the build-dependency-graph unit tests
         run: python3 build-dependency-graph/tests/test_build_dependency_graph.py
+      - name: Run the dependency-graph link check tests
+        run: python3 build-dependency-graph/tests/test_check_dependency_links.py
       - name: Generate a fixture site
         shell: bash
         run: |
@@ -5521,7 +5523,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f _ci-dg/out/dependency-graph.js
-          python3 -c "import json,sys; g=json.load(open('_ci-dg/out/dependency-graph.json')); assert g['edges']==[['ci/page#thm-b','ci/page#def-a']], g['edges']"
+          python3 -c "import json,sys; g=json.load(open('_ci-dg/out/dependency-graph.json')); assert g['edges']==[['ci/page#thm-b','ci/page#def-a']], g['edges']; assert g['pages']=='../chapters/', g['pages']"
 
   # check-dependency-graph.yml is a reusable workflow, so call it through its
   # local path. The fixture under build-dependency-graph/tests/fixture/ok has
