@@ -173,7 +173,7 @@ _RECHECK_THEM_RE = re.compile(
     r"(?i)\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+them\b"
 )
 _OTHER_ANTECEDENT_RE = re.compile(
-    r"(?i)\b(?:descriptions?|issues?|diffs?|prs?|pull\s+requests?|commits?|files?|lines?|hunks?|pages?|sources?)\b"
+    r"(?i)\b(?:descriptions?|pr\s+bod(?:y|ies)|pull\s+request\s+bod(?:y|ies))\b"
 )
 
 
