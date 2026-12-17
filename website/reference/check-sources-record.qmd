@@ -1,0 +1,139 @@
+---
+title: "check-sources-record.yml"
+---
+
+Diff-scoped, blocking check that fails a pull request adding a new notes page
+when the repository's sources record has no row for it
+([#2509](https://github.com/Morrison-Lab/gha/issues/2509)).
+The lab surveys openly licensed course materials
+before writing a new module or chapter,
+and records what it found in `data/sources.csv`
+([Morrison-Lab/ai-config#6891](https://github.com/Morrison-Lab/ai-config/issues/6891)).
+No deny hook can see whether a survey happened,
+but a pull request can show its record,
+so this check asks that every new page be named in some row.
+
+## The record
+
+`data/sources.csv` has exactly these ten columns, in this order:
+
+| Column           | Meaning |
+| ---------------- | ------- |
+| `title`          | The work's title, or `none found` for a survey that found nothing. |
+| `authors`        | The work's authors. |
+| `url`            | Where the work lives. |
+| `kind`           | One of `textbook`, `course-site`, `slides`, `problem-bank`, `tool`, `video`, `other`. |
+| `license`        | The license, as the work itself states it. |
+| `license_source` | Where the license was read, such as the work's footer or its repository's LICENSE file. |
+| `checked`        | The date the license was read. |
+| `outcome`        | One of `link-only`, `adapt-private`, `adapt-public`, `skip`. |
+| `covers`         | The pages the row informs, as repository paths separated by `;`. |
+| `notes`          | Anything else. |
+
+A `none found` row may leave `kind` and `outcome` empty,
+since there is no work to classify.
+It still names the page in `covers`,
+which records that a survey ran and found nothing.
+
+## What is checked
+
+A new page is a file the diff adds that the `pages` pathspecs match
+and whose base name does not start with `_`, since a `_` file is a subfile.
+A renamed page is not new.
+The page passes when a row's `covers` field, split on `;`, holds its path.
+
+Whenever the check reads the record, it also validates it:
+the header must be the ten columns above,
+each row must have ten fields,
+and `kind` and `outcome` must take the listed values.
+In diff mode the record is read only when the pull request adds a page
+or edits the record, so a malformed record never blocks unrelated work.
+
+`<!-- check-sources-record: allow: <reason> -->` anywhere in a page exempts it,
+for a page that teaches no subject matter, such as a syllabus stub or an index.
+A pragma with no reason exempts nothing.
+
+## Writer and reviewer instructions
+
+Writer: before writing a new page, run the survey the rule describes,
+add a row for each work found, or one `none found` row,
+and put the new page's path in `covers`.
+Read each license from the work itself, not from a catalog.
+
+Reviewer: confirm each new row's license against the work it names,
+and that its `outcome` fits that license:
+`link-only` for no license, all rights reserved, or a no-derivatives license,
+`adapt-private` for a non-commercial license, used only in a private repository,
+and `adapt-public` for a license that allows derivatives in public.
+
+## Scope
+
+Only pages a pull request adds are checked,
+so pages that existed before the check was wired in are never reported.
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to check every page on purpose,
+such as to measure how much of a site the record covers.
+
+Measured 2026-12-17 with `whole-tree: true`, before any of them had a record:
+every page was reported in mcs (27), ifp (41), csci201 (27),
+dsc (22), dsa (10), and afl (6).
+A caller therefore needs a seed `data/sources.csv` first,
+holding at least the header.
+
+## Inputs
+
+| Input            | Type    | Default              | Description |
+| ---------------- | ------- | -------------------- | ----------- |
+| `pages`          | string  | `'chapters/*.qmd'`   | Space-separated git pathspecs of the pages that need a sources row. |
+| `sources-file`   | string  | `'data/sources.csv'` | Path of the sources record. |
+| `paths-ignore`   | string  | `''`                 | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`               | Fail the workflow when a new page has no row or the record is malformed. Set `false` for warning annotations only. |
+| `whole-tree`     | boolean | `false`              | Check every page instead of only the pages a PR adds. |
+| `python-version` | string  | `'3.x'`              | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+The job needs only `contents: read`.
+The example grants it on the job, under a workflow-level `permissions: {}`,
+as the lab's workflow linters and CodeQL ask.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-sources-record.yml in your repo.
+# Diff-scoped check: fails a PR that adds a new page under chapters/ when
+# data/sources.csv has no row whose covers column names it. The rows record
+# the open-materials survey done before writing the page (Morrison-Lab/gha#2509).
+# Add a seed data/sources.csv before wiring this in.
+# Add <!-- check-sources-record: allow: reason --> to a page that teaches
+# no subject matter. Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check sources record
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-sources-record.yml@v3
+    # with:
+    #   pages: 'chapters/*.qmd'              # pages that need a sources row
+    #   sources-file: 'data/sources.csv'     # the sources record
+    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+    #   fail: true                           # set false to warn only (defaults to true)
+    #   whole-tree: true                     # check every page, not only a PR's new ones
+```
+
+See
+[`examples/check-sources-record.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-sources-record.yml)
+for the full caller stub.

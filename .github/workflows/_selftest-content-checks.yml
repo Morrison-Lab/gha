@@ -3559,6 +3559,170 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-csi || true
           rm -rf _ci-csi .gitmodules
 
+  # check-sources-record is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-sources-record@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the record's validation and both scopes; the composite
+  # calls below prove action.yml wires each input through. This repo has no
+  # chapters/ or data/sources.csv, so the job stages its own under _ci-csr.
+  sources-record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-sources-record unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-sources-record/tests/ -v
+      - name: Check this PR's added pages
+        uses: ./check-sources-record
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Stage a new page and a record that does not cover it
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-csr/chapters _ci-csr/data
+          printf '%s\n' '---' 'title: Sets' '---' '' 'Text.' > _ci-csr/chapters/sets.qmd
+          printf '%s\n' 'title,authors,url,kind,license,license_source,checked,outcome,covers,notes' \
+            'none found,,,,,,2026-12-17,,_ci-csr/chapters/other.qmd,' > _ci-csr/data/sources.csv
+          git add -f _ci-csr
+      - name: Check the staged page, expecting a failure
+        id: csr-expected-failure
+        continue-on-error: true
+        uses: ./check-sources-record
+        with:
+          whole-tree: 'true'
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/sources.csv'
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.csr-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-sources-record to fail on an uncovered page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # The default is blocking, so the same finding must fail with no fail input.
+      - name: Check the staged page with the default fail
+        id: csr-default-failure
+        continue-on-error: true
+        uses: ./check-sources-record
+        with:
+          whole-tree: 'true'
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/sources.csv'
+      - name: Assert the default call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.csr-default-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the default call to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # fail: 'false' must turn the same finding into a warning, which proves
+      # the input reaches the script, since the default already blocks.
+      - name: Check the staged page with fail false, expecting a pass
+        uses: ./check-sources-record
+        with:
+          whole-tree: 'true'
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/sources.csv'
+          fail: 'false'
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: csr-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-sources-record
+        with:
+          base-ref: HEAD
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/sources.csv'
+          fail: 'true'
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.csr-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        uses: ./check-sources-record
+        with:
+          base-ref: ''
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/sources.csv'
+          fail: 'true'
+      # Each of these must pass over the same staged page, so each proves
+      # its input reached the script.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-sources-record
+        with:
+          whole-tree: 'true'
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/sources.csv'
+          paths-ignore: '_ci-csr'
+          fail: 'true'
+      - name: Cover the page with a second row
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'none found,,,,,,2026-12-17,,_ci-csr/chapters/sets.qmd,' >> _ci-csr/data/sources.csv
+          printf '%s\n' 'title,authors,url,kind,license,license_source,checked,outcome,covers,notes' > _ci-csr/data/empty.csv
+          git add -f _ci-csr
+      - name: Check again with the page covered, expecting a pass
+        uses: ./check-sources-record
+        with:
+          whole-tree: 'true'
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/sources.csv'
+          fail: 'true'
+      # The same page against a record with no rows must fail, which proves
+      # sources-file reaches the script.
+      - name: Check again against an empty record, expecting a failure
+        id: csr-sources-file-failure
+        continue-on-error: true
+        uses: ./check-sources-record
+        with:
+          whole-tree: 'true'
+          pages: '_ci-csr/chapters/*.qmd'
+          sources-file: '_ci-csr/data/empty.csv'
+          fail: 'true'
+      - name: Assert the empty-record call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.csr-sources-file-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the empty-record call to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-csr || true
+          rm -rf _ci-csr
+
   # check-lab-exposition is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-lab-exposition@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The
@@ -5572,6 +5736,96 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-inline-examples || true
           rm -rf _ci-inline-examples
+
+  # check-equation-runs is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-equation-runs@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly.
+  equation-runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-equation-runs unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-equation-runs/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-equation-runs
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a sentence that lists three equations one after another, and
+      # assert that the check blocks by default and warns with fail off.
+      - name: Stage a run of three equations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-equation-runs
+          printf '%s\n' 'The calls unwind as $a = 1$, $b = 2$ and $c = 3$.' > _ci-equation-runs/page.qmd
+          git add -f _ci-equation-runs/page.qmd
+      - name: Check the staged run with fail off, expecting a warning only
+        shell: bash
+        env:
+          CER_WHOLE_TREE: 'true'
+          CER_GLOBS: '_ci-equation-runs/*.qmd'
+          CER_FAIL: 'false'
+        run: |
+          set -euo pipefail
+          out=$(python3 check-equation-runs/check-equation-runs.py)
+          echo "$out"
+          grep -q '^::warning file=_ci-equation-runs/page.qmd,line=1' <<<"$out" \
+            || { echo "::error::expected a warning for the staged run"; exit 1; }
+      - name: Check again with the default fail, expecting a failure
+        id: equation-runs-expected-failure
+        continue-on-error: true
+        uses: ./check-equation-runs
+        with:
+          whole-tree: 'true'
+          globs: '_ci-equation-runs/*.qmd'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.equation-runs-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-equation-runs with the default fail to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with a minimum of four equations, expecting a pass
+        shell: bash
+        env:
+          CER_WHOLE_TREE: 'true'
+          CER_GLOBS: '_ci-equation-runs/*.qmd'
+          CER_MIN_EQUATIONS: '4'
+          CER_FAIL: 'true'
+        run: |
+          set -euo pipefail
+          python3 check-equation-runs/check-equation-runs.py
+      - name: Check again with no base, expecting a skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(python3 check-equation-runs/check-equation-runs.py)
+          echo "$out"
+          grep -q '^Skipping the equation-runs' <<<"$out" \
+            || { echo "::error::expected a skip with no base ref"; exit 1; }
+      - name: Remove the staged run
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-equation-runs || true
+          rm -rf _ci-equation-runs
 
   # check-nested-resource-callouts is brand new, so its reusable workflow's
   # internal `uses: Morrison-Lab/gha/check-nested-resource-callouts@v3` does not
