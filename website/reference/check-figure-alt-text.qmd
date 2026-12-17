@@ -46,7 +46,6 @@ Give each figure alt text that says what it shows:
 or, for a chunk:
 
 ```markdown
-#| label: fig-venn
 #| fig-cap: "The union of two sets."
 #| fig-alt: "Venn diagram of two overlapping circles, A and B, both shaded."
 ```
