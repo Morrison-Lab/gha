@@ -1,0 +1,65 @@
+name: Check figure alt text
+description: >-
+  Diff-scoped check that flags a figure or image with no text alternative,
+  when the diff adds a line to it: a Markdown image with empty alt text and
+  no `fig-alt`, an `<img>` tag with no `alt` attribute, or an executable
+  code chunk that makes a figure (label `fig-...` or a `fig-cap`) with no
+  `fig-alt`. WCAG 2.1 success criterion 1.1.1 asks for a text alternative
+  for every image (Morrison-Lab/gha#2510).
+  `<!-- check-figure-alt-text: allow: reason -->` on the flagged line or the
+  line before (for a chunk, the line before its opening fence) exempts it.
+  Scoped to lines a diff adds (an added line whose exact text was also
+  deleted in the same diff counts as moved). Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only figures with a line added since this
+      ref are checked. On a pull request the reusable workflow passes
+      `HEAD^1`, the base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every figure the corpus already carries.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.md *.Rmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a figure or image has no alt text
+      (else non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check figure alt text
+      shell: bash
+      env:
+        CFA_BASE_REF: ${{ inputs.base-ref }}
+        CFA_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CFA_GLOBS: ${{ inputs.globs }}
+        CFA_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CFA_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-figure-alt-text.py"
