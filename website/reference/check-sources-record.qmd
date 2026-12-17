@@ -61,11 +61,14 @@ and put the new page's path in `covers`.
 Read each license from the work itself, not from a catalog.
 
 Reviewer: confirm each new row's license against the work it names,
-and that its `outcome` fits that license:
-`link-only` for no license, all rights reserved, or a no-derivatives license,
-`adapt-public` for a license that allows derivatives, non-commercial and share-alike ones included,
-and `adapt-private` only for an item that would reveal an answer to graded work,
-used only in a private repository.
+and that its `outcome` fits that license.
+
+- `link-only` fits a work with no license or a no-derivatives license,
+  and one whose rights are all reserved.
+- `adapt-public` fits a license that allows derivatives,
+  including the non-commercial and share-alike ones.
+- `adapt-private` fits only an item that would reveal an answer to graded work,
+  used only in a private repository.
 
 ## License notices on adapted items
 
@@ -75,7 +78,8 @@ must have that license text, exactly as the row writes it,
 in each page its `covers` names, or in a subfile the page includes.
 The notes' own prose is under another license,
 so each adapted item carries its own credit and license line,
-such as "Adapted from *Discrete Mathematics: An Open Introduction* by Oscar Levin, CC BY-NC-SA 4.0".
+such as "Adapted from *Discrete Mathematics: An Open Introduction*
+by Oscar Levin, CC BY-NC-SA 4.0".
 Case and line breaks do not matter in the match.
 In a diff-scoped run, a row is checked only when the pull request changes the record,
 a page the row covers, or a file that page includes.
