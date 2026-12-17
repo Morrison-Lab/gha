@@ -6676,7 +6676,7 @@
     "href": "reference/check-equation-runs.html#inputs",
     "title": "check-equation-runs.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nmin-equations\n3\nFewest equations in a run that is reported; at least 2\n\n\nfail\nfalse\nFail on a finding; false warns\n\n\nwhole-tree\nfalse\nCheck every line, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nmin-equations\n3\nFewest equations in a run that is reported; at least 2\n\n\nfail\ntrue\nFail on a finding; false reports warnings only\n\n\nwhole-tree\nfalse\nCheck every line, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
     "crumbs": [
       "Overview",
       "Reference",
