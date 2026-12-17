@@ -174,7 +174,11 @@ def test_main_notes_when_no_definitions_exist(tmp_path, monkeypatch, capsys):
     subprocess.run(["git", "add", "a.qmd"], check=True)
     monkeypatch.setenv("EXB_WHOLE_TREE", "true")
     assert exb.main() == 0
-    assert "::notice::No #def- titles" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    # Logged, not annotated: an annotation gate counting notices would fail
+    # on it (Morrison-Lab/dsa#16).
+    assert "No #def- titles" in out
+    assert "::notice::" not in out
 
 
 def test_main_is_silent_when_no_scanned_line_changed(tmp_path, monkeypatch, capsys):

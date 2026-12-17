@@ -574,12 +574,12 @@ def main() -> int:
     severity = "error" if fail else "warning"
     findings = 0
     defined, index = corpus(globs)
-    # Only say so when there are lines to judge: a repository with no
-    # definitions yet, on a PR that touches no scanned file, would otherwise
-    # get a notice on every run, and an annotation gate counting notices
-    # fails on it (Morrison-Lab/dsa#15, Morrison-Lab/afl#18).
+    # Say so in the log only, never as an annotation: a repository with no
+    # definitions yet is not a defect, and an annotation gate counting
+    # notices failed on every PR that touched a scanned file
+    # (Morrison-Lab/dsa#16, Morrison-Lab/afl#19).
     if not defined and wanted:
-        print("::notice::No #def- titles found in the scanned files, so no title word can be "
+        print("No #def- titles found in the scanned files, so no title word can be "
               "reported as a defined term; the check reports nothing.")
     for rel in sorted(wanted):
         try:
