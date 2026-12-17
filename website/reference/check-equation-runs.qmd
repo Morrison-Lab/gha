@@ -2,7 +2,7 @@
 title: "check-equation-runs.yml"
 ---
 
-Diff-scoped, warn-only check for psw's rule,
+Diff-scoped, blocking check for psw's rule,
 in its "One equals sign per line" section,
 that three or more equations listed one after another in a sentence
 go in a display, one equation on each row
@@ -101,10 +101,11 @@ The psw finding is the counter-example of the rule.
 A few are judgment calls,
 such as "for `$n = 1$`, `$n = 2$`, and `$n = 3$`",
 which reads well in a sentence.
-That judgment is why the check warns by default.
-In a repository whose annotation gate fails on warnings,
-a finding still blocks the pull request that adds it,
-so the writer must display the run or mark it.
+The check still blocks by default,
+because it reads only the lines a pull request adds:
+the writer displays the run,
+or marks a judgment call with an allow comment and its reason.
+Set `fail: false` to report warnings only.
 
 ## Scope
 

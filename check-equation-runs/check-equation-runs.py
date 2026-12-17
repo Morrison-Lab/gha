@@ -38,6 +38,10 @@ Design notes, in the model of ``check-inline-examples``:
 - **Diff-scoped by default.** A sentence is reported when a PR adds one of
   its lines. An added line whose exact text was also deleted in the diff
   counts as moved.
+- **Blocking by default.** It reads only the lines a PR adds, so a finding
+  is always one the PR introduced, and a run that reads well in a sentence
+  takes an allow comment with its reason. Before the default changed, the
+  whole-tree measurements were mostly real runs.
 - **Skip, not fall back.** With no base ref, or when the diff cannot be
   computed, the check skips with a warning. ``CER_WHOLE_TREE=true`` scans
   the whole tree, which measures how many runs a corpus carries.
@@ -49,8 +53,8 @@ Configuration (environment variables, set by the composite action):
   CER_PATHS_IGNORE    Comma/newline-separated glob patterns to skip.
   CER_MIN_EQUATIONS   Fewest equations listed one after another that is
                       reported (default: 3).
-  CER_FAIL            "true" => error annotations and a
-                      failing exit; "false" (the default) => warnings only.
+  CER_FAIL            "true" (the default) => error annotations and a
+                      failing exit; "false" => warnings only.
   CER_WHOLE_TREE      "true" => scan every tracked matching file in full.
 """
 
@@ -73,7 +77,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 DEFAULT_GLOBS = "*.qmd"
 DEFAULT_MIN_EQUATIONS = 3
-_DEFAULT_FAIL = False
+_DEFAULT_FAIL = True
 ALLOW_RE = re.compile(r"check-equation-runs:\s*allow:\s*[^\s-]")
 
 ADVICE = (

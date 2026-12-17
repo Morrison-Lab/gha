@@ -1,6 +1,6 @@
 name: Check equation runs
 description: >-
-  Diff-scoped, warn-only check that flags a sentence listing three or more
+  Diff-scoped, blocking check that flags a sentence listing three or more
   inline equations one after another (joined only by commas, semicolons,
   "and" or "or"), which belong in a display, one equation on each row.
   `<!-- check-equation-runs: allow: <reason> -->` on one of the sentence's
@@ -37,10 +37,10 @@ inputs:
     default: '3'
   fail:
     description: >-
-      Fail the action on a finding. Defaults to 'false' (warn-only), because
-      whether a short run reads better as a display is the writer's
-      judgment.
-    default: 'false'
+      Fail the action on a finding. Defaults to 'true': the check reads only
+      the lines a PR adds, and a run that reads well in a sentence takes an
+      allow comment. 'false' reports warnings only.
+    default: 'true'
 runs:
   using: composite
   steps:

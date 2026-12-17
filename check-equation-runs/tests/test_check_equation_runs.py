@@ -190,14 +190,14 @@ def test_run_check_skips_an_empty_base(repo):
     assert cer.run_check("", ["*.qmd"], [], False, 3).skipped
 
 
-def test_main_warns_by_default_and_fails_with_fail(repo, monkeypatch, capsys):
+def test_main_fails_by_default_and_warns_with_fail_off(repo, monkeypatch, capsys):
     (repo / "a.qmd").write_text("A sentence.\n\n" + RUN)
     monkeypatch.setenv("CER_BASE_REF", "HEAD")
-    assert cer.main() == 0
-    assert "::warning file=a.qmd,line=3::" in capsys.readouterr().out
-    monkeypatch.setenv("CER_FAIL", "true")
     assert cer.main() == 1
     assert "::error file=a.qmd,line=3::" in capsys.readouterr().out
+    monkeypatch.setenv("CER_FAIL", "false")
+    assert cer.main() == 0
+    assert "::warning file=a.qmd,line=3::" in capsys.readouterr().out
 
 
 def test_main_reads_min_equations(repo, monkeypatch, capsys):
@@ -223,13 +223,13 @@ def test_main_skips_with_no_base(repo, capsys):
 
 def test_defaults_agree_between_script_action_and_workflow():
     action = (_DIR / "action.yml").read_text(encoding="utf-8")
-    assert cer._DEFAULT_FAIL is False
-    assert "default: 'false'" in action.split("  fail:")[1]
+    assert cer._DEFAULT_FAIL is True
+    assert "default: 'true'" in action.split("  fail:")[1]
     assert f"default: '{cer.DEFAULT_MIN_EQUATIONS}'" in action.split("min-equations:")[1]
     assert cer.DEFAULT_GLOBS == "*.qmd"
     assert "default: '*.qmd'" in action.split("globs:")[1]
     workflow = (_DIR.parent / ".github" / "workflows"
                 / "check-equation-runs.yml").read_text(encoding="utf-8")
-    assert "default: false" in workflow.split("      fail:")[1]
+    assert "default: true" in workflow.split("      fail:")[1]
     assert f"default: '{cer.DEFAULT_MIN_EQUATIONS}'" in workflow.split("min-equations:")[1]
     assert "default: '*.qmd'" in workflow.split("globs:")[1]

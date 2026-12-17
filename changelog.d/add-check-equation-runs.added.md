@@ -1,6 +1,6 @@
 - `check-equation-runs`:
   add a composite action and a reusable workflow.
-  The check is diff-scoped and warn-only.
+  The check is diff-scoped and blocks by default.
   It flags a sentence that lists three or more inline equations
   one after another,
   joined only by commas, semicolons, "and", or "or"

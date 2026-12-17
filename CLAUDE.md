@@ -961,7 +961,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It skips fences, display math, comments, front matter, headings, and tables, reads list items as separate sentences, exempts moved lines, and skips rather than falling back when there is no base.
   Measured 2026-12-17 with `whole-tree: true`: 45 hits in mcsg, 15 in mcs, 9 in csci201, 7 in dsc, and 1 each in ifp and psw.
   It found none in afl or dsa.
-  Whether a short run reads better as a display is the writer's judgment, so it is warn-only by default (`fail: false`), and its reference page holds the writer and reviewer instructions.
+  It reads only added lines, so it blocks by default (`fail: true`), and a run that reads well in a sentence takes an allow comment; its reference page holds the writer and reviewer instructions.
   The allow comment needs a reason, on one of the sentence's lines or the line before its paragraph: `<!-- check-equation-runs: allow: <reason> -->`.
   It takes its git, diff, and file helpers from `check-common/diffscope.py` and its masking from `check-common/mdmask.py`, so keep `check-common` beside it.
   Its env vars use the `CER_` prefix.

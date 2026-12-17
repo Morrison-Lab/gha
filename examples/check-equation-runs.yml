@@ -1,5 +1,5 @@
 # Copy to .github/workflows/check-equation-runs.yml in your repo.
-# Diff-scoped, warn-only check: flags a sentence that lists three or more
+# Diff-scoped, blocking check: flags a sentence that lists three or more
 # inline equations one after another, which belong in a display, one
 # equation on each row.
 # <!-- check-equation-runs: allow: reason --> exempts a sentence.
@@ -19,4 +19,4 @@ jobs:
       # globs: '*.qmd'                         # pathspecs to check (recursive)
       # paths-ignore: 'mds/**,latex-macros/**' # skip vendored or submodule paths
       # min-equations: '3'                     # fewest equations in a run that is reported
-      # fail: true                             # block instead of warn (defaults to false)
+      # fail: false                            # warn instead of block (defaults to true)

@@ -39,9 +39,10 @@ on:
         default: '3'
       fail:
         description: >-
-          Fail the workflow on a finding. Defaults to false (warn-only).
+          Fail the workflow on a finding. Defaults to true; false reports
+          warnings only.
         type: boolean
-        default: false
+        default: true
 
 jobs:
   check-equation-runs:

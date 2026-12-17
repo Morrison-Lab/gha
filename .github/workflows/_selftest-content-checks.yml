@@ -5476,7 +5476,7 @@ jobs:
         with:
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
       # Stage a sentence that lists three equations one after another, and
-      # assert that the check warns by default and blocks with fail on.
+      # assert that the check blocks by default and warns with fail off.
       - name: Stage a run of three equations
         shell: bash
         run: |
@@ -5484,25 +5484,25 @@ jobs:
           mkdir -p _ci-equation-runs
           printf '%s\n' 'The calls unwind as $a = 1$, $b = 2$ and $c = 3$.' > _ci-equation-runs/page.qmd
           git add -f _ci-equation-runs/page.qmd
-      - name: Check the staged run with the default fail, expecting a warning only
+      - name: Check the staged run with fail off, expecting a warning only
         shell: bash
         env:
           CER_WHOLE_TREE: 'true'
           CER_GLOBS: '_ci-equation-runs/*.qmd'
+          CER_FAIL: 'false'
         run: |
           set -euo pipefail
           out=$(python3 check-equation-runs/check-equation-runs.py)
           echo "$out"
           grep -q '^::warning file=_ci-equation-runs/page.qmd,line=1' <<<"$out" \
             || { echo "::error::expected a warning for the staged run"; exit 1; }
-      - name: Check again with fail on, expecting a failure
+      - name: Check again with the default fail, expecting a failure
         id: equation-runs-expected-failure
         continue-on-error: true
         uses: ./check-equation-runs
         with:
           whole-tree: 'true'
           globs: '_ci-equation-runs/*.qmd'
-          fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -5510,7 +5510,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$OUTCOME" != "failure" ]; then
-            echo "::error::expected check-equation-runs with fail on to fail, got outcome='$OUTCOME'"
+            echo "::error::expected check-equation-runs with the default fail to fail, got outcome='$OUTCOME'"
             exit 1
           fi
       - name: Check again with a minimum of four equations, expecting a pass
