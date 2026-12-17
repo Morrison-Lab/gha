@@ -63,8 +63,30 @@ Read each license from the work itself, not from a catalog.
 Reviewer: confirm each new row's license against the work it names,
 and that its `outcome` fits that license:
 `link-only` for no license, all rights reserved, or a no-derivatives license,
-`adapt-private` for a non-commercial license, used only in a private repository,
-and `adapt-public` for a license that allows derivatives in public.
+`adapt-public` for a license that allows derivatives, non-commercial and share-alike ones included,
+and `adapt-private` only for an item that would reveal an answer to graded work,
+used only in a private repository.
+
+## License notices on adapted items
+
+A row whose `outcome` is `adapt-public` and whose `license` names a
+non-commercial (`NC`) or share-alike (`SA`) license
+must have that license text, exactly as the row writes it,
+in each page its `covers` names, or in a subfile the page includes.
+The notes' own prose is under another license,
+so each adapted item carries its own credit and license line,
+such as "Adapted from *Discrete Mathematics: An Open Introduction* by Oscar Levin, CC BY-NC-SA 4.0".
+Case and line breaks do not matter in the match.
+In a diff-scoped run, a row is checked only when the pull request changes the record,
+a page the row covers, or a file that page includes.
+
+Writer: when you adapt an item from an NC or SA work,
+put a credit and license line in the item's div,
+writing the license exactly as the row's `license` field writes it.
+
+Reviewer: confirm the line sits in the adapted item itself,
+not only at the foot of the page,
+and that it names the work, its author, and its license.
 
 ## Scope
 
