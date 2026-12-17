@@ -1,0 +1,34 @@
+[
+  {
+    "type": "system",
+    "subtype": "init"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "content": [
+        {
+          "type": "text",
+          "text": "## Code review\n\nThe structured-output fixture diff reads cleanly.\n\n### Verdict\n\n**Ready for merge.**\n\n<!-- review-data:\n{\"schema_version\": \"1.1\", \"reviewer\": \"claude\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": []}\n-->\n\nCorrection: on a second read, `a.sh` line three drops the exit status of the pipe.\n\n### Verdict\n\n**Needs more work.**\n"
+        }
+      ]
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 6,
+    "total_cost_usd": 0.5,
+    "permission_denials_count": 0,
+    "structured_output": {
+      "schema_version": "1.1",
+      "reviewer": "claude",
+      "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+      "verdict": "CLEAN",
+      "findings": [],
+      "detailed_assessment": "see --!> here, where the fixture checks comment escaping.",
+      "holistic_assessment": "No regression risk was found in the fixture diff."
+    }
+  }
+]

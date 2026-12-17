@@ -1260,6 +1260,9 @@ jobs:
       - name: Run fail-check fixture tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-fixture-tests.sh
+      - name: Run structured-verdict schema tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-structured-verdict-tests.sh
       - name: Run parse-workflow-ref fixture tests
         shell: bash
         run: bash .github/actions/parse-workflow-ref/tests/run-tests.sh
