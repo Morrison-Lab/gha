@@ -177,6 +177,26 @@ def test_main_notes_when_no_definitions_exist(tmp_path, monkeypatch, capsys):
     assert "::notice::No #def- titles" in capsys.readouterr().out
 
 
+def test_main_is_silent_when_no_scanned_line_changed(tmp_path, monkeypatch, capsys):
+    # A repository with no definitions, on a PR that touches no scanned file,
+    # gets no notice: an annotation gate counting notices would fail on it
+    # every run (Morrison-Lab/dsa#15).
+    import subprocess
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    subprocess.run(["git", "config", "user.email", "t@example.com"], check=True)  # phi-allow
+    subprocess.run(["git", "config", "user.name", "t"], check=True)
+    (tmp_path / "a.qmd").write_text(exercise("Gamma kernel", "Find it."))
+    subprocess.run(["git", "add", "a.qmd"], check=True)
+    subprocess.run(["git", "commit", "-qm", "base"], check=True)
+    (tmp_path / "ci.yml").write_text("on: push\n")
+    subprocess.run(["git", "add", "ci.yml"], check=True)
+    subprocess.run(["git", "commit", "-qm", "ci only"], check=True)
+    monkeypatch.setenv("EXB_BASE_REF", "HEAD~1")
+    assert exb.main() == 0
+    assert "::notice::" not in capsys.readouterr().out
+
+
 # False-positive classes found by the whole-tree runs on lds, mds, pds, sds
 # and psw (gha#1481). Each case passes only through the rule named.
 
