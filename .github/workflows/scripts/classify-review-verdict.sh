@@ -164,18 +164,24 @@ _UNSETTLED_PRIOR_RE = re.compile(
 )
 
 
-# "did not re-read them" is an unsettled finding only when the same sentence
-# names findings ("the earlier findings ... I did not re-check them"). A bare
-# "them" can be the PR description and the issue (Morrison-Lab/qwx#7).
+# "did not re-read them" is an unsettled finding unless the same sentence
+# names something else for "them" to mean, such as the PR description and the
+# issue (Morrison-Lab/qwx#7). The default stays fail-closed: a "them" with no
+# such antecedent in its own sentence, "The earlier findings are open. I did
+# not re-check them.", still counts.
 _RECHECK_THEM_RE = re.compile(
     r"(?i)\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+them\b"
 )
+_OTHER_ANTECEDENT_RE = re.compile(
+    r"(?i)\b(?:descriptions?|issues?|diffs?|prs?|pull\s+requests?|commits?|files?|lines?|hunks?|pages?|sources?)\b"
+)
 
 
-def _recheck_them_names_findings(joined):
+def _recheck_them_is_unsettled(joined):
     for m in _RECHECK_THEM_RE.finditer(joined):
         sentence_start = max(joined.rfind(c, 0, m.start()) for c in ".!?\n") + 1
-        if re.search(r"(?i)\bfindings?\b", joined[sentence_start:m.start()]):
+        before = joined[sentence_start:m.start()]
+        if re.search(r"(?i)\bfindings?\b", before) or not _OTHER_ANTECEDENT_RE.search(before):
             return True
     return False
 
@@ -185,7 +191,7 @@ def _has_unsettled_prior_findings():
         return False
     stripped_lines = strip_machine_payloads(strip_quoted_strings(strip_code_spans(text.splitlines())))
     joined = "\n".join(stripped_lines)
-    return bool(_UNSETTLED_PRIOR_RE.search(joined)) or _recheck_them_names_findings(joined)
+    return bool(_UNSETTLED_PRIOR_RE.search(joined)) or _recheck_them_is_unsettled(joined)
 
 
 def record(clean, slug):

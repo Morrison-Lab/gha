@@ -2840,6 +2840,12 @@ All earlier findings are fixed at this head.
 **Ready for merge**" \
 "true" "ready-for-merge"
 
+run_test "gha#2270: findings in one sentence and not re-checking them in the next fails closed" \
+"### Verdict
+
+**Ready for merge.** The earlier findings are still open. I did not re-check them." \
+"false" "unsettled-prior-findings"
+
 run_test "gha#2270: not re-checking them after naming the findings fails closed" \
 "### Verdict
 
