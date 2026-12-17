@@ -1,0 +1,61 @@
+name: Check equation runs
+description: >-
+  Diff-scoped, warn-only check that flags a sentence listing three or more
+  inline equations one after another (joined only by commas, semicolons,
+  "and" or "or"), which belong in a display, one equation on each row.
+  `<!-- check-equation-runs: allow: <reason> -->` on one of the sentence's
+  lines or the line before its paragraph exempts it.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`.
+      Needs the base commit in history (checkout with fetch-depth: 0); when
+      the diff can't be computed the check is skipped with a warning rather
+      than scanning the whole tree.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus.
+    default: 'false'
+  globs:
+    description: Space-separated git pathspecs of tracked files to check.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  min-equations:
+    description: >-
+      Fewest inline equations, listed one after another in a sentence, that
+      is reported. At least 2.
+    default: '3'
+  fail:
+    description: >-
+      Fail the action on a finding. Defaults to 'false' (warn-only), because
+      whether a short run reads better as a display is the writer's
+      judgment.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check equation runs
+      shell: bash
+      env:
+        CER_BASE_REF: ${{ inputs.base-ref }}
+        CER_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CER_GLOBS: ${{ inputs.globs }}
+        CER_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CER_MIN_EQUATIONS: ${{ inputs.min-equations }}
+        CER_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-equation-runs.py"
