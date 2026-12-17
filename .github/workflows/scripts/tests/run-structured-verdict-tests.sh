@@ -39,9 +39,16 @@ elif [[ "$template_keys" != "$schema_keys" ]]; then
   fail "schema required keys differ from the prompt template: template=[$(echo $template_keys)] schema=[$(echo $schema_keys)]"
 fi
 
+# The accepted set is read from the classifier's payload branches
+# (`payload_verdict == "X"`), not typed here, so a verdict the classifier
+# gains or drops turns this check red.
+classifier="$root/.github/workflows/scripts/classify-review-verdict.sh"
+accepted="$(sed -n 's/.*payload_verdict == "\([A-Z_]*\)".*/\1/p' "$classifier" | sort -u | paste -sd' ' -)"
 verdicts="$(jq -r '.properties.verdict.enum | sort | join(" ")' "$schema")"
-if [[ "$verdicts" != "CLEAN NOT_CLEAN SKIPPED" ]]; then
-  fail "verdict enum is [$verdicts], expected CLEAN NOT_CLEAN SKIPPED"
+if [[ -z "$accepted" ]]; then
+  fail "found no payload_verdict branches in $classifier"
+elif [[ "$verdicts" != "$accepted" ]]; then
+  fail "verdict enum is [$verdicts], the classifier accepts [$accepted]"
 fi
 
 if (( failures > 0 )); then

@@ -194,8 +194,11 @@ on:
           schema (the Claude Code CLI's --json-schema), and append that JSON
           to the posted review as its last review-data payload, so the
           verdict classifier reads a schema-checked value instead of one
-          scraped from prose (gha#2494). Off by default while it is tried;
-          a run whose reply never matches the schema ends in an error.
+          scraped from prose (gha#2494). Off by default while it is tried.
+          The JSON can only tighten the verdict: a structured CLEAN is
+          dropped when the prose does not classify clean. A run that
+          returns no structured verdict posts its prose review, classified
+          as before; one that runs out of schema retries fails the review.
         type: boolean
         default: false
       use-ai-config:
@@ -1422,10 +1425,14 @@ jobs:
       # A hard SDK error or high-denial stub (gha#198) is excluded, and so is
       # a background-agent stub (gha#551: an executed background spawn parked
       # the turn; the guard withholds stub_review, so this gate never fires).
+      # gha#2494: with structured-verdict on, claude-code-action fails the step
+      # whenever the result carries no structured_output, which a stub never
+      # does, so a stub there is admitted on stub_review alone.
       - name: Retry Claude Code Review after a stub result or action short-circuit
         id: claude-review-retry
         if: >-
-          (steps.claude-review.outcome == 'success' || steps.fail-check.outputs.no_execution_file == 'true') &&
+          (steps.claude-review.outcome == 'success' || steps.fail-check.outputs.no_execution_file == 'true' ||
+           (inputs.structured-verdict && steps.fail-check.outputs.stub_review == 'true')) &&
           steps.fail-check.outcome == 'failure' &&
           (steps.fail-check.outputs.stub_review == 'true' || steps.fail-check.outputs.action_short_circuit == 'true')
         continue-on-error: true

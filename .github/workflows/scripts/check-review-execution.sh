@@ -123,11 +123,16 @@ subtype="$(jq -r '.subtype // ""' <<< "$result")"
 # wins) and every other reader of that marker take the checked value rather
 # than whatever the prose payload said. A hidden comment, so the rendered
 # review does not change. Only an object with a string schema_version and
-# verdict is appended; anything else leaves the text as it was. "-->" inside a
-# string is written as "--\u003e", which is the same JSON but cannot close the
-# HTML comment early.
+# verdict is appended; anything else leaves the text as it was.
+# The checked value may only TIGHTEN the verdict: a structured CLEAN is
+# appended only when the text as written already classifies clean, so a prose
+# rejection or a gha#857 retraction cannot be overridden by a model-supplied
+# CLEAN. A classifier failure counts as not clean.
+# Every "<" and ">" is written as "\u003c" / "\u003e", which is the same JSON
+# (they occur only inside strings) but cannot close the HTML comment early,
+# by "-->" or by HTML5's "--!>".
 append_structured_payload() {
-  local file="$1" payload
+  local file="$1" payload verdict prose_clean
   payload="$(jq -c '
     .structured_output
     | select(type == "object"
@@ -136,7 +141,16 @@ append_structured_payload() {
     | . + {source: "json-schema"}
   ' <<< "$result" 2>/dev/null || true)"
   [[ -n "$payload" ]] || return 0
-  payload="${payload//-->/--\\u003e}"
+  verdict="$(jq -r '.verdict' <<< "$payload")"
+  if [[ "$verdict" == "CLEAN" ]]; then
+    prose_clean="$(GITHUB_OUTPUT=/dev/null bash "$(dirname "${BASH_SOURCE[0]}")/classify-review-verdict.sh" "$file" 2>/dev/null | grep -x 'clean=true' || true)"
+    if [[ -z "$prose_clean" ]]; then
+      echo "::warning::The structured verdict is CLEAN but the review text does not classify clean; the structured verdict was not appended, so the text decides (gha#2494)."
+      return 0
+    fi
+  fi
+  payload="${payload//</\\u003c}"
+  payload="${payload//>/\\u003e}"
   printf '\n\n<!-- review-data:\n%s\n-->\n' "$payload" >> "$file"
   echo "Appended the schema-checked structured_output verdict to the review text (gha#2494)."
 }
