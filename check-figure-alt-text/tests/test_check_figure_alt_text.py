@@ -83,6 +83,22 @@ def test_decorative_img_tag_with_empty_alt_passes():
     assert found('<img src="rule.png" alt="">\n') == []
 
 
+def test_multiline_img_tag_without_alt_is_flagged():
+    assert found('<img\n  src="a.png"\n  width="50%">\n') == [("img-tag", 1, 3)]
+
+
+def test_multiline_img_tag_with_alt_on_later_line_passes():
+    assert found('<img src="a.png"\n  alt="A map.">\n') == []
+
+
+def test_text_after_multiline_img_tag_is_still_read():
+    assert found('<img src="a.png"\n  alt="A map."> ![](b.png)\n') == [("image", 2, 2)]
+
+
+def test_unclosed_img_tag_ends_at_blank_line():
+    assert found('<img src="a.png"\n\nalt="x" >\n') == []
+
+
 # -- chunks ----------------------------------------------------------------------
 
 def test_figure_chunk_without_fig_alt_is_flagged():

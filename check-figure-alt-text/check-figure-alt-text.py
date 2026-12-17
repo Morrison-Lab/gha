@@ -73,6 +73,7 @@ ALLOW_RE = re.compile(r"<!--\s*check-figure-alt-text:\s*allow:\s*(\S[^>]*?)\s*--
 # a bracket, which a lab figure's alt never does.
 IMAGE_RE = re.compile(r"!\[([^\[\]]*)\]\([^)]*\)(\{[^}]*\})?")
 IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.I)
+IMG_OPEN_RE = re.compile(r"<img\b[^>]*$", re.I)
 ALT_ATTR_RE = re.compile(r"\balt\s*=", re.I)
 FIG_ALT_ATTR_RE = re.compile(r"\bfig-alt\s*=\s*(\"[^\"]*\S[^\"]*\"|'[^']*\S[^']*'|[^\s\"'}]+)")
 # A chunk option line: `#| key: value`, also `%%|` (mermaid) and `//|` (dot).
@@ -137,6 +138,7 @@ def scan_file(lines: List[str]) -> List[Finding]:
     fence: Optional[str] = None
     chunk: Optional[Tuple[int, str, Dict[str, str]]] = None  # (start, info, options)
     in_comment = False
+    open_tag: Optional[Tuple[int, str]] = None  # (start line, tag text so far)
     for i, raw in enumerate(lines):
         if fence is not None:
             m = mdmask.FENCE_RE.match(raw)
@@ -157,11 +159,28 @@ def scan_file(lines: List[str]) -> List[Finding]:
         text, in_comment = mdmask.mask_markdown_line(raw, in_comment)
         m = mdmask.FENCE_RE.match(text)
         if m:
+            open_tag = None
             fence = m.group(1)
             info = raw[m.end(1):].strip()
             if info.startswith("{") and not info.startswith("{="):
                 chunk = (i, info, {})
             continue
+        if open_tag is not None:
+            # An <img> tag that began on an earlier line: HTML lets its
+            # attributes run across lines, and a blank line ends it.
+            close = text.find(">")
+            if not text.strip():
+                open_tag = None
+            elif close < 0:
+                open_tag = (open_tag[0], open_tag[1] + " " + text.strip())
+                continue
+            else:
+                tag_text = open_tag[1] + " " + text[:close + 1].strip()
+                if not ALT_ATTR_RE.search(tag_text) and not _allowed(lines, open_tag[0]):
+                    findings.append(Finding(open_tag[0] + 1, i + 1, "img-tag",
+                                            tag_text[:70]))
+                open_tag = None
+                text = " " * (close + 1) + text[close + 1:]
         if _allowed(lines, i):
             continue
         for im in IMAGE_RE.finditer(text):
@@ -171,6 +190,9 @@ def scan_file(lines: List[str]) -> List[Finding]:
         for tag in IMG_TAG_RE.finditer(text):
             if not ALT_ATTR_RE.search(tag.group(0)):
                 findings.append(Finding(i + 1, i + 1, "img-tag", tag.group(0)[:70]))
+        unclosed = IMG_OPEN_RE.search(text)
+        if unclosed:
+            open_tag = (i, unclosed.group(0).strip())
     return findings
 
 
