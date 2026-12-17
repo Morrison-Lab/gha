@@ -1659,7 +1659,7 @@ cookieconsent.run({
 <td><code>structured-verdict</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Also take the verdict as JSON checked against a schema (the Claude Code CLI’s <code>--json-schema</code>), appended to the posted review as its last review-data payload, so the verdict classifier reads a checked value rather than one scraped from prose (gha#2494). A run whose reply never matches the schema ends in an error.</td>
+<td>Also take the verdict as JSON checked against a schema (the Claude Code CLI’s <code>--json-schema</code>), appended to the posted review as its last review-data payload, so the verdict classifier reads a checked value rather than one scraped from prose (gha#2494). The JSON can only tighten the verdict: a structured CLEAN is dropped when the prose does not classify clean. A run with no structured verdict posts its prose review, classified as before; one that runs out of schema retries fails the review.</td>
 </tr>
 <tr class="odd">
 <td><code>use-ai-config</code></td>
