@@ -142,7 +142,7 @@ _UNSETTLED_PRIOR_RE = re.compile(
     r"\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+"
     # "those" or "these" before another noun names that thing, not the
     # findings: "I did not re-check those lines" (Morrison-Lab/csci201#164).
-    rf"(?:them|(?:those|these)(?!\s+{_NOT_FINDINGS})|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
+    rf"(?:(?:those|these)(?!\s+{_NOT_FINDINGS})|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
     # "they remain for the author to settle"
     r"\bremains?\s+for\s+the\s+(?:author|maintainer|reviewer)s?\s+to\s+(?:settle|resolve|verify|confirm|check)\b|"
     # "the earlier findings remain unsettled / unverified / unchecked"
@@ -164,11 +164,34 @@ _UNSETTLED_PRIOR_RE = re.compile(
 )
 
 
+# "did not re-read them" is an unsettled finding unless the same sentence
+# names something else for "them" to mean, such as the PR description and the
+# issue (Morrison-Lab/qwx#7). The default stays fail-closed: a "them" with no
+# such antecedent in its own sentence, "The earlier findings are open. I did
+# not re-check them.", still counts.
+_RECHECK_THEM_RE = re.compile(
+    r"(?i)\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+them\b"
+)
+_OTHER_ANTECEDENT_RE = re.compile(
+    r"(?i)\b(?:descriptions?|pr\s+bod(?:y|ies)|pull\s+request\s+bod(?:y|ies))\b"
+)
+
+
+def _recheck_them_is_unsettled(joined):
+    for m in _RECHECK_THEM_RE.finditer(joined):
+        sentence_start = max(joined.rfind(c, 0, m.start()) for c in ".!?\n") + 1
+        before = joined[sentence_start:m.start()]
+        if re.search(r"(?i)\bfindings?\b", before) or not _OTHER_ANTECEDENT_RE.search(before):
+            return True
+    return False
+
+
 def _has_unsettled_prior_findings():
     if not text:
         return False
     stripped_lines = strip_machine_payloads(strip_quoted_strings(strip_code_spans(text.splitlines())))
-    return bool(_UNSETTLED_PRIOR_RE.search("\n".join(stripped_lines)))
+    joined = "\n".join(stripped_lines)
+    return bool(_UNSETTLED_PRIOR_RE.search(joined)) or _recheck_them_is_unsettled(joined)
 
 
 def record(clean, slug):
