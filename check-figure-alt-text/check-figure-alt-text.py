@@ -74,7 +74,8 @@ ALLOW_RE = re.compile(r"<!--\s*check-figure-alt-text:\s*allow:\s*(\S[^>]*?)\s*--
 IMAGE_RE = re.compile(r"!\[([^\[\]]*)\]\([^)]*\)(\{[^}]*\})?")
 IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.I)
 IMG_OPEN_RE = re.compile(r"<img\b[^>]*$", re.I)
-ALT_ATTR_RE = re.compile(r"\balt\s*=", re.I)
+# `alt=` as a whole attribute name, so `data-alt=` and `x-alt=` do not count.
+ALT_ATTR_RE = re.compile(r"(?<![\w-])alt\s*=", re.I)
 FIG_ALT_ATTR_RE = re.compile(r"\bfig-alt\s*=\s*(\"[^\"]*\S[^\"]*\"|'[^']*\S[^']*'|[^\s\"'}]+)")
 # A chunk option line: `#| key: value`, also `%%|` (mermaid) and `//|` (dot).
 OPTION_RE = re.compile(r"^\s*(?:#|%%|//)\|\s*([\w.-]+)\s*:\s*(.*?)\s*$")
@@ -190,13 +191,16 @@ def scan_file(lines: List[str]) -> List[Finding]:
                 chunk = (i, info, {})
                 key_indent = last_key = None
             continue
+        holding = False
         if pending is not None:
             close = text.find(pending.closer)
             if not text.strip():
                 pending = None
             elif close < 0:
                 pending = pending._replace(text=pending.text + " " + text.strip())
-                continue
+                # Still read the line for images, so an unclosed tag cannot
+                # hide one; only the tag scan waits for the closer.
+                holding = True
             else:
                 body = pending.text + " " + text[:close + 1].strip()
                 has_alt = (ALT_ATTR_RE if pending.kind == "img-tag"
@@ -212,12 +216,14 @@ def scan_file(lines: List[str]) -> List[Finding]:
             if im.group(1).strip():
                 continue
             attrs = im.group(2) or ""
-            if not attrs and text[im.end():].startswith("{"):
+            if not attrs and not holding and text[im.end():].startswith("{"):
                 pending = _Pending(i, "image", text[im.end():].strip(), "}",
                                    im.group(0))
                 continue
             if not FIG_ALT_ATTR_RE.search(attrs):
                 findings.append(Finding(i + 1, i + 1, "image", im.group(0)[:70]))
+        if holding:
+            continue
         for tag in IMG_TAG_RE.finditer(text):
             if not ALT_ATTR_RE.search(tag.group(0)):
                 findings.append(Finding(i + 1, i + 1, "img-tag", tag.group(0)[:70]))

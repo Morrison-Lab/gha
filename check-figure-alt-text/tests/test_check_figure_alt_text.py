@@ -129,6 +129,15 @@ def test_image_attribute_block_spanning_lines_without_fig_alt_is_flagged():
     assert found('![](a.png){width="70%"\n  .center}\n') == [("image", 1, 2)]
 
 
+def test_data_alt_attribute_is_not_alt():
+    assert found('<img src="a.png" data-alt="x">\n') == [("img-tag", 1, 1)]
+    assert found('<img src="a.png"\n  x-alt="x">\n') == [("img-tag", 1, 2)]
+
+
+def test_image_inside_unclosed_img_tag_paragraph_is_read():
+    assert found('<img src="a"\nfoo bar\n![](x.png)\n') == [("image", 3, 3)]
+
+
 def test_unclosed_img_tag_ends_at_blank_line():
     assert found('<img src="a.png"\n\nalt="x" >\n') == []
 
