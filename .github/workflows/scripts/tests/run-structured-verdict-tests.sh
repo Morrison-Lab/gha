@@ -17,10 +17,13 @@ root="$(cd "$here/../../../.." && pwd)"
 schema="$root/.github/actions/run-claude-review-attempt/review-verdict.schema.json"
 action="$root/.github/actions/run-claude-review-attempt/action.yml"
 failures=0
+ran=0
 fail() { echo "::error::$1"; failures=$((failures + 1)); }
 
+ran=$((ran + 1))
 jq -e . "$schema" > /dev/null || fail "schema is not valid JSON"
 
+ran=$((ran + 1))
 if grep -q "'" "$schema"; then
   fail "schema holds a single quote, which ends the --json-schema argument early"
 fi
@@ -33,6 +36,7 @@ template_keys="$(
     | sed -n 's/^ *"\([a-z_]*\)":.*/\1/p' | sort
 )"
 schema_keys="$(jq -r '.required[]' "$schema" | sort)"
+ran=$((ran + 1))
 if [[ -z "$template_keys" ]]; then
   fail "found no review-data template in $action"
 elif [[ "$template_keys" != "$schema_keys" ]]; then
@@ -45,6 +49,7 @@ fi
 classifier="$root/.github/workflows/scripts/classify-review-verdict.sh"
 accepted="$(sed -n 's/.*payload_verdict == "\([A-Z_]*\)".*/\1/p' "$classifier" | sort -u | paste -sd' ' -)"
 verdicts="$(jq -r '.properties.verdict.enum | sort | join(" ")' "$schema")"
+ran=$((ran + 1))
 if [[ -z "$accepted" ]]; then
   fail "found no payload_verdict branches in $classifier"
 elif [[ "$verdicts" != "$accepted" ]]; then
@@ -55,4 +60,4 @@ if (( failures > 0 )); then
   echo "::error::$failures structured-verdict check(s) failed"
   exit 1
 fi
-echo "structured-verdict schema: 4 checks passed"
+echo "structured-verdict schema: $ran checks passed"
