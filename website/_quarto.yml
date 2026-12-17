@@ -130,6 +130,7 @@ website:
           - reference/check-equation-labels.qmd
           - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
+          - reference/check-sources-record.qmd
           - reference/check-visualization-figures.qmd
           - reference/check-geometric-figures.qmd
           - reference/check-self-contained-captions.qmd
