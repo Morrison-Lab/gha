@@ -125,7 +125,7 @@ so existing runs are displayed when someone edits them anyway.
 | `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
 | `paths-ignore` | none | Comma or newline separated globs to skip |
 | `min-equations` | `3` | Fewest equations in a run that is reported; at least 2 |
-| `fail` | `false` | Fail on a finding; `false` warns |
+| `fail` | `true` | Fail on a finding; `false` reports warnings only |
 | `whole-tree` | `false` | Check every line, to measure a corpus |
 | `python-version` | `3.x` | Python version |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
