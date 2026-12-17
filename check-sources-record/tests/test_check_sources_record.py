@@ -240,6 +240,12 @@ NOTICE = "Adapted from *DMOI* by Oscar Levin, CC BY-NC-SA 4.0.\n"
     ("CC BY-NC-SA 4.0", "link-only", False),
     ("CC BY-NC-SA 4.0", "adapt-private", False),
     ("Apache-2.0", "adapt-public", False),
+    ("Attribution-NonCommercial-ShareAlike 4.0 International",
+     "adapt-public", True),
+    ("CC BY Non-Commercial 4.0", "adapt-public", True),
+    ("CC BY Share Alike 4.0", "adapt-public", True),
+    ("CC BY 4.0, data from the sa county office", "adapt-public", False),
+    ("CC BY 4.0 (nc state)", "adapt-public", False),
 ])
 def test_which_rows_need_a_notice(license_text, outcome, needed):
     assert csr.needs_notice(outcome, license_text) is needed
@@ -281,6 +287,31 @@ def test_notice_removed_from_a_subfile_is_reported(repo):
     _commit(repo, "chapters/sets.qmd",
             "{{< include _subfiles/sets/_x_exm.qmd >}}\n")
     _write(repo, "chapters/_subfiles/sets/_x_exm.qmd", "Example.\n")
+    assert _paths(_run("HEAD")) == ["chapters/sets.qmd"]
+
+
+def test_deleting_the_subfile_that_held_the_notice_is_reported(repo):
+    _commit(repo, "data/sources.csv", HEADER + NC_ROW)
+    _commit(repo, "chapters/_subfiles/sets/_x_exm.qmd", NOTICE)
+    _commit(repo, "chapters/sets.qmd",
+            "{{< include _subfiles/sets/_x_exm.qmd >}}\n")
+    (repo / "chapters/_subfiles/sets/_x_exm.qmd").unlink()
+    report = _run("HEAD")
+    assert _paths(report) == ["chapters/sets.qmd"]
+    assert "cannot be read" in report.findings[0].message
+
+
+def test_a_covered_page_that_does_not_exist_is_reported(repo):
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    report = _run("HEAD")
+    assert _paths(report) == ["data/sources.csv"]
+    assert "does not exist" in report.findings[0].message
+
+
+def test_allow_pragma_does_not_lift_a_notice(repo):
+    _commit(repo, "chapters/sets.qmd",
+            "<!-- check-sources-record: allow: index page -->\nSets.\n")
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
     assert _paths(_run("HEAD")) == ["chapters/sets.qmd"]
 
 

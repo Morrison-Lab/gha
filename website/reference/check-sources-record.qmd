@@ -73,16 +73,21 @@ and that its `outcome` fits that license.
 ## License notices on adapted items
 
 A row whose `outcome` is `adapt-public` and whose `license` names a
-non-commercial (`NC`) or share-alike (`SA`) license
-must have that license text, exactly as the row writes it,
+non-commercial or share-alike license
+(an `NC` or `SA` token, or the word spelled out, as in "NonCommercial")
+must have the row's `license` text
 in each page its `covers` names, or in a subfile the page includes.
+The match ignores case and line breaks.
 The notes' own prose is under another license,
 so each adapted item carries its own credit and license line,
 such as "Adapted from *Discrete Mathematics: An Open Introduction*
 by Oscar Levin, CC BY-NC-SA 4.0".
-Case and line breaks do not matter in the match.
-In a diff-scoped run, a row is checked only when the pull request changes the record,
-a page the row covers, or a file that page includes.
+In a diff-scoped run, a row is checked only when the pull request
+changes the record, a page the row covers, or a file that page includes.
+A covered page that does not exist, or an include that cannot be read,
+is reported too, since the notice may have been in it.
+Neither the allow comment nor `paths-ignore` lifts a notice,
+because an adapted item keeps its source's terms wherever it sits.
 
 Writer: when you adapt an item from an NC or SA work,
 put a credit and license line in the item's div,

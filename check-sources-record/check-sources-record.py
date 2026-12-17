@@ -20,17 +20,21 @@ exactly the ten columns the rule names, and ``kind`` and ``outcome`` must take
 the rule's values. A ``none found`` row may leave them empty.
 
 An ``adapt-public`` row whose license is NonCommercial or ShareAlike (an
-``NC`` or ``SA`` token, as in ``CC BY-NC-SA 4.0``) also needs a license
+``NC`` or ``SA`` token, as in ``CC BY-NC-SA 4.0``, or the words spelled out,
+as in ``Attribution-NonCommercial-ShareAlike 4.0``) also needs a license
 notice: each page in its ``covers``, with the files it includes, must hold
 the row's ``license`` text, because the notes' own prose is CC BY and the
 adapted item keeps its source's terms (Ezra's choice of 2026-12-17). The
 comparison ignores case and runs of whitespace. Notices are checked when the
 PR edits the sources file or a covered page or one of its includes, and on a
-whole-tree run.
+whole-tree run. A covered page that does not exist, or an include that
+cannot be read, is reported, since the notice may have been in it.
 
 ``<!-- check-sources-record: allow: <reason> -->`` anywhere in a page exempts
-it, for a page that teaches no subject matter (a syllabus stub, an index). A
-pragma with no reason exempts nothing.
+it from needing a row, for a page that teaches no subject matter (a syllabus
+stub, an index). A pragma with no reason exempts nothing. Neither the pragma
+nor ``paths-ignore`` lifts a license notice: a page that adapts an NC or SA
+work keeps its terms wherever it sits.
 
 Design notes, in the model of ``check-submodule-includes``:
 
@@ -79,6 +83,8 @@ RULE = ("Morrison-Lab/ai-config shared/workflow/survey-open-materials.md, "
         "Morrison-Lab/gha#2509")
 
 NOTICE_TOKEN_RE = re.compile(r"(?<![A-Za-z])(NC|SA)(?![A-Za-z])")
+NOTICE_WORD_RE = re.compile(r"non[-\s]?commercial|share[-\s]?alike",
+                            re.IGNORECASE)
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+([^\s>]+)\s*>\}\}")
 
 ALLOW_RE = re.compile(
@@ -147,7 +153,8 @@ def read_sources(rel: str, text: Optional[str]) -> Sources:
 def needs_notice(outcome: str, license_text: str) -> bool:
     """An adapted NC or SA work must carry its own license line."""
     return (outcome == "adapt-public"
-            and bool(NOTICE_TOKEN_RE.search(license_text.upper())))
+            and bool(NOTICE_TOKEN_RE.search(license_text)
+                     or NOTICE_WORD_RE.search(license_text)))
 
 
 def _squash(text: str) -> str:
@@ -159,7 +166,8 @@ def with_includes(page: str) -> List[str]:
 
     A nested include resolves against the top-level page's directory, so
     every path is joined to the page's directory (or the root, for a leading
-    ``/``). A missing file is skipped; the render reports it.
+    ``/``). A file that cannot be read is listed too, so a diff that deletes
+    it still selects the row, and ``notice_findings`` reports it.
     """
     root = posixpath.dirname(page)
     seen: List[str] = []
@@ -168,10 +176,10 @@ def with_includes(page: str) -> List[str]:
         rel = todo.pop()
         if rel in seen:
             continue
+        seen.append(rel)
         text = _read(rel)
         if text is None:
             continue
-        seen.append(rel)
         for target in INCLUDE_RE.findall(text):
             target = target.strip("\"'")
             joined = (target.lstrip("/") if target.startswith("/")
@@ -196,9 +204,23 @@ def notice_findings(sources: str, notices: List[Notice],
             continue
         want = _squash(notice.license)
         for page, files in files_by_page.items():
-            if not files:
+            texts = {rel: _read(rel) for rel in files}
+            missing = [rel for rel, text in texts.items() if text is None]
+            if page in missing:
+                findings.append(Finding(sources, notice.line, (
+                    f"Row {notice.line} of {sources} names '{page}' in "
+                    f"'covers', but that page does not exist. Correct the "
+                    f"path, or drop it from 'covers' if the page is gone "
+                    f"({RULE}).")))
                 continue
-            text = _squash(" ".join(_read(rel) or "" for rel in files))
+            if missing:
+                findings.append(Finding(page, 1, (
+                    f"This page includes {', '.join(missing)}, which "
+                    f"cannot be read, so the '{notice.license}' notice for "
+                    f"row {notice.line} of {sources} cannot be checked. "
+                    f"Fix the include path ({RULE}).")))
+                continue
+            text = _squash(" ".join(texts.values()))
             if want in text:
                 continue
             findings.append(Finding(page, 1, (
