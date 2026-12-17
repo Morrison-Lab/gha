@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Fail when a dependency-graph node links to a page or anchor the rendered site lacks.
 
 `dependency-graph.js` links each node of this site to `<pages><page>.html#<div>`,
