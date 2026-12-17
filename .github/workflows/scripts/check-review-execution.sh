@@ -117,6 +117,29 @@ if [[ -n "$total_cost_usd" ]]; then
 fi
 is_error="$(jq -r '.is_error // false' <<< "$result")"
 subtype="$(jq -r '.subtype // ""' <<< "$result")"
+# gha#2494: with structured-verdict on, the result event carries the verdict
+# as schema-checked JSON in structured_output. Append it to the posted text as
+# the LAST review-data payload, so classify-review-verdict.sh (last marker
+# wins) and every other reader of that marker take the checked value rather
+# than whatever the prose payload said. A hidden comment, so the rendered
+# review does not change. Only an object with a string schema_version and
+# verdict is appended; anything else leaves the text as it was. "-->" inside a
+# string is written as "--\u003e", which is the same JSON but cannot close the
+# HTML comment early.
+append_structured_payload() {
+  local file="$1" payload
+  payload="$(jq -c '
+    .structured_output
+    | select(type == "object"
+             and (.schema_version | type) == "string"
+             and (.verdict | type) == "string")
+    | . + {source: "json-schema"}
+  ' <<< "$result" 2>/dev/null || true)"
+  [[ -n "$payload" ]] || return 0
+  payload="${payload//-->/--\\u003e}"
+  printf '\n\n<!-- review-data:\n%s\n-->\n' "$payload" >> "$file"
+  echo "Appended the schema-checked structured_output verdict to the review text (gha#2494)."
+}
 # A verdict line: optional leading blockquote / list / heading / bold
 # markers, then "verdict" (case-insensitive). Matches `### Verdict`,
 # `**Verdict:**`, `Verdict:`, `> Verdict`, `- Verdict:`; a stub
@@ -859,6 +882,7 @@ if [[ "$is_error" == "true" || "$subtype" == error_* ]]; then
   # retryability for a shape nobody has evidence about.
   if [[ "$subtype" == "success" ]] && has_verdict "$all_text_file"; then
     echo "::warning::Claude review reported is_error=true with subtype=success, but a complete verdict was already posted -- treating as a completed review rather than failing the check (gha#391; the is_error cause is unestablished)."
+    append_structured_payload "$review_text_file"
     echo "review_text_file=$review_text_file" >> "$GITHUB_OUTPUT"
     echo "Claude review completed with an anomalous is_error flag (subtype=success); a verdict was posted."
     exit 0
@@ -977,5 +1001,6 @@ if grep -qiE 'deferred.{0,40}hold off|honoring that request and stopping here wi
   echo "::error::Claude review deferred because of a session-lock claim comment — claim comments block parallel pushes, not automated review (gha#527)."
   exit 1
 fi
+append_structured_payload "$review_text_file"
 echo "review_text_file=$review_text_file" >> "$GITHUB_OUTPUT"
 echo "Claude review completed cleanly (subtype=$subtype)."

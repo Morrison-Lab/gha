@@ -188,6 +188,16 @@ on:
           way a caller can influence which model reviews its PRs (gha#186).
         type: string
         default: ''
+      structured-verdict:
+        description: >-
+          Also ask the reviewer for its verdict as JSON checked against a
+          schema (the Claude Code CLI's --json-schema), and append that JSON
+          to the posted review as its last review-data payload, so the
+          verdict classifier reads a schema-checked value instead of one
+          scraped from prose (gha#2494). Off by default while it is tried;
+          a run whose reply never matches the schema ends in an error.
+        type: boolean
+        default: false
       use-ai-config:
         description: >-
           Install the Morrison-Lab/ai-config plugin (ai-config@Morrison-Lab), so
@@ -1316,6 +1326,7 @@ jobs:
           show-full-output: ${{ inputs.show-full-output }}
           allowed-bots: ${{ inputs.allowed-bots }}
           model: ${{ inputs.model }}
+          structured-verdict: ${{ inputs.structured-verdict }}
           use-ai-config: ${{ inputs.use-ai-config }}
           use-posit-skills: ${{ inputs.use-posit-skills }}
           extra-plugin-marketplaces: ${{ inputs.plugin-marketplaces }}
@@ -1437,6 +1448,7 @@ jobs:
           show-full-output: ${{ inputs.show-full-output }}
           allowed-bots: ${{ inputs.allowed-bots }}
           model: ${{ inputs.model }}
+          structured-verdict: ${{ inputs.structured-verdict }}
           use-ai-config: ${{ inputs.use-ai-config }}
           use-posit-skills: ${{ inputs.use-posit-skills }}
           extra-plugin-marketplaces: ${{ inputs.plugin-marketplaces }}

@@ -23,6 +23,8 @@ fixtures_dir="$script_dir/fixtures"
 #               claude-code-review.yml retries)
 #   skip      — it exits 0 and writes quota_exhausted=true (graceful skip)
 declare -A expected=(
+  [structured-output-overrides-prose-payload.json]=pass
+  [structured-output-malformed-ignored.json]=pass
   [genuine-finished-review.json]=pass
   [stub-pr171-waiting-background-agents.json]=fail-stub
   [stub-pr171-remaining-review-agents.json]=fail-stub
@@ -244,6 +246,9 @@ declare -A expected=(
 # For `pass` fixtures where the posted review_text_file's content matters
 # (gha#173): the block it must contain, and a block it must NOT contain.
 declare -A must_contain=(
+  # gha#2494: the schema-checked structured_output is appended as the last
+  # review-data payload, so it outranks the prose payload's CLEAN.
+  [structured-output-overrides-prose-payload.json]='"source":"json-schema"'
   # gha#857 review, finding 4: this was the LAST pass fixture with no content
   # assertion at all (verdict-label-format.json, the other one on origin/main,
   # gained its needle earlier in this branch), which made it the only one the
@@ -321,6 +326,8 @@ declare -A must_contain=(
 # gha#808 review: a second must-contain needle where one fixture pins two
 # claims. Checked exactly like must_contain.
 declare -A must_also_contain=(
+  # A "-->" inside a string must not close the hidden comment early.
+  [structured-output-overrides-prose-payload.json]='quote --\u003e breaks the comment'
   [verdict-redrafted-thrice.json]='delta-pass tail is retained'
   # gha#850: the last correction, so the span still runs to the end.
   [verdict-then-appended-correction.json]='lambda-pass correction'
@@ -370,6 +377,12 @@ declare -A max_verdict_headings=(
 # behaviour exists as the contract (gha#857 review round 2, finding 10, and
 # round 3, finding 4).
 declare -A expected_verdict=(
+  # gha#2494: the prose and its own payload say CLEAN; the appended
+  # structured_output says NOT_CLEAN, and the last payload decides.
+  [structured-output-overrides-prose-payload.json]='clean=false verdict=needs-more-work'
+  # A structured_output that is not an object is not appended, so the
+  # prose payload decides as before.
+  [structured-output-malformed-ignored.json]='clean=true verdict=ready-for-merge'
   # gha#862: its correction quotes the payload marker in an inline code span.
   # Pre-#862, strip_machine_payloads saw the unterminated `<!--` inside that
   # span and blanked the body. With spans stripped first, it correctly classifies clean.
@@ -405,6 +418,7 @@ declare -A expected_verdict=(
 )
 
 declare -A must_not_contain=(
+  [structured-output-malformed-ignored.json]='json-schema'
   # gha#857 review round 7: at EXACTLY half the later block supersedes, so the
   # first draft must not be posted. With `>` instead of `>=` it is kept and
   # this needle appears.
@@ -511,6 +525,8 @@ assert_log() {
 # an exact cost regardless of its pass/fail/fail-stub/skip outcome. Values
 # are each fixture's result.total_cost_usd, verbatim as `jq -r` prints it.
 declare -A expected_cost=(
+  [structured-output-overrides-prose-payload.json]=0.5
+  [structured-output-malformed-ignored.json]=0.5
   [genuine-finished-review.json]=0.42
   [spawn-denials-only-retryable.json]=4.21
   [verdict-split-across-blocks.json]=1.11

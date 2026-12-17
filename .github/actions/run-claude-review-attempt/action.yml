@@ -125,6 +125,15 @@ inputs:
       flag entirely, falling through to claude-code-action's own default.
     required: false
     default: ''
+  structured-verdict:
+    description: >-
+      'true' to pass review-verdict.schema.json beside this file as the
+      Claude Code CLI's --json-schema, so the run's result event carries a
+      schema-checked structured_output (gha#2494). check-review-execution.sh
+      appends it to the review text as the last review-data payload. Any
+      other value leaves claude_args as before.
+    required: false
+    default: 'false'
   use-ai-config:
     description: >-
       'true' (the default) to install the Morrison-Lab/ai-config plugin
@@ -256,6 +265,21 @@ runs:
           cat "$GUIDANCE_FILE"
           echo "$delim"
         } >> "$GITHUB_OUTPUT"
+
+    # gha#2494: the schema lives in a file beside this one rather than in the
+    # claude_args expression, because format() would need every brace doubled.
+    # It is compacted to one line and single-quoted; it holds no single quote,
+    # which run-structured-verdict-tests.sh checks.
+    - name: Build structured-verdict arguments
+      id: verdict-schema
+      if: inputs.structured-verdict == 'true'
+      shell: bash
+      env:
+        SCHEMA_FILE: ${{ github.action_path }}/review-verdict.schema.json
+      run: |
+        set -euo pipefail
+        schema="$(jq -c . "$SCHEMA_FILE")"
+        echo "args= --json-schema '$schema'" >> "$GITHUB_OUTPUT"
 
     - name: Run Claude Code Review
       id: run
@@ -616,7 +640,7 @@ runs:
           --allowedTools
           "Bash,Edit(//tmp/**),WebFetch,WebSearch"
           --disallowedTools
-          "Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git push:*),Bash(*git-push.sh*),Bash(gh pr comment:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr review:*),Bash(gh pr lock:*),Bash(gh pr unlock:*),Bash(gh pr update-branch:*),Bash(gh pr revert:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh issue close:*),Bash(gh issue reopen:*),Bash(gh issue edit:*),Bash(gh issue delete:*),Bash(gh issue develop:*),Bash(gh issue lock:*),Bash(gh issue unlock:*),Bash(gh issue pin:*),Bash(gh issue unpin:*),Bash(gh issue transfer:*),Bash(gh api:*),Bash(gh release:*),Bash(gh workflow run:*),Bash(gh run cancel:*),Bash(gh run rerun:*),Bash(gh secret:*),Bash(gh variable:*),Bash(gh repo edit:*),Bash(gh repo delete:*),Bash(gh label:*),Bash(gh cache delete:*),Bash(*check-pr-fully-clean*),Bash(*check-mr-fully-clean*),Bash(gh pr checks:*),Bash(gh pr status:*),Bash(gh run:*),Bash(*statusCheckRollup*),Bash(*mergeStateStatus*),Bash(*mergeable*),Bash(*check-runs*),Bash(*check-suites*),mcp__github_ci,ScheduleWakeup,SendMessage,Monitor,Agent,Task"${{ inputs.model != '' && format(' --model {0}', inputs.model) || '' }}
+          "Bash(git add:*),Bash(git commit:*),Bash(git rm:*),Bash(git push:*),Bash(*git-push.sh*),Bash(gh pr comment:*),Bash(gh pr create:*),Bash(gh pr merge:*),Bash(gh pr close:*),Bash(gh pr reopen:*),Bash(gh pr edit:*),Bash(gh pr ready:*),Bash(gh pr review:*),Bash(gh pr lock:*),Bash(gh pr unlock:*),Bash(gh pr update-branch:*),Bash(gh pr revert:*),Bash(gh issue create:*),Bash(gh issue comment:*),Bash(gh issue close:*),Bash(gh issue reopen:*),Bash(gh issue edit:*),Bash(gh issue delete:*),Bash(gh issue develop:*),Bash(gh issue lock:*),Bash(gh issue unlock:*),Bash(gh issue pin:*),Bash(gh issue unpin:*),Bash(gh issue transfer:*),Bash(gh api:*),Bash(gh release:*),Bash(gh workflow run:*),Bash(gh run cancel:*),Bash(gh run rerun:*),Bash(gh secret:*),Bash(gh variable:*),Bash(gh repo edit:*),Bash(gh repo delete:*),Bash(gh label:*),Bash(gh cache delete:*),Bash(*check-pr-fully-clean*),Bash(*check-mr-fully-clean*),Bash(gh pr checks:*),Bash(gh pr status:*),Bash(gh run:*),Bash(*statusCheckRollup*),Bash(*mergeStateStatus*),Bash(*mergeable*),Bash(*check-runs*),Bash(*check-suites*),mcp__github_ci,ScheduleWakeup,SendMessage,Monitor,Agent,Task"${{ inputs.model != '' && format(' --model {0}', inputs.model) || '' }}${{ steps.verdict-schema.outputs.args }}
           --append-system-prompt
           "This is a review-only run. Report every issue you find as part
           of your review. Do NOT modify, stage, commit, or push files, and
