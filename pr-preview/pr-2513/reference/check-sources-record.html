@@ -87,9 +87,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-571acde573a3a9828925b70c56ca5ce3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-7134d449cefb76948513ebf7ab01abc5.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-571acde573a3a9828925b70c56ca5ce3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1526,9 +1526,12 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#the-record" id="toc-the-record" class="nav-link active" data-scroll-target="#the-record">The record</a></li>
-  <li><a href="#what-is-checked" id="toc-what-is-checked" class="nav-link" data-scroll-target="#what-is-checked">What is checked</a></li>
-  <li><a href="#writer-and-reviewer-instructions" id="toc-writer-and-reviewer-instructions" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions">Writer and reviewer instructions</a></li>
+  <li><a href="#what-is-checked" id="toc-what-is-checked" class="nav-link" data-scroll-target="#what-is-checked">What is checked</a>
+  <ul class="collapse">
+  <li><a href="#new-pages-and-the-record" id="toc-new-pages-and-the-record" class="nav-link" data-scroll-target="#new-pages-and-the-record">New pages and the record</a></li>
   <li><a href="#license-notices-on-adapted-items" id="toc-license-notices-on-adapted-items" class="nav-link" data-scroll-target="#license-notices-on-adapted-items">License notices on adapted items</a></li>
+  </ul></li>
+  <li><a href="#writer-and-reviewer-instructions" id="toc-writer-and-reviewer-instructions" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions">Writer and reviewer instructions</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1621,9 +1624,18 @@ cookieconsent.run({
 </section>
 <section id="what-is-checked" class="level2">
 <h2 class="anchored" data-anchor-id="what-is-checked">What is checked</h2>
+<section id="new-pages-and-the-record" class="level3">
+<h3 class="anchored" data-anchor-id="new-pages-and-the-record">New pages and the record</h3>
 <p>A new page is a file the diff adds that the <code>pages</code> pathspecs match and whose base name does not start with <code>_</code>, since a <code>_</code> file is a subfile. A renamed page is not new. The page passes when a row’s <code>covers</code> field, split on <code>;</code>, holds its path.</p>
 <p>Whenever the check reads the record, it also validates it: the header must be the ten columns above, each row must have ten fields, and <code>kind</code> and <code>outcome</code> must take the listed values. In diff mode the record is read only when the pull request adds a page or edits the record, so a malformed record never blocks unrelated work.</p>
 <p><code>&lt;!-- check-sources-record: allow: &lt;reason&gt; --&gt;</code> anywhere in a page exempts it, for a page that teaches no subject matter, such as a syllabus stub or an index. A pragma with no reason exempts nothing.</p>
+</section>
+<section id="license-notices-on-adapted-items" class="level3">
+<h3 class="anchored" data-anchor-id="license-notices-on-adapted-items">License notices on adapted items</h3>
+<p>A row whose <code>outcome</code> is <code>adapt-public</code> and whose <code>license</code> names a non-commercial or share-alike license (an <code>NC</code> or <code>SA</code> token, or the word spelled out, as in “NonCommercial”) must have the row’s <code>license</code> text in each page its <code>covers</code> names, or in a subfile the page includes. The match ignores case and line breaks. The notes’ own prose is under another license, so each adapted item carries its own credit and license line, such as “Adapted from <em>Discrete Mathematics: An Open Introduction</em> by Oscar Levin, CC BY-NC-SA 4.0”. In a diff-scoped run, a row is checked only when the pull request changes the record, a page the row covers, or a file that page includes. A covered page that does not exist, or an include that cannot be read, is reported too, since the notice may have been in it. Neither the allow comment nor <code>paths-ignore</code> lifts a notice, because an adapted item keeps its source’s terms wherever it sits.</p>
+<p>Writer: when you adapt an item from an NC or SA work, put a credit and license line in the item’s div, writing the license exactly as the row’s <code>license</code> field writes it.</p>
+<p>Reviewer: confirm the line sits in the adapted item itself, not only at the foot of the page, and that it names the work, its author, and its license.</p>
+</section>
 </section>
 <section id="writer-and-reviewer-instructions" class="level2">
 <h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions">Writer and reviewer instructions</h2>
@@ -1634,12 +1646,6 @@ cookieconsent.run({
 <li><code>adapt-public</code> fits a license that allows derivatives, including the non-commercial and share-alike ones.</li>
 <li><code>adapt-private</code> fits only an item that would reveal an answer to graded work, used only in a private repository.</li>
 </ul>
-</section>
-<section id="license-notices-on-adapted-items" class="level2">
-<h2 class="anchored" data-anchor-id="license-notices-on-adapted-items">License notices on adapted items</h2>
-<p>A row whose <code>outcome</code> is <code>adapt-public</code> and whose <code>license</code> names a non-commercial (<code>NC</code>) or share-alike (<code>SA</code>) license must have that license text, exactly as the row writes it, in each page its <code>covers</code> names, or in a subfile the page includes. The notes’ own prose is under another license, so each adapted item carries its own credit and license line, such as “Adapted from <em>Discrete Mathematics: An Open Introduction</em> by Oscar Levin, CC BY-NC-SA 4.0”. Case and line breaks do not matter in the match. In a diff-scoped run, a row is checked only when the pull request changes the record, a page the row covers, or a file that page includes.</p>
-<p>Writer: when you adapt an item from an NC or SA work, put a credit and license line in the item’s div, writing the license exactly as the row’s <code>license</code> field writes it.</p>
-<p>Reviewer: confirm the line sits in the adapted item itself, not only at the foot of the page, and that it names the work, its author, and its license.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
