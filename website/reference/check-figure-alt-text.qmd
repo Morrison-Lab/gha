@@ -1,0 +1,127 @@
+---
+title: "check-figure-alt-text.yml"
+---
+
+Diff-scoped, blocking check that flags a figure or image
+with no text alternative.
+[WCAG 2.1 success criterion 1.1.1](https://www.w3.org/TR/WCAG21/#non-text-content)
+asks for a text alternative for every image,
+and the 2024 ADA Title II rule
+([89 FR 31320](https://www.govinfo.gov/content/pkg/FR-2024-04-24/pdf/2024-07758.pdf))
+makes WCAG 2.1 AA the standard
+for a public university's web content and course materials.
+Quarto writes an image's `alt` attribute from `fig-alt`,
+so the check looks for it
+([gha#2510](https://github.com/Morrison-Lab/gha/issues/2510)).
+
+It reports three forms:
+
+- a Markdown image whose alt text is empty, such as `![](plot.png)`,
+  with no `fig-alt` in its attribute block;
+- an HTML `<img>` tag with no `alt` attribute;
+- an executable code chunk that makes a figure,
+  one whose label starts with `fig-` or that sets `fig-cap`,
+  with no `fig-alt`.
+
+knitr falls back to the caption when a chunk has no `fig-alt`,
+but the caption then reads twice to a screen reader,
+and it says what the figure is for rather than what it shows.
+So the lab writes `fig-alt` beside the caption,
+as ai-config's `alt-text` skill describes.
+
+Chunk options are read from `#|`, `%%|`, and `//|` lines,
+in either spelling (`fig-alt` or `fig.alt`),
+and from the chunk header, as in `{r fig-x, fig.alt="..."}`.
+The check does not read the inside of a non-executable fence,
+a code span, or an HTML comment.
+
+## For writers
+
+Give each figure alt text that says what it shows:
+
+```markdown
+![Venn diagram of two overlapping sets A and B](venn.png)
+```
+
+or, for a chunk:
+
+```markdown
+#| fig-cap: "The union of two sets."
+#| fig-alt: "Venn diagram of two overlapping circles, A and B, both shaded."
+```
+
+A decorative image, one that adds nothing a reader needs,
+takes `alt=""` in an `<img>` tag,
+or `<!-- check-figure-alt-text: allow: <reason> -->`
+on its line or the line before it
+(for a chunk, the line before its opening fence).
+A pragma with no reason exempts nothing.
+
+## For reviewers
+
+The check sees only whether alt text is present, not whether it is good.
+Read each new `fig-alt` against the rendered figure:
+it should say what the figure shows, in a sentence or two,
+and not repeat the caption.
+Question an allow pragma on a figure that carries content,
+such as a diagram or a plot.
+
+## Scope
+
+Only a finding that holds a line a pull request adds is reported:
+an image on an added line,
+or a chunk with an added line anywhere from its opening fence
+through its closing one.
+So existing figures are never reflagged.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose,
+to measure a corpus.
+Measured 2026-12-17 with `whole-tree: true`:
+20 findings in csci201 (Mermaid diagrams), 1 in dsc,
+and none in mcs, ifp, dsa, afl, or mcsg.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd *.md *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `true`        | Fail the workflow when a figure has no alt text. Set `false` for warning annotations only. |
+| `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-figure-alt-text.yml in your repo.
+name: Check figure alt text
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-figure-alt-text.yml@v3
+    # with:
+    #   globs: '*.qmd *.md *.Rmd'             # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   fail: true                             # set false to warn only (defaults to true)
+    #   whole-tree: true                       # scan every file, to measure a corpus
+```
+
+See
+[`examples/check-figure-alt-text.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-figure-alt-text.yml)
+for the full caller stub.
