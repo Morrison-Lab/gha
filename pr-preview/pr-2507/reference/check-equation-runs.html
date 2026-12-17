@@ -52,9 +52,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-571acde573a3a9828925b70c56ca5ce3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-7134d449cefb76948513ebf7ab01abc5.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-571acde573a3a9828925b70c56ca5ce3.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1516,9 +1516,9 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, warn-only check for psw’s rule, in its “One equals sign per line” section, that three or more equations listed one after another in a sentence go in a display, one equation on each row (Ezra, 2026-12-17). The motivating sentence was the solution to the recursion-tracing item of the prerequisite self-test in Morrison-Lab/csci201:</p>
+<p>Diff-scoped, blocking check for psw’s rule, in its “One equals sign per line” section, that three or more equations listed one after another in a sentence go in a display, one equation on each row (Ezra, 2026-12-17). The motivating sentence was the solution to the recursion-tracing item of the prerequisite self-test in Morrison-Lab/csci201:</p>
 <blockquote class="blockquote">
-<p>The calls unwind as <code>p(3, 4) = 3 * p(3, 3)</code>, <code>p(3, 3) = 3 * p(3, 2)</code>, <code>p(3, 2) = 3 * p(3, 1)</code>, <code>p(3, 1) = 3 * p(3, 0)</code> and <code>p(3, 0) = 1</code>. <!-- check-serial-comma: allow --></p>
+<p>The calls unwind as <code>p(3, 4) = 3 * p(3, 3)</code>, <code>p(3, 3) = 3 * p(3, 2)</code>, <code>p(3, 2) = 3 * p(3, 1)</code>, <code>p(3, 1) = 3 * p(3, 0)</code> and <code>p(3, 0) = 1</code>. <!-- check-serial-comma: allow --> <!-- check-equation-runs: allow: the motivating example --></p>
 </blockquote>
 <p>The reader has to pick each equation out of the prose, and cannot see that each one rewrites the one before. As an aligned display, one equation on each row, the chain reads top to bottom.</p>
 <p>The check counts two kinds of equation:</p>
@@ -1588,7 +1588,10 @@ cookieconsent.run({
 </tr>
 </tbody>
 </table>
-<p>Most findings read by hand were real lists: the values of a function, the degrees of a graph’s vertices, the values of a recurrence, and set-up sentences such as “let <code>$U = ...$</code>, <code>$A = ...$</code>, and <code>$B = ...$</code>”. The psw finding is the counter-example of the rule. A few are judgment calls, such as “for <code>$n = 1$</code>, <code>$n = 2$</code>, and <code>$n = 3$</code>”, which reads well in a sentence. That judgment is why the check warns by default. In a repository whose annotation gate fails on warnings, a finding still blocks the pull request that adds it, so the writer must display the run or mark it.</p>
+<!-- check-equation-runs: allow: quoted finding -->
+<p>Most findings read by hand were real lists: the values of a function, the degrees of a graph’s vertices, the values of a recurrence, and set-up sentences such as “let <code>$U = ...$</code>, <code>$A = ...$</code>, and <code>$B = ...$</code>”. The psw finding is the counter-example of the rule.</p>
+<!-- check-equation-runs: allow: quoted finding -->
+<p>A few are judgment calls, such as “for <code>$n = 1$</code>, <code>$n = 2$</code>, and <code>$n = 3$</code>”, which reads well in a sentence. The check still blocks by default, because it reads only the lines a pull request adds: the writer displays the run, or marks a judgment call with an allow comment and its reason. Set <code>fail: false</code> to report warnings only.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
