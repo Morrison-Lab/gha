@@ -37,6 +37,8 @@ which records that a survey ran and found nothing.
 
 ## What is checked
 
+### New pages and the record
+
 A new page is a file the diff adds that the `pages` pathspecs match
 and whose base name does not start with `_`, since a `_` file is a subfile.
 A renamed page is not new.
@@ -53,24 +55,7 @@ or edits the record, so a malformed record never blocks unrelated work.
 for a page that teaches no subject matter, such as a syllabus stub or an index.
 A pragma with no reason exempts nothing.
 
-## Writer and reviewer instructions
-
-Writer: before writing a new page, run the survey the rule describes,
-add a row for each work found, or one `none found` row,
-and put the new page's path in `covers`.
-Read each license from the work itself, not from a catalog.
-
-Reviewer: confirm each new row's license against the work it names,
-and that its `outcome` fits that license.
-
-- `link-only` fits a work with no license or a no-derivatives license,
-  and one whose rights are all reserved.
-- `adapt-public` fits a license that allows derivatives,
-  including the non-commercial and share-alike ones.
-- `adapt-private` fits only an item that would reveal an answer to graded work,
-  used only in a private repository.
-
-## License notices on adapted items
+### License notices on adapted items
 
 A row whose `outcome` is `adapt-public` and whose `license` names a
 non-commercial or share-alike license
@@ -96,6 +81,23 @@ writing the license exactly as the row's `license` field writes it.
 Reviewer: confirm the line sits in the adapted item itself,
 not only at the foot of the page,
 and that it names the work, its author, and its license.
+
+## Writer and reviewer instructions
+
+Writer: before writing a new page, run the survey the rule describes,
+add a row for each work found, or one `none found` row,
+and put the new page's path in `covers`.
+Read each license from the work itself, not from a catalog.
+
+Reviewer: confirm each new row's license against the work it names,
+and that its `outcome` fits that license.
+
+- `link-only` fits a work with no license or a no-derivatives license,
+  and one whose rights are all reserved.
+- `adapt-public` fits a license that allows derivatives,
+  including the non-commercial and share-alike ones.
+- `adapt-private` fits only an item that would reveal an answer to graded work,
+  used only in a private repository.
 
 ## Scope
 
