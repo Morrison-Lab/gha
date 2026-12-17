@@ -81,8 +81,8 @@ the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked file on purpose,
 to measure a corpus.
 Measured 2026-12-17 with `whole-tree: true`:
-29 findings in dsc, 20 in csci201, 6 in mcs,
-and none in ifp, dsa, or afl.
+20 findings in csci201 (Mermaid diagrams), 1 in dsc,
+and none in mcs, ifp, dsa, afl, or mcsg.
 
 ## Inputs
 

@@ -78,6 +78,8 @@ ALT_ATTR_RE = re.compile(r"\balt\s*=", re.I)
 FIG_ALT_ATTR_RE = re.compile(r"\bfig-alt\s*=\s*(\"[^\"]*\S[^\"]*\"|'[^']*\S[^']*'|[^\s\"'}]+)")
 # A chunk option line: `#| key: value`, also `%%|` (mermaid) and `//|` (dot).
 OPTION_RE = re.compile(r"^\s*(?:#|%%|//)\|\s*([\w.-]+)\s*:\s*(.*?)\s*$")
+# Any chunk option line, with the indent after the `#|` and the rest.
+OPTION_LINE_RE = re.compile(r"^\s*(?:#|%%|//)\|( *)(\S.*?)\s*$")
 
 
 class Finding(NamedTuple):
@@ -85,6 +87,14 @@ class Finding(NamedTuple):
     end: int    # 1-based last line
     kind: str   # "image", "img-tag" or "chunk"
     excerpt: str
+
+
+class _Pending(NamedTuple):
+    start: int    # 0-based line the construct opens on
+    kind: str     # "image" or "img-tag"
+    text: str     # its text so far
+    closer: str   # the character that closes it
+    excerpt: str  # what the finding quotes
 
 
 def _norm(key: str) -> str:
@@ -138,7 +148,14 @@ def scan_file(lines: List[str]) -> List[Finding]:
     fence: Optional[str] = None
     chunk: Optional[Tuple[int, str, Dict[str, str]]] = None  # (start, info, options)
     in_comment = False
-    open_tag: Optional[Tuple[int, str]] = None  # (start line, tag text so far)
+    # A construct still open at the end of a line: an <img> tag, or the
+    # attribute block of an image with empty brackets. Both may run across
+    # lines, and a blank line ends either one.
+    pending: Optional[_Pending] = None
+    # Chunk options: the indent of option keys, and the last key, so that a
+    # YAML block value (`#| fig-alt:` then indented `#|   - ...` lines) counts.
+    key_indent: Optional[int] = None
+    last_key: Optional[str] = None
     for i, raw in enumerate(lines):
         if fence is not None:
             m = mdmask.FENCE_RE.match(raw)
@@ -152,47 +169,62 @@ def scan_file(lines: List[str]) -> List[Finding]:
                     chunk = None
                 continue
             if chunk is not None:
-                om = OPTION_RE.match(raw)
-                if om:
-                    chunk[2][_norm(om.group(1))] = om.group(2)
+                cm = OPTION_LINE_RE.match(raw)
+                if cm:
+                    indent = len(cm.group(1))
+                    om = OPTION_RE.match(raw)
+                    if last_key is not None and key_indent is not None \
+                            and indent > key_indent:
+                        chunk[2][last_key] += " " + cm.group(2)
+                    elif om:
+                        key_indent, last_key = indent, _norm(om.group(1))
+                        chunk[2][last_key] = om.group(2)
             continue
         text, in_comment = mdmask.mask_markdown_line(raw, in_comment)
         m = mdmask.FENCE_RE.match(text)
         if m:
-            open_tag = None
+            pending = None
             fence = m.group(1)
             info = raw[m.end(1):].strip()
             if info.startswith("{") and not info.startswith("{="):
                 chunk = (i, info, {})
+                key_indent = last_key = None
             continue
-        if open_tag is not None:
-            # An <img> tag that began on an earlier line: HTML lets its
-            # attributes run across lines, and a blank line ends it.
-            close = text.find(">")
+        if pending is not None:
+            close = text.find(pending.closer)
             if not text.strip():
-                open_tag = None
+                pending = None
             elif close < 0:
-                open_tag = (open_tag[0], open_tag[1] + " " + text.strip())
+                pending = pending._replace(text=pending.text + " " + text.strip())
                 continue
             else:
-                tag_text = open_tag[1] + " " + text[:close + 1].strip()
-                if not ALT_ATTR_RE.search(tag_text) and not _allowed(lines, open_tag[0]):
-                    findings.append(Finding(open_tag[0] + 1, i + 1, "img-tag",
-                                            tag_text[:70]))
-                open_tag = None
+                body = pending.text + " " + text[:close + 1].strip()
+                has_alt = (ALT_ATTR_RE if pending.kind == "img-tag"
+                           else FIG_ALT_ATTR_RE).search(body)
+                if not has_alt and not _allowed(lines, pending.start):
+                    findings.append(Finding(pending.start + 1, i + 1, pending.kind,
+                                            pending.excerpt[:70]))
+                pending = None
                 text = " " * (close + 1) + text[close + 1:]
         if _allowed(lines, i):
             continue
         for im in IMAGE_RE.finditer(text):
+            if im.group(1).strip():
+                continue
             attrs = im.group(2) or ""
-            if not im.group(1).strip() and not FIG_ALT_ATTR_RE.search(attrs):
+            if not attrs and text[im.end():].startswith("{"):
+                pending = _Pending(i, "image", text[im.end():].strip(), "}",
+                                   im.group(0))
+                continue
+            if not FIG_ALT_ATTR_RE.search(attrs):
                 findings.append(Finding(i + 1, i + 1, "image", im.group(0)[:70]))
         for tag in IMG_TAG_RE.finditer(text):
             if not ALT_ATTR_RE.search(tag.group(0)):
                 findings.append(Finding(i + 1, i + 1, "img-tag", tag.group(0)[:70]))
         unclosed = IMG_OPEN_RE.search(text)
         if unclosed:
-            open_tag = (i, unclosed.group(0).strip())
+            pending = _Pending(i, "img-tag", unclosed.group(0).strip(), ">",
+                               unclosed.group(0).strip())
     return findings
 
 

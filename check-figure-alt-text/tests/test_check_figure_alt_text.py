@@ -33,6 +33,31 @@ CHUNK_ALT = CHUNK_NO_ALT.replace(
     "plot(x, y)", "#| fig-alt: \"Scatter plot rising from left to right.\"\nplot(x, y)")
 
 
+def test_fig_alt_as_yaml_list_passes():
+    src = CHUNK_NO_ALT.replace(
+        "plot(x, y)",
+        "#| fig-alt:\n#|   - >-\n#|     A rising scatter plot.\n#|   - >-\n"
+        "#|     Note: a second panel.\nplot(x, y)")
+    assert found(src) == []
+
+
+def test_fig_alt_block_scalar_passes():
+    src = CHUNK_NO_ALT.replace(
+        "plot(x, y)", "#| fig-alt: >-\n#|   A rising scatter plot.\nplot(x, y)")
+    assert found(src) == []
+
+
+def test_empty_fig_alt_followed_by_another_key_is_flagged():
+    src = CHUNK_NO_ALT.replace("plot(x, y)", "#| fig-alt:\n#| echo: false\nplot(x, y)")
+    assert found(src) == [("chunk", 3, 9)]
+
+
+def test_indented_continuation_of_another_key_does_not_count_as_fig_alt():
+    src = CHUNK_NO_ALT.replace(
+        "plot(x, y)", "#| fig-subcap:\n#|   - 'fig-alt: x'\nplot(x, y)")
+    assert found(src) == [("chunk", 3, 9)]
+
+
 def found(text: str):
     """(kind, start, end) of each finding, for a document string."""
     return [(f.kind, f.start, f.end) for f in cfa.scan_file(text.split("\n"))]
@@ -93,6 +118,15 @@ def test_multiline_img_tag_with_alt_on_later_line_passes():
 
 def test_text_after_multiline_img_tag_is_still_read():
     assert found('<img src="a.png"\n  alt="A map."> ![](b.png)\n') == [("image", 2, 2)]
+
+
+def test_image_attribute_block_spanning_lines_passes():
+    src = '![](a.png){fig-alt="A shelf of tokens.\nToken a is red." width="70%"}\n'
+    assert found(src) == []
+
+
+def test_image_attribute_block_spanning_lines_without_fig_alt_is_flagged():
+    assert found('![](a.png){width="70%"\n  .center}\n') == [("image", 1, 2)]
 
 
 def test_unclosed_img_tag_ends_at_blank_line():
