@@ -2684,7 +2684,7 @@ then makes real `uses: ./check-submodule-includes` calls over this repository an
 `check-sources-record/tests/test_check_sources_record.py` is a pytest suite over
 what a new page is (an added file matching `pages`, not a subfile, not a rename),
 what covers it (a path in a `;`-separated `covers` field, with or without a leading `./`),
-the record's validation (the header, the field count, `kind` and `outcome`, and a `none found` row),
+the record's validation (the header, the field count, each row's `kind`, each row's `outcome`, and a `none found` row),
 when the record is validated in diff mode,
 the allow comment with its required reason,
 diff scoping in throwaway git repos, the skip,
