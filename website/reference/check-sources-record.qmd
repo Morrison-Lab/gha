@@ -111,8 +111,10 @@ such as to measure how much of a site the record covers.
 Measured 2026-12-17 with `whole-tree: true`, before any of them had a record:
 every page was reported in mcs (27), ifp (41), csci201 (27),
 dsc (22), dsa (10), and afl (6).
-A caller therefore needs a seed `data/sources.csv` first,
-holding at least the header.
+A caller that sets `whole-tree: true` therefore needs
+a seed `data/sources.csv` first, holding a row for every page.
+In diff mode a caller needs no seed to wire the check in:
+the first PR that adds a page adds the record with it.
 
 ## Inputs
 
@@ -139,7 +141,7 @@ as the lab's workflow linters and CodeQL ask.
 # Diff-scoped check: fails a PR that adds a new page under chapters/ when
 # data/sources.csv has no row whose covers column names it. The rows record
 # the open-materials survey done before writing the page (Morrison-Lab/gha#2509).
-# Add a seed data/sources.csv before wiring this in.
+# No seed is needed to wire this in: the first PR that adds a chapters/ page adds data/sources.csv with it.
 # Add <!-- check-sources-record: allow: reason --> to a page that teaches
 # no subject matter. Blocking by default.
 # It needs only contents: read, granted on the job.

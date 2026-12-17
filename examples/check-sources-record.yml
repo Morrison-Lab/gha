@@ -2,7 +2,7 @@
 # Diff-scoped check: fails a PR that adds a new page under chapters/ when
 # data/sources.csv has no row whose covers column names it. The rows record
 # the open-materials survey done before writing the page (Morrison-Lab/gha#2509).
-# Add a seed data/sources.csv before wiring this in.
+# No seed is needed to wire this in: the first PR that adds a chapters/ page adds data/sources.csv with it.
 # Add <!-- check-sources-record: allow: reason --> to a page that teaches
 # no subject matter. Blocking by default.
 # It needs only contents: read, granted on the job.
