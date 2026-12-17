@@ -1,0 +1,26 @@
+# Copy to .github/workflows/check-figure-alt-text.yml in your repo.
+# Diff-scoped check: flags a figure or image with no text alternative when a
+# PR adds a line to it: an image with empty alt text, an <img> with no alt,
+# or a figure chunk (label fig-..., or a fig-cap) with no fig-alt.
+# Add #| fig-alt: "..." to the chunk, write the alt text inside the image's
+# brackets, or mark a decorative image with
+# <!-- check-figure-alt-text: allow: reason --> on the line before it.
+# Blocking by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check figure alt text
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-figure-alt-text.yml@v3
+    # with:
+    #   globs: '*.qmd *.md *.Rmd'             # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   fail: true                             # set false to warn only (defaults to true)
+    #   whole-tree: true                       # scan every file, to measure a corpus
