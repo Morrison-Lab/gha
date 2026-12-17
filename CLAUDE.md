@@ -852,6 +852,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It also validates the record: the ten-column header, the field count, and the `kind` and `outcome` values, which a `none found` row may leave empty.
   In diff mode it reads the record only when the PR adds a page or edits the record, so a malformed record does not block unrelated work.
   A renamed page is not new, moved lines play no part since it judges added files, and a missing base skips rather than falling back.
+  An `adapt-public` row whose `license` holds an `NC` or `SA` token needs that license text in each page it covers or a file the page includes (Ezra's per-item-notice decision of 2026-12-17, ai-config#6892); in diff mode a row is checked only when the PR changes the record, a covered page, or one of its includes.
   Measured 2026-12-17 with `whole-tree: true`, before any record existed: every page reported in mcs (27), ifp (41), csci201 (27), dsc (22), dsa (10), and afl (6), so a caller seeds `data/sources.csv` first.
   It blocks by default (`fail: true`).
   The allow comment needs a reason, anywhere in the page: `<!-- check-sources-record: allow: <reason> -->`.
@@ -2717,6 +2718,7 @@ what a new page is (an added file matching `pages`, not a subfile, not a rename)
 what covers it (a path in a `;`-separated `covers` field, with or without a leading `./`),
 the record's validation (the header, the field count, each row's `kind`, each row's `outcome`, and a `none found` row),
 when the record is validated in diff mode,
+which rows need a license notice and where a notice counts (the page, a nested include, across case and line breaks),
 the allow comment with its required reason,
 diff scoping in throwaway git repos, the skip,
 and the defaults that the script, `action.yml`, and the reusable workflow must agree on.

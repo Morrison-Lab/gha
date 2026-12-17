@@ -19,9 +19,22 @@ The sources file is also validated whenever it is read: its header must be
 exactly the ten columns the rule names, and ``kind`` and ``outcome`` must take
 the rule's values. A ``none found`` row may leave them empty.
 
+An ``adapt-public`` row whose license is NonCommercial or ShareAlike (an
+``NC`` or ``SA`` token, as in ``CC BY-NC-SA 4.0``, or the words spelled out,
+as in ``Attribution-NonCommercial-ShareAlike 4.0``) also needs a license
+notice: each page in its ``covers``, with the files it includes, must hold
+the row's ``license`` text, because the notes' own prose is CC BY and the
+adapted item keeps its source's terms (Ezra's choice of 2026-12-17). The
+comparison ignores case and runs of whitespace. Notices are checked when the
+PR edits the sources file or a covered page or one of its includes, and on a
+whole-tree run. A covered page that does not exist, or an include that
+cannot be read, is reported, since the notice may have been in it.
+
 ``<!-- check-sources-record: allow: <reason> -->`` anywhere in a page exempts
-it, for a page that teaches no subject matter (a syllabus stub, an index). A
-pragma with no reason exempts nothing.
+it from needing a row, for a page that teaches no subject matter (a syllabus
+stub, an index). A pragma with no reason exempts nothing. Neither the pragma
+nor ``paths-ignore`` lifts a license notice: a page that adapts an NC or SA
+work keeps its terms wherever it sits.
 
 Design notes, in the model of ``check-submodule-includes``:
 
@@ -69,6 +82,11 @@ NONE_FOUND = "none found"
 RULE = ("Morrison-Lab/ai-config shared/workflow/survey-open-materials.md, "
         "Morrison-Lab/gha#2509")
 
+NOTICE_TOKEN_RE = re.compile(r"(?<![A-Za-z])(NC|SA)(?![A-Za-z])")
+NOTICE_WORD_RE = re.compile(r"non[-\s]?commercial|share[-\s]?alike",
+                            re.IGNORECASE)
+INCLUDE_RE = re.compile(r"\{\{<\s*include\s+([^\s>]+)\s*>\}\}")
+
 ALLOW_RE = re.compile(
     r"<!--\s*check-sources-record:\s*allow:\s*(\S[^>]*?)\s*-->")
 
@@ -79,15 +97,22 @@ class Finding(NamedTuple):
     message: str
 
 
+class Notice(NamedTuple):
+    line: int        # the row's line in the sources file
+    license: str
+    pages: List[str]
+
+
 class Sources(NamedTuple):
     covered: Set[str]
     problems: List[Finding]
+    notices: List[Notice]
 
 
 def read_sources(rel: str, text: Optional[str]) -> Sources:
     """The pages a sources file covers, and what is wrong with the file."""
     if text is None:
-        return Sources(set(), [])
+        return Sources(set(), [], [])
     reader = csv.reader(io.StringIO(text))
     rows = list(reader)
     problems: List[Finding] = []
@@ -96,8 +121,9 @@ def read_sources(rel: str, text: Optional[str]) -> Sources:
         problems.append(Finding(rel, 1, (
             f"The header must be exactly '{','.join(COLUMNS)}', "
             f"but it is '{found}' ({RULE}).")))
-        return Sources(set(), problems)
+        return Sources(set(), problems, [])
     covered: Set[str] = set()
+    notices: List[Notice] = []
     for number, row in enumerate(rows[1:], start=2):
         if not any(cell.strip() for cell in row):
             continue
@@ -115,11 +141,97 @@ def read_sources(rel: str, text: Optional[str]) -> Sources:
             problems.append(Finding(rel, number, (
                 f"'{value}' is not a {column}: use one of "
                 f"{', '.join(sorted(allowed))} ({RULE}).")))
-        for page in record["covers"].split(";"):
-            page = page.strip().removeprefix("./")
-            if page:
-                covered.add(page)
-    return Sources(covered, problems)
+        row_pages = [page.strip().removeprefix("./")
+                     for page in record["covers"].split(";")]
+        row_pages = [page for page in row_pages if page]
+        covered.update(row_pages)
+        if needs_notice(record["outcome"], record["license"]):
+            notices.append(Notice(number, record["license"], row_pages))
+    return Sources(covered, problems, notices)
+
+
+def needs_notice(outcome: str, license_text: str) -> bool:
+    """An adapted NC or SA work must carry its own license line."""
+    return (outcome == "adapt-public"
+            and bool(NOTICE_TOKEN_RE.search(license_text)
+                     or NOTICE_WORD_RE.search(license_text)))
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def with_includes(page: str) -> List[str]:
+    """The page and every file it includes, as Quarto resolves them.
+
+    A nested include resolves against the top-level page's directory, so
+    every path is joined to the page's directory (or the root, for a leading
+    ``/``). A file that cannot be read is listed too, so a diff that deletes
+    it still selects the row, and ``notice_findings`` reports it.
+    """
+    root = posixpath.dirname(page)
+    seen: List[str] = []
+    todo = [page]
+    while todo:
+        rel = todo.pop()
+        if rel in seen:
+            continue
+        seen.append(rel)
+        text = _read(rel)
+        if text is None:
+            continue
+        for target in INCLUDE_RE.findall(text):
+            target = target.strip("\"'")
+            joined = (target.lstrip("/") if target.startswith("/")
+                      else posixpath.join(root, target))
+            todo.append(posixpath.normpath(joined))
+    return seen
+
+
+def notice_findings(sources: str, notices: List[Notice],
+                    changed: Optional[Set[str]]) -> List[Finding]:
+    """Covered pages of adapted NC or SA works that lack the license text.
+
+    With ``changed`` given (a diff run), a row is checked only when the PR
+    touched the sources file or one of the row's page files.
+    """
+    findings: List[Finding] = []
+    for notice in notices:
+        files_by_page = {page: with_includes(page) for page in notice.pages}
+        if changed is not None and sources not in changed and not any(
+                rel in changed
+                for files in files_by_page.values() for rel in files):
+            continue
+        want = _squash(notice.license)
+        for page, files in files_by_page.items():
+            texts = {rel: _read(rel) for rel in files}
+            missing = [rel for rel, text in texts.items() if text is None]
+            if page in missing:
+                findings.append(Finding(sources, notice.line, (
+                    f"Row {notice.line} of {sources} names '{page}' in "
+                    f"'covers', but that page does not exist. Correct the "
+                    f"path, or drop it from 'covers' if the page is gone "
+                    f"({RULE}).")))
+                continue
+            if missing:
+                findings.append(Finding(page, 1, (
+                    f"This page includes {', '.join(missing)}, which "
+                    f"cannot be read, so the '{notice.license}' notice for "
+                    f"row {notice.line} of {sources} cannot be checked. "
+                    f"Fix the include path ({RULE}).")))
+                continue
+            text = _squash(" ".join(texts.values()))
+            if want in text:
+                continue
+            findings.append(Finding(page, 1, (
+                f"Row {notice.line} of {sources} adapts a "
+                f"'{notice.license}' work into this page, so the adapted "
+                f"item needs its own credit and license line holding "
+                f"'{notice.license}', such as 'Adapted from <title> by "
+                f"<author>, {notice.license}'. The notes' own prose is "
+                f"CC BY, and an NC or SA item keeps its source's terms "
+                f"({RULE}).")))
+    return findings
 
 
 def is_page(rel: str) -> bool:
@@ -164,17 +276,18 @@ def new_pages(base_ref: str, pages: List[str]) -> Optional[List[str]]:
     return out
 
 
-def sources_changed(base_ref: str, sources: str) -> bool:
+def changed_files(base_ref: str) -> Optional[Set[str]]:
+    """Every path the diff touches since the merge base."""
     base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     if base is None or not base.strip():
-        return False
-    out = diffscope.git_paths(["diff", "--name-only", base.strip(), "--",
-                               sources])
-    return bool(out)
+        return None
+    out = diffscope.git_paths(["diff", "--name-only", base.strip()])
+    return None if out is None else {rel for rel in out if rel}
 
 
 def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
               whole_tree: bool) -> Report:
+    changed: Optional[Set[str]] = None
     if whole_tree:
         listed = diffscope.git_paths(["ls-files", "--", *pages])
         validate = True
@@ -182,7 +295,8 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
         if not base_ref:
             return Report([], 0, True)
         listed = new_pages(base_ref, pages)
-        validate = listed is not None and sources_changed(base_ref, sources)
+        changed = changed_files(base_ref) if listed is not None else None
+        validate = changed is not None and sources in changed
     if listed is None:
         return Report([], 0, True)
     targets = sorted(rel for rel in listed
@@ -200,6 +314,8 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
         findings.append(Finding(page, 1,
                                 missing_message(page, sources,
                                                 text is not None)))
+    if whole_tree or changed is not None:
+        findings.extend(notice_findings(sources, record.notices, changed))
     return Report(findings, len(targets), False)
 
 

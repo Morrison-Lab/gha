@@ -79,7 +79,7 @@ def test_leading_dot_slash_in_covers_is_dropped():
 
 
 def test_missing_file_covers_nothing_and_has_no_problems():
-    assert csr.read_sources("s.csv", None) == csr.Sources(set(), [])
+    assert csr.read_sources("s.csv", None) == csr.Sources(set(), [], [])
 
 
 # -- the allow pragma ----------------------------------------------------------
@@ -222,6 +222,110 @@ def test_paths_ignore_is_honoured(repo):
     report = csr.run_check("HEAD", csr.DEFAULT_PAGES.split(),
                            csr.DEFAULT_SOURCES, ignores, False)
     assert report.pages == 0
+
+
+# -- license notices for adapted NC or SA works -------------------------------
+
+NC_ROW = ('"DMOI","Levin, Oscar",https://example.org/dmoi,textbook,'
+          '"CC BY-NC-SA 4.0",https://example.org/dmoi,2026-12-17,'
+          "adapt-public,chapters/sets.qmd,\n")
+NOTICE = "Adapted from *DMOI* by Oscar Levin, CC BY-NC-SA 4.0.\n"
+
+
+@pytest.mark.parametrize("license_text,outcome,needed", [
+    ("CC BY-NC-SA 4.0", "adapt-public", True),
+    ("CC-BY-NC-4.0", "adapt-public", True),
+    ("CC BY-SA 4.0", "adapt-public", True),
+    ("CC BY 4.0", "adapt-public", False),
+    ("CC BY-NC-SA 4.0", "link-only", False),
+    ("CC BY-NC-SA 4.0", "adapt-private", False),
+    ("Apache-2.0", "adapt-public", False),
+    ("Attribution-NonCommercial-ShareAlike 4.0 International",
+     "adapt-public", True),
+    ("CC BY Non-Commercial 4.0", "adapt-public", True),
+    ("CC BY Share Alike 4.0", "adapt-public", True),
+    ("CC BY 4.0, data from the sa county office", "adapt-public", False),
+    ("CC BY 4.0 (nc state)", "adapt-public", False),
+])
+def test_which_rows_need_a_notice(license_text, outcome, needed):
+    assert csr.needs_notice(outcome, license_text) is needed
+
+
+def test_adapted_nc_page_without_notice_is_reported(repo):
+    _commit(repo, "chapters/sets.qmd", "Sets.\n")
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    report = _run("HEAD")
+    assert _paths(report) == ["chapters/sets.qmd"]
+    assert "CC BY-NC-SA 4.0" in report.findings[0].message
+
+
+def test_notice_in_the_page_passes(repo):
+    _commit(repo, "chapters/sets.qmd", "Sets.\n" + NOTICE)
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    assert _run("HEAD").findings == []
+
+
+def test_notice_matches_across_case_and_line_breaks(repo):
+    _commit(repo, "chapters/sets.qmd", "Sets.\nAdapted, cc by-nc-sa\n4.0.\n")
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    assert _run("HEAD").findings == []
+
+
+def test_notice_in_an_included_subfile_passes(repo):
+    _commit(repo, "chapters/_subfiles/sets/_x_exm.qmd", NOTICE)
+    _commit(repo, "chapters/_subfiles/sets/_x.qmd",
+            "{{< include _subfiles/sets/_x_exm.qmd >}}\n")
+    _commit(repo, "chapters/sets.qmd",
+            "Sets.\n{{< include _subfiles/sets/_x.qmd >}}\n")
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    assert _run("HEAD").findings == []
+
+
+def test_notice_removed_from_a_subfile_is_reported(repo):
+    _commit(repo, "data/sources.csv", HEADER + NC_ROW)
+    _commit(repo, "chapters/_subfiles/sets/_x_exm.qmd", NOTICE)
+    _commit(repo, "chapters/sets.qmd",
+            "{{< include _subfiles/sets/_x_exm.qmd >}}\n")
+    _write(repo, "chapters/_subfiles/sets/_x_exm.qmd", "Example.\n")
+    assert _paths(_run("HEAD")) == ["chapters/sets.qmd"]
+
+
+def test_deleting_the_subfile_that_held_the_notice_is_reported(repo):
+    _commit(repo, "data/sources.csv", HEADER + NC_ROW)
+    _commit(repo, "chapters/_subfiles/sets/_x_exm.qmd", NOTICE)
+    _commit(repo, "chapters/sets.qmd",
+            "{{< include _subfiles/sets/_x_exm.qmd >}}\n")
+    (repo / "chapters/_subfiles/sets/_x_exm.qmd").unlink()
+    report = _run("HEAD")
+    assert _paths(report) == ["chapters/sets.qmd"]
+    assert "cannot be read" in report.findings[0].message
+
+
+def test_a_covered_page_that_does_not_exist_is_reported(repo):
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    report = _run("HEAD")
+    assert _paths(report) == ["data/sources.csv"]
+    assert "does not exist" in report.findings[0].message
+
+
+def test_allow_pragma_does_not_lift_a_notice(repo):
+    _commit(repo, "chapters/sets.qmd",
+            "<!-- check-sources-record: allow: index page -->\nSets.\n")
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    assert _paths(_run("HEAD")) == ["chapters/sets.qmd"]
+
+
+def test_notice_not_checked_when_the_pr_touches_neither(repo):
+    _commit(repo, "chapters/sets.qmd", "Sets.\n")
+    _commit(repo, "data/sources.csv", HEADER + NC_ROW)
+    _write(repo, "index.qmd", "Home, revised.\n")
+    assert _run("HEAD").findings == []
+
+
+def test_whole_tree_checks_notices(repo):
+    _commit(repo, "chapters/sets.qmd", "Sets.\n")
+    _commit(repo, "data/sources.csv", HEADER + NC_ROW)
+    assert _paths(_run("", whole=True)) == ["chapters/sets.qmd"]
 
 
 # -- defaults and exit codes ---------------------------------------------------
