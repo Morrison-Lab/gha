@@ -76,7 +76,8 @@ Set `whole-tree: true` to check every page on purpose,
 such as to measure how much of a site the record covers.
 
 Measured 2026-12-17 with `whole-tree: true`, before any of them had a record:
-every page was reported in mcs (27), ifp (41), csci201 (27), dsc (22), dsa (10), and afl (6).
+every page was reported in mcs (27), ifp (41), csci201 (27),
+dsc (22), dsa (10), and afl (6).
 A caller therefore needs a seed `data/sources.csv` first,
 holding at least the header.
 
