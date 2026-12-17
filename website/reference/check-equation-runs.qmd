@@ -1,0 +1,137 @@
+---
+title: "check-equation-runs.yml"
+---
+
+Diff-scoped, blocking check for psw's rule,
+in its "One equals sign per line" section,
+that three or more equations listed one after another in a sentence
+go in a display, one equation on each row
+(Ezra, 2026-12-17).
+The motivating sentence was the solution
+to the recursion-tracing item of the prerequisite self-test
+in Morrison-Lab/csci201:
+
+> The calls unwind as `p(3, 4) = 3 * p(3, 3)`, `p(3, 3) = 3 * p(3, 2)`,
+> `p(3, 2) = 3 * p(3, 1)`, `p(3, 1) = 3 * p(3, 0)`
+> and `p(3, 0) = 1`. <!-- check-serial-comma: allow -->
+> <!-- check-equation-runs: allow: the motivating example -->
+
+The reader has to pick each equation out of the prose,
+and cannot see that each one rewrites the one before.
+As an aligned display, one equation on each row,
+the chain reads top to bottom.
+
+The check counts two kinds of equation:
+
+- an inline math span holding an equals sign;
+- a code span holding an equals sign with a space on each side.
+
+`==`, `<=`, `>=`, `!=`, and `:=` are not equals signs.
+A span that holds a whole chain counts once.
+A run is a list of equations joined only by a comma, a semicolon,
+"and", or "or".
+Equations with other words between them,
+as in `$a = 1$ gives $b = 2$, so $c = 3$`,
+are an argument, not a list, and are not a run.
+A run is reported when it holds at least `min-equations` equations
+(3 by default) in one sentence.
+
+It skips:
+
+- code fences and display math;
+- HTML comments, including ones that span lines;
+- front matter, headings, tables, and div fences.
+
+Each list item is read on its own,
+so a bullet list of equations is not a run.
+
+## Writer instruction
+
+When a sentence lists three or more equations,
+set them as a display, one equation on each row.
+When each equation rewrites the result of the one before,
+write one aligned chain,
+so the reader sees each step under the last.
+Use a bullet list instead only when each equation needs words of its own,
+such as a case label or a reason.
+
+Keep the run in the sentence only when it is shown on purpose,
+such as a counter-example of this rule.
+Mark it with
+`<!-- check-equation-runs: allow: reason -->`
+on one of the sentence's lines or on the line before its paragraph,
+and give the reason in words a reviewer can check.
+
+## Reviewer instruction
+
+For each flagged sentence,
+and for any run the check cannot see
+(equations written as plain text, or two runs of two),
+ask whether the equations connect.
+If each rewrites the one before, ask for an aligned chain.
+If each needs a label or a reason, ask for a bullet list.
+Accept an allow comment only when its reason says
+why the run must stay in the sentence.
+A reason such as "short" or "fine" is not enough.
+
+## Measurements
+
+Measured 2026-12-17 with `whole-tree: true` and the default `globs`
+and `min-equations`:
+
+| Repository | Findings |
+| --- | --- |
+| Morrison-Lab/mcsg | 45 |
+| Morrison-Lab/mcs | 15 |
+| Morrison-Lab/csci201 | 9 |
+| Morrison-Lab/dsc | 7 |
+| Morrison-Lab/ifp | 1 |
+| Morrison-Lab/psw | 1 |
+| Morrison-Lab/afl | 0 |
+| Morrison-Lab/dsa | 0 |
+
+<!-- check-equation-runs: allow: quoted finding -->
+Most findings read by hand were real lists:
+the values of a function, the degrees of a graph's vertices,
+the values of a recurrence,
+and set-up sentences such as "let `$U = ...$`, `$A = ...$`, and `$B = ...$`".
+The psw finding is the counter-example of the rule.
+
+<!-- check-equation-runs: allow: quoted finding -->
+A few are judgment calls,
+such as "for `$n = 1$`, `$n = 2$`, and `$n = 3$`",
+which reads well in a sentence.
+The check still blocks by default,
+because it reads only the lines a pull request adds:
+the writer displays the run,
+or marks a judgment call with an allow comment and its reason.
+Set `fail: false` to report warnings only.
+
+## Scope
+
+A sentence is reported when the pull request adds one of its lines.
+The whole file is parsed,
+since a sentence can open on a line above the one that changed.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+With no base to diff against,
+the check skips instead of scanning the whole tree,
+so existing runs are displayed when someone edits them anyway.
+
+## Inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
+| `paths-ignore` | none | Comma or newline separated globs to skip |
+| `min-equations` | `3` | Fewest equations in a run that is reported; at least 2 |
+| `fail` | `true` | Fail on a finding; `false` reports warnings only |
+| `whole-tree` | `false` | Check every line, to measure a corpus |
+| `python-version` | `3.x` | Python version |
+| `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
+
+## Usage
+
+Copy `examples/check-equation-runs.yml` to
+`.github/workflows/check-equation-runs.yml`.
+A repository that calls `content-checks.yml` runs this check already.

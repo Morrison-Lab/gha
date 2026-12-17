@@ -5612,6 +5612,96 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-inline-examples || true
           rm -rf _ci-inline-examples
 
+  # check-equation-runs is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-equation-runs@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly.
+  equation-runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-equation-runs unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-equation-runs/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-equation-runs
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a sentence that lists three equations one after another, and
+      # assert that the check blocks by default and warns with fail off.
+      - name: Stage a run of three equations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-equation-runs
+          printf '%s\n' 'The calls unwind as $a = 1$, $b = 2$ and $c = 3$.' > _ci-equation-runs/page.qmd
+          git add -f _ci-equation-runs/page.qmd
+      - name: Check the staged run with fail off, expecting a warning only
+        shell: bash
+        env:
+          CER_WHOLE_TREE: 'true'
+          CER_GLOBS: '_ci-equation-runs/*.qmd'
+          CER_FAIL: 'false'
+        run: |
+          set -euo pipefail
+          out=$(python3 check-equation-runs/check-equation-runs.py)
+          echo "$out"
+          grep -q '^::warning file=_ci-equation-runs/page.qmd,line=1' <<<"$out" \
+            || { echo "::error::expected a warning for the staged run"; exit 1; }
+      - name: Check again with the default fail, expecting a failure
+        id: equation-runs-expected-failure
+        continue-on-error: true
+        uses: ./check-equation-runs
+        with:
+          whole-tree: 'true'
+          globs: '_ci-equation-runs/*.qmd'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.equation-runs-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-equation-runs with the default fail to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with a minimum of four equations, expecting a pass
+        shell: bash
+        env:
+          CER_WHOLE_TREE: 'true'
+          CER_GLOBS: '_ci-equation-runs/*.qmd'
+          CER_MIN_EQUATIONS: '4'
+          CER_FAIL: 'true'
+        run: |
+          set -euo pipefail
+          python3 check-equation-runs/check-equation-runs.py
+      - name: Check again with no base, expecting a skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(python3 check-equation-runs/check-equation-runs.py)
+          echo "$out"
+          grep -q '^Skipping the equation-runs' <<<"$out" \
+            || { echo "::error::expected a skip with no base ref"; exit 1; }
+      - name: Remove the staged run
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-equation-runs || true
+          rm -rf _ci-equation-runs
+
   # check-nested-resource-callouts is brand new, so its reusable workflow's
   # internal `uses: Morrison-Lab/gha/check-nested-resource-callouts@v3` does not
   # resolve until the tag slides past the merge. Exercise the local composite.

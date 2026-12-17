@@ -158,6 +158,7 @@ website:
           - reference/check-hybrid-sentences.qmd
           - reference/check-joined-clauses.qmd
           - reference/check-inline-examples.qmd
+          - reference/check-equation-runs.qmd
           - reference/check-nested-resource-callouts.qmd
           - reference/check-format-output-files.qmd
           - reference/check-rubric-checklists.qmd
