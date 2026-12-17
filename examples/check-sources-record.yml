@@ -1,0 +1,30 @@
+# Copy to .github/workflows/check-sources-record.yml in your repo.
+# Diff-scoped check: fails a PR that adds a new page under chapters/ when
+# data/sources.csv has no row whose covers column names it. The rows record
+# the open-materials survey done before writing the page (Morrison-Lab/gha#2509).
+# Add a seed data/sources.csv before wiring this in.
+# Add <!-- check-sources-record: allow: reason --> to a page that teaches
+# no subject matter. Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check sources record
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-sources-record.yml@v3
+    # with:
+    #   pages: 'chapters/*.qmd'              # pages that need a sources row
+    #   sources-file: 'data/sources.csv'     # the sources record
+    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+    #   fail: true                           # set false to warn only (defaults to true)
+    #   whole-tree: true                     # check every page, not only a PR's new ones

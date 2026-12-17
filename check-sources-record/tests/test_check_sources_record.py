@@ -1,0 +1,249 @@
+"""Unit tests for check-sources-record.
+
+Covers what a new page is (an added file matching `pages`, not a subfile,
+not a rename), when it is covered (a row's `covers` names it), the sources
+file's validation (header, `kind`, `outcome`, field count, `none found`
+rows), the allow pragma and its reason, diff scoping, the skip-not-fallback
+guard, and the defaults the action, the reusable workflow and the script
+must agree on.
+
+The script's name has a hyphen, so load it by path.
+"""
+
+import importlib.util
+import subprocess
+from pathlib import Path
+
+import pytest
+
+_DIR = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location(
+    "check_sources_record", _DIR / "check-sources-record.py"
+)
+assert _spec is not None and _spec.loader is not None
+csr = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(csr)
+
+HEADER = ",".join(csr.COLUMNS) + "\n"
+SETS_ROW = ('"Book of Proof","Hammack, Richard",https://example.org/bop,'
+            "textbook,CC-BY-NC-ND-4.0,https://example.org/bop,2026-12-04,"
+            "link-only,chapters/sets.qmd;chapters/logic.qmd,\n")
+NONE_ROW = "none found,,,,,,2026-12-17,,chapters/trees.qmd,\n"
+
+
+def problems(text):
+    return [f.message for f in csr.read_sources("data/sources.csv", text).problems]
+
+
+# -- the sources file ----------------------------------------------------------
+
+def test_covers_splits_on_semicolons():
+    record = csr.read_sources("s.csv", HEADER + SETS_ROW)
+    assert record.covered == {"chapters/sets.qmd", "chapters/logic.qmd"}
+    assert record.problems == []
+
+
+def test_none_found_row_covers_its_page_with_empty_kind_and_outcome():
+    record = csr.read_sources("s.csv", HEADER + NONE_ROW)
+    assert record.covered == {"chapters/trees.qmd"}
+    assert record.problems == []
+
+
+def test_empty_kind_needs_a_none_found_title():
+    row = "A,B,https://x.org,,none,https://x.org,2026-12-17,skip,chapters/a.qmd,\n"
+    assert any("is not a kind" in m for m in problems(HEADER + row))
+
+
+def test_bad_outcome_is_reported_with_its_line():
+    row = SETS_ROW.replace("link-only", "adapt")
+    found = csr.read_sources("s.csv", HEADER + row).problems
+    assert [(f.line, "is not a outcome" in f.message) for f in found] == [(2, True)]
+
+
+def test_wrong_header_is_reported():
+    assert any("header must be exactly" in m
+               for m in problems("title,url\n" + SETS_ROW))
+
+
+def test_empty_file_is_reported():
+    assert any("(empty file)" in m for m in problems(""))
+
+
+def test_short_row_is_reported():
+    assert any("field(s), not 10" in m for m in problems(HEADER + "a,b\n"))
+
+
+def test_leading_dot_slash_in_covers_is_dropped():
+    row = SETS_ROW.replace("chapters/sets.qmd;", "./chapters/sets.qmd;")
+    assert "chapters/sets.qmd" in csr.read_sources("s.csv", HEADER + row).covered
+
+
+def test_missing_file_covers_nothing_and_has_no_problems():
+    assert csr.read_sources("s.csv", None) == csr.Sources(set(), [])
+
+
+# -- the allow pragma ----------------------------------------------------------
+
+def test_allow_needs_a_reason():
+    assert csr.allowed("<!-- check-sources-record: allow: index page -->")
+    assert not csr.allowed("<!-- check-sources-record: allow: -->")
+    assert not csr.allowed(None)
+
+
+# -- diff scoping --------------------------------------------------------------
+
+def _git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "config", "user.email", "t@example.com")  # phi-allow: synthetic test address
+    _git(tmp_path, "config", "user.name", "t")
+    monkeypatch.chdir(tmp_path)
+    _commit(tmp_path, "index.qmd", "Home.\n")
+    return tmp_path
+
+
+def _write(repo, name, text):
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    _git(repo, "add", name)
+
+
+def _commit(repo, name, text):
+    _write(repo, name, text)
+    _git(repo, "commit", "-q", "-m", "c")
+
+
+def _run(base, whole=False, pages=csr.DEFAULT_PAGES):
+    return csr.run_check(base, pages.split(), csr.DEFAULT_SOURCES, [], whole)
+
+
+def _paths(report):
+    return [f.path for f in report.findings]
+
+
+def test_new_page_with_no_sources_file_is_reported(repo):
+    _write(repo, "chapters/sets.qmd", "Sets.\n")
+    report = _run("HEAD")
+    assert _paths(report) == ["chapters/sets.qmd"]
+    assert "does not exist" in report.findings[0].message
+
+
+def test_new_page_covered_by_a_row_passes(repo):
+    _commit(repo, "data/sources.csv", HEADER + SETS_ROW)
+    _write(repo, "chapters/sets.qmd", "Sets.\n")
+    report = _run("HEAD")
+    assert not report.skipped and report.pages == 1 and report.findings == []
+
+
+def test_new_page_with_no_row_is_reported(repo):
+    _commit(repo, "data/sources.csv", HEADER + SETS_ROW)
+    _write(repo, "chapters/graphs.qmd", "Graphs.\n")
+    report = _run("HEAD")
+    assert _paths(report) == ["chapters/graphs.qmd"]
+    assert "'chapters/graphs.qmd' in 'covers'" in report.findings[0].message
+
+
+def test_existing_page_is_grandfathered(repo):
+    _commit(repo, "chapters/graphs.qmd", "Graphs.\n")
+    _write(repo, "chapters/graphs.qmd", "Graphs, revised.\n")
+    assert _run("HEAD").findings == []
+
+
+def test_subfile_is_not_a_page(repo):
+    _write(repo, "chapters/_subfiles/sets/_x_def.qmd", "Def.\n")
+    _write(repo, "chapters/_part.qmd", "Part.\n")
+    report = _run("HEAD")
+    assert report.pages == 0 and report.findings == []
+
+
+def test_renamed_page_is_not_new(repo):
+    _commit(repo, "chapters/old.qmd", "A page long enough to be a rename.\n" * 5)
+    _git(repo, "mv", "chapters/old.qmd", "chapters/new.qmd")
+    assert _run("HEAD").findings == []
+
+
+def test_page_outside_pages_pathspec_is_ignored(repo):
+    _write(repo, "appendix-a.qmd", "Appendix.\n")
+    assert _run("HEAD").pages == 0
+
+
+def test_allow_pragma_exempts_a_page(repo):
+    _write(repo, "chapters/index.qmd",
+           "<!-- check-sources-record: allow: lists the modules only -->\n")
+    assert _run("HEAD").findings == []
+
+
+def test_invalid_sources_file_is_reported_when_a_page_is_added(repo):
+    _commit(repo, "data/sources.csv", "title,url\n")
+    _write(repo, "chapters/sets.qmd", "Sets.\n")
+    assert sorted(_paths(_run("HEAD"))) == ["chapters/sets.qmd",
+                                            "data/sources.csv"]
+
+
+def test_invalid_sources_file_is_reported_when_the_pr_edits_it(repo):
+    _commit(repo, "data/sources.csv", HEADER + SETS_ROW)
+    _write(repo, "data/sources.csv",
+           HEADER + SETS_ROW.replace("textbook", "book"))
+    assert _paths(_run("HEAD")) == ["data/sources.csv"]
+
+
+def test_untouched_invalid_sources_file_is_not_reported(repo):
+    _commit(repo, "data/sources.csv", "title,url\n")
+    _write(repo, "index.qmd", "Home, revised.\n")
+    assert _run("HEAD").findings == []
+
+
+def test_no_base_ref_skips_instead_of_scanning_the_tree(repo):
+    _write(repo, "chapters/sets.qmd", "Sets.\n")
+    assert _run("").skipped
+
+
+def test_unresolvable_base_ref_skips(repo):
+    assert _run("no-such-ref").skipped
+
+
+def test_whole_tree_checks_every_page(repo):
+    _commit(repo, "data/sources.csv", HEADER + SETS_ROW)
+    _commit(repo, "chapters/sets.qmd", "Sets.\n")
+    _commit(repo, "chapters/graphs.qmd", "Graphs.\n")
+    report = _run("", whole=True)
+    assert report.pages == 2 and _paths(report) == ["chapters/graphs.qmd"]
+
+
+def test_paths_ignore_is_honoured(repo):
+    _write(repo, "chapters/drafts/x.qmd", "Draft.\n")
+    ignores = csr.diffscope.compile_ignores(["chapters/drafts/**"])
+    report = csr.run_check("HEAD", csr.DEFAULT_PAGES.split(),
+                           csr.DEFAULT_SOURCES, ignores, False)
+    assert report.pages == 0
+
+
+# -- defaults and exit codes ---------------------------------------------------
+
+def test_defaults_agree_across_script_action_and_workflow():
+    action = (_DIR / "action.yml").read_text(encoding="utf-8")
+    workflow = (_DIR.parent / ".github" / "workflows"
+                / "check-sources-record.yml").read_text(encoding="utf-8")
+    assert csr._DEFAULT_FAIL is True
+    assert "default: 'true'" in action.split("  fail:")[1].split("runs:")[0]
+    assert "default: true" in workflow.split("      fail:")[1].split("jobs:")[0]
+    for text in (action, workflow):
+        assert f"default: '{csr.DEFAULT_PAGES}'" in text
+        assert f"default: '{csr.DEFAULT_SOURCES}'" in text
+    for name in ("BASE_REF", "WHOLE_TREE", "PAGES", "SOURCES_FILE",
+                 "PATHS_IGNORE", "FAIL"):
+        assert f"CSR_{name}" in action
+
+
+def test_main_exit_codes(repo, monkeypatch):
+    _commit(repo, "chapters/sets.qmd", "Sets.\n")
+    monkeypatch.setenv("CSR_WHOLE_TREE", "true")
+    assert csr.main() == 1
+    monkeypatch.setenv("CSR_FAIL", "false")
+    assert csr.main() == 0
