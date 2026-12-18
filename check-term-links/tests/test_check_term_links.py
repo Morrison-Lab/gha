@@ -1087,3 +1087,15 @@ def test_function_word_after_link_from_target_title_is_clean():
     lasso = "::: {#def-lasso}\n\n#### Lasso (least absolute shrinkage and selection operator)\n\nThe **lasso** penalizes.\n\n:::\n"
     page = "Fit the [lasso](d.qmd#def-lasso) and ridge regression.\n"
     assert rules(run_text(page, {"d.qmd": lasso})) == []
+
+
+def test_parse_added_lines_drops_lines_whose_only_change_is_a_link_target(tmp_path):
+    # A page split repoints old.html#id to new.html#id; the prose is unchanged.
+    diff = (
+        "--- a/a.qmd\n+++ b/a.qmd\n@@ -3,1 +3,2 @@\n"
+        "-The [risk](old.html#def-risk) was here.\n"
+        "+The [risk](new.html#def-risk) was here.\n"
+        "+The risk is new.\n"
+    )
+    out = ctl.parse_added_lines(diff, tmp_path)
+    assert out[tmp_path / "a.qmd"] == {4}

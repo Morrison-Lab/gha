@@ -247,9 +247,15 @@ def check_file(path: str, lines: List[str],
 # -- Git plumbing ------------------------------------------------------------
 
 def added_nonblank(diff: str) -> Dict[str, Set[int]]:
-    """Added, non-blank line numbers per path."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: {n for n, text in lines.items() if text.strip()}
+    """Added, non-blank line numbers per path, leaving out moved lines.
+
+    A line whose text the diff also deletes, or whose only change is to its
+    links (``diffscope.DeletedTexts``), is moved rather than new, so a page
+    split that repoints links does not reflag the paragraphs around it.
+    """
+    added, deleted = diffscope.parse_diff(diff)
+    return {path: {n for n, text in lines.items()
+                   if text.strip() and text not in deleted}
             for path, lines in added.items()}
 
 

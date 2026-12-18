@@ -115,3 +115,14 @@ def test_fails_by_default():
     workflow = (root.parent / ".github" / "workflows" / "check-hybrid-sentences.yml").read_text()
     assert "default: 'true'" in action.split("  fail:")[1].split("runs:")[0]
     assert "default: true" in workflow.split("      fail:")[1].split("jobs:")[0]
+
+
+def test_link_only_change_is_moved_not_new():
+    # A page split repoints a link; the paragraph's prose is unchanged.
+    diff = (
+        "--- a/a.qmd\n+++ b/a.qmd\n@@ -1,1 +1,2 @@\n"
+        "-Let [x](old.html#def-x) be an integer.\n"
+        "+Let [x](new.html#def-x) be an integer.\n"
+        "+A new line.\n"
+    )
+    assert hs.added_nonblank(diff) == {"a.qmd": {2}}
