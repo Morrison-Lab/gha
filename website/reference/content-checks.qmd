@@ -39,8 +39,11 @@ the labels their standalone workflows use.
 The labels come from the event payload, so the job needs no extra permission.
 They arrive as a JSON array,
 so a label name holding a comma or a bracket stays one name.
-A reopen or a push refreshes them,
-and a label added afterwards is not seen until then.
+A reopen or a push refreshes them.
+The example caller also runs on `labeled` and `unlabeled`,
+so adding or removing a label runs the checks again with the new labels.
+"Re-run all jobs" replays the old payload,
+so it does not see a label added after the run.
 `base-ref` and `whole-tree` come from the workflow, never from the config.
 So does `diff-scoped`, the opposite of `whole-tree`,
 for a check that scans the whole tree by default, such as `check-informal-definitions`.
