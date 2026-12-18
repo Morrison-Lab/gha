@@ -9,6 +9,10 @@ name: Content checks
 
 on:
   pull_request:
+    # labeled and unlabeled run the checks again when a label that lifts one
+    # (size-exempt, mixed-ok) is added or removed: the labels come from the
+    # event payload, and "Re-run all jobs" replays the old payload.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 jobs:
