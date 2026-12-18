@@ -841,7 +841,7 @@ def parse_added_lines(diff_text: str, repo_root: Path) -> Dict[Path, Set[int]]:
     does not reflag the first uses it already carried.
     """
     added, deleted_raw = diffscope.parse_diff(diff_text)
-    deleted = {text.strip() for text in deleted_raw}
+    deleted = diffscope.DeletedTexts(text.strip() for text in deleted_raw)
     return {
         repo_root / path: {
             n for n, text in lines.items()
