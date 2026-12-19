@@ -18,10 +18,10 @@ split on ``;``, holds the page's path.
 A page split off from existing pages is not new either (gha#2531): it adds no
 topic, so there is nothing new to survey. An added page counts as split off
 when more than half of its lines of text came out of pages that existed at the
-merge base, in the same diff. Code, comments, div fences and lines of fewer
+merge base, in the same diff. Code, comments, div fences, and lines of fewer
 than four words are not counted, since pages on unrelated topics share them.
-The text of a subfile the diff adds counts as the page's own, an include of an
-older subfile counts as one line, and each removed line counts once. Copied
+An include counts as one line, the text of a subfile the diff adds counts as
+the page's own too, and each removed line counts once. Copied
 text is not moved text: when an old page, or its renamed copy, keeps the lines,
 the new page still needs a row. A page with fewer than five counted lines is
 never a split, because a line or two could match by chance (a chosen floor).
