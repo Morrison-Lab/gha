@@ -49,13 +49,19 @@ more than half of its lines of text must be lines
 that the same pull request removes from pages already in the repository.
 A line whose only change is to its links or comments counts as the same line,
 and each removed line counts once.
-Front matter, code chunks, comments and lines of fewer than four words
+Front matter, code chunks, div fences, comments and lines of fewer than four words
 are not counted, since pages on unrelated topics share them.
+The text of a subfile the pull request adds counts as the page's own,
+while an include of a subfile that was already there counts as one line.
 Text that the old page, or a renamed copy of it, still holds is copied, not moved,
 so a page made of it is new.
+A page with fewer than five counted lines, or with a code fence or a comment that never closes,
+is never a split.
+The five is a chosen floor, so that a line or two cannot match by chance.
 Measured on lds on 2026-12-19, the new pages of the open page splits
-took between 0.69 and 0.95 of their text from existing pages,
-and no page shared more than 0.40 of its text with any other of the 93 pages,
+took between 0.70 and 0.96 of their text from existing pages,
+and none of the 86 pages with five or more counted lines
+shared more than 0.38 of its text with another,
 so half separates the two cases.
 The page passes when a row's `covers` field, split on `;`, holds its path.
 

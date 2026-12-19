@@ -144,10 +144,12 @@ MOVED = ("The union of two sets holds every element of either.\n"
 NEW = "".join(f"Sentence number {i} is about unions only.\n" for i in range(9))
 
 
-def _split(repo, kept, new, old=HEAD + KEPT + MOVED):
+def _split(repo, kept, new, old=HEAD + KEPT + MOVED, subfile=None):
     _commit(repo, "chapters/sets.qmd", old)
     _write(repo, "chapters/sets.qmd", kept)
     _write(repo, "chapters/unions.qmd", new)
+    if subfile is not None:
+        _write(repo, "chapters/_subfiles/_new.qmd", subfile)
     return _run("HEAD")
 
 
@@ -201,22 +203,83 @@ SHARED = {
     "code chunk": "```{python}\nimport numpy as np, pandas as pd\n```\n",
     "longer fence": "````{.r}\n```\nlibrary(dplyr) # load it for later use\n````\n",
     "comment": "<!-- no slide break here, on purpose\nsince the slide is short enough -->\n",
-    "div fence": "::: {.callout-note appearance=\"simple\"}\n:::\n",
+    "div fence": "::: {.callout-note appearance='simple' collapse=true}\n:::\n",
+    "heading attributes": "# References {#references .unnumbered .unlisted}\n",
 }
 
 
 @pytest.mark.parametrize("shared", SHARED.values(), ids=SHARED.keys())
 def test_lines_that_unrelated_pages_share_are_not_moved_text(repo, shared):
-    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(1) + shared * 3,
-                    old=HEAD + KEPT + shared * 3)
+    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(5) + shared * 9,
+                    old=HEAD + KEPT + shared * 9)
     assert _paths(report) == ["chapters/unions.qmd"]
 
 
 def test_a_removed_line_counts_once(repo):
     line = "Solve the exercise before you read on.\n"
-    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(2) + line * 4,
+    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(2) + line * 6,
                     old=HEAD + KEPT + line)
     assert _paths(report) == ["chapters/unions.qmd"]
+
+
+def test_a_new_subfile_counts_as_the_new_pages_text(repo):
+    include = "{{< include _subfiles/_new.qmd >}}\n"
+    report = _split(repo, HEAD + KEPT, HEAD + MOVED + include, subfile=NEW)
+    assert _paths(report) == ["chapters/unions.qmd"]
+
+
+def test_text_moved_into_a_new_subfile_is_moved(repo):
+    include = "{{< include _subfiles/_new.qmd >}}\n"
+    report = _split(repo, HEAD + KEPT, HEAD + include, subfile=MOVED)
+    assert report.findings == []
+
+
+@pytest.mark.parametrize("target", ["archive/sets.qmd", "chapters/_sets.qmd"])
+def test_text_a_page_renamed_out_of_pages_keeps_is_not_moved(repo, target):
+    _commit(repo, "chapters/sets.qmd", HEAD + KEPT + MOVED + NEW)
+    _write(repo, target, "")
+    _git(repo, "mv", "-f", "chapters/sets.qmd", target)
+    _write(repo, "chapters/unions.qmd", HEAD + MOVED)
+    assert _paths(_run("HEAD")) == ["chapters/unions.qmd"]
+
+
+def test_text_an_allowed_page_took_is_spent(repo):
+    allow = "<!-- check-sources-record: allow: a syllabus stub -->\n"
+    _commit(repo, "chapters/sets.qmd", HEAD + KEPT + MOVED)
+    _write(repo, "chapters/sets.qmd", HEAD + KEPT)
+    _write(repo, "chapters/unions.qmd", HEAD + MOVED)
+    _write(repo, "chapters/zz.qmd", HEAD + allow + MOVED)
+    assert _paths(_run("HEAD")) == ["chapters/unions.qmd"]
+
+
+def test_a_page_with_few_lines_is_new(repo):
+    few = "".join(MOVED.splitlines(keepends=True)[:4])
+    assert _paths(_split(repo, HEAD + KEPT, HEAD + few)) == ["chapters/unions.qmd"]
+
+
+@pytest.mark.parametrize("opener", ["```{r}\n", "<!-- a comment left open\n"])
+def test_a_page_that_cannot_be_read_to_its_end_is_new(repo, opener):
+    report = _split(repo, HEAD + KEPT, HEAD + MOVED + opener + NEW)
+    assert _paths(report) == ["chapters/unions.qmd"]
+
+
+TEXT = "This line has enough words."
+
+
+@pytest.mark.parametrize("before", [
+    "```{r}\nx <- 1\n```",
+    "<!-- a note\nover two lines -->",
+    "<!--\n```\n-->",
+    "```x``` is set.",
+    "Write `<!--` first.",
+])
+def test_prose_after_code_and_comments_is_read(before):
+    assert csr.prose_lines([*before.splitlines(), TEXT]) == [TEXT]
+
+
+def test_a_comment_closed_on_its_line_is_dropped():
+    line = "This line <!-- a note --> has enough words."
+    assert csr.prose_lines([line]) == [TEXT]
 
 
 def test_empty_new_page_is_new(repo):
