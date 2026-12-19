@@ -5,7 +5,8 @@ description: >-
   record (default `data/sources.csv`) has no row whose `covers` column names
   the page. The record is the open-materials survey that Morrison-Lab/ai-config's
   `shared/workflow/survey-open-materials.md` asks for before new course
-  content (Morrison-Lab/gha#2509). The record's header and its `kind` and
+  content (Morrison-Lab/gha#2509). A page split off from existing pages is
+  not new. The record's header and its `kind` and
   `outcome` values are validated too. `<!-- check-sources-record: allow:
   reason -->` in a page exempts it. Blocking by default.
 inputs:
