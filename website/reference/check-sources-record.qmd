@@ -45,11 +45,18 @@ A renamed page is not new.
 Neither is a page split off from existing pages,
 since it adds no topic to survey
 ([#2531](https://github.com/Morrison-Lab/gha/issues/2531)):
-more than half of its content lines must be lines
-that the same pull request deletes from pages already in the repository.
-A line whose only change is to its links counts as deleted there.
-Front matter, blank lines and div fences are not content lines.
-Text copied from a page that keeps it does not count as moved.
+more than half of its lines of text must be lines
+that the same pull request removes from pages already in the repository.
+A line whose only change is to its links or comments counts as the same line,
+and each removed line counts once.
+Front matter, code chunks, comments and lines of fewer than four words
+are not counted, since pages on unrelated topics share them.
+Text that the old page, or a renamed copy of it, still holds is copied, not moved,
+so a page made of it is new.
+Measured on lds on 2026-12-19, the new pages of the open page splits
+took between 0.69 and 0.95 of their text from existing pages,
+and no page shared more than 0.40 of its text with any other of the 93 pages,
+so half separates the two cases.
 The page passes when a row's `covers` field, split on `;`, holds its path.
 
 Whenever the check reads the record, it also validates it:

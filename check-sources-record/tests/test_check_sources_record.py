@@ -134,43 +134,93 @@ def test_new_page_with_no_sources_file_is_reported(repo):
     assert "does not exist" in report.findings[0].message
 
 
-OLD_PAGE = ("---\ntitle: Sets\n---\n\nSets hold elements.\n\n::: {#def-set}\n"
-            "A set is a collection.\n:::\n\nUnions join two sets.\n"
-            "{{< include _subfiles/union.qmd >}}\nSee [unions](sets.qmd#def-union).\n")
-KEPT = "---\ntitle: Sets\n---\n\nSets hold elements.\n"
-MOVED = ("Unions join two sets.\n{{< include _subfiles/union.qmd >}}\n"
-         "See [unions](#def-union).\n")
+HEAD = "---\ntitle: A page about sets\n---\n\n"
+KEPT = "A set is a collection of distinct elements.\n"
+MOVED = ("The union of two sets holds every element of either.\n"
+         "{{< include _subfiles/sets/_exm-union.qmd >}}\n"
+         "The [intersection](sets.qmd#def-x) holds the elements of both.\n"
+         "A Venn diagram shows both of these operations.\n"
+         "Every set has the empty set as a subset.\n")
+NEW = "".join(f"Sentence number {i} is about unions only.\n" for i in range(9))
 
 
-def _split(repo, kept, new):
-    _commit(repo, "chapters/sets.qmd", OLD_PAGE)
+def _split(repo, kept, new, old=HEAD + KEPT + MOVED):
+    _commit(repo, "chapters/sets.qmd", old)
     _write(repo, "chapters/sets.qmd", kept)
     _write(repo, "chapters/unions.qmd", new)
     return _run("HEAD")
 
 
-def test_page_split_off_an_existing_page_needs_no_row(repo):
-    new = "---\ntitle: Unions\n---\n\nThis page continues the Sets page.\n\n" + MOVED
-    report = _split(repo, KEPT, new)
+def _new_lines(n):
+    return "".join(NEW.splitlines(keepends=True)[:n])
+
+
+def test_page_split_off_an_existing_page_needs_no_row(repo, capsys):
+    moved = MOVED.replace("sets.qmd#def-x", "#def-x")
+    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(4) + moved)
     assert report.pages == 1 and report.findings == []
+    assert "chapters/unions.qmd: split off" in capsys.readouterr().out
+
+
+def test_page_with_half_its_text_new_is_new(repo):
+    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(5) + MOVED)
+    assert _paths(report) == ["chapters/unions.qmd"]
 
 
 def test_page_copied_from_a_page_that_keeps_its_text_is_new(repo):
-    assert _paths(_split(repo, OLD_PAGE + "More.\n", MOVED)) == ["chapters/unions.qmd"]
+    report = _split(repo, HEAD + KEPT + MOVED + NEW, HEAD + MOVED)
+    assert _paths(report) == ["chapters/unions.qmd"]
 
 
-def test_page_with_half_its_content_new_is_new(repo):
-    new = MOVED + "One.\nTwo.\nThree.\n"
-    assert _paths(_split(repo, KEPT, new)) == ["chapters/unions.qmd"]
+def test_split_that_deletes_the_old_page_needs_no_row(repo):
+    _commit(repo, "chapters/sets.qmd", HEAD + NEW + MOVED)
+    _git(repo, "rm", "-q", "chapters/sets.qmd")
+    _write(repo, "chapters/one.qmd", HEAD + NEW)
+    _write(repo, "chapters/two.qmd", HEAD + MOVED)
+    assert _run("HEAD").findings == []
 
 
-def test_shared_front_matter_and_fences_are_not_moved_content(repo):
-    new = "---\ntitle: Sets\n---\n\n::: {#def-set}\nA new idea.\n:::\n"
-    assert _paths(_split(repo, "Gone.\n", new)) == ["chapters/unions.qmd"]
+def test_text_a_renamed_page_keeps_is_not_moved(repo):
+    _commit(repo, "chapters/sets.qmd", HEAD + KEPT + MOVED + NEW)
+    _git(repo, "mv", "chapters/sets.qmd", "chapters/set-theory.qmd")
+    _write(repo, "chapters/unions.qmd", HEAD + MOVED)
+    assert _paths(_run("HEAD")) == ["chapters/unions.qmd"]
+
+
+def test_one_removed_passage_covers_one_new_page(repo):
+    _commit(repo, "chapters/sets.qmd", HEAD + KEPT + MOVED)
+    _write(repo, "chapters/sets.qmd", HEAD + KEPT)
+    _write(repo, "chapters/one.qmd", HEAD + MOVED)
+    _write(repo, "chapters/two.qmd", HEAD + MOVED + KEPT)
+    assert _paths(_run("HEAD")) == ["chapters/two.qmd"]
+
+
+SHARED = {
+    "slide break": "{{< slidebreak >}}\n",
+    "display math": "$$\nx = 1\n$$\n",
+    "code chunk": "```{python}\nimport numpy as np, pandas as pd\n```\n",
+    "longer fence": "````{.r}\n```\nlibrary(dplyr) # load it for later use\n````\n",
+    "comment": "<!-- no slide break here, on purpose\nsince the slide is short enough -->\n",
+    "div fence": "::: {.callout-note appearance=\"simple\"}\n:::\n",
+}
+
+
+@pytest.mark.parametrize("shared", SHARED.values(), ids=SHARED.keys())
+def test_lines_that_unrelated_pages_share_are_not_moved_text(repo, shared):
+    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(1) + shared * 3,
+                    old=HEAD + KEPT + shared * 3)
+    assert _paths(report) == ["chapters/unions.qmd"]
+
+
+def test_a_removed_line_counts_once(repo):
+    line = "Solve the exercise before you read on.\n"
+    report = _split(repo, HEAD + KEPT, HEAD + _new_lines(2) + line * 4,
+                    old=HEAD + KEPT + line)
+    assert _paths(report) == ["chapters/unions.qmd"]
 
 
 def test_empty_new_page_is_new(repo):
-    assert _paths(_split(repo, KEPT, "\n")) == ["chapters/unions.qmd"]
+    assert _paths(_split(repo, HEAD + KEPT, "\n")) == ["chapters/unions.qmd"]
 
 
 def test_lines_deleted_from_a_subfile_do_not_make_a_split(repo):
@@ -178,6 +228,13 @@ def test_lines_deleted_from_a_subfile_do_not_make_a_split(repo):
     _write(repo, "chapters/_union.qmd", "Gone.\n")
     _write(repo, "chapters/unions.qmd", MOVED)
     assert _paths(_run("HEAD")) == ["chapters/unions.qmd"]
+
+
+def test_unreadable_removed_text_warns_and_still_reports(repo, monkeypatch, capsys):
+    monkeypatch.setattr(csr, "removed_prose", lambda *args: None)
+    report = _split(repo, HEAD + KEPT, HEAD + MOVED)
+    assert _paths(report) == ["chapters/unions.qmd"]
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_new_page_covered_by_a_row_passes(repo):

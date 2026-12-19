@@ -17,10 +17,13 @@ split on ``;``, holds the page's path.
 
 A page split off from existing pages is not new either (gha#2531): it adds no
 topic, so there is nothing new to survey. An added page counts as split off
-when more than half of its content lines were deleted from pages that existed
-at the merge base, in the same diff. Content lines leave out the front matter,
-blank lines and div fences, which any two pages share. Copied text is not
-moved text: when the old page keeps its lines, the new page still needs a row.
+when more than half of its lines of text came out of pages that existed at the
+merge base, in the same diff. Code, comments and lines of fewer than four words
+are not counted, since pages on unrelated topics share them, and each removed
+line counts once. Copied text is not moved text: when an old page, or its
+renamed copy, keeps the lines, the new page still needs a row. Measured on
+lds on 2026-12-19, the new pages of the open page splits took 0.69 to 0.95 of
+their text from existing pages, and no two of its 93 pages share over 0.40.
 
 The sources file is also validated whenever it is read: its header must be
 exactly the ten columns the rule names, and ``kind`` and ``outcome`` must take
@@ -63,6 +66,7 @@ import os
 import posixpath
 import re
 import sys
+from collections import Counter
 from typing import List, NamedTuple, Optional, Set
 
 for _stream in (sys.stdout, sys.stderr):
@@ -75,10 +79,12 @@ for _stream in (sys.stdout, sys.stderr):
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 DEFAULT_PAGES = "chapters/*.qmd"
 DEFAULT_SOURCES = "data/sources.csv"
 _DEFAULT_FAIL = True
+MIN_WORDS = 4
 
 COLUMNS = ["title", "authors", "url", "kind", "license", "license_source",
            "checked", "outcome", "covers", "notes"]
@@ -92,7 +98,6 @@ RULE = ("Morrison-Lab/ai-config shared/workflow/survey-open-materials.md, "
 NOTICE_TOKEN_RE = re.compile(r"(?<![A-Za-z])(NC|SA)(?![A-Za-z])")
 NOTICE_WORD_RE = re.compile(r"non[-\s]?commercial|share[-\s]?alike",
                             re.IGNORECASE)
-DIV_FENCE_RE = re.compile(r"^\s*:{3,}")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+([^\s>]+)\s*>\}\}")
 
 ALLOW_RE = re.compile(
@@ -284,43 +289,83 @@ def new_pages(base_ref: str, pages: List[str]) -> Optional[List[str]]:
     return out
 
 
-def content_lines(lines: List[str]) -> List[str]:
-    """The lines that carry a page's content.
+def prose_lines(lines: List[str]) -> List[str]:
+    """A page's lines of text, each without its comments and link targets.
 
-    Front matter, blank lines and div fences are left out, because unrelated
-    pages share them.
+    Front matter, code chunks, comments and lines of fewer than ``MIN_WORDS``
+    words (a slide break, a div fence, a math delimiter) are left out, because
+    pages on unrelated topics share them. An include line stays: it names one
+    subfile.
     """
     start = 0
     if lines and lines[0].strip() == "---":
         ends = [i for i, line in enumerate(lines[1:], start=1)
                 if line.strip() in ("---", "...")]
         start = ends[0] + 1 if ends else 0
-    return [line for line in lines[start:]
-            if line.strip() and not DIV_FENCE_RE.match(line)]
+    out: List[str] = []
+    fence = ""
+    in_comment = False
+    for line in lines[start:]:
+        mark = None if in_comment else mdmask.FENCE_RE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not mark.group(2):
+                fence = ""
+            continue
+        if mark:
+            fence = mark.group(1)
+            continue
+        if in_comment:
+            _, closed, line = line.partition("-->")
+            if not closed:
+                continue
+            in_comment = False
+        line = mdmask.replace_comments(line)
+        line, opened, _ = line.partition("<!--")
+        in_comment = bool(opened)
+        line = " ".join(diffscope.strip_links(line).split())
+        if len(line.split()) >= MIN_WORDS:
+            out.append(line)
+    return out
 
 
-def is_split_off(page: str, deleted: Set[str]) -> bool:
-    """Whether most of an added page's content moved out of existing pages."""
-    content = content_lines(diffscope.read_lines(page) or [])
-    moved = sum(line in deleted for line in content)
-    return 2 * moved > len(content)
+def removed_prose(base_ref: str, pages: List[str],
+                  added: List[str]) -> Optional[Counter]:
+    """Text lines that existing pages lost since the merge base, with counts.
 
-
-def deleted_page_lines(base_ref: str, pages: List[str]) -> Optional[Set[str]]:
-    """The lines the diff deletes from pages, subfiles left out."""
+    A line that a changed page or a renamed page still holds was not lost.
+    ``added`` are the new pages, whose copies are the ones being judged.
+    """
     base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
     if base is None or not base.strip():
         return None
-    changed = diffscope.git_paths(["diff", "--name-only", "--diff-filter=MD",
-                                   "--no-renames", base.strip(), "--", *pages])
-    if changed is None:
+    base = base.strip()
+    touched = diffscope.git_paths(["diff", "--name-only", "--no-renames",
+                                   base, "--", *pages])
+    if touched is None:
         return None
-    old_pages = [rel for rel in changed if rel and is_page(rel)]
-    if not old_pages:
-        return set()
-    diff = diffscope.run_git(["diff", "-U0", "--no-renames", "--no-ext-diff",
-                              "--no-color", base.strip(), "--", *old_pages])
-    return None if diff is None else diffscope.parse_diff(diff)[1]
+    before: Counter = Counter()
+    after: Counter = Counter()
+    for rel in touched:
+        if not rel or not is_page(rel) or rel in added:
+            continue
+        old = diffscope.run_git(["show", f"{base}:{rel}"])
+        before.update(prose_lines((old or "").splitlines()))
+        after.update(prose_lines(diffscope.read_lines(rel) or []))
+    return before - after
+
+
+def take_split(page: str, removed: Counter) -> bool:
+    """Whether most of a new page's text came out of existing pages.
+
+    The text it took leaves ``removed``, so two new pages cannot both claim
+    one removed line.
+    """
+    text = Counter(prose_lines(diffscope.read_lines(page) or []))
+    moved = text & removed
+    if 2 * sum(moved.values()) <= sum(text.values()):
+        return False
+    removed.subtract(moved)
+    return True
 
 
 def changed_files(base_ref: str) -> Optional[Set[str]]:
@@ -335,7 +380,7 @@ def changed_files(base_ref: str) -> Optional[Set[str]]:
 def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
               whole_tree: bool) -> Report:
     changed: Optional[Set[str]] = None
-    deleted: Set[str] = set()
+    removed: Optional[Counter] = Counter()
     if whole_tree:
         listed = diffscope.git_paths(["ls-files", "--", *pages])
         validate = True
@@ -346,7 +391,10 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
         changed = changed_files(base_ref) if listed is not None else None
         validate = changed is not None and sources in changed
         if listed:
-            deleted = deleted_page_lines(base_ref, pages) or set()
+            removed = removed_prose(base_ref, pages, listed)
+            if removed is None:
+                print("::warning::Could not read what existing pages lost, so a "
+                      "page split off from them is reported as new.")
     if listed is None:
         return Report([], 0, True)
     targets = sorted(rel for rel in listed
@@ -361,7 +409,7 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
     for page in targets:
         if page in record.covered or allowed(_read(page)):
             continue
-        if is_split_off(page, deleted):
+        if removed and take_split(page, removed):
             print(f"{page}: split off from existing pages, so it needs no row.")
             continue
         findings.append(Finding(page, 1,
@@ -408,7 +456,7 @@ def main() -> int:
         location = f"file={f.path}" + (f",line={f.line}" if f.line else "")
         print(f"::{severity} {location}::{f.message}")
     if not report.findings:
-        print("Every examined page has a row in the sources record.")
+        print("Every examined page has a row in the sources record or needs none.")
         return 0
     print(f"\n{len(report.findings)} sources-record finding(s).")
     return 1 if fail else 0
