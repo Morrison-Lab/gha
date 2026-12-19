@@ -42,6 +42,14 @@ which records that a survey ran and found nothing.
 A new page is a file the diff adds that the `pages` pathspecs match
 and whose base name does not start with `_`, since a `_` file is a subfile.
 A renamed page is not new.
+Neither is a page split off from existing pages,
+since it adds no topic to survey
+([#2531](https://github.com/Morrison-Lab/gha/issues/2531)):
+more than half of its content lines must be lines
+that the same pull request deletes from pages already in the repository.
+A line whose only change is to its links counts as deleted there.
+Front matter, blank lines and div fences are not content lines.
+Text copied from a page that keeps it does not count as moved.
 The page passes when a row's `covers` field, split on `;`, holds its path.
 
 Whenever the check reads the record, it also validates it:
@@ -88,6 +96,9 @@ Writer: before writing a new page, run the survey the rule describes,
 add a row for each work found, or one `none found` row,
 and put the new page's path in `covers`.
 Read each license from the work itself, not from a catalog.
+
+Reviewer: when the log says a page was split off from existing pages,
+confirm that the lines the split adds bring in no new topic.
 
 Reviewer: confirm each new row's license against the work it names,
 and that its `outcome` fits that license.

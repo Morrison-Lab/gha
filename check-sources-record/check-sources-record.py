@@ -15,6 +15,13 @@ A new page is a file the diff adds (renames are not new) that matches
 ``_`` (a subfile is not a page). It is covered when a row's ``covers`` field,
 split on ``;``, holds the page's path.
 
+A page split off from existing pages is not new either (gha#2531): it adds no
+topic, so there is nothing new to survey. An added page counts as split off
+when more than half of its content lines were deleted from pages that existed
+at the merge base, in the same diff. Content lines leave out the front matter,
+blank lines and div fences, which any two pages share. Copied text is not
+moved text: when the old page keeps its lines, the new page still needs a row.
+
 The sources file is also validated whenever it is read: its header must be
 exactly the ten columns the rule names, and ``kind`` and ``outcome`` must take
 the rule's values. A ``none found`` row may leave them empty.
@@ -85,6 +92,7 @@ RULE = ("Morrison-Lab/ai-config shared/workflow/survey-open-materials.md, "
 NOTICE_TOKEN_RE = re.compile(r"(?<![A-Za-z])(NC|SA)(?![A-Za-z])")
 NOTICE_WORD_RE = re.compile(r"non[-\s]?commercial|share[-\s]?alike",
                             re.IGNORECASE)
+DIV_FENCE_RE = re.compile(r"^\s*:{3,}")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+([^\s>]+)\s*>\}\}")
 
 ALLOW_RE = re.compile(
@@ -276,6 +284,45 @@ def new_pages(base_ref: str, pages: List[str]) -> Optional[List[str]]:
     return out
 
 
+def content_lines(lines: List[str]) -> List[str]:
+    """The lines that carry a page's content.
+
+    Front matter, blank lines and div fences are left out, because unrelated
+    pages share them.
+    """
+    start = 0
+    if lines and lines[0].strip() == "---":
+        ends = [i for i, line in enumerate(lines[1:], start=1)
+                if line.strip() in ("---", "...")]
+        start = ends[0] + 1 if ends else 0
+    return [line for line in lines[start:]
+            if line.strip() and not DIV_FENCE_RE.match(line)]
+
+
+def is_split_off(page: str, deleted: Set[str]) -> bool:
+    """Whether most of an added page's content moved out of existing pages."""
+    content = content_lines(diffscope.read_lines(page) or [])
+    moved = sum(line in deleted for line in content)
+    return 2 * moved > len(content)
+
+
+def deleted_page_lines(base_ref: str, pages: List[str]) -> Optional[Set[str]]:
+    """The lines the diff deletes from pages, subfiles left out."""
+    base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
+    if base is None or not base.strip():
+        return None
+    changed = diffscope.git_paths(["diff", "--name-only", "--diff-filter=MD",
+                                   "--no-renames", base.strip(), "--", *pages])
+    if changed is None:
+        return None
+    old_pages = [rel for rel in changed if rel and is_page(rel)]
+    if not old_pages:
+        return set()
+    diff = diffscope.run_git(["diff", "-U0", "--no-renames", "--no-ext-diff",
+                              "--no-color", base.strip(), "--", *old_pages])
+    return None if diff is None else diffscope.parse_diff(diff)[1]
+
+
 def changed_files(base_ref: str) -> Optional[Set[str]]:
     """Every path the diff touches since the merge base."""
     base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
@@ -288,6 +335,7 @@ def changed_files(base_ref: str) -> Optional[Set[str]]:
 def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
               whole_tree: bool) -> Report:
     changed: Optional[Set[str]] = None
+    deleted: Set[str] = set()
     if whole_tree:
         listed = diffscope.git_paths(["ls-files", "--", *pages])
         validate = True
@@ -297,6 +345,8 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
         listed = new_pages(base_ref, pages)
         changed = changed_files(base_ref) if listed is not None else None
         validate = changed is not None and sources in changed
+        if listed:
+            deleted = deleted_page_lines(base_ref, pages) or set()
     if listed is None:
         return Report([], 0, True)
     targets = sorted(rel for rel in listed
@@ -310,6 +360,9 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
         findings.extend(record.problems)
     for page in targets:
         if page in record.covered or allowed(_read(page)):
+            continue
+        if is_split_off(page, deleted):
+            print(f"{page}: split off from existing pages, so it needs no row.")
             continue
         findings.append(Finding(page, 1,
                                 missing_message(page, sources,

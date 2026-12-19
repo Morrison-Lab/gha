@@ -134,6 +134,52 @@ def test_new_page_with_no_sources_file_is_reported(repo):
     assert "does not exist" in report.findings[0].message
 
 
+OLD_PAGE = ("---\ntitle: Sets\n---\n\nSets hold elements.\n\n::: {#def-set}\n"
+            "A set is a collection.\n:::\n\nUnions join two sets.\n"
+            "{{< include _subfiles/union.qmd >}}\nSee [unions](sets.qmd#def-union).\n")
+KEPT = "---\ntitle: Sets\n---\n\nSets hold elements.\n"
+MOVED = ("Unions join two sets.\n{{< include _subfiles/union.qmd >}}\n"
+         "See [unions](#def-union).\n")
+
+
+def _split(repo, kept, new):
+    _commit(repo, "chapters/sets.qmd", OLD_PAGE)
+    _write(repo, "chapters/sets.qmd", kept)
+    _write(repo, "chapters/unions.qmd", new)
+    return _run("HEAD")
+
+
+def test_page_split_off_an_existing_page_needs_no_row(repo):
+    new = "---\ntitle: Unions\n---\n\nThis page continues the Sets page.\n\n" + MOVED
+    report = _split(repo, KEPT, new)
+    assert report.pages == 1 and report.findings == []
+
+
+def test_page_copied_from_a_page_that_keeps_its_text_is_new(repo):
+    assert _paths(_split(repo, OLD_PAGE + "More.\n", MOVED)) == ["chapters/unions.qmd"]
+
+
+def test_page_with_half_its_content_new_is_new(repo):
+    new = MOVED + "One.\nTwo.\nThree.\n"
+    assert _paths(_split(repo, KEPT, new)) == ["chapters/unions.qmd"]
+
+
+def test_shared_front_matter_and_fences_are_not_moved_content(repo):
+    new = "---\ntitle: Sets\n---\n\n::: {#def-set}\nA new idea.\n:::\n"
+    assert _paths(_split(repo, "Gone.\n", new)) == ["chapters/unions.qmd"]
+
+
+def test_empty_new_page_is_new(repo):
+    assert _paths(_split(repo, KEPT, "\n")) == ["chapters/unions.qmd"]
+
+
+def test_lines_deleted_from_a_subfile_do_not_make_a_split(repo):
+    _commit(repo, "chapters/_union.qmd", MOVED)
+    _write(repo, "chapters/_union.qmd", "Gone.\n")
+    _write(repo, "chapters/unions.qmd", MOVED)
+    assert _paths(_run("HEAD")) == ["chapters/unions.qmd"]
+
+
 def test_new_page_covered_by_a_row_passes(repo):
     _commit(repo, "data/sources.csv", HEADER + SETS_ROW)
     _write(repo, "chapters/sets.qmd", "Sets.\n")
