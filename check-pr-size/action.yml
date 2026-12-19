@@ -4,7 +4,9 @@ description: >-
   40 files or 1200 lines (added plus deleted). Every PR should be as small and
   focused as it can be while completely solving its task; a sweep goes out as
   minimal batches. Generated, lock, image and data paths are not counted,
-  nor any path `.gitattributes` marks `linguist-generated`, and
+  nor any path `.gitattributes` marks `linguist-generated`, nor a file the
+  PR deletes whole whose path `.gitignore` ignores (untracked render
+  output; every other deletion counts), and
   neither are the lines of a newly added `_fig-*` figure subfile (each still
   counts as a file), and a pure rename does not count toward the file cap.
   A line moved unchanged, within a file or between files, does not count,

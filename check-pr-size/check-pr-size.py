@@ -14,7 +14,8 @@ Env (all optional except where noted):
   PRS_PATHS_IGNORE  comma/newline-separated globs not counted
 The lines (not the files) of a newly added `_fig-*` subfile are not counted
 (ai-config#4928), and neither is a path `.gitattributes` marks
-`linguist-generated` (gha#1959).
+`linguist-generated` (gha#1959), nor a file the PR deletes whole whose path
+`.gitignore` ignores, such as untracked render output (gha#2522).
   PRS_EXEMPT        'true' when the PR carries the exemption label
   PRS_PR_BODY       the PR description; one saying "mechanical,
                     content-identical" exempts the PR (ai-config#5129)
@@ -366,6 +367,29 @@ def generated_paths(paths):
     return frozenset(f[i] for i in range(0, len(f) - 2, 3) if f[i + 2] in ("set", "true"))
 
 
+def ignored_deletions(base):
+    """Paths the diff deletes whole that `.gitignore` now ignores.
+
+    Untracking render output, such as a Quarto `.html` and its `_files/libs`,
+    deletes thousands of lines a reviewer need not read (Ezra, 2026-12-17,
+    gha#2522; methods_manuscript#22 deleted about 5,300). Any other deletion
+    still counts. The ignore rules are read from the checkout, with
+    `--no-index` so the index does not hide a match. Keep in step with
+    ignored_deletions in ai-config's hooks/no-oversized-pr-push.py.
+    """
+    paths = diffscope.git_paths(["diff", "--name-only", "--diff-filter=D", "-M", base, "HEAD"])
+    if not paths:
+        return frozenset()
+    out = subprocess.run(["git", "check-ignore", "--no-index", "-z", "--stdin"],
+                         input="\0".join(paths) + "\0", capture_output=True, text=True)
+    # Exit 1 means no path is ignored; anything else is an error.
+    if out.returncode not in (0, 1):
+        print("::warning::check-pr-size: git check-ignore failed, counting "
+              "deleted ignored paths.")
+        return frozenset()
+    return frozenset(p for p in out.stdout.split("\0") if p)
+
+
 def diff_rows(base):
     if diffscope.run_git(["rev-parse", "--verify", "-q", base + "^{commit}"]) is None:
         return None
@@ -389,7 +413,8 @@ def main():
         return 0
     patterns = BUILTIN_IGNORE + diffscope.split_list(os.environ.get("PRS_PATHS_IGNORE", ""))
     regexes = diffscope.compile_ignores(patterns)
-    generated = generated_paths([p for p, _ in rows])
+    # A deleted file that is now git-ignored counts as neither a file nor lines.
+    generated = generated_paths([p for p, _ in rows]) | ignored_deletions(base)
     rows = [(p, n) for p, n in rows if p not in generated]
     diff = substitution_diff(base)
     texts = None if diff is None else changed_texts(diff)
