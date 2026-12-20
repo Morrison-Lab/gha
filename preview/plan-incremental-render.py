@@ -225,7 +225,9 @@ def drop_frozen(project_dir, pages):
     pruner does not read those pairs, so the next full render would reuse it.
     """
     for page in pages:
-        shutil.rmtree((project_dir / "_freeze" / page).with_suffix(""), ignore_errors=True)
+        frozen = (project_dir / "_freeze" / page).with_suffix("")
+        if frozen.is_dir():
+            shutil.rmtree(frozen)
 
 
 def main():
