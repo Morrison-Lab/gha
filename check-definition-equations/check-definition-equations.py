@@ -17,7 +17,14 @@ The check reads every ``#def-`` div and flags it when
 - the div displays more than one equation; or
 - the prose says the defined concept is equivalent to something else
   ("equivalently", "in other words", "is equivalent to", "is the same as",
-  "also written", "which equals").
+  "also written", "which equals"); or
+- a display has no left-hand side: no relation symbol (``=``, a defining
+  operator, an order relation, ``\in``, ``\sim``, ``\to``, ``:`` and the rest
+  of ``RELATION_RE``) appears anywhere in its math, so it shows the definitional
+  expression without the symbol it defines (Ezra, 2026-12-19, gha#2535).
+  A relation inside brackets counts here, so ``\Prf{X = x}`` alone passes:
+  the test errs toward passing.
+  ``<!-- def-lhs-ok: reason -->`` in the div exempts this reason alone.
 
 It cannot tell which side of a single ``a = b`` is the defined symbol, so a
 definition that displays one equation between two expressions is not flagged.
@@ -70,6 +77,9 @@ DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
 
 ADVICE = (
+    "write the defined symbol on the left of a bare expression "
+    "(\\obsloss{i} = H(\\vp_i, \\vq_i), not H(\\vp_i, \\vq_i)), or add "
+    "<!-- def-lhs-ok: reason --> when the display is not the defining equation; "
     "keep only the equation linking the defined symbol to its definitional "
     "expression in the definition, state the equality or equivalence as a "
     "#thm-, #lem-, #cor- or #prp- div after it, or add "
@@ -80,6 +90,18 @@ FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ID_RE = re.compile(r"#(def-[A-Za-z0-9_-]+)")
 ALLOW_RE = re.compile(r"<!--\s*def-equiv-ok\b", re.IGNORECASE)
+LHS_ALLOW_RE = re.compile(r"<!--\s*def-lhs-ok\b", re.IGNORECASE)
+# Any one of these in a display's math gives it a left-hand side. ``:`` covers
+# a label such as ``H_0: ...``; ``\:`` is spacing, not a colon.
+RELATION_RE = re.compile(
+    r"=|<|>|(?<!\\):|\\(?:"
+    r"eqdef|defeq|coloneqq|eqqcolon|triangleq|doteq|equiv|approx|simeq|cong|asymp|propto|"
+    r"le|ge|leq|geq|lt|gt|leqslant|geqslant|ll|gg|ne|neq|prec|succ|preceq|succeq|"
+    r"in|notin|ni|subset|subseteq|supset|supseteq|subsetneq|supsetneq|"
+    r"sim|dsim|iid|siid|simiid|sciid|simind|distiid|perp|indep|models|vdash|mid|"
+    r"to|mapsto|colon|iff|implies|Leftrightarrow|Rightarrow|Longrightarrow|"
+    r"rightarrow|longrightarrow|leftarrow|xrightarrow|downarrow|uparrow|nearrow|searrow"
+    r")(?![A-Za-z])")
 DISPLAY_RE = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
 ALIGN_RE = re.compile(r"\\begin\{(align\*?|aligned|eqnarray\*?)\}(.+?)\\end\{\1\}",
                       re.DOTALL)
@@ -203,12 +225,23 @@ def _chained_part(part: str) -> bool:
     return len(top_level_equals(part)) >= 2
 
 
+def has_lhs(math: str) -> bool:
+    """True when the display's math holds a relation anywhere outside ``\\text``."""
+    return bool(RELATION_RE.search(TEXT_RE.sub(" ", math)))
+
+
 def reasons(div: Div) -> List[str]:
-    if any(ALLOW_RE.search(line) for line in div.body):
-        return []
+    out: List[str] = []
     text = strip_fences(div.body)
     shown = displays(text)
-    out: List[str] = []
+    if not any(LHS_ALLOW_RE.search(line) for line in div.body):
+        bare = sum(1 for d in shown if not has_lhs(d))
+        if bare:
+            out.append(f"{bare} display equation{'s' if bare > 1 else ''} "
+                       f"{'have' if bare > 1 else 'has'} no left-hand side "
+                       f"(no relation symbol names the defined term)")
+    if any(ALLOW_RE.search(line) for line in div.body):
+        return out
     if any(chained(d) for d in shown):
         out.append("a display equation chains equalities after the defining one")
     carries_definer = [d for d in shown if DEFINER_RE.search(CASES_RE.sub(" ", d))]
