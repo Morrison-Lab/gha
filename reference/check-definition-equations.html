@@ -1496,7 +1496,8 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
+  <li><a href="#writer-and-reviewer-instructions-for-a-left-hand-side" id="toc-writer-and-reviewer-instructions-for-a-left-hand-side" class="nav-link active" data-scroll-target="#writer-and-reviewer-instructions-for-a-left-hand-side">Writer and reviewer instructions for a left-hand side</a></li>
+  <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/Morrison-Lab/gha/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/Morrison-Lab/gha/edit/main/website/reference/check-definition-equations.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
@@ -1529,10 +1530,25 @@ cookieconsent.run({
 <ul>
 <li>a display equation chains equalities: it has a defining operator (<code>:=</code>, <code>\eqdef</code>, <code>\coloneqq</code>, <code>\triangleq</code>) followed by another top-level <code>=</code>, or, with no defining operator, two or more top-level <code>=</code>;</li>
 <li>the div displays more than one equation, unless each carries its own defining operator; or</li>
-<li>the prose says the defined concept is equivalent to something else (“equivalently”, “in other words”, “is equivalent to”, “is the same as”, “also written”, “which equals”).</li>
+<li>the prose says the defined concept is equivalent to something else (“equivalently”, “in other words”, “is equivalent to”, “is the same as”, “also written”, “which equals”); or</li>
+<li>a display has no left-hand side: no relation symbol appears anywhere in its math (Ezra, 2026-12-19, gha#2535).</li>
 </ul>
-<p>An <code>=</code> inside brackets or <code>\text{}</code>, and a <code>cases</code> display, do not count. The check cannot tell which side of a single <code>a = b</code> is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds <code>&lt;!-- def-equiv-ok: reason --&gt;</code> is exempt.</p>
+<p>An <code>=</code> inside brackets or <code>\text{}</code>, and a <code>cases</code> display, do not count toward a chain.</p>
+<section id="writer-and-reviewer-instructions-for-a-left-hand-side" class="level2">
+<h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions-for-a-left-hand-side">Writer and reviewer instructions for a left-hand side</h2>
+<p>Writers: give every display in a definition the defined symbol on its left, as in <code>\obsloss{i} = H(\vp_i, \vq_i)</code>, rather than the bare expression <code>H(\vp_i, \vq_i)</code>. Reviewers: flag a definition display that shows only an expression, since the reader cannot tell which symbol it defines.</p>
+<p>The relations that count are these:</p>
+<ul>
+<li><code>=</code> and the defining operators;</li>
+<li>order relations;</li>
+<li>set relations, such as <code>\in</code>;</li>
+<li><code>\sim</code> and the distribution macros, such as <code>\iid</code>;</li>
+<li>arrows, such as <code>\to</code>;</li>
+<li>a colon label, such as <code>H_0:</code>.</li>
+</ul>
+<p>A relation anywhere in the display counts, even inside brackets, so the test errs toward passing. <code>&lt;!-- def-lhs-ok: reason --&gt;</code> exempts this reason alone. Measured 2026-12-19 with <code>whole-tree: true</code>: 8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw, all bare expressions. The check cannot tell which side of a single <code>a = b</code> is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds <code>&lt;!-- def-equiv-ok: reason --&gt;</code> is exempt.</p>
 <p>A definition is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); <code>fail: false</code> only warns.</p>
+</section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">

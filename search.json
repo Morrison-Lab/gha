@@ -4504,7 +4504,19 @@
     "href": "reference/check-definition-equations.html",
     "title": "check-definition-equations.yml",
     "section": "",
-    "text": "Diff-scoped check for the lab’s rule (Ezra, 2026-10-29) that a definition div holds only the equation linking the symbol of the defined term to its definitional expression. An equality between expressions, or an equivalence between concepts, is stated as a result (#thm-, #lem-, #cor- or #prp-) after the definition.\nThe check flags a #def- div when\nAn = inside brackets or \\text{}, and a cases display, do not count. The check cannot tell which side of a single a = b is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds &lt;!-- def-equiv-ok: reason --&gt; is exempt.\nA definition is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); fail: false only warns.",
+    "text": "Diff-scoped check for the lab’s rule (Ezra, 2026-10-29) that a definition div holds only the equation linking the symbol of the defined term to its definitional expression. An equality between expressions, or an equivalence between concepts, is stated as a result (#thm-, #lem-, #cor- or #prp-) after the definition.\nThe check flags a #def- div when\nAn = inside brackets or \\text{}, and a cases display, do not count toward a chain.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-definition-equations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-definition-equations.html#writer-and-reviewer-instructions-for-a-left-hand-side",
+    "href": "reference/check-definition-equations.html#writer-and-reviewer-instructions-for-a-left-hand-side",
+    "title": "check-definition-equations.yml",
+    "section": "Writer and reviewer instructions for a left-hand side",
+    "text": "Writer and reviewer instructions for a left-hand side\nWriters: give every display in a definition the defined symbol on its left, as in \\obsloss{i} = H(\\vp_i, \\vq_i), rather than the bare expression H(\\vp_i, \\vq_i). Reviewers: flag a definition display that shows only an expression, since the reader cannot tell which symbol it defines.\nThe relations that count are these:\n\n= and the defining operators;\norder relations;\nset relations, such as \\in;\n\\sim and the distribution macros, such as \\iid;\narrows, such as \\to;\na colon label, such as H_0:.\n\nA relation anywhere in the display counts, even inside brackets, so the test errs toward passing. &lt;!-- def-lhs-ok: reason --&gt; exempts this reason alone. Measured 2026-12-19 with whole-tree: true: 8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw, all bare expressions. The check cannot tell which side of a single a = b is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds &lt;!-- def-equiv-ok: reason --&gt; is exempt.\nA definition is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); fail: false only warns.",
     "crumbs": [
       "Overview",
       "Reference",
