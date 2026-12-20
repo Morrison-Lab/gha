@@ -157,6 +157,37 @@ def test_incremental_plan_renders_each_page_without_cleaning(tmp_path, render_sc
     ]
 
 
+# Like Quarto, every render writes the page's frozen result to one file that
+# html and revealjs share.
+FREEZING_QUARTO = STUB_QUARTO + """
+target="${2%.qmd}"
+mkdir -p "_freeze/$target/execute-results"
+touch "_freeze/$target/execute-results/html.json"
+"""
+
+
+def test_incremental_render_leaves_no_frozen_result(tmp_path, render_script):
+    """A one-page render's frozen result may be the slides', without code."""
+    kept = tmp_path / "_freeze" / "chapters" / "kept" / "execute-results"
+    kept.mkdir(parents=True)
+    pages = tmp_path / "pages.txt"
+    pages.write_text("chapters/a.qmd\nchapters/b.qmd", encoding="utf-8")
+    run_render(
+        tmp_path, render_script, stub=FREEZING_QUARTO, FORMATS="default",
+        INCREMENTAL_MODE="incremental", INCREMENTAL_PAGES=str(pages),
+    )
+    frozen = sorted(p.name for p in (tmp_path / "_freeze" / "chapters").iterdir())
+    assert frozen == ["kept"]
+
+
+def test_preview_and_publish_share_the_incremental_cache_prefix():
+    prefix = "quarto-incremental-v2-${{ runner.os }}-"
+    for action, uses in (("preview", 4), ("quarto-publish", 1)):
+        text = (REPO_ROOT / action / "action.yml").read_text(encoding="utf-8")
+        assert text.count(prefix) == uses
+        assert text.count("quarto-incremental-${{") == 0
+
+
 def test_full_plan_renders_the_project(tmp_path, render_script):
     renders, _ = run_render(
         tmp_path, render_script, FORMATS="default", INCREMENTAL_MODE="full",
