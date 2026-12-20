@@ -29,7 +29,7 @@ The check flags a `#def-` div when
 An `=` inside brackets or `\text{}`, and a `cases` display, do not count
 toward a chain.
 
-### Writer and reviewer instructions for a left-hand side
+## Writer and reviewer instructions for a left-hand side
 
 Writers: give every display in a definition the defined symbol on its left,
 as in `\obsloss{i} = H(\vp_i, \vq_i)`,
@@ -37,10 +37,15 @@ rather than the bare expression `H(\vp_i, \vq_i)`.
 Reviewers: flag a definition display that shows only an expression,
 since the reader cannot tell which symbol it defines.
 
-The relations that count are `=`, the defining operators,
-order relations, `\in` and the other set relations,
-`\sim` and the distribution macros (`\iid`, `\dsim`),
-arrows such as `\to`, and a colon label such as `H_0:`.
+The relations that count are these:
+
+- `=` and the defining operators;
+- order relations;
+- set relations, such as `\in`;
+- `\sim` and the distribution macros, such as `\iid`;
+- arrows, such as `\to`;
+- a colon label, such as `H_0:`.
+
 A relation anywhere in the display counts, even inside brackets,
 so the test errs toward passing.
 `<!-- def-lhs-ok: reason -->` exempts this reason alone.
