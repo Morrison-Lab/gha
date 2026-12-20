@@ -43,7 +43,7 @@ def plan(planner, work, sha, max_pages=15, key=None, page_deps=()):
     inspect.write_text(json.dumps({"files": {"input": inputs}}), encoding="utf-8")
     pruner = planner._load_pruner()
     mode, reason, pages = planner.decide(
-        work, key if key is not None else f"quarto-incremental-Linux--{sha}-1",
+        work, key if key is not None else f"quarto-incremental-v2-Linux--{sha}-1",
         inspect, planner.patterns(FULL), planner.patterns(IGNORE),
         max_pages, pruner, page_deps=page_deps,
     )
@@ -112,7 +112,7 @@ def test_missing_cache_or_bad_key_forces_full(planner, repo_factory):
     work = repo_factory(published=None)
     sha = site(work)
     assert plan(planner, work, sha, key="")[0] == "full"
-    assert plan(planner, work, sha, key="quarto-incremental-Linux--nosha-1")[0] == "full"
+    assert plan(planner, work, sha, key="quarto-incremental-v2-Linux--nosha-1")[0] == "full"
     (work / "_site" / "index.html").unlink()
     (work / "_site").rmdir()
     assert plan(planner, work, sha)[0] == "full"
@@ -123,7 +123,7 @@ def plan_without_inspect(planner, work, sha, profile="website"):
     inspect = work.parent / f"{work.name}-inspect-failed.json"
     inspect.write_text("{}", encoding="utf-8")
     return planner.decide(
-        work, f"quarto-incremental-Linux--{sha}-1", inspect,
+        work, f"quarto-incremental-v2-Linux--{sha}-1", inspect,
         planner.patterns(FULL), planner.patterns(IGNORE), 15,
         planner._load_pruner(), profile,
     )

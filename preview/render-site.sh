@@ -188,6 +188,13 @@ if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
       quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
       stage_site_libs
     done
+    # Quarto files a page's frozen result by output extension, so html and
+    # revealjs share `execute-results/html.json`. A project render executes
+    # the page once and reuses that result, but a one-page render executes
+    # it for each format, and the last one wins: a revealjs run, which hides
+    # code by default, left the html page with no code in the next full
+    # render (gha#2539). Drop the result, so that render executes the page.
+    rm -rf "${PROJECT_PATH:?}/_freeze/${page%.*}"
   done < "$INCREMENTAL_PAGES"
 else
   render_target "$PROJECT_PATH" true

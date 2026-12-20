@@ -580,7 +580,7 @@ runs:
           ${{ inputs.path }}/_freeze
           ${{ inputs.path }}/${{ inputs.output-dir }}
           ${{ inputs.path }}/.quarto
-        key: quarto-incremental-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
+        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
 
     - name: Verify rendered output exists
       shell: bash

@@ -668,6 +668,8 @@ runs:
 
     # With `incremental`, one cache holds the freeze, the rendered site and
     # Quarto's project state, so they always come from the same commit.
+    # `v2` retires caches whose frozen results may lack the pages' code
+    # (gha#2539). `quarto-publish` saves under the same prefix.
     - name: Restore incremental render cache
       id: restore-incremental
       if: >-
@@ -679,10 +681,10 @@ runs:
           ${{ inputs.path }}/_freeze
           ${{ inputs.path }}/${{ inputs.output-dir }}
           ${{ inputs.path }}/.quarto
-        key: quarto-incremental-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
         restore-keys: |
-          quarto-incremental-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
-          quarto-incremental-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
+          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
+          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
 
     # A PR's first incremental run finds no `quarto-incremental-` cache: only
     # preview runs save one, GitHub scopes a PR's caches to that PR, and the
@@ -916,7 +918,7 @@ runs:
           ${{ inputs.path }}/_freeze
           ${{ inputs.path }}/${{ inputs.output-dir }}
           ${{ inputs.path }}/.quarto
-        key: quarto-incremental-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
 
     - name: Detect chapters changed since the published render
       id: changed-chapters
