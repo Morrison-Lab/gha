@@ -347,8 +347,11 @@ def main() -> int:
         f"{report.divs} top-level div(s) (scope: {scope})."
     )
     if report.dropped:
+        # A scope count, not a finding, so it is not an annotation: consumers'
+        # annotation gates fail on notices, and this one blocked every PR that
+        # edits a section body under _subfiles/ (Morrison-Lab/sds#742).
         print(
-            f"::notice::{report.dropped} file(s) matched 'globs' but are not "
+            f"{report.dropped} file(s) matched 'globs' but are not "
             f"subfiles (a '_*.qmd' file under a '_subfiles' directory), so "
             f"they were not examined."
         )

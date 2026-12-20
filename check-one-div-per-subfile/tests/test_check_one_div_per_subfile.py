@@ -484,7 +484,11 @@ def test_glob_matches_that_are_not_subfiles_are_counted(repo, capsys,
     monkeypatch.setenv("ODS_BASE_REF", "HEAD")
     monkeypatch.setenv("ODS_GLOBS", "_subfiles/*.qmd")
     ods.main()
-    assert "not subfiles" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "not subfiles" in out
+    # The count is a scope summary, not an annotation an annotation gate
+    # would fail on (Morrison-Lab/sds#742).
+    assert "::notice::" not in out
 
 
 def test_default_glob_drops_nothing(repo):
