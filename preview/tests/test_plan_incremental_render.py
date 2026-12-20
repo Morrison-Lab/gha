@@ -214,6 +214,30 @@ def test_declared_dependency_makes_an_unreached_subfile_incremental(planner, rep
     assert plan(planner, work, sha, page_deps=DEPS)[::2] == ("incremental", ["chapters/c.qmd"])
 
 
+def test_planned_pages_lose_their_frozen_results(planner, repo_factory, monkeypatch):
+    """The pruner does not read PAGE_DEPENDENCIES, so c's old result would stay."""
+    work = repo_factory(published=None)
+    sha = knit_child_site(work)
+    write(work, "chapters/_subfiles/c/_fig-y.qmd", "Figure y, revised.\n")
+    commit(work, "edit an unreached knit_child figure")
+    for name in "bc":
+        write(work, f"_freeze/chapters/{name}/execute-results/html.json", "{}")
+    inspect = work.parent / f"{work.name}-inspect-main.json"
+    inspect.write_text(json.dumps({"files": {"input": [
+        str(work / f"chapters/{n}.qmd") for n in "abc"]}}), encoding="utf-8")
+    for key, value in {
+        "PROJECT_DIR": str(work), "INSPECT_JSON": str(inspect),
+        "MATCHED_KEY": f"quarto-incremental-v2-Linux--{sha}-1",
+        "FULL_PATTERNS": FULL, "IGNORE_PATTERNS": IGNORE,
+        "PAGE_DEPENDENCIES": "chapters/_subfiles/c/ chapters/c.qmd",
+        "PAGES_FILE": str(work.parent / f"{work.name}-pages.txt"),
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    planner.main()
+    assert sorted(p.name for p in (work / "_freeze/chapters").iterdir()) == ["b"]
+
+
 def test_declared_dependency_on_an_unrendered_page_is_skipped(planner, repo_factory):
     """A declaration naming a page the project does not render cannot make a change safe."""
     work = repo_factory(published=None)

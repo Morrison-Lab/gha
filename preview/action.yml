@@ -686,10 +686,10 @@ runs:
           quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
           quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
 
-    # A PR's first incremental run finds no `quarto-incremental-` cache: only
-    # preview runs save one, GitHub scopes a PR's caches to that PR, and the
-    # publish on the default branch saves only `quarto-freezer-` (the
-    # `_freeze` directory). The PR then executed every page from scratch,
+    # A PR's first incremental run finds no `quarto-incremental-` cache unless
+    # the publish on the default branch saves one (`incremental-cache`):
+    # GitHub scopes a PR's caches to that PR, and a publish otherwise saves
+    # only `quarto-freezer-` (the `_freeze` directory). The PR then executed every page from scratch,
     # 30 minutes for lds (gha#1572). Fall back to the publish's freeze, as a
     # non-incremental preview does; the render stays a full one, but the
     # pruner below drops only the changed pages' frozen results.
