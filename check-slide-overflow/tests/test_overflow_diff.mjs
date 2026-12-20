@@ -1,7 +1,7 @@
 // Run with: node --test check-slide-overflow/tests/test_overflow_diff.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeCell } from '../escape_cell.mjs';
+import { escapeCell } from '../../check-common/escape_cell.mjs';
 import { formatFinding } from '../format_finding.mjs';
 import { newOverflows } from '../new_overflows.mjs';
 import { overflows } from '../overflows.mjs';

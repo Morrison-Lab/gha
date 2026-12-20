@@ -1,0 +1,126 @@
+---
+title: "check-accessibility.yml"
+---
+
+Part of the PR-preview family, beside `preview.yml`, `preview-deploy.yml`, and
+`check-slide-overflow.yml`.
+Triggered when the build workflow finishes,
+it downloads the same `pr-preview-site` artifact,
+opens each page of the built site in a headless browser,
+runs [axe-core](https://github.com/dequelabs/axe-core) on it,
+and reports the WCAG violations axe finds
+([#2543](https://github.com/Morrison-Lab/gha/issues/2543)).
+
+A contrast failure, a control with no accessible name,
+or a heading out of order shows only in the laid-out page,
+so neither the Quarto build log nor the source shows it.
+The check came out of the WCAG 2.1 AA audit of the CSCI 201 sites
+([csci201#203](https://github.com/Morrison-Lab/csci201/issues/203)),
+which found these problems by hand.
+
+By default it runs the rules tagged WCAG 2.1 level A and AA
+(`wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa`).
+reveal.js decks (`*-slides.html`) are skipped by default,
+since axe reads a deck's hidden slides as one long page.
+A site whose theme picker reads a `localStorage` key can name that key
+and its theme values, and each page is then checked once per theme,
+because a color that passes in the light theme can fail in the dark one.
+
+## What it reports
+
+Most existing pages already carry some violations,
+so the check compares the preview with the published site on
+`baseline-branch` (its `pr-preview/` directory left out)
+and reports a violation only when:
+
+- its page, theme, and rule fail in the preview and did not fail on the
+  published site, or
+- they fail on both, and the preview fails on more elements.
+
+A page with no published copy has all its violations reported.
+A page that cannot be loaded is reported as not checked.
+
+Each finding names the page, the theme, the axe rule with a link to its
+documentation, the rule's impact, and the number of elements that fail it.
+
+Annotations from a `workflow_run` job attach to the default branch rather than
+the pull request, so the workflow also posts one pull request comment
+(updated on each run, and edited to say so once nothing is reported).
+Each page in it links to the page in the PR preview.
+
+On a self-hosted runner the check does not run, and the job passes with only a
+notice, because CI rendering is banned on the self-hosted runners
+([#2108](https://github.com/Morrison-Lab/gha/issues/2108)).
+
+## Writer instructions
+
+- Open the rule's link in the comment, which says what the rule requires
+  and how to fix the element.
+- Fix the source that produces the element:
+  give an image alt text, give a control a label,
+  or change a color in the theme's stylesheet rather than on one page.
+- When the fix belongs in a file vendored from another repository,
+  fix it in that repository and update the copy,
+  so every site gets the fix.
+- Do not leave out a rule with `disable-rules` to clear a finding.
+
+## Reviewer instructions
+
+- Read the pull request comment and open each linked page in the preview,
+  in the theme the finding names.
+- A violation the check reports is a finding to fix in the same pull request,
+  unless the pull request did not touch that page's content
+  (a change to a shared style can also add violations to other pages).
+- axe cannot judge everything WCAG asks, such as whether alt text describes
+  its image, so read alt text and link text yourself.
+- Do not ask for unrelated existing violations to be fixed in the same pull
+  request.
+
+## Inputs
+
+| Input  | Type    | Default | Description |
+| ------ | ------- | ------- | ----------- |
+| `fail` | boolean | `false` | Fail the workflow run when a violation is reported. |
+| `baseline-branch` | string | `gh-pages` | Branch holding the published site to compare against. Empty reports every violation in the preview. |
+| `comment` | boolean | `true` | Comment the findings on the pull request. |
+| `pages-base-url` | string | empty (`https://<owner>.github.io/<repo>`) | Root URL of the published site, used to link each page in its preview. |
+| `tags` | string | `'wcag2a,wcag2aa,wcag21a,wcag21aa'` | axe-core rule tags to run. |
+| `disable-rules` | string | empty | axe-core rule ids to leave out. |
+| `theme-key` | string | empty | `localStorage` key the site's theme picker reads. Give it with `themes`. |
+| `themes` | string | empty | Theme values to check each page in, such as `light dark`. |
+| `exclude-suffixes` | string | `'-slides.html'` | File-name endings of pages to skip. |
+
+## Permissions
+
+Grant `contents: read` (check out the published site),
+`actions: read` (download the build artifact),
+and `pull-requests: write` (comment the findings).
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-accessibility.yml in your repo.
+name: Check Accessibility
+
+on:
+  workflow_run:
+    workflows: ["Quarto Preview Build"]
+    types: [completed]
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      actions: read  # download the build artifact
+      pull-requests: write  # comment the findings
+    uses: Morrison-Lab/gha/.github/workflows/check-accessibility.yml@v3
+    # with:
+    #   theme-key: mln-theme   # the localStorage key your theme picker reads
+    #   themes: 'light offwhite parchment dark'   # check each page in each theme
+    #   fail: true   # fail the run when a violation is reported (default: warn)
+    #   baseline-branch: ''   # report every violation, not only new ones
+    #   comment: false   # do not comment on the pull request
+```
+
+See the [`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
+directory for the full caller stub (`check-accessibility.yml`).

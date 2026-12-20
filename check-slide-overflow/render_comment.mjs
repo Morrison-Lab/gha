@@ -3,7 +3,7 @@
 // all-clear line is written only when there is neither, and says only what
 // the check compared: newly overflowing slides when there was a baseline, and
 // every overflowing slide when there was not.
-import { escapeCell } from './escape_cell.mjs';
+import { escapeCell } from '../check-common/escape_cell.mjs';
 
 export const MARKER = '<!-- check-slide-overflow -->';
 

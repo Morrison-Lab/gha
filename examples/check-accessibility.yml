@@ -1,0 +1,31 @@
+# Copy to .github/workflows/check-accessibility.yml in your repo.
+# Part of the PR-preview family, beside preview.yml, preview-deploy.yml and
+# check-slide-overflow.yml: triggered when the build workflow finishes, it
+# downloads the build artifact, runs axe-core on every page in a headless
+# browser, and comments on the pull request with the WCAG 2.1 A and AA
+# violations the pull request adds (a contrast failure or an unnamed control
+# shows only in the laid-out page, so the build never shows it).
+#
+# NOTE: the `workflows:` value below MUST match the `name:` of your build
+# workflow (examples/preview.yml). `workflow_run` triggers only fire when this
+# file lives on the default branch.
+name: Check Accessibility
+
+on:
+  workflow_run:
+    workflows: ["Quarto Preview Build"]
+    types: [completed]
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      actions: read  # download the build artifact
+      pull-requests: write  # comment the findings
+    uses: Morrison-Lab/gha/.github/workflows/check-accessibility.yml@v3
+    # with:
+    #   theme-key: mln-theme   # the localStorage key your theme picker reads
+    #   themes: 'light offwhite parchment dark'   # check each page in each theme
+    #   fail: true   # fail the run when a violation is reported (default: warn)
+    #   baseline-branch: ''   # report every violation, not only new ones
+    #   comment: false   # do not comment on the pull request
