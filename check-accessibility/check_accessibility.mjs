@@ -61,16 +61,18 @@ function list(text) {
   return text.split(/[\s,]+/).filter(Boolean);
 }
 
-// Every .html page under `dir`, except Quarto's site_libs and the files whose
-// names end in one of `exclude` (reveal.js decks by default, since axe reads
-// a deck's hidden slides as one long page).
+// Every .html page under `dir`, except those in Quarto's site_libs or a git
+// directory, and the files whose names end in one of `exclude` (reveal.js
+// decks by default, since axe reads a deck's hidden slides as one long page).
+const SKIPPED_DIRS = new Set(['site_libs', '.git']);
+
 async function findPages(dir, exclude, root = dir) {
   const entries = await readdir(dir, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (entry.name !== 'site_libs') files.push(...(await findPages(full, exclude, root)));
+      if (!SKIPPED_DIRS.has(entry.name)) files.push(...(await findPages(full, exclude, root)));
     } else if (entry.isFile() && entry.name.endsWith('.html') && !exclude.some((s) => entry.name.endsWith(s))) {
       files.push(relative(root, full));
     }

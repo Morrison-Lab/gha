@@ -81,7 +81,7 @@ notice, because CI rendering is banned on the self-hosted runners
 | Input  | Type    | Default | Description |
 | ------ | ------- | ------- | ----------- |
 | `fail` | boolean | `false` | Fail the workflow run when a violation is reported. |
-| `baseline-branch` | string | `gh-pages` | Branch holding the published site to compare against. Empty reports every violation in the preview. |
+| `baseline-branch` | string | `gh-pages` | Branch holding the published site to compare against. Empty reports every violation in the preview. The check fails when the branch does not exist, so a site that has never published sets it empty. |
 | `comment` | boolean | `true` | Comment the findings on the pull request. |
 | `pages-base-url` | string | empty (`https://<owner>.github.io/<repo>`) | Root URL of the published site, used to link each page in its preview. |
 | `tags` | string | `'wcag2a,wcag2aa,wcag21a,wcag21aa'` | axe-core rule tags to run. |
