@@ -17,26 +17,12 @@
 // answerable for what it changed and not for the backlog.
 
 import { chromium } from 'playwright';
-import { createServer } from 'node:http';
-import { appendFile, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { extname, join, relative } from 'node:path';
-import { escapeCell } from './escape_cell.mjs';
+import { appendFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { escapeCell } from '../check-common/escape_cell.mjs';
+import { startStaticServer } from '../check-common/static_server.mjs';
 import { formatFinding } from './format_finding.mjs';
 import { newOverflows } from './new_overflows.mjs';
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-};
 
 const READY_TIMEOUT_MS = 20_000;
 const PAGE_LOAD_TIMEOUT_MS = 30_000;
@@ -83,23 +69,6 @@ async function findDecks(dir, suffix, root = dir) {
     else if (entry.isFile() && entry.name.endsWith(suffix)) files.push(relative(root, full));
   }
   return files.sort();
-}
-
-function startStaticServer(siteDir) {
-  const server = createServer(async (req, res) => {
-    try {
-      const urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-      let filePath = join(siteDir, urlPath);
-      if (urlPath.endsWith('/')) filePath = join(filePath, 'index.html');
-      const body = await readFile(filePath);
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[extname(filePath)] || 'application/octet-stream' });
-      res.end(body);
-    } catch {
-      res.writeHead(404);
-      res.end('Not found');
-    }
-  });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
 // Measures every slide of one deck. Returns { slides } or { error }.

@@ -3774,6 +3774,60 @@ jobs:
             exit 1
           fi
           echo "check-slide-overflow reported the tall slide and passed against the baseline."
+  # check-accessibility is new, so it is exercised through the local composite
+  # until the v3 slide. The fixture has one clean page, one page with an image
+  # missing its alt text, and a deck and a site_libs page that would fail but
+  # are skipped. A blocking run must report exactly the one violation, and a
+  # run with the fixture as its own baseline, checked in two themes, must
+  # pass, which proves the baseline and theme inputs arrive.
+  accessibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run the unit tests
+        shell: bash
+        run: node --test check-accessibility/tests/test_new_violations.mjs
+      - name: Generate the fixture site
+        shell: bash
+        run: bash check-accessibility/tests/make-fixture.sh _ci-a11y-fixture
+      - name: Check accessibility (expect failure)
+        id: check
+        continue-on-error: true
+        uses: ./check-accessibility
+        with:
+          site-dir: _ci-a11y-fixture
+          fail: 'true'
+      - name: Check accessibility against itself as baseline (expect success)
+        id: check-baseline
+        continue-on-error: true
+        uses: ./check-accessibility
+        with:
+          site-dir: _ci-a11y-fixture
+          baseline-dir: _ci-a11y-fixture
+          theme-key: mln-theme
+          themes: 'light dark'
+          fail: 'true'
+      - name: Assert only the run without a baseline failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+          COUNT: ${{ steps.check.outputs.count }}
+          BASELINE: ${{ steps.check-baseline.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "1" ]; then
+            echo "::error::check-accessibility should have reported the one missing alt text (outcome=$OUTCOME, count=$COUNT)"
+            exit 1
+          fi
+          if [ "$BASELINE" != "success" ]; then
+            echo "::error::check-accessibility should have passed with the fixture as its own baseline (outcome=$BASELINE)"
+            exit 1
+          fi
+          echo "check-accessibility reported the missing alt text and passed against the baseline."
   # bump-submodule / sync-shared-fragments open PRs (write side effects), so the
   # selftest can't run them end-to-end. Exercise the shared open-sync-pr
   # composite's no-op path instead: on a clean tree it must report no change and

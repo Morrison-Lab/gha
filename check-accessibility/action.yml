@@ -1,0 +1,91 @@
+name: Check accessibility
+description: >-
+  Open each page of a built site in a headless browser and run axe-core on it,
+  reporting the WCAG violations it finds. A contrast failure or an element
+  with no accessible name shows only in a laid-out page, so neither the source
+  nor the build log shows it. With `theme-key` and `themes`, each page is
+  checked once per theme. With `baseline-dir`, only violations the baseline
+  does not have, or that fail on more elements than before, are reported.
+inputs:
+  site-dir:
+    description: >-
+      Path to the built site directory (the directory holding the rendered
+      `.html` files).
+    required: true
+  baseline-dir:
+    description: >-
+      Optional path to another build of the same site, normally the published
+      one. When set, a violation is reported only when its page, theme and
+      rule fail here and did not fail there, or fail on more elements than
+      there.
+    default: ''
+  fail:
+    description: >-
+      Fail when a violation is reported or a page cannot be loaded. The
+      default only warns.
+    default: 'false'
+  tags:
+    description: >-
+      axe-core rule tags to run, separated by commas or spaces. The default is
+      WCAG 2.1 levels A and AA.
+    default: 'wcag2a,wcag2aa,wcag21a,wcag21aa'
+  disable-rules:
+    description: axe-core rule ids to leave out, separated by commas or spaces.
+    default: ''
+  theme-key:
+    description: >-
+      localStorage key the site's theme picker reads (for example
+      `mln-theme`). Give it with `themes`, or leave both empty.
+    default: ''
+  themes:
+    description: >-
+      Theme values to check each page in, separated by commas or spaces (for
+      example `light dark`). Give it with `theme-key`.
+    default: ''
+  exclude-suffixes:
+    description: >-
+      File-name endings of pages to skip, separated by commas or spaces.
+      reveal.js decks are skipped by default, since axe reads a deck's hidden
+      slides as one long page.
+    default: '-slides.html'
+outputs:
+  count:
+    description: Number of violations reported.
+    value: ${{ steps.check.outputs.count }}
+runs:
+  using: composite
+  steps:
+    # The check starts headless Chromium, which is CI rendering, banned on
+    # the self-hosted runners (gha#2108), so it skips there as
+    # check-slide-overflow does.
+    - name: Skip on a self-hosted runner
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: echo "::notice::accessibility check skipped on a self-hosted runner (gha#2108)"
+    - name: Install Playwright and axe-core
+      if: runner.environment != 'self-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm ci --prefix "$GITHUB_ACTION_PATH" --no-audit --no-fund
+        npx --prefix "$GITHUB_ACTION_PATH" playwright install --with-deps chromium
+    - name: Check accessibility
+      id: check
+      if: runner.environment != 'self-hosted'
+      shell: bash
+      env:
+        SITE_DIR: ${{ inputs.site-dir }}
+        BASELINE_DIR: ${{ inputs.baseline-dir }}
+        FAIL: ${{ inputs.fail }}
+        TAGS: ${{ inputs.tags }}
+        DISABLE_RULES: ${{ inputs.disable-rules }}
+        THEME_KEY: ${{ inputs.theme-key }}
+        THEMES: ${{ inputs.themes }}
+        EXCLUDE: ${{ inputs.exclude-suffixes }}
+      run: |
+        set -euo pipefail
+        node "$GITHUB_ACTION_PATH/check_accessibility.mjs" \
+          --site-dir "$SITE_DIR" --baseline-dir "$BASELINE_DIR" --fail "$FAIL" \
+          --tags "$TAGS" --disable-rules "$DISABLE_RULES" \
+          --theme-key "$THEME_KEY" --themes "$THEMES" --exclude-suffixes "$EXCLUDE" \
+          --report "$RUNNER_TEMP/accessibility.json"
