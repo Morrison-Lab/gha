@@ -135,6 +135,10 @@ runs:
 
         {
           if [[ "$kind" == "review" ]]; then
+            # Load-bearing: ai-config's check-pr-fully-clean.py reads this
+            # first line as the reviewer's identity (OpenCode, not the
+            # github-actions login it shares with Claude), and the View run
+            # link below as the run it came from (gha#2294). Keep both.
             printf '## OpenCode review (`%s`)\n\n' "$MODEL"
             review_body="$(truncate_to_bytes "$review_text" "$MAX_REVIEW_BYTES")"
             if [[ "$review_bytes" -gt "$MAX_REVIEW_BYTES" ]]; then
