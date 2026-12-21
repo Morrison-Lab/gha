@@ -1,0 +1,132 @@
+---
+title: "check-figure-keys.yml"
+---
+
+Diff-scoped, warn-only check that flags a Mermaid diagram
+whose visual styles carry meaning that no key explains.
+psw's rule is that every visual encoding that carries meaning in a figure
+gets a key, on the figure or in its caption
+([psw#864](https://github.com/Morrison-Lab/psw/pull/864)).
+A plotting library usually draws a legend.
+A Mermaid diagram does not,
+and that is how the CSCI 201 calendar's week diagrams
+shipped solid and dashed arrows with no key
+([gha#2568](https://github.com/Morrison-Lab/gha/issues/2568)).
+
+A diagram is a `{mermaid}` chunk or a `mermaid` fence,
+with its body read from a `%%| file:` path when the chunk names one.
+Only `flowchart` and `graph` diagrams are read:
+in a sequence, class, or state diagram,
+a dashed line follows UML's own convention.
+
+It reports four encodings,
+each only when the diagram uses more than one style of it:
+
+| Encoding | Mermaid source | Key words accepted |
+| -------- | -------------- | ------------------ |
+| dashed | a `-.->` or `-.-` link beside a solid one, `stroke-dasharray` in a `linkStyle`, or nodes whose `stroke-dasharray` differs | dashed, dotted, broken |
+| thick | a `==>` or `===` link beside a thin one, `stroke-width` in a `linkStyle`, or nodes whose `stroke-width` differs | thick, bold, heavy, double, wide |
+| color | nodes whose `fill`, `stroke`, or `color` differs, or `stroke` in a `linkStyle` | color, colour, shaded, fill, tint, or a color name |
+| bold | nodes whose `font-weight` differs | bold |
+
+A node's style comes from `style` lines,
+from `classDef` through `class` lines and `:::name`,
+and from `classDef default`.
+A `linkStyle default` line styles every link alike, so it is not read.
+
+A key counts when its words appear in the chunk's `fig-cap`,
+in the text of an enclosing `#fig-` div,
+or in the 3 non-blank lines of text before the opening fence.
+The `fig-alt` does not count,
+since a sighted reader never sees it.
+
+## For writers
+
+Say what each style means in the caption:
+
+```markdown
+%%| fig-cap: "The topics of week 2, in bold, and the topics they build on.
+%%|   A dashed arrow marks an inferred link."
+```
+
+When the key is drawn inside the diagram,
+such as a legend subgraph,
+or the style means nothing,
+put `<!-- check-figure-keys: allow: <reason> -->`
+on the line before the opening fence,
+or before the enclosing `#fig-` div.
+A pragma with no reason exempts nothing.
+
+## For reviewers
+
+The check sees only whether a key word appears, not whether the key is right.
+Read each caption against the rendered diagram:
+every style should have its meaning,
+and a word such as "bold" should describe the style the diagram draws.
+A key further up the page, outside the 3-line window,
+is still flagged:
+move it into the caption, or ask the writer for an allow pragma
+that names where the key is.
+Question an allow pragma whose reason says only that the key is obvious.
+
+## Scope
+
+Only a diagram that holds a line a pull request adds is reported:
+any line from its opening fence through its closing one.
+So existing diagrams are never reflagged.
+A change to a `file:` diagram alone is not seen.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose,
+to measure a corpus.
+Measured 2026-12-21 with `whole-tree: true`:
+18 findings in csci201,
+all real but 4 whose key sits in a list above the section,
+and none in mcs, dsc, or ifp,
+which hold no Mermaid diagram.
+Graphviz and ggplot2 figures are not read yet.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd *.md *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `false`       | Fail the workflow when a diagram uses a style with no key. Leave `false` for warning annotations only. |
+| `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-figure-keys.yml in your repo.
+name: Check figure keys
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-figure-keys.yml@v3
+    # with:
+    #   globs: '*.qmd *.md *.Rmd'             # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   fail: true                             # set true to block (defaults to false)
+    #   whole-tree: true                       # scan every file, to measure a corpus
+```
+
+See
+[`examples/check-figure-keys.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-figure-keys.yml)
+for the full caller stub.
