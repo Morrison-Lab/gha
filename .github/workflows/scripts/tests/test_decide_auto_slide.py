@@ -5,7 +5,6 @@ Run: python3 -m pytest .github/workflows/scripts/tests/test_decide_auto_slide.py
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -30,7 +29,10 @@ def repo(tmp_path, monkeypatch):
     sh(tmp_path, "init", "-q", "-b", "main")
     env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",  # phi-allow
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}  # phi-allow
-    monkeypatch.setattr(os, "environ", {**os.environ, **env})
+    # setenv, not a replaced os.environ: git runs in a child process, which
+    # inherits the real environment, so CI (no git identity) needs these set.
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
     shas = []
     for n in range(3):
         sh(tmp_path, "commit", "-q", "--allow-empty", "-m", f"c{n}")
