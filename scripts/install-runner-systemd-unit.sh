@@ -24,6 +24,8 @@
 # Each instance therefore gets a drop-in with ConditionHost=RUNNER_HOST, so the
 # other host's user manager skips it. Running this on the other host moves the
 # instance there; stop it on the first host before starting it on the second.
+# It ends by running check-runner-units.sh, which fails when any enabled
+# instance, including one enabled by hand, lacks that drop-in (gha#2244).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -101,3 +103,7 @@ if [ -n "$memory_max" ]; then
   echo "Capped all runners on $RUNNER_HOST at $memory_max (soft limit $memory_high)."
 fi
 echo "Enabled on $RUNNER_HOST only: $*. Start each after its hand-launched listener has stopped."
+echo "Checking every enabled runner unit; a failure below names another unit, not this install."
+# Every enabled instance, not only these, must be pinned to a host, and the
+# template just written must be the one in use (gha#2244).
+bash "$SCRIPT_DIR/check-runner-units.sh"

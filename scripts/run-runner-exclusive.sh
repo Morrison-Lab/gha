@@ -5,7 +5,17 @@
 # and compete for jobs; on 2026-10-30 a second `nohup ./run.sh`, started 7 s
 # after the first, did exactly that on private-cf463-01-3.
 #
-# Usage: RUNNER_DIR=<runner directory> bash scripts/run-runner-exclusive.sh
+# Usage: RUNNER_DIR=<runner directory> [RUNNER_INSTANCE=<instance>] \
+#          bash scripts/run-runner-exclusive.sh
+#
+# RUNNER_INSTANCE is set by the systemd unit (scripts/gha-runner@.service) to
+# its instance name. When it is set, the script first refuses, with exit 78
+# (EX_CONFIG), unless the instance has the host.conf drop-in with a
+# ConditionHost= line that install-runner-systemd-unit.sh writes. cf463-01,
+# cf463-02 and csci-lab-head share one home, so a unit enabled without that
+# drop-in starts a listener on every host whose user manager runs (gha#2244).
+# The unit lists 78 in RestartPreventExitStatus, so the refusal stays failed
+# rather than restarting every 5 s.
 #
 # Two guards, because a check alone races and a lock alone misses a listener
 # started without it:
@@ -22,6 +32,15 @@
 set -euo pipefail
 
 RUNNER_DIR="${RUNNER_DIR:?set RUNNER_DIR to the runner directory}"
+if [ -n "${RUNNER_INSTANCE:-}" ]; then
+  host_conf="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/gha-runner@$RUNNER_INSTANCE.service.d/host.conf"
+  if ! grep -qE '^ConditionHost=[^[:space:]]+' "$host_conf" 2> /dev/null; then
+    echo "gha-runner@$RUNNER_INSTANCE has no ConditionHost= drop-in at $host_conf," \
+      "so every host sharing this home would start it (gha#2244)." \
+      "Install it with scripts/install-runner-systemd-unit.sh $RUNNER_INSTANCE on the host that should run it." >&2
+    exit 78
+  fi
+fi
 cd "$RUNNER_DIR"
 if [ ! -x ./run.sh ]; then
   echo "No run.sh in $RUNNER_DIR." >&2

@@ -5676,6 +5676,10 @@ jobs:
         shell: bash
         run: bash .github/workflows/scripts/tests/run-install-runner-systemd-unit-tests.sh
 
+      - name: Run check-runner-units tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-check-runner-units-tests.sh
+
       - name: Run runner-group-is-private tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-runner-group-is-private-tests.sh
