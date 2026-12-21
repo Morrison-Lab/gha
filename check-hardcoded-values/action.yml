@@ -1,0 +1,77 @@
+name: Check hardcoded values
+description: >-
+  Diff-scoped, warn-only check that flags numbers typed into the prose of a
+  page whose code could compute them: a decimal with three or more
+  significant digits on a page that runs code (`typed-result`), and a number
+  equal to a literal the page's code assigns (`assigned-literal`). Such a
+  number belongs in the prose as inline code, so it follows the code.
+  `<!-- check-hardcoded-values: allow: <reason> -->` on the line or the line
+  before exempts it.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since it are checked.
+      Needs the base commit in history (fetch-depth: 0); when the diff
+      can't be computed, the check skips rather than scanning the whole tree.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. The include
+      trees of pages are built from these files too.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  rules:
+    description: >-
+      Space-separated rules to run: `typed-result`, `assigned-literal`.
+    default: 'typed-result assigned-literal'
+  min-significant-digits:
+    description: >-
+      Fewest significant digits of a decimal that `typed-result` reports.
+    default: '3'
+  min-integer:
+    description: >-
+      Smallest assigned integer that `assigned-literal` compares. At least 3.
+    default: '10'
+  allow-values:
+    description: >-
+      Space-separated values never reported, such as well-known constants.
+    default: '1.96 1.645 2.576 3.14 3.142 3.1416 3.14159 2.718 2.7183 2.71828'
+  fail:
+    description: >-
+      Fail the action on a finding. Defaults to 'false': whether a number is
+      a computed result or a fact the writer means to state is the writer's
+      judgment. 'true' reports errors and fails.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check hardcoded values
+      shell: bash
+      env:
+        CHV_BASE_REF: ${{ inputs.base-ref }}
+        CHV_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CHV_GLOBS: ${{ inputs.globs }}
+        CHV_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CHV_RULES: ${{ inputs.rules }}
+        CHV_MIN_SIGNIFICANT_DIGITS: ${{ inputs.min-significant-digits }}
+        CHV_MIN_INTEGER: ${{ inputs.min-integer }}
+        CHV_ALLOW_VALUES: ${{ inputs.allow-values }}
+        CHV_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-hardcoded-values.py"

@@ -1,0 +1,128 @@
+---
+title: "check-hardcoded-values.yml"
+---
+
+Diff-scoped, warn-only check that flags a number typed into the prose
+of a page whose code could compute it
+([gha#2334](https://github.com/Morrison-Lab/gha/issues/2334)).
+A value that code computes,
+such as an estimate, a p-value, or a sample size,
+belongs in the prose as inline code, such as `` `r est` ``,
+so the text follows the code when the data or the model changes.
+A number typed by hand goes stale without any warning.
+
+The check has two rules.
+
+- `typed-result` reports a decimal with at least
+  `min-significant-digits` significant digits (3 by default)
+  in the prose of a page that runs code.
+  So `0.523` and `12.5` are reported, and `0.05` is not.
+  A page runs code when it, or a file it includes,
+  holds an executable chunk (`{r}`, `{python}`, or `{julia}`).
+  Numbers inside math are not read by this rule,
+  since they are most often worked arithmetic.
+- `assigned-literal` reports a number in the prose,
+  math included,
+  equal to a literal that the code assigns at the start of a statement,
+  such as `n_boot <- 512`.
+  The code read is the chunks of the file,
+  of the files it includes, and of the files that include it,
+  the files those chunks `source()`,
+  and the files named by `#| file:`.
+  A sibling's code is not read,
+  since a page that includes many examples assigns many values,
+  and a match across two examples is a coincidence.
+  A value with one significant digit, such as `0.5` or `100`,
+  is not compared, nor is an integer below `min-integer` (10 by default).
+
+It skips:
+
+- front matter, code fences, code spans, and HTML comments;
+- headings and div fences;
+- URLs, link targets, attribute blocks, citations, HTML tags,
+  and shortcodes;
+- version strings, dates, and times such as `54:15`;
+- a number after a word that names a part of a document,
+  such as "Section 2.10", "Table 12", or "p. 331".
+
+Values in `allow-values`,
+by default well-known constants such as 1.96 and 3.14159,
+are never reported.
+
+## Writer instruction
+
+When the check reports a number,
+ask whether code computes it or sets it.
+If code computes it, write it as inline code,
+rounded in the code, such as `` `r round(est, 3)` ``.
+If code sets it, write the variable as inline code,
+such as `` `r n_boot` ``,
+so a change to the code changes the prose.
+
+Keep a typed number when it is a fact you mean to state,
+such as a value quoted from a paper,
+a hand-worked step of an exercise,
+or a number the code takes from the prose rather than the other way round.
+Mark it with
+`<!-- check-hardcoded-values: allow: reason -->`
+on its line or on the line before,
+and give the reason in words a reviewer can check.
+
+## Reviewer instruction
+
+For each flagged number,
+and for any typed number the check cannot see
+(one with fewer digits, or one in a page with no code),
+ask where the number comes from.
+If the page's code computes or sets it,
+ask for inline code.
+Accept an allow comment only when its reason says
+why the number is typed,
+such as "quoted from @key" or "worked by hand in the exercise".
+A reason such as "fine" or "short" is not enough.
+
+## Measurements
+
+Measured 2026-12-21 with `whole-tree: true`, `globs: 'chapters/*.qmd'`,
+and the other inputs at their defaults,
+over Morrison-Lab/lds at 3a42b7e,
+the check found 30 `typed-result` and 46 `assigned-literal` findings
+in 40 files.
+Most `assigned-literal` findings are a value the code sets
+and the prose restates.
+Most `typed-result` findings are numbers worked by hand in a solution,
+or results copied into a sentence or a table.
+Both are judgment calls,
+which is why the check warns by default.
+
+## Scope
+
+A number is reported when the pull request adds its line.
+The assigned values are read from the whole page,
+whatever the diff,
+since a pull request that adds prose may not touch the code.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+With no base to diff against,
+the check skips instead of scanning the whole tree.
+
+## Inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
+| `paths-ignore` | none | Comma or newline separated globs to skip |
+| `rules` | `typed-result assigned-literal` | Rules to run |
+| `min-significant-digits` | `3` | Fewest significant digits of a reported decimal |
+| `min-integer` | `10` | Smallest assigned integer compared; at least 3 |
+| `allow-values` | well-known constants | Values never reported |
+| `fail` | `false` | Fail on a finding; `true` reports errors |
+| `whole-tree` | `false` | Check every line, to measure a corpus |
+| `python-version` | `3.x` | Python version |
+| `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
+
+## Usage
+
+Copy `examples/check-hardcoded-values.yml` to
+`.github/workflows/check-hardcoded-values.yml`.
+A repository that calls `content-checks.yml` runs this check already.

@@ -5827,6 +5827,84 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-equation-runs || true
           rm -rf _ci-equation-runs
 
+  # check-hardcoded-values is brand new, so its reusable workflow's
+  # internal `uses: Morrison-Lab/gha/check-hardcoded-values@v3` does not
+  # resolve until the tag slides past the merge. Exercise the local composite.
+  hardcoded-values:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-hardcoded-values unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-hardcoded-values/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-hardcoded-values
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Stage a page with a typed result
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-hardcoded-values
+          printf '%s\n' '```{r}' 'x <- 1' '```' '' 'The estimate is 0.523.' > _ci-hardcoded-values/page.qmd
+          git add -f _ci-hardcoded-values/page.qmd
+      - name: Check the staged page with the default fail, expecting a warning only
+        shell: bash
+        env:
+          CHV_WHOLE_TREE: 'true'
+          CHV_GLOBS: '_ci-hardcoded-values/*.qmd'
+        run: |
+          set -euo pipefail
+          out=$(python3 check-hardcoded-values/check-hardcoded-values.py)
+          echo "$out"
+          grep -q '^::warning file=_ci-hardcoded-values/page.qmd,line=5' <<<"$out" \
+            || { echo "::error::expected a warning for the staged page"; exit 1; }
+      - name: Check again with fail on, expecting a failure
+        id: hardcoded-values-expected-failure
+        continue-on-error: true
+        uses: ./check-hardcoded-values
+        with:
+          whole-tree: 'true'
+          globs: '_ci-hardcoded-values/*.qmd'
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.hardcoded-values-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-hardcoded-values with fail on to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(python3 check-hardcoded-values/check-hardcoded-values.py)
+          echo "$out"
+          grep -q '^Skipping the hardcoded-values' <<<"$out" \
+            || { echo "::error::expected a skip with no base ref"; exit 1; }
+      - name: Remove the staged page
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-hardcoded-values || true
+          rm -rf _ci-hardcoded-values
+
   # check-nested-resource-callouts is brand new, so its reusable workflow's
   # internal `uses: Morrison-Lab/gha/check-nested-resource-callouts@v3` does not
   # resolve until the tag slides past the merge. Exercise the local composite.
