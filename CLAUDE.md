@@ -31,6 +31,17 @@ Guidance for Claude Code when working in this repository.
   Like the other grants here, it removes the asking and not the judgment;
   the readiness bar and audits below still apply.
 
+- **The slide also runs by itself (gha#2292).**
+  `slide-major-tag.yml` runs when a selftest workflow finishes on `main`, and twice an hour.
+  `decide_auto_slide.py` slides `main`'s tip only when every check run on it is green or skipped,
+  the tag is an ancestor of it, and no PR merged since the tag carries the `hold-slide` label.
+  A held run exits green with a notice that says why.
+  The callee permission audit below still runs before the tag moves, and fails the run on a widening.
+  Label a PR `hold-slide` before merging it when its change should wait for callers,
+  such as a widened `permissions:` block whose caller PRs are not merged yet;
+  the hold lasts until the label is removed.
+  A thread can still dispatch the slide by hand as described below, and should when it cannot wait.
+
 - **Dispatch with the commit you checked.**
   Pass that commit as `expected_sha`:
 
