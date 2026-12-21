@@ -37,24 +37,15 @@ def assigned(code, min_integer=10):
 
 # typed-result -------------------------------------------------------------
 
-def test_a_three_digit_decimal_is_a_typed_result():
-    assert hits("The estimate is 0.523.") == [(1, "typed-result", "0.523")]
-
-
-def test_trailing_zero_counts_as_significant():
-    assert hits("The slope is 1.50 per year.") == [(1, "typed-result", "1.50")]
-
-
-def test_two_significant_digits_pass():
-    assert hits("Use a level of 0.05 and a step of 1.5.") == []
-
-
-def test_min_digits_lowers_the_threshold():
-    assert hits("A step of 1.5.", min_digits=2) == [(1, "typed-result", "1.5")]
-
-
-def test_a_page_with_no_code_is_not_read():
-    assert hits("The estimate is 0.523.", executable=False) == []
+@pytest.mark.parametrize("text,kw,expected", [
+    ("The estimate is 0.523.", {}, ["0.523"]),
+    ("The slope is 1.50 per year.", {}, ["1.50"]),  # a trailing zero counts
+    ("Use a level of 0.05 and a step of 1.5.", {}, []),
+    ("A step of 1.5.", {"min_digits": 2}, ["1.5"]),
+    ("The estimate is 0.523.", {"executable": False}, []),  # no code on the page
+])
+def test_typed_result(text, kw, expected):
+    assert hits(text, **kw) == [(1, "typed-result", n) for n in expected]
 
 
 def test_numbers_in_math_are_not_typed_results():

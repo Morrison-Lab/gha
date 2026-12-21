@@ -93,23 +93,12 @@ over Morrison-Lab/lds at 3a42b7e:
 | `assigned-literal` | 46 |
 
 The findings are in 40 files.
-Read by hand, most `assigned-literal` findings are real repeats:
-a step size, a number of steps, or an input size
-that the code sets and the prose restates.
+Most `assigned-literal` findings are a value the code sets
+and the prose restates.
 Most `typed-result` findings are numbers worked by hand in a solution,
 or results copied into a sentence or a table.
 Both are judgment calls,
 which is why the check warns by default.
-
-Two earlier designs were noisier.
-Reading every chunk of the page,
-sibling examples included,
-and comparing one-digit values
-gave 492 `assigned-literal` findings,
-most of them coincidences.
-Reading numbers in math for `typed-result`
-gave 269 findings,
-most of them worked arithmetic in solutions.
 
 ## Scope
 

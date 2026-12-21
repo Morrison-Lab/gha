@@ -1,69 +1,15 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
-r"""
-Flag numbers typed into the prose of a page whose code could compute them.
+"""
+Flag numbers typed into the prose of a page whose code could compute them (gha#2334).
 
-The lab's rule (gha#2334): a value that code computes, such as an estimate,
-a p-value or a sample size, belongs in the prose as inline code
-(`` `r est` ``), so the text follows the code when the data or the model
-changes. A number typed by hand goes stale without any warning.
-
-Two rules, each reported on a line a PR adds:
-
-- ``typed-result``: a decimal with at least ``CHV_MIN_SIGNIFICANT_DIGITS``
-  significant digits (default 3, so ``0.523`` and ``12.5`` but not ``0.05``)
-  in the prose of a page that runs code. A page runs code when it, or a file
-  it includes, holds an executable chunk (```` ```{r} ````, ```` ```{python} ````
-  or ```` ```{julia} ````). A page with no code has nothing to compute the
-  number with, so it is not read.
-- ``assigned-literal``: a number in the prose equal to a numeric literal
-  that the code assigns at the start of a statement (``n_boot <- 500``),
-  where the prose could name the variable instead. The code read is the
-  chunks of the file, of the files it includes, and of the files that
-  include it (not of its siblings), the files those chunks ``source()``,
-  and the files named by ``#| file:``. A value with one significant digit
-  (``0.5``, ``100``) is not compared, since it is as likely a coincidence as
-  a repeat, and nor is an integer below ``CHV_MIN_INTEGER`` (default 10).
-
-A page is a file and the files it includes, nested includes too.
-
-What is not read: front matter, code fences, code spans, HTML comments,
-headings, div fences, URLs, link targets, attribute blocks, citations,
-HTML tags, shortcodes, version strings, dates, and a number after a word
-that names a part of a document ("Section 2.10", "Table 12", "p. 331").
-Values in ``CHV_ALLOW_VALUES`` (by default well-known constants such as
-1.96 and 3.14159) are never reported.
-
-What is exempt: a line holding, or following a line that holds,
-``<!-- check-hardcoded-values: allow: <reason> -->``.
-
-Design notes, in the model of ``check-equation-runs``:
-
-- **Diff-scoped by default.** A number is reported when a PR adds its line.
-  An added line whose exact text was also deleted in the diff counts as
-  moved. The assigned values are read from the whole page, whatever the
-  diff, since a PR that adds prose may not touch the code.
-- **Warn-only by default.** Whether a number is a computed result or a
-  fact the writer means to state (a year, a dose, a value quoted from a
-  paper) is the writer's judgment, so ``CHV_FAIL`` defaults to false.
-- **Skip, not fall back.** With no base ref, or when the diff cannot be
-  computed, the check skips with a warning. ``CHV_WHOLE_TREE=true`` scans
-  the whole tree, which measures how many typed numbers a corpus carries.
-
-Configuration (environment variables, set by the composite action):
-  CHV_BASE_REF                Git ref/SHA to diff against. Empty and not
-                              whole-tree => skip the check.
-  CHV_GLOBS                   Space-separated git pathspecs (default '*.qmd').
-  CHV_PATHS_IGNORE            Comma/newline-separated glob patterns to skip.
-  CHV_RULES                   Rules to run (default
-                              'typed-result assigned-literal').
-  CHV_MIN_SIGNIFICANT_DIGITS  Fewest significant digits of a reported decimal
-                              (default 3).
-  CHV_MIN_INTEGER             Smallest assigned integer compared (default 10).
-  CHV_ALLOW_VALUES            Space-separated values never reported.
-  CHV_FAIL                    "true" => error annotations and a failing exit;
-                              "false" (the default) => warnings only.
-  CHV_WHOLE_TREE              "true" => scan every tracked matching file.
+Rules, each reported on a line a PR adds: ``typed-result`` (a decimal with
+``CHV_MIN_SIGNIFICANT_DIGITS``+ significant digits outside math, on a page
+whose include tree runs code) and ``assigned-literal`` (a number equal to a
+literal the page's own code assigns at statement start). Diff-scoped with the
+moved-line exemption, skip-not-fall-back, warn-only by default.
+``website/reference/check-hardcoded-values.qmd`` holds the full rules, the
+skips, the inputs, and the writer and reviewer instructions.
 """
 
 import os
@@ -370,27 +316,24 @@ def build_corpus(paths: List[str]) -> Corpus:
     children: Dict[str, Set[str]] = {rel: set() for rel in known}
     parents: Dict[str, Set[str]] = {rel: set() for rel in known}
     for root in sorted(known - included) or sorted(known):
-        order: List[str] = []
-        stack = [root]
-        while stack:
-            rel = stack.pop()
-            if rel in order:
-                continue
-            order.append(rel)
-            for target in files[rel].includes:
-                child = _resolve(target, [os.path.dirname(root), os.path.dirname(rel)],
-                                 known)
-                if child and child != rel:
-                    children[rel].add(child)
-                    parents[child].add(rel)
-                    if child not in order:
-                        stack.append(child)
-        trees[root] = order
+        def kids(rel: str, top: str = os.path.dirname(root)) -> Set[str]:
+            # A nested include resolves against the top-level page, as Quarto's does.
+            found = {_resolve(t, [top, os.path.dirname(rel)], known)
+                     for t in files[rel].includes} - {None, rel}
+            children[rel] |= found
+            for child in found:
+                parents[child].add(rel)
+            return found
+        trees[root] = _reach(root, kids)
     return Corpus(files, lines, trees, children, parents)
 
 
-def _reach(start: str, graph: Dict[str, Set[str]]) -> List[str]:
-    """``start`` and every file reachable from it in ``graph``, in visit order."""
+def _reach(start: str, neighbours) -> List[str]:
+    """``start`` and every file reachable from it, in visit order.
+
+    ``neighbours`` is a mapping or a function from a file to its neighbours.
+    """
+    step = neighbours if callable(neighbours) else (lambda rel: neighbours.get(rel, ()))
     order: List[str] = []
     stack = [start]
     while stack:
@@ -398,7 +341,7 @@ def _reach(start: str, graph: Dict[str, Set[str]]) -> List[str]:
         if rel in order:
             continue
         order.append(rel)
-        stack.extend(sorted(graph.get(rel, ()), reverse=True))
+        stack.extend(sorted(step(rel), reverse=True))
     return order
 
 

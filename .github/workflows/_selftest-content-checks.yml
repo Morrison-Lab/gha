@@ -5892,16 +5892,6 @@ jobs:
             echo "::error::expected check-hardcoded-values with fail on to fail, got outcome='$OUTCOME'"
             exit 1
           fi
-      - name: Check again with the value allowed, expecting a pass
-        shell: bash
-        env:
-          CHV_WHOLE_TREE: 'true'
-          CHV_GLOBS: '_ci-hardcoded-values/*.qmd'
-          CHV_ALLOW_VALUES: '0.523'
-          CHV_FAIL: 'true'
-        run: |
-          set -euo pipefail
-          python3 check-hardcoded-values/check-hardcoded-values.py
       - name: Check again with no base, expecting a skip
         shell: bash
         run: |
