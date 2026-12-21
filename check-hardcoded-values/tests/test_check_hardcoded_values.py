@@ -1,7 +1,4 @@
-"""Unit tests for check-hardcoded-values (gha#2334).
-
-The script's name has a hyphen, so load it by path.
-"""
+"""Unit tests for check-hardcoded-values (gha#2334); the script is loaded by path."""
 
 import importlib.util
 import subprocess

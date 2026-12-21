@@ -5854,8 +5854,6 @@ jobs:
         uses: ./check-hardcoded-values
         with:
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-      # Stage a page that runs code and types a three-digit result into its
-      # prose, and assert that the check warns by default and blocks with fail on.
       - name: Stage a page with a typed result
         shell: bash
         run: |
