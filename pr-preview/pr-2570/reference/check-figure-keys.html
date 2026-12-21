@@ -1581,7 +1581,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, warn-only check that flags a Mermaid diagram whose visual styles carry meaning that no key explains. psw’s rule is that every visual encoding that carries meaning in a figure gets a key, on the figure or in its caption (<a href="https://github.com/Morrison-Lab/psw/pull/864">psw#864</a>). A plotting library usually draws a legend; a Mermaid diagram does not, which is how the CSCI 201 calendar’s week diagrams shipped solid and dashed arrows with no key (<a href="https://github.com/Morrison-Lab/gha/issues/2568">gha#2568</a>).</p>
+<p>Diff-scoped, warn-only check that flags a Mermaid diagram whose visual styles carry meaning that no key explains. psw’s rule is that every visual encoding that carries meaning in a figure gets a key, on the figure or in its caption (<a href="https://github.com/Morrison-Lab/psw/pull/864">psw#864</a>). A plotting library usually draws a legend. A Mermaid diagram does not, and that is how the CSCI 201 calendar’s week diagrams shipped solid and dashed arrows with no key (<a href="https://github.com/Morrison-Lab/gha/issues/2568">gha#2568</a>).</p>
 <p>A diagram is a <code>{mermaid}</code> chunk or a <code>mermaid</code> fence, with its body read from a <code>%%| file:</code> path when the chunk names one. Only <code>flowchart</code> and <code>graph</code> diagrams are read: in a sequence, class, or state diagram, a dashed line follows UML’s own convention.</p>
 <p>It reports four encodings, each only when the diagram uses more than one style of it:</p>
 <table class="caption-top table">
