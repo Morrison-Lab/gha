@@ -15,13 +15,21 @@ trap 'rm -rf "$work"' EXIT
 failures=0
 fail() { echo "::error::$1"; failures=$((failures + 1)); }
 
-# Stub loginctl and systemctl, logging their arguments.
+# Stub loginctl and systemctl, logging their arguments. The systemctl stub
+# makes the default.target.wants link that a real `enable` makes, since the
+# installer ends by running check-runner-units.sh over those links (gha#2244).
 mkdir -p "$work/bin"
-for tool in loginctl systemctl; do
-  # shellcheck disable=SC2016 # $* belongs to the stub
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s/calls"\n' "$tool" "$work" > "$work/bin/$tool"
-  chmod +x "$work/bin/$tool"
-done
+# shellcheck disable=SC2016 # $* belongs to the stub
+printf '#!/usr/bin/env bash\necho "loginctl $*" >> "%s/calls"\n' "$work" > "$work/bin/loginctl"
+cat > "$work/bin/systemctl" << EOF
+#!/usr/bin/env bash
+echo "systemctl \$*" >> "$work/calls"
+if [ "\$1 \$2" = "--user enable" ]; then
+  mkdir -p "\$XDG_CONFIG_HOME/systemd/user/default.target.wants"
+  ln -sf ../gha-runner@.service "\$XDG_CONFIG_HOME/systemd/user/default.target.wants/\${3%.service}.service"
+fi
+EOF
+chmod +x "$work/bin/loginctl" "$work/bin/systemctl"
 home="$work/home"
 for inst in gate-1 gate-2; do
   mkdir -p "$home/actions-runner-private-$inst"
@@ -88,6 +96,18 @@ for bad in 'RUNNER_TOTAL_MEMORY_MAX=4 G' 'RUNNER_TOTAL_MEMORY_MAX=lots' 'RUNNER_
   [ "$?" = 2 ] || fail "'$bad' should exit 2: $out"
   [ ! -e "$units" ] || fail "'$bad' should write nothing"
 done
+
+# An instance enabled by hand, with no drop-in, fails the install's final check
+# and is named (gha#2244).
+rm -rf "$units"
+mkdir -p "$units/default.target.wants"
+ln -s ../gha-runner@.service "$units/default.target.wants/gha-runner@submit-only-1.service"
+out=$(run RUNNER_HOST=cf463-02)
+[ "$?" = 1 ] || fail "a hand-enabled instance with no drop-in should fail the install: $out"
+case "$out" in *"gha-runner@submit-only-1.service is enabled with no ConditionHost="*) ;;
+  *) fail "the failure should name the unpinned instance: $out" ;; esac
+case "$out" in *"gha-runner@gate-1.service: pinned to cf463-02"*) ;;
+  *) fail "the check should report the installed instances as pinned: $out" ;; esac
 
 # A bad host name refuses before writing anything.
 rm -rf "$units"

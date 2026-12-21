@@ -87,5 +87,33 @@ RUNNER_DIR="$work/e" bash "$script" > /dev/null 2>&1 ||
   fail "a start after the runner stopped should succeed"
 [ -f "$work/e/ran" ] || fail "a start after the runner stopped should run run.sh"
 
+# Under systemd (RUNNER_INSTANCE set), an instance with no ConditionHost=
+# drop-in refuses with 78 and starts nothing (gha#2244).
+config="$work/config"
+make_runner "$work/f" 'echo started > ran'
+out=$(XDG_CONFIG_HOME="$config" RUNNER_INSTANCE=f RUNNER_DIR="$work/f" bash "$script" 2>&1)
+status=$?
+[ "$status" = 78 ] || fail "an instance with no drop-in should exit 78, got $status"
+case "$out" in *"gha-runner@f has no ConditionHost="*) ;; *) fail "the refusal should name the instance: $out" ;; esac
+[ ! -f "$work/f/ran" ] || fail "an unpinned instance should not run run.sh"
+
+# A drop-in with an empty ConditionHost= is still no pin.
+mkdir -p "$config/systemd/user/gha-runner@f.service.d"
+printf '[Unit]\nConditionHost=\n' > "$config/systemd/user/gha-runner@f.service.d/host.conf"
+XDG_CONFIG_HOME="$config" RUNNER_INSTANCE=f RUNNER_DIR="$work/f" bash "$script" > /dev/null 2>&1
+status=$?
+[ "$status" = 78 ] || fail "an empty ConditionHost= should exit 78, got $status"
+
+# With the drop-in, the instance starts.
+printf '[Unit]\nConditionHost=cf463-02\n' > "$config/systemd/user/gha-runner@f.service.d/host.conf"
+XDG_CONFIG_HOME="$config" RUNNER_INSTANCE=f RUNNER_DIR="$work/f" bash "$script" > /dev/null 2>&1 ||
+  fail "a pinned instance should start"
+[ -f "$work/f/ran" ] || fail "a pinned instance should run run.sh"
+
+# The unit passes the instance and keeps exit 78 from restarting.
+unit="$repo_root/scripts/gha-runner@.service"
+grep -q 'RUNNER_INSTANCE=%i ' "$unit" || fail "the unit should pass RUNNER_INSTANCE=%i"
+grep -qx 'RestartPreventExitStatus=78' "$unit" || fail "the unit should not restart on exit 78"
+
 [ "$failures" = 0 ] && echo "all run-runner-exclusive tests passed"
 exit "$failures"
