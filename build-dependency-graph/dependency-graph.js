@@ -1006,8 +1006,30 @@
       Object.keys(nodes).forEach(function (k) {  // a site linked to but not loaded goes last
         if (siteOrder.indexOf(nodes[k].site) < 0) siteOrder.push(nodes[k].site);
       });
-      tree(host, { site: "", edges: edges, bases: bases, siteOrder: siteOrder }, nodes, uses, keys, ["repo", "none"]);
+      tree(host, { site: "", edges: edges, bases: bases, siteOrder: prerequisitesFirst(siteOrder, nodes, edges) }, nodes, uses, keys, ["repo", "none"]);
     });
+  }
+
+  /* Sort sites so each comes after every site it uses (an edge [a, b] means a uses b), keeping the
+     given order among sites that do not depend on one another.  A cycle between sites cannot be
+     ordered, so the site with the fewest unplaced prerequisites goes next. */
+  function prerequisitesFirst(sites, nodes, edges) {
+    var need = {};
+    sites.forEach(function (s) { need[s] = {}; });
+    edges.forEach(function (e) {
+      var a = nodes[e[0]], b = nodes[e[1]];
+      if (a && b && a.site !== b.site && need[a.site]) need[a.site][b.site] = 1;
+    });
+    var placed = {}, out = [], rest = sites.slice();
+    function open(s) { return Object.keys(need[s]).filter(function (p) { return !placed[p]; }).length; }
+    while (rest.length) {
+      var next = rest.filter(function (s) { return open(s) === 0; })[0];
+      if (!next) next = rest.slice().sort(function (x, y) { return open(x) - open(y); })[0];
+      placed[next] = 1;
+      out.push(next);
+      rest.splice(rest.indexOf(next), 1);
+    }
+    return out;
   }
 
   var all = document.getElementById("dependency-graph-all");
