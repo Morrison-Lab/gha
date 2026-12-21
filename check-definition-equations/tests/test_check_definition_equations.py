@@ -136,6 +136,56 @@ def test_only_definition_divs_are_checked():
     assert msgs(text) == []
 
 
+@pytest.mark.parametrize("math", [
+    r"H(\vp_i, \vq_i).",
+    r"\maxf{0,\; 1 - y_i \modmemf{x_i}}.",
+    r"\frac{U / k_1}{V / k_2}",
+    r"\E{X^k}",
+    r"z - r",
+    r"\text{a = b} + c",
+])
+def test_display_without_lhs_is_flagged(math):
+    out = msgs(div("The **term** is\n\n$$\n" + math + "\n$$"))
+    assert len(out) == 1 and "no left-hand side" in out[0], math
+
+
+@pytest.mark.parametrize("math", [
+    r"\obsloss{i} = H(\vp_i, \vq_i).",
+    r"X_1, \ldots, X_n \iid \P",
+    r"H_0\colon \beta = 0",
+    r"H_0: \text{the coefficients are all } 0",
+    r"f\colon A \to B",
+    r"\hat{y}_0 \pm t \le c",
+    r"x \in \sb{a, b}",
+    r"\E{Y \mid X = x}",
+])
+def test_display_with_a_relation_passes(math):
+    assert msgs(div("The **term** is\n\n$$\n" + math + "\n$$")) == [], math
+
+
+def test_relation_names_are_whole_commands():
+    # \infty, \left, \top and \lim are not \in, \le, \to and \l...
+    out = msgs(div("$$\n\\left( \\infty + \\top + \\lim_n a_n \\right)\n$$"))
+    assert len(out) == 1 and "no left-hand side" in out[0]
+
+
+def test_spacing_colon_is_not_a_relation():
+    assert len(msgs(div("$$\na \\: b\n$$"))) == 1
+
+
+def test_lhs_exemption_comment_exempts_only_the_lhs_reason():
+    body = "<!-- def-lhs-ok: the display is a worked value -->\n\n$$\nH(p, q)\n$$"
+    assert msgs(div(body)) == []
+    body = "<!-- def-lhs-ok: shown value -->\n\n$$\nf = g = h\n$$"
+    assert len(msgs(div(body))) == 1
+
+
+def test_equiv_exemption_does_not_exempt_a_missing_lhs():
+    body = "<!-- def-equiv-ok: chain -->\n\n$$\nH(p, q)\n$$"
+    out = msgs(div(body))
+    assert len(out) == 1 and "no left-hand side" in out[0]
+
+
 def test_code_fence_is_ignored():
     assert msgs(div("```\n$$\nf = g = h\n$$\n```")) == []
 

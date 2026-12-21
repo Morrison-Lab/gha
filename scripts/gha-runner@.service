@@ -7,13 +7,17 @@
 # .path file, so ~/.local/bin (rsvg-convert) is on it after every restart.
 # run-runner-exclusive.sh refuses to start a second listener for the runner
 # (gha#1370); the install script replaces @GHA_SCRIPTS@ with its own directory.
+# With RUNNER_INSTANCE set it also refuses, with exit 78, an instance that has
+# no ConditionHost= drop-in (gha#2244); RestartPreventExitStatus keeps that
+# refusal failed instead of restarting it.
 [Unit]
 Description=GitHub Actions self-hosted runner %i
 
 [Service]
 WorkingDirectory=%h/actions-runner-private-%i
-ExecStart=/bin/bash -c 'PATH="$(head -n 1 .path)" RUNNER_DIR=%h/actions-runner-private-%i exec /bin/bash @GHA_SCRIPTS@/run-runner-exclusive.sh'
+ExecStart=/bin/bash -c 'PATH="$(head -n 1 .path)" RUNNER_DIR=%h/actions-runner-private-%i RUNNER_INSTANCE=%i exec /bin/bash @GHA_SCRIPTS@/run-runner-exclusive.sh'
 Restart=always
+RestartPreventExitStatus=78
 RestartSec=5
 KillMode=mixed
 TimeoutStopSec=120

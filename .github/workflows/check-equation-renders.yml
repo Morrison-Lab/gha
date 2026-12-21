@@ -28,6 +28,13 @@ on:
           Keep it low on a shared self-hosted runner.
         type: string
         default: '2'
+      engine:
+        description: >-
+          `browser` crawls the site in headless Chromium, `static` parses
+          each formula with MathJax in Node and starts no browser, and `auto`
+          picks `static` on a self-hosted runner (gha#2108).
+        type: string
+        default: auto
 
 jobs:
   # Cheap gate: verify the build job actually ran (vs. being skipped due to an
@@ -66,10 +73,10 @@ jobs:
       actions: read  # needed to download artifacts from the triggering run
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Download preview artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: pr-preview-site
           path: _preview_download/
@@ -96,3 +103,4 @@ jobs:
           site-dir: _preview_download/site/
           fail: ${{ inputs.fail }}
           max-pages: ${{ inputs.max-pages }}
+          engine: ${{ inputs.engine }}

@@ -510,9 +510,14 @@ def exercises(lines: List[str], defined: Optional[Set[str]] = None,
 
 
 def added_lines(diff: str) -> Dict[str, Set[int]]:
-    """Added line numbers per path from ``git diff -U0`` output."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: set(lines) for path, lines in added.items()}
+    """Added line numbers per path from ``git diff -U0`` output.
+
+    A line whose text the diff also deleted (a moved line, or one whose only
+    change is to its spelling or inline links) is not new, so it is left out.
+    """
+    added, deleted = diffscope.parse_diff(diff)
+    return {path: {n for n, text in lines.items() if text not in deleted}
+            for path, lines in added.items()}
 
 
 def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
@@ -569,8 +574,12 @@ def main() -> int:
     severity = "error" if fail else "warning"
     findings = 0
     defined, index = corpus(globs)
-    if not defined:
-        print("::notice::No #def- titles found in the scanned files, so no title word can be "
+    # Say so in the log only, never as an annotation: a repository with no
+    # definitions yet is not a defect, and an annotation gate counting
+    # notices failed on every PR that touched a scanned file
+    # (Morrison-Lab/dsa#16, Morrison-Lab/afl#19).
+    if not defined and wanted:
+        print("No #def- titles found in the scanned files, so no title word can be "
               "reported as a defined term; the check reports nothing.")
     for rel in sorted(wanted):
         try:

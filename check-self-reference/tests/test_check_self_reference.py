@@ -48,6 +48,11 @@ def flagged(tmp_path, body):
     "This chapter discusses the bias.",
     "Hastie and Tibshirani open their slides on this topic with a quote.",
     "The authors begin their book with an example.",
+    "In this chapter's notation, a hyperplane is a set.",
+    "This chapter's $M$ is the number of hidden units.",
+    "With this section's $p = 0.8$, the risk is small.",
+    "These lectures' ideas recur.",
+    "In this chapter’s notation, a hyperplane is a set.",
 ])
 def test_self_reference_is_flagged(tmp_path, sentence):
     assert flagged(tmp_path, sentence + "\n")
@@ -73,6 +78,10 @@ def test_self_reference_is_flagged(tmp_path, sentence):
     "The model starts its training at zero.",
     "The loop ends its course after n steps.",
     "The proof begins its paper trail with a lemma.",
+    "The chapter's author is listed on the title page.",
+    "In this chapter we write the hyperplane as a set.",
+    "`this chapter's` appears only in a code span here.",
+    "This page-turner's plot moves fast.",
 ])
 def test_content_sentences_pass(tmp_path, sentence):
     assert flagged(tmp_path, sentence + "\n") == []

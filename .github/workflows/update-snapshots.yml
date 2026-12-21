@@ -7,6 +7,14 @@ name: Update testthat Snapshots (reusable)
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: >-
+          Runner label for both jobs. Empty keeps the default:
+          vars.CI_RUNNER in a private repository, ubuntu-latest otherwise.
+          Use a self-hosted label only for a private repository; never for a
+          public one, whose pull requests can run arbitrary code on it.
+        type: string
+        default: ''
       ref:
         description: >
           Branch or SHA to check out. Defaults to the event ref when empty;
@@ -94,7 +102,7 @@ on:
 
 jobs:
   update-snapshots:
-    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 60
     # Read-only: this job runs the branch's own code, so the push happens in
     # the separate `push` job below.
@@ -106,14 +114,14 @@ jobs:
       GITHUB_PAT: ${{ github.token }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           token: ${{ github.token }}
 
       - name: Fetch PR branch
         if: inputs.pr-mode
-        uses: r-lib/actions/pr-fetch@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/pr-fetch@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           repo-token: ${{ github.token }}
 
@@ -135,13 +143,13 @@ jobs:
 
       - name: Set up Julia
         if: inputs.julia && !inputs.preinstalled-toolchain
-        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687  # v3.0.3
         with:
           version: ${{ inputs.julia-version }}
 
       - name: Cache Julia packages
         if: inputs.julia && !inputs.preinstalled-toolchain
-        uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
+        uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36  # v3.5.0
 
       - name: Install apt packages
         if: inputs.apt-packages != '' && !inputs.preinstalled-toolchain
@@ -199,7 +207,7 @@ jobs:
 
       - name: Set up R
         if: ${{ steps.toolchain.outputs.preinstalled != 'true' }}
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Keep renv from activating (preinstalled R)
         if: steps.toolchain.outputs.preinstalled == 'true'
@@ -227,7 +235,7 @@ jobs:
 
       - name: Set up R dependencies
         if: ${{ steps.toolchain.outputs.preinstalled != 'true' }}
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           extra-packages: ${{ inputs.extra-packages }}
           needs: ${{ inputs.needs }}
@@ -251,9 +259,24 @@ jobs:
         shell: Rscript {0}
         run: |
           devtools::load_all()
-          tryCatch(devtools::test(), error = function(e) {
+          first <- tryCatch(devtools::test(), error = function(e) {
             message("First test run: ", conditionMessage(e))
+            NULL
           })
+          pending <- list.files(
+            "tests/testthat/_snaps", pattern = "[.]new[.]",
+            recursive = TRUE
+          )
+          results <- if (is.null(first)) NULL else as.data.frame(first)
+          clean <- !is.null(results) &&
+            !any(results$failed > 0 | results$error)
+          # A first pass that changed no snapshot and failed nothing needs no
+          # second one: the suite is the one it just ran. Skipping it halves
+          # the job for the common case, where nothing changed.
+          if (clean && length(pending) == 0) {
+            message("No snapshot changed and no test failed; skipping the verification pass.")
+            quit(status = 0)
+          }
           testthat::snapshot_accept()
           # devtools::test() defaults to stop_on_failure = FALSE, which would
           # let a still-failing suite exit 0 and push broken snapshots anyway.
@@ -282,7 +305,7 @@ jobs:
 
       - name: Upload snapshot commit
         if: steps.commit.outputs.committed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: update-snapshots-commit
           path: ${{ runner.temp }}/snapshots.bundle
@@ -297,25 +320,25 @@ jobs:
   push:
     needs: update-snapshots
     if: needs.update-snapshots.outputs.committed == 'true'
-    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.ref }}
           token: ${{ github.token }}
 
       - name: Fetch PR branch
         if: inputs.pr-mode
-        uses: r-lib/actions/pr-fetch@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/pr-fetch@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           repo-token: ${{ github.token }}
 
       - name: Download snapshot commit
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: update-snapshots-commit
           path: ${{ runner.temp }}/update-snapshots

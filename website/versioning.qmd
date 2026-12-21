@@ -24,8 +24,9 @@ These capabilities stay at `@v1`:
 
 {{< capability-list v1 >}}
 
-`cleanup-pr-previews.yml`, `summary.yml`, `sync-shared-fragments.yml`, and
-`update-snapshots.yml` shipped at an earlier tag and moved to `@v3`.
+`check-equation-renders.yml`, `cleanup-pr-previews.yml`, `summary.yml`,
+`sync-shared-fragments.yml`, and `update-snapshots.yml` shipped at an earlier
+tag and moved to `@v3`.
 
 See [Workflows](workflows.qmd#versioning) for why each moved off `@v1`.
 Breaking changes bump the major tag (`v2`, and so on) with migration steps.
@@ -113,7 +114,7 @@ Every **third-party** action is pinned to a full commit SHA, with the
 human-readable version in a trailing comment:
 
 ```yaml
-uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
 ```
 
 This follows GitHub's

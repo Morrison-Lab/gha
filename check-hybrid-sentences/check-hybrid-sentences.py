@@ -10,13 +10,15 @@ such as "The risk is zero if and only if $\P(f = g) = 1$." states its first
 condition in words and its second as a relation between expressions. Write two
 complete sentences instead: one in words and one displayed in math.
 
-The check reads each prose paragraph, outside code fences, display math, HTML
-comments and paragraphs that contain a counter-example mark (the cross emoji). In
-each sentence it looks at the connectives "if and only if", "iff", "and" and "or",
-and flags the sentence when
+The check reads each prose paragraph, outside code fences, HTML comments and
+paragraphs that contain a counter-example mark (the cross emoji). A ``$$`` display
+counts as an inline span of the sentence it interrupts, even with blank lines around
+it, so "A point at which the gradient exists and $$ ... = 0 $$ is a stationary
+point" is one sentence (vcods#26). In each sentence it looks at the connectives
+"if and only if", "iff", "and" and "or", and flags the sentence when
 
-- the clause on one side of a connective starts (or ends) with an inline relation
-  between expressions (``=``, ``\neq``, ``<``, ``\le``, ``\subseteq``,
+- the clause on one side of a connective starts (or ends) with a relation
+  between expressions, inline or displayed (``=``, ``\neq``, ``<``, ``\le``, ``\subseteq``,
   ``\approx``, ``\iff`` and the like), and
 - the clause on the other side holds three or more words and no such relation.
 
@@ -63,7 +65,13 @@ ADVICE = (
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}:{3,}")
 ALLOW_RE = re.compile(r"<!--\s*hybrid-ok\b", re.IGNORECASE)
-DISPLAY_RE = re.compile(r"\$\$.+?\$\$", re.DOTALL)
+DISPLAY_RE = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
+DISPLAY_LABEL_RE = re.compile(r"(?<=\$\$)[ \t]*\{[^{}\n]*\}")
+DISPLAY_CLOSERS_RE = re.compile(
+    r"(?:\s*(?:\\end\{[A-Za-z*]+\}|\\ea\b|\\tag\*?\{[^{}]*\}))+\s*$")
+DISPLAY_STOP_RE = re.compile(r"[.!?](?=\s|\\|$)")
+# a line that carries on the sentence a display interrupted
+CONTINUES_RE = re.compile(r"[a-z,;)\]]")
 INLINE_RE = re.compile(r"(?<![\\$])\$(?!\$)((?:\\.|[^$\\])+?)\$")
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 CONNECTIVE_RE = re.compile(r"^(?:if and only if|iff|and|or)$", re.IGNORECASE)
@@ -81,20 +89,56 @@ class Finding(NamedTuple):
     message: str
 
 
+def _open_sentence(cur: List[str]) -> bool:
+    """True when the paragraph so far ends mid-sentence (no closing ``.!?:``)."""
+    tail = mdmask.replace_comments(cur[-1], " ", bang=True).rstrip() if cur else ""
+    return bool(tail) and tail[-1] not in ".!?:"
+
+
+def _display_ends_sentence(cur: List[str]) -> bool:
+    """True when the display that closes ``cur`` ends with ``.``, ``!`` or ``?``."""
+    text = DISPLAY_LABEL_RE.sub("", "\n".join(cur)).rstrip()
+    body = text[:-2].rstrip() if text.endswith("$$") else text
+    closing = DISPLAY_CLOSERS_RE.search(body)
+    if closing:
+        body = body[:closing.start()].rstrip()
+    return body[-1:] in (".", "!", "?")
+
+
 def paragraphs(lines: List[str]) -> List[Tuple[int, int, str]]:
-    """(first line index, last line index, text) of each prose paragraph."""
+    """(first line index, last line index, text) of each prose paragraph.
+
+    A sentence that runs into a ``$$`` display and out of it again is one
+    paragraph, though blank lines set the display apart: the blank lines
+    around a display are skipped when the text before it ends mid-sentence,
+    and after it when the display has no closing ``.`` and the next line goes
+    on in lowercase ("... exists and $$ ... $$ is a stationary point").
+    """
     out: List[Tuple[int, int, str]] = []
     fence: Optional[Tuple[str, int]] = None
     cur: List[str] = []
     start = 0
+    end = 0
+    blank = False      # blank lines seen since the last line of ``cur``
+    in_display = False
+    after_display = False  # ``cur`` ends with a display's closing line
 
-    def flush(end: int) -> None:
-        nonlocal cur
+    def flush() -> None:
+        nonlocal cur, after_display
         if cur:
             out.append((start, end, "\n".join(cur)))
         cur = []
+        after_display = False
 
     for idx, raw in enumerate(lines):
+        stripped = raw.strip()
+        if in_display:
+            cur.append(raw)
+            end = idx
+            if "$$" in stripped:
+                in_display = False
+                after_display = True
+            continue
         m = FENCE_RE.match(raw)
         if fence is not None:
             if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
@@ -102,17 +146,35 @@ def paragraphs(lines: List[str]) -> List[Tuple[int, int, str]]:
                 fence = None
             continue
         if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            flush(idx - 1)
+            flush()
             fence = (m.group(1)[0], len(m.group(1)))
             continue
-        stripped = raw.strip()
-        if (not stripped or DIV_RE.match(raw) or stripped.startswith(("#", "|"))):
-            flush(idx - 1)
+        if not stripped:
+            blank = True
             continue
+        if DIV_RE.match(raw) or stripped.startswith(("#", "|")):
+            flush()
+            blank = False
+            continue
+        opens_display = stripped.startswith("$$")
+        if blank and cur:
+            joins = (_open_sentence(cur) if opens_display
+                     else after_display and not _display_ends_sentence(cur)
+                     and CONTINUES_RE.match(stripped) is not None)
+            if not joins:
+                flush()
+        blank = False
         if not cur:
             start = idx
         cur.append(raw)
-    flush(len(lines) - 1)
+        end = idx
+        after_display = False
+        if opens_display:
+            if stripped.count("$$") >= 2:
+                after_display = True
+            else:
+                in_display = True
+    flush()
     return out
 
 
@@ -224,6 +286,24 @@ def hybrid(sentence: str) -> bool:
     return False
 
 
+def inline_display(m: "re.Match[str]") -> str:
+    """A display as one inline span, so its relation counts as an inline one.
+
+    A closing ``.``, ``!`` or ``?`` inside the display moves outside the span,
+    where it ends the sentence.
+    """
+    body = " ".join(m.group(1).split())
+    # the display's last mark, before any closing \end{...}, \ea or \tag{...}
+    closing = DISPLAY_CLOSERS_RE.search(body)
+    last = body[:closing.start()].rstrip()[-1:] if closing else body[-1:]
+    stop = last if last in (".", "!", "?") else ""
+    # a mark inside the display ends no sentence of the surrounding prose
+    body = DISPLAY_STOP_RE.sub(" ", body).strip().rstrip(",;")
+    if not body:
+        return " "
+    return f" ${body}${stop} "
+
+
 def check_file(path: str, lines: List[str],
                touched: Optional[Set[int]]) -> List[Finding]:
     findings: List[Finding] = []
@@ -233,7 +313,9 @@ def check_file(path: str, lines: List[str],
             continue
         if ALLOW_RE.search(text) or "\u274c" in text:
             continue
-        prose = mdmask.replace_comments(DISPLAY_RE.sub(" ", text), " ", bang=True)
+        prose = mdmask.replace_comments(
+            DISPLAY_RE.sub(inline_display, DISPLAY_LABEL_RE.sub("", text)),
+            " ", bang=True)
         for sentence in SENTENCE_RE.split(prose):
             if hybrid(sentence):
                 shown = " ".join(sentence.split())
@@ -247,9 +329,15 @@ def check_file(path: str, lines: List[str],
 # -- Git plumbing ------------------------------------------------------------
 
 def added_nonblank(diff: str) -> Dict[str, Set[int]]:
-    """Added, non-blank line numbers per path."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: {n for n, text in lines.items() if text.strip()}
+    """Added, non-blank line numbers per path, leaving out moved lines.
+
+    A line whose text the diff also deletes, or whose only change is to its
+    links (``diffscope.DeletedTexts``), is moved rather than new, so a page
+    split that repoints links does not reflag the paragraphs around it.
+    """
+    added, deleted = diffscope.parse_diff(diff)
+    return {path: {n for n, text in lines.items()
+                   if text.strip() and text not in deleted}
             for path, lines in added.items()}
 
 

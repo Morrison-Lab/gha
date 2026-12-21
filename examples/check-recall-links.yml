@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-recall-links.yml in your repo.
+# Diff-scoped check: fails a recall div (`::: {.recall}`) that links to no
+# definition. A recall div restates, in the page's notation, a definition made
+# elsewhere, so it links the original `#def-` div.
+# Blocks by default; existing pages never block, since only recall divs a PR
+# touches count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check recall divs link a definition
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-recall-links.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every recall div, not just a PR's
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)

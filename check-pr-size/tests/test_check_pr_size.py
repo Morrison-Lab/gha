@@ -479,3 +479,38 @@ def test_substitution_map_skips_ignored_paths():
             "diff --git a/b.lock b/b.lock\n--- a/b.lock\n+++ b/b.lock\n@@ -1 +1,2 @@\n-a\n+b\n+c\n")
     assert cps.substitution_map(diff) is None
     assert cps.substitution_map(diff, lambda p: p.endswith(".lock")) == {"old": "new"}
+
+
+def _untrack_repo(tmp_path, ignore, partial=False):
+    """methods_manuscript#22 shape: delete committed render output, writing
+    `ignore` to `.gitignore` in the same commit (gha#2522)."""
+    render = {"paper.html": 400, "abstract_files/libs/quarto.js": 100,
+              **{f"abstract_files/libs/x{i}.css": 1 for i in range(12)}}
+    repo = make_repo(tmp_path, render)
+    git(repo, "rm", "-q", "-r", "paper.html", "abstract_files")
+    if partial:
+        (repo / "paper.html").write_text("short\n")
+        git(repo, "add", "-f", "paper.html")
+    (repo / ".gitignore").write_text(ignore)
+    git(repo, "add", ".gitignore")
+    git(repo, "commit", "-q", "-m", "untrack render output")
+    return repo
+
+
+def test_deleting_ignored_render_output_is_not_counted(tmp_path):
+    repo = _untrack_repo(tmp_path, "*.html\n*_files/\n")
+    code, out = run(repo)
+    assert code == 0
+    assert "1 file(s), 2 changed line(s)" in out
+
+
+def test_deleting_unignored_files_still_counts(tmp_path):
+    repo = _untrack_repo(tmp_path, "*.docx\n")
+    assert run(repo)[0] == 1
+
+
+def test_partly_deleting_an_ignored_file_still_counts(tmp_path):
+    repo = _untrack_repo(tmp_path, "*.html\n*_files/\n", partial=True)
+    code, out = run(repo)
+    assert code == 1
+    assert "lines changed" in out

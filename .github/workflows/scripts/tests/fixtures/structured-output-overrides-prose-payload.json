@@ -1,0 +1,41 @@
+[
+  {
+    "type": "system",
+    "subtype": "init"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "content": [
+        {
+          "type": "text",
+          "text": "## Code review\n\nThe structured-output fixture diff reads cleanly.\n\n### Verdict\n\n**Ready for merge.**\n\n<!-- review-data:\n{\"schema_version\": \"1.1\", \"reviewer\": \"claude\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": []}\n-->\n"
+        }
+      ]
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 6,
+    "total_cost_usd": 0.5,
+    "permission_denials_count": 0,
+    "structured_output": {
+      "schema_version": "1.1",
+      "reviewer": "claude",
+      "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+      "verdict": "NOT_CLEAN",
+      "findings": [
+        {
+          "file": "a.sh",
+          "line": 3,
+          "category": "bug",
+          "message": "quote --> breaks the comment"
+        }
+      ],
+      "detailed_assessment": "a.sh line three drops the exit status of the pipe.",
+      "holistic_assessment": "The regression risk is untested because no case covers it."
+    }
+  }
+]

@@ -1,0 +1,73 @@
+name: Check citation placement
+description: >-
+  Diff-scoped check that flags a citation that splits the phrase a definition
+  defines, such as "A **unit vector** [@key] is a vector ...", where the
+  citation belongs at the end of the sentence (psw's "Place a citation right
+  after the claim it supports"; Morrison-Lab/gha#2346). Inside a div whose id
+  prefix is in `prefixes` (default `def`), flags a bracketed citation that
+  follows a bold or italic term, possibly across a line break and a few words
+  of the defined phrase, and is followed by more of the same sentence. Skips
+  crossrefs, links, spans, code, math, HTML comments, headings and front
+  matter. Scoped to lines a diff adds (an added line whose exact text was
+  also deleted in the same diff counts as moved). Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; a finding is reported when its term's or
+      its citation's line was added since this ref. On a pull request the
+      reusable workflow passes `HEAD^1`, the base tip GitHub built the merge
+      ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every citation the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  prefixes:
+    description: >-
+      Space-separated div id prefixes whose divs are read. A div with no id
+      takes the kind of the div around it.
+    default: 'def'
+  fail:
+    description: >-
+      Fail the action when a citation splits a defined phrase (else
+      non-blocking). Defaults to 'true', since the fix only moves the
+      citation.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check citation placement
+      shell: bash
+      env:
+        CCP_BASE_REF: ${{ inputs.base-ref }}
+        CCP_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CCP_GLOBS: ${{ inputs.globs }}
+        CCP_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CCP_PREFIXES: ${{ inputs.prefixes }}
+        CCP_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-citation-placement.py"

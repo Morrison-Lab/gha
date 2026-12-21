@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "description": "The final verdict of this review. Give the same values as the review-data payload in your posted review. If you changed your verdict after writing that payload, give the final one here.",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["1.1"]
+    },
+    "reviewer": {
+      "type": "string",
+      "enum": ["claude"]
+    },
+    "commit_sha": {
+      "type": "string",
+      "description": "The commit under review, exactly as the prompt names it."
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["CLEAN", "NOT_CLEAN", "SKIPPED"],
+      "description": "CLEAN when there are no blocking findings, NOT_CLEAN when there are any, SKIPPED only when the PR is closed or merged."
+    },
+    "findings": {
+      "type": "array",
+      "description": "Every actionable finding. Empty only when the verdict is CLEAN or SKIPPED.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {"type": "string"},
+          "line": {"type": "integer"},
+          "category": {
+            "type": "string",
+            "enum": ["bug", "security", "style", "doc", "test"]
+          },
+          "message": {"type": "string"}
+        },
+        "required": ["file", "category", "message"],
+        "additionalProperties": false
+      }
+    },
+    "detailed_assessment": {
+      "type": "string",
+      "description": "Names a changed path, failure mode, or concrete defect."
+    },
+    "holistic_assessment": {
+      "type": "string",
+      "description": "Names a requirement, integration, regression, scope, or validation concern."
+    }
+  },
+  "required": [
+    "schema_version",
+    "reviewer",
+    "commit_sha",
+    "verdict",
+    "findings",
+    "detailed_assessment",
+    "holistic_assessment"
+  ],
+  "additionalProperties": false
+}

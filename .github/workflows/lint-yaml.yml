@@ -29,6 +29,13 @@ on:
         description: Fail the workflow when yamllint reports an error.
         type: boolean
         default: true
+      strict:
+        description: >-
+          Treat yamllint warnings as failures too (yamllint --strict).
+          GitHub shows at most ten annotations per step, so warnings can
+          pile up unseen unless they fail the run.
+        type: boolean
+        default: false
       max-script-lines:
         description: >-
           Flag a `run:` block longer than this many lines as a decomposition
@@ -48,7 +55,7 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Lint YAML
         uses: Morrison-Lab/gha/lint-yaml@v3
@@ -57,5 +64,6 @@ jobs:
           config-file: ${{ inputs.config-file }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          strict: ${{ inputs.strict }}
           max-script-lines: ${{ inputs.max-script-lines }}
           fail-on-long-scripts: ${{ inputs.fail-on-long-scripts }}

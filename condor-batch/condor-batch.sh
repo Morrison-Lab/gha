@@ -104,7 +104,8 @@
 # to the next head of CONDOR_HEAD that answers ssh, with the same limit; when
 # no head starts it, the script exits 70, so the runner runs the steps instead
 # (gha#2087). Every run logs the head and how long the job sat in the queue.
-# A job that has started is left alone, under
+# A job that has started is left alone, even one evicted back to the queue
+# (its condor.log holds an execute event, gha#2488), under
 # CONDOR_WAIT_MINUTES, which still counts from submission. Unlike a total wait
 # limit, this never cuts off a long job that is running (gha#2085).
 #
@@ -546,9 +547,13 @@ trap 'printf "%s\n" "$clean_script" | ssh "${ssh_opts[@]}" "$head_host" bash -s 
 # The remote script runs on the head: it writes the job and submits it once.
 rc=0
 # A desktop head has no cluster home, so a cluster-home image path never applies.
-[ "$desktop" != 1 ] || CONDOR_IMAGE=
+# Clear a copy, not CONDOR_IMAGE itself: that is exported, and a retry on the
+# next head (the exec below) inherited the empty value, so a cluster head ran
+# the steps on its host R with no image (gha#2488).
+cluster_image="${CONDOR_IMAGE:-}"
+[ "$desktop" != 1 ] || cluster_image=
 # The head runs sweep_runs's definition, then the script below.
-ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${CONDOR_IMAGE:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
+ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
 set -euo pipefail
 # The job script, submit file and logs stay owner-only, like the tarball.
 umask 077
@@ -648,6 +653,11 @@ request_disk = $disk
 periodic_remove = JobStatus == 5
 output = $dir/out.log
 error = $dir/err.log
+# Stream the job's stdout and stderr to the head while it runs. Without this
+# they arrive only when the job exits, so a job removed at the wait limit
+# leaves no output at all and nobody can see which step stalled (mlg#488).
+stream_output = True
+stream_error = True
 log = $dir/condor.log
 should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
@@ -668,7 +678,14 @@ if [ "$idle_min" != . ] && [ -s .cluster-id ]; then
   condor_wait -wait "$waited" condor.log || idle_rc=$?
   if [ "$idle_rc" -ne 0 ]; then
     status=$(timeout 60 condor_q "$(cat .cluster-id)" -af JobStatus 2>/dev/null | head -n 1) || true
-    if [ "$status" = 1 ]; then
+    # An evicted job is idle again (JobStatus 1) and waits to be matched anew,
+    # but it did start: its execute event (001) is in condor.log. Such a job is
+    # left to the wait limit like any started job, since a desktop pool's
+    # PREEMPT policy evicts running jobs, and reading one as never started
+    # removed a render 20 minutes in (gha#2488).
+    started=0
+    [ ! -f condor.log ] || ! grep -q '^001 (' condor.log || started=1
+    if [ "$status" = 1 ] && [ "$started" = 0 ]; then
       late="did not start within $idle_min minutes" wait_rc=$idle_rc waited=-1
     fi
   else
@@ -699,6 +716,14 @@ if [ -f condor.log ]; then
     echo "condor-batch: head $(hostname) started the job after $((s1 - s0)) s in the queue" >&2
   elif [ -n "$t0" ]; then
     echo "condor-batch: head $(hostname) did not start the job" >&2
+  fi
+  # An eviction (004) sends the job back to the queue, to start over from the
+  # beginning on another slot, so say how often that happened and why.
+  evictions=$(grep -c '^004 (' condor.log) || true
+  if [ "${evictions:-0}" -gt 0 ]; then
+    # Only an eviction's own Reason line: a hold or abort event carries one too.
+    reasons=$(awk '/^[0-9][0-9][0-9] \(/ { ev = $1 } ev == "004" && sub(/^[[:space:]]*Reason: /, "") { print }' condor.log | sort | uniq -c | sed 's/^ *//' | paste -sd ';' -) || true
+    echo "condor-batch: the job was evicted $evictions time(s) and restarted from the beginning${reasons:+ ($reasons)}" >&2
   fi
   # Print the job's resource use against its request, from the
   # "Partitionable Resources" table of the last job-terminated (005) event in

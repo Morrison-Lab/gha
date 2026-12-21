@@ -20,7 +20,7 @@ jobs:
       contents: read
     steps:
       - name: Check out this submission
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           path: submissions/this-pr
 
@@ -28,7 +28,7 @@ jobs:
       # Omit `repository`/`token` entirely if your corpus is a submodule or a
       # directory already present in this repo.
       - name: Check out the corpus of prior submissions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           repository: my-org/prior-submissions
           token: ${{ secrets.CORPUS_READ_TOKEN }}

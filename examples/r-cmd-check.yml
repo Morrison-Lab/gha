@@ -45,6 +45,8 @@ jobs:
     #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}  # only for private submodules
   R-CMD-check-hard:
     uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v2
+    # secrets:
+    #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}
     with:
       hard: true
       # Match extras you enable on the full job, except linux-container
@@ -55,5 +57,3 @@ jobs:
       # install-quarto: true
       # checkout-submodules: true
       # extra-packages: local::.
-    # secrets:
-    #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}

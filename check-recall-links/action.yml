@@ -1,0 +1,61 @@
+name: Check recall divs link a definition
+description: >-
+  Diff-scoped check that fails a recall div (`::: {.recall}`) that links to no
+  definition. A recall div restates, in a page's own notation, a definition
+  made on another page or site, so it must link the original: `@def-x`,
+  `@site:def-x`, or a Markdown link whose target holds `#def-`. Skips code
+  fences and spans and HTML comments. A recall div is checked when a diff adds
+  any of its lines (an added line whose exact text was also deleted in the
+  same diff counts as moved). Blocks by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only recall divs holding a line added since
+      this ref are checked. On a pull request the reusable workflow passes
+      `HEAD^1`, the base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      recall divs a diff touches. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.Rmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a recall div links no definition (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check recall divs link a definition
+      shell: bash
+      env:
+        CRL_BASE_REF: ${{ inputs.base-ref }}
+        CRL_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CRL_GLOBS: ${{ inputs.globs }}
+        CRL_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CRL_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-recall-links.py"

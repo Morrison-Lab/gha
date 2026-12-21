@@ -15,12 +15,16 @@
      The two large trees have a Layout menu (radial, the default, or layered) and a Group-by menu:
      module and page (when the site's graph lists its modules, its sidebar sections), page or none
      for one site's tree, and site or none for the tree of all sites.
+     They also have a Curvature slider, from straight arrows (0) to the old bend (1), at 0.3 by default.
    In every graph, hovering over a box or dot, tapping it, or tabbing to it outlines its ancestors
    (what it uses, directly or through a chain) in solid blue and its descendants (what uses it) in
    dashed orange, and fades the rest (highlight()). */
 (function () {
   "use strict";
   var DEPTH = 2, NS = "http://www.w3.org/2000/svg";
+  /* How far arrows bend, from 0 (straight) to 1 (the bend of earlier versions).  The two large trees
+     have a Curvature slider that sets it while they redraw; every other graph uses the default. */
+  var BEND_DEFAULT = 0.3, bend = BEND_DEFAULT;
   /* A per-div graph is small, so each box carries its clipped title.  A site-wide or cross-site
      tree has hundreds of nodes, so its boxes carry no text, which keeps the structure compact. */
   var LABELED = { W: 200, H: 34, GX: 16, GY: 36, PER_ROW: 4 };
@@ -42,7 +46,17 @@
     if (n.site !== g.site && g.bases && g.bases[n.site]) return g.bases[n.site] + n.page + ".html#" + n.div;
     if (n.url) return n.url;
     if (n.site !== g.site) return null;  // a site whose graph has no base yet: no link beats a broken one
-    return (n.page === page ? "" : n.page + ".html") + "#" + n.div;
+    return pageHref(n.page, g) + "#" + n.div;
+  }
+  /* A page of this site: "" when it is the page being read, else its URL.  The graph's "pages" is
+     the pages' folder relative to the JSON, which sits beside this script, so the link is right
+     wherever the page showing the graph sits (mcs#390).  A graph from before "pages" existed
+     keeps the old link, relative to the page being read. */
+  function pageHref(p, g) {
+    if (typeof g.pages !== "string") return p === page ? "" : p + ".html";
+    var u = new URL(g.pages + p + ".html", base || location.href);
+    var here = location.pathname.replace(/\.html$/, "").replace(/\/$/, "/index");
+    return u.pathname.replace(/\.html$/, "") === here ? "" : u.href;
   }
   function clip(s) { return s.length > 30 ? s.slice(0, 29) + "…" : s; }
   function tip(n, g) {
@@ -85,7 +99,13 @@
   function arc(svg, a, b, D, uid, opacity, compact, e) {
     if (!a || !b) return;
     var x1 = a.x + D.W / 2, y1 = a.y + D.H, x2 = b.x + D.W / 2, y2 = b.y, my = (y1 + y2) / 2;
-    edgeKeys(el("path", { d: "M" + x1 + " " + y1 + "C" + x1 + " " + my + " " + x2 + " " + my + " " + x2 + " " + y2,
+    /* At bend 1 the control points sit at mid-height straight below and above the ends (an S-curve);
+       at bend 0 they sit a third and two thirds of the way along the line, which draws it straight.
+       In between, each coordinate moves linearly from the one to the other. */
+    var s = 1 - bend, dx = x2 - x1, dy = y2 - y1;
+    var cx1 = x1 + s * dx / 3, cy1 = my + s * (y1 + dy / 3 - my);
+    var cx2 = x2 - s * dx / 3, cy2 = my + s * (y2 - dy / 3 - my);
+    edgeKeys(el("path", { d: "M" + x1 + " " + y1 + "C" + cx1 + " " + cy1 + " " + cx2 + " " + cy2 + " " + x2 + " " + y2,
       fill: "none", stroke: "#888", "stroke-width": compact ? 0.6 : 1.2, "stroke-opacity": opacity,
       "marker-end": "url(#" + uid + ")" }, svg), e);
   }
@@ -125,7 +145,7 @@
     function leaf(pk, title) {
       var parts = pk.split("/"), p = parts[1];
       return { id: pk, title: title || p, keys: byPage[pk],
-        href: parts[0] === g.site ? (p === page ? "#" : p + ".html") : null };
+        href: parts[0] === g.site ? (pageHref(p, g) || "#") : null };
     }
     if (mode === "none") return [{ title: "", leaves: [{ id: "all", title: "", keys: keys.slice() }] }];
     if (mode === "repo") {
@@ -478,7 +498,8 @@
       var s = pos[e[0]], d = pos[e[1]];
       if (!s || !d) return;
       var p0 = xy(s.t, s.r), p1 = xy(d.t, d.r), mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
-      var c = { x: half + (mid.x - half) * 0.55, y: half + (mid.y - half) * 0.55 };
+      /* The control point is the chord's midpoint pulled toward the center: by 45% at bend 1, not at all at 0. */
+      var k = 1 - 0.45 * bend, c = { x: half + (mid.x - half) * k, y: half + (mid.y - half) * k };
       var dx = p1.x - c.x, dy = p1.y - c.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
       var gap = size(e[1]) + 1, end = { x: p1.x - dx / len * gap, y: p1.y - dy / len * gap };
       edgeKeys(el("path", { d: "M" + p0.x + " " + p0.y + "Q" + c.x + " " + c.y + " " + end.x + " " + end.y,
@@ -772,13 +793,30 @@
     return lab;
   }
 
+  /* A range input from 0 to 1 that calls `onChange` with its value as it moves. */
+  function slider(label, value, onChange) {
+    var lab = document.createElement("label");
+    lab.style.cssText = "margin-right:1.2em;font-size:0.9em";
+    lab.appendChild(document.createTextNode(label + " "));
+    var input = document.createElement("input");
+    input.type = "range";
+    input.min = 0;
+    input.max = 1;
+    input.step = 0.05;
+    input.value = value;
+    input.style.verticalAlign = "middle";
+    input.addEventListener("input", function () { onChange(Number(input.value)); });
+    lab.appendChild(input);
+    return lab;
+  }
+
   /* Draw the whole of `g` (a merged graph) into `host`, unlabeled and unfolded, under a Layout menu
      (radial, the default, or layered) and a Group-by menu offering `groups`, the first the default. */
   function tree(host, g, nodes, uses, keys, groups) {
     var ids = {};
     keys.forEach(function (k) { ids[k] = 1; });
     var edges = g.edges.filter(function (e) { return ids[e[0]] && ids[e[1]]; }).map(function (e) { return [e[1], e[0]]; });
-    var kinds = {}, levels = layers(keys, nodes, uses), state = { layout: "radial", group: groups[0] };
+    var kinds = {}, levels = layers(keys, nodes, uses), state = { layout: "radial", group: groups[0], bend: BEND_DEFAULT };
     keys.forEach(function (k) { kinds[nodes[k].kind] = 1; });
     /* A tree joining several sites (g.site is "") says how many boxes each site defines. */
     var perSite = {}, parts = [];
@@ -789,7 +827,7 @@
       ", " + edges.length + " dependencies, " + levels.length + " levels.";
     host.appendChild(p);
     var frame = document.createElement("div");  // what goes full screen: the menus, the key and the diagram
-    frame.className = "dg-frame";
+    frame.className = "dg-frame dg-fit";  // fitted by default, so a radial tree opens whole and centered in the column
     host.appendChild(frame);
     var controls = document.createElement("p");
     frame.appendChild(controls);
@@ -803,9 +841,14 @@
     frame.appendChild(s);
     function redraw() {
       var bands = hierarchy(state.group, keys, nodes, g), svg;
-      if (state.layout !== "layered") svg = drawRadial(bands, nodes, edges, g, state.layout === "rings");
-      else if (state.group === "none") svg = draw(levels, edges, null, g, true);
-      else svg = drawClusters(bands, nodes, uses, edges, g);
+      bend = state.bend;
+      try {
+        if (state.layout !== "layered") svg = drawRadial(bands, nodes, edges, g, state.layout === "rings");
+        else if (state.group === "none") svg = draw(levels, edges, null, g, true);
+        else svg = drawClusters(bands, nodes, uses, edges, g);
+      } finally {
+        bend = BEND_DEFAULT;  // graphs drawn later (an opened foldout) keep the default
+      }
       var how0 = state.layout === "layered" && state.group !== "none" ?
         "Inside a frame, a box sits below every box of that frame it uses. " :
         HOW[state.layout === "rings" && state.group === "none" ? "radial" : state.layout];  // one ring: drawn as radial
@@ -813,6 +856,7 @@
         bands[0].leaves.length > 1 ? "page" : state.group;  // one module: its pages are the rings' groups
       how.textContent = how0 + (state.layout === "rings" ? RINGS[ringGroup] : GROUPED[state.group]) +
         (state.group === "none" ? "" : "Arrows between groups are fainter than arrows within one.");
+      frame.classList.toggle("dg-square", state.layout !== "layered");  // radial and rings: square, so fit them on the page too
       s.textContent = "";
       s.appendChild(svg);
     }
@@ -820,6 +864,7 @@
       function (v) { state.layout = v; redraw(); }));
     controls.appendChild(menu("Group by", groups, GROUP_NAME, state.group,
       function (v) { state.group = v; redraw(); }));
+    controls.appendChild(slider("Curvature", state.bend, function (v) { state.bend = v; redraw(); }));
     fullScreen(frame, controls);
     redraw();
   }
@@ -829,17 +874,22 @@
      covers the page; the overlay marks the rest of the page inert, so keyboard focus and screen
      readers stay inside it, and stops the page behind it scrolling.  In full screen the diagram fits the screen, and a second button switches it
      to actual size, to scroll.  The button again, or Esc, exits.  The class dg-full marks either
-     kind of full screen, and dg-fit the fitted size; redraw() keeps both, since they sit on `frame`. */
+     kind of full screen, and dg-fit the fitted size; redraw() keeps both, since they sit on `frame`.
+     On the page, a square tree (radial or rings, marked dg-square) is fitted too: drawn at its own size it
+     is wider than the text column, so it opened scrolled to its left edge, its center off to the right.
+     Fitted, it shrinks to the column width, or to 90% of the window height if that is less, and is
+     centered; the same button shows it at actual size.  A layered tree keeps its actual size and scrolls. */
   var FULL_CSS =
     ".dg-scroll{overflow-x:auto}" +
+    ".dg-scroll>svg{display:block;margin:0 auto}" +  // centered when narrower than the column; a wider one starts at its left edge
     ".dg-frame.dg-full{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2000;margin:0;padding:0.8em 1em;" +
     "display:flex;flex-direction:column;overflow:auto;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#212529)}" +
     // never shorter than 12em, so on a short or zoomed screen the frame scrolls rather than squeezing the diagram away
     ".dg-frame.dg-full>.dg-scroll{flex:1 0 12em;min-height:12em;overflow-x:auto;overflow-y:auto}" +
     ".dg-frame.dg-full.dg-fit>.dg-scroll{overflow-x:hidden;overflow-y:hidden}" +
     ".dg-frame.dg-full.dg-fit>.dg-scroll>svg{width:100%;height:100%}" +
-    ".dg-frame .dg-fit-button{display:none}" +
-    ".dg-frame.dg-full .dg-fit-button{display:inline-block}";
+    ".dg-frame.dg-square.dg-fit:not(.dg-full)>.dg-scroll>svg{max-width:min(100%,90vh);height:auto}" +
+    ".dg-frame:not(.dg-full):not(.dg-square) .dg-fit-button{display:none}";
   function button(text, onClick) {
     var b = document.createElement("button");
     b.type = "button";
@@ -889,7 +939,11 @@
       if (on) frame.classList.add("dg-fit");
       overlay(on && current() !== frame);
       go.textContent = on ? "Exit full screen" : "Full screen";
-      fit.textContent = "Actual size";
+      label();
+    }
+    function label() {
+      fit.textContent = frame.classList.contains("dg-fit") ? "Actual size" :
+        frame.classList.contains("dg-full") ? "Fit to screen" : "Fit to page";
     }
     var go = button("Full screen", function () {
       if (frame.classList.contains("dg-full")) {
@@ -901,8 +955,8 @@
       } else show(true);
     });
     var fit = button("Actual size", function () {
-      var fitted = frame.classList.toggle("dg-fit");
-      fit.textContent = fitted ? "Actual size" : "Fit to screen";
+      frame.classList.toggle("dg-fit");
+      label();
     });
     fit.className += " dg-fit-button";
     function refused() { if (current() !== frame && !frame.classList.contains("dg-full")) show(true); }
@@ -952,8 +1006,30 @@
       Object.keys(nodes).forEach(function (k) {  // a site linked to but not loaded goes last
         if (siteOrder.indexOf(nodes[k].site) < 0) siteOrder.push(nodes[k].site);
       });
-      tree(host, { site: "", edges: edges, bases: bases, siteOrder: siteOrder }, nodes, uses, keys, ["repo", "none"]);
+      tree(host, { site: "", edges: edges, bases: bases, siteOrder: prerequisitesFirst(siteOrder, nodes, edges) }, nodes, uses, keys, ["repo", "none"]);
     });
+  }
+
+  /* Sort sites so each comes after every site it uses (an edge [a, b] means a uses b), keeping the
+     given order among sites that do not depend on one another.  A cycle between sites cannot be
+     ordered, so the site with the fewest unplaced prerequisites goes next. */
+  function prerequisitesFirst(sites, nodes, edges) {
+    var need = {};
+    sites.forEach(function (s) { need[s] = {}; });
+    edges.forEach(function (e) {
+      var a = nodes[e[0]], b = nodes[e[1]];
+      if (a && b && a.site !== b.site && need[a.site]) need[a.site][b.site] = 1;
+    });
+    var placed = {}, out = [], rest = sites.slice();
+    function open(s) { return Object.keys(need[s]).filter(function (p) { return !placed[p]; }).length; }
+    while (rest.length) {
+      var next = rest.filter(function (s) { return open(s) === 0; })[0];
+      if (!next) next = rest.slice().sort(function (x, y) { return open(x) - open(y); })[0];
+      placed[next] = 1;
+      out.push(next);
+      rest.splice(rest.indexOf(next), 1);
+    }
+    return out;
   }
 
   var all = document.getElementById("dependency-graph-all");

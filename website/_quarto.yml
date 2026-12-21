@@ -105,6 +105,7 @@ website:
           - reference/check-citation-authors.qmd
           - reference/check-swallowed-citations.qmd
           - reference/check-citation-locators.qmd
+          - reference/check-citation-placement.qmd
           - reference/cancel-superseded.qmd
           - reference/check-def-commentary.qmd
           - reference/check-unexplained-contrasts.qmd
@@ -128,7 +129,10 @@ website:
           - reference/check-stub-sections.qmd
           - reference/check-bitmap-figures.qmd
           - reference/check-equation-labels.qmd
+          - reference/check-figure-alt-text.qmd
+          - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
+          - reference/check-sources-record.qmd
           - reference/check-visualization-figures.qmd
           - reference/check-geometric-figures.qmd
           - reference/check-self-contained-captions.qmd
@@ -156,6 +160,9 @@ website:
           - reference/check-hybrid-sentences.qmd
           - reference/check-joined-clauses.qmd
           - reference/check-inline-examples.qmd
+          - reference/check-equation-runs.qmd
+          - reference/check-hardcoded-values.qmd
+          - reference/check-nested-resource-callouts.qmd
           - reference/check-format-output-files.qmd
           - reference/check-rubric-checklists.qmd
           - reference/check-python-qmd-chunks.qmd
@@ -172,6 +179,7 @@ website:
           - reference/check-index-parens.qmd
           - reference/check-number-sets.qmd
           - reference/check-bare-mid.qmd
+          - reference/check-recall-links.qmd
           - reference/check-undefined-notation.qmd
           - reference/check-mixed-macro-forms.qmd
           - reference/check-prose-symbols.qmd
@@ -204,6 +212,8 @@ website:
           - reference/preview.qmd
           - reference/preview-deploy.qmd
           - reference/check-equation-renders.qmd
+          - reference/check-slide-overflow.qmd
+          - reference/check-accessibility.qmd
           - reference/cleanup-pr-previews.qmd
           - reference/claude.qmd
           - reference/claude-code-review.qmd

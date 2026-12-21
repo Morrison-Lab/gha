@@ -27,6 +27,18 @@ Lean `leanblueprint` and KnowTeX build the same kind of graph from hand-written 
 
 3. Add `- text: '<script src="dependency-graph.js" defer></script>'` to the HTML format's `include-after-body` list.
 
+4. After the render, check that every node link reaches its page and anchor:
+
+   ```bash
+   python3 check_dependency_links.py --site _site --json chapters/dependency-graph.json
+   ```
+
+   `--json` is the graph's path inside the rendered site.
+   The check fails on a link to a missing page or a missing id, and reports how many links it examined.
+
+The JSON may sit outside the pages' folder, as `Morrison-Lab/mcs` puts it at the site root beside its `dependency-tree.qmd`.
+The graph's `pages` key, the pages' folder relative to the JSON, keeps the links right there.
+
 Every definition and result div then ends with a "Dependencies" block, folded by default.
 It holds one graph focused on that div, read top to bottom: prerequisites above, postrequisites below, two levels each way.
 Each box takes the color of its div type, matching the notes' div colors.
@@ -38,6 +50,8 @@ An element with id `dependency-graph-all` and a `data-json` attribute,
 a comma-separated list of several sites' `dependency-graph.json` URLs,
 gets one tree of all those sites.
 Those two large trees have a Layout menu (radial, the default, rings, or layered) and a Group-by menu.
+They also have a Curvature slider, from straight arrows (0) to the bend of earlier versions (1), at 0.3 by default.
+Every other graph draws its arrows at that default.
 The single-site tree groups by module and page.
 The graph's `modules` are the sidebar sections of `_quarto-website.yml`, in reading order.
 A page listed beside the sections is a one-page module, titled by its sidebar text or else its page title,

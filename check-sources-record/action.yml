@@ -1,0 +1,69 @@
+name: Check sources record
+description: >-
+  Diff-scoped check that fails a pull request adding a new notes page
+  (default `chapters/*.qmd`, not a `_` subfile) when the repository's sources
+  record (default `data/sources.csv`) has no row whose `covers` column names
+  the page. The record is the open-materials survey that Morrison-Lab/ai-config's
+  `shared/workflow/survey-open-materials.md` asks for before new course
+  content (Morrison-Lab/gha#2509). A page split off from existing pages is
+  not new. The record's header and its `kind` and
+  `outcome` values are validated too. `<!-- check-sources-record: allow:
+  reason -->` in a page exempts it. Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only pages added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan.
+    default: ''
+  whole-tree:
+    description: >-
+      Check every tracked page the `pages` pathspecs match, instead of only
+      the pages added since base-ref. Use it to measure a corpus;
+      `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  pages:
+    description: >-
+      Space-separated git pathspecs of the pages that need a sources row.
+      A file whose base name starts with `_` is a subfile, not a page.
+    default: 'chapters/*.qmd'
+  sources-file:
+    description: >-
+      Path of the sources record, a CSV with the columns
+      title,authors,url,kind,license,license_source,checked,outcome,covers,notes.
+    default: 'data/sources.csv'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a new page has no sources row, or the record is
+      malformed (else non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check sources record
+      shell: bash
+      env:
+        CSR_BASE_REF: ${{ inputs.base-ref }}
+        CSR_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CSR_PAGES: ${{ inputs.pages }}
+        CSR_SOURCES_FILE: ${{ inputs.sources-file }}
+        CSR_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CSR_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-sources-record.py"

@@ -26,6 +26,9 @@ Every doubt degrades toward the full render. The script chooses `full` when:
 - a rendered page was deleted, since its output would stay in `_site`;
 - more than `MAX_PAGES` pages are stale.
 
+The planned pages' frozen results are removed, so none from before the change
+can outlive the render.
+
 Tradeoff: a page that is not re-rendered keeps its old navigation, search
 entry and cross-reference numbers, so those can be stale in the preview.
 
@@ -57,6 +60,7 @@ import fnmatch
 import importlib.util
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -211,6 +215,21 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
     return "incremental", f"{len(pages)} stale page(s) of {len(inputs)}", pages
 
 
+def drop_frozen(project_dir, pages):
+    """Remove the planned pages' frozen results before the render.
+
+    `render-site.sh` removes them after it renders each page (gha#2539), but a
+    cluster render does that in its own copy of the checkout, and its output
+    comes back on top of this one without deleting anything. A page that only
+    `PAGE_DEPENDENCIES` marks stale still has its old result here, because the
+    pruner does not read those pairs, so the next full render would reuse it.
+    """
+    for page in pages:
+        frozen = (project_dir / "_freeze" / page).with_suffix("")
+        if frozen.is_dir():
+            shutil.rmtree(frozen)
+
+
 def main():
     project_dir = Path(os.getenv("PROJECT_DIR") or ".").resolve()
     pruner = _load_pruner()
@@ -227,6 +246,7 @@ def main():
     )
     pages_file = Path(os.getenv("PAGES_FILE") or project_dir / "_incremental_pages.txt")
     pages_file.write_text("".join(f"{page}\n" for page in pages), encoding="utf-8")
+    drop_frozen(project_dir, pages)
     print(f"Incremental render plan: {mode} ({reason}).")
     for page in pages:
         print(f"  {page}")

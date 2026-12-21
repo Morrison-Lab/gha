@@ -28,7 +28,7 @@ on:
         default: true
 
       check-fragments:
-        description: Also verify the #fragment of each link to a page (a moved anchor is a dead link).
+        description: "Also verify the #fragment of each link to a page (a moved anchor is a dead link)."
         type: boolean
         default: false
 
@@ -43,7 +43,7 @@ on:
         default: ''
 
       site-urls:
-        description: URL prefixes of published sites (not this one) whose page is fetched to verify the #fragment of each absolute link into it.
+        description: "URL prefixes of published sites (not this one) whose page is fetched to verify the #fragment of each absolute link into it."
         type: string
         default: ''
 
@@ -55,7 +55,7 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Check links to missing pages
         uses: Morrison-Lab/gha/check-quarto-links@v3

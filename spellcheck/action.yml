@@ -43,7 +43,7 @@ runs:
   steps:
     - name: Set up R
       if: inputs.preinstalled-toolchain != 'true'
-      uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
     - name: Install R packages (preinstalled R)
       if: inputs.preinstalled-toolchain == 'true'
@@ -54,9 +54,16 @@ runs:
         set -euo pipefail
         bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript -e 'if (!requireNamespace("spelling", quietly = TRUE)) pak::pkg_install("spelling")'
 
+    # sudo-rs (Ubuntu 26.04) ignores `sudo -E`, so setup-r-dependencies' pak
+    # install sees an empty R_LIB_FOR_PAK (gha#2357).
+    - name: Keep the environment under sudo-rs
+      if: inputs.preinstalled-toolchain != 'true' && runner.os == 'Linux'
+      shell: bash
+      run: bash "${{ github.action_path }}/../scripts/install-sudo-env-shim.sh"
+
     - name: Set up R dependencies
       if: inputs.preinstalled-toolchain != 'true'
-      uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+      uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       env:
         GITHUB_PAT: ${{ github.token }}
         RENV_CONFIG_AUTOLOADER_ENABLED: 'FALSE'

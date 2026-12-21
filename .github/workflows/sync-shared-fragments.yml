@@ -98,7 +98,7 @@ jobs:
           echo "use-workflow-token=${use}" >> "$GITHUB_OUTPUT"
 
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # Persist a push-capable token so open-sync-pr can push without putting
           # the token in the remote URL.
@@ -116,7 +116,8 @@ jobs:
           MANIFEST_PATH: ${{ inputs.manifest-path }}
         run: |
           set -euo pipefail
-          echo "::notice::Vendoring from ${SOURCE_REPO}@${SOURCE_REF}"
+          # A plain log line, not a ::notice:: annotation: annotation-gate fails on notices.
+          echo "Vendoring from ${SOURCE_REPO}@${SOURCE_REF}"
 
           # Build one "source<TAB>destination" line per file, from either input.
           tab=$(printf '\t')

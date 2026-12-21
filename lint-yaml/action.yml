@@ -22,6 +22,12 @@ inputs:
   fail:
     description: Fail the action when yamllint reports an error (not a warning).
     default: 'true'
+  strict:
+    description: >-
+      Treat yamllint warnings as failures too (yamllint --strict). GitHub
+      shows at most ten annotations per step, so warnings can pile up unseen
+      unless they fail the run.
+    default: 'false'
   max-script-lines:
     description: >-
       Flag a `run:` block longer than this many lines as a decomposition
@@ -39,7 +45,7 @@ runs:
   using: composite
   steps:
     - name: Set up Python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
 
@@ -56,6 +62,7 @@ runs:
         YAMLLINT_CONFIG_FILE: ${{ inputs.config-file }}
         YAMLLINT_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         YAMLLINT_FAIL: ${{ inputs.fail }}
+        YAMLLINT_STRICT: ${{ inputs.strict }}
       run: python3 "$GITHUB_ACTION_PATH/run-yamllint.py"
 
     - name: Check embedded script length

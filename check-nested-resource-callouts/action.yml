@@ -1,0 +1,59 @@
+name: Check nested resource callouts
+description: >-
+  Diff-scoped check that fails a Watch (`.videos`) or Read (`.reading`)
+  callout nested inside a labeled div, such as a definition, example or
+  remark, where it renders as part of that div. The callout belongs in its
+  own subfile, included right after the div it explains.
+  `<!-- check-nested-resource-callouts: allow: <reason> -->` on the callout's
+  opening line or the line before exempts it.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; a callout is checked when a line of it was
+      added since this ref. On a pull request the reusable workflow passes
+      `HEAD^1`. Needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed the check is skipped
+      with a warning rather than scanning the whole tree.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      callouts a PR touches. Use it to measure a corpus.
+    default: 'false'
+  globs:
+    description: Space-separated git pathspecs of tracked files to check.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  classes:
+    description: Space-separated callout classes that must not be nested.
+    default: 'videos reading'
+  fail:
+    description: >-
+      Fail the action on a finding. Defaults to 'true', because whether a
+      div is nested is not a judgment call.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check nested resource callouts
+      shell: bash
+      env:
+        CNRC_BASE_REF: ${{ inputs.base-ref }}
+        CNRC_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CNRC_GLOBS: ${{ inputs.globs }}
+        CNRC_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CNRC_CLASSES: ${{ inputs.classes }}
+        CNRC_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-nested-resource-callouts.py"

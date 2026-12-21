@@ -200,7 +200,7 @@ jobs:
       # to ensure it successfully completes (since all other steps are skipped).
       # This allows the downstream `deploy` job to still run and execute
       # the PR preview removal step on close.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: ${{ inputs.checkout-submodules }}
           # Fetches all history and tags, which the version dropdown
@@ -285,11 +285,11 @@ jobs:
 
       - name: Set up Julia
         if: inputs.setup-julia && github.event.action != 'closed'
-        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687 # v3.0.3
+        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687  # v3.0.3
 
       - name: Set up R
         if: github.event.action != 'closed'
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Install system dependencies
         if: github.event.action != 'closed' && inputs.apt-packages != ''
@@ -308,7 +308,7 @@ jobs:
 
       - name: Install R dependencies
         if: github.event.action != 'closed'
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
         with:
           working-directory: ${{ env.DOCS_SOURCE_DIR }}
           needs: ${{ inputs.needs }}
@@ -577,7 +577,7 @@ jobs:
 
       - name: Stage build artifacts
         if: github.event.action != 'closed'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: altdoc-build-${{ github.run_id }}
           path: |
@@ -605,18 +605,18 @@ jobs:
       pull-requests: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Download build artifacts
         if: github.event.action != 'closed'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: altdoc-build-${{ github.run_id }}
           path: .
 
       - name: Deploy to GitHub pages
         if: github.event_name != 'pull_request' && env.subdir != ''
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
         with:
           clean-exclude: |
             pr-preview
@@ -629,7 +629,7 @@ jobs:
 
       - name: Deploy root landing page
         if: github.event_name != 'pull_request' && env.landing_target != ''
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
         with:
           clean: true
           clean-exclude: |
@@ -642,7 +642,7 @@ jobs:
 
       - name: "[default branch] Bootstrap /latest-tag/ from latest stable archive"
         if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.default-branch) && env.bootstrap_latest_tag == 'true'
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
         with:
           clean: false
           branch: ${{ inputs.preview-branch }}
@@ -653,7 +653,7 @@ jobs:
       # so previous releases remain accessible and directly linkable.
       - name: "[release] Deploy to version subdirectory"
         if: github.event_name == 'release' && !github.event.release.prerelease
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
         with:
           clean: false
           branch: ${{ inputs.preview-branch }}
@@ -663,7 +663,7 @@ jobs:
       - name: Deploy PR Preview
         id: preview-step
         if: github.event_name == 'pull_request' && github.event.action != 'closed'
-        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
+        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976  # v1.8.2
         with:
           source-dir: ${{ env.DOCS_SOURCE_DIR }}/docs
           preview-branch: ${{ inputs.preview-branch }}
@@ -671,7 +671,7 @@ jobs:
           comment: "false"
           wait-for-pages-deployment: false
 
-      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88  # v3.0.5
         if: steps.preview-step.outputs.deployment-action == 'deploy'
         with:
           header: pr-preview
@@ -690,13 +690,13 @@ jobs:
       - name: Remove PR Preview
         id: preview-remove-step
         if: github.event_name == 'pull_request' && github.event.action == 'closed'
-        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
+        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976  # v1.8.2
         with:
           preview-branch: ${{ inputs.preview-branch }}
           action: remove
           comment: "false"
 
-      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88  # v3.0.5
         if: steps.preview-remove-step.outputs.deployment-action == 'remove'
         with:
           header: pr-preview

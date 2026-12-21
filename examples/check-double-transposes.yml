@@ -17,9 +17,9 @@ jobs:
     with:
       # A manual run has no PR to diff against; make it report the whole tree.
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
-    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined
-    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   submodule-paths: latex-macros           # only this submodule, beside a private one
-    #   fail: false                             # warn instead of block (defaults to true)
-    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+      # macros-file: 'latex-macros/macros.qmd'  # where the macros are defined
+      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # submodule-paths: latex-macros           # only this submodule, beside a private one
+      # fail: false                             # warn instead of block (defaults to true)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)

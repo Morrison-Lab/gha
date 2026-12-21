@@ -948,6 +948,33 @@ def test_added_line_numbers_survive_header_lookalikes(repo: Path) -> None:
     assert added == {"page.qmd": {3}}
 
 
+# ------------------------------------------- idioms for "without changes"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The model has too many parameters to use as it stands.",
+        "We can use it as is.",
+        "The formula is used as is here.",
+    ],
+)
+def test_without_changes_idioms_are_flagged(text: str) -> None:
+    assert rules(scan(text)) == [(cqp.RULE_IDIOM, 1)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The method is unchanged, so we use the formula as written.",
+        "As is shown in the figure, the fit is close.",
+        "A stand is a rack.",
+    ],
+)
+def test_literal_uses_near_those_idioms_pass(text: str) -> None:
+    assert rules(scan(text)) == []
+
+
 # ------------------------------------------- definitions in a parenthetical
 
 

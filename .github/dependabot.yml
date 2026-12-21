@@ -61,3 +61,12 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+
+  # check-slide-overflow pins Playwright in package.json for the same reason.
+  - package-ecosystem: "npm"
+    directory: "/check-slide-overflow"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+      include: "scope"

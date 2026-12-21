@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
+"""
+Flag a reference to content the reader has not reached yet (gha#2453).
+
+The lab's notes are read in order, so a reader should meet a table, figure,
+term, or result before anything uses it (psw's "Make each paragraph follow from
+the one before"; ai-config ``shared/writing/forward-references.md``). Uses
+are reported in two scopes, which cover the three kinds the reference page
+lists (a same-page citation, a later-page citation, and a plain mention):
+
+- **Same page.** An exercise, example, solution, definition, or result div (``exr-``,
+  ``exm-``, ``sol-``, ``def-``, ``thm-``, ``lem-``, ``cor-``, ``prp-`` by
+  default; ``div-prefixes``) that cites, with ``@id`` or ``[text](#id)``, a
+  label defined further down the same page, outside the div. Moving an
+  exercise above the table it asks about is the case this catches.
+- **Reading order.** On a page listed in ``_quarto-website.yml``'s sidebar, a
+  citation of a label first defined on a later page, or a plain mention of a
+  term whose definition div is on a later page (or further down the same
+  page). A term is a ``#def-`` div's title or bold term, as
+  ``check-term-links`` learns them, and the check loads that script by path
+  for its masking and term matching. Moving a definition to a later page,
+  which turns every earlier mention into a forward reference, is the case
+  this catches. Only terms of at least ``mention-min-words`` words (default
+  2) are matched, since a one-word term such as "label" or "group" is
+  usually an ordinary word where it appears. A term also defined on a site in ``prior-dirs`` (the sites
+  before this one in the course sequence) counts as already introduced.
+
+Pages are read with their includes expanded, by ``build-dependency-graph``'s
+``expand_traced``, so a finding names the subfile line that holds it and
+the include lines that brought that subfile in.
+
+Design notes:
+
+- **Diff-scoped by default.** The check reads the site twice, at HEAD and at
+  the merge base with the base ref, and reports the HEAD findings the base
+  does not have. A finding is matched by its kind, its use line's text, and
+  its label or term, not by line number or path, so renaming a file or an unrelated
+  shift reports nothing, while a change in this repository that creates a
+  forward reference does: a moved line or include, a deleted include, a
+  definition edited in place, or a reordered sidebar. A use line whose text
+  the change edits is new by this match, as an added line is in the other
+  diff-scoped checks. A submodule is read from the head checkout at both ends, so
+  a submodule bump that moves a definition is not seen.
+- **Skip, not fall back.** With no base ref, an unreadable merge base, or no
+  sidebar at the merge base, the check skips. ``CFX_WHOLE_TREE=true`` scans
+  everything and prints the total number of findings.
+- **Warn-only by default** (``CFX_FAIL`` defaults to false): a term name can be
+  an ordinary word, and only a reader can tell.
+
+``<!-- check-forward-crossrefs: allow: <reason> -->`` on the use's line exempts
+it. A pragma with no reason exempts nothing.
+
+Configuration (environment variables, set by the composite action):
+  CFX_BASE_REF, CFX_WHOLE_TREE, CFX_CONFIG, CFX_PATHS_IGNORE, CFX_FAIL,
+  CFX_DIV_PREFIXES, CFX_MENTIONS, CFX_MENTION_MIN_WORDS, CFX_PRIOR_DIRS.
+"""
+
+import importlib.util
+import os
+import posixpath
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "check-common"))
+import diffscope  # noqa: E402
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ctl = _load("check_term_links_engine", HERE.parent / "check-term-links" / "check-term-links.py")
+bdg = _load("build_dependency_graph_engine",
+            HERE.parent / "build-dependency-graph" / "build_dependency_graph.py")
+
+DEFAULT_CONFIG = "_quarto-website.yml"
+DEFAULT_DIV_PREFIXES = "exr exm sol def thm lem cor prp"
+PREFIXES = ("fig tbl eq sec def thm lem cor prp cnj exm exr rem sol dat alg "
+            "lst nte tip wrn imp cau").split()
+
+
+def compile_label_res(extra: Optional[Set[str]] = None) -> None:
+    """Build the label and citation patterns from PREFIXES plus `extra`.
+
+    `main()` passes the ``div-prefixes`` it reads, so a custom div prefix
+    is matched as a label and as a citation too.
+    """
+    global LABEL_ATTR_RE, CHUNK_LABEL_RE, AT_REF_RE, LINK_REF_RE
+    names = sorted(set(PREFIXES) | set(extra or ()), key=len, reverse=True)
+    p = "|".join(re.escape(n) for n in names)
+    LABEL_ATTR_RE = re.compile(r"\{[^{}]*?#((?:%s)-[\w:.-]*\w)" % p)
+    CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*[\"']?((?:%s)-[\w:.-]*\w)" % p)
+    AT_REF_RE = re.compile(r"(?<![\w@/.])@((?:%s)-[\w:.-]*\w)" % p)
+    LINK_REF_RE = re.compile(r"\]\(\s*<?([^)\s#>]*)#((?:%s)-[\w:.-]*\w)>?[^)]*\)" % p)
+
+
+compile_label_res()
+EXTERNAL_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
+DIV_OPEN_RE = re.compile(r"^(:{3,})\s*(\{[^}]*\}|\S.*)?$")
+DIV_CLOSE_RE = re.compile(r"^(:{3,})\s*$")
+DIV_ID_RE = re.compile(r"#([a-z]+)-[\w:.-]+")
+ALLOW_RE = re.compile(r"<!--\s*check-forward-crossrefs:\s*allow:\s*(\S[^>]*?)\s*-->")
+
+
+class Line(NamedTuple):
+    text: str     # raw text
+    masked: str   # comments, code and front matter blanked
+    source: str   # path relative to the repository root
+    number: int   # 1-based line in source
+    via: Tuple[Tuple[str, int], ...] = ()  # the include lines that brought it in, outermost first
+
+
+class Finding(NamedTuple):
+    source: str
+    number: int
+    message: str
+    def_source: str
+    def_number: int
+    once: str = ""  # findings sharing a non-empty key are reported once, the first in scope
+    via: Tuple[Tuple[str, int], ...] = ()  # the use line's include chain, outermost first
+    # What the finding is, without line numbers or paths: its kind, the use
+    # line's text, and the label or term it reaches for. A diff-scoped run
+    # reports the head findings whose key the base does not have.
+    key: Tuple[str, str, str] = ("", "", "")
+
+
+def site_pages(config: Path) -> List[Path]:
+    """The existing .qmd pages the sidebar lists, in reading order, each once."""
+    if not config.exists():
+        return []
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        """A safe loader that reads a Quarto tag such as `!expr` as no value."""
+
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    try:
+        data = yaml.load(config.read_text(encoding="utf-8"), Loader=Loader) or {}
+    except yaml.YAMLError as err:
+        print(f"::error::cannot parse {config}: {err}")
+        raise SystemExit(2) from err
+    website = data.get("website") if isinstance(data, dict) else None
+    sidebar = website.get("sidebar") if isinstance(website, dict) else None
+    sidebars = sidebar if isinstance(sidebar, list) else [sidebar or {}]
+    contents = [x for sb in sidebars if isinstance(sb, dict) for x in sb.get("contents") or []]
+    root = config.parent
+    out: List[Path] = []
+    for ref in bdg.sidebar_pages(contents):
+        page = (root / (ref[2:] if ref.startswith("./") else ref)).resolve()
+        if page.exists() and page not in out:
+            out.append(page)
+    return out
+
+
+def read_page(page: Path, root: Path) -> List[Line]:
+    """The page's lines with includes expanded, masked by check-term-links' preprocess."""
+    raw = list(bdg.expand_traced(page, (page,)))
+    masked, _ = ctl.preprocess([text for text, _, _, _ in raw])
+    return [Line(text, m, os.path.relpath(src, root), n,
+                 tuple((os.path.relpath(s, root), k) for s, k in via))
+            for (text, src, n, via), m in zip(raw, masked)]
+
+
+def labels(lines: List[Line]) -> Dict[str, int]:
+    """Each label the page defines, with the index of its first definition."""
+    out: Dict[str, int] = {}
+    for i, ln in enumerate(lines):
+        found = LABEL_ATTR_RE.findall(ln.masked)
+        m = CHUNK_LABEL_RE.match(ln.text)
+        if m:
+            found.append(m.group(1))
+        for lab in found:
+            out.setdefault(lab, i)
+    return out
+
+
+def names_other_page(target: str, page: str) -> bool:
+    """Whether a link target names a page other than `page`.
+
+    Quarto resolves a link in an included subfile from the top-level page's
+    directory, so the target is resolved from `page`'s directory and the two
+    paths are compared whole: ``foo/index.qmd`` and ``bar/index.qmd`` differ.
+    """
+    if not target:
+        return False
+    if target.startswith("/"):
+        # A root-relative link resolves from the site root, not the page's directory.
+        return posixpath.normpath(target.lstrip("/")) != posixpath.normpath(page)
+    here = posixpath.dirname(page)
+    return posixpath.normpath(posixpath.join(here, target)) != posixpath.normpath(page)
+
+
+def refs(line: Line, page_name: str) -> List[Tuple[str, bool]]:
+    """(label, names another page) for each citation on a line.
+
+    `page_name` is the page's path relative to the site root.
+    """
+    text = ctl.SHORTCODE_RE.sub(" ", line.masked)
+    out = [(lab, False) for lab in AT_REF_RE.findall(text)]
+    for target, lab in LINK_REF_RE.findall(text):
+        if EXTERNAL_RE.match(target):
+            continue  # a link to another site names that site's label, not this one's
+        other = names_other_page(target, page_name)
+        out.append((lab, other))
+    return out
+
+
+def div_spans(lines: List[Line], prefixes: Set[str]) -> List[Tuple[int, int, str]]:
+    """(start, end, id kind) of each div whose id kind is in `prefixes`."""
+    spans: List[Tuple[int, int, str]] = []
+    stack: List[Tuple[int, int, Optional[str]]] = []
+    for i, ln in enumerate(lines):
+        s = ln.masked.strip()
+        close = DIV_CLOSE_RE.match(s)
+        if close:
+            # Pandoc closes the innermost open div on any run of three or
+            # more colons, whatever the length of its opening fence.
+            if stack:
+                fence, start, kind = stack.pop()
+                if kind:
+                    spans.append((start, i, kind))
+            continue
+        m = DIV_OPEN_RE.match(s)
+        if m:
+            k = DIV_ID_RE.search(m.group(2) or "")
+            kind = k.group(1) if k and k.group(1) in prefixes else None
+            stack.append((len(m.group(1)), i, kind))
+    for _, start, kind in stack:
+        if kind:
+            spans.append((start, len(lines) - 1, kind))
+    return spans
+
+
+def allowed(line: Line) -> bool:
+    return ALLOW_RE.search(line.text) is not None
+
+
+def page_name(lines: List[Line], name: Optional[str]) -> str:
+    """The page's path: `name` when given, else the first line's file.
+
+    The first expanded line comes from a subfile when a page opens with an
+    include, so callers that know the page pass its name.
+    """
+    if name is not None:
+        return name
+    return lines[0].source if lines else ""
+
+
+def same_page(lines: List[Line], prefixes: Set[str],
+              name: Optional[str] = None) -> List[Finding]:
+    """A div of a listed kind that cites a label defined further down, outside it."""
+    name = page_name(lines, name)
+    defined = labels(lines)
+    out: List[Finding] = []
+    seen: Set[Tuple[int, str]] = set()
+    for start, end, kind in div_spans(lines, prefixes):
+        for i in range(start, end + 1):
+            ln = lines[i]
+            if allowed(ln):
+                continue
+            for lab, other in refs(ln, name):
+                j = defined.get(lab)
+                if other or j is None or j <= end or (i, lab) in seen:
+                    continue
+                seen.add((i, lab))
+                d = lines[j]
+                out.append(Finding(
+                    ln.source, ln.number,
+                    f"This {kind}- div cites @{lab}, which this page defines "
+                    f"further down ({d.source}:{d.number}), so the reader meets "
+                    f"the citation first. Move the div below @{lab}, or move "
+                    f"@{lab} above it.",
+                    d.source, d.number, via=ln.via,
+                    key=("same-page", ln.text.strip(), lab)))
+    return out
+
+
+def term_defs(lines: List[Line]) -> Dict[str, Set[str]]:
+    """Term key -> def ids, from the page's def-div titles and bold terms only."""
+    masked = []
+    for ln in lines:
+        # Link texts teach check-term-links terms too; a link is a use, not a definition.
+        masked.append(ctl.LINK_RE.sub(lambda m: " " * len(m.group(0)), ln.masked))
+    return ctl.harvest_terms(masked, set())
+
+
+def def_spans(lines: List[Line]) -> Dict[str, Tuple[int, int]]:
+    """def id -> (start, end) of its div."""
+    out: Dict[str, Tuple[int, int]] = {}
+    stack: List[Tuple[int, int, Optional[str]]] = []
+    for i, ln in enumerate(lines):
+        s = ln.masked.strip()
+        close = DIV_CLOSE_RE.match(s)
+        if close:
+            if stack:  # any colon fence closes the innermost div, as in Pandoc
+                _, start, did = stack.pop()
+                if did:
+                    out.setdefault(did, (start, i))
+            continue
+        m = DIV_OPEN_RE.match(s)
+        if m:
+            d = ctl.DEF_ID_RE.search(m.group(2) or "")
+            stack.append((len(m.group(1)), i, d.group("id") if d else None))
+    for _, start, did in stack:  # a div still open at the end runs to the last line
+        if did:
+            out.setdefault(did, (start, len(lines) - 1))
+    return out
+
+
+def content_word_ends(key: str) -> bool:
+    """Whether a term starts and ends with a content word, so a harvested
+    fragment such as "of the" is not matched as a term."""
+    small = ctl.FUNCTION_WORDS | ctl.PREPOSITIONS | {"the", "an", "and"}
+    words = key.split()
+    return words[0] not in small and words[-1] not in small
+
+
+def reading_order(pages: List[List[Line]], mentions: bool,
+                  prior_terms: Set[str], min_words: int = 2,
+                  names: Optional[List[str]] = None) -> List[Finding]:
+    """Citations of later pages' labels, and plain mentions of terms defined later.
+
+    `names` gives each page's file name, in the order of `pages`.
+    """
+    first_label: Dict[str, Tuple[int, int]] = {}
+    page_labels = [labels(lines) for lines in pages]
+    for p, labs in enumerate(page_labels):
+        for lab, i in labs.items():
+            first_label.setdefault(lab, (p, i))
+
+    out: List[Finding] = []
+    for p, lines in enumerate(pages):
+        name = page_name(lines, names[p] if names else None)
+        for ln in lines:
+            if allowed(ln):
+                continue
+            for lab in dict.fromkeys(lab for lab, _ in refs(ln, name)):
+                where = first_label.get(lab)
+                if where is None or where[0] <= p:
+                    continue
+                d = pages[where[0]][where[1]]
+                out.append(Finding(
+                    ln.source, ln.number,
+                    f"Cites @{lab}, which is first defined on a later page in "
+                    f"reading order ({d.source}:{d.number}). Define it on or "
+                    f"before this page, or move this passage after it.",
+                    d.source, d.number, via=ln.via,
+                    key=("citation", ln.text.strip(), lab)))
+    if not mentions:
+        return out
+
+    # term key -> (page, index of its def div's opener, end), the first in reading order.
+    first_term: Dict[str, Tuple[int, int, int]] = {}
+    for p, lines in enumerate(pages):
+        spans = def_spans(lines)
+        for key, ids in term_defs(lines).items():
+            places = [spans[d] for d in ids if d in spans]
+            if places and key not in first_term:
+                start, end = min(places)
+                first_term[key] = (p, start, end)
+    keys = [k for k in first_term
+            if k not in prior_terms and len(k.split()) >= min_words
+            and content_word_ends(k)]
+    if not keys:
+        return out
+    rx = ctl.term_regex(keys)
+    key_map = {k: set() for k in keys}
+    for p, lines in enumerate(pages):
+        for i, ln in enumerate(lines):
+            if allowed(ln) or ctl.HEADING_RE.match(ln.masked.strip()):
+                continue
+            prose = ctl.mask_inline(ctl.LINK_RE.sub(lambda m: " " * len(m.group(0)), ln.masked))
+            seen_here: Set[str] = set()
+            for m in rx.finditer(prose):
+                key = ctl.lookup(m.group(0), key_map)
+                if key is None or key in seen_here:
+                    continue
+                dp, start, end = first_term[key]
+                if dp < p or (dp == p and i >= start):
+                    continue
+                seen_here.add(key)
+                d = pages[dp][start]
+                where = "further down this page" if dp == p else "on a later page in reading order"
+                out.append(Finding(
+                    ln.source, ln.number,
+                    f'Mentions "{m.group(0)}", whose definition is {where} '
+                    f"({d.source}:{d.number}). Introduce the term first, or "
+                    f"reword so this passage does not rely on it.",
+                    d.source, d.number, f"mention:{p}:{key}", ln.via,
+                    ("mention", ln.text.strip(), key)))
+    return out
+
+
+class Report(NamedTuple):
+    findings: List[Finding]
+    pages: int
+    skipped: str
+
+
+def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
+    """Write the tree at the merge base of `base_ref` and HEAD into `dest`.
+
+    Returns the directory in `dest` that matches the current directory, or
+    None when the merge base or its tree cannot be read.
+
+    The tree is read with ``git ls-tree`` and ``git cat-file`` rather than
+    ``git archive``, which leaves out paths marked ``export-ignore`` while the
+    HEAD side reads every file. A symlink that points inside the tree is
+    written as it is, and an absolute one into the tree is rewritten to the
+    same path in `dest`. One that points outside the tree is linked to its
+    own target, resolved from the checkout, so each end reads the content its
+    own link names; when that target is missing or inside the checkout, the
+    base link is left out rather than reading HEAD's content.
+    A submodule is a gitlink with no files, so each one is linked to the
+    current checkout's copy, which is what an include into it reads at HEAD,
+    while the checkout still has a submodule there; a submodule the PR
+    replaced with ordinary files is left out.
+    """
+    base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
+    top = diffscope.run_git(["rev-parse", "--show-toplevel"])
+    if not base or not base.strip() or not top:
+        return None
+    listing = subprocess.run(["git", "ls-tree", "-r", "-z", "--full-tree", base.strip()],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if listing.returncode != 0:
+        return None
+    entries = []
+    for entry in listing.stdout.split(b"\0"):
+        if not entry:
+            continue
+        meta, _, raw = entry.partition(b"\t")
+        mode, kind, sha = meta.decode().split()
+        entries.append((mode, kind, sha, os.fsdecode(raw)))
+    blobs = [e for e in entries if e[1] == "blob"]
+    batch = subprocess.run(["git", "cat-file", "--batch"],
+                           input="".join(f"{e[2]}\n" for e in blobs).encode(),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if batch.returncode != 0:
+        return None
+    out, pos = batch.stdout, 0
+    root = dest.resolve()
+    checkout = Path(top.strip()).resolve()
+    for mode, _, _, path in blobs:
+        end = out.index(b"\n", pos)
+        size = int(out[pos:end].split()[2])
+        data = out[end + 1:end + 1 + size]
+        pos = end + 1 + size + 1
+        target = dest / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if mode == "120000":
+            link = os.fsdecode(data)
+            if not os.path.isabs(link):
+                if (target.parent / link).resolve().is_relative_to(root):
+                    target.symlink_to(link)
+                    continue
+                own = ((checkout / path).parent / link).resolve()
+            else:
+                own = Path(link).resolve()
+                if own.is_relative_to(checkout):
+                    inside = dest / own.relative_to(checkout)
+                    target.symlink_to(os.path.relpath(inside, target.parent))
+                    continue
+            if own.exists() and not own.is_relative_to(checkout):
+                target.symlink_to(own)
+        else:
+            target.write_bytes(data)
+    for mode, _, _, path in entries:
+        here = Path(top.strip()) / path
+        if mode == "160000" and (here / ".git").exists():
+            there = dest / path
+            there.parent.mkdir(parents=True, exist_ok=True)
+            there.symlink_to(here, target_is_directory=True)
+    prefix = diffscope.run_git(["rev-parse", "--show-prefix"]) or ""
+    return dest / prefix.strip()
+
+
+def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
+            prior: Set[str], min_words: int) -> Optional[Tuple[List[Finding], int]]:
+    """Every finding in the site at `root`, and its page count; None with no sidebar."""
+    pages_paths = site_pages(root / config)
+    if not pages_paths:
+        return None
+    site = (root / config).parent
+    # Names are relative to the site root, so a root-relative link such as
+    # /page.qmd#id compares equal to the page it names.
+    read = [(Path(os.path.relpath(p, site)).as_posix(), read_page(p, root))
+            for p in pages_paths]
+    read = [(name, lines) for name, lines in read if lines]
+    names = [name for name, _ in read]
+    pages = [lines for _, lines in read]
+    findings: List[Finding] = []
+    for name, lines in read:
+        findings.extend(same_page(lines, prefixes, name))
+    findings.extend(reading_order(pages, mentions, prior, min_words, names))
+    return list(dict.fromkeys(findings)), len(pages)
+
+
+def new_findings(head: List[Finding], base: List[Finding]) -> List[Finding]:
+    """The head findings the base does not have, matched by key.
+
+    A head finding in the same file as a base finding with its key matches
+    first, so when a change copies a use line into another file, the copy is
+    reported rather than the untouched original.
+    """
+    by_key = Counter(f.key for f in base)
+    by_file = Counter((f.key, f.source) for f in base)
+    matched = set()
+    for n, f in enumerate(head):
+        if by_file[(f.key, f.source)] and by_key[f.key]:
+            by_file[(f.key, f.source)] -= 1
+            by_key[f.key] -= 1
+            matched.add(n)
+    out: List[Finding] = []
+    for n, f in enumerate(head):
+        if n in matched:
+            continue
+        if by_key[f.key]:
+            by_key[f.key] -= 1
+        else:
+            out.append(f)
+    return out
+
+
+def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
+              prefixes: Set[str], mentions: bool, prior_dirs: List[str],
+              min_words: int = 2) -> Report:
+    root = Path.cwd().resolve()
+    if not whole_tree and not base_ref:
+        return Report([], 0, "no base-ref given")
+    prior: Set[str] = set()
+    if mentions and prior_dirs:
+        prior = set(ctl.harvest_dirs(prior_dirs, set()))
+    head = analyze(root, config, prefixes, mentions, prior, min_words)
+    if head is None:
+        return Report([], 0, f"no pages listed in {config}'s sidebar")
+    findings, npages = head
+    if not whole_tree:
+        # Read the site at the merge base too, and keep the findings it does
+        # not have. That one comparison covers every way a change creates a
+        # forward reference: a moved line or include, an edited definition, a
+        # deleted include, a renamed term, or a reordered sidebar.
+        with tempfile.TemporaryDirectory() as tmp:
+            base_root = base_snapshot(base_ref, Path(tmp))
+            if base_root is None:
+                return Report([], 0, f"could not read the tree at the merge base of '{base_ref}'")
+            base = analyze(base_root, config, prefixes, mentions, prior, min_words)
+        if base is None:
+            return Report([], 0, f"no pages listed in {config}'s sidebar "
+                                 f"at the merge base of '{base_ref}'")
+        findings = new_findings(findings, base[0])
+
+    # Compare with the base before reporting a term once per page, so a
+    # mention a pull request adds is reported even when an older one comes first.
+    unique: List[Finding] = []
+    once: Set[str] = set()
+    for f in findings:
+        if diffscope.ignored(f.source, ignores):
+            continue
+        if f.once:
+            if f.once in once:
+                continue
+            once.add(f.once)
+        unique.append(f)
+    return Report(unique, npages, "")
+
+
+def included(via: Tuple[Tuple[str, int], ...]) -> str:
+    """The sentence naming the include lines that brought a line in, or ''."""
+    if not via:
+        return ""
+    chain = ", then ".join(f"{src}:{n}" for src, n in via)
+    return f" (This line is included through {chain}.)"
+
+
+def main() -> int:
+    base_ref = os.environ.get("CFX_BASE_REF", "").strip()
+    whole_tree = diffscope.env_flag("CFX_WHOLE_TREE", False)
+    config = os.environ.get("CFX_CONFIG", "").strip() or DEFAULT_CONFIG
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("CFX_PATHS_IGNORE", "")))
+    fail = diffscope.env_flag("CFX_FAIL", False)
+    prefixes = set((os.environ.get("CFX_DIV_PREFIXES", "").strip()
+                    or DEFAULT_DIV_PREFIXES).split())
+    compile_label_res(prefixes)
+    mentions = diffscope.env_flag("CFX_MENTIONS", True)
+    prior_dirs = os.environ.get("CFX_PRIOR_DIRS", "").split()
+    raw_min = os.environ.get("CFX_MENTION_MIN_WORDS", "").strip() or "2"
+    if not re.fullmatch(r"[0-9]+", raw_min) or int(raw_min) < 1:
+        print(f"::error::mention-min-words must be a whole number of at least 1, got '{raw_min}'.")
+        return 2
+    min_words = int(raw_min)
+
+    report = run_check(base_ref, whole_tree, config, ignores, prefixes, mentions,
+                       prior_dirs, min_words)
+    if report.skipped:
+        level = "::warning::" if base_ref or whole_tree else ""
+        why = ("" if whole_tree else
+               "; not falling back to a whole-tree scan, which would report "
+               "every forward reference the site already has")
+        print(f"{level}Skipping the forward-reference check for this run "
+              f"({report.skipped}{why}).")
+        return 0
+    scope = ("whole tree" if whole_tree
+             else f"forward references the site did not have at the merge base of {base_ref}")
+    print(f"Read {report.pages} page(s) in sidebar order (scope: {scope}).")
+    severity = "error" if fail else "warning"
+    for f in report.findings:
+        print(f"::{severity} file={f.source},line={f.number}::{f.message}{included(f.via)}")
+    if not report.findings:
+        print("No forward references found.")
+        return 0
+    print(f"\n{len(report.findings)} forward reference(s).")
+    return 1 if fail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

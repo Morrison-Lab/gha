@@ -1,0 +1,1 @@
+- `check-exercise-background` now prints its "No #def- titles found" message as a plain log line instead of a `::notice::` annotation, so an annotation gate no longer fails a repository that has no definitions yet (Morrison-Lab/dsa#16, Morrison-Lab/afl#19).

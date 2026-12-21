@@ -33,6 +33,17 @@ the input defaults in its `action.yml`,
 then the config's `defaults:`,
 then the config's settings for that check.
 The pull request body goes to each check that declares a `pr-body` input.
+The pull request's labels lift each check that declares an `exempt` input:
+`check-pr-concerns` is lifted by `mixed-ok` and `check-pr-size` by `size-exempt`,
+the labels their standalone workflows use.
+The labels come from the event payload, so the job needs no extra permission.
+They arrive as a JSON array,
+so a label name holding a comma or a bracket stays one name.
+A reopen or a push refreshes them.
+The example caller also runs on `labeled` and `unlabeled`,
+so adding or removing a label runs the checks again with the new labels.
+"Re-run all jobs" replays the old payload,
+so it does not see a label added after the run.
 `base-ref` and `whole-tree` come from the workflow, never from the config.
 So does `diff-scoped`, the opposite of `whole-tree`,
 for a check that scans the whole tree by default, such as `check-informal-definitions`.
@@ -54,11 +65,16 @@ checks:
   check-prose-symbols:             # set this check's inputs
     fail: false
     globs: '*.qmd *.md'
+exempt-labels:                     # rename the label that lifts a check
+  check-pr-concerns: split-later
 ```
 
 A name under `checks:` that is not a bundled check is an error,
 and so is an input the check does not declare,
 so a typo cannot silently leave a check at its defaults.
+`exempt-labels:` maps a check to the label that lifts it, in place of its default.
+A check that declares no `exempt` input is an error as well,
+and so is a label that is not a string or is empty.
 
 ## Inputs
 

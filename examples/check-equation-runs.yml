@@ -1,0 +1,22 @@
+# Copy to .github/workflows/check-equation-runs.yml in your repo.
+# Diff-scoped, blocking check: flags a sentence that lists three or more
+# inline equations one after another, which belong in a display, one
+# equation on each row.
+# <!-- check-equation-runs: allow: reason --> exempts a sentence.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check equation runs
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-equation-runs.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'mds/**,latex-macros/**' # skip vendored or submodule paths
+      # min-equations: '3'                     # fewest equations in a run that is reported
+      # fail: false                            # warn instead of block (defaults to true)

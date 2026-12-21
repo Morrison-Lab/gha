@@ -115,3 +115,64 @@ def test_fails_by_default():
     workflow = (root.parent / ".github" / "workflows" / "check-hybrid-sentences.yml").read_text()
     assert "default: 'true'" in action.split("  fail:")[1].split("runs:")[0]
     assert "default: true" in workflow.split("      fail:")[1].split("jobs:")[0]
+
+
+def test_link_only_change_is_moved_not_new():
+    # A page split repoints a link; the paragraph's prose is unchanged.
+    diff = (
+        "--- a/a.qmd\n+++ b/a.qmd\n@@ -1,1 +1,2 @@\n"
+        "-Let [x](old.html#def-x) be an integer.\n"
+        "+Let [x](new.html#def-x) be an integer.\n"
+        "+A new line.\n"
+    )
+    assert hs.added_nonblank(diff) == {"a.qmd": {2}}
+
+
+def test_words_condition_then_display_condition_is_flagged():
+    # vcods#26: the sentence runs into a display and out again, with blank
+    # lines around the display.
+    text = ("A point $\\vbasept$ at which the gradient exists and\n\n"
+            "$$\n\\evalAt{\\deriv{\\vx} \\optfnf{\\vx}}{\\vx = \\vbasept} = \\vzero\n"
+            "$$ {#eq-stationary-point}\n\n"
+            "is a **stationary point** of $\\optfn$.")
+    out = msgs(text)
+    assert len(out) == 1 and "hybrid" in out[0]
+
+
+def test_display_without_blank_lines_is_read():
+    text = ("The risk is zero everywhere and\n$$\nf = g\n$$\nholds here.")
+    assert len(msgs(text)) == 1
+
+
+def test_display_after_finished_sentence_stays_separate():
+    text = ("The gradient exists and equals the zero vector.\n\n"
+            "$$\n\\nabla f(z) = 0\n$$\n\n"
+            "This point is stationary and flat.")
+    assert msgs(text) == []
+
+
+def test_lead_in_colon_then_display_passes():
+    text = ("A stationary point has zero gradient. In symbols:\n\n"
+            "$$\n\\nabla f(z) = 0.\n$$")
+    assert msgs(text) == []
+
+
+def test_two_displays_joined_by_and_pass():
+    text = ("With $a = 2$ and $b = 3$,\n\n$$\n\\begin{aligned} a + b &= 5. \\end{aligned}\n$$\n\n"
+            "and\n\n$$\n\\begin{aligned} a b &= 6. \\end{aligned}\n$$")
+    assert msgs(text) == []
+
+
+def test_display_ending_sentence_does_not_join_next_line():
+    text = ("Let $x$ be given and\n\n$$\nx = 1.\n$$\n\n"
+            "and the risk is zero for every sample here.")
+    # the display closes the sentence; the lowercase line starts a new paragraph
+    paras = hs.paragraphs(text.split("\n"))
+    assert len(paras) == 2
+
+
+def test_touched_display_line_checks_its_sentence():
+    text = ("A point at which the gradient exists and\n\n"
+            "$$\nf'(z) = 0\n$$\n\n"
+            "is a stationary point.")
+    assert len(msgs(text, touched={4})) == 1

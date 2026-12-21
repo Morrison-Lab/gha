@@ -21,6 +21,7 @@ modules needs PyYAML, and without it the graph is written with no modules.
 """
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -153,8 +154,30 @@ def project_root(path):
 
 def expand(path, seen=()):
     """Yield (line, source_path) of a .qmd with includes expanded in place."""
+    for line, source, _ in expand_numbered(path, seen):
+        yield line, source
+
+
+def expand_numbered(path, seen=()):
+    """Yield (line, source_path, line_number) of a .qmd with includes expanded in place.
+
+    The line number is 1-based in `source_path`, so a check that reads the expanded page
+    can report a finding at the subfile line that holds it (check-forward-crossrefs).
+    """
+    for line, source, number, _ in expand_traced(path, seen):
+        yield line, source, number
+
+
+def expand_traced(path, seen=(), via=()):
+    """Like `expand_numbered`, with a fourth item: the include lines the line came through.
+
+    `via` is a tuple of (source_path, line_number), outermost first, one per
+    `{{< include >}}` shortcode that brought the line into the page, so a diff that
+    adds or moves an include line can be traced to every line it brings in.
+    """
+    seen = seen or (path,)
     in_code = False
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if line.lstrip().startswith("```"):
             in_code = not in_code
         m = None if in_code else INCLUDE.search(line)
@@ -169,11 +192,11 @@ def expand(path, seen=()):
             if not sub.exists() and not target.startswith("/"):
                 sub = (seen[0].parent / target).resolve()
             if sub.exists() and sub not in seen:
-                yield from expand(sub, seen + (sub,))
+                yield from expand_traced(sub, seen + (sub,), via + ((path, number),))
                 continue
             if not sub.exists():
                 print(f"warning: {path}: include target not found: {m.group(1)}", file=sys.stderr)
-        yield line, path
+        yield line, path, number, via
 
 
 def parse_page(qmd, site):
@@ -335,6 +358,12 @@ def find_cycles(nodes, edges):
     return out
 
 
+def pages_prefix(pages: Path, out: Path) -> str:
+    """The path from `out`'s folder to `pages`, as a URL prefix: "" or ending in "/"."""
+    rel = Path(os.path.relpath(pages.resolve(), out.parent.resolve())).as_posix()
+    return "" if rel == "." else rel + "/"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", default=".")
@@ -352,6 +381,9 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({
         "site": a.site,
+        # The pages' folder relative to this file, which the script resolves against its own
+        # folder, so a node's link works wherever the page showing the graph sits (mcs#390).
+        "pages": pages_prefix(root / a.pages, out),
         # Where the pages are published, so a tree of several sites can link a node to its page.
         "base": f"https://morrison-lab.github.io/{a.site}/" + ("" if a.pages == "." else a.pages.strip("/") + "/"),
         "meaning": "edge [A, B] means A uses B: B is a prerequisite of A, A a postrequisite of B",

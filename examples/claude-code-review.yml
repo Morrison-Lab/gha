@@ -278,21 +278,22 @@ jobs:
       # Wires the workflow_dispatch input through so claude.yml can re-dispatch
       # a review on Claude's commits; empty (and ignored) on pull_request runs.
       pr-number: ${{ inputs.pr_number }}
-    #   checkout-submodules: true   # SUBMODULES_TOKEN secret only for private submodules
-    #   submodule-paths: 'latex-macros'   # only these submodules (default: all); needs checkout-submodules: true
-    #   allowed-bots: 'github-actions[bot],claude'   # accept more bot actors (default: github-actions[bot])
-    #   lab-manual: false           # skip the R/tidyverse SERG lab manual (default true; set false for non-R/Quarto repos)
-    #   reference-repos: 'Morrison-Lab/gha'  # check out reference repos into .reference-repos/ for the reviewer
-    #   apt-packages: maxima         # system packages for the reviewer's Bash tool, e.g. a CAS
-    #   pip-packages: sympy          # pip packages, e.g. a computer-algebra system for math-heavy repos
-    #   check-latex-macros: false   # on by default: review math against Morrison-Lab/macros; needs checkout-submodules: true
-    #   report-cost: false          # suppress the dollar-cost comment (default true)
-    #   model: claude-opus-4-8      # override the reviewer's model (default: claude-code-action's own default)
-    #   use-ai-config: false        # skip the Morrison-Lab/ai-config plugin (installed by default)
-    #   use-posit-skills: false     # skip the posit-dev/skills plugin (installed by default)
-    #   plugin-marketplaces: https://github.com/<owner>/<repo>.git   # further plugin sources
-    #   plugins: <plugin>@<marketplace-name>
-    #   extra-secret-names: EPI202_TOKEN EPI204_TOKEN  # export caller secrets to reviewer env (needs secrets: inherit)
-    #   timeout-minutes: 50  # cap the review job; defaults to 60
-    #   prompt-addendum: |
-    #     Repo-specific review guidance (e.g. Quarto/R conventions to enforce).
+      # checkout-submodules: true   # SUBMODULES_TOKEN secret only for private submodules
+      # submodule-paths: 'latex-macros'   # only these submodules (default: all); needs checkout-submodules: true
+      # allowed-bots: 'github-actions[bot],claude'   # accept more bot actors (default: github-actions[bot])
+      # lab-manual: false           # skip the R/tidyverse SERG lab manual (default true; set false for non-R/Quarto repos)
+      # reference-repos: 'Morrison-Lab/gha'  # check out reference repos into .reference-repos/ for the reviewer
+      # apt-packages: maxima         # system packages for the reviewer's Bash tool, e.g. a CAS
+      # pip-packages: sympy          # pip packages, e.g. a computer-algebra system for math-heavy repos
+      # check-latex-macros: false   # on by default: review math against Morrison-Lab/macros; needs checkout-submodules: true
+      # report-cost: false          # suppress the dollar-cost comment (default true)
+      # model: claude-opus-4-8      # override the reviewer's model (default: claude-code-action's own default)
+      # structured-verdict: true    # also take the verdict as schema-checked JSON (gha#2494; default false)
+      # use-ai-config: false        # skip the Morrison-Lab/ai-config plugin (installed by default)
+      # use-posit-skills: false     # skip the posit-dev/skills plugin (installed by default)
+      # plugin-marketplaces: https://github.com/<owner>/<repo>.git   # further plugin sources
+      # plugins: <plugin>@<marketplace-name>
+      # extra-secret-names: EPI202_TOKEN EPI204_TOKEN  # export caller secrets to reviewer env (needs secrets: inherit)
+      # timeout-minutes: 50  # cap the review job; defaults to 60
+      # prompt-addendum: |
+      #   Repo-specific review guidance (e.g. Quarto/R conventions to enforce).

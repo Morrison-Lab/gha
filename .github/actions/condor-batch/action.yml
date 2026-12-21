@@ -46,8 +46,11 @@ inputs:
     default: ''
   wait-minutes:
     description: >-
-      Longest wait, in whole minutes, for the cluster job to end. A job that
-      has not ended by then is removed and the steps run on the runner. Set it
+      Longest wait, in whole minutes, for the cluster job to end, counted from
+      submission, so time in the queue counts too. A job that has not ended
+      by then is removed and the steps run on the runner, or the step fails
+      when allow-local-fallback is 'false'. The job's output up to the
+      removal is still printed, since it streams to the head. Set it
       below the job's timeout-minutes, or the job timeout cancels the step
       before the fallback can run (gha#2037). Empty waits as long as the job
       takes.

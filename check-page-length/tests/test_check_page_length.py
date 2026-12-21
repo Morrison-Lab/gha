@@ -106,6 +106,25 @@ def test_short_page_is_not_flagged_when_touched(repo):
     assert cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000).findings == []
 
 
+def test_link_only_edit_to_a_long_page_is_not_flagged(repo):
+    page, sub = make_page(repo, 20)
+    sub.write_text(sub.read_text() + "See [a term](https://example.org/x.html#def-a).\n")
+    git(repo, "add", "."); git(repo, "commit", "-qm", "base")
+    sub.write_text(sub.read_text().replace("https://example.org/x.html#def-a",
+                                           "#def-a"))
+    git(repo, "add", "."); git(repo, "commit", "-qm", "repoint")
+    assert cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000).findings == []
+
+
+def test_moved_line_on_a_long_page_is_not_flagged(repo):
+    page, sub = make_page(repo, 20)
+    git(repo, "add", "."); git(repo, "commit", "-qm", "base")
+    lines = sub.read_text().splitlines()
+    sub.write_text("\n".join(lines[1:] + lines[:1]) + "\n")
+    git(repo, "add", "."); git(repo, "commit", "-qm", "move")
+    assert cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000).findings == []
+
+
 def test_allow_marker_exempts_the_page(repo):
     page, sub = make_page(repo, 20, marker="<!-- check-page-length: allow -->\n")
     git(repo, "add", "."); git(repo, "commit", "-qm", "base")

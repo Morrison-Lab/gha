@@ -21,9 +21,37 @@ The check flags a `#def-` div when
   unless each carries its own defining operator; or
 - the prose says the defined concept is equivalent to something else
   ("equivalently", "in other words", "is equivalent to", "is the same as",
-  "also written", "which equals").
+  "also written", "which equals"); or
+- a display has no left-hand side:
+  no relation symbol appears anywhere in its math
+  (Ezra, 2026-12-19, gha#2535).
 
-An `=` inside brackets or `\text{}`, and a `cases` display, do not count.
+An `=` inside brackets or `\text{}`, and a `cases` display, do not count
+toward a chain.
+
+## Writer and reviewer instructions for a left-hand side
+
+Writers: give every display in a definition the defined symbol on its left,
+as in `\obsloss{i} = H(\vp_i, \vq_i)`,
+rather than the bare expression `H(\vp_i, \vq_i)`.
+Reviewers: flag a definition display that shows only an expression,
+since the reader cannot tell which symbol it defines.
+
+The relations that count are these:
+
+- `=` and the defining operators;
+- order relations;
+- set relations, such as `\in`;
+- `\sim` and the distribution macros, such as `\iid`;
+- arrows, such as `\to`;
+- a colon label, such as `H_0:`.
+
+A relation anywhere in the display counts, even inside brackets,
+so the test errs toward passing.
+`<!-- def-lhs-ok: reason -->` exempts this reason alone.
+Measured 2026-12-19 with `whole-tree: true`:
+8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw,
+all bare expressions.
 The check cannot tell which side of a single `a = b` is the defined symbol,
 so a definition displaying one equation between two expressions is not flagged.
 A definition that holds `<!-- def-equiv-ok: reason -->` is exempt.
