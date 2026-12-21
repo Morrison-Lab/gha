@@ -1,0 +1,88 @@
+name: Check outtakes duplicates (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on the runner.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      whole-tree:
+        description: >-
+          Compare every live paragraph with the outtakes, instead of only the
+          lines a pull request adds. This mode measures a corpus.
+        type: boolean
+        default: false
+      globs:
+        description: >-
+          Space-separated git pathspecs of tracked files to read (recursive
+          by default).
+        type: string
+        default: '*.qmd *.md'
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns of live paths to skip. It
+          never removes an outtakes file.
+        type: string
+        default: ''
+      outtakes:
+        description: Comma/newline-separated glob patterns of the outtakes files.
+        type: string
+        default: '**/outtakes/**'
+      min-words:
+        description: Fewest words of compared text.
+        type: string
+        default: '15'
+      min-run:
+        description: Verbatim words shared with one file that flag a paragraph.
+        type: string
+        default: '15'
+      density:
+        description: Share of a paragraph's 6-grams that flags it (with min-run).
+        type: string
+        default: '0.6'
+      fail:
+        description: >-
+          Fail the workflow when a paragraph is in both places
+          (else non-blocking). Defaults to true.
+        type: boolean
+        default: true
+
+jobs:
+  check-outtakes-duplicates:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Full history so PR runs can diff added lines against the base.
+          fetch-depth: 0
+
+      - name: Check outtakes duplicates
+        uses: Morrison-Lab/gha/check-outtakes-duplicates@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          whole-tree: ${{ inputs.whole-tree }}
+          globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          outtakes: ${{ inputs.outtakes }}
+          min-words: ${{ inputs.min-words }}
+          min-run: ${{ inputs.min-run }}
+          density: ${{ inputs.density }}
+          fail: ${{ inputs.fail }}
+          # On PRs, check only lines added relative to the base; otherwise
+          # (push) there is no base to diff against, so the check is skipped.
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
+          # it was built on. The payload's pull_request.base.sha can lag that tip,
+          # counting the base's newer commits as added by the PR (gha#1007).
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

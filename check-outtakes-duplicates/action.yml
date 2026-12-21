@@ -1,0 +1,92 @@
+name: Check outtakes duplicates
+description: >-
+  Diff-scoped check that flags a paragraph which is both on a live page and in
+  an outtakes file, when a pull request adds it to either side. Content that
+  returns from the outtakes to a live page leaves the outtakes file, and
+  content sent to the outtakes leaves the live page, in the same pull request
+  (Ezra, 2026-12-14). Paragraphs are compared by word 6-grams, so a reflowed
+  or lightly edited copy still counts; code, comments (so a disabled include),
+  math, tables, shortcodes and text shorter than `min-words` are not
+  compared. Only new duplication counts: in a changed file, a word sequence
+  is not scored when that file held it at the merge base outside an
+  opted-out paragraph, or when it moved between changed files on the same
+  side (one file's deletion covers one other file's new copy), so editing, reflowing, or moving
+  a paragraph that is already duplicated passes. A
+  `<!-- outtakes-duplicate-ok: reason -->` comment in a paragraph is a
+  justified exception. Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0). With no base-ref (a push run) the check skips with a
+      notice, and when a given base-ref can't be diffed (a shallow clone) it
+      skips with a warning, rather than falling back to a whole-tree scan,
+      which would reflag every duplicate the corpus already carries.
+    default: ''
+  whole-tree:
+    description: >-
+      Compare every live paragraph with the outtakes, instead of only the
+      lines added since base-ref. This mode measures a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to read, on both sides.
+      Git pathspecs match at any depth, so this is recursive by default.
+    default: '*.qmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns of live paths to skip. Supports
+      `*`, `?`, and recursive `**`. It never removes an outtakes file, so a
+      shared ignore list that holds `**/outtakes/**` is safe here.
+    default: ''
+  outtakes:
+    description: >-
+      Comma/newline-separated glob patterns of the outtakes files.
+    default: '**/outtakes/**'
+  min-words:
+    description: >-
+      Fewest words of compared text: a run of added lines, or in whole-tree
+      mode a paragraph.
+    default: '15'
+  min-run:
+    description: >-
+      Verbatim words shared with one file that flag a paragraph; a paragraph
+      sharing at least `density` of its 6-grams, and as many 6-grams as a run
+      this long holds, is flagged too.
+    default: '15'
+  density:
+    description: Share of a paragraph's 6-grams that flags it (with `min-run`).
+    default: '0.6'
+  fail:
+    description: >-
+      Fail the action when a paragraph is in both places (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check outtakes duplicates
+      shell: bash
+      env:
+        OTD_BASE_REF: ${{ inputs.base-ref }}
+        OTD_WHOLE_TREE: ${{ inputs.whole-tree }}
+        OTD_GLOBS: ${{ inputs.globs }}
+        OTD_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        OTD_OUTTAKES: ${{ inputs.outtakes }}
+        OTD_MIN_WORDS: ${{ inputs.min-words }}
+        OTD_MIN_RUN: ${{ inputs.min-run }}
+        OTD_DENSITY: ${{ inputs.density }}
+        OTD_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-outtakes-duplicates.py"
