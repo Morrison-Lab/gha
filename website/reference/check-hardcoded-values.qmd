@@ -85,14 +85,9 @@ A reason such as "fine" or "short" is not enough.
 
 Measured 2026-12-21 with `whole-tree: true`, `globs: 'chapters/*.qmd'`,
 and the other inputs at their defaults,
-over Morrison-Lab/lds at 3a42b7e:
-
-| Rule | Findings |
-| --- | --- |
-| `typed-result` | 30 |
-| `assigned-literal` | 46 |
-
-The findings are in 40 files.
+over Morrison-Lab/lds at 3a42b7e,
+the check found 30 `typed-result` and 46 `assigned-literal` findings
+in 40 files.
 Most `assigned-literal` findings are a value the code sets
 and the prose restates.
 Most `typed-result` findings are numbers worked by hand in a solution,

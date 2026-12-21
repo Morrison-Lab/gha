@@ -150,30 +150,12 @@ def parse_file(lines: List[str]) -> PageFile:
     return PageFile(prose, code, executable, includes, code_files)
 
 
+STRING_RE = re.compile(r"\"(?:\\.|[^\"\\])*\"?|'(?:\\.|[^'\\])*'?")
+
+
 def strip_code(line: str) -> str:
     """Blank string literals and drop a trailing ``#`` comment from a code line."""
-    out: List[str] = []
-    quote = ""
-    i = 0
-    while i < len(line):
-        ch = line[i]
-        if quote:
-            if ch == "\\":
-                out.append("  ")
-                i += 2
-                continue
-            if ch == quote:
-                quote = ""
-            out.append(" ")
-        elif ch in "\"'":
-            quote = ch
-            out.append(" ")
-        elif ch == "#":
-            break
-        else:
-            out.append(ch)
-        i += 1
-    return "".join(out)
+    return STRING_RE.sub(lambda m: " " * len(m.group(0)), line).split("#", 1)[0]
 
 
 def canonical(number: str) -> Optional[float]:
