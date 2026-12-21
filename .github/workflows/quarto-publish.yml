@@ -472,13 +472,49 @@ jobs:
           path: _quarto_publish_site
           retention-days: 1
 
+      # Every job restored the whole cache before it rendered, so the freeze
+      # parts overlap: several hold the same `execute-results/html.json`.
+      # Downloading them with merge-multiple extracted those copies into one
+      # directory at once, and a page's JSON could be saved truncated, which
+      # every later preview then restored and refused to parse (gha#2360,
+      # gha#2444). So each part is downloaded on its own and copied in the
+      # same order as the site parts, one after another.
       - name: Download the freeze results
         if: inputs.freeze-cache
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: quarto-publish-freeze-*
-          merge-multiple: true
-          path: ${{ inputs.path }}/_freeze
+          path: _quarto_publish_freeze
+
+      - name: Merge the freeze results
+        if: inputs.freeze-cache
+        shell: bash
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          FREEZE_DIR: ${{ inputs.path }}/_freeze
+        run: |
+          set -euo pipefail
+          mkdir -p "$FREEZE_DIR"
+          while IFS= read -r name; do
+            dir="_quarto_publish_freeze/quarto-publish-freeze-$name"
+            if [ ! -d "$dir" ]; then
+              echo "No freeze results from $name."
+              continue
+            fi
+            echo "Copying freeze results from $name ($(find "$dir" -type f | wc -l) files)"
+            cp -a "$dir/." "$FREEZE_DIR/"
+          done < <(jq -r 'reverse | .[].name' <<< "$MATRIX")
+          # A result that does not parse would make Quarto warn on every later
+          # render that restores it; drop it so that page runs again instead.
+          dropped=0
+          while IFS= read -r -d '' file; do
+            if ! python3 -m json.tool "$file" > /dev/null 2>&1; then
+              echo "::notice::Dropping unparsable freeze result $file"
+              rm -f "$file"
+              dropped=$((dropped + 1))
+            fi
+          done < <(find "$FREEZE_DIR" -path '*/execute-results/*.json' -type f -print0)
+          echo "Merged freeze: $(find "$FREEZE_DIR" -type f | wc -l) files, $dropped dropped"
 
       - name: Save Quarto freeze
         if: inputs.freeze-cache

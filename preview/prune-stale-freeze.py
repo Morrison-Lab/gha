@@ -37,6 +37,7 @@ MATCHED_KEY : the key `actions/cache/restore` actually restored
               restored, and the script does nothing.
 """
 
+import json
 import os
 import re
 import shutil
@@ -155,6 +156,26 @@ def is_stale(deps, changed, changed_names):
     return False
 
 
+def drop_unparsable(freeze_dir):
+    """Remove each frozen result JSON that does not parse.
+
+    Quarto warns "it may be corrupt" on every render that restores such a
+    file, and the annotation gate turns that warning into a failure. A
+    publish run that merged its freeze parts in parallel could save one
+    truncated (gha#2360, gha#2444), so caches made before that fix still
+    carry them. Dropping the file makes that page execute again.
+    """
+    dropped = []
+    for path in sorted(freeze_dir.glob("**/execute-results/*.json")):
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            print(f"::notice::Dropping unparsable frozen result {path}")
+            path.unlink(missing_ok=True)
+            dropped.append(path)
+    return dropped
+
+
 def wipe(freeze_dir, reason):
     print(f"::notice::Discarding the restored Quarto freeze: {reason}")
     shutil.rmtree(freeze_dir)
@@ -168,6 +189,8 @@ def main():
     if not matched_key or not freeze_dir.is_dir():
         print("No Quarto freeze was restored; nothing to prune.")
         return 0
+
+    drop_unparsable(freeze_dir)
 
     repo_root = git("rev-parse", "--show-toplevel", cwd=project_dir)
     if repo_root is None:

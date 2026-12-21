@@ -166,3 +166,18 @@ def test_changed_nested_subfile_unfreezes_its_page(pruner, monkeypatch, repo_fac
     run(pruner, monkeypatch, work, key_for(source))
 
     assert frozen(work) == {"b", "c"}
+
+
+def test_unparsable_frozen_result_is_dropped(pruner, monkeypatch, repo_factory):
+    """A truncated result is dropped; a valid one beside it is kept (gha#2360)."""
+    work = repo_factory(published=None)
+    source = site(work)
+    results = work / "_freeze" / "chapters" / "a" / "execute-results"
+    write(work, "_freeze/chapters/a/execute-results/html.json", '{"hash": "ab')
+    write(work, "_freeze/chapters/a/execute-results/revealjs.json", '{"hash": "ab"}')
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    assert not (results / "html.json").exists()
+    assert (results / "revealjs.json").exists()
+    assert (work / "_freeze/chapters/b/execute-results/html.json").exists()
