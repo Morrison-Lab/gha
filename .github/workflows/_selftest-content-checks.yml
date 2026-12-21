@@ -3418,6 +3418,105 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-cfa || true
           rm -rf _ci-cfa
 
+  # check-figure-keys is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-figure-keys@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly.
+  figure-keys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-figure-keys unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-figure-keys/tests/ -v
+      - name: Check the whole tree, which has no unkeyed Mermaid diagram
+        uses: ./check-figure-keys
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+      - name: Check this PR's added lines
+        uses: ./check-figure-keys
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # No diagram in this repo mixes styles without a key, so stage one that
+      # does, and assert that the blocking call really fails.
+      - name: Stage a diagram that mixes dashed and solid arrows with no key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-cfk
+          printf '%s\n' 'Text.' '' '```{mermaid}' '%%| fig-cap: "The plan."' \
+            'flowchart LR' '  a --> b' '  b -.-> c' '```' '' 'More.' > _ci-cfk/page.qmd
+          git add -f _ci-cfk/page.qmd
+      - name: Check the staged diagram, expecting a failure
+        id: cfk-expected-failure
+        continue-on-error: true
+        uses: ./check-figure-keys
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+      # The default is warn-only, so the same finding must pass with no fail
+      # input, which proves fail: 'true' above reached the script.
+      - name: Check the staged diagram with the default fail, expecting a pass
+        uses: ./check-figure-keys
+        with:
+          whole-tree: 'true'
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: cfk-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-figure-keys
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      - name: Assert both expected failures failed
+        shell: bash
+        env:
+          WHOLE: ${{ steps.cfk-expected-failure.outcome }}
+          DIFF: ${{ steps.cfk-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$WHOLE" != "failure" ] || [ "$DIFF" != "failure" ]; then
+            echo "::error::expected both staged-diagram calls to fail, got whole-tree='$WHOLE' diff='$DIFF'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        uses: ./check-figure-keys
+        with:
+          base-ref: ''
+          fail: 'true'
+      # Each of these must pass over the same staged page, so each proves
+      # its input reached the script.
+      - name: Check again with the diagram exempted through paths-ignore
+        uses: ./check-figure-keys
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          paths-ignore: '_ci-cfk'
+      - name: Check again with globs excluding the diagram
+        uses: ./check-figure-keys
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          globs: 'website/reference/*.qmd'
+      - name: Remove the staged diagram
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-cfk || true
+          rm -rf _ci-cfk
+
   # check-submodule-includes is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-submodule-includes@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The
