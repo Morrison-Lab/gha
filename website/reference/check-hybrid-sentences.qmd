@@ -15,7 +15,8 @@ and one displayed entirely in math.
 The check reads each prose paragraph outside code fences and HTML
 comments, and flags a sentence when
 
-- the clause on one side of "if and only if", "iff", "and", or "or" starts
+- the clause on one side of a connective
+  (`if and only if`, `iff`, `and`, `or`) starts
   or ends
   with a relation between expressions, inline or displayed
   (`=`, `\neq`, `<`, `\le`, `\subseteq`, `\approx`, `\iff` and the like), and
