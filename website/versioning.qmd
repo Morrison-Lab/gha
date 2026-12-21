@@ -24,8 +24,9 @@ These capabilities stay at `@v1`:
 
 {{< capability-list v1 >}}
 
-`cleanup-pr-previews.yml`, `summary.yml`, `sync-shared-fragments.yml`, and
-`update-snapshots.yml` shipped at an earlier tag and moved to `@v3`.
+`check-equation-renders.yml`, `cleanup-pr-previews.yml`, `summary.yml`,
+`sync-shared-fragments.yml`, and `update-snapshots.yml` shipped at an earlier
+tag and moved to `@v3`.
 
 See [Workflows](workflows.qmd#versioning) for why each moved off `@v1`.
 Breaking changes bump the major tag (`v2`, and so on) with migration steps.

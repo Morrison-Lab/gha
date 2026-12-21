@@ -54,8 +54,20 @@ def test_render_composites_refuse_self_hosted_local_render():
         assert "exit 1" in first["run"], rel
 
 
-def test_equation_crawl_skips_on_self_hosted():
-    all_steps = steps("check-equation-renders/action.yml")
-    for s in all_steps[1:]:
-        assert s.get("if") == "runner.environment != 'self-hosted'", (
-            f"'{s['name']}' would start a browser on a self-hosted runner")
+def test_equation_check_starts_no_browser_on_self_hosted():
+    # Since gha#2108 part 2 the action checks with a static engine on a
+    # self-hosted runner instead of skipping: the engine step picks static
+    # there and refuses the browser engine, and only the browser engine
+    # installs or starts Chromium.
+    first, *rest = steps("check-equation-renders/action.yml")
+    run = first["run"]
+    assert 'if [ "$RUNNER_KIND" = self-hosted ]; then engine=static;' in run
+    refusal = run.split('if [ "$engine" = browser ] && [ "$RUNNER_KIND" = self-hosted ]; then', 1)
+    assert len(refusal) == 2 and "exit 2" in refusal[1].split("fi", 1)[0]
+    for s in rest:
+        body = s["run"]
+        if "playwright install" in body:
+            gate = '[ "$ENGINE" = browser ] || exit 0'
+            assert gate in body and body.index(gate) < body.index("playwright install"), s["name"]
+        if "check_equations.mjs" in body:
+            assert "[ \"$ENGINE\" = static ] && script=check_equations_static.mjs" in body, s["name"]

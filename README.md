@@ -217,7 +217,7 @@ not reference `@main` from consumers.
 | `triage-backlog.yml` | Backlog triage: give each open issue with no priority label the label the triage plan proposes (`P1`, `P2`, or `P3`), and close nothing | `dry-run`, `ceiling`, `limit` |
 | `preview.yml` | Build half of the PR-preview family: render a Quarto site in the (possibly fork) PR context and upload it + PR metadata as an artifact (read-only) | `path`, `r-version`, `r-packages`, `apt-packages`, `use-renv`, `install-package`, `setup-chrome`, `tinytex`, `setup-julia`, `julia-version`, `preinstalled-toolchain`, `submodules`, `render-profile`, `output-dir`, `formats`, `skip-docx`, `skip-formats`, `per-file-formats`, `incremental`, `extra-preview-labels`, `fail-on-render-warning`, `allow-render-warnings`, `forbid-log-patterns`, `post-build-command`, `post-build-continue-on-error`, `timezone`, `timeout-minutes`, `detect-changed-chapters`, `changed-chapters-banner`, `highlight-changes`, `changed-chapters-glob`, `deployed-branch`, `deployed-subdir`, `changed-chapters-normalize-patterns`, `max-elements-for-pairwise`, `prune-unchanged-pages`, `banner-index`, `docx-tracked-changes`, `docx-tracked-changes-glob` |
 | `preview-deploy.yml` | Deploy half: on `workflow_run` completion of the build, publish the artifact to `gh-pages` and comment the preview link (base-repo context) | `pages-base-url`, `pages-base-path`, `pages-build-wait-minutes` |
-| `check-equation-renders.yml` | On the same `workflow_run` completion, crawl the build artifact with a headless browser and fail on equations MathJax can't render | `fail`, `max-pages` |
+| `check-equation-renders.yml` | On the same `workflow_run` completion, crawl the build artifact with a headless browser and fail on equations MathJax can't render (no browser on a self-hosted runner) | `fail`, `max-pages`, `engine` (`@v3`) |
 | `check-slide-overflow.yml` | On the same `workflow_run` completion, measure every reveal.js slide of the build artifact in a headless browser and comment on the PR with the slides that newly run past the bottom of the screen | `fail`, `baseline-branch`, `comment`, `pages-base-url`, `growth` |
 | `check-accessibility.yml` | On the same `workflow_run` completion, run axe-core on every page of the build artifact in a headless browser, once per theme, and comment on the PR with the WCAG 2.1 A and AA violations it newly adds | `fail`, `baseline-branch`, `comment`, `pages-base-url`, `tags`, `disable-rules`, `theme-key`, `themes`, `exclude-suffixes` |
 | `cleanup-pr-previews.yml` | Housekeeping: delete `gh-pages` preview directories for PRs that are no longer open, and (optionally) orphan-squash `gh-pages` to one commit so deleted snapshots stop bloating the repo | `preview-dir`, `compact-history`, `publish-workflow`, `wait-for-publish`, `idle-days` |
@@ -882,7 +882,7 @@ no fixes since -- including non-breaking ones, like `cleanup-pr-previews`'s
 Pin
 
 `preview.yml`, `preview-deploy.yml`, and
-`quarto-publish.yml` to `@v2`; `test-coverage.yml`, `check-equation-renders.yml`,
+`quarto-publish.yml` to `@v2`; `test-coverage.yml`,
 `lint-yaml.yml`, `lint-markdown.yml`, `lint-qmd.yml`, `lint-changed-lines.yml`,
 `lint-changed-files.yml`,
 `check-new-line-breaks.yml`, `check-secrets.yml`, `check-junk-files.yml`,
@@ -903,12 +903,13 @@ only ever shipped at `@v2` (too new to exist at the frozen `@v1` tag).
 `check-quarto-manuscript.yml`, `check-quarto-prose.yml`, `check-quarto-website.yml`,
 `check-r-package.yml`, `check-repo-hygiene.yml`,
 `check-typed-output.yml`,
+`check-equation-renders.yml`,
 `cleanup-pr-previews.yml`,
 `opposition-research.yml`, `pr-ci-watchdog.yml`,
 `report-main-failure.yml`, `triage-backlog.yml`,
 `student-qmd.yml`, `summary.yml`, `update-quarto-extensions.yml`,
 `update-snapshots.yml`, and the action-only `landing-page`
-only ever shipped at `@v3` (or moved to `@v3` for `cleanup-pr-previews.yml`, `summary.yml`,
+only ever shipped at `@v3` (or moved to `@v3` for `check-equation-renders.yml`, `cleanup-pr-previews.yml`, `summary.yml`,
 `sync-shared-fragments.yml`, and
 `update-snapshots.yml`).
 `quarto-publish.yml` additionally has a genuine
@@ -1021,7 +1022,7 @@ When adding a new third-party action, pin it the same way.
 First-party `Morrison-Lab/gha/*` self-references and most [`examples/`](examples/)
 templates intentionally track the moving major tag (currently `@v1`, except
 `preview.yml`, `preview-deploy.yml`,
-`quarto-publish.yml`, `test-coverage.yml`, `check-equation-renders.yml`,
+`quarto-publish.yml`, `test-coverage.yml`,
 `check-bibliography-dois.yml`, `check-phi.yml`, `check-links.yml`,
 `check-non-standard-chars.yml`, `claude.yml`, `claude-code-review.yml`,
 `lint-yaml.yml`, `lint-markdown.yml`,
@@ -1047,6 +1048,7 @@ templates intentionally track the moving major tag (currently `@v1`, except
 `check-quarto-manuscript.yml`, `check-quarto-prose.yml`, `check-quarto-website.yml`,
 `check-r-package.yml`, `check-repo-hygiene.yml`,
 `check-typed-output.yml`,
+`check-equation-renders.yml`,
 `cleanup-pr-previews.yml`,
 `opposition-research.yml`, `pr-ci-watchdog.yml`,
 `report-main-failure.yml`, `triage-backlog.yml`,
