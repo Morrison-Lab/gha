@@ -103,6 +103,7 @@ if [ -n "$memory_max" ]; then
   echo "Capped all runners on $RUNNER_HOST at $memory_max (soft limit $memory_high)."
 fi
 echo "Enabled on $RUNNER_HOST only: $*. Start each after its hand-launched listener has stopped."
+echo "Checking every enabled runner unit; a failure below names another unit, not this install."
 # Every enabled instance, not only these, must be pinned to a host, and the
 # template just written must be the one in use (gha#2244).
 bash "$SCRIPT_DIR/check-runner-units.sh"

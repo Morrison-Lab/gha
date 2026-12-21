@@ -33,26 +33,26 @@ setup() {
 
 setup
 out=$(run) || fail "pinned instances and a current template should pass: $out"
-case "$out" in *"gha-runner@gate-2.service: pinned to cf463-02."*) ;;
+case "$out" in *"gha-runner@gate-2.service: pinned to cf463-02."*) ;;  # phi-allow: unit name, not an email
   *) fail "a pass should name each instance's host: $out" ;; esac
 
 # An instance with no drop-in fails, named.
 setup
-rm -rf "$units/gha-runner@gate-2.service.d"
+rm -rf "$units/gha-runner@gate-2.service.d"  # phi-allow: unit name, not an email
 out=$(run)
 [ "$?" = 1 ] || fail "an instance with no drop-in should exit 1: $out"
-case "$out" in *"gha-runner@gate-2.service is enabled with no ConditionHost="*) ;;
+case "$out" in *"gha-runner@gate-2.service is enabled with no ConditionHost="*) ;;  # phi-allow: unit name, not an email
   *) fail "the failure should name gate-2: $out" ;; esac
 
 # A drop-in without a ConditionHost= line is no pin.
 setup
-printf '[Service]\nNice=10\n' > "$units/gha-runner@gate-1.service.d/host.conf"
+printf '[Service]\nNice=10\n' > "$units/gha-runner@gate-1.service.d/host.conf"  # phi-allow: unit name, not an email
 out=$(run)
 [ "$?" = 1 ] || fail "a drop-in with no ConditionHost= should exit 1: $out"
 
 # An empty ConditionHost= is no pin either.
 setup
-printf '[Unit]\nConditionHost=\n' > "$units/gha-runner@gate-1.service.d/host.conf"
+printf '[Unit]\nConditionHost=\n' > "$units/gha-runner@gate-1.service.d/host.conf"  # phi-allow: unit name, not an email
 out=$(run)
 [ "$?" = 1 ] || fail "an empty ConditionHost= should exit 1: $out"
 

@@ -101,12 +101,12 @@ done
 # and is named (gha#2244).
 rm -rf "$units"
 mkdir -p "$units/default.target.wants"
-ln -s ../gha-runner@.service "$units/default.target.wants/gha-runner@submit-only-1.service"
+ln -s ../gha-runner@.service "$units/default.target.wants/gha-runner@submit-only-1.service"  # phi-allow: unit name, not an email
 out=$(run RUNNER_HOST=cf463-02)
 [ "$?" = 1 ] || fail "a hand-enabled instance with no drop-in should fail the install: $out"
-case "$out" in *"gha-runner@submit-only-1.service is enabled with no ConditionHost="*) ;;
+case "$out" in *"gha-runner@submit-only-1.service is enabled with no ConditionHost="*) ;;  # phi-allow: unit name, not an email
   *) fail "the failure should name the unpinned instance: $out" ;; esac
-case "$out" in *"gha-runner@gate-1.service: pinned to cf463-02"*) ;;
+case "$out" in *"gha-runner@gate-1.service: pinned to cf463-02"*) ;;  # phi-allow: unit name, not an email
   *) fail "the check should report the installed instances as pinned: $out" ;; esac
 
 # A bad host name refuses before writing anything.

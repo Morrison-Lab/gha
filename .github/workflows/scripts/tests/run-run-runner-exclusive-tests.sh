@@ -98,14 +98,14 @@ case "$out" in *"gha-runner@f has no ConditionHost="*) ;; *) fail "the refusal s
 [ ! -f "$work/f/ran" ] || fail "an unpinned instance should not run run.sh"
 
 # A drop-in with an empty ConditionHost= is still no pin.
-mkdir -p "$config/systemd/user/gha-runner@f.service.d"
-printf '[Unit]\nConditionHost=\n' > "$config/systemd/user/gha-runner@f.service.d/host.conf"
+mkdir -p "$config/systemd/user/gha-runner@f.service.d"  # phi-allow: unit name, not an email
+printf '[Unit]\nConditionHost=\n' > "$config/systemd/user/gha-runner@f.service.d/host.conf"  # phi-allow: unit name, not an email
 XDG_CONFIG_HOME="$config" RUNNER_INSTANCE=f RUNNER_DIR="$work/f" bash "$script" > /dev/null 2>&1
 status=$?
 [ "$status" = 78 ] || fail "an empty ConditionHost= should exit 78, got $status"
 
 # With the drop-in, the instance starts.
-printf '[Unit]\nConditionHost=cf463-02\n' > "$config/systemd/user/gha-runner@f.service.d/host.conf"
+printf '[Unit]\nConditionHost=cf463-02\n' > "$config/systemd/user/gha-runner@f.service.d/host.conf"  # phi-allow: unit name, not an email
 XDG_CONFIG_HOME="$config" RUNNER_INSTANCE=f RUNNER_DIR="$work/f" bash "$script" > /dev/null 2>&1 ||
   fail "a pinned instance should start"
 [ -f "$work/f/ran" ] || fail "a pinned instance should run run.sh"
