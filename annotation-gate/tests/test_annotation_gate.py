@@ -316,12 +316,11 @@ def test_other_codeql_processing_messages_stay_gated():
 def test_equation_render_crawl_skip_notice_is_allowed():
     # check-equation-renders skips its crawl on a self-hosted runner, where CI
     # rendering is banned (gha#2108); the skip is policy, not a defect.
-    # The message is read from the action itself, so rewording the notice
-    # fails here instead of reddening every gated commit (lds, 2026-11-29).
-    path = os.path.join(os.path.dirname(__file__), "..", "..", "check-equation-renders", "action.yml")
-    match = re.search(r'::notice::([^"]+)"', open(path).read())
-    assert match, "check-equation-renders no longer emits its skip notice"
-    assert not g.find_violations([ann("notice", match.group(1))], set(g.LEVELS_ALL), DEFAULT)
+    # Since gha#2108 part 2 the @v3 action checks with its static engine there
+    # instead, but callers pinned at @v2 still emit this exact notice, so the
+    # allowance stays until no caller pins @v2.
+    msg = "equation-render crawl skipped on a self-hosted runner (gha#2108)"
+    assert not g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_other_equation_render_notices_stay_gated():
