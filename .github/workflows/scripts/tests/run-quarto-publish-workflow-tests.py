@@ -291,6 +291,59 @@ def check_merge(merge_run: str, matrix: list) -> list[str]:
     return errors
 
 
+def step_run(steps: list, name: str) -> str:
+    """Return the `run` script of the step called `name`, or ''."""
+    return next((str(s.get("run", "")) for s in steps if s.get("name") == name), "")
+
+
+def run_freeze_merge(freeze_run: str, matrix: list, parts: dict) -> tuple[int, dict]:
+    """Run the freeze merge over `parts` ({shard name: {path: text}}).
+
+    Return (exit code, {path: text} of the merged _freeze).
+    """
+    import json
+    import os
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = pathlib.Path(tmpdir)
+        for name, files in parts.items():
+            for rel, text in files.items():
+                path = root / "_quarto_publish_freeze" / f"quarto-publish-freeze-{name}" / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+        env = {**os.environ, "MATRIX": json.dumps(matrix), "FREEZE_DIR": "site/_freeze"}
+        result = subprocess.run(["bash", "-c", freeze_run], cwd=root, env=env,
+                                capture_output=True, text=True, check=False)
+        freeze = root / "site" / "_freeze"
+        merged = {p.relative_to(freeze).as_posix(): p.read_text(encoding="utf-8")
+                  for p in freeze.rglob("*") if p.is_file()} if freeze.is_dir() else {}
+        return result.returncode, merged
+
+
+def check_freeze_merge(freeze_run: str, matrix: list) -> list[str]:
+    """Pin the freeze merge: first-listed job wins, unparsable results dropped (gha#2360)."""
+    if not freeze_run:
+        return ["merge job must have a 'Merge the freeze results' step"]
+    if len(matrix) != 4:
+        return ["freeze merge check needs the four-job plan"]
+    html, slides, pf1, _idle = (e["name"] for e in matrix)
+    shared = "page/execute-results/html.json"
+    broken = "other/execute-results/html.json"
+    parts = {
+        html: {shared: '{"from": "html"}', "page/figure-html/a.png": "a"},
+        slides: {shared: '{"from": "slides"}', broken: '{"truncat'},
+        pf1: {shared: '{"from": "pdf"}', "page/execute-results/tex.json": '{"from": "pdf"}'},
+    }
+    code, freeze = run_freeze_merge(freeze_run, matrix, parts)
+    want = {shared: '{"from": "html"}', "page/figure-html/a.png": "a",
+            "page/execute-results/tex.json": '{"from": "pdf"}'}
+    if code != 0 or freeze != want:
+        return [f"freeze merge must keep the first job's copy, every part's files and no unparsable "
+                f"result (an idle part allowed): exit {code}, {freeze}"]
+    return []
+
+
 FREEZE_KEY = ("quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}"
               "-${{ github.sha }}-${{ github.run_attempt }}")
 
@@ -349,11 +402,17 @@ def check_parallel_jobs(jobs: dict) -> list[str]:
             or '"artifact":"quarto-publish-site"' not in shard_expr:
         errors.append("build job's matrix must fall back to one 'site' entry uploading quarto-publish-site")
     merge_steps = jobs.get("merge", {}).get("steps", [])
-    merge_run = "\n".join(str(s.get("run", "")) for s in merge_steps)
+    merge_run = step_run(merge_steps, "Merge the parts into one site")
+    freeze_run = step_run(merge_steps, "Merge the freeze results")
     save = next((s for s in merge_steps if str(s.get("uses", "")).startswith("actions/cache/save")), None)
     if save is None or str((save.get("with") or {}).get("key", "")) != FREEZE_KEY:
         errors.append(f"merge job must save the merged freeze cache under the composite's key {FREEZE_KEY}")
+    download = next((s for s in merge_steps
+                     if "quarto-publish-freeze-" in str((s.get("with") or {}).get("pattern", ""))), None)
+    if download is None or (download.get("with") or {}).get("merge-multiple"):
+        errors.append("merge job must download each freeze part on its own, not with merge-multiple (gha#2360)")
     errors.extend(check_merge(merge_run, matrix))
+    errors.extend(check_freeze_merge(freeze_run, matrix))
     deploy = jobs.get("deploy", {})
     if sorted(deploy.get("needs") or []) != ["build", "merge"] \
             or "needs.merge.result != 'failure'" not in str(deploy.get("if", "")):
@@ -473,6 +532,28 @@ def run_self_test() -> int:
             baseline_composite,
             DEFAULT_WORKFLOW,
             baseline_workflow.replace('if [ "$INCREMENTAL" = "true" ]; then', "if false; then"),
+        ),
+        (
+            "download the freeze parts with merge-multiple",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("pattern: quarto-publish-freeze-*\n",
+                                      "pattern: quarto-publish-freeze-*\n          merge-multiple: true\n"),
+        ),
+        (
+            "keep an unparsable freeze result",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace('rm -f "$file"', "true"),
+        ),
+        (
+            "copy the freeze parts in plan order",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("jq -r 'reverse | .[].name'", "jq -r '.[].name'"),
         ),
         (
             "save the merged freeze under another key",
