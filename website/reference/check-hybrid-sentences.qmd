@@ -15,7 +15,7 @@ and one displayed entirely in math.
 The check reads each prose paragraph outside code fences and HTML
 comments, and flags a sentence when
 
-- the clause on one side of "if and only if", "iff", "and" or "or" starts
+- the clause on one side of "if and only if", "iff", "and", or "or" starts
   or ends
   with a relation between expressions, inline or displayed
   (`=`, `\neq`, `<`, `\le`, `\subseteq`, `\approx`, `\iff` and the like), and
@@ -26,10 +26,13 @@ A relation inside brackets or `\text{}` does not count.
 A `$$` display counts as part of the sentence it interrupts,
 even with blank lines around it:
 the text before the display joins it when that text ends mid-sentence,
-and a lowercase line after the display joins it when the display has no closing period.
-So "A point at which the gradient exists and", a display of the gradient equal to zero,
+and a lowercase line after the display joins it
+when the display has no closing period.
+So "A point at which the gradient exists and",
+a display of the gradient equal to zero,
 and "is a stationary point" read as one hybrid sentence.
-A display after a finished sentence or a colon lead-in, such as "In symbols:", stays separate.
+A display after a finished sentence or a colon lead-in,
+such as "In symbols:", stays separate.
 Two relations joined by a connective, as in "with `a = 1` and `b = 2` in math",
 are all math and are not flagged.
 A paragraph with a counter-example mark (the cross emoji),
