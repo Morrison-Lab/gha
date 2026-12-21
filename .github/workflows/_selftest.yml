@@ -2694,6 +2694,9 @@ jobs:
       - name: Run run-step retry tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-opencode-run-step-tests.sh
+      - name: Run prep-diff workspace tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-opencode-prep-diff-tests.sh
       - name: Prepare run fixtures
         shell: bash
         run: |
