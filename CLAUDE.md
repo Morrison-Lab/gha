@@ -31,6 +31,21 @@ Guidance for Claude Code when working in this repository.
   Like the other grants here, it removes the asking and not the judgment;
   the readiness bar and audits below still apply.
 
+- **The slide also runs by itself (gha#2292).**
+  `slide-major-tag.yml` runs when a selftest workflow finishes on `main`, and twice an hour.
+  `decide_auto_slide.py` slides `main`'s tip only when every check run on it is green or skipped,
+  the tag is an ancestor of it, and no PR merged since the tag carries the `hold-slide` label.
+  A held run exits green with a notice that says why.
+  The callee permission audit below still runs before the tag moves, and fails the run on a widening.
+  Label a PR `hold-slide` before merging it when its change should wait for callers,
+  such as a widened `permissions:` block whose caller PRs are not merged yet;
+  the hold lasts until the label is removed.
+  The automatic path cannot see a review that is not a check run,
+  so the pending-review gate below becomes the label:
+  a thread that merges a PR while an independent review of it is still pending labels it `hold-slide` first,
+  and removes the label when the review returns clean.
+  A thread can still dispatch the slide by hand as described below, and should when it cannot wait.
+
 - **Dispatch with the commit you checked.**
   Pass that commit as `expected_sha`:
 
@@ -169,9 +184,9 @@ Guidance for Claude Code when working in this repository.
 
 - **This matters more here than the wording suggests.**
   Consumers pin the floating tag, so advancing it is what rolls a change out to
-  everyone at once --- which is precisely why the slide is
-  `workflow_dispatch`-only rather than automatic on merge
-  (`slide-major-tag.yml`'s own header states this).
+  everyone at once --- which is precisely why the slide is gated rather than
+  run on every merge: the automatic path slides only a fully green `main`,
+  and a `hold-slide` label holds it (gha#2292).
   An unslid tag therefore means merged review-infrastructure fixes reach
   nothing, gha's own PRs included.
   Measured 2026-08-27: gha#674 merged, and all seven then-open PRs stayed
@@ -1139,8 +1154,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   commit the merge and open the PR);
   `request-dependabot-review.yml` similarly calls the internal
   `build-reviewer-args` composite (see below) for its reviewer-list
-  split/trim logic; `slide-major-tag.yml` is dispatch-triggered and runs
-  only in this repo.
+  split/trim logic; `slide-major-tag.yml` runs on dispatch, after a
+  selftest workflow finishes on `main`, and on a schedule, only in this repo.
 - `.github/actions/checkout-submodules/` -- a small shared composite reused by the
   reusable workflows.
 - `.github/actions/parse-workflow-ref/` -- a small composite action that parses a

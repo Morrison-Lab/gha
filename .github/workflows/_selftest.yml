@@ -4464,6 +4464,12 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/tests/run-audit-slide-readiness-tests.py
 
+      - name: Run automatic slide decision tests
+        shell: bash
+        run: |
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest .github/workflows/scripts/tests/test_decide_auto_slide.py -q
+
       # claude-code-review.yml is exempt from the v2 comparison because it
       # reinstates checks: read as a breaking change for @v3 (gha#833).
       # cleanup-pr-previews.yml is exempt from the v2 comparison because it

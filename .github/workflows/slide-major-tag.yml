@@ -1,12 +1,21 @@
-# Move the active major-version tag (e.g. v1) to main's tip on demand,
-# the way r-lib/actions maintains its sliding v2/v3 tags -- except here the
-# slide is a deliberate manual step, not an automatic reaction to every push.
-# Consumers pin to `@v1`, so advancing the tag is what rolls a change out to
-# everyone at once. That's why this only runs on `workflow_dispatch`: merge
-# the change to main, optionally point a canary consumer at `@main` (or a
-# feature branch/SHA) to try it first, then dispatch this workflow once
-# you're confident. The major version is derived from the latest semver tag
-# (vX.Y.Z), so cutting a v2.0.0 release makes this start sliding v2 instead.
+# Move the active major-version tag (e.g. v3) to main's tip, the way
+# r-lib/actions maintains its sliding tags. Consumers pin the major tag, so
+# advancing it is what rolls a change out to everyone at once.
+#
+# Two ways in:
+# - workflow_dispatch slides by hand, with `expected_sha` naming the commit the
+#   dispatcher checked, and `force` for an emergency.
+# - Automatically (gha#2292): when main's push CI completes, and twice an hour
+#   as a backstop, the run slides main's tip if it passes decide_auto_slide.py's
+#   gates (still main's tip, every check run green, no merged PR carrying the
+#   `hold-slide` label, the tag moving only forward) and the callee permission
+#   audit. A held gate is a notice and a job summary, not a red run, since main
+#   is usually just still running CI; a permission widening is a red run.
+#   #224 had removed the automatic slide so a change could be canaried first;
+#   label the PR `hold-slide` to keep that path for a risky change.
+#
+# The major version is derived from the latest semver tag (vX.Y.Z), so cutting
+# a v4.0.0 release makes this start sliding v4 instead.
 name: Slide major-version tag
 
 on:
@@ -22,32 +31,94 @@ on:
         required: false
         default: ''
         type: string
+  # Main's push CI. A workflow missing here only delays the slide to the next
+  # scheduled run, since the run that does fire reads every check run.
+  workflow_run:
+    workflows: [selftest, selftest-content-checks]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '7,37 * * * *'
 
-# Never let two slides race; the most recent dispatch wins.
+# Never let two slides of one kind race. Automatic runs have their own group,
+# so a scheduled run never cancels a hand dispatch (an emergency `force` slide
+# included). A newer hand dispatch cancels an older one, as before; automatic
+# runs queue instead, so a run triggered while another is pushing the tag never
+# cancels it mid-move, and the queued run re-checks main's tip when it starts.
+# Neither kind moves the tag backwards past the other: each tags only a commit
+# that is main's tip when it checks, and an automatic run refuses a tag that is
+# not an ancestor of that commit.
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'auto' }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   slide:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # workflow_dispatch can be launched from any ref; only ever slide for main.
-    if: github.ref == 'refs/heads/main'
+    # A workflow_run counts only for a push to main.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'))
     permissions:
       contents: write
       checks: read
+      pull-requests: read  # the hold label on merged PRs
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0  # full history + all tags
 
+      # The commit to tag: the dispatched ref's commit, the completed CI run's
+      # commit, or main's tip on a schedule.
+      - name: Choose the commit
+        id: target
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          main_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) sha="$GITHUB_SHA" ;;
+            workflow_run) sha="$RUN_SHA" ;;
+            *) sha="$main_sha" ;;
+          esac
+          if [ -z "$sha" ] || [ -z "$main_sha" ]; then
+            echo "::error::Could not read the commit to tag (sha='$sha', main='$main_sha')."
+            exit 1
+          fi
+          git cat-file -e "$sha^{commit}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "main-sha=$main_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether to slide automatically
+        id: decide
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.target.outputs.sha }}
+          MAIN_SHA: ${{ steps.target.outputs.main-sha }}
+        run: |
+          set -euo pipefail
+          source .github/workflows/scripts/resolve-major-tag.sh
+          resolve_major_tag
+          if [ -z "$MAJOR" ]; then
+            echo "::notice::No major tag found; nothing to slide."
+            echo "slide=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 .github/workflows/scripts/decide_auto_slide.py \
+            --repo "$GITHUB_REPOSITORY" --sha "$SHA" --main-sha "$MAIN_SHA" \
+            --tag "$MAJOR" --exempt slide
+
       # An agent slides without asking (CLAUDE.md, gha#1834), so it names the
       # commit it checked; a merge after its checks then fails the slide
       # instead of shipping an unchecked commit.
       - name: Require the commit the dispatcher checked
-        if: inputs.expected_sha != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.expected_sha != ''
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
@@ -59,8 +130,10 @@ jobs:
 
       # Readiness bar from CLAUDE.md: every check run on this commit is green
       # or skipped, none pending. Dependabot updater runs and this job are
-      # exempt (see audit_slide_readiness.py).
+      # exempt (see audit_slide_readiness.py). An automatic run applied the
+      # same bar in decide_auto_slide.py.
       - name: Require every check run on this commit to be green
+        if: github.event_name == 'workflow_dispatch'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           ALLOW_BREAKING_SLIDE: ${{ vars.ALLOW_BREAKING_SLIDE || '' }}
@@ -73,8 +146,10 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --exempt slide
 
       - name: Guard against callee permission widening
+        if: github.event_name == 'workflow_dispatch' || steps.decide.outputs.slide == 'true'
         env:
           ALLOW_BREAKING_SLIDE: ${{ vars.ALLOW_BREAKING_SLIDE || '' }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
         run: |
           source .github/workflows/scripts/resolve-major-tag.sh
           resolve_major_tag
@@ -96,22 +171,45 @@ jobs:
           echo "Auditing callee reusable workflow permissions against $MAJOR..."
           python3 .github/workflows/scripts/audit_callee_permissions.py \
             --base-ref "$MAJOR" \
-            --head-ref "$GITHUB_SHA"
+            --head-ref "$TARGET_SHA"
 
       - name: Move major tag to this commit
+        if: github.event_name == 'workflow_dispatch' || steps.decide.outputs.slide == 'true'
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
         run: |
+          set -euo pipefail
           source .github/workflows/scripts/resolve-major-tag.sh
           resolve_major_tag
           if [ -z "$LATEST" ]; then
             echo "::notice::No vX.Y.Z tag found; nothing to slide."
             exit 0
           fi
-          echo "Sliding $MAJOR to $GITHUB_SHA (latest release: $LATEST)"
+          echo "Sliding $MAJOR to $TARGET_SHA (latest release: $LATEST)"
 
-          if [ "$(git rev-parse --verify --quiet "refs/tags/$MAJOR^{commit}")" = "$GITHUB_SHA" ]; then
-            echo "::notice::$MAJOR already points at $GITHUB_SHA; nothing to do."
+          old=$(git rev-parse --verify --quiet "refs/tags/$MAJOR^{commit}" || true)
+          if [ "$old" = "$TARGET_SHA" ]; then
+            echo "::notice::$MAJOR already points at $TARGET_SHA; nothing to do."
             exit 0
           fi
 
-          git tag -f "$MAJOR" "$GITHUB_SHA"
+          # An automatic run tags only main's tip as it is now.
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] &&
+            [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$TARGET_SHA" ]; then
+            echo "::notice::main moved past $TARGET_SHA; the run for the new tip decides."
+            exit 0
+          fi
+
+          git tag -f "$MAJOR" "$TARGET_SHA"
           git push --force origin "refs/tags/$MAJOR"
+          {
+            echo "### Slid $MAJOR"
+            echo
+            echo "From \`${old:-none}\` to \`$TARGET_SHA\`."
+            if [ -n "$old" ]; then
+              echo
+              echo "Commits now carried:"
+              echo
+              git log --format='- %h %s' "$old..$TARGET_SHA"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
