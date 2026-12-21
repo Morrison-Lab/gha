@@ -40,14 +40,17 @@ on:
   schedule:
     - cron: '7,37 * * * *'
 
-# Never let two slides of one kind race; the most recent wins. Automatic runs
-# have their own group, so a scheduled run never cancels a hand dispatch (an
-# emergency `force` slide included). Neither kind moves the tag backwards past
-# the other: each tags only a commit that is main's tip when it checks, and an
-# automatic run refuses a tag that is not an ancestor of that commit.
+# Never let two slides of one kind race. Automatic runs have their own group,
+# so a scheduled run never cancels a hand dispatch (an emergency `force` slide
+# included). A newer hand dispatch cancels an older one, as before; automatic
+# runs queue instead, so a run triggered while another is pushing the tag never
+# cancels it mid-move, and the queued run re-checks main's tip when it starts.
+# Neither kind moves the tag backwards past the other: each tags only a commit
+# that is main's tip when it checks, and an automatic run refuses a tag that is
+# not an ancestor of that commit.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'auto' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   slide:
