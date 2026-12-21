@@ -130,6 +130,7 @@ website:
           - reference/check-bitmap-figures.qmd
           - reference/check-equation-labels.qmd
           - reference/check-figure-alt-text.qmd
+          - reference/check-figure-keys.qmd
           - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
           - reference/check-sources-record.qmd
