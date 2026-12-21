@@ -332,7 +332,7 @@ def check_freeze_merge(freeze_run: str, matrix: list) -> list[str]:
     broken = "other/execute-results/html.json"
     parts = {
         html: {shared: '{"from": "html"}', "page/figure-html/a.png": "a"},
-        slides: {shared: '{"from": "slides"}', broken: '{"truncat'},
+        slides: {shared: '{"from": "slides"}', broken: '{"from": "sli'},
         pf1: {shared: '{"from": "pdf"}', "page/execute-results/tex.json": '{"from": "pdf"}'},
     }
     code, freeze = run_freeze_merge(freeze_run, matrix, parts)
