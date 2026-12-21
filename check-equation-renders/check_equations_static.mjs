@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+// check-one-function-per-file: allow-multiple
+// Browser-free equation check (gha#2108): parse every formula of a built
+// Quarto/HTML site with MathJax's own TeX input processor in Node, and report
+// each formula MathJax cannot typeset.
+//
+// check_equations.mjs runs the same MathJax in headless Chromium, which is CI
+// rendering and is banned on the self-hosted runners (Ezra, 2026-11-17). This
+// script starts no browser: it reads each page's `span.math` elements, which
+// Pandoc and Quarto emit for every formula, and feeds their TeX to MathJax's
+// TeX input jax, one page at a time and in document order, so a
+// `\newcommand` earlier on the page (the lab's macros include) defines the
+// macro for every later formula, as it does in the browser.
+//
+// It reports what the browser crawl reports:
+//   - a parse error (a missing brace, a wrong argument count, ...);
+//   - an undefined macro, which the browser renders as red literal text: the
+//     `noundefined` and `noerrors` packages are left out, so MathJax raises
+//     "Undefined control sequence" instead.
+// It cannot see a page whose MathJax failed to load from the CDN, since it
+// loads none; that failure belongs to the browser and is not about the TeX.
+
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { extname, join, relative } from 'node:path';
+import { mathjax } from 'mathjax-full/js/mathjax.js';
+import { TeX } from 'mathjax-full/js/input/tex.js';
+import { liteAdaptor } from 'mathjax-full/js/adaptors/liteAdaptor.js';
+import { RegisterHTMLHandler } from 'mathjax-full/js/handlers/html.js';
+import { AllPackages } from 'mathjax-full/js/input/tex/AllPackages.js';
+import { STATE } from 'mathjax-full/js/core/MathItem.js';
+
+// Left out so that MathJax raises an error rather than hiding it, as the
+// browser crawl's DOM scan would otherwise have to find it.
+// `bussproofs` is left out too, because it needs an output jax to measure
+// boxes and this script has none, so a `prooftree` reads as undefined here.
+const LEFT_OUT_PACKAGES = new Set(['noundefined', 'noerrors', 'bussproofs']);
+const PACKAGES = AllPackages.filter((name) => !LEFT_OUT_PACKAGES.has(name));
+
+const adaptor = liteAdaptor();
+RegisterHTMLHandler(adaptor);
+
+function parseArgs(argv) {
+  const args = { siteDir: '.', fail: true };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--site-dir') args.siteDir = argv[++i];
+    else if (arg === '--fail') args.fail = argv[++i] !== 'false';
+    else throw new Error(`Unrecognized argument: ${arg}`);
+  }
+  return args;
+}
+
+async function findHtmlFiles(dir, root = dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await findHtmlFiles(full, root)));
+    } else if (entry.isFile() && extname(entry.name) === '.html') {
+      files.push(relative(root, full));
+    }
+  }
+  return files.sort();
+}
+
+// Pandoc writes inline math as `\(...\)` and display math as `\[...\]`
+// inside the span; anything else is left as it is.
+export function stripDelimiters(text) {
+  const t = text.trim();
+  const inline = t.match(/^\\\(([\s\S]*)\\\)$/);
+  if (inline) return { tex: inline[1], display: false };
+  const display = t.match(/^\\\[([\s\S]*)\\\]$/);
+  if (display) return { tex: display[1], display: true };
+  return { tex: t, display: false };
+}
+
+// The nearest enclosing element with an id, as the browser crawl reports.
+function anchorIdOf(node) {
+  for (let n = node; n && n.attributes; n = adaptor.parent(n)) {
+    const id = adaptor.getAttribute(n, 'id');
+    if (id) return id;
+  }
+  return null;
+}
+
+export function mathSpans(html) {
+  const doc = adaptor.parse(html, 'text/html');
+  return adaptor
+    .tags(adaptor.body(doc), 'span')
+    .filter((node) => adaptor.hasClass(node, 'math'))
+    .map((node) => ({
+      ...stripDelimiters(adaptor.textContent(node)),
+      displayClass: adaptor.hasClass(node, 'display'),
+      anchorId: anchorIdOf(node),
+    }));
+}
+
+// Typeset one page's formulas in order with a fresh TeX jax, so macros a
+// page defines do not leak into the next page. Returns one entry per formula
+// MathJax could not typeset.
+export function checkFormulas(formulas) {
+  const errors = [];
+  let current = null;
+  const tex = new TeX({
+    packages: PACKAGES,
+    formatError(jax, err) {
+      errors.push({ anchorId: current.anchorId, message: `${err.message}: ${current.tex.trim().slice(0, 120)}` });
+      return jax.formatError(err);
+    },
+  });
+  const document = mathjax.document('', { InputJax: tex });
+  for (const formula of formulas) {
+    current = formula;
+    try {
+      document.convert(formula.tex, { display: formula.display || formula.displayClass, end: STATE.CONVERT });
+    } catch (err) {
+      errors.push({ anchorId: formula.anchorId, message: `${err.message}: ${formula.tex.trim().slice(0, 120)}` });
+    }
+  }
+  return errors;
+}
+
+export async function checkSite(siteDir) {
+  const htmlFiles = await findHtmlFiles(siteDir);
+  const results = [];
+  let formulaCount = 0;
+  for (const relPath of htmlFiles) {
+    const formulas = mathSpans(await readFile(join(siteDir, relPath), 'utf8'));
+    formulaCount += formulas.length;
+    results.push({ relPath, errors: checkFormulas(formulas) });
+  }
+  return { pageCount: htmlFiles.length, formulaCount, results };
+}
+
+async function main() {
+  const { siteDir, fail } = parseArgs(process.argv.slice(2));
+  const siteStat = await stat(siteDir).catch(() => null);
+  if (!siteStat?.isDirectory()) {
+    console.error(`::error::check-equation-renders: site-dir "${siteDir}" is not a directory`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const { pageCount, formulaCount, results } = await checkSite(siteDir);
+  console.log(`check-equation-renders (static): examined ${formulaCount} formula(s) on ${pageCount} HTML page(s) under ${siteDir}`);
+  const level = fail ? 'error' : 'warning';
+  let totalErrors = 0;
+  for (const { relPath, errors } of results) {
+    for (const { anchorId, message } of errors) {
+      totalErrors += 1;
+      const location = anchorId ? `${relPath}#${anchorId}` : relPath;
+      console.log(`::${level} file=${relPath}::Equation render error at ${location}: ${message}`);
+    }
+  }
+  if (totalErrors > 0) {
+    console.log(`check-equation-renders (static): found ${totalErrors} equation render error(s).`);
+    if (fail) process.exitCode = 1;
+  } else {
+    console.log('check-equation-renders (static): no equation render errors found.');
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((err) => {
+    console.error(`::error::check-equation-renders failed: ${err.stack || err.message}`);
+    process.exitCode = 1;
+  });
+}

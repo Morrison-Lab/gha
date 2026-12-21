@@ -38,19 +38,28 @@ It runs independently of `preview-deploy.yml` -- both trigger on the same build
 completion, but this one downloads the artifact directly rather than depending
 on the deploy, so it needs no `gh-pages` write access and no live preview URL.
 
-On a self-hosted runner the crawl does not run.
-The job passes with only a notice,
-so a green check there means the equations were not examined.
-The crawl starts headless Chromium renderers,
+On a self-hosted runner the browser crawl does not run,
+because it starts headless Chromium renderers
 and CI rendering is banned on the self-hosted runners
 ([#2108](https://github.com/Morrison-Lab/gha/issues/2108)).
-Run the job on a GitHub-hosted runner to check equations.
+There the `static` engine runs instead.
+It reads each page's `span.math` formulas,
+in document order,
+and parses them with MathJax's TeX input in Node,
+so a `\newcommand` earlier on the page defines its macro for the later formulas.
+It reports a parse error and an undefined macro,
+which covers the first three failures above.
+It cannot see the fourth, since it loads no MathJax from the CDN,
+and it does not read a `\begin{prooftree}`,
+because the `bussproofs` package needs a browser to measure boxes.
+Set `engine: browser` on a GitHub-hosted runner for the full crawl.
 
 ## Inputs
 
 | Input  | Type    | Default | Description                                                  |
 | ------ | ------- | ------- | ------------------------------------------------------------ |
 | `fail` | boolean | `true`  | Fail the workflow run when equation render errors are found. |
+| `engine` | string | `auto` | `browser` crawls the site in headless Chromium; `static` parses each formula with MathJax in Node and starts no browser. `auto` picks `static` on a self-hosted runner and `browser` elsewhere; `browser` on a self-hosted runner fails. The input and the `static` engine ship at `@v3`; a caller pinned at `@v2` still skips the check on a self-hosted runner ([#2108](https://github.com/Morrison-Lab/gha/issues/2108)). |
 | `max-pages` | string | `'2'` | Maximum number of pages open in the headless browser at once. Each page costs a Chromium renderer, so keep it low on a shared self-hosted runner; a value that is not a positive integer logs a warning and falls back to 2 ([#1509](https://github.com/Morrison-Lab/gha/issues/1509)). |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 

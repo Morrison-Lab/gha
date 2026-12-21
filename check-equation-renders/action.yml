@@ -1,10 +1,11 @@
 name: Check equation renders
 description: >-
-  Crawl a built Quarto/HTML site with a headless browser, let MathJax finish
-  typesetting each page, and fail when any equation failed to render.
-  Quarto's `html-math-method: mathjax` embeds raw TeX unchanged in the static
-  HTML; only a real browser run of MathJax (not the Quarto/pandoc build log)
-  reveals a broken formula.
+  Check that every equation of a built Quarto/HTML site typesets, and fail
+  when one does not. Quarto's `html-math-method: mathjax` embeds raw TeX
+  unchanged in the static HTML, so the Quarto/pandoc build log never shows a
+  broken formula. The browser engine crawls the site in headless Chromium and
+  lets MathJax typeset each page; the static engine parses each formula with
+  MathJax's TeX input in Node and starts no browser.
 inputs:
   site-dir:
     description: >-
@@ -18,25 +19,50 @@ inputs:
     description: >-
       Maximum number of pages open in the headless browser at once. Each page
       costs a Chromium renderer, so keep this low on a shared self-hosted
-      runner.
+      runner. Ignored by the static engine.
     default: '2'
+  engine:
+    description: >-
+      `browser` crawls the site in headless Chromium; `static` parses each
+      formula with MathJax in Node, with no browser (gha#2108). `auto` picks
+      `static` on a self-hosted runner, where browser rendering is banned,
+      and `browser` elsewhere.
+    default: auto
 runs:
   using: composite
   steps:
-    # The crawl starts headless Chromium renderers, which is CI rendering;
-    # that is banned on the self-hosted runners (cf463-01, cf463-02) and on
-    # Ezra's Mac (Ezra, 2026-11-17; gha#2108). Skip it there with a notice
-    # until a browser-free check can run on the cluster.
-    - name: Skip the crawl on a self-hosted runner
-      if: runner.environment == 'self-hosted'
+    # The browser crawl starts headless Chromium renderers, which is CI
+    # rendering; that is banned on the self-hosted runners (cf463-01,
+    # cf463-02) and on Ezra's Mac (Ezra, 2026-11-17; gha#2108). The static
+    # engine starts no browser, so it runs there instead.
+    - name: Choose the engine
+      id: engine
       shell: bash
-      run: echo "::notice::equation-render crawl skipped on a self-hosted runner (gha#2108)"
-    - name: Install Playwright
-      if: runner.environment != 'self-hosted'
+      env:
+        ENGINE: ${{ inputs.engine }}
+        RUNNER_KIND: ${{ runner.environment }}
+      run: |
+        set -euo pipefail
+        case "$ENGINE" in
+          auto)
+            if [ "$RUNNER_KIND" = self-hosted ]; then engine=static; else engine=browser; fi ;;
+          static|browser) engine="$ENGINE" ;;
+          *) echo "::error::engine must be auto, static or browser, got '$ENGINE'"; exit 2 ;;
+        esac
+        if [ "$engine" = browser ] && [ "$RUNNER_KIND" = self-hosted ]; then
+          echo "::error::the browser engine is CI rendering, which is banned on self-hosted runners (gha#2108); use engine: static"
+          exit 2
+        fi
+        echo "engine=$engine" >> "$GITHUB_OUTPUT"
+
+    - name: Install dependencies
       shell: bash
+      env:
+        ENGINE: ${{ steps.engine.outputs.engine }}
       run: |
         set -euo pipefail
         npm ci --prefix "$GITHUB_ACTION_PATH" --no-audit --no-fund
+        [ "$ENGINE" = browser ] || exit 0
         # `--with-deps` installs system libraries through sudo, which a
         # self-hosted runner without passwordless sudo refuses, so use it
         # only where it can work; the runner must then carry the libraries.
@@ -49,12 +75,14 @@ runs:
         npx --prefix "$GITHUB_ACTION_PATH" playwright install ${deps[@]+"${deps[@]}"} chromium
 
     - name: Check equation renders
-      if: runner.environment != 'self-hosted'
       shell: bash
       env:
         SITE_DIR: ${{ inputs.site-dir }}
         FAIL: ${{ inputs.fail }}
         MAX_PAGES: ${{ inputs.max-pages }}
+        ENGINE: ${{ steps.engine.outputs.engine }}
       run: |
         set -euo pipefail
-        node "$GITHUB_ACTION_PATH/check_equations.mjs" --site-dir "$SITE_DIR" --fail "$FAIL"
+        script=check_equations.mjs
+        [ "$ENGINE" = static ] && script=check_equations_static.mjs
+        node "$GITHUB_ACTION_PATH/$script" --site-dir "$SITE_DIR" --fail "$FAIL"

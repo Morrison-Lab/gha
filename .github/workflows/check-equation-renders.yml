@@ -28,6 +28,13 @@ on:
           Keep it low on a shared self-hosted runner.
         type: string
         default: '2'
+      engine:
+        description: >-
+          `browser` crawls the site in headless Chromium, `static` parses
+          each formula with MathJax in Node and starts no browser, and `auto`
+          picks `static` on a self-hosted runner (gha#2108).
+        type: string
+        default: auto
 
 jobs:
   # Cheap gate: verify the build job actually ran (vs. being skipped due to an
@@ -96,3 +103,4 @@ jobs:
           site-dir: _preview_download/site/
           fail: ${{ inputs.fail }}
           max-pages: ${{ inputs.max-pages }}
+          engine: ${{ inputs.engine }}

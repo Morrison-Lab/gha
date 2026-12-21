@@ -3723,6 +3723,45 @@ jobs:
             exit 1
           fi
           echo "check-equation-renders caught the untypeset formula and passed the typeset ones."
+      # gha#2108: the static engine starts no browser, so it can run on a
+      # self-hosted runner. Its unit tests come first, then the same two
+      # span.math fixtures through the composite with `engine: static`.
+      - name: Run the static engine's unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix check-equation-renders --no-audit --no-fund
+          node --test check-equation-renders/tests/test_check_equations_static.mjs
+      - name: Static engine on the untypeset fixture (expect failure)
+        id: static-untypeset
+        continue-on-error: true
+        uses: ./check-equation-renders
+        with:
+          site-dir: _ci-equation-fixture-untypeset
+          engine: static
+      - name: Static engine on the typeset fixture (expect success)
+        id: static-typeset
+        continue-on-error: true
+        uses: ./check-equation-renders
+        with:
+          site-dir: _ci-equation-fixture-typeset
+          engine: static
+      - name: Assert the static engine caught only the broken formula
+        shell: bash
+        env:
+          UNTYPESET: ${{ steps.static-untypeset.outcome }}
+          TYPESET: ${{ steps.static-typeset.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$UNTYPESET" != "failure" ]; then
+            echo "::error::the static engine should have failed on the missing brace (outcome=$UNTYPESET)"
+            exit 1
+          fi
+          if [ "$TYPESET" != "success" ]; then
+            echo "::error::the static engine should have passed the well-formed formulas (outcome=$TYPESET)"
+            exit 1
+          fi
+          echo "The static engine caught the broken formula and passed the good ones."
   # check-slide-overflow is new, so it is exercised through the local
   # composite until the v3 slide. The fixture has one deck with a slide taller
   # than the frame, one deck that fits, and one tall page that is not a deck.
