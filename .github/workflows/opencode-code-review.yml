@@ -227,8 +227,18 @@ jobs:
           MAX_DIFF_BYTES: '400000'
         run: |
           set -euo pipefail
-          diff_file="$(mktemp)"
-          names_file="$(mktemp)"
+          # Inside the workspace, not mktemp's /tmp (gha#2563): opencode
+          # auto-rejects reads outside its project directory, so on a diff
+          # longer than one read the agent could not page the attached file
+          # and exited 0 with no review. Allowing external-directory reads
+          # instead would open the self-hosted runner's home to the agent.
+          # The step above already deleted any tracked .opencode/, so this
+          # name cannot collide with project config.
+          input_dir="$GITHUB_WORKSPACE/.opencode-review-input"
+          rm -rf "$input_dir"
+          mkdir "$input_dir"
+          diff_file="$input_dir/pr.diff"
+          names_file="$input_dir/changed-files.txt"
           gh pr diff "$PR_NUMBER" --repo "$REPO" --patch > "$diff_file"
           gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only > "$names_file"
 
