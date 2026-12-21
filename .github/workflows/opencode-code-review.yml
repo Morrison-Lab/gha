@@ -263,12 +263,27 @@ jobs:
           NAMES_FILE: ${{ steps.prep-diff.outputs.names-file }}
           DIFF_TRUNCATED: ${{ steps.prep-diff.outputs.diff-truncated }}
           PROMPT_ADDENDUM: ${{ inputs.prompt-addendum }}
+          GH_TOKEN: ${{ github.token }}
+          # The PR head, never github.sha: on pull_request that is GitHub's
+          # ephemeral merge ref, which no reader can match to the PR (gha#852).
+          # ai-config's check-pr-fully-clean.py matches the review-data
+          # commit_sha against the PR head, so the model copies this value
+          # rather than finding one (gha#2294).
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          HEAD_SHA="$EVENT_HEAD_SHA"
+          if [ -z "$HEAD_SHA" ]; then
+            HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          fi
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve PR #$PR_NUMBER's head commit; got '$HEAD_SHA'."
+            exit 1
+          fi
           prompt_file="$(mktemp)"
           {
             cat <<EOF
-          Review pull request #$PR_NUMBER in $REPO.
+          Review pull request #$PR_NUMBER in $REPO at head commit $HEAD_SHA.
 
           The working directory contains the PR's changes already merged onto
           the base branch; use your file-read tools to open files for context.
@@ -299,7 +314,7 @@ jobs:
           {
             "schema_version": "1.1",
             "reviewer": "opencode",
-            "commit_sha": "<sha>",
+            "commit_sha": "$HEAD_SHA",
             "verdict": "CLEAN",
             "findings": [],
             "detailed_assessment": "No detailed findings after tracing changed paths and failure modes.",
@@ -311,7 +326,7 @@ jobs:
           {
             "schema_version": "1.1",
             "reviewer": "opencode",
-            "commit_sha": "<sha>",
+            "commit_sha": "$HEAD_SHA",
             "verdict": "CLEAN",
             "findings": [],
             "detailed_assessment": "No detailed findings after tracing changed paths and failure modes.",
