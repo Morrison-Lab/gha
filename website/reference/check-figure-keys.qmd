@@ -7,9 +7,9 @@ whose visual styles carry meaning that no key explains.
 psw's rule is that every visual encoding that carries meaning in a figure
 gets a key, on the figure or in its caption
 ([psw#864](https://github.com/Morrison-Lab/psw/pull/864)).
-A plotting library usually draws a legend;
-a Mermaid diagram does not,
-which is how the CSCI 201 calendar's week diagrams
+A plotting library usually draws a legend.
+A Mermaid diagram does not,
+and that is how the CSCI 201 calendar's week diagrams
 shipped solid and dashed arrows with no key
 ([gha#2568](https://github.com/Morrison-Lab/gha/issues/2568)).
 
