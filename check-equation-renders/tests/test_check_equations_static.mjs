@@ -1,5 +1,6 @@
 // Tests for check_equations_static.mjs (gha#2108). Run with
-// `node --test check-equation-renders/tests/` after `npm ci` in
+// `node --test check-equation-renders/tests/test_check_equations_static.mjs`
+// (Node 22 runs no cases from a bare directory path) after `npm ci` in
 // check-equation-renders/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

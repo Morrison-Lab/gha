@@ -37,7 +37,7 @@ inputs:
       emits when GitHub has not finished processing an uploaded analysis:
       the upload succeeded, and the `CodeQL` results check still reports
       any alert on its own (gha#2284), and the notice
-      `check-equation-renders@v2` emits when it skips its browser crawl on a
+      `check-equation-renders` emits when it skips its browser crawl on a
       self-hosted runner, where CI rendering is banned (gha#2108): the skip
       is standing policy, so gating on it failed every commit whose equation
       check ran on those runners, and the warnings GitHub's Copilot review

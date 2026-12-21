@@ -20,8 +20,10 @@
 // It cannot see a page whose MathJax failed to load from the CDN, since it
 // loads none; that failure belongs to the browser and is not about the TeX.
 
+import { realpathSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { mathjax } from 'mathjax-full/js/mathjax.js';
 import { TeX } from 'mathjax-full/js/input/tex.js';
 import { liteAdaptor } from 'mathjax-full/js/adaptors/liteAdaptor.js';
@@ -144,6 +146,11 @@ async function main() {
 
   const { pageCount, formulaCount, results } = await checkSite(siteDir);
   console.log(`check-equation-renders (static): examined ${formulaCount} formula(s) on ${pageCount} HTML page(s) under ${siteDir}`);
+  if (formulaCount === 0) {
+    // A site with no span.math (KaTeX, or math left untypeset by a filter)
+    // would otherwise pass silently.
+    console.log(`::warning::check-equation-renders (static): found no span.math formulas under ${siteDir}; nothing was checked`);
+  }
   const level = fail ? 'error' : 'warning';
   let totalErrors = 0;
   for (const { relPath, errors } of results) {
@@ -161,7 +168,11 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compare real paths, so a symlinked or URL-encoded path still runs main()
+// rather than exiting 0 with no output, which would read as a pass.
+const isMain = process.argv[1]
+  && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+if (isMain) {
   main().catch((err) => {
     console.error(`::error::check-equation-renders failed: ${err.stack || err.message}`);
     process.exitCode = 1;

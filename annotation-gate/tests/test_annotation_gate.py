@@ -318,8 +318,9 @@ def test_equation_render_crawl_skip_notice_is_allowed():
     # rendering is banned (gha#2108); the skip is policy, not a defect.
     # Since gha#2108 part 2 the @v3 action checks with its static engine there
     # instead, but callers pinned at @v2 still emit this exact notice, so the
-    # allowance stays until no caller pins @v2.
-    msg = "equation-render crawl skipped on a self-hosted runner (gha#2108)"
+    # allowance stays until no caller pins @v2. The string is frozen on
+    # purpose: it is the one the @v2 action emits, and @v2 no longer changes.
+    msg ="equation-render crawl skipped on a self-hosted runner (gha#2108)"
     assert not g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
