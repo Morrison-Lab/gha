@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-hardcoded-values.yml in your repo.
+# Diff-scoped, warn-only check: flags a number typed into the prose of a
+# page whose code could compute it, which belongs in the prose as inline
+# code, so it follows the code.
+# <!-- check-hardcoded-values: allow: reason --> exempts a line.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check hardcoded values
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-hardcoded-values.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                          # pathspecs to check (recursive)
+      # paths-ignore: 'latex-macros/**'         # skip vendored or submodule paths
+      # rules: 'typed-result assigned-literal'  # rules to run
+      # min-significant-digits: '3'             # fewest digits of a reported decimal
+      # min-integer: '10'                       # smallest assigned integer compared
+      # allow-values: '1.96 3.14159'            # values never reported
+      # fail: true                              # block instead of warn (defaults to false)
