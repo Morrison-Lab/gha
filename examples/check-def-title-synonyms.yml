@@ -6,16 +6,18 @@
 name: Check definition title synonyms
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-def-title-synonyms.yml@v3
-    # with:
-    #   globs: '*.qmd'        # pathspecs to check
-    #   fail: true            # block instead of warn (defaults to false)
-    #   whole-tree: true      # scan every title, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'        # pathspecs to check
+      # fail: true            # block instead of warn (defaults to false)

@@ -68,7 +68,8 @@ and 16 references to them.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -80,24 +81,26 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # directory through paths-ignore, or add
 # <!-- check-bitmap-figures: allow: reason --> on the line or the one above.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check bitmap figures
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-bitmap-figures.yml@v3
-    # with:
-    #   globs: '*.qmd *.yml'                    # text files to scan (recursive)
-    #   paths-ignore: 'images/screenshots/**'   # allowed bitmaps
-    #   fail: true                              # set false to warn only (defaults to true)
-    #   whole-tree: true                        # report every bitmap, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.yml'                    # text files to scan (recursive)
+      # paths-ignore: 'images/screenshots/**'   # allowed bitmaps
+      # fail: true                              # set false to warn only (defaults to true)
 ```
 
 See

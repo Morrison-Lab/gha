@@ -67,8 +67,12 @@ name: Check definition divs for commentary
 on:
   pull_request:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-def-commentary.yml@v3
     with:
       paths-ignore: 'chapters/outtakes/**'

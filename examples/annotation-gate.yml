@@ -12,8 +12,12 @@ on:
       - main
   pull_request:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - run: echo "your checks go here, or call other reusable workflows"
