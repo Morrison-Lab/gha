@@ -9495,7 +9495,8 @@ jobs:
         uses: ./check-table-captions
         with:
           whole-tree: 'true'
-          globs: 'website/reference/check-table-captions.qmd'
+          # A page with no table, unlike the check's own reference page.
+          globs: 'website/index.qmd'
       - name: Remove the staged files
         if: always()
         shell: bash
