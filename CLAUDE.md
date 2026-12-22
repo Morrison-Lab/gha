@@ -1002,6 +1002,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The example caller also runs on `labeled` and `unlabeled`, so adding or removing a label runs the checks again; a re-run replays the old payload (gha#2524).
   `EXEMPT_LABELS` in the script holds the defaults and `exempt-labels:` in the caller's config renames one, for a check that declares an `exempt` input only.
   It runs each check through `run-check/run-check.sh`, and the checks load `check-common/`, so keep both beside it.
+  `run-caller-checks.py` beside it is the pre-push form (gha#2120, gha#2566): in a consumer's checkout it runs the bundle and each standalone caller of a bundled check that the consumer's own workflows call.
+  It passes each caller's `with:` values, merges the base in a temporary worktree as CI's merge ref does, and lists the calls it cannot run, so a check that joins the bundle needs nothing there.
 - `check-common/` (Python, stdlib only, gha#1856) is not a check: it holds `diffscope.py`, the one copy of the diff-scoping helpers.
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,

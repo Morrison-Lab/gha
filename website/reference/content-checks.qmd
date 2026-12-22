@@ -115,6 +115,46 @@ A `paths-ignore` set for one check under `checks:` replaces that check's list.
 A check that declares no `exempt` input is an error as well,
 and so is a label that is not a string or is empty.
 
+## Run the same checks before a push
+
+`content-checks/run-caller-checks.py` runs, on your machine,
+the checks a repository's own workflows call
+([gha#2120](https://github.com/Morrison-Lab/gha/issues/2120),
+[gha#2566](https://github.com/Morrison-Lab/gha/issues/2566)).
+Run it from the repository, with a clone of gha beside it:
+
+```bash
+git -C ../gha pull --ff-only
+python3 ../gha/content-checks/run-caller-checks.py
+```
+
+It needs Python with PyYAML.
+It reads each workflow that runs on `pull_request`, and runs this bundle
+and every standalone caller of a bundled check,
+each with the caller's own `with:` values.
+It ends with what it could not reproduce, so read those in CI:
+
+- a check that skipped, for example because a submodule is not checked out;
+- an input it could not give a check,
+  such as the prerequisite sites that `check-term-links.yml` clones;
+- a call it cannot run, such as a link check.
+
+The checks read the merge of `origin/main` and your branch, as CI does,
+in a temporary worktree, so a definition main gained is seen,
+and so is a caller workflow main gained.
+Your checkout, index, and stash stay as they are.
+Uncommitted changes to tracked files are included.
+Stage a new file to include it.
+Submodules are read as your checkout has them.
+
+- `--list` prints what would run.
+- `--no-merge` runs in the checkout, without merging the base.
+- `--input-file pr-body=<file>` gives the pull request's description
+  to the checks that read it.
+
+It exits 0 when every check that ran passed, 1 when one failed,
+and 2 on a configuration error or a conflict with the base.
+
 ## Inputs
 
 | Input          | Type    | Default    | Description |

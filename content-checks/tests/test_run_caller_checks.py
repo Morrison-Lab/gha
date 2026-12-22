@@ -1,0 +1,246 @@
+"""Tests for run-caller-checks.py (gha#2120, gha#2566).
+
+They run the real checks in throwaway repositories, since what matters is that
+a caller's inputs and the merged base reach them.
+"""
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("rcl", HERE.parent / "run-caller-checks.py")
+rcl = importlib.util.module_from_spec(spec)
+sys.modules["rcl"] = rcl
+spec.loader.exec_module(rcl)
+
+DOUBLE = "Here $0 < x < 1$ holds.\n"
+
+
+def git(repo, *args):
+    env = {**os.environ, **rcl.IDENTITY}
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env).stdout
+
+
+def caller(name, inputs="", trigger="pull_request:"):
+    text = f"name: {name}\non:\n  {trigger}\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/{name}.yml@v3\n"
+    return text + ("    with:\n" + "".join(f"      {line}\n" for line in inputs.split("\n")) if inputs else "")
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A clone with a callers folder, a page, and an ``origin/main`` to diff with."""
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    flows = origin / ".github" / "workflows"
+    flows.mkdir(parents=True)
+    (flows / "check-double-inequalities.yml").write_text(caller("check-double-inequalities"))
+    (flows / "links.yml").write_text(caller("check-links"))
+    (origin / "page.qmd").write_text("Text.\n")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-qm", "start")
+    git(tmp_path, "clone", "-q", str(origin), "clone")
+    return tmp_path / "clone"
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_an_uncommitted_change_fails_the_check_ci_would_fail(repo, capsys):
+    write(repo / "page.qmd", "Text.\n\n" + DOUBLE)
+    before = git(repo, "status", "--porcelain")
+    assert rcl.main(["--repo", str(repo)]) == 1
+    out = capsys.readouterr().out
+    assert "FAILED: check-double-inequalities (check-double-inequalities.yml)" in out
+    assert "file=page.qmd,line=3" in out
+    assert "check-links (links.yml)" in out
+    assert git(repo, "status", "--porcelain") == before
+    assert len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+def test_a_clean_branch_passes(repo, capsys):
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "1 check(s) ran, 0 failed." in capsys.readouterr().out
+
+
+def test_the_callers_inputs_reach_the_check(repo, capsys):
+    write(repo / ".github/workflows/check-double-inequalities.yml",
+          caller("check-double-inequalities", "fail: false\nruns-on: ${{ vars.X }}"))
+    write(repo / "page.qmd", DOUBLE)
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "warned: check-double-inequalities" in capsys.readouterr().out
+
+
+def test_an_input_with_an_expression_is_reported(repo, capsys):
+    write(repo / ".github/workflows/check-double-inequalities.yml",
+          caller("check-double-inequalities", "fail: ${{ vars.X }}"))
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "'fail' holds an expression, and its default is used" in capsys.readouterr().out
+
+
+def test_a_whole_tree_caller_scans_the_whole_tree(repo):
+    write(repo / "page.qmd", DOUBLE)
+    git(repo, "commit", "-qam", "old violation")
+    git(repo, "push", "-q", "origin", "HEAD:other")
+    base = ["--base-ref", "origin/other"]
+    git(repo, "fetch", "-q", "origin")
+    assert rcl.main(["--repo", str(repo), *base]) == 0
+    write(repo / ".github/workflows/check-double-inequalities.yml",
+          caller("check-double-inequalities", "whole-tree: true"))
+    assert rcl.main(["--repo", str(repo), *base]) == 1
+
+
+def test_an_input_ci_builds_is_named(repo, capsys):
+    write(repo / ".github/workflows/check-term-links.yml",
+          caller("check-term-links", "terms-from: Morrison-Lab/mds"))
+    git(repo, "add", "-A")
+    rcl.main(["--repo", str(repo)])
+    out = capsys.readouterr().out
+    assert "check-term-links (check-term-links.yml): 'terms-from' has no effect here" in out
+    assert "CI builds 'terms-dirs' in a step that does not run here" in out
+
+
+def test_a_label_lifts_a_check_under_the_callers_name_for_it(repo):
+    write(repo / ".github/workflows/check-pr-size.yml", caller("check-pr-size", "max-files: 1\nexempt-label: big"))
+    write(repo / "page.qmd", "A.\n")
+    write(repo / "two.qmd", "B.\n")
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo)]) == 1
+    assert rcl.main(["--repo", str(repo), "--input", 'pr-labels=["big"]']) == 0
+
+
+def test_the_bundle_runs_with_its_config(repo, capsys):
+    write(repo / ".github/workflows/content-checks.yml", caller("content-checks", "only: check-bare-mid check-number-sets"))
+    write(repo / ".github/content-checks.yml", "checks:\n  check-number-sets: false\n")
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo), "--list"]) == 0
+    out = capsys.readouterr().out
+    assert "check-bare-mid\n" in out
+    assert "check-number-sets" not in out
+
+
+def test_a_workflow_with_no_pull_request_trigger_is_left_out(repo):
+    write(repo / ".github/workflows/push.yml", caller("check-bare-mid", trigger="push:"))
+    assert [call.name for call in rcl.find_calls(repo)] == ["check-double-inequalities", "check-links"]
+
+
+@pytest.mark.parametrize("trigger", ["on: pull_request", "on: [push, pull_request]", "'on':\n  pull_request:"])
+def test_each_way_to_write_the_trigger_is_read(repo, trigger):
+    text = caller("check-bare-mid").replace("on:\n  pull_request:", trigger)
+    write(repo / ".github/workflows/a.yaml", text.replace("Morrison-Lab/", "d-morrison/"))
+    assert rcl.find_calls(repo)[0].name == "check-bare-mid"
+
+
+def test_a_caller_that_the_base_gained_runs(repo):
+    origin = repo.parent / "origin"
+    write(origin / ".github/workflows/mid.yml", caller("check-bare-mid"))
+    git(origin, "add", "-A")
+    git(origin, "commit", "-qm", "caller")
+    write(repo / "page.qmd", "Here $a \\mid b$ holds.\n")
+    assert rcl.main(["--repo", str(repo)]) == 1
+
+
+def test_a_hooks_git_dir_does_not_redirect_the_merge(repo, monkeypatch):
+    """git sets GIT_DIR for a hook, and the merge must not move the branch."""
+    origin = repo.parent / "origin"
+    write(origin / "new.qmd", "New.\n")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-qm", "base moved")
+    write(repo / "page.qmd", "Text.\n\nMore.\n")
+    git(repo, "commit", "-qam", "branch")
+    before = git(repo, "rev-parse", "HEAD")
+    monkeypatch.setenv("GIT_DIR", str(repo / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(repo / ".git" / "index"))
+    status = rcl.main(["--repo", str(repo)])
+    monkeypatch.undo()
+    assert status == 0
+    assert git(repo, "rev-parse", "HEAD") == before
+    assert git(repo, "status", "--porcelain") == ""
+
+
+def test_the_users_git_config_and_hooks_do_not_stop_the_merge(repo):
+    origin = repo.parent / "origin"
+    write(origin / "new.qmd", "New.\n")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-qm", "base moved")
+    git(repo, "config", "merge.ff", "only")
+    write(repo / ".git/hooks/post-checkout", "#!/bin/sh\nexit 1\n")
+    (repo / ".git/hooks/post-checkout").chmod(0o755)
+    write(repo / "page.qmd", "Text.\n\nMore.\n")
+    assert rcl.main(["--repo", str(repo)]) == 0
+
+
+def test_an_unknown_base_is_an_error(repo, capsys):
+    assert rcl.main(["--repo", str(repo), "--no-merge", "--base-ref", "nope"]) == 2
+
+
+def test_an_untracked_file_is_named(repo, capsys):
+    write(repo / "new.qmd", DOUBLE)
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "1 untracked file(s) left out, such as new.qmd" in capsys.readouterr().out
+
+
+def test_the_base_that_moved_on_is_fetched_and_merged(repo, capsys):
+    """A definition main gained makes the branch's plain mention a finding."""
+    origin = repo.parent / "origin"
+    write(repo / ".github/workflows/check-term-links.yml", caller("check-term-links", "fail: true"))
+    write(repo / "page.qmd", "Two sets have set equality here.\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "branch")
+    write(origin / "def.qmd", "::: {#def-set-equality}\n#### Set equality\n\n**Set equality** holds.\n:::\n")
+    git(origin, "add", "-A")
+    git(origin, "commit", "-qm", "definition")
+    assert rcl.main(["--repo", str(repo), "--no-merge", "--no-fetch"]) == 0
+    assert rcl.main(["--repo", str(repo)]) == 1
+    assert "FAILED: check-term-links" in capsys.readouterr().out
+
+
+def test_a_conflict_with_the_base_is_an_error(repo, capsys):
+    origin = repo.parent / "origin"
+    write(origin / "page.qmd", "Theirs.\n")
+    git(origin, "commit", "-qam", "theirs")
+    write(repo / "page.qmd", "Ours.\n")
+    assert rcl.main(["--repo", str(repo)]) == 2
+    assert "conflicts with origin/main in: page.qmd" in capsys.readouterr().out
+    assert len(git(repo, "worktree", "list").splitlines()) == 1
+
+
+def test_a_submodules_files_are_seen(repo, tmp_path, capsys):
+    library = tmp_path / "library"
+    library.mkdir()
+    git(library, "init", "-q")
+    write(library / "macros.qmd", "x\n")
+    git(library, "add", "-A")
+    git(library, "commit", "-qm", "library")
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "latex-macros")
+    git(repo, "commit", "-qm", "submodule")
+    with rcl.merged_tree(repo, "origin/main") as tree:
+        assert (tree / "latex-macros" / "macros.qmd").read_text() == "x\n"
+        assert git(tree, "status", "--porcelain") == ""
+    assert "Submodule" not in capsys.readouterr().out
+    git(repo / "latex-macros", "commit", "-q", "--allow-empty", "-m", "ahead")
+    with rcl.merged_tree(repo, "origin/main"):
+        assert "latex-macros is not at the commit the merge pins" in capsys.readouterr().out
+
+
+def test_a_skipped_check_is_not_counted_as_run(repo, capsys):
+    write(repo / ".github/workflows/check-fform-paren.yml", caller("check-fform-paren"))
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert "1 check(s) ran, 0 failed." in out
+    assert "1 check(s) skipped" in out
+
+
+def test_a_repository_that_calls_nothing_is_an_error(repo, capsys):
+    for path in (repo / ".github/workflows").iterdir():
+        path.unlink()
+    assert rcl.main(["--repo", str(repo)]) == 2
+    assert "no pull_request workflow" in capsys.readouterr().out

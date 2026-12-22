@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
+"""Run, before a push, every check in this repository that a repository calls.
+
+An agent that picks the checks to run by hand misses some (gha#2120, gha#2566),
+so this script reads the list from the repository's own workflows. Run it from
+a clone of the consumer repository, with a clone of gha beside it::
+
+    python3 ../gha/content-checks/run-caller-checks.py
+
+It reads each workflow that runs on ``pull_request``, finds its calls to
+``Morrison-Lab/gha/.github/workflows/<name>.yml``, and runs
+
+- the ``content-checks`` bundle, with the caller's config file;
+- each standalone caller of a check that has the bundled shape (see
+  ``run-content-checks.py``), with the caller's ``with:`` values.
+
+It then lists the calls it could not run, such as a link check that needs
+lychee or a suite that installs packages, and the inputs it could not give a
+check, such as the prerequisite sites that check-term-links' workflow clones,
+so a short run never reads as a full one.
+
+As in CI, the checks read the merge of the base and the branch, so a term or an
+id that main gained since the branch point is seen. The script fetches the base,
+merges it with the branch in a temporary worktree, and runs the checks there.
+The callers and the config file are read from that merge too. Uncommitted
+changes to tracked files are included, and a new file is included once it is
+staged. A submodule is read as the checkout has it. ``--no-merge`` runs in the
+checkout itself instead.
+
+The checks are the ones in this clone of gha, not the ones at the tag the
+callers pin, so pull this clone first.
+
+Exit status: 0 when every check that ran passed, 1 when any failed, 2 on a
+usage or config error, including a merge conflict with the base.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+_spec = importlib.util.spec_from_file_location("run_content_checks", HERE / "run-content-checks.py")
+assert _spec is not None and _spec.loader is not None
+rcc = importlib.util.module_from_spec(_spec)
+sys.modules["run_content_checks"] = rcc
+_spec.loader.exec_module(rcc)
+
+CALL_RE = re.compile(r"[\w.-]+/gha/\.github/workflows/([\w.-]+)\.ya?ml(?:@.*)?")
+# Inputs about the CI job itself: its runner and what it checks out.
+CI_ONLY = {"runs-on", "python-version", "submodules", "submodule-paths"}
+SKIP_RE = re.compile(r"\bskipping the\b|\bcheck (?:was |is )?skipped\b|::Skipping ", re.IGNORECASE)
+BUNDLE = "content-checks"
+DEFAULT_CONFIG = ".github/content-checks.yml"
+# A merge commit needs an author, and a fresh clone may have none configured.
+IDENTITY = {f"GIT_{role}_{field}": "run-caller-checks"
+            for role in ("AUTHOR", "COMMITTER") for field in ("NAME", "EMAIL")}
+
+
+@dataclass
+class Call:
+    workflow: str  # the caller's file name
+    name: str  # the gha workflow it calls, without .yml
+    inputs: dict
+
+
+@dataclass
+class Job:
+    title: str
+    check: object  # an rcc.Check
+    values: dict[str, str]
+    notes: list[str]  # what this run lacks that CI's has
+
+
+def runs_on_pull_request(workflow: dict) -> bool:
+    """Whether the workflow's triggers include ``pull_request``."""
+    # YAML 1.1 reads the key ``on`` as the boolean True.
+    triggers = workflow.get("on", workflow.get(True))
+    if isinstance(triggers, str):
+        return triggers == "pull_request"
+    return "pull_request" in (triggers or ())
+
+
+def find_calls(repo: Path) -> list[Call]:
+    """Every call to a gha workflow from a ``pull_request`` workflow in ``repo``."""
+    folder = repo / ".github" / "workflows"
+    calls = []
+    for path in sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(workflow, dict) or not runs_on_pull_request(workflow):
+            continue
+        for job in (workflow.get("jobs") or {}).values():
+            called = CALL_RE.fullmatch(str((job or {}).get("uses", "")).strip())
+            if called:
+                calls.append(Call(path.name, called.group(1), job.get("with") or {}))
+    return calls
+
+
+def computed_inputs(name: str) -> list[str]:
+    """The check inputs that ``name``'s reusable workflow builds in an earlier step."""
+    path = rcc.GHA_ROOT / ".github" / "workflows" / f"{name}.yml"
+    if not path.exists():
+        return []
+    workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+    steps = [step for job in workflow["jobs"].values() for step in job.get("steps") or []]
+    return sorted({key for step in steps if f"/gha/{name}@" in str(step.get("uses", ""))
+                   for key, value in (step.get("with") or {}).items() if "steps." in str(value)})
+
+
+def caller_config(call: Call, check) -> tuple[dict, list[str]]:
+    """The call's inputs as a content-checks config, and a note for each it cannot give."""
+    values: dict[str, str] = {}
+    config: dict = {"checks": {call.name: values}}
+    notes = []
+    for name, value in call.inputs.items():
+        if name in CI_ONLY or name == "whole-tree":
+            continue
+        if "${{" in str(value):
+            notes.append(f"'{name}' holds an expression, and its default is used")
+        elif name == "exempt-label" and "exempt" in check.defaults:
+            config["exempt-labels"] = {call.name: rcc.as_text(value)}
+        elif name in check.defaults and name not in rcc.RESERVED:
+            values[name] = rcc.as_text(value)
+        else:
+            notes.append(f"'{name}' has no effect here")
+    return config, notes
+
+
+def plan_jobs(calls: list[Call], checks: dict, tree: Path, base_ref: str,
+              event_inputs: dict[str, str], labels: list[str]) -> tuple[list[Job], list[Call]]:
+    """The checks to run, and the calls that cannot run here."""
+    jobs: list[Job] = []
+    not_run: list[Call] = []
+    for call in calls:
+        notes: list[str] = []
+        if call.name == BUNDLE:
+            config = rcc.read_config(tree / str(call.inputs.get("config") or DEFAULT_CONFIG))
+            only = set(str(call.inputs.get("only") or "").split())
+        elif call.name in checks:
+            config, notes = caller_config(call, checks[call.name])
+            notes += [f"CI builds '{name}' in a step that does not run here"
+                      for name in computed_inputs(call.name) if name not in event_inputs]
+            only = {call.name}
+        else:
+            not_run.append(call)
+            continue
+        whole_tree = rcc.as_text(call.inputs.get("whole-tree")) == "true"
+        for check, values in rcc.plan(checks, config, base_ref, whole_tree, event_inputs, labels):
+            if not only or check.name in only:
+                title = check.name if call.name == BUNDLE else f"{check.name} ({call.workflow})"
+                jobs.append(Job(title, check, values, notes))
+    return jobs, not_run
+
+
+def clean_environment() -> dict[str, str]:
+    """The environment without git's per-repository variables.
+
+    A git hook sets ``GIT_DIR``, which would send every command here to the
+    hook's repository, whatever directory it runs in.
+    """
+    local = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True, check=True)
+    return {name: value for name, value in os.environ.items() if name not in local.stdout.split()}
+
+
+def git(repo: Path, *args: str) -> str:
+    """Run git in ``repo``, with no hooks, and return its output."""
+    done = subprocess.run(["git", "-C", str(repo), "-c", f"core.hooksPath={os.devnull}", *args],
+                          capture_output=True, text=True, check=False, env={**clean_environment(), **IDENTITY})
+    if done.returncode:
+        raise rcc.ConfigError(f"git {' '.join(args)}: {(done.stderr or done.stdout).strip()}")
+    return done.stdout.strip()
+
+
+def link_submodules(source: Path, target: Path) -> None:
+    """Show ``source``'s checked-out submodules in the worktree ``target``."""
+    for line in git(target, "ls-files", "--stage").splitlines():
+        meta, _, path = line.partition("\t")
+        if not meta.startswith("160000"):
+            continue
+        folder = target / path
+        folder.mkdir(parents=True, exist_ok=True)
+        if not (source / path / ".git").exists():
+            print(f"Submodule {path} is not checked out, so a check that reads it skips.")
+            continue
+        if git(source / path, "rev-parse", "HEAD") != meta.split()[1]:
+            print(f"Submodule {path} is not at the commit the merge pins; update it to match CI.")
+        for child in (source / path).iterdir():
+            if child.name != ".git":
+                (folder / child.name).symlink_to(child)
+
+
+@contextlib.contextmanager
+def merged_tree(repo: Path, base_ref: str):
+    """A temporary worktree that holds the merge of ``base_ref`` and the checkout."""
+    new = git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
+    if new:
+        print(f"{len(new)} untracked file(s) left out, such as {new[0]}; stage a file to include it.")
+    # ``stash create`` writes a commit of the uncommitted changes and touches
+    # neither the checkout nor the stash list; it prints nothing when clean.
+    tip = git(repo, "stash", "create") or git(repo, "rev-parse", "HEAD")
+    with tempfile.TemporaryDirectory() as parent:
+        tree = Path(parent) / "tree"
+        try:
+            git(repo, "worktree", "add", "--detach", "--quiet", str(tree), tip)
+            try:
+                git(tree, "merge", "--quiet", "--no-edit", "--no-ff", "--no-gpg-sign", base_ref)
+            except rcc.ConfigError as err:
+                conflicts = git(tree, "diff", "--name-only", "--diff-filter=U").splitlines()
+                if not conflicts:
+                    raise
+                raise rcc.ConfigError(f"the branch conflicts with {base_ref} in: {', '.join(conflicts)}. "
+                                      "Merge it first, or pass --no-merge") from err
+            link_submodules(repo, tree)
+            yield tree
+        finally:
+            with contextlib.suppress(rcc.ConfigError):  # nothing to remove when "add" failed
+                git(repo, "worktree", "remove", "--force", str(tree))
+    git(repo, "worktree", "prune")
+
+
+def run_job(job: Job, tree: Path) -> tuple[Job, int, str]:
+    """Run one check in ``tree`` and return its exit status and output."""
+    env = [f"{name}={value}" for name, value in job.check.environment(job.values).items()]
+    done = subprocess.run(
+        ["bash", str(rcc.RUN_CHECK), job.check.name, *env, "--", sys.executable, "-u", str(job.check.script)],
+        cwd=tree, capture_output=True, text=True, check=False,
+        env={**clean_environment(), "RUN_CHECK_SUMMARY": os.devnull})
+    return job, done.returncode, done.stdout + done.stderr
+
+
+def print_not_run(not_run: list[Call]) -> None:
+    """List the calls this script cannot run."""
+    if not_run:
+        print(f"{len(not_run)} call(s) cannot run here, so read them in CI:")
+        for call in not_run:
+            print(f"  {call.name} ({call.workflow})")
+
+
+def report(results: list[tuple[Job, int, str]]) -> int:
+    """Print each finding and the counts, and return the exit status."""
+    failed = []
+    skipped = []
+    for job, status, output in results:
+        findings = [line for line in output.splitlines() if line.startswith(("::error", "::warning"))]
+        if SKIP_RE.search(output):
+            skipped.append(job.title)
+        if status:
+            failed.append(job.title)
+        if status or findings:
+            print(f"\n{'FAILED' if status else 'warned'}: {job.title}")
+            print("\n".join(findings) if findings else output.rstrip())
+    for job, _, _ in results:
+        for note in job.notes:
+            print(f"\n{job.title}: {note}, so its result can differ from CI's.")
+    print(f"\n{len(results) - len(skipped)} check(s) ran, {len(failed)} failed"
+          + (f": {', '.join(failed)}" if failed else "."))
+    if skipped:
+        print(f"{len(skipped)} check(s) skipped, so read them in CI: {', '.join(skipped)}")
+    return 1 if failed else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repo", type=Path, default=Path("."), help="the consumer repository's checkout")
+    parser.add_argument("--base-ref", default="origin/main", help="the ref the pull request merges into")
+    parser.add_argument("--no-merge", action="store_true", help="run in the checkout, without merging the base")
+    parser.add_argument("--no-fetch", action="store_true", help="use the base ref as it is, without fetching it")
+    parser.add_argument("--input", action="append", default=[], metavar="NAME=VALUE",
+                        help="an event value, such as pr-body, for every check that declares it")
+    parser.add_argument("--input-file", action="append", default=[], metavar="NAME=PATH",
+                        help="as --input, reading the value from a file")
+    parser.add_argument("--list", action="store_true", help="print what would run, and stop")
+    args = parser.parse_args(argv)
+    try:
+        event_inputs = rcc.parse_inputs(args.input, args.input_file)
+        labels = rcc.parse_labels(event_inputs.pop("pr-labels", ""))
+        repo = Path(git(args.repo, "rev-parse", "--show-toplevel"))
+        remote, slash, branch = args.base_ref.partition("/")
+        if slash and not (args.no_fetch or args.list) and remote in git(repo, "remote").split():
+            git(repo, "fetch", "--quiet", remote, branch)
+        git(repo, "rev-parse", "--verify", "--quiet", f"{args.base_ref}^{{commit}}")
+        with contextlib.nullcontext(repo) if args.no_merge else merged_tree(repo, args.base_ref) as tree:
+            calls = find_calls(tree)
+            if not calls:
+                raise rcc.ConfigError(f"no pull_request workflow in {repo} calls a gha workflow")
+            jobs, not_run = plan_jobs(calls, rcc.discover(), tree, args.base_ref, event_inputs, labels)
+            if args.list:
+                print("\n".join(job.title for job in jobs))
+                print_not_run(not_run)
+                return 0
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(lambda job: run_job(job, tree), jobs))
+    except (rcc.ConfigError, yaml.YAMLError, OSError) as err:
+        print(f"::error title=run-caller-checks::{err}")
+        return 2
+    status = report(results)
+    print_not_run(not_run)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())
