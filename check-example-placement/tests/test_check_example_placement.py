@@ -1,0 +1,297 @@
+"""Tests for check-example-placement. Run: python3 -m pytest check-example-placement/tests/ -q"""
+
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE.parent / "check-example-placement.py"
+spec = importlib.util.spec_from_file_location("check_example_placement", SCRIPT)
+cep = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cep)
+
+ALLOW = "<!-- check-example-placement: allow: a survey page -->"
+
+
+def div(ident, body="Text."):
+    return f"::: {{#{ident}}}\n{body}\n:::\n"
+
+
+def scan(tmp_path, page, **files):
+    (tmp_path / "chapters" / "_subfiles").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "chapters" / "page.qmd").write_text(page)
+    for name, text in files.items():
+        (tmp_path / "chapters" / "_subfiles" / f"_{name}.qmd").write_text(text)
+    findings = cep.page_findings(cep.read_pages(tmp_path, ["chapters/page.qmd"]), set(cep.RULES))
+    return [(f.rule, f.id) for f in findings]
+
+
+def test_a_definition_and_its_example_pass(tmp_path):
+    assert scan(tmp_path, div("def-a") + "\n" + div("exm-a")) == []
+
+
+@pytest.mark.parametrize("kind", ["def", "thm", "lem", "cor", "prp"])
+def test_each_kind_needs_an_example(tmp_path, kind):
+    assert scan(tmp_path, div(f"{kind}-a") + "\nProse.\n") == [("missing-example", f"{kind}-a")]
+
+
+def test_an_exercise_counts_as_the_example(tmp_path):
+    assert scan(tmp_path, div("thm-a") + "\n" + div("exr-a")) == []
+
+
+@pytest.mark.parametrize("between", [
+    "::: {.proof}\nSo it holds.\n:::\n",
+    "::: proof\nSo it holds.\n:::\n",
+    "::: notes\nSay this.\n:::\n",
+    "::: {.callout-note}\nA note.\n:::\n",
+    "::: {.videos}\nWatch.\n:::\n",
+    div("rem-a"),
+    "::: {#fig-a}\n![](a.svg)\n\nA figure.\n:::\n",
+    "![A figure.](a.svg){#fig-a}\n",
+    "![A long\ncaption.](a.svg){#fig-a}\n",
+    "![Of $x^{2}$.](a.svg){#fig-a fig-alt=\"set {a}\"}\n",
+    "[![A figure.](a.svg)](b.html){#fig-a}\n",
+    "```{r}\n#| label: fig-a\nplot(1)\n```\n",
+    "<!-- a comment\n\nover lines -->\n",
+    "{{< slidebreak >}}\n",
+])
+def test_supporting_content_may_come_between(tmp_path, between):
+    assert scan(tmp_path, div("thm-a") + "\n" + between + "\n" + div("exm-a")) == []
+
+
+@pytest.mark.parametrize("between", ["Prose.\n", "## Heading\n", "```r\nx <- 1\n```\n", div("tbl-a"),
+                                     "{{< video x.mp4 >}}\n"])
+def test_other_content_may_not(tmp_path, between):
+    assert ("missing-example", "thm-a") in scan(
+        tmp_path, div("thm-a") + "\n" + between + "\n" + div("exm-a"))
+
+
+def test_adjacent_definitions_share_an_example_but_theorems_do_not(tmp_path):
+    assert scan(tmp_path, "\n".join([div("def-a"), div("def-b"), div("exm-a")])) == []
+    assert scan(tmp_path, "\n".join([div("thm-a"), div("thm-b"), div("exm-a")])) == [
+        ("missing-example", "thm-a")]
+
+
+def test_nested_divs_stay_in_their_parent(tmp_path):
+    page = ":::: {#def-a}\n::: {.panel-tabset}\n### R\n:::\nMore.\n::::\n\n" + div("exm-a")
+    assert scan(tmp_path, page) == []
+
+
+def test_a_fence_in_a_code_block_is_not_a_div(tmp_path):
+    page = div("def-a", "```\n:::\n```\n") + "\n" + div("exm-a")
+    assert scan(tmp_path, page) == []
+
+
+def test_the_finding_names_the_subfile_line(tmp_path):
+    scan(tmp_path, "{{< include _subfiles/_a.qmd >}}\n", a="\n" + div("def-a"))
+    findings = cep.page_findings(cep.read_pages(tmp_path, ["chapters/page.qmd"]), set(cep.RULES))
+    assert [(f.source, f.line) for f in findings] == [("chapters/_subfiles/_a.qmd", 2)]
+
+
+def test_an_example_that_links_an_earlier_definition_is_misplaced(tmp_path):
+    page = "\n".join([div("def-a"), div("def-b"), div("exm-a", "By @def-a, yes.")])
+    assert scan(tmp_path, page) == [("misplaced-example", "exm-a")]
+    page = "\n".join([div("def-a"), div("def-b"), div("exm-a", "By [a](#def-a), yes.")])
+    assert scan(tmp_path, page) == [("misplaced-example", "exm-a")]
+
+
+@pytest.mark.parametrize("body", [
+    "By @def-b, yes.",
+    "By @def-a and @def-b, yes.",
+    "By @def-a, as in @exm-z, yes.",
+    "By `@def-a`, yes.",
+    "By @def-elsewhere, yes.",
+    "By @mcs:def-a, yes.",
+    "By [a](https://x.org/p.html#def-a), yes.",
+])
+def test_these_examples_are_placed_well(tmp_path, body):
+    assert scan(tmp_path, "\n".join([div("def-a"), div("def-b"), div("exm-a", body)])) == []
+
+
+def test_an_example_after_an_unrelated_definition_is_not_misplaced(tmp_path):
+    page = "\n".join([div("def-a"), div("exm-z"), "Prose.\n", div("def-b"), div("exm-a", "By @def-a.")])
+    assert scan(tmp_path, page) == []
+
+
+def orphans(tmp_path, before, after):
+    for side, text in (("old", before), ("new", after)):
+        (tmp_path / side).mkdir()
+        (tmp_path / side / "page.qmd").write_text(text)
+    old, new = (cep.read_pages(tmp_path / side, ["page.qmd"]) for side in ("old", "new"))
+    return [f.id for f in cep.orphan_examples(old, new)]
+
+
+A, B = div("def-a") + "\n" + div("exm-a") + "\n", div("thm-b") + "\n"
+E = div("exm-b")
+
+
+@pytest.mark.parametrize("before, after", [
+    (B + E, E),
+    (A + "## Two\n\n" + B + E, A + "## Two\n\n" + E),
+    (A + B + E, A + E),
+    (B + "Prose leads in.\n\n" + E, "Prose leads in.\n\n" + E),
+    (B + E, E + "\n" + B),
+    (B + div("exm-b", "By @thm-b."), "<!--\n" + B + "-->\n" + div("exm-b", "By @thm-b.")),
+    (B + div("exm-b", "By @mcs:def-z."), div("exm-b", "By @mcs:def-z.")),
+    (B + E, div("exm-b", "By @fig-z and @exm-z.")),
+])
+def test_an_example_that_lost_its_partner_is_an_orphan(tmp_path, before, after):
+    assert orphans(tmp_path, before, after) == ["exm-b"]
+
+
+@pytest.mark.parametrize("before, after", [
+    (B + E, B + "New prose.\n\n## New heading\n\n" + E),       # still before it
+    (B + E, div("thm-renamed") + "\n" + E),                     # renamed
+    (B + E, div("exm-b", "By [B](https://x.org/p.html#thm-b).")),  # links where it went
+    (B + E, A + div("exm-b", "By @def-a.")),                    # says what it illustrates now
+    (E, E),                                                     # never had one
+    (B + "## Two\n\n" + E, "## Two\n\n" + E),                  # nor here
+    (B + E, "New.\n\n" + div("exm-new")),                      # a new example
+    (B + E, ALLOW + "\n" + E),
+    (B + E, "::: {.panel-tabset}\n" + B + ":::\n\n" + E),       # wrapped in a tabset
+])
+def test_these_examples_are_not_orphans(tmp_path, before, after):
+    assert orphans(tmp_path, before, after) == []
+
+
+@pytest.mark.parametrize("before", [
+    "---\n\nAfter a rule.\n\n",
+    "---\ntitle: x\n---\n\n",
+    "Use `<!--` here.\n\n",
+    "```x``` is code\n\n",
+    "::: this is prose\n\n",
+])
+def test_these_lines_hide_nothing_after_them(tmp_path, before):
+    assert scan(tmp_path, before + div("thm-a")) == [("missing-example", "thm-a")]
+
+
+def test_a_rule_at_the_top_of_a_subfile_hides_nothing(tmp_path):
+    page = "{{< include _subfiles/_a.qmd >}}\n\n---\n\n" + div("thm-b")
+    assert scan(tmp_path, page, a="---\n\n" + div("thm-a")) == [
+        ("missing-example", "thm-a"), ("missing-example", "thm-b")]
+
+
+def test_an_indented_div_is_code(tmp_path):
+    assert scan(tmp_path, "Prose.\n\n    ::: {#def-code}\n    x\n    :::\n") == []
+
+
+def test_the_allow_comment_needs_a_reason(tmp_path):
+    assert scan(tmp_path, ALLOW + "\n" + div("def-a")) == []
+    assert scan(tmp_path, "Prose.\n" + ALLOW + "\n\n" + div("def-a")) == []
+    assert scan(tmp_path, div("def-a", ALLOW + "\nText.")) == []
+    bare = "<!-- check-example-placement: allow: -->"
+    assert scan(tmp_path, bare + "\n" + div("def-a")) == [("missing-example", "def-a")]
+
+
+def test_the_allow_comment_covers_one_block(tmp_path):
+    page = ALLOW + "\n" + div("thm-a") + "\n" + div("thm-b")
+    assert scan(tmp_path, page) == [("missing-example", "thm-b")]
+
+
+def git(repo, *args):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],  # phi-allow
+                   cwd=repo, check=True, capture_output=True)
+
+
+def run(repo, **env):
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("CEP_")}
+    proc = subprocess.run([sys.executable, str(SCRIPT)], cwd=repo, env={**clean, **env},
+                          capture_output=True, text=True, check=False)
+    return proc.returncode, proc.stdout
+
+
+@pytest.fixture
+def repo(tmp_path):
+    git(tmp_path, "init", "-q")
+    sub = tmp_path / "chapters" / "_subfiles"
+    sub.mkdir(parents=True)
+    (sub / "_thm.qmd").write_text(div("thm-a"))
+    (sub / "_exm.qmd").write_text(div("exm-a"))
+    (tmp_path / "chapters" / "page.qmd").write_text(
+        "{{< include _subfiles/_thm.qmd >}}\n\n{{< include _subfiles/_exm.qmd >}}\n\n"
+        + div("def-old") + "\n")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "base")
+    return tmp_path
+
+
+def commit(repo, name, text):
+    (repo / "chapters" / name).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "change")
+
+
+def page_text(repo):
+    return (repo / "chapters" / "page.qmd").read_text()
+
+
+def test_only_new_findings_are_reported(repo):
+    commit(repo, "page.qmd", page_text(repo) + "\n" + div("thm-new"))
+    code, out = run(repo, CEP_BASE_REF="HEAD~1")
+    assert code == 0
+    assert "#thm-new" in out and "#def-old" not in out
+    assert "::warning file=chapters/page.qmd" in out
+    assert run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true")[0] == 1
+
+
+def test_a_commented_out_include_strands_its_example(repo):
+    commit(repo, "page.qmd", page_text(repo).replace(
+        "{{< include _subfiles/_thm.qmd >}}", "<!-- {{< include _subfiles/_thm.qmd >}} -->"))
+    _, out = run(repo, CEP_BASE_REF="HEAD~1")
+    assert "file=chapters/_subfiles/_exm.qmd,line=1::orphan-example: #exm-a" in out
+
+
+def test_a_new_example_led_into_by_prose_is_not_an_orphan(repo):
+    commit(repo, "page.qmd", page_text(repo) + "\nProse.\n\n" + div("exm-new"))
+    assert "exm-new" not in run(repo, CEP_BASE_REF="HEAD~1")[1]
+
+
+def test_a_removed_example_leaves_its_theorem_without_one(repo):
+    commit(repo, "page.qmd", page_text(repo).replace("{{< include _subfiles/_exm.qmd >}}\n", ""))
+    assert "missing-example: No example follows #thm-a" in run(repo, CEP_BASE_REF="HEAD~1")[1]
+
+
+def test_an_example_shared_with_a_page_without_its_theorem_is_not_new(repo):
+    commit(repo, "other.qmd", "Prose.\n\n{{< include _subfiles/_exm.qmd >}}\n")
+    commit(repo, "third.qmd", "Prose.\n")
+    code, out = run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true")
+    assert code == 0 and "::" not in out
+
+
+def test_a_renamed_page_reports_nothing(repo):
+    git(repo, "mv", "chapters/page.qmd", "chapters/moved.qmd")
+    git(repo, "commit", "-qm", "rename")
+    code, out = run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true")
+    assert code == 0 and "::" not in out
+
+
+def test_it_skips_without_a_base(repo):
+    code, out = run(repo, CEP_FAIL="true")
+    assert code == 0 and "Skipping" in out and "::warning" not in out
+    code, out = run(repo, CEP_FAIL="true", CEP_BASE_REF="nope")
+    assert code == 0 and "::warning::Skipping" in out
+
+
+def test_whole_tree_and_the_inputs_that_narrow_it(repo):
+    whole = {"CEP_WHOLE_TREE": "true", "CEP_FAIL": "true"}
+    assert run(repo, **whole)[0] == 1
+    assert run(repo, **whole, CEP_RULES="orphan-example")[0] == 0
+    assert run(repo, **whole, CEP_PATHS_IGNORE="chapters")[0] == 0
+    assert run(repo, **whole, CEP_GLOBS="other/*.qmd")[0] == 0
+    code, out = run(repo, **whole, CEP_RULES="typo")
+    assert code == 2 and "unknown rule" in out
+
+
+def test_declared_defaults_agree():
+    root = HERE.parent.parent
+    for path in ("check-example-placement/action.yml",
+                 ".github/workflows/check-example-placement.yml"):
+        text = (root / path).read_text()
+        assert f"default: '{cep.DEFAULT_GLOBS}'" in text, path
+        fail = text.split("\n      fail:\n" if "workflows" in path else "\n  fail:\n")[1]
+        default = next(x for x in fail.splitlines() if x.strip().startswith("default:"))
+        assert default.split(":")[1].strip().strip("'") == str(cep._DEFAULT_FAIL).lower(), path
