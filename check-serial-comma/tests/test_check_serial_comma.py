@@ -42,6 +42,21 @@ def flagged(text: str):
     "Add bread, baking or cooking.",
     "# Bias, variance and noise",
     "In practice, we use means, medians and modes.",
+    # A quoted item is still an item, with the comma inside or outside the marks.
+    'Report the "mean", "median" and "mode" of the sample.',
+    'Report the "mean," "median" and "mode" of the sample.',
+    "Report the “mean”, “median” and “mode” of the sample.",
+    # An "or" pair is a list's end unless a note in parentheses follows.
+    "The PR is open, draft or closed.",
+    "A check is green, red or skipped.",
+    # The word after the note is what the last item describes.
+    "Choose apples, pears or dried (sun-dried) plums.",
+    "Choose apples, baked or dried (sun-dried) plums.",
+    # The ")" of an item's label closes no list.
+    "We need a) apples, b) pears and c) plums.",
+    "It drops function words, nouns and verbs (all of them) and names.",
+    # The inch mark opens no quotation.
+    'Cut a 5" pipe, a rod and a "tee" fitting.',
 ])
 def test_missing_serial_comma_is_flagged(text):
     assert flagged(text) == [1]
@@ -58,6 +73,17 @@ def test_missing_serial_comma_is_flagged(text):
     "If the sample is large, the mean and median agree.",
     "For example, a and b differ.",
     "Use e.g., means and medians.",
+    # The list closed before the "and".
+    "It drops function words (this, not, that) and the generic nouns.",
+    # A pair describing the word before it, with a note after it (gha#2552).
+    "It starts with a relation between expressions, inline or displayed (`=` and the like).",
+    # A quoted conjunction is a list item (gha#2552).
+    '- the clause on one side of "if and only if", "iff", "and", or "or" starts',
+    "the clause after “if and only if”, “iff”, “and”, or “or” starts",
+    # A quotation keeps its source's punctuation (gha#2533).
+    'The statement thanks "the farms, the towns and the schools" nearby.',
+    # Its closing period still ends the sentence.
+    'They call it "noise." In practice, a and b differ.',
     "Say whether the sample is large, or not.",
     "It is large, and it is small.",
     "The values are 1,000 and 2,000.",
@@ -69,6 +95,42 @@ def test_missing_serial_comma_is_flagged(text):
 ])
 def test_other_prose_is_not_flagged(text):
     assert flagged(text) == []
+
+
+@pytest.mark.parametrize("text", [
+    "> We thank the farms, the towns and the schools.",
+    "> We thank the farms,\n> the towns and the schools.",
+    "> We thank the farms,\nthe towns and the schools.",
+    "- > We thank the farms, the towns and the schools.",
+    "> - farms, towns and schools",
+])
+def test_blockquote_is_skipped(text):
+    """gha#2533: a verbatim quotation must not be edited."""
+    assert flagged(text) == []
+
+
+def test_an_angle_bracket_inside_a_paragraph_opens_no_blockquote():
+    """Pandoc opens a blockquote only where no paragraph is open."""
+    text = "The threshold is\n> 5 for apples, pears and plums."
+    assert flagged(text) == [2]
+    text = '<span class="x"\n>We fit means, medians and modes.\nReport means, medians and modes.'
+    assert 3 in flagged(text)
+
+
+@pytest.mark.parametrize("gap", ["\n", ":::\n", "- ", "# "])
+def test_text_after_a_blockquote_is_checked(gap):
+    text = f"> Quoted.\n{gap}We fit means, medians and modes."
+    assert flagged(text) == [text.count("\n") + 1]
+
+
+def test_quotation_across_lines_keeps_line_numbers():
+    text = 'It says "farms, towns\nand schools" are\nmeans, medians and modes.'
+    assert flagged(text) == [3]
+
+
+def test_message_quotes_the_source_text():
+    text = 'Report the "mean", "median" and "mode".'
+    assert sc.findings([text]) == [(1, text)]
 
 
 def test_sentence_split_across_lines_is_flagged_on_the_conjunction_line():
