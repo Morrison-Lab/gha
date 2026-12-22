@@ -80,7 +80,8 @@ on:
           Space-separated capital letters (for example `H E`). A use of one as
           an operator, such as `H(p, q)` or `E[X]`, is flagged in every mode,
           with the macros in `macros-file` that print that operator
-          (`\entropyf{...}`). Empty (the default) skips the rule.
+          (`\entropyf{...}`). Needs `macros-file`. Empty (the default)
+          skips the rule.
         type: string
         default: ''
       submodules:

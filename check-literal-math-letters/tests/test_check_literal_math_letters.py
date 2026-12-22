@@ -987,6 +987,14 @@ def test_an_operator_no_macro_prints_is_a_warning(tmp_path, monkeypatch, capsys)
     assert code == 0 and "::warning::No macro in the macros file" in out
 
 
+def test_operators_without_a_macros_file_is_a_warning(tmp_path, monkeypatch, capsys):
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, "By $H(p)$.", LML_LETTERS="J",
+                            LML_OPERATORS="H", LML_MACROS_FILE="")
+    assert code == 0
+    assert "::warning::The operators input needs macros-file" in out
+    assert "No macro in the macros file" not in out
+
+
 def test_a_missing_macros_file_warns_and_keeps_the_check(tmp_path, monkeypatch, capsys):
     code, out = _macros_run(tmp_path, monkeypatch, capsys, "Take $x$.", LML_MACROS_FILE="no/such.qmd")
     assert code == 1

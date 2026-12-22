@@ -97,7 +97,12 @@ from one that examined everything and found nothing.
 - A passage about the notation must be in a `.notation` div to be exempt.
   A heading titled "Notation" is not enough.
 
-## Suggestions from the macros file
+## Rules a caller turns on
+
+The inputs `macros-file` and `operators` are empty by default.
+Each adds nothing until a caller sets it.
+
+### Suggestions from the macros file
 
 Without `macros-file`,
 the check suggests macros from a short list of statistical roles,
@@ -118,7 +123,7 @@ Pick the one whose meaning fits.
 Deprecated macros are left out,
 and a letter that no macro prints keeps its earlier message.
 
-## Operators
+### Operators
 
 `operators: 'H'` flags the letter where it is applied to an argument,
 as in `H(p, q)`, `H\paren{p}`, or `E_{Y}[X]`,

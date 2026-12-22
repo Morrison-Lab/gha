@@ -948,7 +948,12 @@ def main() -> int:
     if macros_file:
         load_macros(macros_file)
     OPERATORS.clear()
-    for letter in os.environ.get("LML_OPERATORS", "").split():
+    operators = os.environ.get("LML_OPERATORS", "").split()
+    if operators and not macros_file:
+        print("::warning::The operators input needs macros-file, which names the macros "
+              "to suggest, so no operator is checked.")
+        operators = []
+    for letter in operators:
         if letter in OPERATOR_MACROS:
             OPERATORS.add(letter)
         else:
