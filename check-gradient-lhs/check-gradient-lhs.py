@@ -37,7 +37,7 @@ _spec.loader.exec_module(engine)
 
 DEFAULT_GLOBS = "*.qmd *.md"
 _DEFAULT_FAIL = False
-ALLOW_RE = re.compile(r"<!--\s*check-gradient-lhs:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-gradient-lhs:\s*allow(?:\s*:.*?)?\s*-->")
 NEVER_RE = re.compile(r"(?!x)x")
 
 # Words that make "gradient" part of a compound noun, as in "gradient descent are".

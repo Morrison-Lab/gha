@@ -87,7 +87,7 @@ DELIMITERS = ("paren", "sb", "cb", "set", "abs", "norm", "angb")
 PAREN_RE = re.compile(
     r"(?<!\\)\\([A-Za-z]+)\\(" + "|".join(DELIMITERS) + r")(?![A-Za-z])\{"
 )
-ALLOW_RE = re.compile(r"<!--\s*check-fform-paren:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-fform-paren:\s*allow(?:\s*:.*?)?\s*-->")
 
 
 class Finding(NamedTuple):

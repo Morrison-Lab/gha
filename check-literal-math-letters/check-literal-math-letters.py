@@ -314,12 +314,12 @@ NOTATION_CLASS_RE = re.compile(r"(?:^|[\s{])\.?notation(?=[\s}]|$)")
 # Anchored to the whole line, so a directive quoted in prose or a code span
 # is not obeyed.
 DIRECTIVE_RE = re.compile(
-    r"^\s*<!--\s*check-literal-math-letters:\s*([a-z-]+)\s*-->\s*$"
+    r"^\s*<!--\s*check-literal-math-letters:\s*([a-z-]+)(?:\s*:.*?)?\s*-->\s*$"
 )
 # An `allow` directive may also sit alone on a blockquote line. Only `allow`:
 # a quoted `ignore-file` is still not obeyed, so a guide can show it as text.
 QUOTED_ALLOW_RE = re.compile(
-    r"^\s*(?:>\s*)+<!--\s*check-literal-math-letters:\s*allow\s*-->\s*$"
+    r"^\s*(?:>\s*)+<!--\s*check-literal-math-letters:\s*allow(?:\s*:.*?)?\s*-->\s*$"
 )
 QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 

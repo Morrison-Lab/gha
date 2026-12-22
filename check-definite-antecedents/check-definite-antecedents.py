@@ -72,7 +72,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
-ALLOW_RE = re.compile(r"<!--\s*check-definite-antecedents:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-definite-antecedents:\s*allow(?:\s*:.*?)?\s*-->")
 
 ADVICE = (
     "name the referent in this div, or link the phrase to where it is "

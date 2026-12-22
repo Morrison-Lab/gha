@@ -74,7 +74,7 @@ ADVICE = (
     "the definition"
 )
 
-ALLOW_RE = re.compile(r"<!--\s*check-definition-expectation:\s*allow\s*-->", re.IGNORECASE)
+ALLOW_RE = re.compile(r"<!--\s*check-definition-expectation:\s*allow(?:\s*:.*?)?\s*-->", re.IGNORECASE)
 SUM_RE = re.compile(r"\\(?:sum|int)(?![A-Za-z])")
 # A probability mass or density: p(x), p_X(x), p_{X \mid Y}(x), f(x), f_X(x), \Pr(...).
 PMF_RE = re.compile(

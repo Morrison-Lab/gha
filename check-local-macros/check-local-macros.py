@@ -85,7 +85,7 @@ DEFINITION_RE = re.compile(
     r"|RenewDocumentCommand|ProvideDocumentCommand|DeclareDocumentCommand"
     r"|def|gdef|edef|xdef)(?![A-Za-z])\*?\s*\{?\s*(\\[A-Za-z@]+)?"
 )
-ALLOW_RE = re.compile(r"<!--\s*check-local-macros:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-local-macros:\s*allow(?:\s*:.*?)?\s*-->")
 
 
 class Finding(NamedTuple):

@@ -88,7 +88,7 @@ DEFAULT_PREFIXES = [
 ]
 
 OPT_OUT_PATTERN = re.compile(
-    r"<!--\s*check-math-definitions:\s*(?:allow-divergence|allow-duplicates|allow|opt-out|ignore|disable)\s*-->",
+    r"<!--\s*check-math-definitions:\s*(?:allow-divergence|allow-duplicates|allow|opt-out|ignore|disable)(?:\s*:.*?)?\s*-->",
     re.IGNORECASE,
 )
 
@@ -98,7 +98,7 @@ SAFE_REPO_NAME = re.compile(r"[A-Za-z0-9._-]+")
 # File-level opt-out: a distinct directive, so a div-level comment never
 # exempts the rest of the file.
 FILE_OPT_OUT_PATTERN = re.compile(
-    r"<!--\s*check-math-definitions:\s*ignore-file\s*-->",
+    r"<!--\s*check-math-definitions:\s*ignore-file(?:\s*:.*?)?\s*-->",
     re.IGNORECASE,
 )
 

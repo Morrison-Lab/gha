@@ -97,17 +97,33 @@ def mask_markdown_line(
     Code spans are filled with ``code_fill``, so a caller can hold them as a
     character of its own and tell them apart from real spaces.
     """
-    out = line
+    out = []
+    pos = 0
     if in_comment:
-        end = out.find("-->")
+        end = line.find("-->")
         if end < 0:
             return "", True
-        out, in_comment = " " * (end + 3) + out[end + 3:], False
-    out = blank_closed_comments(out)
-    start = out.find("<!--")
-    if start >= 0:
-        out, in_comment = out[:start], True
-    return mask_code_spans(out, code_fill), in_comment
+        pos = end + 3
+        out.append(" " * pos)
+    # Whichever opens first wins: a comment opener in a code span is text, and
+    # so is a backtick in a comment.
+    span = CODE_SPAN_RE.search(line, pos)
+    while True:
+        if span and span.start() < pos:
+            span = CODE_SPAN_RE.search(line, pos)
+        start = line.find("<!--", pos)
+        if span and (start < 0 or span.start() < start):
+            out += [line[pos:span.start()], code_fill * len(span.group(0))]
+            pos = span.end()
+            continue
+        if start < 0:
+            return "".join(out) + line[pos:], False
+        out.append(line[pos:start])
+        end = line.find("-->", start + 4)
+        if end < 0:
+            return "".join(out), True
+        pos = end + 3
+        out.append(" " * (pos - start))
 
 
 def math_spans(line: str, in_display: bool) -> Tuple[List[Tuple[int, int]], bool]:

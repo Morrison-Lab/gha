@@ -116,7 +116,7 @@ HEADING_RE = re.compile(r"^#{1,6}\s+(?P<title>.+?)\s*(?:\{[^}]*\})?\s*$")
 # whose next-line `---` is a thematic break rather than an underline.
 SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
-FILE_OPT_OUT_RE = re.compile(r"<!--\s*check-term-links:\s*ignore-file\s*-->", re.I)
+FILE_OPT_OUT_RE = re.compile(r"<!--\s*check-term-links:\s*ignore-file(?:\s*:.*?)?\s*-->", re.I)
 LINE_OPT_OUT_RE = re.compile(
     r"<!--\s*check-term-links:\s*(?:allow|ignore)(?:\s*:(?:(?!-->).)*)?\s*-->", re.I
 )

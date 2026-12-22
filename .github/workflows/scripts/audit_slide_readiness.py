@@ -43,13 +43,22 @@ PASSING = ("success", "skipped", "neutral")
 PAGE_SIZE = 100
 
 
+def is_finished(run: dict) -> bool:
+    """Whether a check run has ended.
+
+    GitHub can leave `status` at `in_progress` on a run that has a conclusion
+    and an end time (gha#2485). It sets both only when a run ends.
+    """
+    return run["status"] == "completed" or bool(run.get("conclusion") and run.get("completed_at"))
+
+
 def blocking_runs(check_runs: list[dict], exempt: set[str]) -> list[dict]:
     """Return the check runs that are unfinished or not green, minus the exempt names."""
     return [
         run
         for run in check_runs
         if run["name"] not in exempt
-        and (run["status"] != "completed" or run.get("conclusion") not in PASSING)
+        and (not is_finished(run) or run.get("conclusion") not in PASSING)
     ]
 
 

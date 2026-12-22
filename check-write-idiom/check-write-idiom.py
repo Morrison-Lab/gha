@@ -71,7 +71,7 @@ WRITE_RE = re.compile(
     r"^\s*(?:(?:[-*]|\d+[.)])\s+)?(?:\(?[A-Za-z0-9]{1,4}\)\s*)?"
     r"(Write (?:the|a|an)) "
 )
-ALLOW_RE = re.compile(r"<!--\s*check-write-idiom:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-write-idiom:\s*allow(?:\s*:.*?)?\s*-->")
 
 MESSAGE = (
     '"Write ..." means derive, express, state or give here; name the action '
