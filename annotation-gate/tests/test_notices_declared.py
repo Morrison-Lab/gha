@@ -88,6 +88,14 @@ def test_notice_is_allowed_or_declared(name, number, line, message):
     assert is_allowed or is_declared, f"{name}:{number}: {message}\n{REMEDY}"
 
 
+def test_opencode_retry_warnings_are_allowed():
+    text = (ROOT / ".github/workflows/opencode-code-review.yml").read_text(encoding="utf-8")
+    retries = [VALUE.sub("1", m) for m in re.findall(r'::warning::(OpenCode attempt .*)"', text)]
+    assert len(retries) == 2
+    assert all(any(p.search(m) for p in allowed()) for m in retries), retries
+    assert not any(p.search("OpenCode review failed after 3 attempts.") for p in allowed())
+
+
 @pytest.mark.parametrize("row", declared(), ids=lambda row: f"{row['file']} {row['message']}")
 def test_declared_notice_still_exists_and_gates(row):
     lines = [(line, message) for name, _, line, message in FOUND if name == row["file"] and row["message"] in line]
