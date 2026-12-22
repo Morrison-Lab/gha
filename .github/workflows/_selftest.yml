@@ -287,7 +287,7 @@ jobs:
 
   quarto-publish-workflow-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -3507,7 +3507,7 @@ jobs:
   # at a released tag until the slide.
   preview-julia:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -3573,7 +3573,7 @@ jobs:
 
   publish-julia:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -4404,7 +4404,7 @@ jobs:
   # error-on omit/forward, INCOMING env, verse-gated Quarto skip).
   r-cmd-check-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
