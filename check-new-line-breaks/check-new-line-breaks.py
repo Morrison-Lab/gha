@@ -55,6 +55,13 @@ Configuration (all via environment variables, set by the composite action):
                     row with the sentence and clause rules, and flag the row
                     when a cell fails (a row cannot take a line break, so
                     the fix is moving the prose out); default "false".
+  NLB_CLAUSE_MARKERS
+                    "true" => also warn on a line that carries on past a
+                    word that opens a clause ("because", ", so", "when");
+                    default "false". Always a warning, whatever NLB_FAIL is.
+  NLB_CLAUSE_MARKER_MIN_BEFORE
+                    Minimum *visible* characters before that word, inclusive
+                    (default: 20). Ignored when NLB_CLAUSE_MARKERS is false.
   NLB_SCOPE         "auto" (default) => scope from the working tree when a
                     *tracked* file it matches carries a change, else from
                     HEAD; "worktree" => always scope from the working tree;
@@ -739,6 +746,10 @@ _DEFAULT_CLAUSE_BREAKS = True
 _DEFAULT_CLAUSE_MIN_LENGTH = 80
 # Off by default, so no caller starts failing on table rows without opting in.
 _DEFAULT_TABLE_CELLS = False
+# Off by default and warn-only: a marker word is weaker evidence than a
+# semicolon, and existing callers did not ask for it (gha#2203).
+_DEFAULT_CLAUSE_MARKERS = False
+_DEFAULT_CLAUSE_MARKER_MIN_BEFORE = 20
 
 
 def strip_inline_markup(text: str) -> str:
@@ -830,20 +841,65 @@ def has_late_semicolon(text: str, min_length: int = _DEFAULT_CLAUSE_MIN_LENGTH) 
     return 0 < semicolon < len(stripped) - 1
 
 
+# The closed list of phrases that open a clause (gha#2203). Add one only with
+# a flagged and an unflagged test case. After a coordinator (", and") only a
+# pronoun counts, since ", and the c" is usually the last item of a list.
+_CLAUSE_MARKER_RE = re.compile(
+    r"""(?<=\s)(?:
+        (?:exactly\s+|only\s+|even\s+|just\s+)?(?:when|if)\b(?!-)
+      | because\b(?!\s+of\b)
+      | since\b(?!\s+(?:\d|then\b))
+      | (?:although|though|unless|whenever|whereas|while|whose)\b
+      | so\s+that\b
+      | (?:at|by|for|from|in|on|to|with)\s+which\b
+      )
+    | (?<=,\s)(?:
+        so\b(?!\s+(?:far|long|much|many)\b)
+      | as\b(?!\s+(?:well|long|far|in|a|an)\b)
+      | (?:which|where)\b
+      | (?:and|but|or)\s+(?:it|they|we|you|he|she|there|then|that\s+is)\b
+      )""",
+    re.IGNORECASE | re.VERBOSE,
+)
+
+
+def clause_marker(
+    text: str, min_before: int = _DEFAULT_CLAUSE_MARKER_MIN_BEFORE
+) -> Optional[str]:
+    """Return the first mid-line phrase in ``text`` that opens a clause.
+
+    Only a phrase with at least ``min_before`` visible characters before it
+    counts: a line that starts with the word already breaks in the right
+    place, and a short lead-in ("Then, when ...") is not a clause.
+    A phrase that ends the line opens no clause on it.
+    """
+    if text.startswith(":::"):
+        return None
+    stripped = strip_inline_markup(text).strip()
+    for match in _CLAUSE_MARKER_RE.finditer(stripped):
+        if match.start() >= min_before and match.end() < len(stripped.rstrip(",:;.")):
+            return match.group(0)
+    return None
+
+
 def classify_line(
     content: str,
     clause_breaks: bool = _DEFAULT_CLAUSE_BREAKS,
     clause_min_length: int = _DEFAULT_CLAUSE_MIN_LENGTH,
+    marker_min_before: Optional[int] = None,
 ) -> Optional[str]:
     """Return the reason ``content`` is flagged, or None when it is clean.
 
     Rule 4 (the MUST) is checked first, so a line that breaks both rules is
-    reported once, against the stronger one.
+    reported once, against the stronger one. The clause-marker check comes
+    last, and only runs when ``marker_min_before`` is given.
     """
     if len(split_sentences(content)) > 1:
         return "sentence"
     if clause_breaks and has_late_semicolon(content, clause_min_length):
         return "clause"
+    if marker_min_before is not None and clause_marker(content, marker_min_before):
+        return "clause-marker"
     return None
 
 
@@ -1284,7 +1340,14 @@ _REASON_MESSAGES = {
         " row cannot take a line break; keep the cell short and move its"
         " prose out of the table"
     ),
+    "clause-marker": (
+        "Line carries on past a word that opens a clause (such as 'because',"
+        " 'when' or ', so'); consider a break before that word"
+    ),
 }
+
+# Reasons that stay warnings even when ``fail`` is true (gha#2203).
+_WARN_ONLY_REASONS = frozenset({"clause-marker"})
 
 
 def find_violations(
@@ -1295,6 +1358,7 @@ def find_violations(
     clause_min_length: int = _DEFAULT_CLAUSE_MIN_LENGTH,
     scope_mode: str = "auto",
     table_cells_check: bool = _DEFAULT_TABLE_CELLS,
+    marker_min_before: Optional[int] = None,
 ) -> Tuple[List[Violation], bool]:
     """Return (violations, skipped). violations is empty and skipped is True
     whenever there's no diff to check against -- either base_ref was never
@@ -1308,6 +1372,9 @@ def find_violations(
     changes to a matched file, else committed-only), ``"worktree"``
     (always widen), or ``"committed"`` (never widen, even when the tree is
     dirty -- CI's own behavior, forced).
+
+    ``marker_min_before`` turns the clause-marker check on for prose lines
+    (never table cells, which cannot take a break); None leaves it off.
     """
     if not base_ref:
         return [], True
@@ -1369,7 +1436,9 @@ def find_violations(
                 reason = table_cell_reason(raw, clause_breaks, clause_min_length)
             else:
                 content = line_content(raw)
-                reason = classify_line(content, clause_breaks, clause_min_length)
+                reason = classify_line(
+                    content, clause_breaks, clause_min_length, marker_min_before
+                )
             if reason is not None:
                 preview = content if len(content) <= 80 else content[:77] + "..."
                 # Moved-content exemption (gha#684): an added line whose
@@ -1471,10 +1540,15 @@ def main() -> int:
     clause_min_length = _env_int("NLB_CLAUSE_MIN_LENGTH", _DEFAULT_CLAUSE_MIN_LENGTH)
     scope_mode = _env_choice("NLB_SCOPE", "auto", _SCOPE_CHOICES)
     table_cells_check = _env_flag("NLB_TABLE_CELLS", _DEFAULT_TABLE_CELLS)
+    marker_min_before = None
+    if _env_flag("NLB_CLAUSE_MARKERS", _DEFAULT_CLAUSE_MARKERS):
+        marker_min_before = _env_int(
+            "NLB_CLAUSE_MARKER_MIN_BEFORE", _DEFAULT_CLAUSE_MARKER_MIN_BEFORE
+        )
 
     violations, skipped = find_violations(
         base_ref, globs, ignore, clause_breaks, clause_min_length, scope_mode,
-        table_cells_check,
+        table_cells_check, marker_min_before,
     )
 
     if skipped:
@@ -1492,8 +1566,11 @@ def main() -> int:
         print("No lines missing semantic breaks.")
         return 0
 
-    severity = "error" if fail else "warning"
+    blocking = 0
     for violation in violations:
+        blocks = fail and violation.reason not in _WARN_ONLY_REASONS
+        blocking += blocks
+        severity = "error" if blocks else "warning"
         message = _REASON_MESSAGES[violation.reason]
         print(f"::{severity} file={violation.path},line={violation.line}::"
               f"{message}: {violation.preview}")
@@ -1502,7 +1579,7 @@ def main() -> int:
         f"\n{len(violations)} line(s) need a semantic break. "
         f"Consider a semantic-break pass (one clause/sentence per line)."
     )
-    return 1 if fail else 0
+    return 1 if blocking else 0
 
 
 if __name__ == "__main__":

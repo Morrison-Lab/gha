@@ -24,3 +24,4 @@ jobs:
     #                                          # semicolon clause check (on by default)
     #   clause-min-length: 100                 # raise the clause check's length gate
     #   table-cells: true                      # also check pipe-table cells
+    #   clause-markers: true                   # also warn on a mid-line 'because', ', so', 'when', ...
