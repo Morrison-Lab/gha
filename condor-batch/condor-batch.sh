@@ -129,6 +129,14 @@
 # CONDOR_IDLE_MINUTES. A resubmitted job that never starts ends the run with
 # exit 70; it does not move to the next head.
 #
+# CONDOR_RECONNECT_MINUTES (default 15, 0 for never, at most 120) limits how long
+# the script tries to reach the head again after the connection drops while it
+# waits for the job, as when the head reboots (gha#2301). The job stays in the
+# head's queue through a reboot, so the script goes on waiting for that same job
+# and never submits a second one. Each drop gets this limit anew, at most 5
+# times, and none lasts past CONDOR_WAIT_MINUTES. When the head does not come
+# back in time, the script exits 70.
+#
 # Exit codes: the last failing step's code, or 0; 71 = refused (too few steps);
 # 70 = the cluster could not run the job normally (copy or ssh failed, the
 # job was held, removed or aborted, condor_wait failed, or the job did not end
@@ -295,6 +303,8 @@ resubmit_secs="${CONDOR_RESUBMIT_SECONDS:-60}"
 # At most 600: past STALE_MINUTES (at least 15), another job's sweep could take
 # the run directory, whose job is not queued during this wait.
 { [[ "$resubmit_secs" =~ ^[0-9]{1,5}$ ]] && [ "$((10#$resubmit_secs))" -le 600 ]; } || { echo "CONDOR_RESUBMIT_SECONDS must be a whole number from 0 to 600: $resubmit_secs" >&2; exit 64; }
+reconnect_min="${CONDOR_RECONNECT_MINUTES:-15}"
+{ [[ "$reconnect_min" =~ ^[0-9]{1,3}$ ]] && [ "$((10#$reconnect_min))" -le 120 ]; } || { echo "CONDOR_RECONNECT_MINUTES must be a whole number from 0 to 120: $reconnect_min" >&2; exit 64; }
 # A job that does not start within CONDOR_IDLE_MINUTES on one head is moved to
 # the next head in this order (gha#2087): the script runs itself again with the
 # untried heads, in order (CONDOR_HEAD_TRY > 1), and a run directory of its own.
@@ -612,16 +622,17 @@ fi
 # shellcheck disable=SC2090
 trap 'printf "%s\n" "$clean_script" | ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" report || true; rm -rf "$pack_dir"; exit 143' TERM INT HUP
 
-# The remote script runs on the head: it writes the job and submits it once.
-rc=0
+# The remote script runs on the head, in three parts: remote_start, then
+# remote_submit (which writes the job) or, after a dropped connection,
+# remote_resume, and then remote_wait, which submits a new job and waits for it.
+# read ends at the end of the text, so it always returns 1.
 # A desktop head has no cluster home, so a cluster-home image path never applies.
 # Clear a copy, not CONDOR_IMAGE itself: that is exported, and a retry on the
 # next head (the exec below) inherited the empty value, so a cluster head ran
 # the steps on its host R with no image (gha#2488).
 cluster_image="${CONDOR_IMAGE:-}"
 [ "$desktop" != 1 ] || cluster_image=
-# The head runs sweep_runs's definition, then the script below.
-ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" "$resubmits" "$resubmit_secs" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
+IFS= read -r -d '' remote_start <<'REMOTE' || true
 set -euo pipefail
 # The job script, submit file and logs stay owner-only, like the tarball.
 umask 077
@@ -629,11 +640,15 @@ umask 077
 # stands for "no transferred image".
 dir=$1 cpus=$2 mem=$3 disk=$4 desktop=$5 sent_image=$6 image=${7:-.} out=${8:-.} wait_min=${9:-.} idle_min=${10:-.}
 stale_min=${11:-60} orphan_hours=${12:-24} old_root=${13:-.} resubmits=${14:-0} resubmit_secs=${15:-60}
+# elapsed is a dot for a new job, and otherwise the seconds since it was started.
+elapsed=${16:-.}
 [ "$image" != . ] || image=
 # A relative old root is under the login home, where the shell starts.
 [ "$old_root" = . ] || old_root=$(cd "$old_root" 2>/dev/null && pwd -P) || old_root=.
 cd "$dir"
 dir=$PWD
+REMOTE
+IFS= read -r -d '' remote_submit <<'REMOTE' || true
 # A default ACL on the root overrides the umask, so set the mode outright: no
 # one else can then reach the logs, which hold the steps' output.
 chmod 700 .
@@ -735,23 +750,66 @@ $out_attr
 $env_attr
 queue 1
 SUB
-# spent is how long the earlier submissions took, so CONDOR_WAIT_MINUTES counts
-# from the first one.
-attempt=1 spent=0 submitted_at=$SECONDS
+attempt=1 submitted=
+REMOTE
+IFS= read -r -d '' remote_resume <<'REMOTE' || true
+# The shell that waited before the connection dropped may still run, since a
+# lost network does not end it. Stop it, so that only one shell reads, resubmits
+# or removes this job. Without -ww, ps cuts the command line at the terminal's
+# width, or at $COLUMNS, and the folder name at its end is lost.
+old=$(cat .waiter 2>/dev/null) || old=
+case "$old" in
+  ''|*[!0-9]*) ;;
+  *) case "$(ps -ww -o args= -p "$old" 2>/dev/null)" in *"${dir##*/}"*) kill "$old" 2>/dev/null || true ;; esac ;;
+esac
+# Claim the job now, so a connection made after another drop stops this shell.
+echo "$$" > .waiter
+# A condor_submit that was running when the connection dropped may still finish,
+# so give its job log 30 s to appear before calling the queue empty.
+for _ in 1 2 3 4 5 6; do [ ! -s condor.log ] || break; sleep 5; done
+# The job's own log says which job this is: .cluster-id may be missing, or name
+# the job before a resubmission.
+[ ! -s condor.log ] || sed -n 's/^000 (0*\([0-9][0-9]*\)\..*/\1/p' condor.log | tail -n 1 > .cluster-id
+if [ ! -s .cluster-id ] || [ ! -s condor.log ]; then
+  echo "condor-batch: no job was in the queue when the connection dropped" >&2
+  cd / && rm -rf "$dir"
+  exit 70
+fi
+echo "condor-batch: connected to $(hostname) again; still waiting for cluster $(cat .cluster-id)" >&2
+# Each held attempt left its log as condor.log.<attempt>.
+attempt=1 submitted=1
+while [ -e "condor.log.$attempt" ]; do attempt=$((attempt + 1)); done
+REMOTE
+IFS= read -r -d '' remote_wait <<'REMOTE' || true
+echo "$$" > .waiter
+# spent is how long the earlier submissions took, or the wait before the
+# connection dropped, so CONDOR_WAIT_MINUTES counts from the first submission.
+[ "$elapsed" != . ] || elapsed=0
+spent=$elapsed waiting_since=$SECONDS
 while :; do
   # The first submission fails with condor_submit's own code, as it always has.
   # A resubmission that fails is the cluster's trouble, not a step's.
-  condor_submit .condor.sub | tee .submit.out || {
-    submit_rc=$?
-    [ "$attempt" = 1 ] || { echo "condor-batch: resubmitting the job failed" >&2; exit 70; }
-    exit "$submit_rc"
-  }
-  sed -n 's/.*submitted to cluster \([0-9][0-9]*\)\..*/\1/p' .submit.out > .cluster-id
+  # After a dropped connection the job is already in the queue.
+  if [ -z "$submitted" ]; then
+    condor_submit .condor.sub | tee .submit.out || {
+      submit_rc=$?
+      [ "$attempt" = 1 ] || { echo "condor-batch: resubmitting the job failed" >&2; exit 70; }
+      exit "$submit_rc"
+    }
+    sed -n 's/.*submitted to cluster \([0-9][0-9]*\)\..*/\1/p' .submit.out > .cluster-id
+  fi
+  submitted=
   wait_rc=0 wait_args=() waited=0 late=
   if [ "$idle_min" != . ] && [ -s .cluster-id ]; then
     # A job still idle (JobStatus 1) after the idle limit is removed below, so
     # the runner takes over; one that started is waited for as usual (gha#2085).
     waited=$((10#$idle_min * 60))
+    if [ "$wait_min" != . ]; then
+      # After a dropped connection less than the idle limit may be left.
+      left=$((10#$wait_min * 60 - spent))
+      [ "$left" -gt 0 ] || left=1
+      [ "$waited" -le "$left" ] || waited=$left
+    fi
     idle_rc=0
     condor_wait -wait "$waited" condor.log || idle_rc=$?
     if [ "$idle_rc" -ne 0 ]; then
@@ -763,7 +821,8 @@ while :; do
       # removed a render 20 minutes in (gha#2488).
       started=0
       [ ! -f condor.log ] || ! grep -q '^001 (' condor.log || started=1
-      if [ "$status" = 1 ] && [ "$started" = 0 ]; then
+      # A window cut short by the wait limit says nothing about the idle limit.
+      if [ "$status" = 1 ] && [ "$started" = 0 ] && [ "$waited" -eq "$((10#$idle_min * 60))" ]; then
         late="did not start within $idle_min minutes" wait_rc=$idle_rc waited=-1
       fi
     else
@@ -798,7 +857,7 @@ while :; do
       END { if (gone && reason != "" && code == "1" && who != me) print reason }' condor.log)
   fi
   [ -n "$reason" ] || break
-  spent=$((SECONDS - submitted_at + 10#$resubmit_secs))
+  spent=$((elapsed + SECONDS - waiting_since + 10#$resubmit_secs))
   if [ "$wait_min" != . ]; then
     need=0; [ "$idle_min" = . ] || need=$((10#$idle_min * 60))
     if [ $((10#$wait_min * 60 - spent)) -le "$need" ]; then
@@ -810,9 +869,13 @@ while :; do
   [ ! -f out.log ] || cat out.log
   [ ! -f err.log ] || cat err.log >&2
   echo "condor-batch: the cluster held and removed the job: $reason; resubmitting it in $((10#$resubmit_secs)) s ($attempt of at most $((10#$resubmits)))" >&2
-  mv condor.log "condor.log.$attempt"
   rm -f out.log err.log output.tar.gz
   sleep "$((10#$resubmit_secs))"
+  # A newer connection may have taken the job over during the sleep.
+  [ "$(cat .waiter)" = "$$" ] || { echo "condor-batch: another connection waits for this job now" >&2; exit 70; }
+  # Move the log only now: a connection dropped during the sleep finds the held
+  # job in condor.log when it is made again, and resubmits it.
+  mv condor.log "condor.log.$attempt"
   attempt=$((attempt + 1))
 done
 [ ! -f out.log ] || cat out.log
@@ -892,7 +955,43 @@ if [ -z "$late" ]; then
 fi
 exit 70
 REMOTE
-) || rc=$?
+# The first pass submits the job and waits for it. After a dropped connection the
+# next one only waits for it again, given the seconds since it was submitted
+# (gha#2301). A head that goes down without closing the connection is noticed
+# after 5 minutes without an answer.
+reconnect_secs="${CONDOR_RECONNECT_SECONDS:-20}"
+[[ "$reconnect_secs" =~ ^[0-9]{1,3}$ ]] || reconnect_secs=20
+limit=(); command -v timeout >/dev/null && limit=(timeout -k 10 60)
+job_since=$SECONDS elapsed=. part=$remote_submit drops=0
+while :; do
+  rc=0
+  # The head runs sweep_runs's definition, then the parts.
+  ssh "${ssh_opts[@]}" -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" "$resubmits" "$resubmit_secs" "$elapsed" \
+    < <(printf '%s\n' "$sweep_fn" "$remote_start" "$part" "$remote_wait") || rc=$?
+  [ "$rc" -eq 255 ] && [ "$drops" -lt 5 ] && [ "$((10#$reconnect_min))" -gt 0 ] || break
+  drops=$((drops + 1))
+  echo "the connection to $head_host dropped; trying to reach it again for up to $((10#$reconnect_min)) min" >&2
+  until=$((SECONDS + 10#$reconnect_min * 60))
+  if [ "$wait_min" != . ] && [ "$until" -gt "$((job_since + 10#$wait_min * 60))" ]; then
+    until=$((job_since + 10#$wait_min * 60))
+  fi
+  # Try the head until the run directory is there again. Stop when the time is
+  # up, or when the directory is gone from a root that is there; a root that is
+  # missing may not be mounted yet.
+  probe_rc=255
+  while [ "$SECONDS" -lt "$until" ]; do
+    probe_rc=0
+    # shellcheck disable=SC2016
+    printf '%s\n' '[ ! -d "$1" ] || exit 0; [ ! -d "${1%/*}" ] || exit 3; exit 4' |
+      ${limit[@]+"${limit[@]}"} ssh "${ssh_opts[@]}" -o ConnectTimeout=15 "$head_host" bash -s -- "$root/$run" 2>/dev/null || probe_rc=$?
+    case "$probe_rc" in 0|3) break ;; esac
+    # In the background, so a signal to this script is handled at once.
+    sleep "$reconnect_secs" & wait "$!" || true
+  done
+  [ "$probe_rc" -ne 3 ] || echo "the run directory is gone from $head_host" >&2
+  [ "$probe_rc" -eq 0 ] || break
+  part=$remote_resume elapsed=$((SECONDS - job_since))
+done
 if [ "$rc" -eq 255 ]; then
   # The connection dropped, so the job may still be queued with nobody waiting
   # for it: remove it now if the head answers, and otherwise leave the state

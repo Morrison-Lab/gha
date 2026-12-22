@@ -19,6 +19,13 @@ SSH_STUB = """\
 echo "ssh $*" >> "$STUB_LOG"
 [ -z "${STUB_SSH_SLEEP:-}" ] || exec sleep "$STUB_SSH_SLEEP"
 [ -z "${STUB_SSH_RC:-}" ] || exit "$STUB_SSH_RC"
+# STUB_SSH_DOWN fails the calls it numbers, such as "2 3", as a rebooting head does.
+c=$(cat "$STUB_LOG.cn" 2>/dev/null || echo 0); c=$((c + 1)); echo "$c" > "$STUB_LOG.cn"
+case " ${STUB_SSH_DOWN:-} " in *" $c "*) echo "System is going down." >&2; exit 255 ;; esac
+# STUB_SSH_DROPS cuts the first connections once their job is being waited for.
+if [ "$(cat "$STUB_LOG.dn" 2>/dev/null || echo 0)" -lt "${STUB_SSH_DROPS:-0}" ]; then
+  case " $* " in *"ServerAliveInterval"*) export STUB_DROP=1 ;; esac
+fi
 case " $* " in *" ${STUB_SSH_FAIL_HOST:-none-} "*) exit 255 ;; esac
 # A call naming STUB_SSH_FAIL_PATH fails, so it is recorded and never run here.
 case " $* " in *"${STUB_SSH_FAIL_PATH:-//none//}"*) exit 255 ;; esac
@@ -35,7 +42,10 @@ args="$*"
 [ -z "${STUB_SSH_NO_READER:-}" ] || { exec 2> >(:); sleep 0.3; }
 # A call naming STUB_SSH_DROP_AFTER runs, then its connection drops.
 case " $args " in *" ${STUB_SSH_DROP_AFTER:-none-} "*) eval "$args"; exit 255 ;; esac
-eval "exec $args"
+[ -n "${STUB_DROP:-}${STUB_DROP_IN_SLEEP:-}" ] || eval "exec $args"
+eval "$args"; rc=$?
+[ ! -e "$STUB_LOG.dropped" ] || { rm "$STUB_LOG.dropped"; exit 255; }
+exit "$rc"
 """
 
 RSYNC_STUB = """\
@@ -70,6 +80,14 @@ fi
 WAIT_STUB = """\
 echo "condor_wait $*" >> "$STUB_LOG"
 [ -z "${STUB_WAIT_SLEEP:-}" ] || sleep "$STUB_WAIT_SLEEP"
+if [ -n "${STUB_DROP:-}" ]; then
+  # The head goes down: the remote shell that waits here dies with it.
+  echo $(($(cat "$STUB_LOG.dn" 2>/dev/null || echo 0) + 1)) > "$STUB_LOG.dn"
+  touch "$STUB_LOG.dropped"; [ -z "${STUB_LOST_DIR:-}" ] || rm -rf "$PWD"
+  kill -9 "$PPID"; exit 1
+fi
+# A job that already ended returns at once, with nothing added to its log.
+[ -z "${STUB_DROP_IN_SLEEP:-}" ] || ! grep -q '^009 (' condor.log || exit 0
 w=$(cat "$STUB_LOG.wn" 2>/dev/null || echo 0); w=$((w + 1)); echo "$w" > "$STUB_LOG.wn"
 if [ "${STUB_RESOURCES:-}" = evicted-aborted ]; then
   # Evicted, then removed: no job-terminated event follows.
@@ -112,6 +130,22 @@ fi
 exit "${STUB_WAIT_RC:-0}"
 """
 
+
+# Only the remote shell sleeps beside a .waiter file. STUB_DROP_IN_SLEEP cuts the
+# connection once there; STUB_GRACE skips the wait for a late job log, and "late"
+# writes that log, as a condor_submit that outlived the drop would.
+SLEEP_STUB = """\
+if [ -e .waiter ] && [ -n "${STUB_DROP_IN_SLEEP:-}" ] && [ ! -e "$STUB_LOG.slept" ]; then
+  touch "$STUB_LOG.slept" "$STUB_LOG.dropped"; kill -9 "$PPID"; exit 1
+fi
+[ ! -e .waiter ] || [ -z "${STUB_TAKEN_OVER:-}" ] || echo 1 > .waiter
+if [ -e .waiter ] && [ -n "${STUB_GRACE:-}" ]; then
+  echo "grace $*" >> "$STUB_LOG"
+  [ "$STUB_GRACE" != late ] || echo "000 (077.000.000) 2026-11-17 10:00:00 Job submitted" > condor.log
+  exit 0
+fi
+exec "$(PATH="${PATH#*:}" command -v sleep)" "$@"
+"""
 
 RM_STUB = 'echo "condor_rm $*" >> "$STUB_LOG"\n'
 
@@ -192,6 +226,7 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
     _stub(bin_dir / "condor_submit", SUBMIT_STUB)
     _stub(bin_dir / "condor_wait", WAIT_STUB)
     _stub(bin_dir / "condor_rm", RM_STUB)
+    _stub(bin_dir / "sleep", SLEEP_STUB)
     _stub(bin_dir / "condor_q", Q_STUB)
     _stub(bin_dir / "condor_status", STATUS_STUB)
     if extra_env.pop("STUB_FLOCK_FAIL", ""):
@@ -223,6 +258,9 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
         # passes CONDOR_DESKTOP_ROOT="" itself.
         "CONDOR_DESKTOP_ROOT": str(tmp_path / "desk-ci"),
         "STUB_LOG": str(log),
+        # A dropped connection fails at once unless a test asks for the retry.
+        "CONDOR_RECONNECT_MINUTES": "0",
+        "CONDOR_RECONNECT_SECONDS": "0",
         **extra_env,
     }
     # A fixed, permissive umask, so the file modes a test reads come from the
@@ -677,6 +715,167 @@ def test_dropped_connection_keeps_the_state_file_for_the_cancel_step(tmp_path):
     assert proc.returncode == 70
     lines = (state / "42.state").read_text().splitlines()
     assert lines == ["h.example", "922", str(tmp_path / "ci" / "42")]
+
+
+def test_a_job_outlives_a_reboot_of_its_head(tmp_path):
+    # gha#2301: the head went down five minutes into the job. The connection
+    # drops, two tries fail while the head is down, and the third gets through.
+    state = tmp_path / "state"
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="3", STUB_QUEUE_LOG="1", STUB_SSH_DROPS="1",
+                       STUB_SSH_DOWN="2 3", CONDOR_RECONNECT_MINUTES="1", CONDOR_STATE_DIR=str(state))
+    assert proc.returncode == 3, proc.stderr
+    assert _count(calls, "condor_submit") == 1
+    assert _count(calls, "condor_rm") == 0
+    assert "the connection to" in proc.stderr
+    assert "still waiting for cluster 77" in proc.stderr
+    assert not (tmp_path / "ci" / "42").exists()
+    assert list(state.iterdir()) == []
+
+
+def test_a_head_that_stays_down_exits_70_and_keeps_the_record(tmp_path):
+    state = tmp_path / "state"
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_SSH_DROPS="1",
+                       STUB_SSH_DOWN=" ".join(map(str, range(2, 5000))),
+                       CONDOR_RECONNECT_MINUTES="1", CONDOR_RECONNECT_SECONDS="70",
+                       CONDOR_STATE_DIR=str(state))
+    assert proc.returncode == 70
+    assert "ssh to the cluster head failed" in proc.stderr
+    assert _count(calls, "condor_submit") == 1
+    assert (state / "42.state").exists()
+
+
+def test_a_head_that_keeps_dropping_is_given_up(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_SSH_DROPS="99",
+                       CONDOR_RECONNECT_MINUTES="1")
+    assert proc.returncode == 70
+    assert proc.stderr.count("trying to reach it again") == 5
+    assert _count(calls, "condor_submit") == 1
+
+
+def test_a_lost_run_directory_ends_the_retry_at_once(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_SSH_DROPS="1",
+                       STUB_LOST_DIR="1", CONDOR_RECONNECT_MINUTES="1")
+    assert proc.returncode == 70
+    assert "the run directory is gone" in proc.stderr
+    assert _count(calls, "condor_submit") == 1
+
+
+def test_a_drop_before_the_job_was_queued_exits_70(tmp_path):
+    # No submit event was written, so there is no job to go on waiting for.
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_SSH_DROPS="1",
+                       STUB_GRACE="none", CONDOR_RECONNECT_MINUTES="1")
+    assert proc.returncode == 70
+    assert "no job was in the queue" in proc.stderr
+    assert _count(calls, "grace 5") == 6
+    assert _count(calls, "condor_submit") == 1
+    assert not (tmp_path / "ci" / "42").exists()
+
+
+def test_a_job_log_written_just_after_the_drop_is_waited_for(tmp_path):
+    # The condor_submit that was running when the connection dropped can still finish.
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_SSH_DROPS="1",
+                       STUB_GRACE="late", CONDOR_RECONNECT_MINUTES="1")
+    assert proc.returncode == 0, proc.stderr
+    assert "still waiting for cluster 77" in proc.stderr
+    assert _count(calls, "condor_submit") == 1
+
+
+def test_a_drop_during_the_resubmission_delay_still_resubmits(tmp_path):
+    # An administrator who holds the jobs before a reboot gives this order (gha#2300, gha#2301).
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_DROP_IN_SLEEP="1",
+                       STUB_HOLD_WAITS="1", STUB_RV_FROM_WAIT="2", CONDOR_RESUBMIT_SECONDS="1",
+                       CONDOR_RECONNECT_MINUTES="1")
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "calls.log.slept").exists()
+    assert _count(calls, "condor_submit") == 2
+    assert proc.stdout.count("output of attempt 1") == 1
+
+
+def test_a_job_held_after_the_reconnection_is_still_resubmitted(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_SSH_DROPS="1",
+                       STUB_HOLD_WAITS="1", STUB_RV_FROM_WAIT="2", CONDOR_RESUBMIT_SECONDS="0",
+                       CONDOR_RECONNECT_MINUTES="1")
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    assert "1 of at most 2" in proc.stderr
+
+
+def test_the_wait_limit_counts_the_time_before_and_during_the_drop(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_SSH_DROPS="1",
+                       STUB_SSH_DOWN="2", CONDOR_RECONNECT_MINUTES="1", CONDOR_RECONNECT_SECONDS="3",
+                       CONDOR_WAIT_MINUTES="1")
+    assert proc.returncode == 0, proc.stderr
+    waits = [int(c.split()[2]) for c in calls if c.startswith("condor_wait -wait")]
+    assert waits[0] == 60
+    assert waits[1] <= 57
+
+
+def test_the_idle_window_does_not_pass_the_wait_limit_after_a_drop(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_SSH_DROPS="1",
+                       STUB_SSH_DOWN="2", CONDOR_RECONNECT_MINUTES="1", CONDOR_RECONNECT_SECONDS="3",
+                       CONDOR_WAIT_MINUTES="1", CONDOR_IDLE_MINUTES="1")
+    assert proc.returncode == 0, proc.stderr
+    waits = [int(c.split()[2]) for c in calls if c.startswith("condor_wait -wait")]
+    assert waits[0] == 60
+    assert waits[1] <= 57
+
+
+def test_a_job_idle_at_the_wait_limit_after_a_drop_is_reported_as_the_wait_limit(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_WAIT_RC="1", STUB_SUBMIT_ONLY_LOG="1", STUB_Q_STATUS="1",
+                       STUB_SSH_DROPS="1", STUB_SSH_DOWN="2", CONDOR_RECONNECT_MINUTES="1",
+                       CONDOR_RECONNECT_SECONDS="3", CONDOR_WAIT_MINUTES="1", CONDOR_IDLE_MINUTES="1")
+    assert proc.returncode == 70
+    assert "did not end within 1 minutes" in proc.stderr
+    assert "did not start within" not in proc.stderr
+    assert _count(calls, "condor_submit") == 1
+
+
+def test_a_shell_replaced_during_the_resubmission_delay_does_not_resubmit(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_QUEUE_LOG="1", STUB_TAKEN_OVER="1",
+                       STUB_HOLD_WAITS="1", STUB_RV_FROM_WAIT="2", CONDOR_RESUBMIT_SECONDS="0")
+    assert proc.returncode == 70
+    assert "another connection waits for this job" in proc.stderr
+    assert _count(calls, "condor_submit") == 1
+
+
+def test_the_shell_left_waiting_is_stopped(tmp_path):
+    # A lost network leaves the first remote shell alive. It must not go on to
+    # read, resubmit or remove the job that the new connection waits for.
+    ci = tmp_path / "ci" / "42"
+    ci.mkdir(parents=True)
+    old = subprocess.Popen(["bash", "-c", "sleep 60; :", "bash", str(ci)])
+    other = subprocess.Popen(["bash", "-c", "sleep 60; :", "bash", "/elsewhere/43"])
+    try:
+        for proc, stopped in ((old, True), (other, False)):
+            (ci / ".waiter").write_text(f"{proc.pid}\n")
+            (ci / "condor.log").write_text("000 (077.000.000) 2026-11-17 10:00:00 Job submitted\n")
+            text = SCRIPT.read_text()
+            body = text.split("remote_resume <<'REMOTE' || true\n")[1].split("\nREMOTE\n")[0]
+            done = subprocess.run(["bash", "-euo", "pipefail", "-c", f'dir="{ci}"; cd "$dir"\n{body}'],
+                                  # A narrow width must not hide the folder's name from ps.
+                                  env={**os.environ, "COLUMNS": "20"},
+                                  capture_output=True, text=True, check=False)
+            assert done.returncode == 0, done.stderr
+            assert (ci / ".cluster-id").read_text() == "77\n"
+            assert (ci / ".waiter").read_text() != f"{proc.pid}\n"
+            if stopped:
+                assert proc.wait(timeout=5) == -signal.SIGTERM
+            else:
+                time.sleep(0.2)
+                assert proc.poll() is None
+    finally:
+        for proc in (old, other):
+            proc.kill()
+            proc.wait()
+
+
+def test_malformed_reconnect_limit_is_refused(tmp_path):
+    for value in ("x", "-1", "121", "1.5"):
+        case = tmp_path / value
+        case.mkdir()
+        proc, calls = _run(case, ["a", "b"], CONDOR_RECONNECT_MINUTES=value)
+        assert proc.returncode == 64, value
+        assert calls == []
 
 
 def _cancel(tmp_path: Path, state: Path, **extra_env: str):
