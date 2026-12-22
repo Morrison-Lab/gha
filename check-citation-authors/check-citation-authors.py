@@ -90,6 +90,7 @@ CROSSREF_PREFIXES = frozenset(
 )
 
 # "Holm's step-down procedure" names a procedure; it credits no source.
+# At most this many words sit between the name and the noun.
 EPONYM_GAP = 3
 NAMED_THINGS = frozenset(
     "algorithm algorithms approximation bound bounds coefficient condition conditions conjecture "

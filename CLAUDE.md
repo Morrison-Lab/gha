@@ -894,7 +894,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The three kinds are an exercise, example, solution, definition, or result div citing a label defined further down its page, outside that div; an `@id` citation of, or link to, a label first defined on a later page; and a plain mention of a term (two or more words by default) whose definition div is later.
   With `later-sites` set, a link to a site later in the course sequence is a fourth kind, outside reading boxes, video boxes, and sections headed as further reading (gha#2561).
   It loads `check-term-links` by path for its masking and term matching, and `build-dependency-graph` by path for `sidebar_pages` and `expand_traced`, which keeps each expanded line's source line and the include lines that brought it in, so keep those directories and `check-common` beside it.
-  It reads the site at HEAD and at the merge base (the base tree read with `git ls-tree` and `git cat-file`, since `git archive` drops `export-ignore` paths, with each submodule linked to the checkout's copy, so a submodule bump is not seen) and reports the HEAD findings the base lacks, matched by kind, use-line text, and label or term rather than by line number or path.
+  It reads the site at HEAD and at the merge base (the base tree read by `check-common/basetree.py` with `git ls-tree` and `git cat-file`, since `git archive` drops `export-ignore` paths, with each submodule linked to the checkout's copy, so a submodule bump is not seen) and reports the HEAD findings the base lacks, matched by kind, use-line text, and label or term rather than by line number or path.
   So a moved or deleted line or include, a term renamed inside its definition, and a sidebar reorder are reported when they create a forward reference the base lacked, and renaming a file alone is not.
   With no base a diff-scoped run skips rather than falling back.
   Measured 2026-12-14 with `whole-tree: true`: 822 findings in lds, 117 in mds, 43 in pds, 159 in sds, and 17 in psw, many of them deliberate previews, so it is warn-only by default (`fail: false`).
@@ -988,6 +988,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
   for `check-duplicate-definitions` and `check-title-references`.
+  `basetree.py` beside it writes the tree at the merge base into a directory,
+  for a check that reads whole pages at both ends (`check-forward-crossrefs`).
   `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):
   `check-avoided-words` flags the list, and `parse_diff` adds each deleted line's American respellings to the deleted set,
   so a line whose only change is a spelling fix reads as moved in every check that uses the moved-line test.

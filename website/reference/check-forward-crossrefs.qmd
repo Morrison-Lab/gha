@@ -40,8 +40,8 @@ and reports four kinds of use:
   "Additional resources", or "See also",
   since further reading may point ahead.
   A reference-style link is judged on the line that holds its URL.
-  Whole-tree runs on 2026-12-22 found 41 such links in mcs, 77 in mds,
-  15 in lads, 29 in pds, and 117 in sds.
+  Runs with `whole-tree: true` on 2026-12-22 found
+  41 such links in mcs, 77 in mds, 15 in lads, 29 in pds, and 117 in sds.
 
 Plain mentions are matched only for terms of two or more words
 (`mention-min-words`),

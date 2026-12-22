@@ -5,23 +5,15 @@ The repository as it was at the merge base, for a check that reads whole pages.
 A check whose finding can appear on a line no diff touches (an example left
 behind when the theorem before it moves to another page) reads the site twice,
 at HEAD and at the merge base, and reports what only HEAD has.
-``check-forward-crossrefs`` and ``check-example-placement`` do.
+``check-forward-crossrefs`` does.
 """
 
 import os
 import subprocess
 from pathlib import Path
-from typing import List, Optional
+from typing import Optional
 
 import diffscope
-
-
-def base_paths(base_ref: str) -> Optional[List[str]]:
-    """The files at the merge base of `base_ref` and HEAD, relative to the current directory."""
-    base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
-    if not base or not base.strip():
-        return None
-    return diffscope.git_paths(["ls-tree", "-r", "--name-only", base.strip()])
 
 
 def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
