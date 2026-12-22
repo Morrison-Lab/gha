@@ -343,3 +343,38 @@ def test_matching_delimiter_is_flagged():
 def test_unreadable_delimiter_is_never_suggested():
     hits, _ = fp.scan_file([r"$\foo\paren{x}$"], {"foof": None})
     assert hits == []
+
+
+# Definitions copied from Morrison-Lab/macros' macros.qmd.
+MIXED_MACROS = r"""
+\def\hf{\hat{f}}
+\providecommand{\hfx}[1]{{\hf\paren{#1}}}
+\def\factor{\theta}
+\def\hfactor{\hat{\factor}}
+\providecommand{\hfactorf}[1]{{\hfactor\paren{#1}}}
+\def\hff{\hfactorf}
+\def\devval{e}
+\def\devsym{\varepsilon}
+\def\deviation{\devval}
+\providecommand{\deviationf}[2]{{\devsym_{#2}\paren{#1}}}
+\providecommand{\E}[1]{{\mathbb{E}\sb{#1}}}
+\def\Exp{\E}
+\def\Expf{\E}
+\def\Ef{\E}
+\def\split{{\mathbf{%
+  s}}}
+\providecommand{\splitf}[1]{{\split\paren{#1}}}
+"""
+
+
+def test_f_form_that_prints_another_symbol_is_never_suggested(tmp_path):
+    """\\hff prints theta-hat, not the f-hat of \\hf (gha#2311, lds#3615)."""
+    macros = tmp_path / "macros.qmd"
+    macros.write_text(MIXED_MACROS)
+    assert fp.fform_delimiters(str(macros)) == {
+        "hf": None, "hff": None, "deviationf": None,
+        "hfactorf": "paren", "Expf": "sb", "Ef": "sb", "splitf": "paren",
+    }
+    fforms = fp.fform_delimiters(str(macros))
+    assert found("$\\hf\\paren{\\predvar}$", fforms) == {}
+    assert found("$\\hfactor\\paren{x}$\n$\\Exp\\sb{x}$", fforms) == {1: "hfactor", 2: "Exp"}

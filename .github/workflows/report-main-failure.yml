@@ -13,7 +13,8 @@ name: Report main failure (reusable)
 #   open, through the `open-failure-issue` composite. A second
 #   infrastructure-looking failure carries the `infra-suspect` label.
 # - A success closes every open issue with that exact title, with a comment
-#   naming the green run (gha#1776).
+#   naming the green run (gha#1776), unless a newer run than this one has
+#   failed: a late success on an older commit says nothing about the tip.
 #
 # Permissions: `issues: write` to file and close, `actions: write` to re-run.
 # The caller must grant both.
@@ -110,6 +111,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TITLE: "Main CI failing: ${{ github.event.workflow_run.name }}"
+          RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -123,6 +125,20 @@ jobs:
             exit 0
           fi
           for n in $numbers; do
+            # The issue names each failed run, in its body and its comments, so
+            # the newest one is known without the `actions` permission, which
+            # callers would have to grant this job (gha#1892). Run ids grow over
+            # time, and a re-run keeps its id. Only our own reports are read:
+            # anyone can comment on a public repository.
+            newest="$(
+              for path in "issues/${n}" "issues/${n}/comments?per_page=100"; do
+                gh api "repos/${GH_REPO}/${path}" --paginate \
+                  --jq '[.] | flatten | .[] | select(.user.login == "github-actions[bot]") | .body' || exit 1
+              done | sed -nE 's|^- \*\*Run:\*\* .*/actions/runs/([0-9]+).*|\1|p' | sort -n | tail -n 1)"
+            if [ -n "$newest" ] && [ "$newest" -gt "$RUN_ID" ]; then
+              echo "Leaving #${n} open: run ${newest} is newer than this one and failed."
+              continue
+            fi
             gh issue comment "$n" --body "The workflow is green again on \`${HEAD_SHA}\`: ${RUN_URL}
 
           _Closed automatically by the \`report-main-failure\` reusable workflow._"
