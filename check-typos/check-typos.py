@@ -13,7 +13,7 @@ Design notes:
 - **Diff-scoped, by default.** Only lines *added* since ``TYPOS_BASE_REF``
   (on a PR, ``HEAD^1``) are checked, so a corpus's pre-existing typos are not
   reflagged on every unrelated edit. Filename findings have no line number
-  (crate-ci/typos 1.49.0, measured 2026-08-26), so they use a path filter
+  (crate-ci/typos 1.52.2, measured 2026-12-22), so they use a path filter
   instead: in scope only when the PR added or renamed that path. A
   content-only edit of a file whose misspelled name already existed is
   pre-existing drift, same as an untouched file. typos flags known
@@ -59,8 +59,8 @@ import diffscope  # noqa: E402
 
 _DEFAULT_FAIL = True
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
-# typos --format json exits 2 when it found a typo (crate-ci/typos 1.49.0,
-# measured 2026-08-26). Any other non-zero is a tool error and always fails
+# typos --format json exits 2 when it found a typo (crate-ci/typos 1.52.2,
+# measured 2026-12-22). Any other non-zero is a tool error and always fails
 # the step, whatever `fail` says -- the same split check-secrets draws with
 # gitleaks --exit-code 0.
 _TYPOS_FOUND_EXIT = 2
@@ -300,8 +300,8 @@ def _in_scope(
     if whole_tree:
         return True
     if finding.line is None:
-        # Filename typo: no line_num (crate-ci/typos 1.49.0, measured
-        # 2026-08-26). File-level, so only paths the PR itself added or
+        # Filename typo: no line_num (crate-ci/typos 1.52.2, measured
+        # 2026-12-22). File-level, so only paths the PR itself added or
         # renamed into. A content-only edit of a file whose misspelled
         # name already existed is pre-existing drift.
         return finding.path in filename_scope

@@ -3505,7 +3505,7 @@ added line starting `++` plus a space is not parsed as a diff file
 header, and a checksum mismatch refuses to install the binary.
 CI runs it as the `typos-tests` job in `_selftest.yml`, alongside a
 `typos` job that exercises the real composite (real installer, real
-`typos` 1.49.0): a no-`base-ref` call against this repo's own tree (which
+`typos` 1.52.2): a no-`base-ref` call against this repo's own tree (which
 carried a handful of pre-existing hits as of 2026-08-26, so a broken skip
 would fail it), a fixture whose only typo is pre-existing (diff-scoped
 pass, `base-ref: all` fail), and a newly-added `.qmd` typo that

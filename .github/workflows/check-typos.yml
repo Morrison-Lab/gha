@@ -15,13 +15,13 @@ on:
           crate-ci/typos release version to install (with or without the
           leading `v`). Bumping this requires bumping `checksums-sha256`.
         type: string
-        default: '1.49.0'
+        default: '1.52.2'
       checksums-sha256:
         description: >-
           Expected SHA-256 of the platform tarball this runner downloads.
           The default is linux x86_64 musl.
         type: string
-        default: '48bd2d58e02ce713b8c0f1aa239e68ee4f7d8c551013135806e6aed3938d9e10'
+        default: '3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93'
       path:
         description: Path to the repository root, relative to the workspace.
         type: string
