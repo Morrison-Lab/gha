@@ -15,6 +15,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 try:
@@ -262,8 +263,6 @@ class TestStagePublishedTree(unittest.TestCase):
         ).stdout
 
     def test_leftover_repo_and_stray_gitlink_are_not_published(self):
-        import tempfile
-
         func = extract_stage_function(DEFAULT_WORKFLOW)
         with tempfile.TemporaryDirectory() as tmp:
             repo = pathlib.Path(tmp) / "pages"
@@ -310,6 +309,133 @@ class TestStagePublishedTree(unittest.TestCase):
             self.assertNotIn("160000", staged)
 
 
+def extract_cleanup_script(workflow_path: pathlib.Path) -> str:
+    steps = load_yaml(workflow_path)["jobs"]["cleanup"]["steps"]
+    return next(step["run"] for step in steps if step.get("id") == "cleanup")
+
+
+# Answers the one call the script makes with the publish check off:
+# PR 1 was closed unmerged, and every other PR is open.
+GH_STUB = """#!/bin/sh
+if [ "$1 $2" != "pr view" ]; then
+  echo "unexpected gh call: $*" >&2
+  exit 1
+fi
+state=OPEN
+if [ "$3" = 1 ]; then state=CLOSED; fi
+printf '{"state":"%s","mergedAt":null,"mergeCommit":null,"baseRefName":"main","updatedAt":null}\\n' "$state"
+"""
+
+
+class TestCleanupEndToEnd(unittest.TestCase):
+    """Run the whole cleanup step in a workdir an earlier job left dirty (gha#2029).
+
+    On a self-hosted runner, a checkout of main with its submodule comes first,
+    and gh-pages is then checked out in the same directory, which leaves the
+    submodule's repository there, untracked.
+    """
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = pathlib.Path(tmp.name)
+        self.env = {
+            "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}",
+            "HOME": str(self.tmp),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",  # phi-allow
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",  # phi-allow
+        }
+        (self.tmp / "bin").mkdir()
+        stub = self.tmp / "bin" / "gh"
+        stub.write_text(GH_STUB)
+        stub.chmod(0o755)
+
+        macros = self.tmp / "macros"
+        self.git(self.tmp, "init", "-q", str(macros))
+        (macros / "macros.qmd").write_text("x\n")
+        self.git(macros, "add", "macros.qmd")
+        self.git(macros, "commit", "-qm", "macros")
+
+        self.origin = self.tmp / "origin.git"
+        self.git(self.tmp, "init", "-q", "--bare", str(self.origin))
+        self.work = self.tmp / "work"
+        self.git(self.tmp, "init", "-q", "-b", "main", str(self.work))
+        self.git(self.work, "remote", "add", "origin", str(self.origin))
+        self.git(self.work, "submodule", "--quiet", "add", str(macros), "latex-macros")
+        self.git(self.work, "commit", "-qm", "main with a submodule")
+
+        self.git(self.work, "checkout", "-q", "--orphan", "gh-pages")
+        self.git(self.work, "rm", "-rq", "--cached", ".")
+        (self.work / ".gitmodules").unlink()
+        for path in ("index.html", "pr-preview/pr-1/index.html", "pr-preview/pr-2/index.html"):
+            (self.work / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.work / path).write_text("page\n")
+        self.git(self.work, "add", "index.html", "pr-preview")
+        self.git(self.work, "commit", "-qm", "first deploy")
+        self.git(self.work, "push", "-q", "-u", "origin", "gh-pages")
+        (self.work / "leftover.txt").write_text("not a page\n")
+        # The fixture is only worth running when the leftover is really there.
+        self.assertIn("?? latex-macros/", self.git(self.work, "status", "--porcelain"))
+
+    def git(self, cwd, *args):
+        return subprocess.run(
+            ["git", "-c", "protocol.file.allow=always", *args],
+            cwd=cwd, env=self.env, check=True, capture_output=True, text=True,
+        ).stdout
+
+    def run_cleanup(self, compact):
+        output = self.tmp / "output"
+        output.write_text("")
+        env = {
+            **self.env,
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_REPOSITORY": "o/r",
+            "PREVIEW_DIR": "pr-preview",
+            "COMPACT": compact,
+            "PUBLISH_WORKFLOW": "",
+            "WAIT_FOR_PUBLISH": "false",
+            "IDLE_DAYS": "0",
+        }
+        proc = subprocess.run(
+            ["bash", "-e", "-c", extract_cleanup_script(DEFAULT_WORKFLOW)],
+            cwd=self.work, env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return output.read_text(), proc.stdout
+
+    def published(self):
+        return self.git(self.origin, "ls-tree", "-r", "--name-only", "gh-pages").split()
+
+    def commits(self):
+        return int(self.git(self.origin, "rev-list", "--count", "gh-pages"))
+
+    def test_prune_publishes_only_the_pages(self):
+        output, _ = self.run_cleanup("false")
+        self.assertEqual(output, "removed=1\n")
+        self.assertEqual(self.published(), ["index.html", "pr-preview/pr-2/index.html"])
+        self.assertEqual(self.commits(), 2)
+
+    def test_compact_publishes_only_the_pages(self):
+        output, _ = self.run_cleanup("true")
+        self.assertEqual(output, "removed=1\n")
+        self.assertEqual(self.published(), ["index.html", "pr-preview/pr-2/index.html"])
+        self.assertEqual(self.commits(), 1)
+
+    def test_compact_twice_pushes_once(self):
+        self.run_cleanup("true")
+        tip = self.git(self.origin, "rev-parse", "gh-pages")
+        # The next scheduled job checks gh-pages out again.
+        self.git(self.work, "checkout", "-q", "gh-pages")
+        self.git(self.work, "branch", "-qD", "work", "compacted")
+        output, log = self.run_cleanup("true")
+        self.assertEqual(output, "removed=0\n")
+        self.assertIn("already compact", log)
+        self.assertEqual(self.git(self.origin, "rev-parse", "gh-pages"), tip)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true", help="Run self-tests")
@@ -319,6 +445,7 @@ def main():
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestPublishWorkflowMatcher))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestPruneStaleJqLogic))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestStagePublishedTree))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestCleanupEndToEnd))
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
     sys.exit(0 if result.wasSuccessful() else 1)
