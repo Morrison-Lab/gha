@@ -53,6 +53,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      # Lets the check read the current pull request body: the event's copy
+      # stays as it was when a run is repeated (gha#2462). A private
+      # repository's token cannot read it, and the event's copy is used.
+      PR_BODY_TOKEN: ${{ github.token }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

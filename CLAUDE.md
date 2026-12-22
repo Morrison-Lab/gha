@@ -975,6 +975,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
   Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
   A check that judges moved lines too drops spelling-only lines with `diffscope.spelling_only_lines`, as `check-definition-equations` does.
+  `prbody.py` beside it reads the pull request's current body with the job token the reusable workflows pass as `PR_BODY_TOKEN` (gha#2462);
+  a check that reads the body calls `prbody.current_body`, because the event's copy is frozen on a re-run.
   `mdmask.py` beside it holds the Markdown masking (code spans, HTML comments, and the fence pattern) that `check-write-idiom`, `check-fform-paren`, `check-macro-expansions`, and `check-local-macros` share.
   Each of those keeps its own fence state.
   Its code-span pattern, `CODE_SPAN_RE`, closes a span only on a backtick run of the same length.

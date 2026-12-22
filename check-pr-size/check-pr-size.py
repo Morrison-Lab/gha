@@ -17,8 +17,10 @@ The lines (not the files) of a newly added `_fig-*` subfile are not counted
 `linguist-generated` (gha#1959), nor a file the PR deletes whole whose path
 `.gitignore` ignores, such as untracked render output (gha#2522).
   PRS_EXEMPT        'true' when the PR carries the exemption label
-  PRS_PR_BODY       the PR description; one saying "mechanical,
-                    content-identical" exempts the PR (ai-config#5129)
+  PRS_PR_BODY       the PR description (read again from the API when
+                    PR_BODY_TOKEN is set, check-common/prbody.py); one
+                    saying "mechanical, content-identical" exempts the PR
+                    (ai-config#5129)
 A pure rename (no line changed) does not count toward the file cap.
 A line deleted in one place and added unchanged in another, in the same file
 or another one (a move or split, compared with surrounding whitespace
@@ -42,6 +44,7 @@ from collections import Counter
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import prbody  # noqa: E402
 
 # Ezra, 2026-11-28: "double the cap on pr size" (it was 20 and 600).
 DEFAULT_MAX_FILES = 40
@@ -434,7 +437,7 @@ def main():
         for old, new in mapping.items():
             print(f"  {old!r} -> {new!r}")
         return 0
-    if states_mechanical(os.environ.get("PRS_PR_BODY", "")):
+    if states_mechanical(prbody.current_body(os.environ.get("PRS_PR_BODY", ""))):
         print("check-pr-size: over the cap, but the PR says it is mechanical, "
               "content-identical.")
         return 0
