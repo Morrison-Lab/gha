@@ -80,9 +80,25 @@ def test_failures_fail_the_line(checkout: Path) -> None:
             assert (r := run_line(checkout, line))[0] != 0 and r[1] == [], (name, line)
 
 
+def test_a_question_that_fails_or_hangs_is_named(checkout: Path) -> None:
+    # The stub's child keeps the output open after quarto exits, as a forked Python worker does.
+    quarto = checkout / "bin" / "quarto"
+    quarto.write_text('#!/bin/sh\ncase "$2" in *_exr-b*) sleep 300 & exit 3;; *_exr-c*) sleep 300 & wait;; esac\n')
+    line = steps(checkout, SC_FRAGMENT_MINUTES="1")[2]
+    assert line.count("1m quarto") == 1
+    env = {"PATH": f"{checkout / 'bin'}:{os.environ['PATH']}", "LC_ALL": "C"}
+    result = subprocess.run(["bash", "-c", line.replace("1m quarto", "1s quarto")], cwd=checkout, env=env,
+                            capture_output=True, text=True, check=False, timeout=60)
+    assert result.returncode != 0
+    assert f"::error::{FRAGMENTS[1]} failed to render (exit 3)." in result.stdout
+    assert f"::error::{FRAGMENTS[2]} was stopped after 1 minutes." in result.stdout
+    assert FRAGMENTS[0] not in result.stdout
+
+
 @pytest.mark.parametrize("env, word", [
     ({"SC_CHECK": ""}, "check is required"), ({"SC_CHECK": "a\nb"}, "one line"),
     ({"SC_PARALLEL": "0"}, "parallel"), ({"SC_PARALLEL": "x"}, "parallel"), ({"SC_PARALLEL": "\u00b2"}, "parallel"), ({"SC_PARALLEL": "10000"}, "1 to 9999"),
+    ({"SC_FRAGMENT_MINUTES": "0"}, "fragment-minutes"), ({"SC_FRAGMENT_MINUTES": "2.5"}, "fragment-minutes"),
     ({"SC_DOCUMENTS": "/etc/list"}, "relative path"), ({"SC_FRAGMENTS": "../list"}, "relative path"),
     ({"SC_FRAGMENT_GLOB": "a;rm -rf b"}, "fragment-glob"), ({"SC_FRAGMENT_GLOB": "../../*"}, "fragment-glob"),
     ({"SC_FRAGMENT_GLOB": "-la"}, "fragment-glob"), ({"SC_FRAGMENTS": "-n"}, "relative path"), ({"SC_DOCUMENTS": ""}, "relative path"),
@@ -99,3 +115,4 @@ def test_action_defaults_match_the_script() -> None:
     assert "default: exercises/*/_exr-*.qmd" in action
     assert '"SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd"' in source
     assert "default: '4'" in action and '"SC_PARALLEL", "4"' in source
+    assert "default: '20'" in action and '"SC_FRAGMENT_MINUTES", "20"' in source
