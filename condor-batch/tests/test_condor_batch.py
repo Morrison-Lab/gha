@@ -5,6 +5,7 @@ condor_wait record their calls, so the real remote logic is exercised.
 """
 
 import os
+import shutil
 import signal
 import socket
 import stat
@@ -30,6 +31,10 @@ export STUB_HOST="$host"
 # Real ssh joins its arguments into one command string that the remote shell
 # splits again, so an empty argument vanishes; eval reproduces that.
 args="$*"
+# STUB_SSH_NO_READER: the caller is gone, so writing to stderr raises SIGPIPE.
+[ -z "${STUB_SSH_NO_READER:-}" ] || { exec 2> >(:); sleep 0.3; }
+# A call naming STUB_SSH_DROP_AFTER runs, then its connection drops.
+case " $args " in *" ${STUB_SSH_DROP_AFTER:-none-} "*) eval "$args"; exit 255 ;; esac
 eval "exec $args"
 """
 
@@ -103,6 +108,12 @@ case " $* " in *" -af UserLog "*)
   # The sweep asks for one cluster's log: STUB_QUEUED="id:log ..." lists the queued ones.
   [ -z "${STUB_Q_ID_RC:-}" ] || exit "$STUB_Q_ID_RC"
   for q in ${STUB_QUEUED:-}; do [ "${q%%:*}" != "$1" ] || echo "${q#*:}"; done
+  exit 0 ;;
+esac
+case " $* " in *" -af JobStatus EnteredCurrentStatus RemoteHost UserLog "*)
+  # The cleanup asks for its job's state and log at once.
+  [ -z "${STUB_Q_ID_RC:-}" ] || exit "$STUB_Q_ID_RC"
+  for q in ${STUB_QUEUED:-}; do [ "${q%%:*}" != "$1" ] || echo "${STUB_Q_STATUS:-1 1700000000 undefined} ${q#*:}"; done
   exit 0 ;;
 esac
 case " $* " in *" -af ClusterId UserLog "*)
@@ -664,7 +675,7 @@ def _cancel(tmp_path: Path, state: Path, **extra_env: str):
     _stub(bin_dir / "condor_q", Q_STUB)
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "STUB_LOG": str(log), **extra_env}
     proc = subprocess.run(["bash", str(SCRIPT), "--cancel", str(state)],
-                          env=env, capture_output=True, text=True, check=False)
+                          env=env, capture_output=True, text=True, check=False, timeout=60)
     calls = log.read_text().splitlines() if log.exists() else []
     return proc, calls
 
@@ -685,6 +696,112 @@ def test_cancel_removes_each_recorded_job_and_its_directory(tmp_path):
     assert not run_dir.exists()
     assert (home / "lds-ci").is_dir()
     assert not (state / "42.state").exists()
+
+
+def test_cancel_reports_what_the_job_was_doing_before_removing_it(tmp_path):
+    # gha#2487: a timed-out run left no sign of whether its job sat idle or ran.
+    home = tmp_path / "home"
+    run_dir = home / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    (run_dir / "condor.log").write_text(
+        "000 (28183.000.000) 2026-11-17 10:00:00 Job submitted from host: <1.2.3.4>\n...\n"
+        "001 (28183.000.000) 2026-11-17 10:03:20 Job executing on host: <5.6.7.8>\n...\n"
+        + "006 (28183.000.000) 2026-11-17 10:04:00 Image size of job updated: 9\n...\n" * 300 +
+        "012 (28183.000.000) 2026-11-17 10:04:30 Job was held.\n\tover its disk request\n\tCode 21\n...\n"
+        "004 (28183.000.000) 2026-11-17 10:05:00 Job was evicted.\n\tReason: preempted\n"
+        "\t   Cpus                 :     9.90        4         4\n...\n")
+    (run_dir / "out.log").write_text("".join(f"line {i}\n" for i in range(1, 61)))
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    proc, calls = _cancel(tmp_path, state, STUB_SSH_HOME=str(home),
+                          STUB_QUEUED=_queued(run_dir, "28183"), STUB_Q_STATUS="2 1700000000 slot1@node7")
+    assert proc.returncode == 0, proc.stderr
+    err = proc.stderr.splitlines()
+    assert any(line.startswith("001 (28183") for line in err), err
+    assert "\tReason: preempted" in err
+    assert "\tover its disk request" in err
+    assert any(line.startswith("000 (28183") for line in err), err
+    assert not any("Cpus" in line or line.startswith("006") for line in err)
+    assert "line 11" in err and "line 60" in err and "line 10" not in err
+    assert "2 1700000000 slot1@node7" in err
+    query = calls.index("condor_q 28183 -af JobStatus EnteredCurrentStatus RemoteHost UserLog")
+    assert query < calls.index("condor_rm 28183")
+    # err.log is missing, so its read failed, and the job is removed anyway.
+    assert not run_dir.exists()
+    assert not (state / "42.state").exists()
+
+
+def test_cancel_removes_the_job_when_its_files_cannot_be_read(tmp_path):
+    # A read of a named pipe that nobody writes to hangs, as on a dead mount.
+    home = tmp_path / "home"
+    run_dir = home / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    for name in ("condor.log", "out.log", "err.log"):
+        os.mkfifo(run_dir / name)
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    (tmp_path / "bin").mkdir()
+    # The report's 20 second limits, cut to 1 so the test is quick.
+    _stub(tmp_path / "bin" / "timeout",
+          f'[ "$1 $2 $3" != "-k 5 20" ] || {{ shift 3; set -- -k 1 1 "$@"; }}\nexec {shutil.which("timeout")} "$@"\n')
+    proc, calls = _cancel(tmp_path, state, STUB_SSH_HOME=str(home),
+                          STUB_QUEUED=_queued(run_dir, "28183"))
+    assert proc.returncode == 0, proc.stderr
+    assert "condor_rm 28183" in calls
+    assert not run_dir.exists()
+
+
+def test_a_dropped_connection_reports_the_job_it_cleans_up(tmp_path):
+    state = tmp_path / "state"
+    # The wait fails, so the run directory is still there when ssh exits 255.
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_SSH_DROP_AFTER="8GB", STUB_WAIT_RC="1",
+                   CONDOR_STATE_DIR=str(state))
+    assert proc.returncode == 70
+    assert "--- last 50 lines of out.log" in proc.stderr
+    assert not (tmp_path / "ci" / "42").exists()
+    assert not (state / "42.state").exists()
+
+
+def test_cancel_removes_the_job_when_nobody_reads_the_report(tmp_path):
+    # The runner kills this script soon after it cancels a step.
+    home = tmp_path / "home"
+    run_dir = home / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    _, calls = _cancel(tmp_path, state, STUB_SSH_HOME=str(home), STUB_SSH_NO_READER="1",
+                       STUB_QUEUED=_queued(run_dir, "28183"))
+    assert "condor_rm 28183" in calls
+    assert not run_dir.exists()
+
+
+def test_cancel_reports_the_files_it_keeps_when_the_queue_cannot_be_read(tmp_path):
+    # A later sweep deletes the directory without a report.
+    run_dir = tmp_path / "home" / "lds-ci" / "42"
+    run_dir.mkdir(parents=True)
+    (run_dir / ".cluster-id").write_text("28183\n")
+    (run_dir / "out.log").write_text("rendering page 3\n")
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "42.state").write_text("desk.example\n922\nlds-ci/42\n")
+    proc, _ = _cancel(tmp_path, state, STUB_SSH_HOME=str(tmp_path / "home"), STUB_Q_ID_RC="1")
+    assert run_dir.exists()
+    assert "rendering page 3" in proc.stderr
+
+
+def test_a_job_that_ended_normally_is_cleaned_up_without_a_report(tmp_path):
+    made = tmp_path / "made"
+    (made / "_site").mkdir(parents=True)
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", STUB_MADE=str(made), CONDOR_OUTPUT="_site")
+    assert proc.returncode == 0, proc.stderr
+    assert not (tmp_path / "ci" / "42").exists()
+    assert "last 50 lines" not in proc.stderr
 
 
 def test_cancel_leaves_a_reused_cluster_id_alone(tmp_path):
@@ -1140,10 +1257,12 @@ def test_cancelled_run_removes_its_cluster_job_and_directory(tmp_path):
         "STUB_WAIT_SLEEP": "30",
         "STUB_QUEUED": f"77:{tmp_path}/ci/42/condor.log",
     }
-    proc = subprocess.Popen(
-        ["bash", str(SCRIPT), str(checkout), str(steps_file)],
-        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-    )
+    err_file = tmp_path / "stderr.txt"
+    with err_file.open("w") as err:
+        proc = subprocess.Popen(
+            ["bash", str(SCRIPT), str(checkout), str(steps_file)],
+            env=env, stdout=subprocess.DEVNULL, stderr=err, start_new_session=True,
+        )
     cluster_id = tmp_path / "ci" / "42" / ".cluster-id"
     for _ in range(100):
         if cluster_id.exists() and cluster_id.read_text().strip():
@@ -1154,6 +1273,7 @@ def test_cancelled_run_removes_its_cluster_job_and_directory(tmp_path):
     calls = log.read_text().splitlines()
     assert "condor_rm 77" in calls
     assert not (tmp_path / "ci" / "42").exists()
+    assert "events in condor.log (cluster 77)" in err_file.read_text()
 
 
 ACTION = Path(__file__).resolve().parents[2] / ".github/actions/condor-batch/action.yml"
