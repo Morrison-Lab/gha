@@ -51,7 +51,9 @@ inputs:
       self-hosted skip, and the ones that say a review was not dispatched
       for a closed, stacked or workflow-editing pull request, or was
       dispatched from the default branch for a fork: each is standing policy
-      (gha#2232).
+      (gha#2232), and the warnings the OpenCode review emits when an attempt
+      hangs, reaches a usage limit or drops, and it tries again: a review that
+      never succeeds still fails its own job (gha#2634).
     default: |
       The ubuntu-latest label will migrate to
       Node\.js \d+ is deprecated\. The following actions target Node
@@ -86,6 +88,7 @@ inputs:
       ^(accessibility|slide-overflow) check skipped on a self-hosted runner \(gha#2108\)$
       ^PR #\d+ (is closed or merged|edits workflow files|targets base .+); skipping review dispatch\b
       ^PR #\d+ is from a fork \(.+\); dispatching\b
+      ^OpenCode attempt \d+/\d+ .+; retrying( with \S+)?\.$
   job-name:
     description: >-
       Optional extra name prefix of a job to skip. The gate's own job is always
