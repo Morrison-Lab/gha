@@ -22,6 +22,8 @@ than scanning the whole tree. ``DTS_WHOLE_TREE=true`` measures a corpus.
 Configuration (environment variables, set by the composite action):
   DTS_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   DTS_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  DTS_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   DTS_FAIL        "true" => exit 1 on a finding; default "false" => warnings.
   DTS_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
@@ -156,7 +158,8 @@ def main() -> int:
     globs = os.environ.get("DTS_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = os.environ.get("DTS_FAIL", "").strip().lower() in ("1", "true", "yes", "on")
     whole = os.environ.get("DTS_WHOLE_TREE", "").strip().lower() in ("1", "true", "yes", "on")
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "DTS_PATHS_IGNORE")
     if wanted is None:
         level = "::warning::" if base_ref else ""
         print(f"{level}Skipping the definition-title synonym check for this run "

@@ -235,3 +235,12 @@ def test_in_place_union_indexes_the_link_free_forms():
 
 def test_spelling_only_lines_ignores_link_only_changes():
     assert diffscope.spelling_only_lines(LINK_DIFF) == {"a.qmd": set()}
+
+
+def test_drop_ignored(monkeypatch):
+    wanted = {"a.qmd": {1}, "reports/b.qmd": {2}, "x/outtakes/c.qmd": None}
+    monkeypatch.delenv("X_IGNORE", raising=False)
+    assert diffscope.drop_ignored(wanted, "X_IGNORE") == wanted
+    monkeypatch.setenv("X_IGNORE", "reports, **/outtakes/**")
+    assert diffscope.drop_ignored(wanted, "X_IGNORE") == {"a.qmd": {1}}
+    assert diffscope.drop_ignored(None, "X_IGNORE") is None

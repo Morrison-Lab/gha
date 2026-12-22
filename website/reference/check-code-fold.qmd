@@ -39,6 +39,7 @@ to `.github/workflows/` in your repository.
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
+| `paths-ignore` | (empty) | Comma/newline-separated glob patterns of files to skip |
 | `fail` | `true` | Fail the workflow on a finding instead of warning |
 | `whole-tree` | `false` | Scan every chunk, not only a PR's additions |
 | `require-summary` | `false` | Also flag a new folded chunk with no `code-summary` |

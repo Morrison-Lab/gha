@@ -23,6 +23,12 @@ inputs:
   globs:
     description: Space-separated git pathspecs of tracked files for the source lint.
     default: '*.qmd *.Rmd *.R'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (matched against repo-relative
+      paths) to ignore. A bare directory also ignores its contents.
+      Applies to the source lint; `site-ignore` covers the rendered scan.
+    default: ''
   site-dir:
     description: >-
       Directory of rendered HTML to scan for messages (for example `_site`).
@@ -53,6 +59,7 @@ runs:
         CCM_BASE_REF: ${{ inputs.base-ref }}
         CCM_WHOLE_TREE: ${{ inputs.whole-tree }}
         CCM_GLOBS: ${{ inputs.globs }}
+        CCM_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CCM_SITE_DIR: ${{ inputs.site-dir }}
         CCM_SITE_IGNORE: ${{ inputs.site-ignore }}
         CCM_FAIL: ${{ inputs.fail }}

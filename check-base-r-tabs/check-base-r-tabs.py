@@ -28,6 +28,8 @@ is required.
 Configuration (environment variables, set by the composite action):
   CBR_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   CBR_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  CBR_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   CBR_FAIL        "false" => warnings only; default "true" => exit 1.
   CBR_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
@@ -169,7 +171,8 @@ def main() -> int:
     globs = os.environ.get("CBR_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = _flag("CBR_FAIL", True)
     whole = _flag("CBR_WHOLE_TREE", False)
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "CBR_PATHS_IGNORE")
     if wanted is None:
         if base_ref:
             level = "::warning::"
