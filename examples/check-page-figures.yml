@@ -1,0 +1,23 @@
+# Copy to .github/workflows/check-page-figures.yml in your repo.
+# Diff-scoped check: flags an edited page of definitions and examples that
+# shows no figure.
+# Warns by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check page figures
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-page-figures.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pages to read (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   min-divs: '3'                           # fewest definitions and examples of a judged page
+    #   fail: true                              # block the merge (defaults to false)
+    #   whole-tree: true                        # read every page, not just the ones a PR edits

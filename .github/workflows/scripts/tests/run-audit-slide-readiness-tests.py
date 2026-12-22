@@ -5,6 +5,7 @@ Cases:
 - all green or skipped passes
 - a pending, queued, failed or cancelled run blocks
 - the Dependabot updater run is exempt, pending or not (the 2026-10-28 rule)
+- a site-preview run is exempt, and its name matches its workflow's job id
 - a similarly named run is not exempt
 - a caller-named exemption (the slide job itself) is honoured
 - a listing shorter than total_count fails closed, as does an empty one
@@ -20,6 +21,7 @@ from __future__ import annotations
 import contextlib
 import io
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -80,6 +82,46 @@ check(
     audit(green + [run("slide", "in_progress", None)], exempt=("Dependabot", "slide")),
     0,
 )
+check(
+    "site-preview runs are exempt",
+    audit(
+        green + [run(name, "in_progress", None) for name in readiness.PREVIEW_RUNS],
+        exempt=readiness.DEFAULT_EXEMPT,
+    ),
+    0,
+)
+check(
+    "another workflow's check / check still blocks",
+    audit(green + [run("check / check", "in_progress", None)], exempt=readiness.DEFAULT_EXEMPT),
+    1,
+)
+
+
+def job_ids(name: str) -> list[str]:
+    """The job ids of a workflow: the two-space keys under `jobs:`.
+
+    A job-level `name:` or matrix changes the check run's name, so it is marked.
+    """
+    path = pathlib.Path(__file__).resolve().parents[2] / name
+    jobs = path.read_text(encoding="utf-8").split("\njobs:\n", 1)[1]
+    if re.search(r"^    (name|strategy):", jobs, re.MULTILINE):
+        return [f"{name}: a job sets name or strategy"]
+    return re.findall(r"^  ([\w-]+):", jobs, re.MULTILINE)
+
+
+# A caller job's check runs are named "<caller job id> / <callee job id>", so
+# renaming a job on either side would silently end the exemption.
+expected = [
+    f"{caller} / {callee}"
+    for caller_file, callee_file in (
+        ("website-check-equation-renders.yml", "check-equation-renders.yml"),
+        ("website-preview-deploy.yml", "preview-deploy.yml"),
+    )
+    for caller in job_ids(caller_file)
+    for callee in job_ids(callee_file)
+]
+check("preview names match the workflows' job ids", sorted(readiness.PREVIEW_RUNS), sorted(expected))
+
 check("a short listing fails closed", audit(green, total=len(green) + 1), 2)
 check("no runs fails closed", audit([]), 2)
 
