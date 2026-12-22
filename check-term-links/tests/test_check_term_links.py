@@ -1198,3 +1198,127 @@ def test_main_reads_touched_divs_from_the_environment(tmp_path, monkeypatch, cap
     monkeypatch.setenv("TERM_LINKS_TOUCHED_DIVS", value)
     assert ctl.main() == code
     assert (f"line=3,title=Term link::[{TOUCHED}]" in capsys.readouterr().out) == bool(code)
+
+
+AUG_DEF = """\
+::: {#def-augmented-vector}
+
+#### Augmented vector
+
+The **augmented vector** of $\\vx$ is
+
+$$\\aug{\\vx} \\eqdef \\pvec{1, x_1, \\ldots, x_p}$$
+
+:::
+"""
+
+
+def run_macros(tmp_path, page, site=AUG_DEF, allow="", own="", extra=()):
+    """The unlinked-macro findings of a whole-tree run over `page`, with `site` as a prerequisite."""
+    repo, other = tmp_path / "repo", tmp_path / "site"
+    repo.mkdir()
+    other.mkdir()
+    (other / "d.qmd").write_text(site)
+    (repo / "page.qmd").write_text(page)
+    if own:
+        (repo / "own.qmd").write_text(own)
+    (repo / "allow.txt").write_text(allow)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TERM_LINKS_")}
+    args = ["--whole-tree", "true", "--terms-dirs", str(other), "--allow-file", "allow.txt"]
+    out = subprocess.run(
+        [sys.executable, str(SCRIPT), *args, *(extra or ["--macros", "true"])],
+        cwd=repo, env=env, capture_output=True, text=True,
+    )
+    assert out.returncode in (0, 1), out.stderr
+    return [line.strip() for line in out.stdout.splitlines()
+            if line.startswith("  ") and "[unlinked-macro]" in line]
+
+
+def test_unlinked_macro_is_reported_once_with_its_definition(tmp_path):
+    found = run_macros(tmp_path, "Stack $\\aug{\\vx_1}$ and\n$\\aug{\\vx_2}$.\n")
+    assert len(found) == 1
+    assert found[0].startswith("page.qmd:1:")
+    assert "'\\aug' in #def-augmented-vector" in found[0]
+
+
+@pytest.mark.parametrize("page", [
+    "The [augmented vector](@mds:def-augmented-vector) $\\aug{\\vx}$.\n",
+    "Take $\\aug{\\vx}$, the [vector](https://x.io/mds/v.html#def-augmented-vector).\n",
+    "`$\\aug{\\vx}$` in code.\n",
+    "$$a \\\\aug$$\n",
+    "$\\augment{\\vx}$ is another macro.\n",
+    "$\\aug{\\vx}$ here. <!-- check-term-links: allow: defined on the slide before -->\n",
+])
+def test_linked_or_exempt_macro_passes(tmp_path, page):
+    assert run_macros(tmp_path, page) == []
+
+
+@pytest.mark.parametrize("page", [
+    "The [shape](@mds:def-augmented-vector-shape) of $\\aug{\\vx}$.\n",
+    "$\\aug{\\vx}$ <!-- [v](@mds:def-augmented-vector) -->\n",
+    "$\\aug{\\vx}$ and `[v](@mds:def-augmented-vector)`\n",
+    "$\\aug{a}$ <!-- check-term-links: allow: why --> \n\n$\\aug{b}$\n",
+])
+def test_what_is_not_a_link_or_an_exemption(tmp_path, page):
+    assert len(run_macros(tmp_path, page)) == 1
+
+
+@pytest.mark.parametrize("display", [
+    "\\hat{y} \\eqdef 1",                  # TeX's own command
+    "\\aug{\\vx}_1 \\eqdef 1",             # the macro is only part of the left side
+    "\\aug{\\vx} + 1 = 2",
+    "\\aug{\\vx} = 1",
+    "f(\\aug{\\vx}) \\eqdef 1",
+    "\\aug{\\vx} \\le 1",
+])
+def test_display_that_defines_no_macro_teaches_none(tmp_path, display):
+    site = "::: {#def-a}\n\n#### A\n\nAn **a** is\n\n$$" + display + "$$\n\n:::\n"
+    assert run_macros(tmp_path, "$\\aug{\\vx}$ and $\\hat{y}$\n", site) == []
+
+
+@pytest.mark.parametrize("display", [
+    "\\aug{\\vx} := 1",
+    "\\aug{\\vx} \\, \\triangleq 1",
+    "\\begin{aligned}\n\\aug{\\vx} &\\eqdef 1\n\\end{aligned}",
+    "\\aug{\\vec{\\vx}}{b}\n  \\coloneqq 1",
+])
+def test_display_shapes_that_define_a_macro(tmp_path, display):
+    site = "::: {#def-a}\n\n#### A\n\nAn **a** is\n\n$$\n" + display + "\n$$\n\n:::\n"
+    assert len(run_macros(tmp_path, "$\\aug{\\vx}$\n", site)) == 1
+
+
+def test_only_the_first_display_of_a_definition_counts(tmp_path):
+    site = AUG_DEF.replace("$$\\aug", "$$\\pvec{a} \\eqdef 1$$\n\nand\n\n$$\\aug")
+    assert run_macros(tmp_path, "$\\aug{\\vx}$\n", site) == []
+
+
+def test_macro_with_two_definitions_is_not_learned(tmp_path):
+    site = AUG_DEF + "\n" + AUG_DEF.replace("def-augmented-vector", "def-other")
+    assert run_macros(tmp_path, "$\\aug{\\vx}$\n", site) == []
+
+
+def test_macro_the_repository_defines_itself_is_not_learned(tmp_path):
+    own = AUG_DEF + "\n<!-- check-term-links: ignore-file -->\n"
+    assert run_macros(tmp_path, "$\\aug{\\vx}$\n", own=own) == []
+
+
+def test_allow_file_macro_is_case_sensitive(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    assert run_macros(tmp_path / "a", "$\\aug{\\vx}$\n", allow="# notes\n\\aug\n") == []
+    assert len(run_macros(tmp_path / "b", "$\\aug{\\vx}$\n", allow="\\Aug\naug\n")) == 1
+
+
+def test_macros_are_off_by_default(tmp_path):
+    assert run_macros(tmp_path, "$\\aug{\\vx}$\n", extra=["--fail", "true"]) == []
+
+
+def test_macro_finding_needs_the_first_use_on_an_added_line():
+    lines = ["$\\aug{a}$", "$\\aug{b}$"]
+    masked, _ = ctl.preprocess(lines)
+    macros = {"aug": "def-augmented-vector"}
+    page = Path("page.qmd")
+    assert ctl.unlinked_macros(page, masked, macros, set(), {2}, set()) == []
+    assert len(ctl.unlinked_macros(page, masked, macros, set(), {1}, set())) == 1

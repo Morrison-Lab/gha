@@ -59,6 +59,13 @@ on:
           outside divs (gha#1991).
         type: boolean
         default: false
+      macros:
+        description: >-
+          Also report the first use of a macro that a prerequisite site
+          defines, when the file links that definition nowhere (gha#2141).
+          Reads the sites `terms-from` names.
+        type: boolean
+        default: false
       fail:
         description: >-
           Fail the workflow when a finding is reported (else non-blocking).
@@ -140,6 +147,7 @@ jobs:
           terms-file: ${{ inputs.terms-file }}
           allow-file: ${{ inputs.allow-file }}
           touched-divs: ${{ inputs.touched-divs }}
+          macros: ${{ inputs.macros }}
           fail: ${{ inputs.fail }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
           # it was built on. The payload's pull_request.base.sha can lag that tip,
