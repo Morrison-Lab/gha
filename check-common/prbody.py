@@ -1,3 +1,4 @@
+# check-one-function-per-file: allow-multiple
 """Read the pull request body as it is now, not as the event recorded it.
 
 The event payload freezes the body, so an opt-out added to the body after a
