@@ -19,3 +19,4 @@ jobs:
     #   check-formatting: true
     #   check-tests: true
     #   fail: true
+    #   warn-only: 'lint-markdown, check-typos'

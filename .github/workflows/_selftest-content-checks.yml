@@ -173,6 +173,38 @@ jobs:
         uses: ./check-repo-hygiene
         with:
           fail: 'false'
+      - name: Stage a junk file
+        run: |
+          touch .DS_Store
+          git add -f .DS_Store
+      - name: The junk file blocks by default
+        id: suite-blocks
+        continue-on-error: true
+        uses: ./check-repo-hygiene
+        with:
+          check-secrets: 'false'
+          check-non-standard-chars: 'false'
+          check-new-line-breaks: 'false'
+          check-typos: 'false'
+          lint-yaml: 'false'
+          lint-workflows: 'false'
+          lint-markdown: 'false'
+      - name: Naming the check in warn-only lets it pass
+        uses: ./check-repo-hygiene
+        with:
+          warn-only: 'lint-yaml, check-junk-files'
+          check-secrets: 'false'
+          check-non-standard-chars: 'false'
+          check-new-line-breaks: 'false'
+          check-typos: 'false'
+          lint-yaml: 'false'
+          lint-workflows: 'false'
+          lint-markdown: 'false'
+      - name: Assert the default blocked, and remove the junk file
+        run: |
+          git rm -q --cached .DS_Store
+          rm -f .DS_Store
+          test "${{ steps.suite-blocks.outcome }}" = failure
 
   # check-merge-drops is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-merge-drops@v3` step does not resolve until

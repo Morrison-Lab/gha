@@ -18,3 +18,4 @@ jobs:
     #   check-duplicate-roxygen: true
     #   check-one-function-per-file: true
     #   fail: true
+    #   warn-only: 'lint-markdown, check-typos'

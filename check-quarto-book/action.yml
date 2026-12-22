@@ -9,6 +9,12 @@ inputs:
   fail:
     description: Fail the action when any enabled check reports findings.
     default: 'true'
+  warn-only:
+    description: >-
+      Comma- or space-separated names of checks that warn instead of failing,
+      such as 'lint-qmd, check-ai-tells'.
+      Each name is the input that turns the check on.
+    default: ''
   check-junk-files:
     description: Check for tracked operating-system and editor detritus.
     default: 'true'
@@ -42,6 +48,9 @@ inputs:
   new-line-breaks-globs:
     description: Comma- or space-separated glob patterns to check.
     default: ''
+  new-line-breaks-paths-ignore:
+    description: Globs of files to skip for the new line breaks check.
+    default: ''
   check-typos:
     description: Scan files for spelling typos using crate-ci/typos.
     default: 'true'
@@ -59,6 +68,9 @@ inputs:
     default: '10'
   ai-tells-ignore:
     description: Comma- or space-separated list of tell names to ignore.
+    default: ''
+  ai-tells-paths-ignore:
+    description: Globs of files to skip for the AI tells check.
     default: ''
   lint-yaml:
     description: Lint tracked YAML files with yamllint.
@@ -96,6 +108,9 @@ inputs:
   qmd-config-file:
     description: Path to a markdownlint config file for QMD files.
     default: ''
+  qmd-max-line-length:
+    description: Longest prose line the QMD linter allows; 0 turns the line-length rule off.
+    default: '80'
   qmd-globs:
     description: Space-separated git pathspecs of .qmd files to lint.
     default: '*.qmd'
@@ -117,6 +132,9 @@ inputs:
   quarto-links-paths-ignore:
     description: Globs of source files to skip for the Quarto links check.
     default: ''
+  quarto-links-check-fragments:
+    description: Also check that the anchor in a relative link exists on its target page.
+    default: 'false'
   check-orphaned-images:
     description: Report tracked images that no source file references (warn-only unless orphaned-images-fail is true).
     default: 'true'
@@ -186,7 +204,7 @@ runs:
       with:
         patterns: ${{ inputs.junk-patterns }}
         paths-ignore: ${{ inputs.junk-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-junk-files') && 'false' || inputs.fail }}
 
     - name: Check for committed secrets
       if: inputs.check-secrets != 'false'
@@ -194,7 +212,7 @@ runs:
       with:
         config: ${{ inputs.secrets-config }}
         paths-ignore: ${{ inputs.secrets-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-secrets') && 'false' || inputs.fail }}
 
     - name: Check for non-standard characters
       if: inputs.check-non-standard-chars != 'false'
@@ -208,7 +226,8 @@ runs:
       with:
         base-ref: ${{ inputs.new-line-breaks-base-ref }}
         globs: ${{ inputs.new-line-breaks-globs }}
-        fail: ${{ inputs.fail }}
+        paths-ignore: ${{ inputs.new-line-breaks-paths-ignore }}
+        fail: ${{ contains(inputs.warn-only, 'check-new-line-breaks') && 'false' || inputs.fail }}
 
     - name: Check for typos
       if: inputs.check-typos != 'false'
@@ -216,7 +235,7 @@ runs:
       with:
         config: ${{ inputs.typos-config }}
         base-ref: ${{ inputs.typos-base-ref }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-typos') && 'false' || inputs.fail }}
 
     - name: Check AI tells
       if: inputs.check-ai-tells != 'false'
@@ -224,7 +243,8 @@ runs:
       with:
         threshold: ${{ inputs.ai-tells-threshold }}
         ignore-tells: ${{ inputs.ai-tells-ignore }}
-        fail: ${{ inputs.fail }}
+        paths-ignore: ${{ inputs.ai-tells-paths-ignore }}
+        fail: ${{ contains(inputs.warn-only, 'check-ai-tells') && 'false' || inputs.fail }}
 
     - name: Lint YAML
       if: inputs.lint-yaml != 'false'
@@ -232,14 +252,14 @@ runs:
       with:
         config-file: ${{ inputs.yaml-config-file }}
         paths-ignore: ${{ inputs.yaml-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'lint-yaml') && 'false' || inputs.fail }}
 
     - name: Lint workflows
       if: inputs.lint-workflows != 'false'
       uses: Morrison-Lab/gha/lint-workflows@v3
       with:
         path: ${{ inputs.workflows-path }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'lint-workflows') && 'false' || inputs.fail }}
 
     - name: Lint Markdown
       if: inputs.lint-markdown != 'false'
@@ -249,7 +269,7 @@ runs:
         globs: ${{ inputs.markdown-globs }}
         paths-ignore: ${{ inputs.markdown-paths-ignore }}
         base-ref: ${{ inputs.markdown-base-ref }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'lint-markdown') && 'false' || inputs.fail }}
 
     - name: Lint QMD
       if: inputs.lint-qmd != 'false'
@@ -258,7 +278,8 @@ runs:
         config-file: ${{ inputs.qmd-config-file }}
         globs: ${{ inputs.qmd-globs }}
         paths-ignore: ${{ inputs.qmd-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        max-line-length: ${{ inputs.qmd-max-line-length }}
+        fail: ${{ contains(inputs.warn-only, 'lint-qmd') && 'false' || inputs.fail }}
 
     - name: Check links
       if: inputs.check-links != 'false'
@@ -266,14 +287,15 @@ runs:
       with:
         lychee-config: ${{ inputs.lychee-config }}
         lychee-args: ${{ inputs.lychee-args }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-links') && 'false' || inputs.fail }}
 
     - name: Check links to missing Quarto pages
       if: inputs.check-quarto-links != 'false'
       uses: Morrison-Lab/gha/check-quarto-links@v3
       with:
         paths-ignore: ${{ inputs.quarto-links-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        check-fragments: ${{ inputs.quarto-links-check-fragments }}
+        fail: ${{ contains(inputs.warn-only, 'check-quarto-links') && 'false' || inputs.fail }}
 
     - name: Check for orphaned images
       if: inputs.check-orphaned-images != 'false'
@@ -317,4 +339,4 @@ runs:
       uses: Morrison-Lab/gha/check-equation-renders@v3
       with:
         site-dir: ${{ inputs.equation-renders-site-dir }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-equation-renders') && 'false' || inputs.fail }}

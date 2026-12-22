@@ -176,7 +176,7 @@ function main() {
   const fail = (process.env.LIST_ITEM_SPLICE_FAIL || 'true').trim().toLowerCase() !== 'false';
 
   if (!baseRef) {
-    console.log('::warning::Skipping list-item merge splice check (no base-ref given; not falling back to a whole-tree scan, which would reflag pre-existing list items).');
+    console.log('Skipping list-item merge splice check (no base-ref given; not falling back to a whole-tree scan, which would reflag pre-existing list items).');
     return;
   }
 

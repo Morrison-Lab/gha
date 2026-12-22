@@ -7,8 +7,11 @@ Checks:
 - All 6 example files exist in examples/
 - All 6 reference pages exist in website/reference/ and are registered in website/_quarto.yml
 - Input consistency between composite actions and reusable workflows
+- `warn-only` reaches every step that takes `fail`, under the name of its flag
+- Each diff base is `HEAD^1` on a pull request when the caller names none
 """
 
+import re
 import sys
 from pathlib import Path
 import yaml
@@ -23,6 +26,60 @@ BUNDLED_CAPABILITIES = [
     "check-r-package",
     "check-python-package",
 ]
+
+
+# An empty base means "examine every image" there, so it has no default.
+NO_DEFAULT_BASE = {"orphaned-images-base-ref"}
+
+
+def warn_only_failures(cap, steps):
+    """Every step whose check takes `fail` reads `warn-only` under its flag.
+
+    `contains()` matches substrings, so no flag may be part of another.
+    """
+    failures = []
+    flags = []
+    for step in steps:
+        flag = re.match(r"inputs\.([a-z-]+) ", step.get("if", ""))
+        callee = re.fullmatch(r"Morrison-Lab/gha/([a-z-]+)@v3", step.get("uses", ""))
+        if not flag or not callee:
+            continue
+        declared = yaml.safe_load((REPO_ROOT / callee[1] / "action.yml").read_text(encoding="utf-8"))
+        if "fail" not in declared.get("inputs", {}):
+            continue
+        fail = str(step.get("with", {}).get("fail", ""))
+        if re.fullmatch(r"\$\{\{ inputs\.[a-z-]+-fail \}\}", fail):
+            continue
+        flags.append(flag[1])
+        wanted = f"${{{{ contains(inputs.warn-only, '{flag[1]}') && 'false' || inputs.fail }}}}"
+        if fail != wanted:
+            failures.append(f"{cap}/action.yml step '{step.get('name')}' ignores warn-only: {fail!r}")
+    if not flags:
+        failures.append(f"{cap}/action.yml has no step that reads warn-only")
+    for one in flags:
+        for other in flags:
+            if one != other and one in other:
+                failures.append(f"{cap}: warn-only name '{other}' also matches '{one}'")
+    return failures
+
+
+def forwarding_failures(cap, action_data, workflow_data):
+    """The workflow hands on every input, and the action uses every input."""
+    failures = []
+    runs = yaml.safe_dump(action_data["runs"], width=float("inf"))
+    for name in action_data["inputs"]:
+        if not re.search(rf"\binputs\.{name}(?![a-z-])", runs):
+            failures.append(f"{cap}/action.yml never uses its input {name}")
+    steps = [step for job in workflow_data["jobs"].values() for step in job.get("steps", [])]
+    given = next(step["with"] for step in steps if f"/{cap}@" in step.get("uses", ""))
+    for name, value in given.items():
+        wanted = f"${{{{ inputs.{name} }}}}"
+        if name.endswith("-base-ref") and name not in NO_DEFAULT_BASE:
+            wanted = (f"${{{{ inputs.{name} || "
+                      "(github.event_name == 'pull_request' && 'HEAD^1') || '' }}")
+        if value != wanted:
+            failures.append(f"{cap}.yml passes {name} as {value!r}, not {wanted!r}")
+    return failures
 
 
 def test_bundled_actions():
@@ -63,6 +120,9 @@ def test_bundled_actions():
         wf_inputs = set(
             on_data.get("workflow_call", {}).get("inputs", {}).keys()
         )
+
+        failures += warn_only_failures(cap, action_data["runs"]["steps"])
+        failures += forwarding_failures(cap, action_data, wf_data)
 
         # 3. Input parity check
         missing_in_wf = action_inputs - wf_inputs
