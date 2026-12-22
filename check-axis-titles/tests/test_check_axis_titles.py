@@ -77,6 +77,36 @@ def test_plotly_axis_titles():
     assert bad('layout(xaxis = list(title = "z"), yaxis = list(title = "Rate"))') == ["z"]
 
 
+def test_plotly_axis_list_in_a_variable():
+    # The figure that motivated gha#2237 (lds, _fig-lda-discriminant-3d.qmd).
+    text = ('ld3_xaxis <- list(title = "x1")\n'
+            'ld3_yaxis <- list(title = "x2")\n'
+            'ld3_scene <- list(xaxis = ld3_xaxis, yaxis = ld3_yaxis)')
+    assert bad(text) == ["x1", "x2"]
+
+
+@pytest.mark.parametrize("code", [
+    'x_axis = dict(title="x")',
+    'axis_x <<- list(title = list(text = "x"))',
+    'p.xaxis <- list(\n  range = c(0, 1),\n  title = "x"\n)',
+    'layout(scene = list(zaxis = list(title = "x")))',
+    'fig.update_scenes(zaxis_title="x")',
+])
+def test_plotly_axis_names(code):
+    assert bad(code) == ["x"]
+
+
+@pytest.mark.parametrize("code", [
+    'ld3_xaxis <- list(title = "Petal length, x1")',
+    'ld3_xaxis <- list(range = c(0, 1))',
+    'ld3_scene <- list(title = "x")',
+    'taxis <- list(title = "Dr")',
+    'if (xaxis == list(title = "x")) stop()',
+])
+def test_not_a_bare_plotly_axis_title(code):
+    assert bad(code) == []
+
+
 def test_single_quotes():
     assert bad("ax.set_xlabel('x')") == ["x"]
 

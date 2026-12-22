@@ -16,8 +16,10 @@ What counts as an axis title, in a line a diff adds:
 - ggplot2 titles given as ``expression(...)`` or ``bquote(...)``: only the quoted strings in
   them count as words, so ``expression(f(x))`` is flagged and
   ``expression("Density, " * f(x))`` is not;
-- plotly ``xaxis_title="..."`` / ``yaxis_title="..."``, and ``title="..."``
-  inside an ``xaxis = list(...)`` / ``yaxis=dict(...)`` on the same line.
+- plotly ``xaxis_title="..."`` (and ``yaxis``, ``zaxis``), and ``title="..."``
+  inside a ``list(...)`` or ``dict(...)`` given to a name that holds "axis",
+  as an argument (``xaxis = list(...)``) or a variable
+  (``ld3_xaxis <- list(...)``), including a call that spans lines.
 
 A title is flagged when it holds no plain word. After math spans (``$...$``)
 are dropped, a word is a run of three or more letters, so "x", "x1", "f(x)",
@@ -106,7 +108,7 @@ CALL_RES = [
     re.compile(r"\b(?:xlab|ylab)\(\s*" + STR),
     re.compile(r"\b(?:set_)?[xyz]label\(\s*" + STR),
     re.compile(r"\b[xyz]label\s*=\s*" + STR),
-    re.compile(r"\b[xy]axis\d*_title\s*=\s*" + STR),
+    re.compile(r"\b[xyz]axis\d*_title\s*=\s*" + STR),
     re.compile(r"\bscale_[xy]_\w+\(\s*(?:name\s*=\s*)?" + STR),
 ]
 # Calls read across lines up to their closing parenthesis, with the pattern
@@ -117,7 +119,9 @@ TITLE_ARG_RE = re.compile(
 )
 SPAN_STARTS = [
     (re.compile(r"\blabs\("), LABS_ARG_RE),
-    (re.compile(r"\b[xy]axis\d*\s*=\s*(?:list|dict)\("), TITLE_ARG_RE),
+    # An argument, or a variable passed to layout() later (gha#2237).
+    # "axis" starts the name or follows "_", so "taxis" is no axis.
+    (re.compile(r"\b(?:\w*_)?[xyz]?axis\w*\s*(?:=|<<?-)\s*(?:list|dict)\("), TITLE_ARG_RE),
     (re.compile(r"\bupdate_[xy]axes\("), TITLE_ARG_RE),
 ]
 # A plotmath title: only the quoted strings in it count as words.
