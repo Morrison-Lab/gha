@@ -61,6 +61,9 @@ def test_name_in_prose_is_put_in_code(name):
         # Raw HTML goes on under a tag alone on its line, so these backticks are only characters.
         ("<hr>\n`@mcs`\n", "<hr>\n`<code>@mcs</code>`\n"),
         ("<br>\n`@mcs`\n", "<br>\n`<code>@mcs</code>`\n"),
+        ("- a\n<br>\n`@mcs`\n", "- a\n<br>\n`<code>@mcs</code>`\n"),
+        ("> a\n<br>\n`@mcs`\n", "> a\n<br>\n`<code>@mcs</code>`\n"),
+        ("\ta\n<br>\n`@mcs`\n", "\ta\n<br>\n`<code>@mcs</code>`\n"),
         # The bar ends the cell, so its backtick opens no span.
         ("| a | b |\n|---|---|\n| `x | @mcs` |\n", "| a | b |\n|---|---|\n| `x | <code>@mcs</code>` |\n"),
         ("[@mcs:a](x/@types/node)\n", "[<code>@mcs:a</code>](x/<code>@types/node</code>)\n"),

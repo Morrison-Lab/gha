@@ -137,6 +137,7 @@ def quote_mentions(text):
             html = None
         if depth > last_depth:
             flush()
+        left_quote = depth < last_depth
         last_depth = depth
 
         if blank:
@@ -155,7 +156,7 @@ def quote_mentions(text):
         if not paragraph and not body[:1].isspace():
             # A footnote holds indented text, as a list item does.
             listed = body.startswith("[^")
-        if not (paragraph or table or listed or depth) and indent > 3:
+        if not (paragraph or table or listed or depth) and body.expandtabs(4).startswith("    "):
             # An indented code block: nothing is open that could hold the line as text.
             flush()
             out.append(line)
@@ -191,7 +192,10 @@ def quote_mentions(text):
             line, comment = after_comment(line, out)
             out.append(HTML_RE.sub(_wrap, line))
             continue
-        if BLOCK_TAG_RE.match(rest) or (LONE_TAG_RE.match(rest.rstrip("\r\n")) and not paragraph):
+        # A tag outside the quote or list item above it ends that, so it is not in the paragraph there.
+        in_paragraph = paragraph and lead >= list_indent and not left_quote
+        lone_tag = LONE_TAG_RE.match(rest.rstrip("\r\n")) and not in_paragraph
+        if BLOCK_TAG_RE.match(rest) or lone_tag:
             flush()
             paragraph = table = False
             html = (depth, holder)
