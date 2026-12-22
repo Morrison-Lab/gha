@@ -1605,11 +1605,12 @@ cookieconsent.run({
 
 
 <p>Diff-scoped check, warn-only by default, that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (<a href="https://github.com/Morrison-Lab/gha/issues/2453">gha#2453</a>). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order">Keep the text in reading order</a>. <a href="https://github.com/Morrison-Lab/ai-config/pull/6735">ai-config#6735</a> proposes that a change moving content between pages state how many forward references the move adds and removes.</p>
-<p>The check reads each page the sidebar of <code>_quarto-website.yml</code> lists, in order, with its includes expanded, and reports three kinds of use:</p>
+<p>The check reads each page the sidebar of <code>_quarto-website.yml</code> lists, in order, with its includes expanded, and reports four kinds of use:</p>
 <ul>
 <li>An exercise, example, solution, definition, or result div that cites a label defined further down the same page, outside that div, with <code>@id</code> or a same-page link ending in <code>#id</code>. An exercise placed above the table it asks about is this case.</li>
 <li>An <code>@id</code> citation of, or link to, a label first defined on a later page.</li>
 <li>A plain mention of a term whose definition div is on a later page or further down the same page. A term is a definition div’s title or bold term, learned as <code>check-term-links</code> learns them. Moving a definition to a later page turns every earlier mention into this case.</li>
+<li>A link to a site that comes later in the course sequence, by URL or as <code>@sds:id</code>, when <code>later-sites</code> names that site (<a href="https://github.com/Morrison-Lab/gha/issues/2561">#2561</a>). A link in a <code>.reading</code> or <code>.videos</code> box passes, and so does one under a heading that says “Further reading”, “Additional resources”, or “See also”, since further reading may point ahead. A reference-style link is judged on the line that holds its URL. Runs with <code>whole-tree: true</code> on 2026-12-22 found 41 such links in mcs, 77 in mds, 15 in lads, 29 in pds, and 117 in sds.</li>
 </ul>
 <p>Plain mentions are matched only for terms of two or more words (<code>mention-min-words</code>), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (<code>prior-repos</code>) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count. A whole-tree run reports each term once per page, at its first mention before its definition. A diff-scoped run reports each forward mention at the head that the merge base’s run lacks, matched by its line’s text and its term, so an added mention after an untouched one is reported too. A link to another site (<code>https://...#tbl-x</code>) names that site’s label, so it is never read as a citation of this site’s label.</p>
 <p><code>&lt;!-- check-forward-crossrefs: allow: &lt;reason&gt; --&gt;</code> on the use’s line exempts it. A pragma with no reason exempts nothing.</p>
@@ -1719,42 +1720,48 @@ cookieconsent.run({
 <td>Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced.</td>
 </tr>
 <tr class="even">
+<td><code>later-sites</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Space-separated sites later in the course sequence, each a lab site’s name (<code>sds</code>) or a base URL. A link to one is reported.</td>
+</tr>
+<tr class="odd">
 <td><code>paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Comma- or newline-separated glob patterns (relative paths) whose findings are not reported; their files are still read for definitions.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>submodules</code></td>
 <td>string</td>
 <td><code>'true'</code></td>
 <td>Passed to <code>actions/checkout</code>, so a page that includes a subfile from a submodule is read with it.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>submodule-paths</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Submodule paths to initialize instead, for a repository with a private submodule a full checkout cannot fetch.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>When true, fail on a forward reference; when false, report it as a warning.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Report every forward reference in the site, pre-existing ones included, and print their total.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1792,11 +1799,12 @@ cookieconsent.run({
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3</span></span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                            # set true to block (defaults to false)</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # report and count every forward reference</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   later-sites: 'sds lds rme'             # a link to a later course is a forward reference</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                            # set true to block (defaults to false)</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # report and count every forward reference</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-forward-crossrefs.yml"><code>examples/check-forward-crossrefs.yml</code></a> for the full caller stub.</p>
 
 

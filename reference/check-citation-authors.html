@@ -1624,6 +1624,7 @@ cookieconsent.run({
 <li>an author-suppressed citation, <code>[-@key]</code>, where the typed name is the only one printed;</li>
 <li>a crossref such as <code>@fig-x</code> or <code>@sec-y</code>, and an email address;</li>
 <li>a name inside link text or emphasis, where it is part of a term or a title, as in <code>[Cook's distance](#def-cooks)</code> or <code>**Cox proportional hazards**</code>;</li>
+<li>a name that is part of what a method, a result, or a work is called, as in <code>Holm's step-down procedure</code>, <code>the Stan User's Guide</code>, or <code>ISO 80000-2:2019</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2166">#2166</a>). The name must be a possessive or follow “the” or “a”, and one of the next four words must be a noun such as “procedure”, “test”, or “layer”, or a capitalized one such as “Guide” or “Manual”. So <code>Holm's paper</code> and <code>Cox models the hazard</code> are still flagged;</li>
 <li>a one-letter word, or a word that is not capitalized;</li>
 <li>code fences and code spans, HTML comments, and YAML front matter;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-citation-authors: allow: &lt;reason&gt; --&gt;</code>. The reason is required, for example a sentence that names one author of a multi-author source on purpose.</li>
