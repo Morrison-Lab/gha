@@ -51,6 +51,13 @@ on:
           introduced. Each is cloned at the tip of its default branch.
         type: string
         default: ''
+      later-sites:
+        description: >-
+          Space-separated sites later in the course sequence, each a lab
+          site's name (`sds`) or a base URL. A link to one is reported, except
+          as further reading. Empty skips the rule.
+        type: string
+        default: ''
       paths-ignore:
         description: >-
           Comma/newline-separated glob patterns (relative paths) whose findings
@@ -130,6 +137,7 @@ jobs:
           mentions: ${{ inputs.mentions }}
           mention-min-words: ${{ inputs.mention-min-words }}
           prior-dirs: ${{ steps.prior.outputs.dirs }}
+          later-sites: ${{ inputs.later-sites }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base

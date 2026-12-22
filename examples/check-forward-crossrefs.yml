@@ -21,6 +21,7 @@ jobs:
     uses: Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3
     # with:
     #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced
+    #   later-sites: 'sds lds rme'             # a link to a later course is a forward reference
     #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
     #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked
     #   fail: false                            # set true to block (defaults to false)

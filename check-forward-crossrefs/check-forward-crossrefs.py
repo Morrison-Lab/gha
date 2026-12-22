@@ -26,6 +26,12 @@ lists (a same-page citation, a later-page citation, and a plain mention):
   usually an ordinary word where it appears. A term also defined on a site in ``prior-dirs`` (the sites
   before this one in the course sequence) counts as already introduced.
 
+- **Later course.** With ``later-sites`` set, a link to one of those sites
+  (``https://morrison-lab.github.io/sds/...``, ``@sds:def-noise``), which come
+  after this one in the course sequence (gha#2561). A pointer to further
+  reading may name a later site, so a link in a reading or video box, or under
+  a heading such as "Further reading", passes.
+
 Pages are read with their includes expanded, by ``build-dependency-graph``'s
 ``expand_traced``, so a finding names the subfile line that holds it and
 the include lines that brought that subfile in.
@@ -53,7 +59,8 @@ it. A pragma with no reason exempts nothing.
 
 Configuration (environment variables, set by the composite action):
   CFX_BASE_REF, CFX_WHOLE_TREE, CFX_CONFIG, CFX_PATHS_IGNORE, CFX_FAIL,
-  CFX_DIV_PREFIXES, CFX_MENTIONS, CFX_MENTION_MIN_WORDS, CFX_PRIOR_DIRS.
+  CFX_DIV_PREFIXES, CFX_MENTIONS, CFX_MENTION_MIN_WORDS, CFX_PRIOR_DIRS,
+  CFX_LATER_SITES.
 """
 
 import importlib.util
@@ -113,6 +120,9 @@ def compile_label_res(extra: Optional[Set[str]] = None) -> None:
 
 
 compile_label_res()
+LAB_SITES = "https://morrison-lab.github.io/"
+FURTHER_CLASS_RE = re.compile(r"\.(?:reading|videos)\b|^(?:reading|videos)$")
+FURTHER_HEADING_RE = re.compile(r"\b(?:further|additional|optional|extra|more)\s+(?:reading|resources?)\b|\bsee also\b", re.I)
 EXTERNAL_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*(\{[^}]*\}|\S.*)?$")
 DIV_CLOSE_RE = re.compile(r"^(:{3,})\s*$")
@@ -409,6 +419,55 @@ def reading_order(pages: List[List[Line]], mentions: bool,
     return out
 
 
+def later_site_res(sites: List[str]) -> Dict[str, "re.Pattern[str]"]:
+    """Each later site, with the pattern of a link or a citation that leads there.
+
+    A site is a name (``sds``), which stands for the lab's site of that name
+    and for the ``@sds:`` citation prefix, or a base URL.
+    """
+    out: Dict[str, "re.Pattern[str]"] = {}
+    for site in sites:
+        url = site.rstrip("/") if "://" in site else LAB_SITES + site
+        ref = "" if "://" in site else r"|(?<![\w@/.])@%s:[\w:.-]*\w" % re.escape(site)
+        # No name character may follow, so "sds" is not found in "sdsx".
+        page = r"(?i:https?://%s)(?![\w-])[^\s)>\"]*" % re.escape(url.split("://", 1)[1])
+        out[site] = re.compile(page + ref)
+    return out
+
+
+def later_courses(lines: List[Line], sites: Dict[str, "re.Pattern[str]"]) -> List[Finding]:
+    """Links and citations that lead to a site later in the course sequence."""
+    out: List[Finding] = []
+    boxes: List[bool] = []  # for each open div, whether it holds further reading
+    further = 0             # the level of the open heading that announces further reading
+    for ln in lines:
+        s = ln.masked.strip()
+        div = DIV_OPEN_RE.match(s)
+        if DIV_CLOSE_RE.match(s):
+            if boxes:
+                boxes.pop()
+        elif div:
+            boxes.append(FURTHER_CLASS_RE.search((div.group(2) or "").strip()) is not None)
+        # A heading inside a div says nothing about what follows the div.
+        heading = None if boxes else ctl.HEADING_RE.match(s)
+        if heading:
+            level = len(s) - len(s.lstrip("#"))
+            if not further or level <= further:
+                further = level if FURTHER_HEADING_RE.search(heading.group("title")) else 0
+        if further or any(boxes) or allowed(ln):
+            continue
+        for site, pattern in sites.items():
+            for target in dict.fromkeys(m.group(0).rstrip(".,;:") for m in pattern.finditer(ln.masked)):
+                out.append(Finding(
+                    ln.source, ln.number,
+                    f"Links to {target}, on a site that comes later in the course sequence "
+                    f"({site}), so the reader has not met it. Define what this passage needs "
+                    "here or on an earlier site, or move the link to further reading.",
+                    ln.source, ln.number, via=ln.via,
+                    key=("later-site", ln.text.strip(), target)))
+    return out
+
+
 class Report(NamedTuple):
     findings: List[Finding]
     pages: int
@@ -493,7 +552,8 @@ def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
 
 
 def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
-            prior: Set[str], min_words: int) -> Optional[Tuple[List[Finding], int]]:
+            prior: Set[str], min_words: int,
+            later: Dict[str, "re.Pattern[str]"]) -> Optional[Tuple[List[Finding], int]]:
     """Every finding in the site at `root`, and its page count; None with no sidebar."""
     pages_paths = site_pages(root / config)
     if not pages_paths:
@@ -509,6 +569,7 @@ def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
     findings: List[Finding] = []
     for name, lines in read:
         findings.extend(same_page(lines, prefixes, name))
+        findings.extend(later_courses(lines, later))
     findings.extend(reading_order(pages, mentions, prior, min_words, names))
     return list(dict.fromkeys(findings)), len(pages)
 
@@ -541,14 +602,15 @@ def new_findings(head: List[Finding], base: List[Finding]) -> List[Finding]:
 
 def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
               prefixes: Set[str], mentions: bool, prior_dirs: List[str],
-              min_words: int = 2) -> Report:
+              min_words: int = 2, later_sites: Optional[List[str]] = None) -> Report:
     root = Path.cwd().resolve()
     if not whole_tree and not base_ref:
         return Report([], 0, "no base-ref given")
     prior: Set[str] = set()
     if mentions and prior_dirs:
         prior = set(ctl.harvest_dirs(prior_dirs, set()))
-    head = analyze(root, config, prefixes, mentions, prior, min_words)
+    later = later_site_res(later_sites or [])
+    head = analyze(root, config, prefixes, mentions, prior, min_words, later)
     if head is None:
         return Report([], 0, f"no pages listed in {config}'s sidebar")
     findings, npages = head
@@ -561,7 +623,7 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
             base_root = base_snapshot(base_ref, Path(tmp))
             if base_root is None:
                 return Report([], 0, f"could not read the tree at the merge base of '{base_ref}'")
-            base = analyze(base_root, config, prefixes, mentions, prior, min_words)
+            base = analyze(base_root, config, prefixes, mentions, prior, min_words, later)
         if base is None:
             return Report([], 0, f"no pages listed in {config}'s sidebar "
                                  f"at the merge base of '{base_ref}'")
@@ -609,7 +671,7 @@ def main() -> int:
     min_words = int(raw_min)
 
     report = run_check(base_ref, whole_tree, config, ignores, prefixes, mentions,
-                       prior_dirs, min_words)
+                       prior_dirs, min_words, os.environ.get("CFX_LATER_SITES", "").split())
     if report.skipped:
         level = "::warning::" if base_ref or whole_tree else ""
         why = ("" if whole_tree else

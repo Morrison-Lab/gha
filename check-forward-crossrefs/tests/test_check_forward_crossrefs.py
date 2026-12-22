@@ -686,3 +686,54 @@ def test_main_refuses_a_bad_min_words(value, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CFX_MENTION_MIN_WORDS", value)
     assert cfx.main() == 2
     assert "::error::mention-min-words" in capsys.readouterr().out
+
+
+# -- Links to a later course (gha#2561) ----------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "The [noise](https://morrison-lab.github.io/sds/model-validation.html#def-noise) is small.",
+    "The [noise](@sds:def-noise) is small.",
+    "By @sds:def-noise, it is small.",
+    "See [the site](https://morrison-lab.github.io/sds/).",
+    "See <https://morrison-lab.github.io/sds>.",
+    "See https://morrison-lab.github.io/sds.",
+    "See [it](http://Morrison-Lab.github.io/sds?q=1).",
+    "::: {.callout-note}\n## Further reading\n\nOld.\n:::\n\nSee @sds:def-noise.",
+    "::: {#exm-a}\nSee [it](https://morrison-lab.github.io/sds/x.html).\n:::",
+    "## Further reading\n\nOld.\n\n## Noise\n\nSee @sds:def-noise.",
+])
+def test_a_link_to_a_later_site_is_flagged(tmp_path, monkeypatch, text):
+    write_site(tmp_path, {"a.qmd": text + "\n"})
+    report = scan(tmp_path, monkeypatch, whole_tree=True, later_sites=["sds"])
+    assert len(report.findings) == 1
+    assert "later in the course sequence (sds)" in report.findings[0].message
+
+
+@pytest.mark.parametrize("text", [
+    "See [it](https://morrison-lab.github.io/mds/x.html) and @mds:def-x.",
+    "See [it](https://morrison-lab.github.io/sdsx/x.html).",
+    "Mail x@sds:9 about `@sds:def-noise`.",
+    "::: {.reading}\nSee @sds:def-noise.\n:::",
+    "::: videos\n- [it](https://morrison-lab.github.io/sds/x.html)\n:::",
+    "## Further reading {.unnumbered}\n\n### Books\n\nSee @sds:def-noise.",
+    "See @sds:def-noise. <!-- check-forward-crossrefs: allow: names the later course -->",
+])
+def test_these_links_are_not(tmp_path, monkeypatch, text):
+    write_site(tmp_path, {"a.qmd": text + "\n"})
+    assert scan(tmp_path, monkeypatch, whole_tree=True, later_sites=["sds"]).findings == []
+
+
+def test_a_later_site_may_be_a_base_url(tmp_path, monkeypatch):
+    write_site(tmp_path, {"a.qmd": "See [it](https://example.org/next/p.html).\n"})
+    report = scan(tmp_path, monkeypatch, whole_tree=True, later_sites=["https://example.org/next/"])
+    assert len(report.findings) == 1
+    assert scan(tmp_path, monkeypatch, whole_tree=True).findings == []
+
+
+def test_only_a_new_link_to_a_later_site_is_reported(tmp_path, monkeypatch):
+    write_site(tmp_path, {"a.qmd": "See @sds:def-old.\n"})
+    _commit_base(tmp_path)
+    write_site(tmp_path, {"a.qmd": "See @sds:def-old.\n\nSee @sds:def-new.\n"})
+    git(tmp_path, "commit", "-aqm", "change")
+    report = scan(tmp_path, monkeypatch, base_ref="HEAD~1", whole_tree=False, later_sites=["sds"])
+    assert [f.key[2] for f in report.findings] == ["@sds:def-new"]
