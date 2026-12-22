@@ -6585,6 +6585,37 @@ jobs:
         run: |
           set -euo pipefail
           [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
+      # A macro the prerequisite site defines, used on a page that links nothing.
+      - name: Stage a page that uses a prerequisite macro
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/macro-site"
+          printf '%s\n' '::: {#def-zeb}' '' '#### Zeb' '' 'A **zeb** is' '' \
+            '$$\zeb{a} \eqdef 1$$' '' ':::' > "$RUNNER_TEMP/macro-site/d.qmd"
+          printf '%s\n' 'Take $\zeb{a}$ here.' > _ci-term-links/page.qmd
+      - name: Check the page without macros, expecting a pass
+        uses: ./check-term-links
+        with:
+          whole-tree: 'true'
+          globs: '_ci-term-links/*.qmd'
+          terms-dirs: ${{ runner.temp }}/macro-site
+      - name: Check the page with macros, expecting a failure
+        id: term-links-macros-expected-failure
+        continue-on-error: true
+        uses: ./check-term-links
+        with:
+          whole-tree: 'true'
+          globs: '_ci-term-links/*.qmd'
+          terms-dirs: ${{ runner.temp }}/macro-site
+          macros: 'true'
+      - name: Assert macros reached the script
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.term-links-macros-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
       - name: Remove the staged page
         if: always()
         shell: bash

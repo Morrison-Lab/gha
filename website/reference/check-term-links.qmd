@@ -60,6 +60,13 @@ a label such as "note" or "example".
   when it adds another line of the same div,
   or of the same section outside divs.
   It is reported only with `touched-divs: true`.
+- **`unlinked-macro`.**
+  The first use in a file of a macro that a prerequisite site defines,
+  when nothing in the file links that definition,
+  such as `$\aug{\vx}$` with no link to mds's `#def-augmented-vector`
+  ([gha#2141](https://github.com/Morrison-Lab/gha/issues/2141)).
+  Math holds no links, so name the quantity in words and link the words.
+  It is reported only with `macros: true`.
 - **`partial-link`.**
   A link covers only part of a longer defined phrase,
   such as "logistic [regression](...)" when "logistic regression" is defined.
@@ -135,6 +142,20 @@ over the 50 latest page-changing commits of three notes sites (2026-12-22),
 the input added 252 findings on old lines to 35 on new ones,
 none for 22 of the commits and 62 for one,
 measured without the sites' own `allow-file` lists.
+With `macros: true`, the check learns each macro that,
+with its arguments, is the whole left side of `\eqdef` or `:=`
+in the first display of exactly one definition div
+on the sites `terms-from` names.
+A display that defines a concept through a general macro
+teaches that macro too:
+a mesh defined as `\norm{P} \eqdef \ldots`
+makes the check tie `\norm` to the mesh.
+It leaves out TeX's own commands and macros the repository defines itself.
+Name such a macro in `allow-file`,
+and any macro that every page uses, such as `\vX`, one macro to a line, with its backslash.
+Over the 25 latest commits of three notes sites (2026-12-22),
+the input added 8 findings in lds, 4 in sds, and 2 in pds,
+with no `allow-file`.
 With no `base-ref`, the check skips with a warning instead of widening to the
 whole tree; `whole-tree: true` asks for that scan on purpose, to measure a
 corpus.
@@ -201,8 +222,9 @@ jobs:
 | `paths-ignore` | `''` | Comma/newline-separated globs to skip (`*`, `?`, `**`) |
 | `terms-file` | `''` | File of extra terms, one per line |
 | `terms-from` | `''` | Space-separated `owner/repo` prerequisite sites (such as mds, pds, and sds), cloned shallowly; their definitions make their terms known. A private one needs the optional `WORKFLOW_TOKEN` secret. Empty means the repository's predecessors in the course sequence (mds, pds, sds, and lds; dds and mlg each default to all four), and a defaulted site that cannot be cloned only warns. `none` turns the default off |
-| `allow-file` | `''` | File of terms to leave alone, one per line |
+| `allow-file` | `''` | File of terms, and macros such as `\vx`, to leave alone, one per line |
 | `touched-divs` | `false` | Also report an unlinked first use on an old line of a div or section the pull request edits |
+| `macros` | `false` | Also report the first use of a macro whose definition, on a site `terms-from` names, the file never links |
 | `whole-tree` | `false` | Report every finding, not only those on added lines |
 | `fail` | `true` | Fail the job on a finding (`false`: warning annotations only) |
 | `python-version` | `3.x` | Python version to set up |

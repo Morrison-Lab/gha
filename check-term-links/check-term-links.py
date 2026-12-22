@@ -38,6 +38,13 @@ Findings:
 - `trailing-crossref`: the first occurrence is followed by `(@def-...)`, as in
   "affine map (@def-affine-map)". The term itself is the link (Ezra, 2026-11-02
   and 2026-11-23); this form was counted as linked before.
+- `unlinked-macro`: the first use of a macro in a file, when a prerequisite site in
+  `--terms-dirs` defines the macro and the file links that definition nowhere, such as
+  `\\aug{x}` with no link to mds's `#def-augmented-vector` (gha#2141). A macro is learned
+  when it and its arguments are the whole left side of the first display, before
+  `\\eqdef` or `:=`, of exactly one `#def-` div there. TeX's own commands, and a macro this
+  repository defines too, are not learned, and a `\\name` line in the allow file leaves
+  one out. Reported only with `--macros true`.
 - `no-definition`: a bold term in a passage that is not a def div, and that
   matches no known term, so it is introduced as technical with no definition
   anywhere in the corpus. Give it a `#def-` div.
@@ -67,6 +74,7 @@ skips with a warning rather than widening to the whole tree.
 """
 
 import argparse
+import importlib.util
 import os
 import re
 import sys
@@ -810,6 +818,106 @@ def scan_passage(
     return findings
 
 
+MACRO_HEAD_RE = re.compile(r"(?:\\begin\{\w+\*?\}|[\s&])*\\([A-Za-z]+)")
+# Not a bare `=`: a display that starts with one often states a property of another concept.
+RELATION_RE = re.compile(
+    r"(?:[\s&]|\\[,;:!])*(?:\\(?:eqdef|coloneqq|defeq|triangleq)(?![A-Za-z])|:=)")
+
+
+def macro_left_side(display: str) -> Optional[str]:
+    """The macro that, with its braced arguments, is the whole left side of a display."""
+    head = MACRO_HEAD_RE.match(display)
+    if not head:
+        return None
+    end = head.end()
+    while display[end:end + 1] == "{":
+        depth = 0
+        for end in range(end, len(display)):
+            depth += {"{": 1, "}": -1}.get(display[end], 0)
+            if depth == 0:
+                break
+        end += 1
+    return head.group(1) if RELATION_RE.match(display, end) else None
+
+
+def tex_commands() -> Set[str]:
+    """TeX's own command names, which no definition introduces."""
+    path = Path(__file__).resolve().parent.parent / "check-undefined-notation/check-undefined-notation.py"
+    spec = importlib.util.spec_from_file_location("check_undefined_notation", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return set(module.TEX_COMMANDS)
+
+
+def defined_macros(masked: Sequence[str]) -> Dict[str, Set[str]]:
+    """Each macro that opens the first display of a definition div, with the div's id."""
+    displays: Dict[str, str] = {}
+    for passage in split_passages(masked):
+        if not (passage.div_id or "").startswith("def-") or passage.div_id in displays:
+            continue
+        found = DISPLAY_MATH_RE.search("\n".join(text for _, text in passage.lines))
+        if found:
+            displays[passage.div_id] = found.group(0).strip("$ \n")
+    out: Dict[str, Set[str]] = {}
+    for div_id, body in displays.items():
+        macro = macro_left_side(body)
+        if macro:
+            out.setdefault(macro, set()).add(div_id)
+    return out
+
+
+def allowed_macros(path: str) -> Set[str]:
+    """The macros an allow file names, one `\\name` per line; case matters (`\\vX`, `\\vx`)."""
+    if not path.strip() or not Path(path).is_file():
+        return set()
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    return set(re.findall(r"^[ \t]*\\([A-Za-z]+)[ \t]*(?:#.*)?$", text, re.MULTILINE))
+
+
+def harvest_macros(dirs: Sequence[str], own: Set[str]) -> Dict[str, str]:
+    """Macro -> the one definition that introduces it in the prerequisite sites."""
+    found: Dict[str, Set[str]] = {}
+    for d in dirs:
+        for f in sorted(Path(d).rglob("*.qmd")):
+            masked, _ = preprocess(f.read_text(encoding="utf-8", errors="replace").splitlines())
+            for macro, ids in defined_macros(masked).items():
+                found.setdefault(macro, set()).update(ids)
+    skipped = own | tex_commands() if found else set()
+    return {macro: ids.pop() for macro, ids in found.items() if len(ids) == 1 and macro not in skipped}
+
+
+def unlinked_macros(
+    path: Path, masked: Sequence[str], macros: Dict[str, str],
+    opted: Set[int], added: Optional[Set[int]], used_optouts: Set[int],
+) -> List[Finding]:
+    """The first use of each macro whose prerequisite definition the file never links."""
+    findings: List[Finding] = []
+    text = "\n".join(masked)
+    seen: Set[str] = set()
+    for n, line in enumerate(masked, start=1):
+        for m in re.finditer(r"(?<!\\)(?:\\\\)*\\([A-Za-z]+)", line):
+            macro = m.group(1)
+            if macro not in macros or macro in seen:
+                continue
+            if re.search(rf"[#:@]{re.escape(macros[macro])}(?![\w-])", text):
+                continue
+            if n in opted:
+                used_optouts.add(n)
+                continue
+            seen.add(macro)
+            if not (added is None or n in added):
+                continue
+            findings.append(Finding(
+                file=path, line=n, rule="unlinked-macro", term=macro,
+                message=(
+                    f"A prerequisite site defines '\\{macro}' in #{macros[macro]}, and this file does "
+                    "not link that definition; name the quantity here and link the words to it."
+                ),
+            ))
+    return findings
+
+
 def scan_file(
     path: Path,
     lines: Sequence[str],
@@ -818,6 +926,7 @@ def scan_file(
     added: Optional[Set[int]],
     def_words: Optional[Dict[str, Set[str]]] = None,
     touched_divs: bool = False,
+    macros: Optional[Dict[str, str]] = None,
 ) -> List[Finding]:
     """Findings for one file; `touched_divs` also reads the old lines of each div or section the diff edits."""
     if FILE_OPT_OUT_RE.search("\n".join(lines)):
@@ -842,6 +951,8 @@ def scan_file(
             path, passage, terms, rx, opted, added, own_defs, used_optouts, def_words, seen,
             touched=(passage.div_no, 0 if passage.in_div else passage.section) in edited,
         ))
+    if macros:
+        findings.extend(unlinked_macros(path, masked, macros, opted, added, used_optouts))
     for n in sorted(opted):
         if (added is None or n in added) and BARE_OPT_OUT_RE.search(lines[n - 1]):
             findings.append(Finding(
@@ -1018,6 +1129,7 @@ def main() -> int:
     ap.add_argument("--diff", default=env("TERM_LINKS_DIFF_FILE", ""))
     ap.add_argument("--whole-tree", default=env("TERM_LINKS_WHOLE_TREE", "false"))
     ap.add_argument("--touched-divs", default=env("TERM_LINKS_TOUCHED_DIVS", "false"))
+    ap.add_argument("--macros", default=env("TERM_LINKS_MACROS", "false"))
     ap.add_argument("--fail", default=env("TERM_LINKS_FAIL", "true"))
     args = ap.parse_args()
 
@@ -1052,6 +1164,7 @@ def main() -> int:
     contents: Dict[Path, List[str]] = {}
     terms: Dict[str, Set[str]] = {}
     def_words: Dict[str, Set[str]] = {}
+    own_macros: Set[str] = set()
     for f in files:
         try:
             contents[f] = f.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -1059,12 +1172,18 @@ def main() -> int:
             print(f"Warning: could not read {f}: {exc}", file=sys.stderr)
             continue
         masked, _ = preprocess(contents[f])
+        own_macros |= defined_macros(masked).keys()
         if FILE_OPT_OUT_RE.search("\n".join(contents[f])):
             continue
         for k, ids in harvest_terms(masked, allowed_out).items():
             terms.setdefault(k, set()).update(ids)
         for did, ws in harvest_def_words(masked).items():
             def_words.setdefault(did, set()).update(ws)
+    own_macros |= allowed_macros(args.allow_file)
+    macros = harvest_macros(args.terms_dirs.split(), own_macros) if truthy(args.macros) else {}
+    if truthy(args.macros) and not macros:
+        print("::warning::check-term-links: macros is on, but the prerequisite sites define "
+              "no macro to look for; set terms-from to a site that does.", file=sys.stderr)
     for k in read_term_list(args.terms_file):
         if usable_term(k, allowed_out):
             terms.setdefault(k, set())
@@ -1078,7 +1197,7 @@ def main() -> int:
         if added_map is not None and not added:
             continue
         findings.extend(scan_file(
-            f, lines, terms, rx, added, def_words, truthy(args.touched_divs),
+            f, lines, terms, rx, added, def_words, truthy(args.touched_divs), macros,
         ))
 
     severity = "error" if should_fail else "warning"
