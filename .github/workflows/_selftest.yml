@@ -791,7 +791,10 @@ jobs:
         run: bash check-bibliography-dois/tests/test-list-bib-files.sh
       - name: Run check-bibliography-dois offline test runner
         shell: bash
-        run: python3 .github/workflows/scripts/tests/run-check-bibliography-dois-tests.py
+        run: |
+          python3 .github/workflows/scripts/tests/run-check-bibliography-dois-tests.py
+          python3 -m pip install --quiet pytest==9.1.1 PyYAML==6.0.3
+          python3 -m pytest .github/workflows/scripts/tests/test_self_hosted_toolchain.py -q
   # check-phi is brand new, so it doesn't exist at the released `@v1` tag the
   # reusable workflow pins yet. Exercise the local composite directly so the
   # selftest covers the actual PR code (and stays green pre-release); consumers
