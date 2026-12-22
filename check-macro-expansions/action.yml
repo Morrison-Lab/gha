@@ -9,7 +9,7 @@ description: >-
   missing file skips the check with a warning. A `#1` in a body becomes a
   wildcard. Skips code fences and spans, HTML comments, front matter, a line
   that already uses the macro, a macro's own definition, and a line carrying,
-  or following, `<!-- check-macro-expansions: allow -->`. Scoped to lines a
+  or following, `<!-- check-macro-expansions: allow: <reason> -->`. Scoped to lines a
   diff adds (an added line whose exact text was also deleted in the same diff
   counts as moved). Warn-only by default.
 inputs:

@@ -60,6 +60,14 @@ and `\tp{X} W X` as `\qform`.
   is not reported in the middle of a longer product:
   in `\mQ \matr{\Eigvals} \tp{\mQ}`, and in `\tp{\va} \tp{\vb}`,
   no outer product is reported.
+- A macro followed by two braced groups takes two arguments,
+  so `\devof{a}{b}` is not read as `\devof{a}` times `b`.
+- Each math span is matched alone,
+  so no match crosses the prose between two spans on a line.
+- `\iterpoint` (`#1^{(#2)}`) is suggested only when the superscript is
+  one of the iteration indices `t` and `\iter`.
+  Another index, as in `\matr{W}^{(1)}`, may name a layer or a class,
+  so `\iterpoint` is not suggested for it.
 
 ## What it does not flag
 
@@ -67,8 +75,9 @@ and `\tp{X} W X` as `\qform`.
 - the line that defines a macro;
 - text outside math;
 - a code fence or code span, an HTML comment, or YAML front matter;
-- a line carrying, or following, `<!-- check-macro-expansions: allow -->`,
-  the opt-out for a derivation that rewrites the chunk on purpose;
+- a line carrying, or following, `<!-- check-macro-expansions: allow: <reason> -->`,
+  the opt-out for a derivation that rewrites the chunk on purpose
+  (the reason is optional, since older comments carry none);
 - a macro named in `exclude`.
   The default excludes `hist`,
   whose body `\bar{#1}_{#2}` is also how a plain sample mean is written,
@@ -94,6 +103,10 @@ Every run prints how many lines, files and expansions it examined.
 ## Limitations
 
 - An expression split across lines is not found.
+- An iterate with another index, such as `\vcoef^{(0)}` or `\vcoef^{(k)}`, is missed,
+  because the index alone does not tell a step from a layer.
+- A product with a two-argument macro as a factor,
+  such as `\tp{\vx} \frac{\vy}{2}`, is missed.
 - The table cannot tell whether a hit is the concept the macro names.
   `\bar{x}_1` may be a sample mean or a treatment history.
   Mark a deliberate case with the `allow` comment, or list the macro in `exclude`.
@@ -126,7 +139,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Diff-scoped check: flags math on lines a PR adds that writes out by hand what a shared macro
 # already says (such as `\sum_{i=1}^n` where `\sumin` exists in the latex-macros submodule's macros.qmd).
 # Warn-only by default. Skips with a warning when the macros file is missing.
-# Mark a derivation step that rewrites the chunk on purpose with `<!-- check-macro-expansions: allow -->`.
+# Mark a derivation step that rewrites the chunk on purpose with `<!-- check-macro-expansions: allow: <reason> -->`.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check math that spells out a macro expansion
 

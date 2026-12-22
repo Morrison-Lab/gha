@@ -38,6 +38,7 @@ MACROS = (
     "\\providecommand{\\tprod}[2]{\\tp{#1} #2}\n"
     "\\providecommand{\\ccprod}[2]{\\tp{#1} #2}\n"
     "\\providecommand{\\stprod}[1]{\\ccprod{#1}{#1}}\n"
+    "\\providecommand{\\iterpoint}[2]{{{#1}^{(#2)}}}\n"
     "\\providecommand{\\modelfam}{\\mathcal{H}}\n"
     "\\providecommand{\\distop}[1]{\\operatorname{#1}}\n"
     "\\providecommand{\\ba}{\\begin{aligned}}\n"
@@ -204,6 +205,34 @@ def test_a_line_already_using_the_macro_is_not_flagged_for_it(table):
     assert found(table, r"$\sumin y_i + \sum_{i=1}^n z_i$") == {1: ("sumto",)}
 
 
+def test_a_macro_used_in_another_span_of_the_line_is_not_flagged(table):
+    assert found(table, r"$\sumin y_i$ and $\sum_{i=1}^n z_i$") == {1: ("sumto",)}
+
+
+def test_a_match_stays_inside_one_span(table):
+    # gha#2145: the two spans together read as \qform.
+    text = r"Multiply $\tp{\design} \vy$ with $\design$ held fixed."
+    assert found(table, text) == {1: ("tprod", "ccprod")}
+    assert found(table, r"$\tp{\vx} \mA \vx$") == {1: ("qform", "bform")}
+
+
+def test_a_two_argument_macro_is_not_split(table):
+    # gha#2047: \devof{a}{b} was read as \devof{a} times b.
+    assert found(table, r"$-\tp{\design} \devof{\voutvar}{\vprob}$") == {}
+    assert found(table, r"$\tp{\design} \matr{Q} \vy$") == {1: ("bform",)}
+
+
+@pytest.mark.parametrize("index", ["t", r"\iter"])
+def test_an_iteration_superscript_is_flagged(table, index):
+    assert found(table, rf"$\vcoef^{{({index})}}$") == {1: ("iterpoint",)}
+
+
+@pytest.mark.parametrize("text", [r"\matr{W}^{(1)}", r"\matr{W}^{(l)}"])
+def test_a_layer_or_class_superscript_is_clean(table, text):
+    # gha#2030: these index a layer or a class, not a step.
+    assert found(table, f"${text}$") == {}
+
+
 def test_a_lone_font_wrapper_is_clean(table):
     assert found(table, r"$\mathcal{H}$ and $\operatorname{rank}(A)$") == {}
 
@@ -224,6 +253,11 @@ def test_a_longer_macro_name_is_not_a_match(table):
 
 def test_allow_comment_on_the_line(table):
     text = r"$\sum_{i=1}^n y_i$ <!-- check-macro-expansions: allow -->"
+    assert found(table, text) == {}
+
+
+def test_allow_comment_with_a_reason(table):
+    text = r"$\sum_{i=1}^n y_i$ <!-- check-macro-expansions: allow: shows the definition -->"
     assert found(table, text) == {}
 
 
