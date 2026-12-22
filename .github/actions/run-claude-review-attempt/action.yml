@@ -926,6 +926,7 @@ runs:
             "commit_sha": "${{ inputs.reviewed-commit || '<sha>' }}",
             "verdict": "CLEAN",
             "findings": [],
+            "prior_findings": "<NONE, SETTLED, or UNSETTLED>",
             "detailed_assessment": "No detailed findings after tracing changed paths and failure modes.",
             "holistic_assessment": "No whole-change concerns after checking requirements, integration, regression risk, scope, and validation."
           }
@@ -938,6 +939,7 @@ runs:
             "commit_sha": "${{ inputs.reviewed-commit || '<sha>' }}",
             "verdict": "CLEAN",
             "findings": [],
+            "prior_findings": "<NONE, SETTLED, or UNSETTLED>",
             "detailed_assessment": "No detailed findings after tracing changed paths and failure modes.",
             "holistic_assessment": "No whole-change concerns after checking requirements, integration, regression risk, scope, and validation."
           }
@@ -950,6 +952,11 @@ runs:
           or "SKIPPED" if the review was aborted without inspection because the PR is closed or merged (never use "CLEAN" for a skipped review).
           When NOT_CLEAN, list each actionable finding in the `findings` array:
           `{"file": "path/to/file.ext", "line": 42, "category": "bug" | "security" | "style" | "doc" | "test", "message": "Description..."}`.
+          Set `prior_findings` yourself; the placeholder is not a value.
+          Use "NONE" when no earlier review round raised a finding,
+          "SETTLED" when every earlier finding is fixed or answered at this head and you checked each one,
+          or "UNSETTLED" when any earlier finding is still open or you did not re-check it.
+          An "UNSETTLED" review is not clean, whatever its verdict says.
           Every schema `1.1` payload requires distinct `detailed_assessment` and `holistic_assessment`
           fields with at least six distinct words each.
           The detailed assessment names a changed path, failure mode, or concrete defect.

@@ -37,6 +37,11 @@
         "additionalProperties": false
       }
     },
+    "prior_findings": {
+      "type": "string",
+      "enum": ["NONE", "SETTLED", "UNSETTLED"],
+      "description": "NONE when no earlier review round raised a finding, SETTLED when every earlier finding is fixed or answered at this head and you checked each one, UNSETTLED otherwise."
+    },
     "detailed_assessment": {
       "type": "string",
       "description": "Names a changed path, failure mode, or concrete defect."
@@ -52,6 +57,7 @@
     "commit_sha",
     "verdict",
     "findings",
+    "prior_findings",
     "detailed_assessment",
     "holistic_assessment"
   ],

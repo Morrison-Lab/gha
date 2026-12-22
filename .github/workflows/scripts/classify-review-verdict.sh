@@ -23,6 +23,9 @@
 # other body -- no such payload, malformed JSON, or a verdict value outside
 # CLEAN/NOT_CLEAN -- falls back to the prose scan unchanged.
 #
+# A clean answer from either route is still held back when findings from an
+# earlier round are open: see _has_unsettled_prior_findings().
+#
 # Offline tests live in tests/run-classify-review-verdict-tests.sh.
 set -euo pipefail
 
@@ -138,11 +141,9 @@ _UNSETTLED_PRIOR_RE = re.compile(
     r"(?i)(?<!\bno\s)(?<!\bnone\sof\s)(?<!\bnone\sof\sthe\s)(?:"
     # "not settled by this review", "is not settled in this round"
     r"\bnot\s+(?:been\s+)?settled\s+(?:by|in)\s+this\s+(?:review|round)\b|"
-    # "I did not recheck them", "did not re-verify the earlier findings"
+    # "did not re-verify the earlier findings", "did not recheck those two findings"
     r"\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+"
-    # "those" or "these" before another noun names that thing, not the
-    # findings: "I did not re-check those lines" (Morrison-Lab/csci201#164).
-    rf"(?:(?:those|these)(?!\s+{_NOT_FINDINGS})|the\s+{_PRIOR}\s+findings?|{_PRIOR}\s+findings?)\b|"
+    rf"(?:(?:those|these)\s+(?:(?:\d+|two|three|four|five|still|other|remaining|blocking|{_PRIOR})\s+){{0,3}}findings?|(?:the\s+)?{_PRIOR}\s+findings?)\b|"
     # "they remain for the author to settle"
     r"\bremains?\s+for\s+the\s+(?:author|maintainer|reviewer)s?\s+to\s+(?:settle|resolve|verify|confirm|check)\b|"
     # "the earlier findings remain unsettled / unverified / unchecked"
@@ -164,6 +165,15 @@ _UNSETTLED_PRIOR_RE = re.compile(
 )
 
 
+# "did not re-check those" may mean the findings or anything else, so it counts
+# only when the review declares nothing (_declared_prior_findings) or its
+# sentence has already named the findings (_recheck_names_findings). "those" or
+# "these" before another noun names that thing, not the findings: "I did not
+# re-check those lines" (Morrison-Lab/csci201#164).
+_RECHECK_THOSE_RE = re.compile(
+    r"(?i)\b(?:did|have|has|could)\s+not\s+re-?(?:check|checked|verify|verified|review|reviewed|read|examine|examined|evaluate|evaluated)\s+"
+    rf"(?:those|these)\b(?!\s+{_NOT_FINDINGS})"
+)
 # "did not re-read them" is an unsettled finding unless the same sentence
 # names something else for "them" to mean, such as the PR description and the
 # issue (Morrison-Lab/qwx#7). The default stays fail-closed: a "them" with no
@@ -177,21 +187,65 @@ _OTHER_ANTECEDENT_RE = re.compile(
 )
 
 
+_FINDINGS_RE = re.compile(r"(?i)\bfindings?\b")
+
+
+def _sentence_before(joined, end):
+    return joined[max(joined.rfind(c, 0, end) for c in ".!?\n") + 1:end]
+
+
+def _recheck_names_findings(joined):
+    """Whether a "did not re-check them / those" follows "finding(s)" in its sentence."""
+    return any(
+        _FINDINGS_RE.search(_sentence_before(joined, m.start()))
+        for regex in (_RECHECK_THEM_RE, _RECHECK_THOSE_RE)
+        for m in regex.finditer(joined)
+    )
+
+
 def _recheck_them_is_unsettled(joined):
     for m in _RECHECK_THEM_RE.finditer(joined):
-        sentence_start = max(joined.rfind(c, 0, m.start()) for c in ".!?\n") + 1
-        before = joined[sentence_start:m.start()]
-        if re.search(r"(?i)\bfindings?\b", before) or not _OTHER_ANTECEDENT_RE.search(before):
+        before = _sentence_before(joined, m.start())
+        if _FINDINGS_RE.search(before) or not _OTHER_ANTECEDENT_RE.search(before):
             return True
     return False
+
+
+def _declared_prior_findings():
+    """The review-data payload's prior_findings value, or None when it has none.
+
+    What "them" means in "I did not re-check them" cannot be decided from the
+    wording: clean reviews were failed over link targets, definitions, and issue
+    states (gha#2319, gha#2374, gha#2528), and each narrower wording rule passed
+    some real admission. So the reviewer states the answer in the payload.
+
+    A later verdict heading supersedes the payload, so only its UNSETTLED still
+    counts then: that can hold a review back but never clear one.
+    """
+    source = payload if payload is not None else superseded_payload
+    if not isinstance(source, dict) or "schema_version" not in source:
+        return None
+    declared = source.get("prior_findings")
+    declared = declared.strip().upper() if isinstance(declared, str) else ""
+    allowed = ("NONE", "SETTLED", "UNSETTLED") if payload is not None else ("UNSETTLED",)
+    return declared if declared in allowed else None
 
 
 def _has_unsettled_prior_findings():
     if not text:
         return False
+    declared = _declared_prior_findings()
+    if declared == "UNSETTLED":
+        return True
     stripped_lines = strip_machine_payloads(strip_quoted_strings(strip_code_spans(text.splitlines())))
     joined = "\n".join(stripped_lines)
-    return bool(_UNSETTLED_PRIOR_RE.search(joined)) or _recheck_them_is_unsettled(joined)
+    # A sentence that names the findings counts whatever the payload declares.
+    if _UNSETTLED_PRIOR_RE.search(joined):
+        return True
+    if declared is not None:
+        # Rejoin wrapped lines, so a sentence that breaks after "findings" still names them.
+        return _recheck_names_findings(re.sub(r"\n(?![ \t]*(?:\n|[-*+#]|\d+[.)]))", " ", joined))
+    return bool(_RECHECK_THOSE_RE.search(joined)) or _recheck_them_is_unsettled(joined)
 
 
 def record(clean, slug):
