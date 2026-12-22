@@ -80,7 +80,7 @@ on:
 
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-new-line-breaks.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-new-line-breaks.yml@v3
     # with:
     #   globs: '*.md'                          # pathspecs to check (recursive)
     #   paths-ignore: 'CHANGELOG.md,vendor/*'  # skip known-noisy paths

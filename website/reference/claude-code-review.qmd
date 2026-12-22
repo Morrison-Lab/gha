@@ -82,9 +82,7 @@ When none answers, it runs on the first, as it did before.
 ## Permissions
 
 Grant `contents: read`, `pull-requests: write`, `issues: write`,
-`actions: read`, `checks: read` (grant it; optional under `@v2`,
-which no longer requests it per gha#832,
-but required by the model job as of `@v3`),
+`actions: read`, `checks: read` (required by the model job as of `@v3`),
 and add either the `CLAUDE_CODE_OAUTH_TOKEN`
 or `ANTHROPIC_API_KEY` secret.
 The model job's `GITHUB_TOKEN` has no write scopes
@@ -98,8 +96,7 @@ packed artifact.
 The reviewer is denied the `github_ci` MCP server and the other tools
 that read CI state, because it reviews the PR's content, not CI
 (gha#2332).
-Grant `checks: read` regardless of which tag you pin, but note what it
-does and does not buy.
+Grant `checks: read` whichever tag you pin.
 `actions: read` covers workflow runs but not
 `GET .../commits/{ref}/check-runs`,
 so without `checks: read` the reviewer's check-status reads fail with
@@ -118,9 +115,9 @@ reopened the 403 for everyone -- which is what
 reinstating it there, now that the caller-side grant above is
 established practice.
 Keep granting `checks: read` regardless:
-it is optional under the currently-tagged `@v2`
+it is optional at `@v2`
 (which no longer requests it, per gha#832)
-but required by the model job once you adopt `@v3`.
+but required by the model job at `@v3`.
 A Dependabot bump from `@v2` to `@v3` is where a missing grant shows up,
 and it shows up as an absence:
 the bumped run ends in `startup_failure`,
@@ -318,8 +315,8 @@ jobs:
       pull-requests: write
       issues: write
       actions: read
-      checks: read    # keep: required by @v2 until the slide, and again at the v3 (gha#833)
-    uses: Morrison-Lab/gha/.github/workflows/claude-code-review.yml@v2
+      checks: read    # keep: the model job requests it at @v3 (gha#833)
+    uses: Morrison-Lab/gha/.github/workflows/claude-code-review.yml@v3
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }} # Max-plan OAuth; empty when using API key
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }} # direct API key; empty when using OAuth

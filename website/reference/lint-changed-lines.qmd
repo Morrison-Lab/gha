@@ -75,7 +75,7 @@ on:
 
 jobs:
   lint:
-    uses: Morrison-Lab/gha/.github/workflows/lint-changed-lines.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/lint-changed-lines.yml@v3
     # with:
     #   path: '.'               # R package root (holding DESCRIPTION)
     #   use-renv: false         # true to restore dependencies with setup-renv

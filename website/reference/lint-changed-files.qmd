@@ -81,7 +81,7 @@ on:
 
 jobs:
   lint:
-    uses: Morrison-Lab/gha/.github/workflows/lint-changed-files.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/lint-changed-files.yml@v3
     # with:
     #   scope: 'changed-files'  # or 'package' / 'project'
     #   path: '.'               # R package or project root
@@ -100,8 +100,8 @@ jobs:
 See the [`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
 directory for the full caller stub (`lint-changed-files.yml`).
 
-Pin `@v2`: this capability was added after `@v1` was frozen, so it does not
-exist at that tag.
+Pin `@v3`: this capability does not exist at `@v1`,
+and `@v2` lacks its `preinstalled-toolchain` input.
 
 [r-lib-lint-changed-files]: https://github.com/r-lib/actions/blob/v2/examples/lint-changed-files.yaml
 [indrajeet-lint]: https://github.com/IndrajeetPatil/workflows/blob/main/.github/workflows/lint.yaml

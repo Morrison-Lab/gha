@@ -31,10 +31,10 @@ on:
   workflow_dispatch:
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3
 ```
 
-Pin to the major tag that capability currently recommends (`@v2` in the
+Pin to the major tag that capability currently recommends (`@v3` in the
 example above) -- see [Versioning](#versioning) below for the full breakdown,
 since it varies per capability rather than defaulting uniformly to `@v1`. Do
 not reference `@main` from consumers.
@@ -339,9 +339,7 @@ that need to write must have the **caller** grant it on the calling job:
     a `SUBMODULES_TOKEN` secret.
 - `claude-code-review` (read-only review) → grant `contents: read`,
   `pull-requests: write`, `issues: write`, `actions: read`,
-  `checks: read` (grant it; optional under `@v2`,
-  which no longer requests it per gha#832,
-  but required by the model job as of `@v3`),
+  `checks: read` (required by the model job as of `@v3`),
   and either the `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` secret.
   The model job's `GITHUB_TOKEN` has no write scopes
   (`contents` / `pull-requests` / `issues` / `actions` / `checks: read`);
@@ -355,8 +353,7 @@ that need to write must have the **caller** grant it on the calling job:
   The reviewer is denied the `github_ci` MCP server and the other tools
   that read CI state, because it reviews the PR's content, not CI
   (gha#2332).
-  Grant `checks: read` regardless of which tag you pin, but note what it
-  does and does not buy.
+  Grant `checks: read` whichever tag you pin.
   `actions: read` covers workflow runs but not
   `GET .../commits/{ref}/check-runs`,
   so without `checks: read` the reviewer's check-status reads fail with
@@ -375,9 +372,9 @@ that need to write must have the **caller** grant it on the calling job:
   reinstating it there, now that the caller-side grant above is
   established practice.
   Keep granting `checks: read` regardless:
-  it is optional under the currently-tagged `@v2`
+  it is optional at `@v2`
   (which no longer requests it, per gha#832)
-  but required by the model job once you adopt `@v3`.
+  but required by the model job at `@v3`.
   A Dependabot bump from `@v2` to `@v3` is where a missing grant shows up,
   and it shows up as an absence:
   the bumped run ends in `startup_failure`,
@@ -883,20 +880,35 @@ release.
 `quarto-publish` change cut `@v2`, so any capability pinned there has picked up
 no fixes since -- including non-breaking ones, like `cleanup-pr-previews`'s
 `compact-history` input, which does not exist at `@v1` at all.
-Pin
-
-`preview.yml`, `preview-deploy.yml`, and
-`quarto-publish.yml` to `@v2`; `test-coverage.yml`,
-`lint-yaml.yml`, `lint-markdown.yml`, `lint-qmd.yml`, `lint-changed-lines.yml`,
+`@v2` is frozen too: it last moved on 2026-11-11, and only `@v3` moves now
+([gha#2367](https://github.com/Morrison-Lab/gha/issues/2367)).
+The following workflows pin `@v3`, because `@v2` lacks inputs their stubs or reference pages show:
+`altdoc-multiversion-docs.yml`,
+`check-bibliography-dois.yml`,
+`check-links.yml`,
+`check-new-line-breaks.yml`,
+`claude.yml`,
+`claude-code-review.yml`,
 `lint-changed-files.yml`,
-`check-new-line-breaks.yml`, `check-secrets.yml`, `check-junk-files.yml`,
+`lint-changed-lines.yml`,
+`opencode-code-review.yml`,
+`preview.yml`,
+`preview-deploy.yml`,
+`quarto-publish.yml`,
+`spellcheck.yml`,
+and `version-check.yml`.
+A caller that passes an input its tag lacks fails before any job starts.
+
+Pin the following workflows to `@v2`: `test-coverage.yml`,
+`lint-yaml.yml`, `lint-markdown.yml`, `lint-qmd.yml`,
+`check-secrets.yml`, `check-junk-files.yml`,
 `lint-workflows.yml`,
-`spellcheck.yml`, `check-typos.yml`, `check-extra.yml`,
+`check-typos.yml`, `check-extra.yml`,
 `check-formatting.yml`, `claude-manage-project.yml`,
 `r-cmd-check.yml`,
 `check-code-similarity.yml`, and
-`check-one-function-per-file.yml`
-only ever shipped at `@v2` (too new to exist at the frozen `@v1` tag).
+`check-one-function-per-file.yml`,
+which are too new to exist at the frozen `@v1` tag.
 `check-dependency-updates.yml`, `check-duplicate-roxygen.yml`,
 `check-informal-definitions.yml`, `check-literal-math-letters.yml`, `check-wikipedia-further-reading.yml`, `check-redundant-citations.yml`, `check-self-credits.yml`, `check-one-div-per-subfile.yml`, `check-geometric-figures.yml`, `check-heading-levels.yml`, `check-heading-titles.yml`, `check-result-titles.yml`, `check-title-references.yml`, `check-self-reference.yml`, `check-page-length.yml`, `check-heading-siblings.yml`, `check-figure-placement.yml`, `check-div-ids.yml`, `check-code-messages.yml`, `check-multipart-exercises.yml`, `check-rubric-checklists.yml`, `check-python-qmd-chunks.yml`, `check-single-ask-parts.yml`, `check-split-solutions.yml`, `check-restated-results.yml`, `check-results-in-remarks.yml`, `check-result-definition-links.yml`, `check-corollary-sources.yml`, `check-definition-expectation.yml`, `check-extracted-lemmas.yml`, `check-definition-equations.yml`, `check-hybrid-sentences.yml`, `check-joined-clauses.yml`, `check-inline-examples.yml`, `check-equation-runs.yml`, `check-hardcoded-values.yml`, `check-nested-resource-callouts.yml`, `check-format-output-files.yml`, `check-def-title-synonyms.yml`, `check-def-wiktionary.yml`, `check-bare-yes-no.yml`, `check-code-fold.yml`, `check-base-r-tabs.yml`, `check-serial-comma.yml`, `check-exercise-background.yml`, `check-exercise-question-paragraph.yml`, `check-removed-content.yml`, `check-source-credits.yml`, `check-exercise-ends-with-task.yml`, `check-key-equations-displayed.yml`, `check-note-sheet-rows.yml`, `check-definite-antecedents.yml`, `check-iterate-subscripts.yml`, `check-ball-neighborhoods.yml`, `check-index-parens.yml`, `check-number-sets.yml`, `check-raw-operatorname.yml`, `check-bare-mid.yml`, `check-recall-links.yml`, `check-undefined-notation.yml`, `check-mixed-macro-forms.yml`, `check-prose-symbols.yml`, `check-precedence-parens.yml`, `check-double-inequalities.yml`, `check-prose-math-relations.yml`, `check-r-head.yml`, `check-language-suffix-names.yml`, `check-term-links.yml`, `check-paired-file-change.yml`, `annotation-gate.yml`, `annotation-gate-run.yml`, `check-local-macros.yml`, `check-fform-paren.yml`, `check-macro-expansions.yml`, `check-dependency-graph.yml`, `check-write-idiom.yml`, `check-avoided-words.yml`, `check-proof-statements.yml`, `check-gradient-lhs.yml`, `check-caller-permissions.yml`, `check-exm-figures.yml`, `check-lab-exposition.yml`, `check-contour-3d.yml`, `check-static-figures.yml`, `check-function-graphs.yml`, `check-axis-titles.yml`, `check-visualization-figures.yml`, `check-tree-lists.yml`, `check-outtakes-duplicates.yml`, `check-duplicate-definitions.yml`, `check-search-shortcut.yml`, `check-self-contained-captions.yml`, `check-def-commentary.yml`, `check-unexplained-contrasts.yml`, `check-unexplained-choices.yml`, `check-solution-citations.yml`, `check-exercise-before-result.yml`, `check-pr-size.yml`, `check-pr-concerns.yml`, `check-tautological-equations.yml`, `check-double-transposes.yml`, `check-citation-authors.yml`, `check-swallowed-citations.yml`, `check-citation-locators.yml`, `check-citation-placement.yml`, `check-template-identity.yml`, `check-generated-files.yml`, `check-lone-subfloats.yml`, `check-stub-sections.yml`, `check-bitmap-figures.yml`, `check-equation-labels.yml`, `check-figure-alt-text.yml`, `check-figure-keys.yml`, `check-forward-crossrefs.yml`, `check-submodule-includes.yml`, `check-sources-record.yml`, `check-answer-space.yml`, `check-derivations.yml`, `check-slide-overflow.yml`, `check-accessibility.yml`, `content-checks.yml`, `cancel-superseded.yml`,
 `check-math-definitions.yml`,
@@ -919,25 +931,21 @@ only ever shipped at `@v3` (or moved to `@v3` for `check-equation-renders.yml`, 
 `quarto-publish.yml` additionally has a genuine
 
 behavioral fork: `@v1` deploys via the GitHub Actions Pages artifact, while
-`@v2` deploys to the `gh-pages` branch instead -- required alongside the
+`@v2` and later deploy to the `gh-pages` branch instead -- required alongside the
 PR-preview family (`preview.yml` / `preview-deploy.yml`), since Pages can only
 have one Source.
-`check-bibliography-dois.yml`, `check-phi.yml`,
-
-`check-links.yml`, `check-non-standard-chars.yml`, `claude.yml`,
-and `claude-code-review.yml` also pin `@v2`: each
+`check-phi.yml` and `check-non-standard-chars.yml` also pin `@v2`: each
 picked up a real fix since the freeze (a dependency-pin bump, a new input, or
 a security fix) that a consumer still on `@v1` would miss (audited in
 [gha#182](https://github.com/Morrison-Lab/gha/issues/182)).
 `request-dependabot-review.yml` only ever shipped at `@v2` too (it postdates
 the freeze -- see [gha#252](https://github.com/Morrison-Lab/gha/issues/252)), as
 does `sync-upstream.yml` (added after the freeze -- see
-[gha#254](https://github.com/Morrison-Lab/gha/issues/254)),
-`altdoc-multiversion-docs.yml` (added after the freeze), and
+[gha#254](https://github.com/Morrison-Lab/gha/issues/254)) and
 `report-failure.yml` (added after the freeze -- see
 [gha#325](https://github.com/Morrison-Lab/gha/issues/325)).
-`bump-dev-version.yml` and `version-check.yml` postdate the freeze too (added
-in [gha#388](https://github.com/Morrison-Lab/gha/issues/388)); pin both to
+`bump-dev-version.yml` postdates the freeze too (added
+in [gha#388](https://github.com/Morrison-Lab/gha/issues/388)); pin to
 `@v2`.
 `small-model-agent.yml` postdates the freeze too
 (added in [gha#436](https://github.com/Morrison-Lab/gha/issues/436));
@@ -950,9 +958,6 @@ well after the freeze -- see
 [gha#357](https://github.com/Morrison-Lab/gha/pull/357).
 `cursor-code-review.yml` postdates the freeze too (added in
 [gha#510](https://github.com/Morrison-Lab/gha/issues/510)); pin to `@v2`.
-`opencode-code-review.yml` postdates the freeze as well
-(added in [gha#586](https://github.com/Morrison-Lab/gha/issues/586)); pin to
-`@v2`.
 `bump-submodule.yml` and `sync-shared-fragments.yml` were
 audited in the same pass and found unchanged since the freeze, so `@v1`
 remains current for them. `check-news.yml` was initially grouped with them,
@@ -1025,23 +1030,36 @@ When adding a new third-party action, pin it the same way.
 
 First-party `Morrison-Lab/gha/*` self-references and most [`examples/`](examples/)
 templates intentionally track the moving major tag (currently `@v1`, except
-`preview.yml`, `preview-deploy.yml`,
-`quarto-publish.yml`, `test-coverage.yml`,
-`check-bibliography-dois.yml`, `check-phi.yml`, `check-links.yml`,
-`check-non-standard-chars.yml`, `claude.yml`, `claude-code-review.yml`,
+`test-coverage.yml`,
+`check-phi.yml`,
+`check-non-standard-chars.yml`,
 `lint-yaml.yml`, `lint-markdown.yml`,
-`lint-qmd.yml`, `lint-changed-lines.yml`, `lint-changed-files.yml`, `check-new-line-breaks.yml`,
+`lint-qmd.yml`,
 `check-secrets.yml`, `check-junk-files.yml`, `request-dependabot-review.yml`,
-`sync-upstream.yml`, `check-news.yml`, `altdoc-multiversion-docs.yml`,
+`sync-upstream.yml`, `check-news.yml`,
 `report-failure.yml`, `gemini.yml`, `gemini-code-review.yml`,
-`antigravity-code-review.yml`, `cursor-code-review.yml`, `opencode-code-review.yml`, `ai-code-review.yml`, `bump-dev-version.yml`,
+`antigravity-code-review.yml`, `cursor-code-review.yml`, `ai-code-review.yml`, `bump-dev-version.yml`,
 `small-model-agent.yml`,
-`check-ai-tells.yml`, `version-check.yml`, `lint-workflows.yml`,
-`spellcheck.yml`, `check-typos.yml`, `check-extra.yml`,
+`check-ai-tells.yml`, `lint-workflows.yml`,
+`check-typos.yml`, `check-extra.yml`,
 `check-formatting.yml`, `claude-manage-project.yml`,
 `r-cmd-check.yml`,
 `check-code-similarity.yml`, and
 `check-one-function-per-file.yml` at `@v2`, and
+`altdoc-multiversion-docs.yml`,
+`check-bibliography-dois.yml`,
+`check-links.yml`,
+`check-new-line-breaks.yml`,
+`claude.yml`,
+`claude-code-review.yml`,
+`lint-changed-files.yml`,
+`lint-changed-lines.yml`,
+`opencode-code-review.yml`,
+`preview.yml`,
+`preview-deploy.yml`,
+`quarto-publish.yml`,
+`spellcheck.yml`,
+`version-check.yml`,
 `check-dependency-updates.yml`, `check-duplicate-roxygen.yml`,
 `check-informal-definitions.yml`, `check-literal-math-letters.yml`, `check-wikipedia-further-reading.yml`, `check-redundant-citations.yml`, `check-self-credits.yml`, `check-one-div-per-subfile.yml`, `check-geometric-figures.yml`, `check-heading-levels.yml`, `check-heading-titles.yml`, `check-result-titles.yml`, `check-title-references.yml`, `check-self-reference.yml`, `check-page-length.yml`, `check-heading-siblings.yml`, `check-figure-placement.yml`, `check-div-ids.yml`, `check-code-messages.yml`, `check-multipart-exercises.yml`, `check-rubric-checklists.yml`, `check-python-qmd-chunks.yml`, `check-single-ask-parts.yml`, `check-split-solutions.yml`, `check-restated-results.yml`, `check-results-in-remarks.yml`, `check-result-definition-links.yml`, `check-corollary-sources.yml`, `check-definition-expectation.yml`, `check-extracted-lemmas.yml`, `check-definition-equations.yml`, `check-hybrid-sentences.yml`, `check-joined-clauses.yml`, `check-inline-examples.yml`, `check-equation-runs.yml`, `check-hardcoded-values.yml`, `check-nested-resource-callouts.yml`, `check-format-output-files.yml`, `check-def-title-synonyms.yml`, `check-def-wiktionary.yml`, `check-bare-yes-no.yml`, `check-code-fold.yml`, `check-base-r-tabs.yml`, `check-serial-comma.yml`, `check-exercise-background.yml`, `check-exercise-question-paragraph.yml`, `check-removed-content.yml`, `check-source-credits.yml`, `check-exercise-ends-with-task.yml`, `check-key-equations-displayed.yml`, `check-note-sheet-rows.yml`, `check-definite-antecedents.yml`, `check-iterate-subscripts.yml`, `check-ball-neighborhoods.yml`, `check-index-parens.yml`, `check-number-sets.yml`, `check-raw-operatorname.yml`, `check-bare-mid.yml`, `check-recall-links.yml`, `check-undefined-notation.yml`, `check-mixed-macro-forms.yml`, `check-prose-symbols.yml`, `check-precedence-parens.yml`, `check-double-inequalities.yml`, `check-prose-math-relations.yml`, `check-r-head.yml`, `check-language-suffix-names.yml`, `check-term-links.yml`, `check-paired-file-change.yml`, `annotation-gate.yml`, `annotation-gate-run.yml`, `check-local-macros.yml`, `check-fform-paren.yml`, `check-macro-expansions.yml`, `check-dependency-graph.yml`, `check-write-idiom.yml`, `check-avoided-words.yml`, `check-proof-statements.yml`, `check-gradient-lhs.yml`, `check-caller-permissions.yml`, `check-exm-figures.yml`, `check-lab-exposition.yml`, `check-contour-3d.yml`, `check-static-figures.yml`, `check-function-graphs.yml`, `check-axis-titles.yml`, `check-visualization-figures.yml`, `check-tree-lists.yml`, `check-outtakes-duplicates.yml`, `check-duplicate-definitions.yml`, `check-search-shortcut.yml`, `check-self-contained-captions.yml`, `check-def-commentary.yml`, `check-unexplained-contrasts.yml`, `check-unexplained-choices.yml`, `check-solution-citations.yml`, `check-exercise-before-result.yml`, `check-pr-size.yml`, `check-pr-concerns.yml`, `check-tautological-equations.yml`, `check-double-transposes.yml`, `check-citation-authors.yml`, `check-swallowed-citations.yml`, `check-citation-locators.yml`, `check-citation-placement.yml`, `check-template-identity.yml`, `check-generated-files.yml`, `check-lone-subfloats.yml`, `check-stub-sections.yml`, `check-bitmap-figures.yml`, `check-equation-labels.yml`, `check-figure-alt-text.yml`, `check-figure-keys.yml`, `check-forward-crossrefs.yml`, `check-submodule-includes.yml`, `check-sources-record.yml`, `check-answer-space.yml`, `check-derivations.yml`, `check-slide-overflow.yml`, `check-accessibility.yml`, `content-checks.yml`, `cancel-superseded.yml`,
 `check-math-definitions.yml`,

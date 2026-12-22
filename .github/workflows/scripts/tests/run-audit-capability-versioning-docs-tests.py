@@ -306,6 +306,26 @@ def main() -> int:
             audit.main(["--repo-root", str(root)]) == 0,
         )
 
+    # -------------------------------- shown_inputs
+    shown = audit.shown_inputs(
+        "jobs:\n"
+        "  check:\n"
+        "    timeout-minutes: 5\n"
+        "    uses: x\n"
+        "    # with:\n"
+        "    #   first: a   # a comment\n"
+        "    #   block: |\n"
+        "    #     nested: b\n"
+        "    #   second: c\n"
+        "    permissions:\n"
+        "      contents: read\n"
+    )
+    check(
+        "shown_inputs reads only the keys directly under with:",
+        shown == {"first", "block", "second"},
+        str(shown),
+    )
+
     # -------------------------------- candidate_paths_for_raw_path
     check(
         "candidate_paths_for_raw_path keeps .yml as-is",
@@ -394,6 +414,32 @@ def main() -> int:
             str(findings),
         )
         for stale in (".github/workflows/cap2.yml", "examples/cap2.yml"):
+            (root / stale).unlink()
+
+        # gha#2367: a stub shows an input its frozen tag lacks.
+        workflow = "on:\n  workflow_call:\n    inputs:\n      old:\n        type: string\n"
+        write(root, ".github/workflows/cap3.yml", workflow)
+        subprocess.run(["git", "add", ".github/workflows/cap3.yml"], cwd=root, check=True)
+        subprocess.run(["git", "commit", "-m", "add cap3"], cwd=root, check=True, capture_output=True)
+        subprocess.run(["git", "tag", "-f", "v2"], cwd=root, check=True, capture_output=True)
+        subprocess.run(["git", "tag", "-f", "v3"], cwd=root, check=True, capture_output=True)
+        for tag, shown, expected in (
+            ("v2", "new-input", True),
+            ("v2", "old", False),
+            ("v3", "new-input", False),
+        ):
+            build_fixture(root, {"cap": ("v3", all_region_indices), "cap3": (tag, all_region_indices)})
+            write(root, ".github/workflows/cap3.yml", workflow + "      new-input:\n        type: string\n")
+            uses = f"uses: Morrison-Lab/gha/.github/workflows/cap3.yml@{tag}\n"
+            write(root, "examples/cap3.yml", uses + f"# with:\n#   {shown}: x\n")
+            findings, _population, _regions = audit.run_audit(root, check_git_tags=True)
+            flagged = any("INPUT: 'cap3' pins v2" in f and "'new-input'" in f for f in findings)
+            check(
+                f"a stub at {tag} showing '{shown}' is {'flagged' if expected else 'not flagged'}",
+                flagged is expected and (expected or not findings),
+                str(findings),
+            )
+        for stale in (".github/workflows/cap3.yml", "examples/cap3.yml"):
             (root / stale).unlink()
 
         # Tag does not exist at all (e.g. pinned to v99 while v2/v3 exist)

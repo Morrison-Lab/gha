@@ -59,7 +59,7 @@ jobs:
     permissions:
       pull-requests: read
       contents: read
-    uses: Morrison-Lab/gha/.github/workflows/version-check.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/version-check.yml@v3
     with:
       # description-path: DESCRIPTION                    # default
       # no-version-increment-label: 'no version increment' # default
@@ -76,5 +76,6 @@ the file does not exist on `main` until that PR merges, and `check-links`
 rightly fails it. The sibling pages can use the direct form because their
 targets already landed.)
 
-Pin `@v2`: this capability was added after `@v1` was frozen, so it does not
-exist at that tag. See [Versioning](../versioning.qmd).
+Pin `@v3`: this capability does not exist at `@v1`,
+and `@v2` lacks its `preinstalled-toolchain` input.
+See [Versioning](../versioning.qmd).
