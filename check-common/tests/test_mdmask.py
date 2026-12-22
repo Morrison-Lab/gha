@@ -95,3 +95,19 @@ def test_replace_comments_matches_the_regexes_it_replaces():
     for text in cases:
         assert mdmask.replace_comments(text, " ") == plain.sub(" ", text), text
         assert mdmask.replace_comments(text, bang=True) == banged.sub("", text), text
+
+
+def test_a_comment_opener_in_a_code_span_opens_nothing():
+    line = "Type `<!--` to begin."
+    assert mdmask.mask_markdown_line(line, False) == ("Type " + " " * 6 + " to begin.", False)
+
+
+def test_a_backtick_in_a_comment_opens_no_span():
+    line = "a <!-- the ` mark --> then `x` b"
+    masked, still_open = mdmask.mask_markdown_line(line, False)
+    assert (masked.split(), len(masked), still_open) == (["a", "then", "b"], len(line), False)
+
+
+def test_many_comments_and_spans_on_one_line_mask_quickly():
+    line = "`a` <!-- b ` c --> " * 5000
+    assert mdmask.mask_markdown_line(line, False)[0].strip() == ""
