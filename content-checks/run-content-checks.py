@@ -25,7 +25,7 @@ annotations.
 The caller's config file (``.github/content-checks.yml`` by default) is
 optional::
 
-    defaults:              # applied to every check that declares the input
+    defaults:              # for every check that declares the input
       paths-ignore: '_extensions/**,latex-macros/**'
     checks:
       check-avoided-words: false        # do not run it
@@ -35,7 +35,10 @@ optional::
 
 A name in ``checks:`` that is not a bundled check, or an input a check does
 not declare, is an error, so a typo cannot silently leave a check at its
-defaults.
+defaults. A value that is a YAML list or mapping is an error too.
+
+A ``paths-ignore`` under ``defaults:`` adds to a check's own list from its
+action.yml. One set for a single check under ``checks:`` replaces that list.
 
 A check that declares an ``exempt`` input is lifted by a pull request label,
 as its standalone workflow is (gha#2456). The caller passes the labels (the
@@ -101,6 +104,10 @@ class Check:
 
 def as_text(value) -> str:
     """Render a YAML scalar the way an Actions input arrives: as a string."""
+    if isinstance(value, (list, dict)):
+        raise ConfigError(
+            f"expected a string, not {value!r}; write several items as one string, "
+            "the way the check's own default does ('*.qmd *.md', 'a/**,b/**')")
     if isinstance(value, bool):
         return "true" if value else "false"
     return "" if value is None else str(value)
@@ -249,6 +256,10 @@ def plan(checks: dict[str, Check], config: dict, base_ref: str, whole_tree: bool
         if bad:
             raise ConfigError(f"{name}: not a settable input: {', '.join(bad)}")
         values = {k: as_text(v) for k, v in defaults.items() if k in check.defaults}
+        own_ignores = check.defaults.get("paths-ignore", "")
+        if own_ignores and "paths-ignore" in values:
+            # A shared list adds to a check's own list, rather than replacing it.
+            values["paths-ignore"] = f"{own_ignores},{values['paths-ignore']}"
         values.update({k: as_text(v) for k, v in setting.items()})
         values.update({k: v for k, v in event_inputs.items() if k in check.defaults})
         label = exempt_labels.get(name, "").strip().lower()

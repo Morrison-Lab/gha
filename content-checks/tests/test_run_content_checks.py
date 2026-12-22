@@ -96,6 +96,32 @@ def test_plan_order_and_precedence(tmp_path):
     assert a["base-ref"] == "HEAD^1" and a["whole-tree"] == "false"
 
 
+@pytest.mark.parametrize("own, setting, expected", [
+    ("tests, vendor", {}, "tests, vendor,docs/**"),  # the shared list adds to it
+    ("", {}, "docs/**"),  # nothing to add to
+    ("tests, vendor", {"paths-ignore": "a/**"}, "a/**"),  # a per-check list replaces it
+])
+def test_shared_paths_ignore_keeps_a_checks_own_list(tmp_path, own, setting, expected):
+    text = UNIFORM.replace(
+        "  globs:\n", f"  paths-ignore:\n    default: '{own}'\n  globs:\n", 1).replace(
+        "        XX_GLOBS:", "        XX_IGNORE: ${{ inputs.paths-ignore }}\n        XX_GLOBS:", 1)
+    check = rcc.load_check(write_action(tmp_path, "check-a", text))
+    assert check is not None
+    config = {"defaults": {"paths-ignore": "docs/**"}, "checks": {"check-a": setting}}
+    runs = rcc.plan({"check-a": check}, config, "", False)
+    assert runs[0][1]["paths-ignore"] == expected
+
+
+def test_bundled_own_ignore_lists_are_comma_separated():
+    # plan() joins the lists with a comma, so a list in another form would break.
+    lists = {name: check.defaults.get("paths-ignore", "")
+             for name, check in rcc.discover().items()}
+    assert lists["check-one-function-per-file"]  # the loop has something to test
+    for name, own in lists.items():
+        assert ":(" not in own and "\n" not in own, name
+        assert " " not in own.replace(", ", ","), name
+
+
 def test_event_input_wins_and_whole_tree(tmp_path):
     checks = make_checks(tmp_path)
     config = {"checks": {"check-a": {"globs": "*.Rmd"}}}
@@ -128,6 +154,8 @@ def test_only_skips_a_check_turned_off_but_refuses_an_unknown_name(
 @pytest.mark.parametrize("config", [
     {"checks": {"check-typo": False}},  # unknown check
     {"checks": {"check-a": {"globz": "*.md"}}},  # unknown input
+    {"checks": {"check-a": {"globs": ["*.md", "*.qmd"]}}},  # a list, not a string
+    {"defaults": {"globs": ["*.md", "*.qmd"]}},
     {"checks": {"check-a": {"base-ref": "x"}}},  # reserved input
     {"defaults": {"whole-tree": True}},  # reserved default
     {"checks": {"check-a": "off"}},  # neither false nor a mapping
