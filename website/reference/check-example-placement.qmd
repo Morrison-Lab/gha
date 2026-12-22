@@ -1,0 +1,148 @@
+---
+title: "check-example-placement.yml"
+---
+
+Check that each definition and each result has an example,
+and that each example sits with what it illustrates.
+The rule comes from Ezra's lecture-notes convention
+of following every definition and result with an example
+(Morrison-Lab/lds#279, an issue in a private repository).
+
+## What it flags
+
+`missing-example`
+: A definition or result div
+  (`#def-`, `#thm-`, `#lem-`, `#cor-`, or `#prp-`)
+  that no example (`#exm-`) or exercise (`#exr-`) follows.
+  A run of adjacent definitions shares the example after the run.
+  Each theorem, lemma, corollary, and proposition needs its own.
+
+`misplaced-example`
+: An example after a run of definitions
+  that links to exactly one of them, and not to the last.
+  It belongs directly after the definition it links to.
+  An example that cites another example passes,
+  since it continues that one.
+
+`orphan-example`
+: An example that followed a definition or result at the merge base,
+  under the same heading,
+  and that no longer has it anywhere before it on the page.
+  Moving a theorem to another page, or commenting out its include,
+  leaves its examples in that state
+  ([gha#2411](https://github.com/Morrison-Lab/gha/issues/2411)).
+  An example passes when the change adds a link
+  to a definition or result,
+  when it already links to the one that moved
+  and that link still leads somewhere,
+  or when a definition or result with a new id took its place.
+
+To fix an orphan, move the example with its definition,
+or open it with a sentence that says what it applies, with a link:
+
+```markdown
+::: {#exm-hyperplane-affine}
+
+Apply [the level-set theorem](@lads:thm-level-sets) to this plane.
+
+:::
+```
+
+Between a definition and its example the check skips supporting content:
+proofs, speaker notes, remarks, figures, callouts,
+reading boxes, video boxes, slide breaks, page breaks, and HTML comments.
+A paragraph, a heading, or any other block ends the search.
+
+Writers: put the example in the same change as the definition,
+and when you move a definition or result,
+look at the block that followed it.
+Reviewers: the check cannot tell whether an example illustrates
+the definition before it, so read that yourself.
+
+## Scope
+
+The check reads every page the globs match, with its includes expanded,
+at the pull request's head and at its merge base.
+It reports the findings that the merge base does not have.
+Two findings are the same when their rule and div id agree.
+So it reports an example that a deleted include leaves behind,
+though no line of the example changed,
+and it reports nothing for a file that was only renamed.
+A file whose name starts with `_` is read only as part of the pages
+that include it.
+
+With no `base-ref`, or when the merge base cannot be read
+(a shallow clone, an unresolvable ref),
+the check skips.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to report every missing
+and misplaced example on purpose.
+That run has no base, so it reports no orphans.
+That scan found no missing example in lds on 2026-12-22,
+since lds has enforced the rule with its own script,
+and between 23 and 169 in acc, dsc, lads, mcs, mds, pds, rme, and sds.
+So the check warns by default;
+set `fail: true` in a repository that has caught up.
+
+To exempt a div,
+put `<!-- check-example-placement: allow: <reason> -->` inside it
+or on the line before it.
+The reason is required.
+
+## Limitations
+
+- Only divs at the top level of a page are read,
+  so a definition inside another div, such as a tabset, is not checked.
+- A code span that wraps onto a second line and holds `<!--`
+  is read as an open comment.
+- A submodule is read from the head checkout at both ends,
+  so a submodule bump that moves a definition is not seen.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated patterns of the pages to read (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths). A finding in a matching file is not reported. Supports `*`, `?`, and recursive `**`. |
+| `rules`          | string  | `''`    | Comma- or space-separated rules to run. Empty runs all three. |
+| `fail`           | boolean | `false` | Fail the workflow when a definition, result, or example lacks its partner. |
+| `whole-tree`     | boolean | `false` | Report every finding, old ones included. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-example-placement.yml in your repo.
+# Diff-scoped check: flags a definition or result with no example after it, an
+# example placed after the wrong definition, and an example left behind when
+# its definition moves.
+# Warns by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check example placement
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-example-placement.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pages to read (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   rules: 'missing-example'                # run some rules (defaults to all three)
+    #   fail: true                              # block the merge (defaults to false)
+    #   whole-tree: true                        # report old findings too
+```
+
+See
+[`examples/check-example-placement.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-example-placement.yml)
+for the full caller stub.

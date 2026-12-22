@@ -1,0 +1,66 @@
+name: Check example placement
+description: >-
+  Flags a definition or result div that no example or exercise follows, an
+  example placed after a later definition than the one it links to (gha#2500),
+  and an example left behind when the definition or result before it moves
+  away (gha#2411). Pages are read with their includes expanded. Diff-scoped:
+  the pages are read at HEAD and at the merge base, and only the findings the
+  merge base does not have are reported. `<!-- check-example-placement: allow:
+  reason -->` exempts a div. Warn-only by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to compare against; only findings the pages did not have
+      at the merge base of this ref and HEAD are reported. On a pull request
+      the reusable workflow passes `HEAD^1`, the base tip GitHub built the
+      merge ref on. It needs the base commit in history (checkout with
+      fetch-depth: 0); when the merge base can't be read, the check is
+      skipped with a warning rather than falling back to a whole-tree scan.
+    default: ''
+  whole-tree:
+    description: >-
+      Report every finding on the pages the globs match, old ones included.
+      Use it to measure a corpus; `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated patterns of the pages to read. A `*` also matches a
+      slash, so this is recursive by default. A file whose name starts with
+      `_` is read only through the pages that include it.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths). A finding in a
+      matching file is not reported. Supports `*`, `?`, and recursive `**`.
+    default: ''
+  rules:
+    description: >-
+      Comma- or space-separated rules to run. Empty runs all of them:
+      missing-example, misplaced-example, orphan-example.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a definition, result, or example lacks its partner
+      (else non-blocking). Defaults to 'false'.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check example placement
+      shell: bash
+      env:
+        CEP_BASE_REF: ${{ inputs.base-ref }}
+        CEP_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CEP_GLOBS: ${{ inputs.globs }}
+        CEP_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CEP_RULES: ${{ inputs.rules }}
+        CEP_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-example-placement.py"
