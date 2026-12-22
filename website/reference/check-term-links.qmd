@@ -152,7 +152,8 @@ a mesh defined as `\norm{P} \eqdef \ldots`
 makes the check tie `\norm` to the mesh.
 It leaves out TeX's own commands and macros the repository defines itself.
 Name such a macro in `allow-file`,
-and any macro that every page uses, such as `\vX`, one macro to a line, with its backslash.
+and any macro that every page uses, such as `\vX`,
+one macro to a line, with its backslash.
 Over the 25 latest commits of three notes sites (2026-12-22),
 the input added 8 findings in lds, 4 in sds, and 2 in pds,
 with no `allow-file`.

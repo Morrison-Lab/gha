@@ -273,7 +273,7 @@ Whenever starting or working on a Pull Request:
    In repos that automatically trigger review on PR events (`pull_request` synchronize, opened, ready_for_review), do NOT manually trigger a redundant review if an automated review is already running or queued.
 
 2. **Drive to clean**: Run `ardi` / the review-and-iterate loop to ensure CI passes and all review findings are addressed until the PR reaches a clean verdict.
-3. **Request human review only after AI approval or deadlock**: Per [`copilot-review-before-human.md`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/vendored/copilot-review-before-human.md), request human review (configured repo reviewers per [`skills/request-pr-review/SKILL.md`](https://github.com/Morrison-Lab/ai-config/blob/main/skills/request-pr-review/SKILL.md)) **only after** the AI review produces a clean/approved verdict, or if an impasse/deadlock occurs.
+3. **Request human review only after AI approval or deadlock**: Per [`copilot-review-before-human.md`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/workflow/copilot-review-before-human.md), request human review (configured repo reviewers per [`skills/request-pr-review/SKILL.md`](https://github.com/Morrison-Lab/ai-config/blob/main/skills/request-pr-review/SKILL.md)) **only after** the AI review produces a clean/approved verdict, or if an impasse/deadlock occurs.
 
 - **Do:** Trigger AI review (or let the automated PR review run) after completing code pushes, and request human review only after the AI review is clean/approved (or upon an impasse).
 - **Don't:** Manually trigger a redundant `@claude review` comment when an automated review is already running or triggered by the push/ready event.
