@@ -48,6 +48,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
+import diffscope  # noqa: E402
 import mdmask  # noqa: E402  (check-common/mdmask.py, gha#1856)
 
 for _stream in (sys.stdout, sys.stderr):
@@ -380,7 +381,7 @@ def scan_file(
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except Exception as exc:
-        print(f"::warning file={path}::Could not read file: {exc}", file=sys.stderr)
+        print(f"::warning file={diffscope.escape_property(path)}::Could not read file: {exc}", file=sys.stderr)
         return []
     return parse_math_divs_from_text(
         text=text,
@@ -831,7 +832,7 @@ def main() -> int:
         for f in findings:
             first_occ = f.occurrences[0] if f.occurrences else None
             loc = (
-                f"file={first_occ['file_path']},line={first_occ['start_line']}::"
+                f"file={diffscope.escape_property(first_occ['file_path'])},line={first_occ['start_line']}::"
                 if first_occ
                 else ""
             )

@@ -294,7 +294,7 @@ def main() -> int:
     for rel, line, reason, hard in report.findings:
         severity = "error" if fail or hard else "warning"
         advice = PROSE_ADVICE if hard else ADVICE
-        print(f"::{severity} file={rel},line={line}::Note-sheet row: {reason}. Fix: {advice}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::Note-sheet row: {reason}. Fix: {advice}")
     if not report.findings:
         print("No note-sheet row holds more than one concept or any prose.")
         return 0

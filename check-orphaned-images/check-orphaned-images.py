@@ -218,7 +218,7 @@ def main() -> int:
     level = "error" if fail else "warning"
     for img in result.orphans:
         print(
-            f"::{level} file={img},title=Image used by no page::"
+            f"::{level} file={diffscope.escape_property(img)},title=Image used by no page::"
             f"{img} is not referenced by any source file"
         )
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
