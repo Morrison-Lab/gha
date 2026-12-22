@@ -24,7 +24,7 @@ The **risk** (also called **population risk**) of a rule is its expected loss.
 """
 
 
-def run_text(text, extra_files=None, added=None, touched_divs=False):
+def run_text(text, extra_files=None, added=None, touched_divs=False, allowed=frozenset()):
     """Findings for `text` as page.qmd, with `extra_files` (name -> text) in the corpus."""
     files = dict(extra_files or {})
     files["page.qmd"] = text
@@ -32,11 +32,11 @@ def run_text(text, extra_files=None, added=None, touched_divs=False):
     def_words = {}
     for name, body in files.items():
         masked, _ = ctl.preprocess(body.splitlines())
-        for k, ids in ctl.harvest_terms(masked, set()).items():
+        for k, ids in ctl.harvest_terms(masked, allowed).items():
             terms.setdefault(k, set()).update(ids)
         for did, ws in ctl.harvest_def_words(masked).items():
             def_words.setdefault(did, set()).update(ws)
-    rx = ctl.term_regex(list(terms)) if terms else None
+    rx = ctl.scan_regex(terms, allowed)
     return ctl.scan_file(
         Path("page.qmd"), text.splitlines(), terms, rx, added, def_words, touched_divs,
     )
@@ -1426,3 +1426,43 @@ def test_arithmetic_words_are_not_terms():
                         "::: {#def-matrix-equality}\n\nIt **equals** the other.\n\n:::\n"}
     assert first_use_lines("The product $ab$ equals one.\n", defs) == []
     assert first_use_lines("The matrix product is one.\n", defs) == [1]
+
+
+DATA_DEF = {"defs.qmd": "::: {#def-data-set}\n\n# Data set, data\n\n:::\n"
+                        "::: {#def-function}\n\n# Function\n\n:::\n"}
+
+
+@pytest.mark.parametrize("text", [
+    "A data frame holds columns.\n",
+    "Two data frames, and a data-frame printer.\n",  # Morrison-Lab/lds#4023
+    "Read the data\nframe.\n",
+    "The function call fails.\n",
+])
+def test_a_compound_is_not_a_use_of_its_first_word(text):
+    assert run_text(text, DATA_DEF) == []
+
+
+@pytest.mark.parametrize(("text", "term"), [
+    ("The data, framed by theory.\n", "data"),
+    ("The data set is small.\n", "data set"),
+    ("A data frame holds data.\n", "data"),
+    ("The function, called twice.\n", "function"),
+])
+def test_a_term_beside_a_compound_is_still_flagged(text, term):
+    assert rules(run_text(text, DATA_DEF)) == [("unlinked-first-use", term)]
+
+
+def test_a_defined_compound_is_a_term():
+    defs = {"defs.qmd": DATA_DEF["defs.qmd"] + "::: {#def-data-frame}\n\n# Data frame\n\n:::\n"}
+    assert rules(run_text("A data frame holds columns.\n", defs)) == [("unlinked-first-use", "data frame")]
+
+
+def test_a_phrase_in_the_allow_file_is_passed_over_whole():
+    text = "The data pipeline runs.\n"
+    assert rules(run_text(text, DATA_DEF)) == [("unlinked-first-use", "data")]
+    assert run_text(text, DATA_DEF, allowed=frozenset({"data pipeline"})) == []
+
+
+def test_the_message_names_the_other_sense_for_one_word_only():
+    assert "link the whole phrase to a section that teaches it" in run_text("The data.\n", DATA_DEF)[0].message
+    assert "means something else" not in run_text("The data set.\n", DATA_DEF)[0].message

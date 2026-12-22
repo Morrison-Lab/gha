@@ -191,6 +191,13 @@ GENERIC_NOUNS = frozenset({
     # "the product $ab$" is arithmetic (gha#2238).
     "product", "products", "equal", "equals",
 })
+# Phrases with their own meaning, whose first word alone is a term of another topic:
+# "data" is a data set in statistics, and "function" is a map in mathematics (gha#2492).
+# A project adds more by listing the whole phrase in `allow-file`.
+COMPOUNDS = frozenset({
+    "data frame", "data type", "data structure",
+    "function call", "function body", "function signature", "function definition",
+})
 # The token right before a link: letters, digits and hyphens, after blanked math
 # ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 # Short words that sit before a link without belonging to its term ("the class of
@@ -679,6 +686,29 @@ def term_regex(keys: Sequence[str]) -> "re.Pattern[str]":
     )
 
 
+def scan_regex(terms: Dict[str, Set[str]], allowed_out: Set[str]) -> Optional["re.Pattern[str]"]:
+    """The pattern of the uses to look at: the terms, and the compounds that hide one.
+
+    A compound matches whole, and `lookup` then finds no term of that name, so the scan
+    passes over it instead of reading its first word as a term.
+    """
+    if not terms:
+        return None
+    compounds = COMPOUNDS | {t for t in allowed_out if " " in t}
+    return term_regex([*terms, *sorted(compounds - terms.keys())])
+
+
+def other_sense_note(key: str) -> str:
+    """What to do when a one-word term is used in another sense (gha#2492)."""
+    if " " in key:
+        return ""
+    return (
+        "If the word belongs to a phrase that means something else, as 'data' does in "
+        "'data frame', link the whole phrase to a section that teaches it, or list the "
+        "phrase in the allow file. "
+    )
+
+
 def title_prefix(
     text: str, raw: str, pos: int, title_words: Set[str], own_words: Set[str]
 ) -> Optional[Tuple[int, str]]:
@@ -879,7 +909,7 @@ def scan_passage(
                     f"{scope} to its definition"
                     f"{', the whole phrase' if ahead else ''}. "
                     f"{f'The line is old, but this change edits its {scope}. ' if old_line else ''}"
-                    f"{KEEP_TERM}"
+                    f"{other_sense_note(key)}{KEEP_TERM}"
                 ),
             ))
 
@@ -1274,7 +1304,7 @@ def main() -> int:
             terms.setdefault(k, set())
     for k in harvest_dirs(args.terms_dirs.split(), allowed_out):
         terms.setdefault(k, set())
-    rx = term_regex(list(terms)) if terms else None
+    rx = scan_regex(terms, allowed_out)
 
     findings: List[Finding] = []
     for f, lines in contents.items():

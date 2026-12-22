@@ -298,7 +298,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for k, ids in ctl.harvest_terms(masked, allowed_out).items():
             terms.setdefault(k, set()).update(ids)
             defs.setdefault(k, set()).update(ids)
-    rx = ctl.term_regex(list(terms))
+    rx = ctl.scan_regex(terms, allowed_out) or ctl.term_regex([])
 
     total = 0
     notes: List[str] = []
