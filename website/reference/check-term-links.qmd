@@ -50,6 +50,10 @@ a label such as "note" or "example".
   ([gha#1283](https://github.com/Morrison-Lab/gha/issues/1283)).
   A div inside a section has its own scope,
   and does not split the prose around it.
+  A heading or a nested div inside a div does not restart that div's scope.
+  Each tab of a `.panel-tabset` continues the scope of the div around the tabset,
+  but not of another tab, since a reader opens one tab at a time
+  ([gha#2238](https://github.com/Morrison-Lab/gha/issues/2238)).
   An occurrence inside a link is linked.
   A term's own definition div is skipped,
   and so is any other div in the file that holds that definition
@@ -57,6 +61,8 @@ a label such as "note" or "example".
   Prose outside divs is still checked.
   The plural of a term counts as the term, and the longest term wins, so
   "test set" is not also a use of "set".
+  "Estimated" is no first use after a linked "estimate"
+  when both name the same definition.
 - **`unlinked-first-use-in-touched-div`.**
   The same, on a line the pull request does not add,
   when it adds another line of the same div,
@@ -129,6 +135,7 @@ A one-word term from the built-in list of ordinary English words
 (`linear`, `sum`, `memory`, and similar) is learned only from a def-div title
 or bold term, not from a link to a `#def-` anchor,
 because such a link usually wraps the word inside a sentence.
+"Number", "value", "product", and "equals" are never terms by themselves.
 Use `allow-file` for other ordinary words.
 Findings are reported only on lines the pull request adds, so adopting the
 check does not reflag what the corpus already carries.

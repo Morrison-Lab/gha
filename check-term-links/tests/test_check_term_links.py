@@ -1356,3 +1356,73 @@ def test_macro_finding_needs_the_first_use_on_an_added_line():
     page = Path("page.qmd")
     assert ctl.unlinked_macros(page, masked, macros, set(), {2}, set()) == []
     assert len(ctl.unlinked_macros(page, masked, macros, set(), {1}, set())) == 1
+
+
+LINKED_RISK = "The [risk](#def-risk) is low.\n\n"
+RISK_FILE = {"defs.qmd": RISK_DEF}
+
+
+def first_use_lines(text, extra_files=RISK_FILE):
+    return [f.line for f in run_text(text, extra_files) if f.rule == "unlinked-first-use"]
+
+
+def test_prose_after_a_tabset_continues_its_div():
+    # lds#3462: the term is linked before the tabset, so the use after it is no first use.
+    text = ("::: {#exm-a}\n\n" + LINKED_RISK
+            + "::: {.panel-tabset}\n\n### R\n\nThe risk in R.\n\n### Python\n\nThe risk in Python.\n\n:::\n\n"
+            + "The risk again.\n\n:::\n")
+    assert first_use_lines(text) == []
+
+
+def test_each_tab_is_read_alone():
+    """A link in one tab doesn't serve a reader of the other, or the prose after the tabset."""
+    text = ("::: {#exm-a}\n\n::: {.panel-tabset}\n\n### R\n\n" + LINKED_RISK + "#### Detail\n\nThe risk in R.\n\n"
+            "### Python\n\nThe risk in Python.\n\n:::\n\nThe risk again.\n\n:::\n")
+    lines = text.splitlines()
+    assert first_use_lines(text) == [lines.index("The risk in Python.") + 1, lines.index("The risk again.") + 1]
+
+
+def test_a_nested_tabset_continues_every_div_around_it():
+    inner = "::: {.panel-tabset}\n\n### One\n\nThe risk.\n\n:::\n"
+    text = ("::: {#exm-a}\n\n" + LINKED_RISK + "::: {.panel-tabset}\n\n### R\n\n" + inner + "\n:::\n\n:::\n")
+    assert first_use_lines(text) == []
+
+
+@pytest.mark.parametrize("middle", ["### Part two", "::: {.callout-note}\nA note.\n:::"])
+def test_a_heading_or_nested_div_does_not_restart_a_div(middle):
+    text = f"::: {{#exm-a}}\n\n{LINKED_RISK}{middle}\n\nThe risk again.\n\n:::\n"
+    assert first_use_lines(text) == []
+
+
+def test_a_nested_div_that_is_no_tabset_keeps_its_own_scope():
+    text = f"::: {{#exm-a}}\n\n{LINKED_RISK}::: {{.callout-note}}\nThe risk.\n:::\n\n:::\n"
+    assert len(first_use_lines(text)) == 1
+
+
+def test_a_tab_outside_divs_is_called_a_tab():
+    text = LINKED_RISK + "::: {.panel-tabset}\n\n### R\n\nThe risk in R.\n\n:::\n"
+    found = run_text(text, RISK_FILE)
+    assert len(found) == 1 and "first use in this tab" in found[0].message
+
+
+ESTIMATE_DEF = {"defs.qmd": "::: {#def-estimate}\n\n# Estimate\n\nAn **estimate** is a value.\n\n:::\n"
+                            "A value is [estimated](#def-estimate).\n"}
+
+
+def test_an_inflection_of_a_linked_term_is_no_first_use():
+    text = "The [estimate](#def-estimate) of $x$ is good. We estimated it, and two estimates agree.\n"
+    assert first_use_lines(text, ESTIMATE_DEF) == []
+    assert first_use_lines("We estimated it.\n", ESTIMATE_DEF) == [1]
+
+
+def test_an_inflection_with_its_own_definition_is_a_first_use():
+    defs = {"defs.qmd": "::: {#def-kernel}\n\n# Weight\n\n:::\n\n::: {#def-w}\n\n# Weighted\n\n:::\n"}
+    text = "The [weight](#def-kernel) is one. It is weighted.\n"
+    assert first_use_lines(text, defs) == [1]
+
+
+def test_arithmetic_words_are_not_terms():
+    defs = {"defs.qmd": "::: {#def-matrix-mult}\n\n# Matrix product\n\nA **matrix product**, or **product**.\n\n:::\n"
+                        "::: {#def-matrix-equality}\n\nIt **equals** the other.\n\n:::\n"}
+    assert first_use_lines("The product $ab$ equals one.\n", defs) == []
+    assert first_use_lines("The matrix product is one.\n", defs) == [1]

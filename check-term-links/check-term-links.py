@@ -82,7 +82,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -185,7 +185,12 @@ FUNCTION_WORDS = frozenset({
     "therefore", "thus", "hence", "because", "since", "so", "let", "compute", "computes",
     "computed", "computing", "use", "uses", "used", "using", "given", "gives", "give",
 })
-GENERIC_NOUNS = frozenset({"number", "numbers", "value", "values"})
+GENERIC_NOUNS = frozenset({
+    "number", "numbers", "value", "values",
+    # A site may tag these as short names for a matrix product or matrix equality, but
+    # "the product $ab$" is arithmetic (gha#2238).
+    "product", "products", "equal", "equals",
+})
 # The token right before a link: letters, digits and hyphens, after blanked math
 # ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 # Short words that sit before a link without belonging to its term ("the class of
@@ -227,7 +232,7 @@ class Finding:
 
 @dataclass
 class Passage:
-    """Consecutive prose lines that form one 'first use' scope."""
+    """Consecutive prose lines; the passages with one `scope` share their first uses."""
 
     div_id: Optional[str]
     in_div: bool
@@ -235,6 +240,15 @@ class Passage:
     attrs: str = ""  # the attributes of every div the passage sits in
     section: int = 0  # headings outside divs above the passage; prose outside divs shares one scope per section
     div_no: int = 0  # the innermost open div, numbered in file order; 0 outside divs
+    scope: Tuple[int, int] = (0, 0)  # (div, tab in it), or (0, section) outside divs
+    outer: Tuple[Tuple[int, int], ...] = ()  # for a tab, the scopes a reader has read around it
+
+    @property
+    def scope_name(self) -> str:
+        """What a message calls the scope."""
+        if not self.in_div:
+            return "section"
+        return "tab" if self.scope[1] and not self.outer else "div"
 
 
 # A div that carries its own argument: an exercise, a solution, a result or a proof reads on its own,
@@ -308,6 +322,25 @@ def lookup(text: str, terms: Dict[str, Set[str]]) -> Optional[str]:
         if full in terms:
             return full
     return None
+
+
+def verb_stem(word: str) -> str:
+    """A rough stem that "estimate", "estimated" and "estimating" share."""
+    return re.sub(r"(?:e|ed|ing)$", "", word) if len(word) > 5 else word
+
+
+def is_inflection_of_met(key: str, terms: Dict[str, Set[str]], met: Set[str]) -> bool:
+    """True when `met` holds another inflection of `key` with the same definition (gha#2238).
+
+    The definition ids must agree, so "weighted" of a weighted mean is not "weight".
+    """
+    head, _, last = key.rpartition(" ")
+    for other in met:
+        other_head, _, other_last = other.rpartition(" ")
+        if (other_head == head and verb_stem(other_last) == verb_stem(last)
+                and terms.get(other, set()) & terms[key]):
+            return True
+    return False
 
 
 def usable_term(term: str, allowed_out: Set[str]) -> bool:
@@ -404,12 +437,16 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
 
     Each passage records its section (the headings outside divs above it), so the
     paragraphs outside divs between one heading and the next share one first-use scope
-    (gha#1283), while each div keeps its own.
+    (gha#1283), while each div keeps its own.  A heading or a nested div does not end a
+    div's scope.  A `.panel-tabset` is layout, so each of its tabs continues the scope of
+    the div around it, and no tab continues another, since a reader opens one (gha#2238).
     """
     passages: List[Passage] = []
     stack: List[Tuple[int, Optional[str]]] = []  # (fence length, def id or None)
     attrs_stack: List[str] = []
     open_divs: List[int] = []
+    # Parallel to open_divs: for a tabset, [its tabs so far, the heading level of a tab].
+    tabs: List[Optional[List[int]]] = []
     div_count = 0
     cur: List[Tuple[int, str]] = []
     section = 0
@@ -418,11 +455,24 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
         nonlocal cur
         if cur:
             div_id = next((d for _, d in reversed(stack) if d), None) if stack else None
+            scopes = [(n, t[0] if t else 0) for n, t in zip(open_divs, tabs)]
+            depth = len(scopes) - 1
+            while depth > 0 and tabs[depth]:
+                depth -= 1
             passages.append(Passage(
                 div_id=div_id, in_div=bool(stack), lines=cur, attrs=" ".join(attrs_stack),
                 section=section, div_no=open_divs[-1] if open_divs else 0,
+                scope=scopes[-1] if scopes else (0, section),
+                outer=tuple(scopes[max(depth, 0):-1]),
             ))
         cur = []
+
+    def start_tab(level: int) -> None:
+        """Count a tab when a heading sits straight inside a tabset, at its tabs' level."""
+        if tabs and tabs[-1]:
+            count, tab_level = tabs[-1]
+            if not count or level <= tab_level:
+                tabs[-1] = [count + 1, level]
 
     for idx, line in enumerate(masked, start=1):
         s = line.strip()
@@ -436,6 +486,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             attrs_stack.append(attrs)
             div_count += 1
             open_divs.append(div_count)
+            tabs.append([0, 0] if PANEL_TABSET_RE.search(attrs) else None)
             continue
         if m_close:
             flush()
@@ -443,6 +494,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
                 stack.pop()
                 attrs_stack.pop()
                 open_divs.pop()
+                tabs.pop()
             continue
         # A setext heading: a `===` or `---` underline straight after a one-line block.
         # Pandoc reads one only after a blank line (or a fence, or the file start), so the
@@ -464,6 +516,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             flush()
             if not stack:
                 section += 1
+            start_tab((1 if "=" in s else 2) if setext else len(s) - len(s.lstrip("#")))
             continue
         if not s and not stack:
             flush()
@@ -472,6 +525,15 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             cur.append((idx, line))
     flush()
     return passages
+
+
+def with_seen(passages: Sequence[Passage]) -> Iterator[Tuple[Passage, Set[str]]]:
+    """Each passage with the terms already met in its scope, which the caller adds to as it reads."""
+    met: Dict[Tuple[int, int], Set[str]] = {}
+    for passage in passages:
+        if passage.scope not in met:
+            met[passage.scope] = set().union(*(met.get(o, set()) for o in passage.outer))
+        yield passage, met[passage.scope]
 
 
 def is_acronym(text: str, before: str) -> bool:
@@ -758,7 +820,7 @@ def scan_passage(
             key = lookup(m.group(0), terms)
             if key is None:
                 continue
-            if key in seen:
+            if key in seen or is_inflection_of_met(key, terms, seen):
                 continue
             seen.add(key)
             if passage.div_id and passage.div_id in terms[key]:
@@ -808,7 +870,7 @@ def scan_passage(
             title_words = set().union(*((def_words or {}).get(d, set()) for d in terms[key]))
             ahead = title_prefix(text, raw, start, title_words, set(key.split()))
             phrase = f"{ahead[1]} {m.group(0)}" if ahead else m.group(0)
-            scope = "div" if passage.in_div else "section"
+            scope = passage.scope_name
             findings.append(Finding(
                 file=path, line=n, term=key,
                 rule="unlinked-first-use-in-touched-div" if old_line else "unlinked-first-use",
@@ -963,17 +1025,13 @@ def scan_file(
     passages = split_passages(masked)
     own_defs = {p.div_id for p in passages if p.div_id}
     used_optouts: Set[int] = set()
-    # Prose outside divs runs heading to heading: a term met in one paragraph is not
-    # a first use again in a later paragraph of the same section (gha#1283).
-    section_seen: Dict[int, Set[str]] = {}
     # A nested div or a heading splits a div into passages, so an edit is judged by the
     # innermost div (or the section, outside divs), not by the passage.
     edited = {
         (p.div_no, 0 if p.in_div else p.section) for p in passages
         if touched_divs and added and any(n in added for n, _ in p.lines)
     }
-    for passage in passages:
-        seen = None if passage.in_div else section_seen.setdefault(passage.section, set())
+    for passage, seen in with_seen(passages):
         findings.extend(scan_passage(
             path, passage, terms, rx, opted, added, own_defs, used_optouts, def_words, seen,
             touched=(passage.div_no, 0 if passage.in_div else passage.section) in edited,

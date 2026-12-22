@@ -194,10 +194,8 @@ def first_uses(lines: Sequence[str], terms: Dict[str, Set[str]], rx) -> List[Tup
     masked, opted = ctl.preprocess(lines)
     passages = ctl.split_passages(masked)
     own_defs = {p.div_id for p in passages if p.div_id}
-    section_seen: Dict[int, Set[str]] = {}
     out: List[Tuple[int, int, str, str]] = []
-    for passage in passages:
-        seen = set() if passage.in_div else section_seen.setdefault(passage.section, set())
+    for passage, seen in ctl.with_seen(passages):
         line_of: List[int] = []
         col_of: List[int] = []
         chunks: List[str] = []
@@ -217,7 +215,7 @@ def first_uses(lines: Sequence[str], terms: Dict[str, Set[str]], rx) -> List[Tup
         prose = "".join(chars)
         for m in rx.finditer(prose):
             key = ctl.lookup(m.group(0), terms)
-            if key is None or key in seen:
+            if key is None or key in seen or ctl.is_inflection_of_met(key, terms, seen):
                 continue
             seen.add(key)
             if passage.div_id and passage.div_id in terms[key]:
