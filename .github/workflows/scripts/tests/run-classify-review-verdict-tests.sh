@@ -3101,6 +3101,541 @@ but did not re-check them.
 <!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
 "false" "unsettled-prior-findings"
 
+# gha#1894: a positive phrase with a condition joined to it states what approval
+# would take, so it neither approves nor outranks an earlier rejection.
+run_test "gha#1894: a rejection stands when the next sentence states the condition for approval" \
+"### Verdict
+
+Needs more work. Ready for merge once fixed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: the same on the next line" \
+"### Verdict
+
+**Needs more work.**
+Ready for merge once fixed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: the same in the next paragraph" \
+"### Verdict
+
+**Changes requested**
+
+LGTM if the typo is fixed." \
+"false" "changes-requested"
+
+run_test "gha#1894: when" \
+"### Verdict
+
+Needs more work. Ready to merge when the test is added." \
+"false" "needs-more-work"
+
+run_test "gha#1894: provided" \
+"### Verdict
+
+Needs more work; approved, provided the guard is restored." \
+"false" "needs-more-work"
+
+run_test "gha#1894: after an undone fix" \
+"### Verdict
+
+Needs more work. Ready for merge after the typo is fixed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: after fixing" \
+"### Verdict
+
+Needs more work. Ready for merge after fixing the typo." \
+"false" "needs-more-work"
+
+run_test "gha#1894: clean once fixed" \
+"### Verdict
+
+Needs more work. This will be clean once the two findings are addressed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: the condition comes first" \
+"### Verdict
+
+Needs more work. Once the typo is fixed, this is ready for merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: after fixing comes first" \
+"### Verdict
+
+Needs more work. After fixing the typo, this is ready for merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: the condition wraps" \
+"### Verdict
+
+Needs more work. Ready for merge
+once the typo is fixed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: the condition comes first and wraps" \
+"### Verdict
+
+Needs more work. Once the typo is fixed,
+this is ready for merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: a rejection stands when approval waits on CI" \
+"### Verdict
+
+Needs more work. Ready for merge once CI passes." \
+"false" "needs-more-work"
+
+run_test "gha#1894: a condition alone is no approval" \
+"### Verdict
+
+**Ready for merge** once the null check is fixed." \
+"false" "unrecognized"
+
+run_test "gha#1894: CI plus a fix is no approval" \
+"### Verdict
+
+Ready for merge once CI passes and the typo is fixed." \
+"false" "unrecognized"
+
+run_test "gha#1894: the approval stands when it waits on CI" \
+"### Verdict
+
+**Ready for merge** once CI passes." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: pending CI" \
+"### Verdict
+
+Ready for merge, pending CI." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: required checks" \
+"### Verdict
+
+Ready for merge once the remaining checks are green." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a maintainer's approval" \
+"### Verdict
+
+Ready for merge once a maintainer approves." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: when you are" \
+"### Verdict
+
+Ready to merge when you are." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: once again" \
+"### Verdict
+
+The earlier round said needs more work. Ready for merge once again." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a clean observation" \
+"### Verdict
+
+Approved. The diff is clean when rendered." \
+"true" "clean"
+
+run_test "gha#1894: a later paragraph is no condition" \
+"### Verdict
+
+**Ready for merge**
+
+If you want, rename the helper later." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a later bullet is no condition" \
+"### Verdict
+
+- Ready for merge
+- If the cache is cold the job is slower." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: an approval before a conditional remark stands" \
+"### Verdict
+
+**Ready for merge.** Would be approved once the typo is fixed too." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a later plain approval still wins" \
+"### Verdict
+
+Needs more work was the last verdict. The fix is in. Ready for merge." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: held after a rejection: Ready for merge after the typo fix. (1)" \
+"### Verdict
+
+Needs more work. Ready for merge after the typo fix." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge after these changes. (2)" \
+"### Verdict
+
+Needs more work. Ready for merge after these changes." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge with the fix above. (3)" \
+"### Verdict
+
+Needs more work. Ready for merge with the fix above." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge as long as the typo goes. (4)" \
+"### Verdict
+
+Needs more work. Ready for merge as long as the typo goes." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge unless I missed something. (5)" \
+"### Verdict
+
+Needs more work. Ready for merge unless I missed something." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge except for the typo. (6)" \
+"### Verdict
+
+Needs more work. Ready for merge except for the typo." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge, but fix the typo first. (7)" \
+"### Verdict
+
+Needs more work. Ready for merge, but fix the typo first." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge, though only once it is fixed. (8)" \
+"### Verdict
+
+Needs more work. Ready for merge, though only once it is fixed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge following the typo fix. (9)" \
+"### Verdict
+
+Needs more work. Ready for merge following the typo fix." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge after you rename it. (10)" \
+"### Verdict
+
+Needs more work. Ready for merge after you rename it." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge once: (11)" \
+"### Verdict
+
+Needs more work. Ready for merge once:
+- the typo is fixed" \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge (12)" \
+"### Verdict
+
+Needs more work. Ready for merge
+Once the typo is fixed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Ready for merge. Once the typo is fixed. (13)" \
+"### Verdict
+
+Needs more work. Ready for merge. Once the typo is fixed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Once the typo is fixed this is ready for merge. (14)" \
+"### Verdict
+
+Needs more work. Once the typo is fixed this is ready for merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: held after a rejection: Approved, conditional on the typo fix. (15)" \
+"### Verdict
+
+Needs more work. Approved, conditional on the typo fix." \
+"false" "needs-more-work"
+
+run_test "gha#1894: approves: Once the previous findings were addressed, this is ready for merge." \
+"### Verdict
+
+Once the previous findings were addressed, this is ready for merge." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge after all findings have been addressed." \
+"### Verdict
+
+Ready for merge after all findings have been addressed." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: If anything, this is ready for merge." \
+"### Verdict
+
+If anything, this is ready for merge." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge; if a follow-up is wanted, file an issue." \
+"### Verdict
+
+Ready for merge; if a follow-up is wanted, file an issue." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge - if desired, squash it." \
+"### Verdict
+
+Ready for merge - if desired, squash it." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge when convenient." \
+"### Verdict
+
+Ready for merge when convenient." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge, pending CI and human approval." \
+"### Verdict
+
+Ready for merge, pending CI and human approval." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge once CI passes on this commit." \
+"### Verdict
+
+Ready for merge once CI passes on this commit." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge once CI finishes running." \
+"### Verdict
+
+Ready for merge once CI finishes running." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge once checks are green and a maintainer approves." \
+"### Verdict
+
+Ready for merge once checks are green and a maintainer approves." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge, pending CI completion." \
+"### Verdict
+
+Ready for merge, pending CI completion." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: This was blocked, but is ready for merge now." \
+"### Verdict
+
+This was blocked, but is ready for merge now." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a condition alone, after you rename" \
+"### Verdict
+
+Ready for merge after you rename it." \
+"false" "unrecognized"
+
+run_test "gha#1894: a condition alone, with no comma" \
+"### Verdict
+
+Once the typo is fixed this is ready for merge." \
+"false" "unrecognized"
+
+run_test "gha#1894: no bare approval after a rejection: With those fixed, this would be ready to merge. (1)" \
+"### Verdict
+
+Needs more work. With those fixed, this would be ready to merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: With those fixed, this is ready to merge. (2)" \
+"### Verdict
+
+Needs more work. With those fixed, this is ready to merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Fix the typo, then ready to merge. (3)" \
+"### Verdict
+
+Needs more work. Fix the typo, then ready to merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Fix the typo, and this is ready to merge. (4)" \
+"### Verdict
+
+Needs more work. Fix the typo, and this is ready to merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Fix the two bugs before this is ready to merge. (5)" \
+"### Verdict
+
+Needs more work. Fix the two bugs before this is ready to merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Ready for merge with one fix. (6)" \
+"### Verdict
+
+Needs more work. Ready for merge with one fix." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Ready for merge with your fixes. (7)" \
+"### Verdict
+
+Needs more work. Ready for merge with your fixes." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Ready for merge so long as the typo goes. (8)" \
+"### Verdict
+
+Needs more work. Ready for merge so long as the typo goes." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Ready for merge modulo the typo. (9)" \
+"### Verdict
+
+Needs more work. Ready for merge modulo the typo." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Ready for merge other than the typo. (10)" \
+"### Verdict
+
+Needs more work. Ready for merge other than the typo." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Ready for merge. Just fix the typo first. (11)" \
+"### Verdict
+
+Needs more work. Ready for merge. Just fix the typo first." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Ready for merge (12)" \
+"### Verdict
+
+Needs more work. Ready for merge
+- once the typo is fixed" \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: Almost ready for merge. (13)" \
+"### Verdict
+
+Needs more work. Almost ready for merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: no bare approval after a rejection: The author says it is ready for merge. (14)" \
+"### Verdict
+
+Needs more work. The author says it is ready for merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: approves: Ready for merge — the new test fails if the fix is reverted." \
+"### Verdict
+
+Ready for merge — the new test fails if the fix is reverted." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge, and CI goes red if the input is changed." \
+"### Verdict
+
+Ready for merge, and CI goes red if the input is changed." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge - the cache is rebuilt after the file is updated." \
+"### Verdict
+
+Ready for merge - the cache is rebuilt after the file is updated." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge: nothing is rewritten unless the key is added." \
+"### Verdict
+
+Ready for merge: nothing is rewritten unless the key is added." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: approves: Ready for merge; the old path is kept for callers when removed." \
+"### Verdict
+
+Ready for merge; the old path is kept for callers when removed." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a bare approval overrides an earlier rejection: This is now ready for merge." \
+"### Verdict
+
+Round 1 said needs more work. This is now ready for merge." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a bare approval overrides an earlier rejection: The PR is ready to merge again." \
+"### Verdict
+
+Round 1 said needs more work. The PR is ready to merge again." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a bare approval overrides an earlier rejection: **Ready for merge**" \
+"### Verdict
+
+Round 1 said needs more work. **Ready for merge**" \
+"true" "ready-for-merge"
+
+run_test "gha#1894: a bare approval overrides an earlier rejection: So this PR is ready to merge, as is." \
+"### Verdict
+
+Round 1 said needs more work. So this PR is ready to merge, as is." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: an ask beside the approval holds it: Fix the typo; this is ready to merge." \
+"### Verdict
+
+Needs more work. Fix the typo; this is ready to merge." \
+"false" "needs-more-work"
+
+run_test "gha#1894: an ask beside the approval holds it: Ready for merge. The author should fix the typo first." \
+"### Verdict
+
+Needs more work. Ready for merge. The author should fix the typo first." \
+"false" "needs-more-work"
+
+run_test "gha#1894: an ask beside the approval holds it: Ready for merge, barring the typo." \
+"### Verdict
+
+Needs more work. Ready for merge, barring the typo." \
+"false" "needs-more-work"
+
+run_test "gha#1894: an ask beside the approval holds it: Ready for merge - typo fix needed." \
+"### Verdict
+
+Needs more work. Ready for merge - typo fix needed." \
+"false" "needs-more-work"
+
+run_test "gha#1894: finished work beside the approval keeps it: Ready for merge. The earlier findings are all fixed." \
+"### Verdict
+
+Round 1 said needs more work. Ready for merge. The earlier findings are all fixed." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: finished work beside the approval keeps it: Every finding was addressed, so this is ready for merge." \
+"### Verdict
+
+Round 1 said needs more work. Every finding was addressed, so this is ready for merge." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: finished work beside the approval keeps it: Ready for merge, no remaining findings." \
+"### Verdict
+
+Round 1 said needs more work. Ready for merge, no remaining findings." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: finished work by the author is no condition" \
+"### Verdict
+
+Ready for merge after the author addressed both findings." \
+"true" "ready-for-merge"
+
+run_test "gha#1894: finished work by you is no condition" \
+"### Verdict
+
+Approved after you addressed my comments." \
+"true" "approved"
+
 echo "classify-review-verdict tests: $passed passed, $failed failed."
 
 if (( failed > 0 )); then
