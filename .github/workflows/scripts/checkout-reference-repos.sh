@@ -74,7 +74,7 @@ for item in $CLEAN_REPOS; do
 
   # If the reference repo is the repository currently being checked/reviewed, skip self-clone
   if [ -n "$CURRENT_REPO" ] && [ "${REPO_SPEC,,}" = "${CURRENT_REPO,,}" ]; then
-    echo "::notice::Skipping self-clone of current repository $REPO_SPEC in reference-repos."
+    echo "Skipping self-clone of current repository $REPO_SPEC in reference-repos."
     continue
   fi
 
@@ -87,7 +87,7 @@ for item in $CLEAN_REPOS; do
   DEST="$TARGET_DIR/$REPO_SPEC"
 
   if [ -d "$DEST" ]; then
-    echo "::notice::Reference repo $REPO_SPEC already exists at $DEST; skipping checkout."
+    echo "Reference repo $REPO_SPEC already exists at $DEST; skipping checkout."
   else
     echo "Checking out reference repo $REPO_SPEC into $DEST..."
     mkdir -p "$DEST"

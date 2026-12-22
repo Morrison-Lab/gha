@@ -292,7 +292,7 @@ jobs:
           elif [ "$REVIEW_MATCH" = "true" ] && [ "$DISPATCH_OUTCOME" = "failure" ]; then
             echo "::warning::Could not dispatch the review workflow; check that '${REVIEW_WF}' exists and is enabled in this repo. Answering with the agent instead."
           elif [ "$REVIEW_MATCH" = "true" ]; then
-            echo "::notice::A review was requested outside a pull request; answering with the agent instead of going silent."
+            echo "A review was requested outside a pull request; answering with the agent instead of going silent."
           fi
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
 

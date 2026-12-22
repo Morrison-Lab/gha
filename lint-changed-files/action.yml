@@ -85,7 +85,7 @@ runs:
         set -euo pipefail
         missing=$(for p in $APT_PACKAGES; do dpkg -s "$p" >/dev/null 2>&1 || echo "$p"; done)
         if [ -z "$missing" ]; then
-          echo "::notice::All apt packages are already installed; skipping apt."
+          echo "All apt packages are already installed; skipping apt."
           exit 0
         fi
         if ! sudo -n true 2>/dev/null; then

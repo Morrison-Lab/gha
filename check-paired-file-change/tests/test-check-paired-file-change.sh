@@ -148,7 +148,7 @@ make_gh_stub
 commit_change macros.qmd
 run_check STUB_LABELS=$'bug\nNo-Notation-Change\n'
 assert_status 0
-assert_stdout_contains "::notice::"
+assert_stdout_contains "so the pairing is not required"
 grep -qF "repos/o/r/issues/7/labels" "$work_dir/gh-calls" || fail "label read did not target the PR"
 end_case
 
@@ -172,7 +172,7 @@ make_gh_stub
 commit_change macros.qmd
 run_check STUB_GH_STATUS=1 STUB_LABELS=no-notation-change
 assert_status 1
-assert_stdout_not_contains "::notice::"
+assert_stdout_not_contains "so the pairing is not required"
 end_case
 
 begin_case "empty trigger-paths is an error"

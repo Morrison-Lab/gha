@@ -22,7 +22,7 @@ platform="${INSTALL_QUARTO_PLATFORM:-$(uname -s)-$(uname -m)}"
 case "$platform" in
   Linux-x86_64 | linux-amd64) platform="linux-amd64" ;;
   *)
-    echo "::notice::No cached Quarto install for $platform; using the setup action."
+    echo "No cached Quarto install for $platform; using the setup action."
     exit 3
     ;;
 esac
@@ -30,12 +30,12 @@ esac
 want="$(awk -v v="$version" -v p="$platform" \
   '$1 !~ /^#/ && $1 == v && $2 == p { print $3 }' "$pins")"
 if [ -z "$want" ]; then
-  echo "::notice::Quarto $version has no pinned digest; using the setup action."
+  echo "Quarto $version has no pinned digest; using the setup action."
   exit 3
 fi
 
 if ! sudo -n true 2> /dev/null; then
-  echo "::notice::No passwordless sudo to install Quarto; using the setup action."
+  echo "No passwordless sudo to install Quarto; using the setup action."
   exit 3
 fi
 

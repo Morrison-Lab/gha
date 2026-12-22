@@ -246,7 +246,7 @@ jobs:
             esac
 
             if [ "$has_secret" != "true" ]; then
-              echo "::notice::Agent '$agent' has no API key/token secret configured; trying the next candidate."
+              echo "Agent '$agent' has no API key/token secret configured; trying the next candidate."
               continue
             fi
 
