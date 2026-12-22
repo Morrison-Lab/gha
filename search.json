@@ -6036,6 +6036,18 @@
     ]
   },
   {
+    "objectID": "reference/content-checks.html#run-the-same-checks-before-a-push",
+    "href": "reference/content-checks.html#run-the-same-checks-before-a-push",
+    "title": "content-checks.yml",
+    "section": "Run the same checks before a push",
+    "text": "Run the same checks before a push\ncontent-checks/run-caller-checks.py runs, on your machine, the checks a repository’s own workflows call (gha#2120, gha#2566). Run it from the repository, with a clone of gha beside it:\ngit -C ../gha pull --ff-only\npython3 ../gha/content-checks/run-caller-checks.py\nIt needs Python with PyYAML. It reads each workflow that runs on pull_request, and runs this bundle and every standalone caller of a bundled check, each with the caller’s own with: values. It ends with what it could not reproduce, so read those in CI:\n\na check that skipped, for example because a submodule is not checked out;\nan input it could not give a check, such as the prerequisite sites that check-term-links.yml clones;\na call it cannot run, such as a link check.\n\nThe checks read the merge of origin/main and your branch, as CI does, in a temporary worktree, so a definition main gained is seen, and so is a caller workflow main gained. Your checkout, index, and stash stay as they are. Uncommitted changes to tracked files are included. Stage a new file to include it. Submodules are read as your checkout has them.\n\n--list prints what would run.\n--no-merge runs in the checkout, without merging the base.\n--input-file pr-body=&lt;file&gt; gives the pull request’s description to the checks that read it.\n\nIt exits 0 when every check that ran passed, 1 when one failed, and 2 on a configuration error or a conflict with the base.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "content-checks.yml"
+    ]
+  },
+  {
     "objectID": "reference/content-checks.html#inputs",
     "href": "reference/content-checks.html#inputs",
     "title": "content-checks.yml",
