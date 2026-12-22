@@ -1652,7 +1652,7 @@ cookieconsent.run({
 </section>
 <section id="adding-a-notice-to-a-gha-action" class="level2">
 <h2 class="anchored" data-anchor-id="adding-a-notice-to-a-gha-action">Adding a notice to a gha action</h2>
-<p>A notice fails the gate in every repository that calls the action, unless the gate allows it. So choose one of these for each notice an action, a reusable workflow, or one of their scripts prints:</p>
+<p>A notice fails the gate in every repository that calls the action, unless the gate allows it. So choose one of these options for each notice an action, a reusable workflow, or one of their scripts prints:</p>
 <ul>
 <li>Print a plain log line, without <code>::notice::</code>, when the message is routine, such as a step skipped because its work is already done.</li>
 <li>Add a pattern to <code>default-allow</code> in <code>annotation-gate/action.yml</code>, when the message reports standing policy that a reader should still see, such as a check that is skipped on self-hosted runners.</li>
