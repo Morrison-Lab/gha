@@ -231,11 +231,13 @@ LINPRED_SCORE_RE = re.compile(
 )
 # "write" as the verb that names notation (Ezra, 2026-11-16; psw#671): a math
 # span right after write/writes/writing and then "for" (or "to mean/denote/
-# stand for"), or a passive "is/are/be/been written (as) $". The math span may
+# stand for"), "write the following for it:" before a display (gha#2425), or a
+# passive "is/are/be/been written (as) $". The math span may
 # not hold a dollar sign, so the match never spans two spans.
 NOTATION_WRITE_RE = re.compile(
     r"(?<![\w-])(?P<phrase>(?i:writ(?:e|es|ing))\s+\$[^$]+\$\s+"
     r"(?:for|to\s+(?:mean|denote|stand\s+for))\b"
+    r"|(?i:writ(?:e|es|ing))\s+the\s+following\s+for\s+(?:it|them|this|that)(?=\s*:\s*$)"
     r"|(?:is|are|be|been)\s+written\s+(?:as\s+)?\$)"
 )
 # British spellings (gha#2095): the word list lives in check-common/spelling.py,

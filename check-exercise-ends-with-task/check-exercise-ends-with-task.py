@@ -59,6 +59,11 @@ CONTINUATION_RE = re.compile(r"^[*_]*[a-z]")
 # before it, so the paragraph after it cannot continue that one's sentence.
 BREAK = "\0\0"
 LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+# Pandoc's fancy_lists markers: "a.", "a)", "(a)", upper case, and small roman numerals.
+# A capital with a period needs two spaces, as Pandoc asks, so "B. Russell" is prose.
+# An item that is itself a task, such as "(a) What is the mean?", is read as a paragraph.
+LETTER_ITEM_RE = re.compile(
+    r"^\s*(?:(?:[ivx]+|[a-z])[.)]\s|[A-Z]\)\s|[A-Z]\.\s\s|\((?:\d+|[ivx]+|[A-Za-z])\)\s)")
 NEUTRAL_RE = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|>)")
 
 
@@ -121,6 +126,15 @@ def blocks_of(body: List[str]) -> List[tuple]:
     # there cannot carry a list paragraph's sentence on to a paragraph after the list.
     in_list = False
     prev_blank = True
+
+    def list_marker(raw: str) -> Optional["re.Match[str]"]:
+        """The list marker `raw` opens with.  A lettered one opens a list only after a
+        blank line, so "(a) the mean" inside a wrapped paragraph stays prose."""
+        lettered = LETTER_ITEM_RE.match(raw) if prev_blank or in_list else None
+        if lettered and any(eqp.is_task(s) for s in eqp.sentences(raw[lettered.end():])):
+            lettered = None
+        return LIST_ITEM_RE.match(raw) or lettered
+
     for raw in body:
         stripped = raw.strip()
         if raw == BREAK:
@@ -128,8 +142,9 @@ def blocks_of(body: List[str]) -> List[tuple]:
             continues = adjacent = item_para = False
             item_carry = item_text = ""
             continue
+        marker = None if in_math else list_marker(raw)
         if stripped and not in_math:
-            if LIST_ITEM_RE.match(raw):
+            if marker:
                 in_list = True
             elif prev_blank and raw[:1] not in (" ", "\t"):
                 in_list = False
@@ -156,13 +171,13 @@ def blocks_of(body: List[str]) -> List[tuple]:
             in_math = "$$" not in raw
             continue
         if stripped and (raw.startswith("\0") or SHORTCODE_RE.match(raw) or TABLE_RE.match(raw)
-                         or NEUTRAL_RE.match(raw) or (IMAGE_RE.match(raw) and not para)):
+                         or marker or NEUTRAL_RE.match(raw) or (IMAGE_RE.match(raw) and not para)):
             close()
             continues = adjacent = False  # another block sits between the paragraph and what follows
             item_carry = item_text = ""
             item_para = False
-            if LIST_ITEM_RE.match(raw):
-                item_text = LIST_ITEM_RE.sub("", raw, count=1).strip()
+            if marker:
+                item_text = raw[marker.end():].strip()
         if not stripped:
             close()
         elif raw.startswith("\0"):
@@ -174,7 +189,7 @@ def blocks_of(body: List[str]) -> List[tuple]:
         elif TABLE_RE.match(raw):
             close()
             out.append(("table", stripped))
-        elif NEUTRAL_RE.match(raw):
+        elif marker or NEUTRAL_RE.match(raw):
             close()
         elif IMAGE_RE.match(raw) and not para:
             out.append(("figure", stripped))

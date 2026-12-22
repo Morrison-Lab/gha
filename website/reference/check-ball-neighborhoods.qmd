@@ -35,6 +35,12 @@ The check does not flag:
   because the right-hand side holds a norm or absolute value;
 - a difference whose first operand is a number,
   such as the step-size condition `\abs{1 - \steplen} < 1`;
+- a difference of two symbols bounded by a plain number,
+  such as the residual bound `\abs{\prob_i - \outvar_i} < 1`.
+  A numeric center (`\abs{x - 1} < 1`), a marked point (`x^*`, `x_0`),
+  or a vector (`\vx`) in the difference is still flagged.
+  A ball with a numeric radius and a plain symbol as its center,
+  such as `\abs{x - a} < 0.5`, is missed;
 - a `>` or `\ge` condition, which describes the complement of a ball;
 - a code fence or code span, an HTML comment, or YAML front matter;
 - a line carrying, or following,

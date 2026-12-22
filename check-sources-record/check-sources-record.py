@@ -12,7 +12,8 @@ new page must be named in the ``covers`` column of some row.
 
 A new page is a file the diff adds (renames are not new) that matches
 ``pages`` (default ``chapters/*.qmd``) and whose base name does not start with
-``_`` (a subfile is not a page). It is covered when a row's ``covers`` field,
+``_`` (a subfile is not a page), and that no file matching ``pages`` includes
+(a partial named without the ``_``, gha#2519). It is covered when a row's ``covers`` field,
 split on ``;``, holds the page's path.
 
 A page split off from existing pages is not new either (gha#2531): it adds no
@@ -200,12 +201,25 @@ def with_includes(page: str) -> List[str]:
         text = _read(rel)
         if text is None:
             continue
-        for target in INCLUDE_RE.findall(text):
+        for target in INCLUDE_RE.findall(mdmask.replace_comments(text)):
             target = target.strip("\"'")
             joined = (target.lstrip("/") if target.startswith("/")
                       else posixpath.join(root, target))
             todo.append(posixpath.normpath(joined))
     return seen
+
+
+def included_files(pages: List[str]) -> Set[str]:
+    """Files that a tracked file matching ``pages`` includes.
+
+    An includer outside ``pages``, such as a slides file that includes a whole
+    chapter, does not count, since that chapter is still a page of its own.
+    """
+    found: Set[str] = set()
+    for rel in diffscope.git_paths(["ls-files", "--", *pages]) or []:
+        if rel:
+            found.update(with_includes(rel)[1:])
+    return found
 
 
 def notice_findings(sources: str, notices: List[Notice],
@@ -434,8 +448,11 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
                       "page split off from them is reported as new.")
     if listed is None:
         return Report([], 0, True)
+    # A partial stays in `listed`, so that it still claims the text it took (exempt),
+    # unless a new page includes it, since that page counts the text as its own.
+    partials = included_files(pages) if any(map(is_page, filter(None, listed))) else set()
     targets = sorted(rel for rel in listed
-                     if rel and is_page(rel)
+                     if rel and is_page(rel) and rel not in partials
                      and not diffscope.ignored(rel, ignores))
 
     findings: List[Finding] = []
@@ -447,8 +464,11 @@ def run_check(base_ref: str, pages: List[str], sources: str, ignores: list,
               and (page not in targets or page in record.covered
                    or allowed(_read(page)))]
     if removed:
+        in_new_pages = {rel for page in targets for rel in with_includes(page)
+                        if rel != page}
         for page in exempt:
-            take_split(page, removed, new_files)
+            if page not in in_new_pages:
+                take_split(page, removed, new_files)
     for page in targets:
         if page in exempt:
             continue
