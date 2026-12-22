@@ -454,7 +454,7 @@ jobs:
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
           OPENCODE_FALLBACK_MODEL: >-
             ${{ inputs.opencode-fallback-model
-            || (github.event.repository.private == false && 'opencode/nemotron-3-ultra-free')
+            || (github.event.repository.visibility == 'public' && 'opencode/nemotron-3-ultra-free')
             || '' }}
           PROMPT_FILE: ${{ steps.prep-prompt.outputs.prompt-file }}
           DIFF_FILE: ${{ steps.prep-diff.outputs.diff-file }}
@@ -510,6 +510,15 @@ jobs:
               if [[ -f stalled.flag ]]; then
                 rc=124
                 echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS produced no output in ${OPENCODE_STALL_SECONDS}s (hung, gha#2573)." >> review-error.log
+                # The CLI logs API errors and its own retries only to a file,
+                # so a hang is unexplained without it (gha#2642). The stop
+                # token keeps log text from being read as workflow commands.
+                stop_token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+                echo "::group::OpenCode's own log, attempt $attempt"
+                echo "::stop-commands::$stop_token"
+                find "$XDG_DATA_HOME/opencode/log" -name '*.log' -exec tail -n 60 {} + 2>&1 | cut -c1-1000 || true
+                echo "::$stop_token::"
+                echo "::endgroup::"
               fi
               if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$OPENCODE_ATTEMPTS" ]]; then
                 break

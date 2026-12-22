@@ -61,7 +61,10 @@ case "$kind" in
   # gha#2573: the session banner on stderr, then silence.
   # The real CLI (1.18.21) puts a color-reset code alone on the line before
   # and after the banner (gha#2634).
-  hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2; sleep 4; exit 1 ;;
+  hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2
+        mkdir -p "$XDG_DATA_HOME/opencode/log"
+        echo "ERROR service=llm 429 try later" > "$XDG_DATA_HOME/opencode/log/run.log"
+        sleep 4; exit 1 ;;
   # Narrates on stderr but takes longer than the stall window: must not
   # be killed.
   chatty) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; sleep 2
@@ -176,6 +179,16 @@ if [[ "$(sort -u "$tmp/s-hangall.tsv.models")" != "m" ]]; then
   echo "FAIL [hangall]: with no fallback every attempt must use opencode-model" >&2
   exit 1
 fi
+
+# gha#2642: a hang prints the CLI's own log, the only place it reports
+# why, with workflow commands switched off around it.
+if [[ "$(grep -c 'service=llm 429 try later' "$tmp/out-hangall.txt")" -ne 3 ||
+      "$(grep -c '^::stop-commands::[0-9a-f]\{32\}$' "$tmp/out-hangall.txt")" -ne 3 ]]; then
+  echo "FAIL [hang-log]: want the CLI log of each of the 3 hung attempts" >&2
+  sed 's/^/    /' "$tmp/out-hangall.txt" >&2
+  exit 1
+fi
+echo "pass [hang-log]"
 
 # A review narrating its tool calls is slow, not hung.
 printf 'chatty\n' > "$tmp/s-chatty.tsv"
