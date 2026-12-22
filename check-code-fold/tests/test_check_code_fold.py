@@ -84,7 +84,7 @@ def test_added_lines_scopes_the_diff():
 
 
 def missing(text: str, default_fold: bool = False):
-    return ccf.missing_summaries(text.split("\n"), default_fold)
+    return [line for line, _ in ccf.missing_summaries(text.split("\n"), default_fold)]
 
 
 @pytest.mark.parametrize("option", [
@@ -162,10 +162,71 @@ def test_main_flags_only_a_new_chunk(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CCF_REQUIRE_SUMMARY", "true")
     assert ccf.main() == 1
     out = capsys.readouterr().out
-    assert "line=6::New chunk folds" in out
+    assert "line=6::Chunk folds" in out
     assert "line=1::" not in out
     monkeypatch.setenv("CCF_REQUIRE_SUMMARY", "false")
     assert ccf.main() == 0
+
+
+def test_main_flags_an_old_chunk_whose_options_change(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    page = tmp_path / "page.qmd"
+    page.write_text(chunk("#| code-fold: true\n#| echo: true", body="x <- 1"))
+    lines = {"page.qmd": {3}}
+    monkeypatch.setattr(ccf, "wanted_lines", lambda *args: lines)
+    monkeypatch.setenv("CCF_REQUIRE_SUMMARY", "true")
+    assert ccf.main() == 1
+    assert "line=1::Chunk folds" in capsys.readouterr().out
+    lines["page.qmd"] = {4}
+    assert ccf.main() == 0
+
+
+def test_flag_false_turns_the_false_rule_off(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "page.qmd").write_text(chunk("#| code-fold: false"))
+    monkeypatch.setattr(ccf, "wanted_lines", lambda *args: {"page.qmd": None})
+    assert ccf.main() == 1
+    monkeypatch.setenv("CCF_FLAG_FALSE", "false")
+    assert ccf.main() == 0
+
+
+@pytest.mark.parametrize("header", [
+    "{r, echo=FALSE}", "{r setup, include = F}", "{r echo=FALSE, fig.width=5}",
+    '{r, code-summary="Code: fit the model"}',
+])
+def test_chunk_header_options_count(header):
+    assert missing(f"```{header}\nx <- 1\n```", default_fold=True) == []
+
+
+def test_an_option_line_overrides_the_header():
+    text = "```{r, echo=FALSE}\n#| echo: true\nx <- 1\n```"
+    assert len(missing(text, default_fold=True)) == 1
+
+
+@pytest.mark.parametrize("value", [
+    '"set echo=FALSE here"', 'paste("a", "set echo=FALSE here")', 'paste("With echo=FALSE", n)',
+])
+def test_a_header_value_does_not_leak_an_option(value):
+    text = f"```{{r, fig.cap={value}}}\nx <- 1\n```"
+    assert len(missing(text, default_fold=True)) == 1
+
+
+def test_a_mermaid_diagram_may_set_code_fold_false():
+    assert flagged("```{mermaid}\n%%| code-fold: false\nflowchart LR\n```") == []
+
+
+@pytest.mark.parametrize("engine,mark", [("mermaid", "%%"), ("dot", "//")])
+def test_a_diagram_shows_its_source_only_with_echo(engine, mark):
+    hidden = f"```{{{engine}}}\n{mark}| label: fig-a\nA\n```"
+    shown = f"```{{{engine}}}\n{mark}| echo: true\nA\n```"
+    assert missing(hidden, default_fold=True) == []
+    assert len(missing(shown, default_fold=True)) == 1
+
+
+def test_both_rules_off_warns(monkeypatch, capsys):
+    monkeypatch.setenv("CCF_FLAG_FALSE", "false")
+    assert ccf.main() == 0
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_defaults_agree_across_script_action_and_workflow():
@@ -180,6 +241,11 @@ def test_defaults_agree_across_script_action_and_workflow():
     assert "default: true" in input_block(workflow, "fail")
     assert "default: '*.qmd'" in input_block(action, "globs")
     assert "default: '*.qmd'" in input_block(workflow, "globs")
+    assert ccf._flag("CCF_FLAG_FALSE", True) is True
+    assert "default: 'true'" in input_block(action, "flag-false")
+    assert "default: true" in input_block(workflow, "flag-false")
+    assert "flag-false: ${{ inputs.flag-false }}" in workflow
+    assert "CCF_FLAG_FALSE: ${{ inputs.flag-false }}" in action
     for name, var in (("require-summary", "CCF_REQUIRE_SUMMARY"),
                       ("default-fold", "CCF_DEFAULT_FOLD")):
         assert ccf._flag(var, False) is False

@@ -897,6 +897,37 @@ jobs:
         uses: ./check-code-fold
         with:
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Stage a page with an open chunk and an unlabeled folded one
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-code-fold
+          printf '%s\n' '```{r}' '#| code-fold: false' 'x <- 1' '```' > _ci-code-fold/open.qmd
+          printf '%s\n' '```{r}' '#| code-fold: true' 'x <- 1' '```' > _ci-code-fold/folded.qmd
+          git add -f _ci-code-fold
+      - name: flag-false turns the code-fold rule off (must pass)
+        uses: ./check-code-fold
+        with:
+          whole-tree: 'true'
+          globs: '_ci-code-fold/open.qmd'
+          flag-false: 'false'
+          require-summary: 'true'
+      - name: require-summary flags the folded chunk (must fail)
+        id: code-fold-summary
+        continue-on-error: true
+        uses: ./check-code-fold
+        with:
+          whole-tree: 'true'
+          globs: '_ci-code-fold/folded.qmd'
+          flag-false: 'false'
+          require-summary: 'true'
+      - name: Assert the summary rule failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.code-fold-summary.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
   # check-base-r-tabs is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-base-r-tabs@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly.
@@ -6494,6 +6525,34 @@ jobs:
           whole-tree: 'true'
           globs: '_ci-term-links/*.qmd'
           allow-file: ${{ runner.temp }}/allow.txt
+      # Commit the staged fixture, then add a line to the page's div, so the unlinked
+      # term sits on an old line of an edited div.
+      - name: Edit another line of the committed page's div
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m fixture  # phi-allow
+          printf '%s\n' '::: {#exm-a}' '' 'The zebra ran.' 'It is new.' '' ':::' > _ci-term-links/page.qmd
+      - name: Check the edited page without touched-divs, expecting a pass
+        uses: ./check-term-links
+        with:
+          base-ref: HEAD
+          globs: '_ci-term-links/*.qmd'
+      - name: Check the edited page with touched-divs, expecting a failure
+        id: term-links-touched-expected-failure
+        continue-on-error: true
+        uses: ./check-term-links
+        with:
+          base-ref: HEAD
+          globs: '_ci-term-links/*.qmd'
+          touched-divs: 'true'
+      - name: Assert touched-divs read the old line
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.term-links-touched-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
       - name: Remove the staged page
         if: always()
         shell: bash

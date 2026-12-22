@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag an executed code chunk that sets ``#| code-fold: false``.
+Flag an executed code chunk that sets ``#| code-fold: false``, and, on
+request, one that folds its code with no ``code-summary``.
 
 The lab's rule (Ezra, 2026-11-05; Morrison-Lab/psw teaching chapter, "Set
 `code-fold` by whether the prose mentions the code"): every executed chunk is
@@ -16,14 +17,21 @@ names an engine, such as ``{r}``, ``{python}`` or ``{julia}``. A plain fence
 has no options. A ``code-fold: false`` anywhere else, such as in front matter,
 is not examined.
 
-With ``CCF_REQUIRE_SUMMARY=true`` (off by default) it also flags a new
+With ``CCF_REQUIRE_SUMMARY=true`` (off by default) it also flags an
 executed chunk whose code folds but that sets no ``code-summary``, so the
 toggle says what the hidden code does rather than a site-wide "Show code"
 (lds#2849). A chunk folds when it sets ``code-fold: true`` or ``show``, or
 sets no ``code-fold`` while ``CCF_DEFAULT_FOLD`` is true (the project's own
 ``code-fold`` default). A chunk with ``echo: false`` or ``include: false``
-shows no code and is skipped. A chunk counts as new when the diff adds its
-opening fence line.
+shows no code and is skipped, and so is a ``mermaid`` or ``dot`` chunk without
+``echo: true``, since Quarto hides a diagram's source by default. The summary
+rule reads the options in the chunk header (``{r, echo=FALSE}``) too; an option
+line overrides the header. A chunk is reported when the diff adds its
+opening fence line or any line of its option block. An edit that only deletes
+an option line adds no line, so it is not seen.
+
+``CCF_FLAG_FALSE=false`` turns the ``code-fold: false`` rule off, for a
+repository that wants only the summary rule (gha#2111).
 
 Diff-scoped like check-bare-yes-no: only an added line is reported, an
 untouched chunk keeps its option, and with no base ref the check skips rather
@@ -36,7 +44,8 @@ Configuration (environment variables, set by the composite action):
                     skip, matched against the repo-relative path.
   CCF_FAIL        "false" => warnings only; default "true" => exit 1.
   CCF_WHOLE_TREE  "true" => scan every tracked matching file in full.
-  CCF_REQUIRE_SUMMARY  "true" => also flag a new folded chunk with no code-summary.
+  CCF_FLAG_FALSE       "false" => do not flag ``code-fold: false`` (default "true").
+  CCF_REQUIRE_SUMMARY  "true" => also flag a folded chunk with no code-summary.
   CCF_DEFAULT_FOLD     "true" => a chunk with no code-fold option folds (default "false").
 """
 
@@ -56,8 +65,14 @@ ADVICE = ("set `#| code-fold: show` when the prose mentions the code, "
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 ENGINE_RE = re.compile(r"^\s*\{[ \t]*[A-Za-z][\w-]*[ \t,}]")
 # An option line starts with the engine's comment prefix and a bar:
-# `#|` for R, Python and Julia, and `//|` for an `{ojs}` chunk.
-OPTION_RE = re.compile(r"^[ \t]*(?:#|//)\|(.*)$")
+# `#|` for R, Python and Julia, `//|` for `{ojs}` and `{dot}`, `%%|` for `{mermaid}`.
+OPTION_RE = re.compile(r"^[ \t]*(?:#|//|%%)\|(.*)$")
+# A `key=value` option in a chunk header, as in `{r, echo=FALSE}`. The bare-string
+# alternatives match no key, so text inside a string argument is never an option.
+HEADER_KV_RE = re.compile(
+    r"([A-Za-z][\w.-]*)[ \t]*=[ \t]*(\"[^\"]*\"|'[^']*'|[^\s,}\"']+)|\"[^\"]*\"|'[^']*'")
+# Quarto shows these engines' diagram and hides its source unless `echo: true`.
+DIAGRAM_RE = re.compile(r"^\s*\{[ \t]*(?:mermaid|dot)[ \t,}]")
 FOLD_FALSE_RE = re.compile(r"^\s*code-fold\s*:\s*[\"']?false[\"']?\s*$", re.IGNORECASE)
 OPTION_KV_RE = re.compile(r"^\s*([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$")
 SUMMARY_ADVICE = ('add `#| code-summary: "Code: <what the code does>"` so the '
@@ -87,7 +102,8 @@ def fold_false_options(lines: List[str]) -> List[Tuple[int, str]]:
             continue
         om = OPTION_RE.match(raw)
         if om:
-            if FOLD_FALSE_RE.match(om.group(1)):
+            # A mermaid diagram's source is hidden by default, so it needs no toggle.
+            if FOLD_FALSE_RE.match(om.group(1)) and not raw.lstrip().startswith("%%"):
                 found.append((idx + 1, raw.strip()))
         else:
             in_options = False
@@ -99,13 +115,25 @@ def _option_value(value: str) -> str:
     return value.strip().strip("\"'").strip().lower()
 
 
-def chunk_options(lines: List[str]) -> List[Tuple[int, Dict[str, str]]]:
-    """``(fence line number, options)`` for each executed chunk.
+def header_options(info: str) -> Dict[str, str]:
+    """The options a chunk fence sets, keyed by name, with R's ``T``/``F`` spelled out."""
+    options = {"echo": "false"} if DIAGRAM_RE.match(info) else {}
+    for key, value in HEADER_KV_RE.findall(info):
+        if not key:
+            continue
+        value = _option_value(value)
+        options[key.lower().replace(".", "-")] = {"t": "true", "f": "false"}.get(value, value)
+    return options
 
-    The options are the ``#|`` lines at the top of the chunk, keyed by name;
-    a later value for the same key wins, as knitr reads it.
+
+def chunk_options(lines: List[str]) -> List[Tuple[int, int, Dict[str, str]]]:
+    """``(fence line, last option line, options)`` for each executed chunk.
+
+    The options are those in the chunk header, then the ``#|`` lines at the
+    top of the chunk, keyed by name; a later value for the same key wins, as
+    knitr reads it.
     """
-    chunks: List[Tuple[int, Dict[str, str]]] = []
+    chunks: List[Tuple[int, int, Dict[str, str]]] = []
     fence: Optional[str] = None
     options: Optional[Dict[str, str]] = None
     for idx, raw in enumerate(lines):
@@ -114,8 +142,8 @@ def chunk_options(lines: List[str]) -> List[Tuple[int, Dict[str, str]]]:
             if fm:
                 fence = fm.group(1)[0]
                 if ENGINE_RE.match(fm.group(2)):
-                    options = {}
-                    chunks.append((idx + 1, options))
+                    options = header_options(fm.group(2))
+                    chunks.append((idx + 1, idx + 1, options))
             continue
         if fm and fm.group(1)[0] == fence and not fm.group(2).strip():
             fence = None
@@ -127,22 +155,24 @@ def chunk_options(lines: List[str]) -> List[Tuple[int, Dict[str, str]]]:
         if not om:
             options = None
             continue
+        chunks[-1] = (chunks[-1][0], idx + 1, options)
         kv = OPTION_KV_RE.match(om.group(1))
         if kv:
             options[kv.group(1).lower()] = _option_value(kv.group(2))
     return chunks
 
 
-def missing_summaries(lines: List[str], default_fold: bool) -> List[int]:
-    """Fence line numbers of executed chunks that fold but set no code-summary."""
-    found: List[int] = []
-    for number, options in chunk_options(lines):
+def missing_summaries(lines: List[str], default_fold: bool) -> List[Tuple[int, int]]:
+    """``(fence line, last option line)`` of each executed chunk that folds but
+    sets no code-summary."""
+    found: List[Tuple[int, int]] = []
+    for number, last, options in chunk_options(lines):
         if options.get("echo") == "false" or options.get("include") == "false":
             continue
         fold = options.get("code-fold")
         folds = fold in ("true", "show") if fold is not None else default_fold
         if folds and not options.get("code-summary"):
-            found.append(number)
+            found.append((number, last))
     return found
 
 
@@ -176,8 +206,13 @@ def main() -> int:
     globs = os.environ.get("CCF_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = _flag("CCF_FAIL", True)
     whole = _flag("CCF_WHOLE_TREE", False)
+    flag_false = _flag("CCF_FLAG_FALSE", True)
     require_summary = _flag("CCF_REQUIRE_SUMMARY", False)
     default_fold = _flag("CCF_DEFAULT_FOLD", False)
+    if not (flag_false or require_summary):
+        print("::warning::check-code-fold: flag-false and require-summary are both "
+              "off, so no rule runs.")
+        return 0
     wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
                                     "CCF_PATHS_IGNORE")
     if wanted is None:
@@ -194,17 +229,17 @@ def main() -> int:
         except OSError:
             continue
         keep = wanted[rel]
-        for number, text in fold_false_options(lines):
+        for number, text in fold_false_options(lines) if flag_false else ():
             if keep is None or number in keep:
                 findings += 1
                 print(f"::{severity} file={rel},line={number}::Chunk sets "
                       f"'{text[:40]}'. Fix: {ADVICE}.")
         if not require_summary:
             continue
-        for number in missing_summaries(lines, default_fold):
-            if keep is None or number in keep:
+        for number, last in missing_summaries(lines, default_fold):
+            if keep is None or any(number <= n <= last for n in keep):
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::New chunk folds its "
+                print(f"::{severity} file={rel},line={number}::Chunk folds its "
                       f"code but sets no code-summary. Fix: {SUMMARY_ADVICE}.")
     print(f"Examined {len(wanted)} file(s); {findings} code-fold finding(s) flagged.")
     return 1 if findings and fail else 0

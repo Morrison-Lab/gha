@@ -8,6 +8,7 @@ The lab's rule (Ezra, 2026-11-05) is that every executed chunk is
 `show` when the prose mentions the code, or `true` when it does not.
 `false` removes the fold toggle and gains nothing,
 because `show` also keeps the code and its output together.
+On request, the check also flags a folded chunk that sets no `code-summary`.
 
 The check reads the option lines at the top of each chunk
 whose fence names an engine, such as `{r}`, `{python}`, or `{julia}`.
@@ -18,15 +19,26 @@ With no base ref the check skips instead of scanning the whole tree;
 `whole-tree` measures a corpus.
 
 With `require-summary: true` (off by default),
-it also flags a new executed chunk whose code folds
+it also flags an executed chunk whose code folds
 but that sets no `code-summary`,
 so the toggle says what the hidden code does
 rather than a site-wide "Show code".
 A chunk folds when it sets `code-fold: true` or `show`,
 or sets no `code-fold` while `default-fold` is true.
 Set `default-fold: true` when the project's own `code-fold` default is true.
-A chunk with `echo: false` or `include: false` shows no code and is skipped.
-A chunk counts as new when the PR adds its opening fence line.
+A chunk with `echo: false` or `include: false` shows no code and is skipped,
+whether the option is on a `#|` line or in the chunk header (`{r, echo=FALSE}`).
+So is a `{mermaid}` or `{dot}` chunk without `echo: true`,
+since Quarto hides a diagram's source by default.
+The chunk is reported when the PR adds its opening fence line
+or any line of its option block.
+A PR that only deletes an option line, such as a `code-summary`,
+adds no line, so the check does not see it.
+
+A repository that still writes `code-fold: false`
+can run the summary rule alone with `flag-false: false`
+([gha#2111](https://github.com/Morrison-Lab/gha/issues/2111)).
+With both rules off, the check runs nothing and prints a warning.
 
 ## Usage
 
@@ -42,7 +54,8 @@ to `.github/workflows/` in your repository.
 | `paths-ignore` | (empty) | Comma/newline-separated glob patterns of files to skip |
 | `fail` | `true` | Fail the workflow on a finding instead of warning |
 | `whole-tree` | `false` | Scan every chunk, not only a PR's additions |
-| `require-summary` | `false` | Also flag a new folded chunk with no `code-summary` |
+| `flag-false` | `true` | Flag `code-fold: false`; set `false` to run only the summary rule |
+| `require-summary` | `false` | Also flag a folded chunk with no `code-summary` |
 | `default-fold` | `false` | Treat a chunk with no `code-fold` option as folded |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; self-hosted only for a private repository |
 | `python-version` | `3.x` | Python version to set up |

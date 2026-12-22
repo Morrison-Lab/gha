@@ -24,7 +24,7 @@ The **risk** (also called **population risk**) of a rule is its expected loss.
 """
 
 
-def run_text(text, extra_files=None, added=None):
+def run_text(text, extra_files=None, added=None, touched_divs=False):
     """Findings for `text` as page.qmd, with `extra_files` (name -> text) in the corpus."""
     files = dict(extra_files or {})
     files["page.qmd"] = text
@@ -37,7 +37,9 @@ def run_text(text, extra_files=None, added=None):
         for did, ws in ctl.harvest_def_words(masked).items():
             def_words.setdefault(did, set()).update(ws)
     rx = ctl.term_regex(list(terms)) if terms else None
-    return ctl.scan_file(Path("page.qmd"), text.splitlines(), terms, rx, added, def_words)
+    return ctl.scan_file(
+        Path("page.qmd"), text.splitlines(), terms, rx, added, def_words, touched_divs,
+    )
 
 
 def rules(findings):
@@ -1099,3 +1101,100 @@ def test_parse_added_lines_drops_lines_whose_only_change_is_a_link_target(tmp_pa
     )
     out = ctl.parse_added_lines(diff, tmp_path)
     assert out[tmp_path / "a.qmd"] == {4}
+
+
+TOUCHED = "unlinked-first-use-in-touched-div"
+TWO_DIVS = """::: {#rem-a}
+
+The risk is old text.
+A new sentence.
+
+:::
+
+::: {#rem-b}
+
+The risk is old text here too.
+
+:::
+"""
+
+
+def touched(text, added):
+    found = run_text(text, {"d.qmd": RISK_DEF}, added=added, touched_divs=True)
+    return [(f.line, f.rule) for f in found]
+
+
+def test_an_old_line_of_an_edited_div_is_reported_under_its_own_rule():
+    assert touched(TWO_DIVS, {4}) == [(3, TOUCHED)]
+
+
+def test_touched_divs_is_off_by_default():
+    assert run_text(TWO_DIVS, {"d.qmd": RISK_DEF}, added={4}) == []
+
+
+def test_a_new_line_keeps_the_ordinary_rule():
+    assert touched(TWO_DIVS, {3}) == [(3, "unlinked-first-use")]
+
+
+def test_a_blank_or_fence_line_does_not_edit_a_div():
+    assert touched(TWO_DIVS, {1, 2, 5, 6}) == []
+
+
+def test_an_edited_section_is_read_whole_but_its_divs_and_neighbors_are_not():
+    page = (
+        "## One\n\nThe risk here.\n\nNew prose.\n\n::: {#rem-c}\n\nThe risk there.\n\n:::\n\n"
+        "## Two\n\nThe risk again.\n"
+    )
+    assert touched(page, {5}) == [(3, TOUCHED)]
+
+
+@pytest.mark.parametrize("middle", ["::: {.callout-note}\nAside.\n:::", "**Part two.**\n\n### Sub"])
+def test_a_nested_div_or_a_heading_does_not_split_an_edited_div(middle):
+    page = f"::: {{#thm-a}}\nThe risk here.\n\n{middle}\n\nNew tail.\n:::\n"
+    tail = page.splitlines().index("New tail.") + 1
+    assert touched(page, {tail}) == [(2, TOUCHED)]
+
+
+def test_an_edit_in_a_nested_div_does_not_reach_the_outer_div():
+    page = "::: {#thm-a}\nThe risk here.\n\n::: {.callout-note}\nAside.\n:::\n:::\n"
+    assert touched(page, {5}) == []
+
+
+def test_an_allowed_old_line_passes_and_leaves_the_next_use_as_the_first():
+    page = TWO_DIVS.replace("The risk is old text.", "The risk. <!-- check-term-links: allow: x -->\nThe risk.")
+    assert touched(page, {5}) == [(4, TOUCHED)]
+
+
+def test_a_linked_first_use_leaves_nothing_to_report():
+    page = TWO_DIVS.replace("The risk is old text.", "The [risk](d.html#def-risk) is old text.")
+    assert touched(page, {4}) == []
+
+
+def test_the_touched_divs_input_reaches_the_script():
+    root = Path(ctl.__file__).resolve().parent
+    action = (root / "action.yml").read_text()
+    workflow = (root.parent / ".github/workflows/check-term-links.yml").read_text()
+    assert "TERM_LINKS_TOUCHED_DIVS: ${{ inputs.touched-divs }}" in action
+    assert "touched-divs: ${{ inputs.touched-divs }}" in workflow
+    assert 'env("TERM_LINKS_TOUCHED_DIVS", "false")' in (root / "check-term-links.py").read_text()
+
+
+@pytest.mark.parametrize("value,code", [("true", 1), ("false", 0)])
+def test_main_reads_touched_divs_from_the_environment(tmp_path, monkeypatch, capsys, value, code):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "d.qmd").write_text(RISK_DEF)
+    page = tmp_path / "page.qmd"
+    page.write_text(TWO_DIVS.replace("A new sentence.\n", ""))
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    page.write_text(TWO_DIVS)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["check-term-links.py"])
+    monkeypatch.setenv("TERM_LINKS_BASE_REF", "HEAD")
+    monkeypatch.setenv("TERM_LINKS_TOUCHED_DIVS", value)
+    assert ctl.main() == code
+    assert (f"line=3,title=Term link::[{TOUCHED}]" in capsys.readouterr().out) == bool(code)

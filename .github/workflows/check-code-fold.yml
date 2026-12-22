@@ -30,10 +30,15 @@ on:
         description: Fail the workflow on a finding (else warnings only).
         type: boolean
         default: true
+      flag-false:
+        description: >-
+          Flag code-fold false. Set false to run only the require-summary rule.
+        type: boolean
+        default: true
       require-summary:
         description: >-
-          Also flag a new executed chunk whose code folds but that sets no
-          code-summary.
+          Also flag an executed chunk whose fence or options a PR adds, whose
+          code folds, and that sets no code-summary.
         type: boolean
         default: false
       default-fold:
@@ -64,6 +69,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          flag-false: ${{ inputs.flag-false }}
           require-summary: ${{ inputs.require-summary }}
           default-fold: ${{ inputs.default-fold }}
           # On pull_request, HEAD^1 is the base tip GitHub built the merge ref on

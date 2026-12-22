@@ -19,5 +19,6 @@ jobs:
     #   globs: '*.qmd'        # pathspecs to check
     #   fail: false           # warn only (defaults to true)
     #   whole-tree: true      # scan every chunk, not just a PR's additions
-    #   require-summary: true # also flag a new folded chunk with no code-summary
+    #   flag-false: false     # do not flag code-fold: false
+    #   require-summary: true # also flag a folded chunk with no code-summary
     #   default-fold: true    # the project sets code-fold: true site-wide

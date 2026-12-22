@@ -22,5 +22,6 @@ jobs:
     #   terms-file: .github/terms.txt          # extra terms, one per line
     #   terms-from: 'Morrison-Lab/mds Morrison-Lab/pds Morrison-Lab/sds'   # prerequisite sites whose definitions count (empty: the course-sequence predecessors; none: off)
     #   allow-file: .github/terms-allow.txt    # ordinary-English terms to leave alone
+    #   touched-divs: true                     # also check old lines of each div or section a PR edits
     #   fail: false                            # warn instead of block (defaults to true)
     #   whole-tree: true                       # report every finding, not just a PR's additions
