@@ -31,7 +31,9 @@ on:
       preinstalled-toolchain:
         description: >-
           The runner already provides R with pak and has no sudo, as a
-          self-hosted runner does. Skips the R setup steps.
+          self-hosted runner does. Skips the R setup steps. Implied on a
+          self-hosted runner, such as one the CI_RUNNER variable names, so
+          a caller rarely sets it.
         type: boolean
         default: false
 
@@ -52,4 +54,6 @@ jobs:
           no-metadata-check: ${{ inputs.no-metadata-check }}
           exclude-keys: ${{ inputs.exclude-keys }}
           include-submodules: ${{ inputs.include-submodules }}
-          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain }}
+          # A self-hosted runner has no sudo, so the R setup steps cannot run
+          # there (gha#1901). The check-quarto-* suites use the same test.
+          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || runner.environment == 'self-hosted' }}
