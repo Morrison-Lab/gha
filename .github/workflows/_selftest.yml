@@ -4070,6 +4070,8 @@ jobs:
           echo "open-sync-pr correctly no-opped on a clean tree."
       - name: Run the leftover-repository tests
         run: python3 .github/workflows/scripts/tests/run-stray-repositories-tests.py
+      - name: Run the tests for files that claude-code-action resets
+        run: python3 .github/workflows/scripts/tests/run-restore-pr-tool-config-tests.py
       - name: Leave a repository in the working tree
         shell: bash
         run: |
@@ -4101,6 +4103,30 @@ jobs:
           set -euo pipefail
           if [ -e _ci-leftover-repo ]; then
             echo "::error::purge-session-scratch left the leftover repository in place."
+            exit 1
+          fi
+      - name: Change a tracked file as the Claude action would
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m base # phi-allow
+          echo base > bunfig.toml
+          git add bunfig.toml
+          git -c user.name=t -c user.email=t@example.com commit -q -m base # phi-allow
+          git update-ref refs/remotes/origin/_ci-base HEAD
+          git rm -q bunfig.toml
+          git -c user.name=t -c user.email=t@example.com commit -q -m pr # phi-allow
+          echo base > bunfig.toml
+      - name: Put it back through the purge action
+        uses: ./.github/actions/purge-session-scratch
+        with:
+          restored-from: _ci-base
+      - name: Assert that the base branch's file is gone
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e bunfig.toml ]; then
+            echo "::error::purge-session-scratch left the base branch's bunfig.toml in place."
             exit 1
           fi
   # bump-dev-version / version-check are brand new. Their reusable workflows'
