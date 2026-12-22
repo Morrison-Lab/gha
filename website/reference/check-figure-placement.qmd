@@ -24,13 +24,20 @@ is nested inside that example's or exercise's div.
 
 The check reads each page with its `include` subfiles in place,
 so a citation in one subfile counts for a figure in another.
-A figure that two pages include is judged on each of them.
-An added `include` line puts the figures it brings in in scope,
-and a subfile that no page includes is read alone.
+A figure that two pages include is judged on each of them,
+except a page that `paths-ignore` names.
+`globs` chooses the files whose figures are checked,
+not the pages that may include them.
+A page is any tracked `.qmd` file whose path has no part starting with `_`,
+so a subfile without that prefix is also judged alone, as Quarto renders it.
+An added `include` line puts the figures it brings in in scope.
+A subfile that no page includes is read as part of the subfile that includes it,
+or alone when there is none.
 
 A figure is a div or image labelled `{#fig-id}`,
 or a code chunk with `#| label: fig-id`.
-A figure inside a code fence or HTML comment is not counted.
+A figure inside a code fence or HTML comment is not counted,
+and neither is a citation inside a code block, a code span, or a comment.
 Only a figure whose lines include one the pull request adds is reported,
 so nothing existing is swept.
 `<!-- figure-placement: allow -->` on the figure or inside its div exempts it.

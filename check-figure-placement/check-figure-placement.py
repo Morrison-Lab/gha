@@ -34,16 +34,19 @@ helpers come from ``check-one-div-per-subfile``:
 - **Per page, not per site.** A citation on another page does not count. A
   page is read with its ``{{< include >}}`` subfiles in place (gha#2001,
   gha#2529), through ``build-dependency-graph``'s ``expand_traced``, so a
-  figure in its own subfile is judged on each page that includes it. A subfile
-  no page includes is read alone. An added include line puts the figures it
-  brings in in scope.
+  figure in its own subfile is judged on each page that includes it, except a
+  page ``FPL_PATHS_IGNORE`` names. A subfile no page includes is read through
+  the outermost subfile that includes it, or alone. An added include line puts
+  the figures it brings in in scope.
 - **Fails by default** (``FPL_FAIL`` defaults to true).
 
 Configuration (environment variables, set by the composite action):
   FPL_BASE_REF, FPL_GLOBS, FPL_PATHS_IGNORE, FPL_FAIL, FPL_WHOLE_TREE.
 """
 
+import contextlib
 import importlib.util
+import io
 import os
 import re
 import sys
@@ -76,6 +79,7 @@ bdg = _load_sibling("build-dependency-graph", "build_dependency_graph")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
@@ -105,15 +109,18 @@ class Figure(NamedTuple):
 
 
 def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str], List[int]]:
-    """Figures outside comments, the page text with figures' own lines blanked,
-    which is where a citation is looked for, and for each line the line that
-    opens the outermost example, exercise or solution div around it (else 0)."""
+    """Figures outside comments, the prose a citation is looked for in, and for
+    each line the line that opens the outermost example, exercise or solution
+    div around it (else 0).
+
+    The prose is the page text with the figures' own lines, code blocks, code
+    spans and comments blanked, since none of them cites a figure."""
     fence: Optional[Tuple[str, int, int, Optional[str]]] = None
     in_comment = False
     stack: List[Tuple[int, str, Optional[str]]] = []
     closed_owner: Dict[int, bool] = {}
     figures: List[Figure] = []
-    prose = list(lines)
+    prose = [""] * len(lines)
     owners = [0] * len(lines)
     for idx, raw in enumerate(lines):
         owners[idx] = next((n for n, a, _ in stack if OWNER_RE.search(a)), 0)
@@ -130,13 +137,12 @@ def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str], List[int]]:
                 if fence[3]:
                     figures.append(_make(fence[2], idx + 1, fence[3], stack,
                                          after_owner(fence[2], lines, closed_owner)))
-                    for k in range(fence[2] - 1, idx + 1):
-                        prose[k] = ""
                 fence = None
             continue
         if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence = (m.group(1)[0], len(m.group(1)), idx + 1, None)
             continue
+        prose[idx] = mdmask.mask_code_spans(raw)
         if not raw.strip():
             continue
         dm = ods.DIV_RE.match(raw)
@@ -223,26 +229,41 @@ def expand_page(rel: str) -> List[Line]:
             for text, src, n, via in bdg.expand_traced(page, (page,))]
 
 
-def pages_with(wanted: Set[str]) -> Iterator[List[Line]]:
-    """Each page holding a wanted file, then each wanted file no page holds.
+def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
+    """Each page holding a wanted file, then the wanted files no page holds.
 
     A page is a tracked .qmd that Quarto renders by itself: no part of its path
-    starts with an underscore.
+    starts with an underscore. A wanted file that no page holds is read through
+    the outermost subfile that includes it, or alone. An ignored page is not
+    judged, and a file only it holds is not read alone either.
     """
     if not wanted:
         return
-    left = set(wanted)
-    for rel in diffscope.git_paths(["ls-files", "--", "*.qmd"]) or []:
-        if any(part.startswith("_") for part in rel.split("/")) or not os.path.isfile(rel):
+    tracked = [rel for rel in diffscope.git_paths(["ls-files", "--", "*.qmd"]) or []
+               if os.path.isfile(rel)]
+    unread = {rel for rel in tracked if any(p.startswith("_") for p in rel.split("/"))}
+    left = {rel for rel in wanted if os.path.isfile(rel)}
+    for rel in tracked:
+        if rel in unread:
             continue
         page = expand_page(rel)
         held = {line.rel for line in page} | {rel}
-        if held & wanted:
-            left -= held
+        left -= held
+        if held & wanted and not diffscope.ignored(rel, ignores):
             yield page
-    for rel in sorted(left):
-        if os.path.isfile(rel):
-            yield expand_page(rel)
+    if not left:
+        return
+    # Quarto never renders these files, so a broken include in one is not news.
+    with contextlib.redirect_stderr(io.StringIO()):
+        alone = {rel: expand_page(rel) for rel in sorted(unread | left)}
+    inner = {line.rel for rel, page in alone.items() for line in page if line.rel != rel}
+    # The outermost subfiles first, then what two that include each other hold.
+    for rel in sorted(alone, key=lambda r: (r in inner, r)):
+        held = {line.rel for line in alone[rel]} | {rel}
+        if held & left and (rel not in inner or rel in left):
+            left -= held
+            if not diffscope.ignored(rel, ignores):
+                yield alone[rel]
 
 
 class Report(NamedTuple):
@@ -286,7 +307,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
     findings: Set[Tuple[str, int, str]] = set()
     seen: Set[Tuple[str, int]] = set()
     lines: Set[Tuple[str, int]] = set()
-    for page in pages_with(set(wanted)):
+    for page in pages_with(set(wanted), ignores):
         lines |= {(ln.rel, ln.number) for ln in page if added(ln.rel, ln.number)}
         keep = {i for i, ln in enumerate(page, start=1)
                 if added(ln.rel, ln.number) or any(added(*v) for v in ln.via)}

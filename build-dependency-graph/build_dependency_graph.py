@@ -30,6 +30,7 @@ KINDS = ("def", "thm", "lem", "prp", "cor")
 DIV_OPEN = re.compile(r"^(:{3,})\s*\{[^}]*#((?:%s)-[A-Za-z0-9_-]+)[^}]*\}\s*$" % "|".join(KINDS))
 DIV_ANY = re.compile(r"^(:{3,})(?:\s*\{.*\}|\s*\S+)?\s*$")
 INCLUDE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
+FENCE = re.compile(r"\s*(`{3,}|~{3,})(.*)$")
 AT_REF = re.compile(r"(?<![\w@/.])@((?:%s)-[A-Za-z0-9_-]+)" % "|".join(KINDS))
 LINK = re.compile(r"\]\(\s*<?([^)\s>]*?)#((?:%s)-[A-Za-z0-9_-]+)>?[^)]*\)" % "|".join(KINDS))
 URL_SITE = re.compile(r"https?://[^/]+/([^/]+)/([^/#?]+?)\.(?:html|qmd)$")
@@ -168,6 +169,19 @@ def expand_numbered(path, seen=()):
         yield line, source, number
 
 
+def source_lines(path):
+    """A file's lines as git numbers them, split at newlines only.
+
+    `str.splitlines` also splits at a form feed or U+2028, which would shift every
+    later line number. A byte that is not UTF-8 is replaced instead of raising, so
+    one badly encoded page does not stop a check that reads the whole site.
+    """
+    lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
+    if lines[-1] == "":
+        lines.pop()  # the newline ending the file does not start a line
+    return lines
+
+
 def expand_traced(path, seen=(), via=()):
     """Like `expand_numbered`, with a fourth item: the include lines the line came through.
 
@@ -176,11 +190,14 @@ def expand_traced(path, seen=(), via=()):
     adds or moves an include line can be traced to every line it brings in.
     """
     seen = seen or (path,)
-    in_code = False
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        if line.lstrip().startswith("```"):
-            in_code = not in_code
-        m = None if in_code else INCLUDE.search(line)
+    fence = ""  # the run of backticks or tildes that opened the current code block
+    for number, line in enumerate(source_lines(path), start=1):
+        mark = FENCE.match(line)
+        if mark and not fence and not (mark[1][0] == "`" and "`" in mark[2]):
+            fence = mark[1]
+        elif mark and fence and mark[1].startswith(fence) and not mark[2].strip():
+            fence = ""
+        m = None if fence else INCLUDE.search(line)
         if m and not line.lstrip().startswith("<!--"):
             # Quarto resolves a leading `/` against the project root, and a
             # nested relative include against the page, not the subfile.
@@ -189,12 +206,12 @@ def expand_traced(path, seen=(), via=()):
                 sub = (project_root(seen[0]) / target.lstrip("/")).resolve()
             else:
                 sub = (path.parent / target).resolve()
-            if not sub.exists() and not target.startswith("/"):
+            if not sub.is_file() and not target.startswith("/"):
                 sub = (seen[0].parent / target).resolve()
-            if sub.exists() and sub not in seen:
+            if sub.is_file() and sub not in seen:
                 yield from expand_traced(sub, seen + (sub,), via + ((path, number),))
                 continue
-            if not sub.exists():
+            if not sub.is_file():
                 print(f"warning: {path}: include target not found: {m.group(1)}", file=sys.stderr)
         yield line, path, number, via
 
