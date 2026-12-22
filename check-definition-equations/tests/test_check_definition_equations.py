@@ -7,6 +7,7 @@ The script's name has a hyphen, so load it by path.
 """
 
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -199,3 +200,150 @@ def test_untouched_div_is_skipped_and_touched_div_is_checked():
 def test_finding_points_at_the_div_opening():
     f = de.check_file("p.qmd", div("$$\nf = g = h\n$$").split("\n"), None)[0]
     assert (f.path, f.line) == ("p.qmd", 1)
+
+
+# -- Definitions with no display equation (gha#2346) --
+
+def bare(text: str, touched=None):
+    return [f.message for f in de.check_prose_only("p.qmd", text.split("\n"), touched)]
+
+
+def test_definition_in_words_only_is_pointed_out():
+    out = bare(div("A **unit vector** is a vector of length one."))
+    assert len(out) == 1 and "#def-a" in out[0] and "in words only" in out[0]
+
+
+@pytest.mark.parametrize("math", [r"$\norm{\vx} = 1$", "$x$"])
+def test_inline_math_is_not_a_display(math):
+    out = bare(div(f"A **unit vector** has {math}."))
+    assert len(out) == 1 and "only inside its sentences" in out[0]
+
+
+@pytest.mark.parametrize("price", ["$5 or $6", "$5-$6", r"\$5, not \$6"])
+def test_a_price_is_not_math(price):
+    assert "in words only" in bare(div(f"A **fee** is {price}."))[0]
+
+
+@pytest.mark.parametrize("display", [
+    "$$\nf \\eqdef g\n$$", "$$f \\eqdef g$$ {#eq-f}", "> $$\n> f \\eqdef g\n> $$",
+    "\\begin{align}\nf &= g\n\\end{align}", "\\begin{equation}\nf = g\n\\end{equation}",
+    "\\begin{gather*}\nf = g\n\\end{gather*}", "\\ba\nf &= g\n\\ea",
+    "::: {.callout-note}\n$$\nf = g\n$$\n:::"])
+def test_any_display_satisfies_the_rule(display):
+    assert bare(div("The **term** is\n\n" + display)) == []
+
+
+@pytest.mark.parametrize("hidden", [
+    "```\n$$\nf = g\n$$\n```", "<!--\n$$\nf = g\n$$\n-->"])
+def test_a_display_the_reader_never_sees_does_not_count(hidden):
+    assert len(bare(div("The **term** is f.\n\n" + hidden))) == 1
+
+
+@pytest.mark.parametrize("code", [
+    "```f``` is the code for it.", "````\n```\n````", "~~~\n```\n~~~", "```\n```r\n```"])
+def test_code_before_the_display_does_not_hide_it(code):
+    assert bare(div(f"The **term** is f.\n\n{code}\n\n$$\nf \\eqdef g\n$$")) == []
+
+
+def test_an_include_may_hold_the_equation():
+    assert bare(div("The **term** is f.\n\n{{< include _eq.qmd >}}")) == []
+
+
+def test_prose_exemption_needs_a_reason():
+    assert bare(div("<!-- def-prose-ok: a legal term -->\n**Privacy** is a right.")) == []
+    for empty in ("<!-- def-prose-ok -->", "<!-- def-prose-ok: -->", "<!-- def-prose-ok:-->"):
+        assert len(bare(div(empty + "\n**Privacy** is a right."))) == 1, empty
+
+
+def test_other_exemptions_do_not_cover_a_missing_display():
+    body = "<!-- def-equiv-ok: x --> <!-- def-lhs-ok: x -->\nThe **term** is f."
+    assert len(bare(div(body))) == 1
+
+
+def test_results_need_no_display_here():
+    assert bare(div("Every f is g.", ident="thm-a")) == []
+
+
+def test_touched_lines_reach_from_fence_to_fence():
+    text = div("The **term** is f.")  # the div is lines 1 to 7
+    assert bare(text, touched={8}) == []
+    assert len(bare(text, touched={1})) == len(bare(text, touched={7})) == 1
+
+
+def test_structural_findings_do_not_include_the_new_rule():
+    assert msgs(div("The **term** is f.")) == []
+
+
+def git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c",
+                    "user.email=t", "-c", "commit.gpgsign=false", *args],
+                   check=True, capture_output=True)
+
+
+def run_main(monkeypatch, capsys, repo, **env):
+    monkeypatch.chdir(repo)
+    for k in ("DE_BASE_REF", "DE_GLOBS", "DE_PATHS_IGNORE", "DE_FAIL", "DE_WHOLE_TREE",
+              "DE_PROSE_ONLY"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    code = de.main()
+    return code, capsys.readouterr().out
+
+
+@pytest.fixture
+def repo(tmp_path):
+    git(tmp_path, "init", "-q")
+    (tmp_path / "a.qmd").write_text(
+        div("The **term** is the colour of\n[f](old.qmd#def-f).", ident="def-old")
+        + "\n" + "Filler.\n" * 5)
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-qm", "base")
+    return tmp_path
+
+
+def test_warn_never_fails_and_fail_follows_the_fail_input(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div("The **term** is f."))
+    git(repo, "add", ".")
+    for env, code, level in [({}, 0, "warning"), ({"DE_PROSE_ONLY": "fail"}, 1, "error"),
+                             ({"DE_PROSE_ONLY": "fail", "DE_FAIL": "false"}, 0, "warning")]:
+        got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", **env)
+        assert got == code and f"::{level} file=b.qmd,line=1::" in out, env
+        assert "1 definition(s) with no display equation." in out
+        assert "more than the defining equation" not in out and "a.qmd" not in out
+    got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PROSE_ONLY="off")
+    assert got == 0 and "::" not in out
+
+
+def test_a_warning_does_not_hide_a_blocking_finding(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div("The **term** is f.") + div("$$\nf = g = h\n$$", "def-b"))
+    git(repo, "add", ".")
+    code, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD")
+    assert code == 1 and "::warning file=b.qmd,line=1::" in out and "::error file=b.qmd,line=8::" in out
+
+
+def test_moved_respelled_and_relinked_lines_do_not_count(repo, monkeypatch, capsys):
+    text = (repo / "a.qmd").read_text()
+    for new in (text.replace("colour", "color"), text.replace("old.qmd", "new.qmd")):
+        assert new != text
+        (repo / "a.qmd").write_text(new)
+        assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD")[1].count("::") == 0
+    (repo / "a.qmd").write_text("Filler.\n")
+    (repo / "c.qmd").write_text(text)
+    git(repo, "add", ".")
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD")[1].count("::") == 0
+    (repo / "c.qmd").write_text(text.replace("colour", "shape"))
+    assert "file=c.qmd,line=1::" in run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD")[1]
+
+
+def test_an_unknown_value_is_an_error(repo, monkeypatch, capsys):
+    code, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PROSE_ONLY="yes")
+    assert code == 2 and "off, warn, fail" in out
+
+
+def test_prose_only_default_agrees_in_script_action_and_workflow():
+    root = Path(__file__).resolve().parents[2]
+    for path in ("check-definition-equations/action.yml",
+                 ".github/workflows/check-definition-equations.yml"):
+        block = (root / path).read_text().split("prose-only:")[1]
+        assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_PROSE_ONLY}'"), path
