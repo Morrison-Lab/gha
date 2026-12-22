@@ -28,6 +28,35 @@ Two opt-outs cover a deliberate removal:
 - A deleted file whose path or file name the pull request body names
   is exempt.
 
+## Dropped cross-references
+
+The check also flags a sentence that stays but loses a link
+([gha#2132](https://github.com/Morrison-Lab/gha/issues/2132)).
+Ezra's rule (2026-11-19) is that when no good order avoids a forward reference,
+the reference is better than no link at all.
+
+When an added sentence matches a removed one,
+each id that the removed sentence linked to,
+as `@def-x`, `@site:def-x`, or `[text](page.qmd#def-x)`,
+must appear in a link somewhere among the added lines.
+Two changes are not dropped links:
+
+- the same words linked to another target;
+- a link to an id that the pull request itself removes.
+
+To drop a link on purpose, write `dropped-crossref-ok: reason`
+in the pull request body or in an added HTML comment.
+`removed-content-ok` does not cover a dropped link.
+Set `crossrefs: false` to turn the rule off.
+On 2026-12-22, the rule reported 14 links in 8 of the 134 latest commits
+that changed pages of lds, sds, or pds.
+
+Writers: when you reword a sentence, carry its links over.
+Reviewers: the check does not see a link lost
+from a sentence that was mostly rewritten, so compare those by hand.
+
+## When it runs
+
 With no base ref the check skips.
 The pull request body is read when the check runs,
 so an opt-out added to the body counts on a re-run.
@@ -52,4 +81,5 @@ to `.github/workflows/` in your repository.
 | `min-overlap` | `0.6` | Trigram overlap that counts as moved |
 | `min-words` | `5` | Fewest alphabetic words of an examined sentence |
 | `fail` | `true` | Fail on a finding; `false` gives warnings only |
+| `crossrefs` | `true` | Also flag a sentence that stays but loses a cross-reference link |
 | `python-version` | `3.x` | Python version to set up |

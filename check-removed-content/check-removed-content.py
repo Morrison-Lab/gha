@@ -23,6 +23,16 @@ Opt-outs (a removal that is deliberate):
     or in an added line (typically an HTML comment), for the whole PR.
   * A deleted file whose path or file name the PR body names is exempt.
 
+Dropped cross-references (gha#2132). A sentence that stays but loses a link is
+flagged too: Ezra's rule (2026-11-19) is that a forward reference is better
+than no link at all. A removed sentence that some added sentence matches, by the
+same overlap, must keep each id it linked to (``@def-x``, ``@site:def-x``,
+``[text](page.qmd#def-x)``) somewhere among the added lines. The same words
+linked to another target are a new target, not a dropped link, and an id whose
+own div, label or anchor the PR removes is not asked for. To drop a link on
+purpose, write ``dropped-crossref-ok: reason`` in the PR body or in an HTML
+comment on an added line.
+
 Diff-scoped: with no base ref the check skips rather than examining history.
 
 Configuration (environment variables, set by the composite action):
@@ -36,6 +46,8 @@ Configuration (environment variables, set by the composite action):
                    is read from the API instead (check-common/prbody.py).
   RCO_MIN_OVERLAP  Trigram overlap that counts as present (default 0.6).
   RCO_MIN_WORDS    Fewest words of an examined sentence (default 5).
+  RCO_CROSSREFS    "false" => do not look for dropped cross-references
+                   (default "true").
 """
 
 import os
@@ -63,6 +75,17 @@ SKIP_LINE_RE = re.compile(
 MATH_RE = re.compile(r"\$\$.*?\$\$|\$[^$\n]+\$")
 LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 MARKUP_RE = re.compile(r"[*_`~]|\{[^}]*\}|<[^>]+>|@[\w-]+|\[@[^\]]*\]")
+XREF_ADVICE = ("keep the link, saying that it points ahead if it does, or write "
+               "'dropped-crossref-ok: reason' in the PR body or in an HTML "
+               "comment on an added line")
+XREF_OK_RE = re.compile(r"dropped-crossref-ok:\s*(?!-->)\S", re.I)
+ADDED_XREF_OK_RE = re.compile(r"<!--\s*dropped-crossref-ok:\s*(?!-->)\S", re.I)
+KIND = r"(?:def|thm|lem|cor|prp|cnj|exm|exr|sol|rem|prf|fig|tbl|eq|sec|alg|lst|dat)"
+XREF_RE = re.compile(
+    rf"(?<![\w@.])@(?:[a-z][\w-]*:)?({KIND}-[\w-]*\w)"
+    r"|\[([^\[\]]*)\]\([^()\s]*#([\w:.-]+)[^()]*\)")
+# Where an id is set: `{#def-x}` on a div, heading or equation, or a chunk label.
+TARGET_RE = re.compile(r"\{[^{}]*#([\w:.-]+)|^\s*(?:#|//|%%)\|\s*label:\s*[\"']?([\w:.-]+)")
 SENT_RE = re.compile(r"(?<=[.!?])\s+")
 
 
@@ -192,11 +215,62 @@ def missing(removed: List[Removed], added: List[str], min_overlap: float,
     return found
 
 
+def crossrefs(text: str) -> Dict[str, str]:
+    """Each id a text links to, with its link text ('' for an ``@id`` citation)."""
+    found: Dict[str, str] = {}
+    for m in XREF_RE.finditer(text):
+        found.setdefault(m.group(1) or m.group(3), " ".join(normalize(m.group(2) or "")))
+    return found
+
+
+def targets(lines: List[str]) -> Set[str]:
+    """The ids that divs, headings, equations and chunk labels set in some lines."""
+    return {m.group(1) or m.group(2) for line in lines for m in TARGET_RE.finditer(line)}
+
+
+def added_sentences(added: List[str]) -> List[Tuple[Set[Tuple[str, ...]], Dict[str, str]]]:
+    """The word trigrams and the links of each added sentence."""
+    prose = "\n".join("" if SKIP_LINE_RE.match(a) else a.strip() for a in added)
+    return [(trigrams(normalize(sent)), crossrefs(sent))
+            for part in re.split(r"\n{2,}", prose)
+            for sent in SENT_RE.split(part) if sent.strip()]
+
+
+def dropped_crossrefs(removed: List[Removed], added: List[str], gone: Set[str],
+                      min_overlap: float, min_words: int) -> List[Tuple[str, int, str, str]]:
+    """(path, line, snippet, id) of each link lost from a sentence that stays."""
+    kept = set(crossrefs("\n".join(added))) | gone
+    sentences = None
+    found: List[Tuple[str, int, str, str]] = []
+    for path, line, snippet, words in sentences_of(removed, min_words):
+        before = crossrefs(snippet)
+        lost = {i: text for i, text in before.items() if i not in kept}
+        grams = trigrams(words)
+        if not lost or not grams:
+            continue
+        sentences = sentences or added_sentences(added)
+        overlap, after = max(((len(grams & s) / len(grams), links) for s, links in sentences),
+                             key=lambda pair: pair[0], default=(0, {}))
+        if overlap < min_overlap:
+            continue
+        # The same words linked elsewhere, or as many links as before, is a new
+        # target, not a dropped link.
+        found.extend((path, line, snippet, i) for i, text in lost.items()
+                     if not (text in after.values() if text else len(after) >= len(before)))
+    return found
+
+
 def exempt_deleted(path: str, body: str) -> bool:
     """Whether the PR body names the deleted file (by path or file name)."""
     names = (path, os.path.basename(path))
     return any(re.search(r"(?<![\w./-])" + re.escape(n) + r"(?![\w-])", body)
                for n in names)
+
+
+def shorten(text: str) -> str:
+    """One line of at most 100 characters, for an annotation."""
+    text = " ".join(text.split())
+    return text if len(text) <= 100 else text[:97] + "..."
 
 
 def _number(name: str, default: float) -> float:
@@ -240,25 +314,34 @@ def main() -> int:
               f"({'could not diff against ' + repr(base_ref) if base_ref else 'no base-ref given'}).")
         return 0
     removed, added, deleted = parse_diff(diff)
-    if OK_RE.search(body) or any(ADDED_OK_RE.search(a) for a in added):
-        print(f"removed-content-ok marker found; {len(removed)} removed line(s) not examined.")
+    removal_ok = bool(OK_RE.search(body)) or any(ADDED_OK_RE.search(a) for a in added)
+    crossrefs_on = (diffscope.env_flag("RCO_CROSSREFS", True) and not XREF_OK_RE.search(body)
+                    and not any(ADDED_XREF_OK_RE.search(a) for a in added))
+    if removal_ok:
+        print(f"removed-content-ok marker found; {len(removed)} removed line(s) "
+              "not examined for missing text.")
+    if removal_ok and not crossrefs_on:
         return 0
+    gone = targets([r.text for r in removed]) - targets(added)
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("RCO_PATHS_IGNORE", "")))
     removed = [r for r in removed if not diffscope.ignored(r.path, ignores)]
     removed = prose_only([r for r in removed
                           if not (deleted.get(r.path) and exempt_deleted(r.path, body))],
                          base)
-    found = missing(removed, added, _number("RCO_MIN_OVERLAP", 0.6),
-                    int(_number("RCO_MIN_WORDS", 5)))
+    limits = (_number("RCO_MIN_OVERLAP", 0.6), int(_number("RCO_MIN_WORDS", 5)))
+    found = [] if removal_ok else missing(removed, added, *limits)
+    dropped = dropped_crossrefs(removed, added, gone, *limits) if crossrefs_on else []
     severity = "error" if fail else "warning"
     for path, line, snippet in found:
-        shown = snippet if len(snippet) <= 100 else snippet[:97] + "..."
         print(f"::{severity} file={path},line={line}::Removed text appears nowhere "
-              f"in this PR: '{shown}'. Fix: {ADVICE}")
+              f"in this PR: '{shorten(snippet)}'. Fix: {ADVICE}")
+    for path, line, snippet, ident in dropped:
+        print(f"::{severity} file={path},line={line}::The link to '{ident}' was dropped from a "
+              f"sentence that stays: '{shorten(snippet)}'. Fix: {XREF_ADVICE}")
     print(f"Examined {len(removed)} removed line(s); {len(found)} sentence(s) "
-          f"not found among the added lines.")
-    return 1 if found and fail else 0
+          f"not found among the added lines; {len(dropped)} cross-reference(s) dropped.")
+    return 1 if (found or dropped) and fail else 0
 
 
 if __name__ == "__main__":
