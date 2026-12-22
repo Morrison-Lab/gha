@@ -429,6 +429,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   verified against `Morrison-Lab/macros`' `macros.qmd` and
   `interpretations.tsv`, and are worded conditionally ("if this is the outcome
   variable"), since a letter alone does not say what it names.
+  With `macros-file` set, `load_macros` replaces that table by every macro in the file that prints the letter (aliases followed, deprecated ones left out), with its meaning from the `interpretations.tsv` beside it (gha#2562).
+  `operators` names capital letters whose use as an operator, such as `H(p, q)`, is flagged in every mode, with the macros that print that operator in blackboard bold (gha#2538).
   Check 2 of the issue, macros defined outside the macros repository, is
   `check-local-macros/`, described next.
   `check-local-macros/` (Python, stdlib only, gha#1077 check 2) flags a macro

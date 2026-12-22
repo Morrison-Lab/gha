@@ -82,6 +82,21 @@ inputs:
       macro should name the quantity instead. Empty (the default) skips the
       rule.
     default: ''
+  macros-file:
+    description: >-
+      Path of a macros file (for example `latex-macros/macros.qmd`). When
+      set, the message for a letter lists the macros in that file that
+      print it, with their meanings from the `interpretations.tsv` beside
+      it, in place of the fixed suggestions. A missing file is a warning.
+    default: ''
+  operators:
+    description: >-
+      Space-separated capital letters (for example `H E`). A use of one as
+      an operator, such as `H(p, q)` or `E[X]`, is flagged in every mode,
+      with the macros in `macros-file` that print that operator
+      (`\entropyf{...}`). Needs `macros-file`. Empty (the default)
+      skips the rule.
+    default: ''
 runs:
   using: composite
   steps:
@@ -102,4 +117,6 @@ runs:
         LML_DEPRECATED_FILES: ${{ inputs.deprecated-files }}
         LML_LETTERS: ${{ inputs.letters }}
         LML_WRAPPERS: ${{ inputs.wrappers }}
+        LML_MACROS_FILE: ${{ inputs.macros-file }}
+        LML_OPERATORS: ${{ inputs.operators }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-literal-math-letters.py"

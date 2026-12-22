@@ -265,6 +265,29 @@ DEPRECATED_RE = re.compile(r"deprecated,\s*use\s+(\\[A-Za-z]+)")
 # flagged in either mode, as a deprecated macro is.
 WRAPPERS: Set[str] = set()
 
+# What the macros file named by LML_MACROS_FILE defines (gha#2562, gha#2538).
+# LETTER_MACROS: a token (``x``, ``\\theta``) -> the argument-free macros that
+# print it. OPERATOR_MACROS: a letter -> the macros that print it as an operator
+# in blackboard bold and take the arguments (``H`` -> ``\\entropyf{...}``).
+# MEANINGS: a macro -> its row in the interpretations.tsv beside the file.
+LETTER_MACROS: Dict[str, List[str]] = {}
+OPERATOR_MACROS: Dict[str, List[str]] = {}
+MEANINGS: Dict[str, str] = {}
+# The letters whose use as an operator (``H(p, q)``) is flagged in every mode,
+# from LML_OPERATORS.
+OPERATORS: Set[str] = set()
+OPERATOR_SUFFIX = "[operator]"
+# What follows an operator letter: any scripts ("E_{Y}"), then an open bracket.
+OPERATOR_CALL_RE = re.compile(
+    r"(?:[_^](?:\{[^{}]*\}|\\[A-Za-z]+|\w))*\s*(?:\\(?:[bB]igg?l?|left)\s*)?"
+    r"(?:[(\[]|\\\{|\\(?:paren|sb|cb|pt)\s*\{)")
+BLACKBOARD_BEFORE_RE = re.compile(r"\\mathbbm?\s*$")
+MACRO_DEF_RE = re.compile(
+    r"^\s*(?:\\def\s*\\(\w+)|\\(?:provide|new|renew)command\*?\{?\\(\w+)\}?(?:\[(\d)\])?)\s*\{(.*)\}\s*$")
+BLACKBOARD_RE = re.compile(r"\\(?:distop|mathbbm?)\{([A-Z])\}")
+MAX_CANDIDATES = 6
+MAX_MEANING = 70  # characters
+
 GENERIC_ADVICE = (
     "use the semantic macro for this quantity (see interpretations.tsv in "
     "Morrison-Lab/macros), or put a passage about the notation itself in a "
@@ -395,7 +418,10 @@ def scan_math(text: str) -> List[str]:
             j = i
             while j < n and text[j].isascii() and text[j].isalpha():
                 j += 1
-            if j - i == 1 and (not KNOWN_ONLY or c in LATIN_SUGGESTIONS):
+            if (j - i == 1 and c in OPERATORS and OPERATOR_CALL_RE.match(text, j)
+                    and not BLACKBOARD_BEFORE_RE.search(text[max(0, i - 12):i])):
+                tokens.append(c + OPERATOR_SUFFIX)
+            elif j - i == 1 and (not KNOWN_ONLY or c in LATIN_SUGGESTIONS):
                 tokens.append(c)
             i = j
         elif c in UNICODE_GREEK:
@@ -427,6 +453,77 @@ def load_deprecated(path: str) -> Dict[str, str]:
         print(f"::warning::Could not read the deprecated-macro file '{path}'; "
               f"skipping the deprecated-alias rule.")
     return found
+
+
+def _printed(name: str, bodies: Dict[str, str]) -> str:
+    """The body that an argument-free macro prints once its aliases are followed."""
+    seen: Set[str] = set()
+    body = "\\" + name
+    while body.startswith("\\") and body[1:] in bodies and body not in seen:
+        seen.add(body)
+        body = bodies[body[1:]]
+    return body
+
+
+def load_macros(path: str) -> None:
+    """Fill LETTER_MACROS, OPERATOR_MACROS, and MEANINGS from a macros file.
+
+    A missing file is reported and yields no candidates, so the rest of the
+    check still runs.
+    """
+    lines = diffscope.read_lines(path)
+    if lines is None:
+        print(f"::warning::Could not read the macros file '{path}'; "
+              "the check names no macros from it.")
+        return
+    bodies: Dict[str, str] = {}
+    calls: Dict[str, Tuple[int, str]] = {}
+    for line in lines:
+        m = MACRO_DEF_RE.match(line)
+        if not m:
+            continue
+        name = m.group(1) or m.group(2)
+        if m.group(3):
+            calls[name] = (int(m.group(3)), m.group(4).strip("{} "))
+        else:
+            bodies[name] = m.group(4).strip()
+    table = os.path.join(os.path.dirname(path), "interpretations.tsv")
+    rows = diffscope.read_lines(table)
+    if rows is None:
+        print(f"::warning::Could not read '{table}'; the macros are named without their "
+              "meanings, and deprecated ones may be among them.")
+    for row in rows or []:
+        name, _, meaning = row.partition("\t")
+        if name.startswith("\\") and meaning:
+            MEANINGS[name.strip()] = meaning.strip()
+    for name in bodies:
+        printed = _printed(name, bodies)
+        if DEPRECATED_RE.search(MEANINGS.get("\\" + name, "")):
+            continue
+        if re.fullmatch(r"[A-Za-z]", printed) or printed[1:] in GREEK_COMMANDS:
+            LETTER_MACROS.setdefault(printed, []).append("\\" + name)
+        operator = BLACKBOARD_RE.fullmatch(printed)
+        if operator and name + "f" in calls:
+            shown = "\\" + name + "f" + "{...}" * calls[name + "f"][0]
+            OPERATOR_MACROS.setdefault(operator.group(1), []).append(shown)
+    for name, (count, body) in calls.items():
+        # \\E{X} prints its operator itself, with no argument-free macro.
+        operator = BLACKBOARD_RE.match(body)
+        if operator and re.match(r"\\(?:paren|sb|pt)\b", body[operator.end():]):
+            OPERATOR_MACROS.setdefault(operator.group(1), []).append("\\" + name + "{...}" * count)
+
+
+def _candidates(macros: List[str]) -> str:
+    """The macros with their meanings, the ones that have a meaning first."""
+    def meaning(macro: str) -> str:
+        text = MEANINGS.get(macro.split("{")[0], "")
+        text = re.sub(r"\s*\(prints [^()]*\)", "", text)  # the reader sees the letter
+        return text if len(text) <= MAX_MEANING else text[:MAX_MEANING].rsplit(" ", 1)[0] + " ..."
+
+    ranked = sorted(macros, key=lambda m: not meaning(m))
+    shown = [f"{m} [{meaning(m)}]" if meaning(m) else m for m in ranked[:MAX_CANDIDATES]]
+    more = [f"{len(ranked) - MAX_CANDIDATES} more"] if len(ranked) > MAX_CANDIDATES else []
+    return ", or ".join(shown + more)
 
 
 def _inline_spans(prose: str) -> List[str]:
@@ -721,6 +818,10 @@ def _describe(token: str) -> str:
     if token.endswith(CLASSRULE_SUFFIX):
         return ("c -> \\classrule if this is a classification rule, "
                 "or \\classrulef{x} for the class it predicts at x")
+    if token.endswith(OPERATOR_SUFFIX):
+        return f"{token[0]}(...) -> {_candidates(OPERATOR_MACROS[token[0]])}"
+    if token in LETTER_MACROS:
+        return f"{token} -> {_candidates(LETTER_MACROS[token])}"
     if token.startswith("\\"):
         suggestion = GREEK_SUGGESTIONS.get(token[1:])
     else:
@@ -755,7 +856,7 @@ class Report(NamedTuple):
 def _kept(token: str) -> bool:
     if token.startswith("\\") and (token[1:] in DEPRECATED or token[1:] in WRAPPERS):
         return True
-    if token.endswith(CLASSRULE_SUFFIX):  # a context rule, kept in every mode
+    if token.endswith((CLASSRULE_SUFFIX, OPERATOR_SUFFIX)):  # rules kept in every mode
         return True
     return token in ONLY_LETTERS
 
@@ -840,6 +941,24 @@ def main() -> int:
     if ONLY_LETTERS:
         # The named letters are flagged whether or not they have a macro.
         KNOWN_ONLY = False
+
+    for table in (LETTER_MACROS, OPERATOR_MACROS, MEANINGS):
+        table.clear()
+    macros_file = os.environ.get("LML_MACROS_FILE", "").strip()
+    if macros_file:
+        load_macros(macros_file)
+    OPERATORS.clear()
+    operators = os.environ.get("LML_OPERATORS", "").split()
+    if operators and not macros_file:
+        print("::warning::The operators input needs macros-file, which names the macros "
+              "to suggest, so no operator is checked.")
+        operators = []
+    for letter in operators:
+        if letter in OPERATOR_MACROS:
+            OPERATORS.add(letter)
+        else:
+            print(f"::warning::No macro in the macros file '{macros_file}' prints the "
+                  f"operator {letter}, so its uses are not checked.")
 
     report = run_check(base_ref, globs, ignores, whole_tree)
 

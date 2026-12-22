@@ -67,11 +67,28 @@ on:
           says. Empty skips the rule.
         type: string
         default: ''
+      macros-file:
+        description: >-
+          Path of a macros file (for example `latex-macros/macros.qmd`). When
+          set, the message for a letter lists the macros in that file that
+          print it, with their meanings from the `interpretations.tsv` beside
+          it, in place of the fixed suggestions. A missing file is a warning.
+        type: string
+        default: ''
+      operators:
+        description: >-
+          Space-separated capital letters (for example `H E`). A use of one as
+          an operator, such as `H(p, q)` or `E[X]`, is flagged in every mode,
+          with the macros in `macros-file` that print that operator
+          (`\entropyf{...}`). Needs `macros-file`. Empty (the default)
+          skips the rule.
+        type: string
+        default: ''
       submodules:
         description: >-
           Passed to actions/checkout as its submodules input ('true',
           'recursive' or 'false'), so a macros submodule is available for
-          `deprecated-files`.
+          `deprecated-files` and `macros-file`.
         type: string
         default: 'false'
 
@@ -101,6 +118,8 @@ jobs:
           deprecated-files: ${{ inputs.deprecated-files }}
           letters: ${{ inputs.letters }}
           wrappers: ${{ inputs.wrappers }}
+          macros-file: ${{ inputs.macros-file }}
+          operators: ${{ inputs.operators }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
