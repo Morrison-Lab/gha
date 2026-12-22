@@ -1605,6 +1605,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#use" id="toc-use" class="nav-link active" data-scroll-target="#use">Use</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
+  <li><a href="#adding-a-notice-to-a-gha-action" id="toc-adding-a-notice-to-a-gha-action" class="nav-link" data-scroll-target="#adding-a-notice-to-a-gha-action">Adding a notice to a gha action</a></li>
   <li><a href="#allowed-for-everyone" id="toc-allowed-for-everyone" class="nav-link" data-scroll-target="#allowed-for-everyone">Allowed for everyone</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#one-gate-for-a-repository-with-many-workflow-files" id="toc-one-gate-for-a-repository-with-many-workflow-files" class="nav-link" data-scroll-target="#one-gate-for-a-repository-with-many-workflow-files">One gate for a repository with many workflow files</a></li>
@@ -1649,9 +1650,21 @@ cookieconsent.run({
 </ul>
 <p>The composite action <code>Morrison-Lab/gha/annotation-gate@v3</code> also takes <code>default-allow</code>, which replaces the allowed-for-everyone list below, and <code>token</code>. The reusable workflow keeps the defaults. It takes three more inputs for the <code>workflow_run</code> mode described at the end: <code>run-id</code> (the run to gate instead of the current one), <code>run-attempt</code>, and <code>head-sha</code> (post the result as a check run on this commit).</p>
 </section>
+<section id="adding-a-notice-to-a-gha-action" class="level2">
+<h2 class="anchored" data-anchor-id="adding-a-notice-to-a-gha-action">Adding a notice to a gha action</h2>
+<p>A notice fails the gate in every repository that calls the action, unless the gate allows it. So choose one of these options for each notice an action, a reusable workflow, or one of their scripts prints:</p>
+<ul>
+<li>Print a plain log line, without <code>::notice::</code>, when the message is routine, such as a step skipped because its work is already done.</li>
+<li>Add a pattern to <code>default-allow</code> in <code>annotation-gate/action.yml</code>, when the message reports standing policy that a reader should still see, such as a check that is skipped on self-hosted runners.</li>
+<li>Add a row to <code>annotation-gate/gating-notices.csv</code>, with the reason, when the gate should fail on it.</li>
+</ul>
+<p><code>annotation-gate/tests/test_notices_declared.py</code> fails on a notice that is neither allowed nor listed (gha#2232). It does not read warnings, which always gate unless allowed. Reviewers: check that a new row or pattern has a reason that fits the message.</p>
+</section>
 <section id="allowed-for-everyone" class="level2">
 <h2 class="anchored" data-anchor-id="allowed-for-everyone">Allowed for everyone</h2>
 <ul>
+<li>The notices that <code>check-equation-renders</code>, <code>check-accessibility</code>, and <code>check-slide-overflow</code> print when they skip on a self-hosted runner.</li>
+<li>The notices that say a review was not dispatched, because the pull request is closed, is stacked on another, or edits workflow files, and the one that says a review of a fork runs from the default branch.</li>
 <li>GitHub’s runner-image migration notice (“The ubuntu-latest label will migrate to …”).</li>
 <li>A job’s own “Process completed with exit code N” failure annotation. A failed job already fails the run, and the gate runs under <code>if: always()</code>, so this one would only repeat it.</li>
 <li>The forced-Node deprecation warning, until the action pins are bumped. It reads “Node.js N is deprecated” and then “The following actions target Node”.</li>
