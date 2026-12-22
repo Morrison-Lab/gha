@@ -2,21 +2,23 @@
 # Diff-scoped heuristic check: flags a solution or proof that a PR
 # edits and that states a general fact ("for any", "for every" or "for all" with math)
 # without citing a #thm-, #lem-, #cor- or #prp- result. <!-- lemma-ok: reason --> exempts one.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check extracted lemmas
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-extracted-lemmas.yml@v3
-    # with:
-    #   globs: '*.qmd'                         # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: false                            # warn instead of block (defaults to true)
-    #   whole-tree: true                       # check every body, not just those a PR touches
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: false                            # warn instead of block (defaults to true)

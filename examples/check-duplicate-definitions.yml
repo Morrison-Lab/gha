@@ -4,23 +4,25 @@
 # Link the existing definition, or add
 # <!-- local-definition-ok: how this one differs --> in the div.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check duplicate definitions
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-duplicate-definitions.yml@v3
-    # with:
-    #   sites: 'mcs mds pds'                 # earlier sites: a match fails
-    #   warn-sites: 'lds rme'                # later or sibling sites: a match warns
-    #   id-prefixes: 'exm rem exr'           # also flag a repeated example or remark id
-    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
-    #   fail: true                           # set false to warn only (defaults to true)
-    #   whole-tree: true                     # check every div, not just a PR's
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # sites: 'mcs mds pds'                 # earlier sites: a match fails
+      # warn-sites: 'lds rme'                # later or sibling sites: a match warns
+      # id-prefixes: 'exm rem exr'           # also flag a repeated example or remark id
+      # paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+      # fail: true                           # set false to warn only (defaults to true)
