@@ -747,6 +747,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-table-captions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-table-captions.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-example-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-example-placement.yml</span></a>
   </div>
@@ -1611,6 +1617,13 @@ cookieconsent.run({
 <p>Diff-scoped check that flags newly-added Markdown lines packing more than one sentence/clause onto a single source line – the “semantic line breaks” convention (one clause/sentence per line), which keeps a diff scoped to the changed sentence instead of a whole reflowed paragraph. Scoped to lines a diff adds, so it never reflags a corpus’s pre-existing long lines – including lines a PR merely relocates: an added line whose exact text was also deleted somewhere in the same diff is treated as moved rather than new and is not reported (<a href="https://github.com/Morrison-Lab/gha/issues/684">gha#684</a>). The pairing is a diff-wide multiset (N deletions of a text exempt at most N additions of it, in any file), not a per-file match – a deliberate tradeoff, since even a coincidental delete-here/add-there pairing leaves the corpus’s count of violating lines unchanged. Pairs well with <a href="../reference/lint-markdown.html"><code>lint-markdown.yml</code></a> when markdownlint’s MD013 (line-length) is disabled because the corpus already carries long-line drift from before the convention was adopted.</p>
 <p>Two checks run, both on by default. The first is the <a href="https://sembr.org">SemBr spec</a>’s rule 4, the normative MUST: break after a sentence. The second flags a long line carrying a mid-line semicolon, as a proxy for its rule 5, the SHOULD: break after an independent clause. It is a proxy rather than a test of the rule, since deciding whether a mark ends an <em>independent</em> clause needs a parser – so a semicolon-delimited list can be flagged too. Punctuation is ignored inside an HTML comment that opens and closes on one line, such as an allow comment with its reason. Of the four marks rule 5 names, only the semicolon has a low enough unparsed hit rate to be useful: keying on all four flags 50.5% of already-conforming prose, against 0.7% for this check; see <a href="https://github.com/Morrison-Lab/gha/issues/336">gha#336</a> for the measurements.</p>
 <p>The gate’s default of 80 is the spec’s own rule 12, “a maximum line length of 80 characters is RECOMMENDED”. It measures a line’s <em>visible</em> length – rule 13 exempts a line that is long to accommodate a hyperlink or a code element – so a line that is long only because of a link target or a code span does not qualify. Set <code>clause-breaks: false</code> to check sentences only.</p>
+<p>An optional third check, <code>clause-markers: true</code>, warns on a line that carries on past a word that opens a clause. The words are a closed list:</p>
+<ul>
+<li>anywhere in the line: <code>when</code>, <code>if</code>, <code>because</code>, <code>since</code>, <code>although</code>, <code>though</code>, <code>unless</code>, <code>whenever</code>, <code>whereas</code>, <code>while</code>, <code>whose</code>, <code>so that</code>, and a preposition before <code>which</code></li>
+<li>after a comma: <code>so</code>, <code>as</code>, <code>which</code>, <code>where</code>, and a coordinator (<code>and</code>, <code>but</code>, or <code>or</code>) before a pronoun, <code>there</code>, or <code>then</code></li>
+</ul>
+<p><code>because of</code>, <code>since 2020</code>, <code>as well</code>, and <code>, and the last item</code> do not count. A word list cannot tell every clause from a phrase, so this check always warns and never fails the run, whatever <code>fail</code> is. It does not read table cells, and it misses a line that opens with the clause (<code>Since x is even, y is odd</code>), because finding where that clause ends needs a parser.</p>
+<p>Measured on 2026-12-22 over every prose line of six notes sites, it flags from 1.4% (sds) to 5.5% (dsc) of the lines, and 2.9% in lds. In a random sample of 50 lds hits, 3 were phrases rather than clauses (<code>as here</code>); see <a href="https://github.com/Morrison-Lab/gha/issues/2203">gha#2203</a>.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
@@ -1666,6 +1679,18 @@ cookieconsent.run({
 <td>Also check each cell of an added pipe-table row with the sentence and clause rules. A row cannot take a line break, so the fix is to keep the cell short and move its prose out of the table.</td>
 </tr>
 <tr class="even">
+<td><code>clause-markers</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Also warn on an added line that carries on past a word that opens a clause, such as <code>because</code>, <code>when</code> or <code>, so</code>. Always a warning, whatever <code>fail</code> is.</td>
+</tr>
+<tr class="odd">
+<td><code>clause-marker-min-before</code></td>
+<td>string</td>
+<td><code>'20'</code></td>
+<td>Minimum number of visible characters before that word, inclusive. Ignored when <code>clause-markers</code> is <code>false</code>.</td>
+</tr>
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1706,7 +1731,8 @@ cookieconsent.run({
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #                                          # semicolon clause check (on by default)</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   clause-min-length: 100                 # raise the clause check's length gate</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   table-cells: true                      # also check pipe-table cells</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   clause-markers: true                   # also warn on a mid-line 'because', ', so', 'when', ...</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-new-line-breaks.yml"><code>examples/check-new-line-breaks.yml</code></a> for the full caller stub.</p>
 
 
