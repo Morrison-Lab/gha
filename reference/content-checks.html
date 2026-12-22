@@ -1562,6 +1562,7 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#which-checks-run" id="toc-which-checks-run" class="nav-link active" data-scroll-target="#which-checks-run">Which checks run</a></li>
+  <li><a href="#bundle-or-own-caller" id="toc-bundle-or-own-caller" class="nav-link" data-scroll-target="#bundle-or-own-caller">Bundle or own caller</a></li>
   <li><a href="#config-file" id="toc-config-file" class="nav-link" data-scroll-target="#config-file">Config file</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1604,19 +1605,33 @@ cookieconsent.run({
 <p>A check with any other shape, such as one that installs packages, renders a site, or reads a second repository, still needs its own caller workflow. Run <code>python3 content-checks/run-content-checks.py --list</code> in a clone of this repository to see the bundled checks.</p>
 <p>Each check gets the environment its action would set: the input defaults in its <code>action.yml</code>, then the config’s <code>defaults:</code>, then the config’s settings for that check. The pull request body goes to each check that declares a <code>pr-body</code> input. In a public repository those checks read the current body when they run, so a re-run sees an edit to the body. A private repository’s job token cannot read the body, so there they use the copy in the event, which a re-run repeats. The pull request’s labels lift each check that declares an <code>exempt</code> input: <code>check-pr-concerns</code> is lifted by <code>mixed-ok</code> and <code>check-pr-size</code> by <code>size-exempt</code>, the labels their standalone workflows use. The labels come from the event payload, so the job needs no extra permission. They arrive as a JSON array, so a label name holding a comma or a bracket stays one name. A reopen or a push refreshes them. The example caller also runs on <code>labeled</code> and <code>unlabeled</code>, so adding or removing a label runs the checks again with the new labels. “Re-run all jobs” replays the old payload, so it does not see a label added after the run. <code>base-ref</code> and <code>whole-tree</code> come from the workflow, never from the config. So does <code>diff-scoped</code>, the opposite of <code>whole-tree</code>, for a check that scans the whole tree by default, such as <code>check-informal-definitions</code>. A check runs through <code>run-check/run-check.sh</code>, which groups its output and titles its annotations. The job fails when any check fails, and names the checks that failed.</p>
 </section>
+<section id="bundle-or-own-caller" class="level2">
+<h2 class="anchored" data-anchor-id="bundle-or-own-caller">Bundle or own caller</h2>
+<p>Run a bundled check through this workflow by default. Give a check its own caller workflow only when one of these conditions holds:</p>
+<ul>
+<li>The check is not bundled, such as <code>check-links</code>, <code>check-generated-files</code>, <code>check-answer-space</code>, <code>check-source-credits</code>, or <code>check-slide-overflow</code>.</li>
+<li>The check needs its own runner, trigger, or permissions, such as a weekly run.</li>
+<li>A ruleset requires the check by its own status name.</li>
+</ul>
+<p>Where a repository keeps its own caller of a bundled check, turn that check off in the config file and say why, so the check does not run twice:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">checks</span><span class="kw">:</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-term-links</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">   # own caller: weekly whole-tree run</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><a href="../reference/check-quarto-website.html"><code>check-quarto-website.yml</code></a> leaves the checks that are also bundled here off by default, for the same reason.</p>
+<p>Reviewers: flag a new caller of a bundled check that meets none of the conditions, and a caller of a bundled check that the config file leaves on.</p>
+</section>
 <section id="config-file" class="level2">
 <h2 class="anchored" data-anchor-id="config-file">Config file</h2>
 <p>The config file is optional. Without one, every bundled check runs at its own defaults.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># .github/content-checks.yml</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">defaults</span><span class="kw">:</span><span class="co">              # for every check that declares the input</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">paths-ignore</span><span class="kw">:</span><span class="at"> </span><span class="st">'_extensions/**,latex-macros/**'</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">checks</span><span class="kw">:</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-def-wiktionary</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">      # do not run this check</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-prose-symbols</span><span class="kw">:</span><span class="co">             # set this check's inputs</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">fail</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">globs</span><span class="kw">:</span><span class="at"> </span><span class="st">'*.qmd *.md'</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">exempt-labels</span><span class="kw">:</span><span class="co">                     # rename the label that lifts a check</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-pr-concerns</span><span class="kw">:</span><span class="at"> split-later</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># .github/content-checks.yml</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">defaults</span><span class="kw">:</span><span class="co">              # for every check that declares the input</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">paths-ignore</span><span class="kw">:</span><span class="at"> </span><span class="st">'_extensions/**,latex-macros/**'</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="fu">checks</span><span class="kw">:</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-def-wiktionary</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">      # do not run this check</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-prose-symbols</span><span class="kw">:</span><span class="co">             # set this check's inputs</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">fail</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">globs</span><span class="kw">:</span><span class="at"> </span><span class="st">'*.qmd *.md'</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="fu">exempt-labels</span><span class="kw">:</span><span class="co">                     # rename the label that lifts a check</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-pr-concerns</span><span class="kw">:</span><span class="at"> split-later</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A name under <code>checks:</code> that is not a bundled check is an error, and so is an input the check does not declare, so a typo cannot silently leave a check at its defaults. A YAML list as a value is an error as well. Write several items as one string, with spaces between <code>globs</code> and commas between <code>paths-ignore</code> patterns.</p>
 <p>A <code>paths-ignore</code> under <code>defaults:</code> adds to a check’s own list. For example, <code>check-one-function-per-file</code> still skips <code>.github</code> and <code>tests</code>. A <code>paths-ignore</code> set for one check under <code>checks:</code> replaces that check’s list.</p>
 <p><code>exempt-labels:</code> maps a check to the label that lifts it, in place of its default. A check that declares no <code>exempt</code> input is an error as well, and so is a label that is not a string or is empty.</p>
@@ -1678,29 +1693,29 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/content-checks.yml in your repo.</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Runs every diff-scoped content check in Morrison-Lab/gha in one job, on the</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># lines a pull request adds. A check added to gha runs here after gha's next</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># tag slide, with no change to this file. Turn checks off or set their inputs</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># in .github/content-checks.yml (see the reference page for its format).</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># No push trigger: a push has no base to diff against, so every check would skip.</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Grant contents:read on the job: zizmor and CodeQL flag a caller with no permissions block.</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Content checks</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/content-checks.yml@v3</span></span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   config: '.github/content-checks.yml'   # where the config file is</span></span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   only: 'check-heading-titles'           # run only these checks</span></span>
-<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # scan every file, not just a PR's additions</span></span>
-<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodules: false                      # skip a private submodule</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/content-checks.yml in your repo.</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Runs every diff-scoped content check in Morrison-Lab/gha in one job, on the</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># lines a pull request adds. A check added to gha runs here after gha's next</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># tag slide, with no change to this file. Turn checks off or set their inputs</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># in .github/content-checks.yml (see the reference page for its format).</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co"># No push trigger: a push has no base to diff against, so every check would skip.</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Grant contents:read on the job: zizmor and CodeQL flag a caller with no permissions block.</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Content checks</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/content-checks.yml@v3</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   config: '.github/content-checks.yml'   # where the config file is</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   only: 'check-heading-titles'           # run only these checks</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # scan every file, not just a PR's additions</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodules: false                      # skip a private submodule</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/content-checks.yml"><code>examples/content-checks.yml</code></a> for the full caller stub.</p>
 
 

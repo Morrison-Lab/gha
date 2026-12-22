@@ -1598,7 +1598,6 @@ cookieconsent.run({
 <li><a href="../reference/check-junk-files.html"><code>check-junk-files.yml</code></a>: OS and editor detritus (<code>.DS_Store</code>, <code>Thumbs.db</code>, <code>.Rhistory</code>, etc.)</li>
 <li><a href="../reference/check-secrets.html"><code>check-secrets.yml</code></a>: Gitleaks scan of git history for committed credentials and tokens</li>
 <li><a href="../reference/check-non-standard-chars.html"><code>check-non-standard-chars.yml</code></a>: flags non-standard unicode characters, curly quotes, and smart dashes</li>
-<li><a href="../reference/check-new-line-breaks.html"><code>check-new-line-breaks.yml</code></a>: enforces semantic line breaks on modified lines in diffs</li>
 <li><a href="../reference/check-typos.html"><code>check-typos.yml</code></a>: crate-ci/typos CLI scan for spelling errors on modified files</li>
 <li><a href="../reference/check-ai-tells.html"><code>check-ai-tells.yml</code></a>: scans narrative prose (<code>*.md</code>, <code>*.qmd</code>) for AI cliches and tells</li>
 <li><a href="../reference/lint-yaml.html"><code>lint-yaml.yml</code></a>: yamllint over tracked YAML files</li>
@@ -1607,12 +1606,22 @@ cookieconsent.run({
 <li><a href="../reference/lint-qmd.html"><code>lint-qmd.yml</code></a>: markdownlint over prose sections of tracked <code>.qmd</code> files</li>
 <li><a href="../reference/check-links.html"><code>check-links.yml</code></a>: lychee link checker for website pages, references, and external links</li>
 <li><a href="../reference/check-quarto-links.html"><code>check-quarto-links.yml</code></a>: relative links from <code>.qmd</code>/<code>.md</code>/<code>.Rmd</code> sources to pages that do not exist, which Quarto only warns about and lychee does not read out of a <code>.qmd</code></li>
+<li><a href="../reference/check-bibliography-dois.html"><code>check-bibliography-dois.yml</code></a>: validates BibTeX bibliography entries in <code>.bib</code> files</li>
+</ul>
+<p>Four more checks are in the suite but off by default, because <a href="../reference/content-checks.html"><code>content-checks.yml</code></a> also runs them on the lines and images that a pull request adds:</p>
+<ul>
+<li><a href="../reference/check-new-line-breaks.html"><code>check-new-line-breaks.yml</code></a>: enforces semantic line breaks on modified lines in diffs</li>
 <li><a href="../reference/check-orphaned-images.html"><code>check-orphaned-images.yml</code></a>: tracked images that no source file references (warn-only by default)</li>
 <li><a href="../reference/check-typed-output.html"><code>check-typed-output.yml</code></a>: typed or faked code output in Quarto sources (warn-only by default)</li>
 <li><a href="../reference/check-informal-definitions.html"><code>check-informal-definitions.yml</code></a>: flags technical concepts defined in running prose rather than formal Quarto definition divs (<code>::: {#def-...}</code>) (warn-only by default)</li>
-<li><a href="../reference/check-bibliography-dois.html"><code>check-bibliography-dois.yml</code></a>: validates BibTeX bibliography entries in <code>.bib</code> files</li>
 </ul>
-<p>Every check is enabled by default. Opt out of any specific check by passing its boolean flag as <code>false</code> (for example, <code>check-links: false</code> to skip link validation in an offline environment).</p>
+<p>Turn one on here, such as with <code>check-typed-output: true</code>, in either of two cases:</p>
+<ul>
+<li>The repository does not call <code>content-checks.yml</code>.</li>
+<li>The repository wants a scan of the whole tree on every run. The last three checks scan the whole tree here, so <code>check-orphaned-images</code> also reports an image whose last reference a pull request deletes, which the <code>content-checks.yml</code> run does not.</li>
+</ul>
+<p>Setting another input of one of the four, such as <code>orphaned-images-fail</code>, does not turn the check on. A repository that calls both workflows and sets <code>orphaned-images-paths-ignore</code> or a similar input here moves the value to its <code>.github/content-checks.yml</code>, as <code>paths-ignore</code> under that check’s name.</p>
+<p>Every other check is enabled by default. Opt out of any specific check by passing its boolean flag as <code>false</code> (for example, <code>check-links: false</code> to skip link validation in an offline environment).</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1689,7 +1698,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>check-new-line-breaks</code></td>
 <td>boolean</td>
-<td><code>true</code></td>
+<td><code>false</code></td>
 <td>Enable semantic line break check.</td>
 </tr>
 <tr class="odd">
@@ -1857,7 +1866,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>check-orphaned-images</code></td>
 <td>boolean</td>
-<td><code>true</code></td>
+<td><code>false</code></td>
 <td>Enable the orphaned-images report.</td>
 </tr>
 <tr class="odd">
@@ -1881,7 +1890,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>check-typed-output</code></td>
 <td>boolean</td>
-<td><code>true</code></td>
+<td><code>false</code></td>
 <td>Enable the check for typed or faked code output.</td>
 </tr>
 <tr class="odd">
@@ -1917,7 +1926,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>check-informal-definitions</code></td>
 <td>boolean</td>
-<td><code>true</code></td>
+<td><code>false</code></td>
 <td>Enable check for informal definitions in prose.</td>
 </tr>
 <tr class="odd">
