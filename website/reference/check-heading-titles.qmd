@@ -2,7 +2,8 @@
 title: "check-heading-titles.yml"
 ---
 
-Diff-scoped check that flags a clickbait heading.
+Diff-scoped check that flags a clickbait heading,
+and a theorem-type div's title that breaks the PDF build.
 It fails by default, since agents ignore warnings (Ezra, 2026-11-02).
 A heading names its content (Ezra, 2026-11-03),
 as a verb phrase that names what the section does
@@ -12,7 +13,7 @@ begins with who, whom, whose, what, when, where, why, how or which.
 Nor is it only a prepositional phrase (Ezra, 2026-12-09).
 The rule text is in psw, "Subsection headings".
 
-The check reports three mistakes:
+The check reports four mistakes:
 
 - **Question.**
   The heading text ends with `?`.
@@ -37,6 +38,20 @@ The check reports three mistakes:
   A heading sentence with no comma and an unlisted verb,
   or a set phrase such as "With replacement",
   takes `<!-- check-heading-titles: allow -->`.
+- **Closing bracket in a theorem-type div's title.**
+  The title of a definition, result, example, or similar div
+  becomes the optional argument of a LaTeX environment in the PDF.
+  LaTeX ends that argument at the first `]` outside braces, even in math,
+  so a title such as `The uniform distribution on $[0, 1]$`
+  breaks the PDF build, which runs only after the merge
+  ([#1997](https://github.com/Morrison-Lab/gha/issues/1997)).
+  A link to an anchor on the page, `[x](#def-y)`, does the same,
+  because Pandoc writes it as `\hyperref[def-y]{x}`.
+  Put a math bracket in braces, `$[0, 1{]}$`,
+  move the link into the body, or reword the title.
+  Renders with Quarto 1.11 on 2026-12-22 confirmed each of these forms.
+  Runs with `whole-tree: true` that day found six such titles in lds,
+  all links, and none in 17 other notes repositories.
 
 The check also reads the title of a fenced div or callout:
 the `####` heading inside a definition, example or exercise div,
@@ -62,7 +77,7 @@ which measures how many headings a corpus carries that break the rule.
 | -------------- | ------- | ---------- | ----------- |
 | `globs`        | string  | `'*.qmd'`  | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`       | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `fail`         | boolean | `true`     | Fail the workflow when an added heading is clickbait. Set `false` for warning annotations only. |
+| `fail`         | boolean | `true`     | Fail the workflow when an added heading is flagged. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`    | Scan every tracked page in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`   | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
@@ -78,6 +93,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Diff-scoped check: flags a clickbait heading when a PR adds it: a question, or a
 # heading (or a phrase after a colon) that starts with who, whom, whose, what, when,
 # where, why, how or which; or a heading that is only a prepositional phrase.
+# Also flags a theorem-type div's title that breaks the PDF build.
 # Fails by default.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check heading titles

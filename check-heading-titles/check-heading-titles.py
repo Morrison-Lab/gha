@@ -2,7 +2,8 @@
 # check-one-function-per-file: allow-multiple
 r"""
 Flag a clickbait heading: a question, or a phrase that starts with an
-interrogative word; or a heading that is only a prepositional phrase.
+interrogative word; or a heading that is only a prepositional phrase. Also flag
+a theorem-type div's title that breaks the PDF build.
 
 The lab's rule (Ezra, 2026-11-03, after lds headings such as "What the
 coefficients mean", "Fitting: where the cost comes from" and "How sure are the
@@ -30,6 +31,14 @@ Flagged, in a heading the diff adds:
   rule, since it is a sentence and ``check-result-titles`` judges it. The
   clause test is a heuristic: a comma-free heading sentence with an unlisted
   verb, or a set phrase such as "With replacement", takes the allow comment.
+
+- **A closing bracket in a theorem-type div's title.** The title of a
+  ``#def-``, ``#thm-``, ``#exm-`` or other theorem-type div becomes the
+  optional argument of a LaTeX environment, which ends at the first ``]``
+  outside braces, even in math. So "The uniform distribution on $[0, \beta]$"
+  breaks the PDF build, which runs only after the merge (gha#1997). A link to
+  an anchor on the page does the same, since Pandoc writes ``[x](#def-y)`` as
+  ``\hyperref[def-y]{x}``. A ``name="..."`` attribute is a title too.
 
 Also flagged, by the same rules: the title of a fenced div or callout,
 which is a heading written inside the div (the ``####`` line that opens a
@@ -164,6 +173,46 @@ def heading_findings(text: str) -> List[Tuple[str, str]]:
 # prepositional rule skips it.
 RESULT_DIV_RE = re.compile(r"#(thm|lem|prp|cor|cnj)-")
 TITLE_ATTR_RE = re.compile(r"""(?<![\w-])title\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+NAME_ATTR_RE = re.compile(r"""(?<![\w-])name\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+# The divs that Quarto writes as \\begin{definition}[title] in a PDF.
+THEOREM_DIV_RE = re.compile(r"#(?:thm|lem|cor|prp|cnj|def|exm|exr|rem|sol|alg)-"
+                            r"|(?<![\w-])\.(?:proof|remark|solution)(?![\w-])"
+                            r"|^\s*(?:proof|remark|solution)\s*$")
+# Pandoc's rule for dollar math: no space just inside either dollar sign, and
+# no digit after the closing one, so "$5 or $6" is not math.
+MATH_SPAN_RE = re.compile(r"(?<!\\)\$(?!\s)([^$]+)(?<![\s\\])\$(?!\d)|\\\((.+?)\\\)")
+ANCHOR_LINK_RE = re.compile(r"\]\(#[^)]*\)")
+
+
+def has_open_bracket(title: str) -> bool:
+    """Whether ``title`` puts a ``]`` that no brace group encloses in LaTeX."""
+    title = re.sub(r"`[^`]*`", "", title)
+    if ANCHOR_LINK_RE.search(title):
+        return True
+    for span in MATH_SPAN_RE.finditer(title):
+        depth = 0
+        for ch in re.sub(r"\\[{}]", "", span.group(1) or span.group(2)):
+            depth += (ch == "{") - (ch == "}")
+            if ch == "]" and depth <= 0:
+                return True
+    return False
+
+
+def bracket_finding(path: str, line: int, title: str) -> Finding:
+    """The finding for a title whose ``]`` ends it early in LaTeX."""
+    return Finding(
+        path, line, "bracket",
+        f"The title '{title}' puts a ']' outside braces in the LaTeX, which ends the "
+        "title early in the PDF and breaks its build. Fix: put a math bracket in "
+        "braces, as in $[0, 1{]}$, or use a macro that does; move a link to an anchor "
+        "on this page into the body; or reword the title (gha#1997)")
+
+
+def div_names(path: str) -> List[Tuple[int, str]]:
+    """(line, text) of each theorem-type div's ``name`` attribute."""
+    return [(line, m.group(1) or m.group(2) or "")
+            for line, attrs in div_openings(path) if THEOREM_DIV_RE.search(attrs)
+            for m in [NAME_ATTR_RE.search(attrs)] if m]
 
 
 def div_titles(path: str) -> List[Tuple[int, str]]:
@@ -177,14 +226,32 @@ def div_titles(path: str) -> List[Tuple[int, str]]:
 
 def div_titles_in_results(path: str) -> List[Tuple[int, str, bool]]:
     """``div_titles``, each with a flag: is its innermost div a result?"""
+    return [(line, text, bool(RESULT_DIV_RE.search(attrs)))
+            for line, text, attrs in div_titles_with_attrs(path)]
+
+
+def div_titles_with_attrs(path: str) -> List[Tuple[int, str, str]]:
+    """``div_titles``, each with the attributes of its innermost div."""
+    return [(line, text, attrs) for line, kind, text, attrs in walk_divs(path)
+            if kind == "title"]
+
+
+def div_openings(path: str) -> List[Tuple[int, str]]:
+    """(line, attributes) of each fenced div ``path`` opens."""
+    return [(line, attrs) for line, kind, _, attrs in walk_divs(path)
+            if kind == "open"]
+
+
+def walk_divs(path: str) -> List[Tuple[int, str, str, str]]:
+    """(line, "open" or "title", text, div attributes) for each div and title."""
     lines = hl.read_lines(path)
     if lines is None:
         return []
-    out: List[Tuple[int, str, bool]] = []
+    out: List[Tuple[int, str, str, str]] = []
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
     in_yaml = bool(lines) and lines[0].strip() == "---"
-    stack: List[bool] = []
+    stack: List[str] = []
     for idx, original in enumerate(lines):
         if in_yaml:
             if idx > 0 and original.strip() in ("---", "..."):
@@ -205,17 +272,18 @@ def div_titles_in_results(path: str) -> List[Tuple[int, str, bool]]:
         dm = ods.DIV_RE.match(raw)
         if dm:
             if dm.group(2):
-                stack.append(bool(RESULT_DIV_RE.search(dm.group(2))))
+                stack.append(dm.group(2))
+                out.append((idx + 1, "open", "", stack[-1]))
                 tm = TITLE_ATTR_RE.search(dm.group(2))
                 if tm:
-                    out.append((idx + 1, tm.group(1) or tm.group(2),
+                    out.append((idx + 1, "title", tm.group(1) or tm.group(2),
                                 stack[-1]))
             elif stack:
                 stack.pop()
             continue
         hm = hl.HEADING_RE.match(raw)
         if hm and stack:
-            out.append((idx + 1, hm.group(2), stack[-1]))
+            out.append((idx + 1, "title", hm.group(2), stack[-1]))
     return out
 
 
@@ -223,8 +291,8 @@ def scan_file(path: str, root: str) -> List[Finding]:
     """Findings for the headings and div titles written in ``path`` itself."""
     lines = hl.read_lines(path) or []
     found: List[Finding] = []
-    titles = div_titles_in_results(path)
-    result_lines = {line for line, _, in_result in titles if in_result}
+    titles = div_titles_with_attrs(path)
+    result_lines = {line for line, _, attrs in titles if RESULT_DIV_RE.search(attrs)}
 
     def keep(line: int, kind: str) -> bool:
         return not (kind == "prepositional" and line in result_lines)
@@ -238,12 +306,17 @@ def scan_file(path: str, root: str) -> List[Finding]:
             if keep(heading.line, kind):
                 found.append(Finding(heading.path, heading.line, kind,
                                      message))
-    for line, text, _ in titles:
+    for line, text, attrs in titles:
         if ALLOW_MARKER in lines[line - 1]:
             continue
+        if THEOREM_DIV_RE.search(attrs) and has_open_bracket(text):
+            found.append(bracket_finding(path, line, text))
         for kind, message in heading_findings(text):
             if keep(line, kind):
                 found.append(Finding(path, line, kind, message))
+    for line, text in div_names(path):
+        if ALLOW_MARKER not in lines[line - 1] and has_open_bracket(text):
+            found.append(bracket_finding(path, line, text))
     return found
 
 
@@ -314,9 +387,9 @@ def main() -> int:
         print(f"::{severity} file={f.path},line={f.line}::{f.message}")
     if not report.findings:
         print("No heading is a question, starts with an interrogative, "
-              "or is a bare prepositional phrase.")
+              "is a bare prepositional phrase, or breaks the PDF title.")
         return 0
-    print(f"\n{len(report.findings)} clickbait heading(s).")
+    print(f"\n{len(report.findings)} heading(s) to fix.")
     return 1 if fail else 0
 
 

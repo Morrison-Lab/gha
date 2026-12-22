@@ -2,6 +2,7 @@
 # Diff-scoped check: flags a clickbait heading when a PR adds it: a question, or a
 # heading (or a phrase after a colon) that starts with who, whom, whose, what, when,
 # where, why, how or which; or a heading that is only a prepositional phrase.
+# Also flags a theorem-type div's title that breaks the PDF build.
 # Fails by default.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check heading titles

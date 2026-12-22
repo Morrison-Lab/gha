@@ -13,6 +13,7 @@ The script's name has a hyphen, so load it by path.
 import importlib.util
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -83,7 +84,7 @@ def found(text: str):
     ("Name two things that this argument omits.", "thing", "things"),
     ("The main thing to check is the residuals.", "thing", "thing"),
     ("At the score $\\eta$, the slope is 0.25.", "linpred", "score"),
-    ("The sigmoid turns any score into a probability.", "linpred", "score"),
+    ("The sigmoid function turns any score into a probability.", "linpred", "score"),
     ("A log-odds of 0 is a score of zero.", "linpred", "score"),
     ("The scores are the linear predictor of each class.", "linpred",
      "scores"),
@@ -269,6 +270,107 @@ def test_vague_passes_named_sources_code_and_allow_comment():
     assert found("Several infected people were enrolled.") == {}
     assert found("Several open sources agree with the data.") == {}
     assert found("Some <!-- check-avoided-words: allow --> authors here.") == {}
+
+
+@pytest.mark.parametrize("text", [
+    "Fit by gradient descent (see [Gradient Descent](gd.qmd#def-gd)) here.",
+    "Fit by **gradient descent** (see [gradient descent](gd.qmd)).",
+    "Take two eigenvalues (see [eigenvalue](la.qmd#def-eigenvalue)).",
+    "Each random variable (see also [random variables](p.qmd)) has one.",
+    "It is a kernel (see [the kernel](k.qmd)).",
+    "Fit by gradient descent, (see [gradient descent](gd.qmd){.external}).",
+])
+def test_parenref_flags_a_see_link_that_repeats_the_term(text):
+    assert [rule for rule, _ in found(text).values()] == ["parenref"]
+
+
+@pytest.mark.parametrize("text", [
+    "The bound holds (see [the proof](page.qmd#thm-b)).",
+    "Fit by gradient descent (see [why it converges](gd.qmd#thm-c)).",
+    "Use descent (see [gradient descent](gd.qmd)).",
+    "Use subgradient (see [gradient](gd.qmd)).",
+    "Fit the model (see [Section 2](#sec-x)).",
+])
+def test_parenref_passes_a_see_link_that_adds_something(text):
+    assert found(text) == {}
+
+
+@pytest.mark.parametrize("text, line", [
+    ("The padding is not a convention, it is an identity.", 1),
+    ("A dendrogram is not a clustering; it is every clustering at once.", 1),
+    ("The padding is not a convention but an identity.", 1),
+    ("The padding is not a convention,\nit is an identity.", 2),
+    ("Such rows are not errors,\nthey are missing values.", 2),
+    ("Not a convention, but an identity.", 1),
+    ("The padding is not a [convention](a.qmd#def-x), it is an identity.", 1),
+    ("The value is not $f(x)$, it is $f(0)$.", 1),
+    ("The sum is one. The padding is not a convention, it is an identity.", 1),
+])
+def test_denial_flags_a_denial_before_its_claim(text, line):
+    assert found(text) == {line: ("denial", found(text)[line][1])}
+
+
+@pytest.mark.parametrize("text", [
+    "The padding is an identity, not a convention.",
+    "The bound is not tight, but it needs no independence.",
+    "This is not a list but can be passed on.",
+    "The sum is not zero.\nIt is one.",
+    "The sum is not zero,\n\nit is one.",
+    "When the matrix is not invertible, it is singular.",
+    "Because $X$ is not observed, it is treated as latent.",
+    "If $f$ is not convex,\nthis is harder.",
+    "A matrix that is not square, it is said, has no inverse.",
+    "# Rows that are not errors,\nthey are missing values.",
+    "The rows are not errors,\n- they are missing values.",
+    "> \u274c The padding is not a convention, it is an identity.",
+    "The padding is not a convention, it is an identity. <!-- check-avoided-words: allow -->",
+])
+def test_denial_passes(text):
+    assert found(text) == {}
+
+
+@pytest.mark.parametrize("text", [
+    "The sigmoid turns any number into a probability.",
+    "Apply the [softmax](mc.qmd#def-softmax), then take the log.",
+    "Compare it with the ReLU.",
+    "This is the logistic.",
+    "Apply the [expit](x.qmd){.a}.",
+])
+def test_funcname_flags_a_function_named_alone(text):
+    assert [rule for rule, _ in found(text).values()] == ["funcname"]
+
+
+@pytest.mark.parametrize("text", [
+    "The sigmoid function turns any number into a probability.",
+    "The logit of $p$ is large.",
+    "The softmax output sums to one.",
+    "The **log-odds**, also called the **logit**, of an event is large.",
+    "The [sigmoid function](f.qmd#def-s) is smooth.",
+    "A sigmoid-shaped curve.",
+    "Compare the sigmoid and tanh functions.",
+    "> \u274c The logit is the inverse of the logistic.",
+])
+def test_funcname_passes(text):
+    assert found(text) == {}
+
+
+def test_denial_fails_and_funcname_only_warns():
+    assert "denial" not in wi.WARN_ONLY
+    assert "funcname" in wi.WARN_ONLY
+
+
+def test_denial_stays_fast_on_a_long_line():
+    start = time.monotonic()
+    assert found("the sum is not " * 5000) == {}
+    assert found("a. b " * 5000 + "is not") == {}
+    assert time.monotonic() - start < 5
+
+
+def test_parenref_stays_fast_on_a_long_line():
+    text = "word " * 20000 + "(see [other](x.qmd))"
+    start = time.monotonic()
+    assert found(text) == {}
+    assert time.monotonic() - start < 5
 
 
 def test_parenref_passes_linked_term_and_see():

@@ -4,6 +4,7 @@ description: >-
   question, or a heading (or a phrase after a colon) that starts with who,
   whom, whose, what, when, where, why, how or which (Ezra, 2026-11-03); or a
   heading that is only a prepositional phrase (Ezra, 2026-12-09).
+  Also flags a theorem-type div's title that breaks the PDF build (gha#1997).
   The title of a fenced div or callout (a heading inside it, or its title
   attribute) is checked too. Code fences and comments are not counted.
   Fails by default.
@@ -40,7 +41,7 @@ inputs:
     default: ''
   fail:
     description: >-
-      Fail the action when an added heading is clickbait (else
+      Fail the action when an added heading is flagged (else
       non-blocking). Defaults to 'true': agents ignore warnings.
     default: 'true'
 runs:

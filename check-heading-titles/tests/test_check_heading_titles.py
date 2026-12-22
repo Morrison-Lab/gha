@@ -232,3 +232,40 @@ def test_div_title_allow_marker_and_fences(tmp_path):
 def test_hyphenated_title_attribute_is_not_a_title(tmp_path):
     body = "::: {.x data-title=\"What is this\"}\n:::\n"
     assert kinds(tmp_path, body) == []
+
+
+@pytest.mark.parametrize("title", [
+    r"The uniform distribution on $[0, \beta]$",
+    r"The set $\frac{a}{b}]$ is odd",
+    r"The interval \([0, 1]\) is closed",
+    r"Its value is $\left[x\right]$",
+    "A [linked](#def-y) title",
+])
+@pytest.mark.parametrize("prefix", ["def", "thm", "exm", "exr", "rem"])
+def test_a_bracket_in_a_theorem_title_is_flagged(tmp_path, prefix, title):
+    assert kinds(tmp_path, f"::: {{#{prefix}-x}}\n#### {title}\n\nText.\n:::\n") == [("bracket", 6)]
+
+
+@pytest.mark.parametrize("body", [
+    "::: {#def-x}\n#### The uniform distribution on $[0, 1{]}$\n:::\n",
+    "::: {#def-x}\n#### The set $\\{x\\} \\sb{0, 1}$\n:::\n",
+    "::: {#def-x}\n#### A [linked](https://x.org/a) title\n:::\n",
+    "::: {#def-x}\n#### Costs $5 and [x] or $6\n:::\n",
+    "::: {#def-x}\n#### The code `$a[1]$` runs\n:::\n",
+    "::: {#def-x name=\"The range $x$\"}\nText.\n:::\n",
+    "::: {.panel name=\"Values on $[0, 1]$\"}\nText.\n:::\n",
+    "::: {.callout-note}\n#### Values on $[0, 1]$\n:::\n",
+    "## Values on $[0, 1]$\n",
+    "::: {#def-x}\n#### The set $[0, 1]$ <!-- check-heading-titles: allow -->\n:::\n",
+])
+def test_these_brackets_pass(tmp_path, body):
+    assert kinds(tmp_path, body) == []
+
+
+@pytest.mark.parametrize("body", [
+    "::: {#thm-x name=\"Values on $[0, 1]$\"}\nText.\n:::\n",
+    "::: {.proof}\n#### Values on $[0, 1]$\n:::\n",
+    "::: proof\n#### Values on $[0, 1]$\n:::\n",
+])
+def test_a_name_attribute_and_a_proof_title_are_flagged(tmp_path, body):
+    assert [kind for kind, _ in kinds(tmp_path, body)] == ["bracket"]
