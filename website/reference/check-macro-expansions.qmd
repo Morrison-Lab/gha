@@ -50,6 +50,10 @@ and `\tp{X} W X` as `\qform`.
   as `\stprod` is `\ccprod{#1}{#1}`,
   is also read as the product's body,
   so a Gram matrix `\tp{\mX} \mX` is reported as `\stprod`.
+- A body that uses argument-free macros is also read with them expanded.
+  So `\nonnegints`, defined as `\bbZ_{\geq 0}`,
+  is suggested for `\mathbb{Z}_{\geq 0}` too,
+  and `\avgin` for `\frac{1}{n} \sum_{i=1}^n`.
 - In a transpose product, an argument may also be a macro
   applied to one braced group,
   such as `\paren{\vX - \vmu}` or `\matr{\Omega}_{11}`,

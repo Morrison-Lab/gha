@@ -37,6 +37,10 @@ as ``\stprod``'s ``\ccprod{#1}{#1}``, is also read as that product's body with
 the arguments put in, so the Gram matrix ``\tp{\mX} \mX`` is matched as
 ``\stprod`` as well as ``\ccprod``.
 
+A body that uses argument-free macros of the same file is also read with them
+expanded, so ``\nonnegints``, defined as ``\bbZ_{\geq 0}``, is matched when the
+math says ``\mathbb{Z}_{\geq 0}`` (gha#2263).
+
 An argument is a macro, or a letter or number with an optional subscript.  In
 a transpose product it may also be a macro other than ``\tp`` applied to one
 braced group, such as ``\paren{\vX - \Expp\vX}``, so a product of
@@ -167,6 +171,7 @@ class Expansion(NamedTuple):
     names: Tuple[str, ...]
     body: str
     regex: "re.Pattern[str]"
+    closes_first: bool = False  # the first command's group ends before the body
 
 
 class Finding(NamedTuple):
@@ -198,6 +203,9 @@ def _is_transpose_product(tokens: List[str]) -> bool:
     return "\\tp" in tokens and len(placeholders) >= 2
 
 
+# An argument-free macro nested in a body: its name, up to where the name ends.
+NAME_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
+MAX_ROUNDS = 5
 CALL_RE = re.compile(r"\\([A-Za-z]+)((?:\{[^{}]*\})+)")
 
 
@@ -216,6 +224,31 @@ def _expand_call(body: str, bodies: Dict[str, str]) -> str:
     if not used or max(used) != len(args):
         return body
     return re.sub(r"#(\d)", lambda d: args[int(d.group(1)) - 1], inner)
+
+
+def _grouped(body: str) -> str:
+    """The body in braces, unless it is one bare command, which takes what follows."""
+    return body if NAME_RE.fullmatch(body) else "{" + body + "}"
+
+
+def _expand_nested(body: str, bodies: Dict[str, str]) -> List[str]:
+    """The body after each round of expanding the argument-free macros in it.
+
+    ``\\bbZ_{\\geq 0}`` gives ``\\mathbb{Z}_{\\geq 0}``.  The list is empty when
+    the body uses no such macro.  The rounds stop when nothing changes, and
+    ``MAX_ROUNDS`` stops a macro that is defined through itself.
+    """
+    forms: List[str] = []
+    for _ in range(MAX_ROUNDS):
+        after = NAME_RE.sub(
+            lambda m: (_grouped(bodies[m.group(1)])
+                       if m.group(1) in bodies and "#" not in bodies[m.group(1)]
+                       else m.group(0)), body)
+        if after == body:
+            break
+        body = after
+        forms.append(body)
+    return forms
 
 
 def _to_regex(body: str) -> "re.Pattern[str]":
@@ -269,6 +302,22 @@ def _mid_product(math: str, m: "re.Match[str]") -> bool:
     return False
 
 
+def _closes_first_group(text: str, end: int) -> Optional[bool]:
+    """Whether the braced group of the command that opens ``text`` ends by ``end``.
+
+    ``None`` when no braced group follows that command.
+    """
+    m = re.match(r"\\[A-Za-z]+\s*(?=\{)", text)
+    if not m:
+        return None
+    depth = 0
+    for i in range(m.end(), len(text)):
+        depth += (text[i] == "{") - (text[i] == "}")
+        if depth == 0:
+            return i < end - 1
+    return False
+
+
 def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
     """The expansion table of a macros file, or ``None`` if unreadable."""
     try:
@@ -284,6 +333,7 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
             bodies.setdefault(
                 name, _strip_outer_braces(_strip_outer_braces(m.group("body"))))
     by_body: Dict[str, List[str]] = {}
+    closing: Dict[str, bool] = {}
     for name, body in bodies.items():
         if name in exclude:
             continue
@@ -300,10 +350,14 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
                 continue
             if len(tokens) < MIN_TOKENS and not product:
                 continue
-            key = " ".join(tokens)
-            if name not in by_body.setdefault(key, []):
-                by_body[key].append(name)
-    return [Expansion(tuple(names), key, _to_regex(key))
+            for spelled in (form, *_expand_nested(form, bodies)):
+                key = " ".join(TOKEN_RE.findall(spelled))
+                spelled = _strip_outer_braces(spelled)
+                closing.setdefault(
+                    key, _closes_first_group(spelled, len(spelled)) is True)
+                if name not in by_body.setdefault(key, []):
+                    by_body[key].append(name)
+    return [Expansion(tuple(names), key, _to_regex(key), closing[key])
             for key, names in by_body.items()]
 
 
@@ -325,6 +379,11 @@ def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
         check_start = _opens_on_factor(exp.body)
         for m in exp.regex.finditer(math):
             if check_start and _mid_product(math, m):
+                continue
+            # \underbrace{\vu_i ...}: the match ran out of the group that the
+            # body closes, so its "_i" is not the subscript of \underbrace.
+            if exp.closes_first and _closes_first_group(
+                    math[m.start():], m.end() - m.start()) is False:
                 continue
             if exp.body == _INDEXED_BODY and m.group("a2") not in _ITERATION_INDICES:
                 continue
