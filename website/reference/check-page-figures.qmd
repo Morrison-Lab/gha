@@ -1,0 +1,103 @@
+---
+title: "check-page-figures.yml"
+---
+
+Diff-scoped check that flags a notes page of definitions and examples
+that shows no figure.
+psw asks for
+[each idea applied and in a figure](https://morrison-lab.github.io/psw/chapters/teaching.html#show-each-idea-applied-and-in-a-figure),
+and says that a page of definitions with no figure and no data is incomplete.
+The other figure checks each read one div or one claim,
+so a page whose examples all carry a `no-figure` comment passes them
+([gha#2477](https://github.com/Morrison-Lab/gha/issues/2477)).
+
+## What it flags
+
+A page is a file whose name does not start with `_`,
+read with its `include` shortcodes expanded.
+It is reported when it has no figure
+and its `#def-` and `#exm-` divs number at least `min-divs`, three by default.
+
+These count as a figure, on the page or in a file it includes:
+
+- a Markdown image, an `<img>` tag, or an `<svg>` tag;
+- a `#fig-` div;
+- a chunk with a `fig-` label, a `fig-cap`, or a `fig-alt`;
+- a `{mermaid}` or `{dot}` chunk.
+
+A reference to a figure on another page does not count,
+and neither does a figure in an HTML comment or in a plain code fence.
+
+Writers: add a figure of one of the page's ideas,
+or of the data its examples use.
+Reviewers: the check cannot tell whether a figure shows the page's ideas,
+so read whether each topic has the one it needs.
+
+## Scope
+
+A page is judged when a pull request adds a line to it
+or to a file it includes.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+A pull request that only deletes a page's last figure adds no line,
+so the check does not see it.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of reading every page.
+Set `whole-tree: true` to read every page on purpose.
+Such runs on 2026-12-22 found 61 such pages in 9 of 12 notes repositories.
+psw has 24 of them, mcs has 11, and mds and sds have 8 each.
+Many are pages about writing or notation,
+so the check warns by default.
+
+To exempt a page that nothing can illustrate,
+put `<!-- check-page-figures: allow: <reason> -->` on it.
+The reason is required.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of the pages to read (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `min-divs`       | string  | `'3'`   | Fewest definition and example divs of a page that is judged. |
+| `fail`           | boolean | `false` | Fail the workflow when a page of definitions and examples has no figure. |
+| `whole-tree`     | boolean | `false` | Read every page, not only the ones that show a line a PR adds. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-page-figures.yml in your repo.
+# Diff-scoped check: flags an edited page of definitions and examples that
+# shows no figure.
+# Warns by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check page figures
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-page-figures.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pages to read (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   min-divs: '3'                           # fewest definitions and examples of a judged page
+    #   fail: true                              # block the merge (defaults to false)
+    #   whole-tree: true                        # read every page, not just the ones a PR edits
+```
+
+See
+[`examples/check-page-figures.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-page-figures.yml)
+for the full caller stub.
