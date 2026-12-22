@@ -130,12 +130,17 @@ It also collects each semantic macro
 that opens the left side of a defining relation,
 such as `\Nat` in `\Nat \eqdef ...`,
 and the macro that opens each math span in a `.notation` div or page.
-Only that leading macro counts.
-The other macros on the line are uses,
-and a "denotes" sentence introduces no macro,
-because it mentions more symbols than the one it names.
-The same rule is applied after the diff, over every file,
-so a use of `\Nat` elsewhere cannot stand in for its deleted definition.
+Only that leading macro counts,
+and the other macros on the line are uses.
+An update step that also uses the macro on its right side,
+such as `\vcoef \eqdef \vcoef - \steplen g`,
+assigns a value rather than defining notation, so it counts for nothing.
+A display that spans several lines is read as one piece of math.
+After the diff, every file is read with a looser rule:
+the macro that opens a span in a "denotes" sentence counts,
+and so does every macro in a `.notation` div or page.
+So a definition reworded as "Let `$\Nat$` denote ..." still introduces `\Nat`,
+while a use of `\Nat` elsewhere cannot stand in for its deleted definition.
 When nothing introduces one of these after the diff,
 every remaining use of it is reported,
 on any line of any file, added or not.

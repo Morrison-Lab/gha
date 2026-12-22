@@ -36,8 +36,10 @@ introduced it (Morrison-Lab/mcs#448 deleted ``\Nat \eqdef \{0, 1, ...\}`` and
 left an untouched note using ``\Nat``; gha#2569). So in diff mode the check
 reads what the base introduced in the files the diff touches: the forms, and
 the semantic macros a definition opens with (``\Nat``) or that open a math
-span in a notation div or page; at the head the same rule is applied over the
-whole tree. Any of those that nothing introduces after the diff is reported at every
+span in a notation div or page, but not an update step that also uses the
+macro on its right side. At the head a looser rule is applied over the whole
+tree (a "denotes" sentence, or any macro in a notation div), so a rewording
+can only hide a removal, never report one. Any of those that nothing introduces after the diff is reported at every
 use, added or not. TeX's own commands (Greek letters, accents, fonts) are never
 tracked this way.
 
@@ -105,10 +107,12 @@ NOTATION_PROSE_RE = re.compile(
 # such as \paren, or an opening bracket.
 LEADING_WRAPPER_RE = re.compile(
     r"\s*(?:\\(?:displaystyle|textstyle|scriptstyle|left|bigl|Bigl|biggl|Biggl"
-    r"|big|Big|bigg|Bigg|paren|cb|sb)(?![A-Za-z])"
+    r"|big|Big|bigg|Bigg|paren|cb|sb"
+    r"|hat|widehat|bar|overline|tilde|widetilde|vec|dot|ddot|check|breve)(?![A-Za-z])"
     r"|\\begin\{[^}]*\}(?:\{[^}]*\})?|[{(\[])")
 # The macro that opens a defining relation's left side: \Nat, \E{X}, \Var(X).
 LEADING_MACRO_RE = re.compile(r"\s*(\\[A-Za-z]+)")
+MACRO_RE = re.compile(r"\\[A-Za-z]+")
 
 # TeX and amsmath commands a reader needs no introduction for. A macro that a
 # PR stops introducing is tracked only when it is not one of these.
@@ -183,6 +187,9 @@ class MathLine(NamedTuple):
     context: bool   # the whole line introduces what it uses (notation div, "denotes", ...)
     allowed: bool
     notation_block: bool   # inside a .notation div or on a notation page
+    notation_prose: bool   # a "denotes" sentence, or a display it announces
+    in_display: bool       # part of a $$ display that spans several lines
+    display_ends: bool     # ... and that display closes on this line
 
 
 def _math_lines(lines: List[str], notation_file: bool) -> Iterator[MathLine]:
@@ -234,8 +241,10 @@ def _math_lines(lines: List[str], notation_file: bool) -> Iterator[MathLine]:
         allowed = bool(ALLOW_RE.search(raw)
                        or (number > 1 and ALLOW_RE.search(lines[number - 2])))
         block = notation_file or any(divs)
-        context = block or announced or bool(NOTATION_PROSE_RE.search(prose))
-        yield MathLine(number, masked, spans, context, allowed, block)
+        prose_says = announced or bool(NOTATION_PROSE_RE.search(prose))
+        multi = started_in_display or in_display
+        yield MathLine(number, masked, spans, block or prose_says, allowed, block,
+                       prose_says, multi, multi and not in_display)
 
 
 def scan_file(lines: List[str], forms: List[Form],
@@ -255,35 +264,58 @@ def scan_file(lines: List[str], forms: List[Form],
     return uses, len(lines)
 
 
-def introduced_macros(lines: List[str], notation_file: bool = False) -> Set[str]:
+def introduced_macros(lines: List[str], notation_file: bool = False,
+                      lenient: bool = False) -> Set[str]:
     r"""The semantic macros a file introduces, such as ``\Nat`` in ``\Nat \eqdef \{0, 1, ...\}``.
 
-    A macro counts when it opens the left side of a defining relation, or when
-    it opens a math span in a notation div or on a notation page. Only that
-    leading macro counts: the others on the line are uses, and a "denotes"
-    sentence names one symbol while it mentions many, so it is not read here.
-    TeX's own commands (Greek letters, accents, fonts, operators) never count:
-    they need no introduction. The same rule is applied at both ends of the
-    diff, so a use elsewhere can never stand in for a removed definition.
+    Strictly (the base of a diff), a macro counts when it opens the left side
+    of a defining relation, or opens a math span in a notation div or page.
+    Only that leading macro counts: the others on the line are uses. An update
+    step whose right side uses the same macro (``\vx \eqdef \vx - g``) is an
+    assignment, not a definition. A display spanning several lines is read as
+    one piece of math, split at its ``\\`` row breaks.
+
+    ``lenient`` (the head of a diff) also counts the macro that opens a span
+    in a "denotes" sentence, and every macro in a notation div or page. The
+    head may only introduce more than the base, so a rewording can only hide a
+    removal, never report one. TeX's own commands never count.
     """
     found: Set[str] = set()
+    pending: List[str] = []
     for line in _math_lines(lines, notation_file):
-        for start, end in line.spans:
-            macro = _leading_macro(line.masked[start:end], line.notation_block)
+        pieces = [line.masked[start:end] for start, end in line.spans]
+        if line.in_display:
+            pending.extend(pieces)
+            if not line.display_ends:
+                continue
+            pieces, pending = re.split(r"\\\\", " ".join(pending)), []
+        for math in pieces:
+            macro = _leading_macro(math, line.notation_block
+                                   or (lenient and line.notation_prose))
             if macro:
                 found.add(macro)
+            if lenient and line.notation_block:
+                found.update(MACRO_RE.findall(math))
     return {macro for macro in found if macro[1:] not in TEX_COMMANDS}
 
 
-def _leading_macro(math: str, notation_block: bool) -> Optional[str]:
-    """The macro a math span introduces, if any, before wrappers are counted."""
+def _leading_macro(math: str, names_symbol: bool) -> Optional[str]:
+    """The macro a math span introduces, if any, skipping wrappers before it."""
     relation = DEFINES_RE.search(math)
     if relation:
         head = math[:relation.start()]
-    elif notation_block:
+    elif names_symbol:
         head = math
     else:
         return None
+    macro = _first_macro(head)
+    if macro and relation and re.search(re.escape(macro) + r"(?![A-Za-z])",
+                                        math[relation.end():]):
+        return None  # an update step: the right side uses the old value
+    return macro
+
+
+def _first_macro(head: str) -> Optional[str]:
     pos = 0
     while True:
         wrapper = LEADING_WRAPPER_RE.match(head, pos)
@@ -310,12 +342,9 @@ def format_message(form: Form) -> str:
 
 
 def format_removed_message(form: Form) -> str:
-    where = ("a definition that opens with it left of \\eqdef, or a .notation div or page"
-             if form.id.startswith("macro ") else
-             "a definition with it left of \\eqdef, a .notation div or page, "
-             "or a 'denotes' sentence")
     return (f"This line uses {form.name}, and this PR removed its last introduction "
-            f"({where}). Restore the introduction, introduce it where it is "
+            "(a definition with it left of \\eqdef, a .notation div or page, or a "
+            "'denotes' sentence). Restore the introduction, introduce it where it is "
             "still used, or rewrite this use. If a sibling site defines it, link that "
             "definition and add <!-- check-undefined-notation: allow: <where> -->.")
 
@@ -386,7 +415,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             content = diffscope.read_lines(rel)
             if content is not None:
                 removed_macros -= introduced_macros(
-                    content, _notation_file(rel, notation_files))
+                    content, _notation_file(rel, notation_files), lenient=True)
         forms = forms + [macro_form(m) for m in sorted(removed_macros)]
 
     introduced: Set[str] = set()
@@ -409,7 +438,11 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             lines += len(diffscope.read_lines(rel) or []) if keep is None else len(keep)
         elif diffscope.ignored(rel, ignores):
             continue
+        seen: Set[Tuple[int, str]] = set()
         for use in by_file[rel]:
+            if (use.line, use.form) in seen:
+                continue  # one annotation per line and form
+            seen.add((use.line, use.form))
             if use.form in removed:
                 # Every use left behind, on any line: the diff took away what
                 # an untouched line relied on.

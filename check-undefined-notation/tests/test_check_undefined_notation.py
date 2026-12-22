@@ -223,6 +223,15 @@ def test_unannounced_display_does_not_introduce(text):
     (r"$\begin{aligned} x \eqdef 1$", set()),
     (r"$\ell \eqdef 2$", set()),
     (r"$\eqdef$ is the defining relation", set()),
+    # An update step assigns; it does not define.
+    (r"Repeat $\vcoef^{(t+1)} \eqdef \vcoef^{(t)} - \steplen g$.", set()),
+    (r"$\vx := \vx - g$", set()),
+    # An accent wraps the defined macro.
+    (r"$\hat{\Nat} \eqdef \cb{0}$", {r"\Nat"}),
+    # A display spanning lines is one piece of math, split at its row breaks.
+    ("$$\n\\Nat\n  \\eqdef \\cb{0, 1}\n$$", {r"\Nat"}),
+    ("$$\n\\begin{aligned}\n\\Nat &\\eqdef 1 \\\\\n\\Int &\\eqdef 2\n"
+     "\\end{aligned}\n$$", {r"\Nat", r"\Int"}),
     # TeX's own commands, and macros right of the relation, are not introduced.
     (r"$\hat{\beta} \eqdef \argmin_b f(b)$", set()),
     (r"$\alpha \eqdef 0.05$", set()),
@@ -232,6 +241,17 @@ def test_unannounced_display_does_not_introduce(text):
 ])
 def test_introduced_macros(text, macros):
     assert cun.introduced_macros(text.split("\n")) == macros
+
+
+@pytest.mark.parametrize("text, macros", [
+    (r"Let $\Nat$ denote $\cb{0}$.", {r"\Nat"}),
+    (r"Here $\vx \in \Nat^n$ denotes a vector.", {r"\vx"}),
+    ("::: {.notation}\n- $n \\in \\Nat$: a count\n:::", {r"\Nat"}),
+])
+def test_head_introduces_more(text, macros):
+    # The head reads "denotes" sentences and every notation-div macro, so a
+    # rewording can hide a removal but never report one.
+    assert cun.introduced_macros(text.split("\n"), lenient=True) == macros
 
 
 def test_announcement_covers_only_the_next_display():
@@ -333,6 +353,42 @@ def test_use_left_of_a_relation_elsewhere_does_not_mask_removal(defined):
     result = run(defined, {"CUN_BASE_REF": "main"})
     assert result.returncode == 1, result.stdout
     assert "::error file=note.qmd,line=1::" in result.stdout
+
+
+@pytest.mark.parametrize("new_def", [
+    # Reworded into psw's "denote" phrasing.
+    "Let $\\Nat$ denote $\\cb{0, 1, 2, \\ldots}$.\n",
+    # Reflowed across lines.
+    "$$\n\\Nat\n  \\eqdef \\cb{0, 1, 2, \\ldots}\n$$\n",
+])
+def test_rewritten_definition_reports_nothing(defined, new_def):
+    (defined / "defs.qmd").write_text(
+        new_def + "Let $\\Pr(X \\in dx)$ denote a small interval.\n")
+    git(defined, "commit", "-qam", "rewrite")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
+    assert "removed the last introduction" not in result.stdout
+
+
+def test_one_annotation_per_line_and_form(defined):
+    (defined / "note.qmd").write_text("Both $\\Nat$ and $\\Nat^2$ are sets.\n")
+    (defined / "defs.qmd").write_text("")
+    git(defined, "commit", "-qam", "drop defs")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.stdout.count("file=note.qmd,line=1::") == 1, result.stdout
+
+
+def test_deleted_update_step_reports_nothing(defined):
+    (defined / "gd.qmd").write_text(
+        "Repeat $\\vcoef^{(t+1)} \\eqdef \\vcoef^{(t)} - g$.\n")
+    (defined / "uses.qmd").write_text("The fit $\\vcoef$ converges.\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "gd")
+    git(defined, "branch", "-f", "main")
+    (defined / "gd.qmd").write_text("Repeat until done.\n")
+    git(defined, "commit", "-qam", "drop step")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
 
 
 def test_introduction_moved_to_another_file_reports_nothing(defined):
