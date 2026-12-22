@@ -18,8 +18,6 @@ plus website-specific checks:
   Gitleaks scan of git history for committed credentials and tokens
 - [`check-non-standard-chars.yml`](check-non-standard-chars.qmd):
   flags non-standard unicode characters, curly quotes, and smart dashes
-- [`check-new-line-breaks.yml`](check-new-line-breaks.qmd):
-  enforces semantic line breaks on modified lines in diffs
 - [`check-typos.yml`](check-typos.qmd):
   crate-ci/typos CLI scan for spelling errors on modified files
 - [`check-ai-tells.yml`](check-ai-tells.qmd):
@@ -37,6 +35,15 @@ plus website-specific checks:
 - [`check-quarto-links.yml`](check-quarto-links.qmd):
   relative links from `.qmd`/`.md`/`.Rmd` sources to pages that do not exist,
   which Quarto only warns about and lychee does not read out of a `.qmd`
+- [`check-bibliography-dois.yml`](check-bibliography-dois.qmd):
+  validates BibTeX bibliography entries in `.bib` files
+
+Four more checks are in the suite but off by default,
+because [`content-checks.yml`](content-checks.qmd) also runs them
+on the lines and images that a pull request adds:
+
+- [`check-new-line-breaks.yml`](check-new-line-breaks.qmd):
+  enforces semantic line breaks on modified lines in diffs
 - [`check-orphaned-images.yml`](check-orphaned-images.qmd):
   tracked images that no source file references (warn-only by default)
 - [`check-typed-output.yml`](check-typed-output.qmd):
@@ -45,10 +52,24 @@ plus website-specific checks:
   flags technical concepts defined in running prose
   rather than formal Quarto definition divs (`::: {#def-...}`)
   (warn-only by default)
-- [`check-bibliography-dois.yml`](check-bibliography-dois.qmd):
-  validates BibTeX bibliography entries in `.bib` files
 
-Every check is enabled by default.
+Turn one on here, such as with `check-typed-output: true`,
+in either of two cases:
+
+- The repository does not call `content-checks.yml`.
+- The repository wants a scan of the whole tree on every run.
+  The last three checks scan the whole tree here,
+  so `check-orphaned-images` also reports an image
+  whose last reference a pull request deletes,
+  which the `content-checks.yml` run does not.
+
+Setting another input of one of the four, such as `orphaned-images-fail`,
+does not turn the check on.
+A repository that calls both workflows and sets `orphaned-images-paths-ignore`
+or a similar input here moves the value to its `.github/content-checks.yml`,
+as `paths-ignore` under that check's name.
+
+Every other check is enabled by default.
 Opt out of any specific check by passing its boolean flag as `false`
 (for example, `check-links: false` to skip link validation
 in an offline environment).
@@ -66,7 +87,7 @@ in an offline environment).
 | `secrets-paths-ignore` | string | `''` | Regex paths to exempt from secrets scan. |
 | `check-non-standard-chars` | boolean | `true` | Enable non-standard character check. |
 | `non-standard-chars-extensions` | string | `'.qmd, .md'` | File extensions to check for non-standard characters. |
-| `check-new-line-breaks` | boolean | `true` | Enable semantic line break check. |
+| `check-new-line-breaks` | boolean | `false` | Enable semantic line break check. |
 | `new-line-breaks-base-ref` | string | `''` | Base ref for diff-scoping new line breaks. |
 | `new-line-breaks-globs` | string | `''` | Globs to check for new line breaks. |
 | `check-typos` | boolean | `true` | Enable typos check. |
@@ -94,17 +115,17 @@ in an offline environment).
 | `lychee-args` | string | `'--exclude-mail'` | Command-line arguments for lychee. Do not pass `--format` or `--output`. |
 | `check-quarto-links` | boolean | `true` | Enable the check for links to missing Quarto pages; blocking or not follows `fail`. |
 | `quarto-links-paths-ignore` | string | `''` | Globs of source files to skip for the Quarto links check. |
-| `check-orphaned-images` | boolean | `true` | Enable the orphaned-images report. |
+| `check-orphaned-images` | boolean | `false` | Enable the orphaned-images report. |
 | `orphaned-images-paths-ignore` | string | `''` | Globs of images to skip. |
 | `orphaned-images-base-ref` | string | `''` | Base ref so only images added since it are reported; empty examines every image. |
 | `orphaned-images-fail` | boolean | `false` | Fail on an orphaned image; the report warns only by default, whatever `fail` says. |
-| `check-typed-output` | boolean | `true` | Enable the check for typed or faked code output. |
+| `check-typed-output` | boolean | `false` | Enable the check for typed or faked code output. |
 | `typed-output-globs` | string | `'*.qmd'` | Space-separated git pathspecs of tracked files to check. |
 | `typed-output-paths-ignore` | string | `''` | Patterns to skip for typed output check. |
 | `typed-output-diff-scoped` | boolean | `false` | Report only findings on lines added since `typed-output-base-ref`. |
 | `typed-output-base-ref` | string | `''` | Base ref for diff-scoped typed output check. |
 | `typed-output-fail` | boolean | `false` | Fail on typed code output; the check warns only by default, whatever `fail` says. |
-| `check-informal-definitions` | boolean | `true` | Enable check for informal definitions in prose. |
+| `check-informal-definitions` | boolean | `false` | Enable check for informal definitions in prose. |
 | `informal-definitions-globs` | string | `'*.qmd'` | Space-separated git pathspecs of tracked files to check. |
 | `informal-definitions-paths-ignore` | string | `''` | Patterns to skip for informal definitions check. |
 | `informal-definitions-diff-scoped` | boolean | `false` | Report only findings on lines added since `informal-definitions-base-ref`. |

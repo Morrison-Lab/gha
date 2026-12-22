@@ -55,6 +55,33 @@ A check runs through `run-check/run-check.sh`,
 which groups its output and titles its annotations.
 The job fails when any check fails, and names the checks that failed.
 
+## Bundle or own caller
+
+Run a bundled check through this workflow by default.
+Give a check its own caller workflow only when one of these conditions holds:
+
+- The check is not bundled,
+  such as `check-links`, `check-generated-files`, `check-answer-space`,
+  `check-source-credits`, or `check-slide-overflow`.
+- The check needs its own runner, trigger, or permissions,
+  such as a weekly run.
+- A ruleset requires the check by its own status name.
+
+Where a repository keeps its own caller of a bundled check,
+turn that check off in the config file and say why,
+so the check does not run twice:
+
+```yaml
+checks:
+  check-term-links: false   # own caller: weekly whole-tree run
+```
+
+[`check-quarto-website.yml`](check-quarto-website.qmd) leaves the checks
+that are also bundled here off by default, for the same reason.
+
+Reviewers: flag a new caller of a bundled check that meets none of the conditions,
+and a caller of a bundled check that the config file leaves on.
+
 ## Config file
 
 The config file is optional.

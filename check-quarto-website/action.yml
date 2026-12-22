@@ -1,10 +1,12 @@
 name: Check Quarto website
 description: >-
   Runs the standard check suite for Quarto website repositories (like Morrison-Lab/qwt):
-  repository hygiene (junk files, secrets, non-standard characters, semantic line breaks,
+  repository hygiene (junk files, secrets, non-standard characters,
   typos, YAML lint, workflow lint, Markdown lint), AI tells, QMD prose linting,
-  lychee link checking, links to missing Quarto pages, orphaned images,
-  typed code output, and bibliography DOI validation.
+  lychee link checking, links to missing Quarto pages,
+  and bibliography DOI validation.
+  Four checks that content-checks also runs are off by default: semantic line breaks,
+  orphaned images, typed code output, and informal definitions.
 inputs:
   fail:
     description: Fail the action when any enabled check reports findings.
@@ -35,7 +37,7 @@ inputs:
     default: '.qmd, .md'
   check-new-line-breaks:
     description: Enforce semantic line breaks on modified lines.
-    default: 'true'
+    default: 'false'
   new-line-breaks-base-ref:
     description: Git ref to diff against for diff-scoped new line break checking.
     default: ''
@@ -119,7 +121,7 @@ inputs:
     default: ''
   check-orphaned-images:
     description: Report tracked images that no source file references (warn-only unless orphaned-images-fail is true).
-    default: 'true'
+    default: 'false'
   orphaned-images-paths-ignore:
     description: Globs of images to skip for the orphaned-images check.
     default: ''
@@ -131,7 +133,7 @@ inputs:
     default: 'false'
   check-typed-output:
     description: Flag typed or faked code output in Quarto sources (warn-only unless typed-output-fail is true).
-    default: 'true'
+    default: 'false'
   typed-output-globs:
     description: Space-separated git pathspecs of tracked files to check for typed output.
     default: '*.qmd'
@@ -149,7 +151,7 @@ inputs:
     default: 'false'
   check-informal-definitions:
     description: 'Flag technical concepts defined in running prose rather than in formal Quarto def divs (::: {#def-...}).'
-    default: 'true'
+    default: 'false'
   informal-definitions-globs:
     description: Space-separated git pathspecs of tracked files to check for informal definitions.
     default: '*.qmd'
