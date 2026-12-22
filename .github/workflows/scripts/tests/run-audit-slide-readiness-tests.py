@@ -6,6 +6,7 @@ Cases:
 - a pending, queued, failed or cancelled run blocks
 - the Dependabot updater run is exempt, pending or not (the 2026-10-28 rule)
 - a site-preview run is exempt, and its name matches its workflow's job id
+- a run GitHub left in progress after it ended is judged by its conclusion (gha#2485)
 - a similarly named run is not exempt
 - a caller-named exemption (the slide job itself) is honoured
 - a listing shorter than total_count fails closed, as does an empty one
@@ -64,6 +65,10 @@ def audit(runs: list[dict], exempt=("Dependabot",), total: int | None = None) ->
 green = [run("test"), run("lint", conclusion="skipped"), run("docs", conclusion="neutral")]
 check("all green or skipped passes", audit(green), 0)
 check("in-progress blocks", audit(green + [run("build", "in_progress", None)]), 1)
+stuck = run("build", "in_progress") | {"completed_at": "2026-12-16T09:39:54Z"}
+check("an ended run stuck in progress passes", audit(green + [stuck]), 0)
+check("an ended run stuck in progress still blocks on failure", audit(green + [stuck | {"conclusion": "failure"}]), 1)
+check("a conclusion with no end time blocks", audit(green + [run("build", "in_progress")]), 1)
 check("queued blocks", audit(green + [run("build", "queued", None)]), 1)
 check("failure blocks", audit(green + [run("build", conclusion="failure")]), 1)
 check("cancelled blocks", audit(green + [run("build", conclusion="cancelled")]), 1)
