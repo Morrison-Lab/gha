@@ -27,6 +27,8 @@ as a proxy for its rule 5, the SHOULD: break after an independent clause.
 It is a proxy rather than a test of the rule,
 since deciding whether a mark ends an *independent* clause needs a parser --
 so a semicolon-delimited list can be flagged too.
+Punctuation is ignored inside an HTML comment that opens and closes on one line,
+such as an allow comment with its reason.
 Of the four marks rule 5 names, only the semicolon has a low enough unparsed
 hit rate to be useful:
 keying on all four flags 50.5% of already-conforming prose,

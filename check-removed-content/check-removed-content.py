@@ -170,7 +170,12 @@ def missing(removed: List[Removed], added: List[str], min_overlap: float,
     # Join with newlines, not spaces: inline math cannot cross a line break,
     # so a "$" on one added line must not pair with a "$" on another and blank
     # out every word between them.
+    # The added lines hold code too, where a bare "<" or "{" (an R "<-") would
+    # still pair with a ">" or "}" many lines on. So text counts as present
+    # when it is found in the joined lines or in the lines read one at a time
+    # (gha#2525).
     pool = trigrams(normalize("\n".join(a.strip() for a in added)))
+    pool |= trigrams([word for a in added for word in normalize(a)])
     found: List[Tuple[str, int, str]] = []
     for path, line, snippet, words in sentences_of(removed, min_words):
         grams = trigrams(words)

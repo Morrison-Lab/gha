@@ -108,14 +108,19 @@ def _abbrev_pattern(forms) -> str:
 
 _ABBREV_RE = re.compile(_abbrev_pattern(_ABBREVS))
 
-# A page locator (`[@key, p. 331]`) is protected only when a digit follows
+# A citation locator (`[@key, p. 331]`) is protected only when a digit follows
 # (gha#998). `p` cannot join `_ABBREVS` outright: that would also protect a
 # genuine boundary after a word "p." before an uppercase sentence. The digit
 # follower is what #878 made a sentence opener, which is how the locator began
 # splitting; `pp.` is already protected by `_ABBREVS`.
 # The accepted cost: a sentence ending in a bare "p." whose next sentence
 # opens with a digit is no longer split (a test pins this).
-_PAGE_LOCATOR_RE = re.compile(r"(?<!\w)(p)\.(?=\s+\d)")
+# The lowercase section, chapter, equation, figure, volume and number locators
+# (`[@key, sec. 4.2]`) are protected by the same rule (gha#2042), at the same
+# cost: `The answer is no. 2 of the cases fail.` is no longer split.
+_LOCATOR_RE = re.compile(
+    r"(?<!\w)(p|sec|ch|eq|fig|vol|no)\.(?=\s+\d)"
+)
 
 # Lowercase abbreviation forms, protected ONLY on the lowercase-follower branch
 # (#389) -- applied *after* the uppercase branch has already run (see
@@ -259,7 +264,7 @@ def split_sentences(text: str) -> List[str]:
         return []
     protected = _ABBREV_RE.sub(lambda m: m.group(1) + _PLACEHOLDER, text)
     protected = _protect_initialisms(protected)
-    protected = _PAGE_LOCATOR_RE.sub(lambda m: m.group(1) + _PLACEHOLDER, protected)
+    protected = _LOCATOR_RE.sub(lambda m: m.group(1) + _PLACEHOLDER, protected)
     protected = _NUM_MARKER_RE.sub(
         lambda m: m.group(1) + m.group(2)[:-1] + _PLACEHOLDER + m.group(3), protected
     )
@@ -275,6 +280,12 @@ def split_sentences(text: str) -> List[str]:
         .replace("!", "\x01")
         .replace("?", "\x02"),
         _LINK_SKIP,
+    )
+    # A comment never renders, so its punctuation ends no sentence (gha#2324).
+    # This runs after the links, which read a comment's own `<!--`.
+    protected = _sub_comments(
+        protected, lambda c: c.replace(".", _PLACEHOLDER)
+        .replace("!", "\x01").replace("?", "\x02")
     )
     protected = _SENT_BREAK_RE.sub(lambda m: m.group(1) + "\n", protected)
     # Protect lowercase abbreviation forms only now, after the uppercase branch
@@ -413,6 +424,43 @@ def _comment_spans(text: str) -> List[Tuple[int, int]]:
         spans.append((k, end + 3))
         k = text.find("<!--", end + 3)
     return spans
+
+
+_COMMENT_TOKEN_RE = re.compile(r"\\.|`+|<!--")
+
+
+def _sub_comments(text: str, repl) -> str:
+    """Replace each closed HTML comment with ``repl(comment)``.
+
+    Reads left to right, so whichever of a comment and a code span opens first
+    hides the other's marks. A ``<!--`` after a backslash opens no comment.
+    """
+    if "<!--" not in text:
+        return text
+    by_len = {}
+    for run in re.finditer(r"`+", text):
+        by_len.setdefault(len(run.group()), []).append(run.start())
+    out: List[str] = []
+    kept = 0
+    token = _COMMENT_TOKEN_RE.search(text)
+    while token:
+        start, pos = token.span()
+        if token.group() == "<!--":
+            end = text.find("-->", pos)
+            if end == -1:
+                break
+            pos = end + 3
+            out.append(text[kept:start])
+            out.append(repl(text[start:pos]))
+            kept = pos
+        elif text[start] == "`":
+            same = by_len.get(pos - start, [])
+            close = bisect.bisect_left(same, pos)
+            if close < len(same):
+                pos = same[close] + pos - start
+        token = _COMMENT_TOKEN_RE.search(text, pos)
+    out.append(text[kept:])
+    return "".join(out)
 
 
 def _regex_spans(pattern):
@@ -696,8 +744,8 @@ _DEFAULT_TABLE_CELLS = False
 def strip_inline_markup(text: str) -> str:
     """Drop non-prose markup, leaving the prose around it.
 
-    Removes inline code spans, link targets, inline HTML tags, autolinks, bare
-    URLs, TeX math, and HTML character entities -- every construct that can
+    Removes HTML comments, inline code spans, link targets, inline HTML tags,
+    autolinks, bare URLs, TeX math, and HTML character entities -- every construct that can
     carry a ``;`` that is not a clause boundary, or inflate a line's length
     without adding visible text.
     The spec sanctions the length half of this directly: rule 13 says a line
@@ -716,6 +764,7 @@ def strip_inline_markup(text: str) -> str:
     ``\\S+`` would have swallowed along with the URL.
     """
     # `]` keeps a bracketed link's visible text attached to its own sentence.
+    text = _sub_comments(text, lambda comment: "")
     text = _drop_code_spans(text)
     text = _sub_link_targets(
         text, lambda target: "]", _LINK_SKIP[1:]

@@ -2447,14 +2447,21 @@ So every widening below is paired with the guard that bounds it, and with the
 case that turns red when the guard is removed.
 
 A citation locator such as `[@h, p. 331]` no longer ends a sentence.
-The protection is `_PAGE_LOCATOR_RE`, a bare `p.` followed by whitespace and a
+The protection is `_LOCATOR_RE`, a bare `p.` followed by whitespace and a
 digit, applied beside `_ABBREV_RE` rather than added to it.
+Lowercase `sec.`, `ch.`, `eq.`, `fig.`, `vol.`, and `no.` get the same
+protection, under the same digit rule and at the same cost (gha#2042).
 `p` stays out of the abbreviation list because `Plot variable p. Then fit it.`
 must still split.
 The accepted cost is that a sentence ending in a bare `p.` before one that
 opens with a digit stays on one line, and
 `test_page_locator_protection_needs_a_digit_follower` pins that cost
 deliberately, so changing it is a decision.
+
+An HTML comment's punctuation is neither a sentence end nor a clause break
+(gha#2324), so a pragma's reason may hold a `;`.
+`_sub_comments` reads only a comment closed on its own line,
+and skips a `<!--` that is escaped or inside a code span.
 
 Inline `$...$` math is stripped before the clause check, so a `;` between
 math arguments is not a clause break.

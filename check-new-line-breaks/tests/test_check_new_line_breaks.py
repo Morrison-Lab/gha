@@ -794,6 +794,71 @@ def test_page_locator_protection_needs_a_digit_follower():
     ]
 
 
+@pytest.mark.parametrize("word", ["sec", "ch", "eq", "fig", "vol", "no"])
+def test_lowercase_locator_before_digit_does_not_split(word):
+    """A citation's `sec. 4.2` locator is not a sentence end (gha#2042)."""
+    line = f"A different line gives different predictions [@h, {word}. 4.2]."
+    assert nlb.split_sentences(line) == [line]
+
+
+@pytest.mark.parametrize("word", ["sec", "ch", "eq", "fig", "vol", "no"])
+def test_lowercase_locator_word_before_a_capital_still_splits(word):
+    line = f"The last word is {word}. Then more text follows."
+    assert nlb.split_sentences(line) == [
+        f"The last word is {word}.", "Then more text follows."
+    ]
+
+
+PRAGMA = "<!-- check-term-links: allow: the verb, not the term; linked earlier -->"
+
+
+def test_punctuation_in_a_comment_is_not_a_break():
+    """A comment never renders, so a pragma's reason is not prose (gha#2324)."""
+    prose = "The forward path adds one predictor at a time and keeps the best one."
+    assert nlb.classify_line(f"{prose} {PRAGMA}") is None
+    assert nlb.classify_line(f"{prose[:-1]} <!-- why. Because it does. -->") is None
+
+
+def test_a_comment_hides_only_itself():
+    prose = "The forward path adds one predictor at a time"
+    late = f"{prose}; the backward path drops one at a time instead {PRAGMA}"
+    assert nlb.classify_line(late) == "clause"
+    assert nlb.classify_line(f"{prose}. Then it stops. {PRAGMA}") == "sentence"
+    # Unclosed, escaped, or shown in a code span: not a comment.
+    assert nlb.classify_line("Type \\<!-- to begin. Then type --> to end.") == "sentence"
+    assert nlb.classify_line(f"{prose} <!-- open; {prose}") == "clause"
+    assert nlb.classify_line(
+        f"{prose} `<!--`; the backward path drops one at a time `-->`"
+    ) == "clause"
+
+
+def test_a_comment_opener_in_a_code_span_does_not_hide_the_next_comment():
+    line = ("Write `<!--` to open a comment, and this line runs on past the "
+            "limit <!-- why; because -->")
+    assert nlb.classify_line(line) is None
+
+
+def test_a_backtick_in_one_comment_does_not_hide_the_next_comment():
+    line = ("<!-- a ` tick --> This line runs on well past the limit so that "
+            "only its length matters here <!-- why; see `x` -->")
+    assert nlb.classify_line(line) is None
+
+
+def test_many_comments_on_one_line_scan_in_linear_time():
+    line = "`a` <!-- b; c --> " * 20000
+    begin = time.perf_counter()
+    nlb._sub_comments(line, lambda comment: "")
+    assert time.perf_counter() - begin < 5
+
+
+@pytest.mark.parametrize("line", [
+    "The answer is no. 2 of the cases still fail.",
+    "Each step takes 3 sec. 10 steps are needed.",
+])
+def test_locator_word_before_a_digit_is_the_accepted_cost(line):
+    assert nlb.split_sentences(line) == [line]
+
+
 def test_digit_start_line_is_flagged_end_to_end():
     """The detector, not just the splitter: a line with a digit-led sentence reports."""
     flagged = nlb.classify_line(

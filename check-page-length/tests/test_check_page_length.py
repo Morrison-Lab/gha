@@ -53,6 +53,26 @@ def test_includes_are_expanded(tmp_path):
     assert cpl.count_math(text) == 5 and len(files) == 2
 
 
+def test_root_relative_includes_are_expanded(tmp_path):
+    """Quarto reads `/site/_sub.qmd` from the project root (gha#2402)."""
+    (tmp_path / "site").mkdir()
+    (tmp_path / "pages").mkdir()
+    (tmp_path / "site" / "_sub.qmd").write_text("$a$ and $b$\n")
+    page = tmp_path / "pages" / "page.qmd"
+    page.write_text("$x$\n\n{{< include /site/_sub.qmd >}}\n")
+    text, files = cpl.expand(str(page), str(tmp_path))
+    assert cpl.count_math(text) == 3
+    assert str(tmp_path / "site" / "_sub.qmd") in files
+
+
+def test_root_relative_include_does_not_read_beside_the_page(tmp_path):
+    (tmp_path / "pages").mkdir()
+    (tmp_path / "pages" / "_sub.qmd").write_text("$a$\n")
+    page = tmp_path / "pages" / "page.qmd"
+    page.write_text("{{< include /_sub.qmd >}}\n")
+    assert cpl.count_math(cpl.expand(str(page), str(tmp_path))[0]) == 0
+
+
 def test_include_cycle_terminates(tmp_path):
     a = tmp_path / "a.qmd"
     a.write_text("{{< include a.qmd >}}\n$x$\n")
@@ -96,6 +116,31 @@ def test_edit_to_an_included_file_flags_the_page(repo):
     rep = cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000)
     assert [(r, f.kind) for r, f in rep.findings] == [("page.qmd", "math")]
     assert rep.findings[0][1].line == 1
+
+
+def test_edit_behind_a_site_name_symlink_flags_the_page(repo):
+    """The notes sites include `/site/_sub.qmd` through a `site -> .` link."""
+    page, sub = make_page(repo, 20)
+    (repo / "site").symlink_to(".")
+    page.write_text(page.read_text().replace("_sub.qmd", "/site/_sub.qmd"))
+    git(repo, "add", "."); git(repo, "commit", "-qm", "base")
+    sub.write_text(sub.read_text() + "One more $z$.\n")
+    git(repo, "add", "."); git(repo, "commit", "-qm", "edit")
+    rep = cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000)
+    assert [(r, f.kind) for r, f in rep.findings] == [("page.qmd", "math")]
+
+
+def test_retargeting_a_symlinked_include_flags_the_page(repo):
+    page, sub = make_page(repo, 20)
+    (repo / "_short.qmd").write_text("Short.")
+    (repo / "_link.qmd").symlink_to("_short.qmd")
+    page.write_text(page.read_text().replace("_sub.qmd", "_link.qmd"))
+    git(repo, "add", "."); git(repo, "commit", "-qm", "base")
+    (repo / "_link.qmd").unlink()
+    (repo / "_link.qmd").symlink_to("_sub.qmd")
+    git(repo, "add", "."); git(repo, "commit", "-qm", "retarget")
+    rep = cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000)
+    assert [(r, f.kind) for r, f in rep.findings] == [("page.qmd", "math")]
 
 
 def test_short_page_is_not_flagged_when_touched(repo):
