@@ -198,6 +198,10 @@ run_check math-letters    check-literal-math-letters/check-literal-math-letters.
   "LML_BASE_REF=$base_ref" "LML_GLOBS=${LML_GLOBS:-*.md *.qmd}" "LML_FAIL=true"
 run_check serial-comma    check-serial-comma/check-serial-comma.py       python_available \
   "SC_BASE_REF=$base_ref" "SC_GLOBS=${SC_GLOBS:-*.md *.qmd}"
+# It counts a `name() {` line inside a quoted shell string too, which neither the
+# tests nor a reviewer noticed before CI did (gha#2602).
+run_check one-function    check-one-function-per-file/check-one-function-per-file.py python_available \
+  "INPUT_BASE_REF=$base_ref" "INPUT_FAIL=true"
 
 if [ "$unavailable_count" -gt 0 ]; then
   printf 'check-diff-scoped: %s check(s) did not run: %s\n' \
