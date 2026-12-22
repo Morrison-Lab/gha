@@ -37,6 +37,14 @@ The check reports three mistakes:
   A heading sentence with no comma and an unlisted verb,
   or a set phrase such as "With replacement",
   takes `<!-- check-heading-titles: allow -->`.
+- **Closing bracket in a theorem-type div's title.**
+  The title of a definition, result, example, or similar div
+  becomes the optional argument of a LaTeX environment in the PDF.
+  LaTeX ends that argument at the first `]` outside braces, even in math,
+  so a title such as `The uniform distribution on $[0, 1]$`
+  breaks the PDF build, which runs only after the merge
+  ([#1997](https://github.com/Morrison-Lab/gha/issues/1997)).
+  Put the bracket in braces, `$[0, 1{]}$`, or reword the title.
 
 The check also reads the title of a fenced div or callout:
 the `####` heading inside a definition, example or exercise div,

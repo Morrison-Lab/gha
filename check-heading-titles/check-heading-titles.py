@@ -31,6 +31,12 @@ Flagged, in a heading the diff adds:
   clause test is a heuristic: a comma-free heading sentence with an unlisted
   verb, or a set phrase such as "With replacement", takes the allow comment.
 
+- **A closing bracket in a theorem-type div's title.** The title of a
+  ``#def-``, ``#thm-``, ``#exm-`` or other theorem-type div becomes the
+  optional argument of a LaTeX environment, which ends at the first ``]``
+  outside braces, even in math. So "The uniform distribution on $[0, \beta]$"
+  breaks the PDF build, which runs only after the merge (gha#1997).
+
 Also flagged, by the same rules: the title of a fenced div or callout,
 which is a heading written inside the div (the ``####`` line that opens a
 definition, example or exercise) or a ``title="..."`` attribute on the div's
@@ -162,8 +168,22 @@ def heading_findings(text: str) -> List[Tuple[str, str]]:
 # with no comma and an unlisted verb ("Under mild conditions the estimator
 # converges") would read here as a bare prepositional phrase, so the
 # prepositional rule skips it.
+# The divs that Quarto writes as \\begin{definition}[title] in a PDF.
+THEOREM_DIV_RE = re.compile(r"#(?:thm|lem|cor|prp|cnj|def|exm|exr|rem|sol|alg)-")
+MATH_SPAN_RE = re.compile(r"(?<!\\)\$([^$]+)(?<!\\)\$|\\\((.+?)\\\)")
 RESULT_DIV_RE = re.compile(r"#(thm|lem|prp|cor|cnj)-")
 TITLE_ATTR_RE = re.compile(r"""(?<![\w-])title\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+
+
+def has_open_bracket(title: str) -> bool:
+    """Whether math in ``title`` holds a ``]`` that no brace group encloses."""
+    for span in MATH_SPAN_RE.finditer(title):
+        depth = 0
+        for ch in re.sub(r"\\[{}]", "", span.group(1) or span.group(2)):
+            depth += (ch == "{") - (ch == "}")
+            if ch == "]" and depth <= 0:
+                return True
+    return False
 
 
 def div_titles(path: str) -> List[Tuple[int, str]]:
@@ -177,14 +197,20 @@ def div_titles(path: str) -> List[Tuple[int, str]]:
 
 def div_titles_in_results(path: str) -> List[Tuple[int, str, bool]]:
     """``div_titles``, each with a flag: is its innermost div a result?"""
+    return [(line, text, bool(RESULT_DIV_RE.search(attrs)))
+            for line, text, attrs in div_titles_with_attrs(path)]
+
+
+def div_titles_with_attrs(path: str) -> List[Tuple[int, str, str]]:
+    """``div_titles``, each with the attributes of its innermost div."""
     lines = hl.read_lines(path)
     if lines is None:
         return []
-    out: List[Tuple[int, str, bool]] = []
+    out: List[Tuple[int, str, str]] = []
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
     in_yaml = bool(lines) and lines[0].strip() == "---"
-    stack: List[bool] = []
+    stack: List[str] = []
     for idx, original in enumerate(lines):
         if in_yaml:
             if idx > 0 and original.strip() in ("---", "..."):
@@ -205,7 +231,7 @@ def div_titles_in_results(path: str) -> List[Tuple[int, str, bool]]:
         dm = ods.DIV_RE.match(raw)
         if dm:
             if dm.group(2):
-                stack.append(bool(RESULT_DIV_RE.search(dm.group(2))))
+                stack.append(dm.group(2))
                 tm = TITLE_ATTR_RE.search(dm.group(2))
                 if tm:
                     out.append((idx + 1, tm.group(1) or tm.group(2),
@@ -223,8 +249,8 @@ def scan_file(path: str, root: str) -> List[Finding]:
     """Findings for the headings and div titles written in ``path`` itself."""
     lines = hl.read_lines(path) or []
     found: List[Finding] = []
-    titles = div_titles_in_results(path)
-    result_lines = {line for line, _, in_result in titles if in_result}
+    titles = div_titles_with_attrs(path)
+    result_lines = {line for line, _, attrs in titles if RESULT_DIV_RE.search(attrs)}
 
     def keep(line: int, kind: str) -> bool:
         return not (kind == "prepositional" and line in result_lines)
@@ -238,9 +264,15 @@ def scan_file(path: str, root: str) -> List[Finding]:
             if keep(heading.line, kind):
                 found.append(Finding(heading.path, heading.line, kind,
                                      message))
-    for line, text, _ in titles:
+    for line, text, attrs in titles:
         if ALLOW_MARKER in lines[line - 1]:
             continue
+        if THEOREM_DIV_RE.search(attrs) and has_open_bracket(text):
+            found.append(Finding(
+                path, line, "bracket",
+                f"The title '{text}' holds a ']' outside braces, which ends the title early "
+                "in the PDF and breaks its build. Fix: put the bracket in braces, as in "
+                "$[0, 1{]}$, use a macro that does, or reword the title (gha#1997)"))
         for kind, message in heading_findings(text):
             if keep(line, kind):
                 found.append(Finding(path, line, kind, message))
@@ -314,9 +346,9 @@ def main() -> int:
         print(f"::{severity} file={f.path},line={f.line}::{f.message}")
     if not report.findings:
         print("No heading is a question, starts with an interrogative, "
-              "or is a bare prepositional phrase.")
+              "is a bare prepositional phrase, or breaks the PDF title.")
         return 0
-    print(f"\n{len(report.findings)} clickbait heading(s).")
+    print(f"\n{len(report.findings)} heading(s) to fix.")
     return 1 if fail else 0
 
 
