@@ -784,6 +784,9 @@ by a script it names) changed since the
 cached render (`preview/prune-stale-freeze.py`), so `clear freezer` is no
 longer needed when only a subfile changed; `quarto-publish.yml` does the same
 when `freeze-cache` is on.
+It also drops those of every page that embeds a changed file.
+The same goes for a page whose code reads a changed file,
+even when a script the page names does the reading.
 A file that a page reads without naming it, such as one passed to
 `knitr::knit_child()` by a computed path, needs a `<glob> <page>` pair in
 `incremental-page-dependencies` (previews) and `page-dependencies` (publishes).

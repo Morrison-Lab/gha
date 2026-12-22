@@ -22,14 +22,20 @@ results of each page that changed, along with every page that:
   `source("R/f.R")` and the like. A script that mentions a changed file
   counts as changed too, however long the chain: a page that names
   `use-torch.R` is stale when only the `import_torch.py` that script runs
-  has changed (Morrison-Lab/dds#76). `SCRIPT_SUFFIXES` lists what counts as a
-  script; or
+  has changed (Morrison-Lab/dds#76). `SCRIPT_SUFFIXES` in `_named_files.py`
+  lists what counts as a script; or
+- embeds a changed page or notebook, or reads one in code, as
+  `readLines("NEWS.md")` does, itself or through a script it names or a module
+  it imports (gha#2629);
+  a link to it or its name in prose doesn't count, since that shows none of
+  its content; or
 - is declared in `PAGE_DEPENDENCIES` as reading a changed file, for a file
-  neither rule can see, such as one read with `knitr::knit_child()` from a
+  no other rule can see, such as one read with `knitr::knit_child()` from a
   path built at render time (gha#2541).
 
-A mention needs the file name. Code that loads a module without its extension,
-such as `import helper` for `helper.py`, is not followed.
+A mention needs the file name, except that `import helper` counts as naming
+`helper.py`. A module named only in a string or a command, such as
+`runpy.run_module("helper")` or `python -m helper`, is not followed.
 
 Matching names over-matches on purpose: an unneeded re-execution costs
 seconds, and a missed one publishes stale output.
@@ -58,7 +64,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+from _named_files import SCRIPT_SUFFIXES, list_named_candidates, with_named_files
 from _page_dependencies import declared_pages, page_dependencies
 
 KEY_SHA_RE = re.compile(r"-([0-9a-f]{40})-\d+$")
@@ -69,11 +77,6 @@ INCLUDE_RE = re.compile(
 )
 
 PAGE_SUFFIXES = {".qmd", ".rmd", ".ipynb", ".md"}
-# Files that can run or read another file on a page's behalf. Following every
-# kind of file instead is worse: `_quarto.yml` and `.gitignore` name most of a
-# repository, so nearly every change then re-runs the pages that name those.
-SCRIPT_SUFFIXES = {".r", ".py", ".jl", ".js", ".mjs", ".cjs", ".ts", ".lua",
-                   ".sh", ".bash", ".sql", ".stan"}
 SKIP_DIRS = {"renv", "node_modules"}
 
 
@@ -104,17 +107,22 @@ def changed_paths(source_sha, repo_root):
     return {line for line in diff.splitlines() if line}
 
 
+def tracked_files(repo_root):
+    """The repository's tracked files, relative to its root."""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=True
+    ).stdout
+    return [name for name in os.fsdecode(listing).split("\0") if name]
+
+
 def script_texts(repo_root):
     """Map each tracked script's path to its text.
 
     A script that is not UTF-8 is still read, with the odd bytes replaced:
     skipping it would drop the names it mentions, and keep a stale page.
     """
-    listing = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=True
-    ).stdout
     texts = {}
-    for name in os.fsdecode(listing).split("\0"):
+    for name in tracked_files(repo_root):
         path = Path(name)
         if path.suffix.lower() not in SCRIPT_SUFFIXES or SKIP_DIRS & set(path.parts):
             continue
@@ -133,7 +141,7 @@ def stale_names(changed, repo_root):
 
     Pages link to each other by file name, so matching a changed page's name
     would invalidate every page that links to it. Pages and subfiles are
-    caught through the include graph instead.
+    caught through the include graph and `_named_files.py` instead.
     """
     names = {Path(path).name for path in changed
              if Path(path).suffix.lower() not in PAGE_SUFFIXES}
@@ -293,10 +301,17 @@ def main():
     for path in changed:
         declared |= declared_pages(path, page_deps, project_dir)
 
+    # `_named_files.py` takes the helpers it needs from this script, whose
+    # hyphenated file name it could not import.
+    helpers = SimpleNamespace(tracked_files=tracked_files, dependencies=dependencies,
+                              PAGE_SUFFIXES=PAGE_SUFFIXES)
+    candidates = list_named_candidates(repo_root, helpers, changed)
+
     stale = []
     for page, frozen in sorted(frozen_pages(freeze_dir, project_dir).items()):
-        if page in declared or is_stale(
-                dependencies(page, project_dir), changed_abs, changed_names):
+        files = with_named_files(page, dependencies(page, project_dir), candidates,
+                                 project_dir, repo_root, helpers)
+        if page in declared or is_stale(files, changed_abs, changed_names):
             shutil.rmtree(frozen)
             stale.append(page.relative_to(project_dir))
 
