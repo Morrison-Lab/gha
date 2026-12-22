@@ -278,6 +278,7 @@ def test_vague_passes_named_sources_code_and_allow_comment():
     "Take two eigenvalues (see [eigenvalue](la.qmd#def-eigenvalue)).",
     "Each random variable (see also [random variables](p.qmd)) has one.",
     "It is a kernel (see [the kernel](k.qmd)).",
+    "Fit by gradient descent, (see [gradient descent](gd.qmd){.external}).",
 ])
 def test_parenref_flags_a_see_link_that_repeats_the_term(text):
     assert [rule for rule, _ in found(text).values()] == ["parenref"]

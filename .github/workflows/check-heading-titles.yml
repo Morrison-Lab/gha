@@ -33,7 +33,7 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow when an added heading is clickbait
+          Fail the workflow when an added heading is flagged
           (else non-blocking). Defaults to true: agents ignore warnings
           (Ezra, 2026-11-02).
         type: boolean

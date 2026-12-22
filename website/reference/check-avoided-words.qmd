@@ -62,6 +62,8 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   `gradient descent (see [Gradient Descent](gd.qmd))` does not pass,
   because the link repeats the words before it
   ([#2036](https://github.com/Morrison-Lab/gha/issues/2036)).
+  Runs with `whole-tree: true` on 2026-12-22 found two such links in psc,
+  both of that form, and none in 17 other notes repositories.
   Source: Ezra's review of mds, 2026-11-02 (gha#1402).
   This rule fails the run whatever `fail` says.
 - **A definition crossref used as a noun.**

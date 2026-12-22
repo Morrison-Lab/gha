@@ -213,8 +213,8 @@ PARENREF_RE = re.compile(
     r"|[^\s(]\s+\(\[[^\]]+\]\([^)\s]+\)\)"
     # "gradient descent (see [Gradient Descent](gd.qmd))": the link repeats the
     # words before it, up to a plural (gha#2036).
-    r"|(?<![\w'-])(?P<named>[\w'-]+(?: [\w'-]+){0,5}?)s?[*_]{0,3}"
-    r"\s+\(see(?: also)?\s+\[(?:an? |the )?(?P=named)s?\]\([^)\s]+\)\)"
+    r"|(?<![\w'-])(?P<named>[\w'-]+(?: [\w'-]+){0,5}?)s?[*_]{0,3},?"
+    r"\s+\(see(?: also)?\s+\[(?:an? |the )?(?P=named)s?\]\([^)\s]+\)(?:\{[^}]*\})?\)"
 )
 # A definition crossref used as a noun phrase, "an @def-x" or "which is
 # @def-x with b = 0": it renders "which is Definition 3 with b = 0", where the
