@@ -241,3 +241,66 @@ def test_defaults_agree():
     assert "default: true" in workflow.split("  require-paired:")[1]
     assert "C3D_REQUIRE_PAIRED: ${{ inputs.require-paired }}" in action
     assert "require-paired: ${{ inputs.require-paired }}" in workflow
+    assert c3d._DEFAULT_ASPECT_FAIL is True
+    assert "default: 'true'" in action.split("aspect-fail:")[1].split("runs:")[0]
+    assert "default: true" in workflow.split("aspect-fail:")[1].split("jobs:")[0]
+
+
+def scenes(text: str, keep=None):
+    return c3d.scan_scenes(text.split("\n"), keep)
+
+
+@pytest.mark.parametrize("engine, call", [
+    ("r", "plot_ly() |> add_surface(z = z) |> layout(scene = list(xaxis = ax))"),
+    ("r", 'plot_ly(x = x, y = y, z = z, type = "scatter3d")'),
+    ("r", 'add_trace(p, type = "surface", z = z)'),
+    ("python", "go.Figure(go.Surface(z=z))"),
+    ("python", "fig.add_trace(go.Scatter3d(x=x, y=y, z=z))"),
+    ("python", "px.scatter_3d(d, x='a', y='b', z='c')"),
+    ("python", "fig.add_trace({'type': 'surface', 'z': z})"),
+    ("python", "fig.add_trace(go.Cone(x=x, y=y, z=z))"),
+    ("r", "add_mesh(p, x = x, y = y, z = z)"),
+    ("r", "add_surface(p, z = z)  # TODO: set aspectmode"),
+])
+def test_a_scene_with_no_aspectmode_is_flagged(engine, call):
+    assert scenes(f"```{{{engine}}}\n{call}\n```\n") == [2]
+
+
+@pytest.mark.parametrize("text", [
+    "```{r}\nadd_surface(p, z = z) |>\n  layout(scene = list(aspectmode = 'cube'))\n```\n",
+    "```{python}\ngo.Surface(z=z)\nfig.update_scenes(aspectmode='data')\n```\n",
+    "```{python}\ngo.Surface(z=z)\nfig.update_layout(scene_aspectmode='cube')\n```\n",
+    "```{python}\ngo.Surface(z=z)\nfig.update_layout(scene2_aspectmode='cube')\n```\n",
+    "```{r}\nadd_surface(p, z = z) |>\n  layout(scene = list(aspectratio = list(x = 1, y = 1, z = 1)))\n```\n",
+    "```r\nadd_surface(p, z = z)\n```\n",
+    "<!-- aspectmode-ok: scene_layout() sets it -->\n```{r}\nadd_surface(p, z = z)\n```\n",
+    "<!--\n```{r}\nadd_surface(p, z = z)\n```\n-->\n",
+    "```{r}\n# add_surface(p, z = z)\n```\n",
+    "```{r}\nplot_ly(z = z, type = 'contour')\n```\n",
+])
+def test_these_chunks_need_no_aspectmode(text):
+    assert scenes(text) == []
+
+
+def test_a_commented_aspectmode_and_an_empty_reason_do_not_count():
+    body = "```{r}\n# aspectmode = 'cube'\nadd_surface(p, z = z)\n```\n"
+    assert scenes(body) == [3]
+    assert scenes("<!-- aspectmode-ok: -->\n" + body) == [4]
+
+
+def test_only_a_chunk_with_an_added_line_is_judged():
+    doc = chunk("add_surface(p, z = z)") + "\n" + chunk("add_surface(q, z = z)")
+    assert scenes(doc, {6}) == [6]
+    assert scenes(doc, {4}) == []
+
+
+@pytest.mark.parametrize("fail, code", [("true", 1), ("false", 0)])
+def test_main_exit_code_follows_aspect_fail(tmp_path, monkeypatch, capsys, fail, code):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "a.qmd").write_text(chunk("add_surface(p, z = z)"))
+    subprocess.run(["git", "init", "-q"], check=True)
+    subprocess.run(["git", "add", "a.qmd"], check=True)
+    monkeypatch.setenv("C3D_WHOLE_TREE", "true")
+    monkeypatch.setenv("C3D_ASPECT_FAIL", fail)
+    assert c3d.main() == code
+    assert "file=a.qmd,line=2" in capsys.readouterr().out

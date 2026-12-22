@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a contour or level-curve plot that has no matching 3D surface plot.
+Flag a contour or level-curve plot that has no matching 3D surface plot, and
+a plotly 3D scene that leaves its aspect ratio to plotly.
 
 The lab's rule (Ezra, 2026-11-03; Morrison-Lab/gha#1443): every contour plot
 of a function of two variables gets a matching 3D surface plot of the same
@@ -22,6 +23,17 @@ A file has a 3D plot when any of these holds:
 - it holds an HTML comment ``<!-- no-3d: reason -->`` with a non-empty
   reason, for a contour plot that is not of a function of two variables, such
   as a density estimated from data.
+
+The second rule (gha#1993, from Ezra's question of 2026-11-12 about a 3D figure
+on lds) reads each executable chunk that draws a plotly 3D trace
+(``add_surface``, ``add_mesh``, ``type = "surface"``, ``"scatter3d"``, or
+another 3D type, ``go.Surface``, ``go.Scatter3d``, or another 3D class,
+``px.scatter_3d``, ``px.line_3d``). A trace that names no type, as in
+``plot_ly(x = ~a, y = ~b, z = ~c)``, is not seen. The chunk must set
+``aspectmode`` or ``aspectratio``. Plotly's default,
+``"auto"``, scales each axis to its data unless one range is more than four
+times the others, so the box can draw tall and thin. The comment
+``<!-- aspectmode-ok: reason -->`` anywhere in the file exempts the file.
 
 Whole paths are exempt through ``paths-ignore``.
 
@@ -56,7 +68,10 @@ Configuration (environment variables, set by the composite action):
                     skip the check.
   C3D_GLOBS         Space-separated git pathspecs (default: '*.qmd').
   C3D_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
-  C3D_FAIL          "true" => fail on a finding; default "false".
+  C3D_FAIL          "true" => fail on a contour plot with no 3D plot; default
+                    "false".
+  C3D_ASPECT_FAIL   "true" => fail on a 3D scene with no aspectmode; default
+                    "true".
   C3D_WHOLE_TREE    "true" => scan every tracked matching file in full.
   C3D_REQUIRE_PAIRED  "false" => accept a 3D plot outside the contour's figure.
 """
@@ -97,6 +112,7 @@ from includes import resolve_include  # noqa: E402
 DEFAULT_GLOBS = "*.qmd"
 PAGE_GLOBS = ("*.qmd", "*.Rmd", "*.md")
 _DEFAULT_FAIL = False
+_DEFAULT_ASPECT_FAIL = True
 
 ADVICE = (
     "add a 3D surface plot of the same function as a second subfigure, in one "
@@ -129,6 +145,23 @@ INCLUDE_3D_RE = re.compile(r"\{\{<\s*include\s+\S*[-_]3d\.qmd")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s\"'>]+)")
 FIG_ID_RE = re.compile(r"(?:^|[\s{])#fig-")
 EXEMPT_RE = re.compile(r"<!--\s*no-3d:\s*(?!-->)\S")
+
+SCENE_RE = re.compile(
+    r"\badd_(?:surface|mesh)\s*\("
+    r"|\btype[\"']?\s*[=:]\s*[\"'](?:surface|scatter3d|mesh3d|cone|streamtube|isosurface|volume)[\"']"
+    r"|\bgo\.(?:Surface|Scatter3d|Mesh3d|Cone|Streamtube|Isosurface|Volume)\b"
+    r"|\bpx\.(?:scatter|line)_3d\b")
+# An aspectratio puts the scene in "manual" mode, so it is a stated choice too.
+ASPECT_RE = re.compile(r"\b(?:scene\d*_)?aspect(?:mode|ratio)\b")
+CODE_COMMENT_RE = re.compile(r"(?:^|\s)#.*")
+ASPECT_OK_RE = re.compile(r"<!--\s*aspectmode-ok:\s*(?!-->)\S")
+EXECUTABLE_RE = re.compile(r"\s*\{(?:r|python|julia)\b", re.IGNORECASE)
+ASPECT_ADVICE = (
+    "set the scene's aspectmode (or an aspectratio), usually to \"cube\", or to \"data\" when the axes "
+    "share a unit (R: layout(scene = list(aspectmode = \"cube\")); Python: "
+    "fig.update_scenes(aspectmode=\"cube\")), or add <!-- aspectmode-ok: reason --> "
+    "to the file (gha#1993)"
+)
 
 
 class Figure(NamedTuple):
@@ -279,12 +312,45 @@ def load_corpus(globs: List[str]) -> Corpus:
     return Corpus(pages)
 
 
+def scan_scenes(lines: List[str], keep: Optional[Set[int]]) -> List[int]:
+    """Lines of the first 3D call in each kept chunk with no ``aspectmode``."""
+    if any(ASPECT_OK_RE.search(line) for line in lines):
+        return []
+    found: List[int] = []
+    fence: Optional[Tuple[str, int]] = None
+    in_comment = executable = has_aspect = False
+    start = call = 0
+    for number, raw in enumerate(lines, 1):
+        if fence is None:
+            raw, in_comment = ods.strip_comments(raw, in_comment)
+        m = ods.FENCE_RE.match(raw)
+        if fence is None:
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                fence = (m.group(1)[0], len(m.group(1)))
+                executable = bool(EXECUTABLE_RE.match(m.group(2)))
+                start, call, has_aspect = number, 0, False
+            continue
+        if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
+                and not m.group(2).strip()):
+            fence = None
+            if (executable and call and not has_aspect
+                    and (keep is None or any(start <= n <= number for n in keep))):
+                found.append(call)
+            continue
+        raw = CODE_COMMENT_RE.sub("", raw)
+        has_aspect = has_aspect or bool(ASPECT_RE.search(raw))
+        if not call and SCENE_RE.search(raw):
+            call = number
+    return found
+
+
 class Report(NamedTuple):
     findings: List[Tuple[str, int, str]]  # (path, line of the first contour call, message)
     files: int
     lines: int
     figures: int
     skipped: bool
+    scenes: Tuple[Tuple[str, int], ...] = ()  # (path, line of the first 3D call)
 
 
 def run_check(base_ref: str, globs: List[str], ignores: list,
@@ -316,6 +382,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
 
     findings: List[Tuple[str, int, str]] = []
     corpus: Optional[Corpus] = None
+    scenes: List[Tuple[str, int]] = []
     files = lines = figures = 0
     for rel in sorted(wanted):
         content = diffscope.read_lines(rel)
@@ -326,6 +393,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         lines += len(content) if keep is None else len(keep)
         missing, seen = scan_file(content, keep, rel)
         figures += seen
+        scenes.extend((rel, line) for line in scan_scenes(content, keep))
         if seen and (missing or require_paired):
             corpus = corpus or load_corpus(globs)
         if missing and corpus and rel in corpus.pages:
@@ -339,7 +407,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         findings.extend((rel, f.first_call, "Contour plot and its 3D surface plot are "
                          f"separate figures. Fix: {PAIR_ADVICE}")
                         for f in unpaired(content, keep, rel, corpus))
-    return Report(findings, files, lines, figures, False)
+    return Report(findings, files, lines, figures, False, tuple(scenes))
 
 
 def main() -> int:
@@ -348,6 +416,7 @@ def main() -> int:
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("C3D_PATHS_IGNORE", "")))
     fail = diffscope.env_flag("C3D_FAIL", _DEFAULT_FAIL)
+    aspect_fail = diffscope.env_flag("C3D_ASPECT_FAIL", _DEFAULT_ASPECT_FAIL)
     whole_tree = diffscope.env_flag("C3D_WHOLE_TREE", False)
 
     require_paired = diffscope.env_flag("C3D_REQUIRE_PAIRED", True)
@@ -371,11 +440,17 @@ def main() -> int:
     severity = "error" if fail else "warning"
     for rel, line, message in report.findings:
         print(f"::{severity} file={rel},line={line}::{message}")
+    aspect_severity = "error" if aspect_fail else "warning"
+    for rel, line in report.scenes:
+        print(f"::{aspect_severity} file={rel},line={line}::3D scene leaves its aspect "
+              f"ratio to plotly. Fix: {ASPECT_ADVICE}")
     if not report.findings:
         print("Every examined contour figure has a 3D plot or a stated exemption.")
-        return 0
-    print(f"\n{len(report.findings)} contour figure(s) need a paired 3D plot.")
-    return 1 if fail else 0
+    else:
+        print(f"\n{len(report.findings)} contour figure(s) need a paired 3D plot.")
+    if report.scenes:
+        print(f"{len(report.scenes)} 3D scene(s) set no aspectmode or aspectratio.")
+    return 1 if (report.findings and fail) or (report.scenes and aspect_fail) else 0
 
 
 if __name__ == "__main__":

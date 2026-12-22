@@ -7,6 +7,8 @@ description: >-
   beside a `<name>-3d.qmd` sibling, or holds `<!-- no-3d: reason -->`.
   Scoped to lines a diff adds (an added line whose exact text was also
   deleted in the same diff counts as moved). Warn-only by default.
+  Also fails a chunk that draws a plotly 3D scene and sets no `aspectmode`
+  (gha#1993).
 inputs:
   python-version:
     description: Python version to set up.
@@ -48,6 +50,11 @@ inputs:
       Also report a contour plot whose 3D plot is a separate figure rather
       than a subfigure of the same `#fig-` div (gha#1999).
     default: 'true'
+  aspect-fail:
+    description: >-
+      Fail the action when a plotly 3D scene sets no `aspectmode` (else
+      warning annotations only). Defaults to 'true'.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -65,4 +72,5 @@ runs:
         C3D_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         C3D_FAIL: ${{ inputs.fail }}
         C3D_REQUIRE_PAIRED: ${{ inputs.require-paired }}
+        C3D_ASPECT_FAIL: ${{ inputs.aspect-fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-contour-3d.py"

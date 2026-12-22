@@ -4091,6 +4091,36 @@ jobs:
         run: |
           set -euo pipefail
           [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
+      # A plotly 3D scene with no aspectmode fails by default (gha#1993).
+      - name: Stage a 3D scene with no aspectmode
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' '```{r}' 'add_surface(p, z = z)' '```' > _ci-c3d/page.qmd
+          git add -f _ci-c3d/page.qmd
+      - name: Check the staged scene, expecting a failure
+        id: c3d-aspect-expected-failure
+        continue-on-error: true
+        uses: ./check-contour-3d
+        with:
+          whole-tree: 'true'
+          globs: '_ci-c3d/**'
+      - name: Assert the scene failed the call
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.c3d-aspect-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-contour-3d to fail on a scene with no aspectmode, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check the staged scene with aspect-fail off
+        uses: ./check-contour-3d
+        with:
+          whole-tree: 'true'
+          globs: '_ci-c3d/**'
+          aspect-fail: 'false'
       - name: Remove the staged plot
         if: always()
         shell: bash

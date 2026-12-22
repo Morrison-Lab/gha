@@ -4,6 +4,7 @@
 # when a PR adds a line to its code chunk.
 # Put both plots in one #fig- div, as two subfigures, or <!-- no-3d: reason --> in the file.
 # Warn-only by default.
+# Also fails a plotly 3D scene that sets no aspectmode.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check contour 3D plots
 
@@ -22,4 +23,5 @@ jobs:
     #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
     #   fail: true                             # block on a finding (defaults to false)
     #   require-paired: false                  # accept a 3D plot in a separate figure
+    #   aspect-fail: false                     # only warn on a scene with no aspectmode
     #   whole-tree: true                       # scan every file, not just a PR's additions
