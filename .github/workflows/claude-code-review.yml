@@ -347,10 +347,14 @@ jobs:
         github.event.sender.type != 'Bot'
       )
     # Separate from the canceling review group. Queue behind another run's
-    # stash or restore rather than cancelling it mid-DELETE.
+    # stash or restore rather than cancelling it mid-DELETE. `queue: max`
+    # lets several jobs wait in the group. Without it a new pending job
+    # cancels the one already waiting, so a run could lose its stash, and
+    # with it the review, or a restore could be dropped (gha#2179).
     concurrency:
       group: claude-review-stash-${{ github.event.pull_request.number || inputs.pr-number }}
       cancel-in-progress: false
+      queue: max
     runs-on: ${{ inputs.gate-runs-on || inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -1740,16 +1744,16 @@ jobs:
   # A superseded run that stashed nothing is the exception
   # (Morrison-Lab/lds#2979): its gather-context or its model job was
   # cancelled, and gather-context did not report stashed=true. Such a run
-  # has no review to post and no reviewers to restore. Entering the stash
-  # group anyway does harm, because GitHub keeps one pending job per group
-  # and a new pending job cancels the one already waiting. So this run's
-  # post-review would cancel the newer run's pending gather-context, and
-  # neither run would post a review ("no stash-head").
+  # has no review to post and no reviewers to restore, so it stays out of
+  # the stash group and holds up no newer run.
   # A run that reported stashed=true still runs post-review to restore its
-  # reviewers, so that one order remains (gha#2179). stashed=true is
-  # written before the reviewer DELETE, so a run that removed reviewers
-  # always qualifies for its restore. A newer pending gather-context can
-  # still cancel that restore while it waits (also gha#2179).
+  # reviewers. stashed=true is written before the reviewer DELETE, and the
+  # runner reads a job's outputs when the job ends, cancelled or not
+  # (actions/runner JobExtension.cs, FinalizeJob). So a run cancelled after
+  # the DELETE should still qualify for its restore. No run has measured
+  # whether GitHub passes a cancelled job's outputs on to later jobs.
+  # `queue: max` on the group keeps that restore and a newer run's
+  # gather-context from cancelling each other while they wait (gha#2179).
   post-review:
     needs: [gather-context, claude-review]
     if: >-
@@ -1760,9 +1764,11 @@ jobs:
         needs.claude-review.result != 'cancelled'))
     # Same non-canceling group as gather-context so a superseded restore
     # queues behind a newer stash rather than cancelling the new model job.
+    # `queue` must match gather-context's.
     concurrency:
       group: claude-review-stash-${{ github.event.pull_request.number || inputs.pr-number }}
       cancel-in-progress: false
+      queue: max
     runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:

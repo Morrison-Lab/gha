@@ -646,6 +646,11 @@ def check_workflow(
             "(does not cancel in-progress writes)",
         )
         check(
+            conc.get("queue") == "max",
+            f"{name} sets `queue: max`, so a waiting stash or restore is not "
+            "cancelled by the next one (gha#2179)",
+        )
+        check(
             str(conc.get("group") or "") != conc_review,
             f"{name} does not share the canceling review group "
             "(a cancelled run's post-review would cancel the new model job)",
@@ -663,15 +668,15 @@ def check_workflow(
             concurrency_of("require-clean-verdict") is None,
             "require-clean-verdict sits in neither concurrency group",
         )
-    # lds#2979: a superseded run that stashed nothing must not enter the stash
-    # group, or its pending post-review cancels the newer run's pending
-    # gather-context and no review posts. Compared whole, so a condition that
+    # lds#2979: a superseded run that stashed nothing has nothing to post or
+    # restore, so it must not enter the stash group and hold up a newer run.
+    # Compared whole, so a condition that
     # merely contains the arm (`always() || (...)`) does not pass.
     post_if = " ".join(str(post.get("if") or "").split())
     check(
         post_if == POST_REVIEW_IF,
         "post-review skips a superseded run that stashed nothing "
-        "(a superseded run must not cancel the newer run's stash, lds#2979)",
+        "(such a run must not hold up a newer run's stash, lds#2979)",
     )
     # The text match above cannot see a condition wrong in both copies, so
     # evaluate the workflow's own `if:` over every result combination too.
@@ -1363,6 +1368,7 @@ def run_self_test() -> int:
             "    concurrency:\n"
             "      group: claude-review-stash-${{ github.event.pull_request.number || inputs.pr-number }}\n"
             "      cancel-in-progress: false\n"
+            "      queue: max\n"
         )
         good_wf.write_text(
             f"""
@@ -2153,6 +2159,23 @@ runs:
             False,
             "does not cancel in-progress writes",
         )
+
+        queue_parts = good_wf.read_text().split("      queue: max\n")
+        assert len(queue_parts) == 3, "fixture has one queue line per stash job"
+        for index, job in enumerate(("gather-context", "post-review")):
+            kept = ["      queue: max\n"] * 2
+            kept[index] = ""
+            single_queue = root / f"single-queue-{job}.yml"
+            single_queue.write_text(
+                queue_parts[0] + kept[0] + queue_parts[1] + kept[1]
+                + queue_parts[2]
+            )
+            failures += expect(
+                f"{job} with one pending slot in the stash group fails",
+                run(single_queue, good_action),
+                False,
+                f"{job} sets `queue: max`",
+            )
 
         no_preempt = root / "no-preempt.yml"
         no_preempt.write_text(

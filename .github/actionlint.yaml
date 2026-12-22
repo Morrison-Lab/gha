@@ -1,0 +1,8 @@
+# actionlint v1.7.12, the newest release on 2026-12-21, does not know GitHub's
+# `concurrency.queue` key and reports it as unexpected.
+# https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues
+# Remove this entry once lint-workflows pins a release that knows the key.
+paths:
+  .github/workflows/claude-code-review.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
