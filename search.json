@@ -652,7 +652,7 @@
     "href": "reference/check-axis-titles.html#permissions",
     "title": "check-axis-titles.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -664,7 +664,7 @@
     "href": "reference/check-axis-titles.html#example",
     "title": "check-axis-titles.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-axis-titles.yml in your repo.\n# Diff-scoped check: flags an axis title made only of a symbol or expression\n# (\"x\", \"f(x)\") when a PR adds it. Name the quantity in plain words, or add axis-title-ok: reason.\n# Blocking by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check axis titles\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-axis-titles.yml@v3\n    # with:\n    #   globs: '*.qmd *.Rmd *.R *.py'      # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   fail: true                             # set false to warn only (defaults to true)\n    #   whole-tree: true                       # scan every file, not just a PR's additions\nSee examples/check-axis-titles.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-axis-titles.yml in your repo.\n# Diff-scoped check: flags an axis title made only of a symbol or expression\n# (\"x\", \"f(x)\") when a PR adds it. Name the quantity in plain words, or add axis-title-ok: reason.\n# Blocking by default.\n# It needs only contents: read, granted on the job.\nname: Check axis titles\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-axis-titles.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.Rmd *.R *.py'      # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n      # fail: true                             # set false to warn only (defaults to true)\nSee examples/check-axis-titles.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2848,7 +2848,7 @@
     "href": "reference/check-citation-locators.html#permissions",
     "title": "check-citation-locators.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2860,7 +2860,7 @@
     "href": "reference/check-citation-locators.html#example",
     "title": "check-citation-locators.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-citation-locators.yml in your repo.\n# Diff-scoped check: flags a line a PR adds where \"and\" or \"&\" cuts a\n# citation locator in two, such as \"[@key, Sections 1.1 and 4.1]\", which\n# prints \"[4, Sec. 1.1] and 4.1\", with the tail outside the citation.\n# Fails by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check citation locators\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-citation-locators.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn only (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\nSee examples/check-citation-locators.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-citation-locators.yml in your repo.\n# Diff-scoped check: flags a line a PR adds where \"and\" or \"&\" cuts a\n# citation locator in two, such as \"[@key, Sections 1.1 and 4.1]\", which\n# prints \"[4, Sec. 1.1] and 4.1\", with the tail outside the citation.\n# Fails by default.\n# It needs only contents: read, granted on the job.\nname: Check citation locators\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-citation-locators.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn only (defaults to true)\nSee examples/check-citation-locators.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5128,7 +5128,7 @@
     "href": "reference/check-ball-neighborhoods.html#permissions",
     "title": "check-ball-neighborhoods.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5140,7 +5140,7 @@
     "href": "reference/check-ball-neighborhoods.html#example",
     "title": "check-ball-neighborhoods.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-ball-neighborhoods.yml in your repo.\n# Diff-scoped check: flags a neighborhood written as a norm inequality, such as\n# `\\norm{\\vx - \\vx^*} &lt; \\delta`, on lines a PR adds, and suggests membership in\n# a ball, `\\vx \\in \\ball{\\vx^*}{\\delta}`.\n# Blocks by default; existing pages never block, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check neighborhoods written as norm inequalities\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-ball-neighborhoods.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-ball-neighborhoods.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-ball-neighborhoods.yml in your repo.\n# Diff-scoped check: flags a neighborhood written as a norm inequality, such as\n# `\\norm{\\vx - \\vx^*} &lt; \\delta`, on lines a PR adds, and suggests membership in\n# a ball, `\\vx \\in \\ball{\\vx^*}{\\delta}`.\n# Blocks by default; existing pages never block, since only added lines count.\n# It needs only contents: read, granted on the job.\nname: Check neighborhoods written as norm inequalities\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-ball-neighborhoods.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn instead of block (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-ball-neighborhoods.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5356,7 +5356,7 @@
     "href": "reference/check-code-similarity.html#permissions",
     "title": "check-code-similarity",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed — unless your corpus lives in a private second repository, in which case the checkout of that repository needs a token which can read it.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block. If your corpus lives in a private second repository, the checkout of that repository also needs a token which can read it.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -6847,7 +6847,7 @@
     "href": "reference/check-contour-3d.html#permissions",
     "title": "check-contour-3d.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -6859,7 +6859,7 @@
     "href": "reference/check-contour-3d.html#example",
     "title": "check-contour-3d.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-contour-3d.yml in your repo.\nname: Check contour 3D plots\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-contour-3d.yml@v3\n    # with:\n    #   fail: true         # block on a finding (defaults to false)",
+    "text": "Example\n# Copy to .github/workflows/check-contour-3d.yml in your repo.\nname: Check contour 3D plots\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-contour-3d.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # fail: true         # block on a finding (defaults to false)",
     "crumbs": [
       "Overview",
       "Reference",
@@ -7651,7 +7651,7 @@
     "href": "reference/claude-code-review.html",
     "title": "claude-code-review.yml",
     "section": "",
-    "text": "Run a read-only Claude review of a pull request (the code-review plugin). By default, callers run it only on dispatched runs (for @claude review via claude.yml), which posts a consolidated summary. If the caller also enables a pull_request trigger, it can run automatically on PR updates. GitHub suppresses pull_request workflow runs when a pull request has merge conflicts with the target branch (gha#859). A direct /review path is available too, but only if the caller also enables issue_comment. claude.yml dispatches it via workflow_dispatch; keep the stub named claude-code-review.yml (or set claude.yml’s review-workflow-file to match) so the dispatch resolves.\nIf you have disabled claude.yml, enable issue_comment in the stub and set the repository variable CLAUDE_AGENT_DISABLED to true, so its dispatch-on-comment job also accepts an @claude review mention. Both are required: that job only ever runs on an issue_comment event, so the variable on its own changes nothing. Without them a repo with the agent off has no mention path, and the phrasing people reach for silently does nothing. Leave the variable unset while the agent is live, or the mention is answered twice.",
+    "text": "Run a read-only Claude review of a pull request (the code-review plugin). By default, callers run it only on dispatched runs (for @claude review via claude.yml), which posts a consolidated summary. If the caller also enables a pull_request trigger, it can run automatically on PR updates. GitHub suppresses pull_request workflow runs when a pull request has merge conflicts with the target branch (gha#859). A direct /review path is available too, but only if the caller also enables issue_comment. claude.yml dispatches it via workflow_dispatch; keep the stub named claude-code-review.yml (or set claude.yml’s review-workflow-file to match) so the dispatch resolves.\nIf you have disabled claude.yml, enable issue_comment in the stub and set the repository variable CLAUDE_AGENT_DISABLED to true, so its dispatch-on-comment job also accepts an @claude review mention. Both are required: that job only ever runs on an issue_comment event, so the variable on its own changes nothing. Without them a repo with the agent off has no mention path, and the phrasing people reach for silently does nothing. Leave the variable unset while the agent is live, or the mention is answered twice.\nGitHub reads @name in a comment as the user with that name, and notifies that person. A review of a notes repository is full of such names, because a cross-reference (@mcs:thm-append-length) and a citation key (@hastie2009esl) look the same. So the workflow puts each one that is outside code into a &lt;code&gt; element before it posts, and the prompt asks the reviewer to write them in code spans. @claude, @codex, and @copilot stay as they are.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9007,7 +9007,7 @@
     "href": "reference/check-bibliography-dois.html#permissions",
     "title": "check-bibliography-dois.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9019,7 +9019,7 @@
     "href": "reference/check-bibliography-dois.html#example",
     "title": "check-bibliography-dois.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-bibliography-dois.yml in your repo.\nname: Check Bibliography DOIs\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3\n    # with:\n    #   exclude-keys: vapnik1998   # BibTeX keys without DOIs to skip\n    #   install-quarto: false\n    #   no-metadata-check: false\n    #   include-submodules: false              # true also scans .bib files inside submodules\n    #   runs-on: private-runner               # self-hosted runner label (private repositories only)\nSee examples/check-bibliography-dois.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-bibliography-dois.yml in your repo.\nname: Check Bibliography DOIs\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3\n    # with:\n    #   exclude-keys: vapnik1998   # BibTeX keys without DOIs to skip\n    #   install-quarto: false\n    #   no-metadata-check: false\n    #   include-submodules: false              # true also scans .bib files inside submodules\n    #   runs-on: private-runner               # self-hosted runner label (private repositories only)\nSee examples/check-bibliography-dois.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9043,7 +9043,7 @@
     "href": "reference/check-ai-tells.html#usage",
     "title": "check-ai-tells",
     "section": "Usage",
-    "text": "Usage\njobs:\n  check-ai-tells:\n    uses: Morrison-Lab/gha/.github/workflows/check-ai-tells.yml@v3\n    with:\n      fail: false\n      # runs-on: private-runner  # self-hosted runner label (private repositories only)",
+    "text": "Usage\npermissions: {}\n\njobs:\n  check-ai-tells:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-ai-tells.yml@v3\n    with:\n      fail: false\n      # runs-on: private-runner  # self-hosted runner label (private repositories only)",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9103,7 +9103,7 @@
     "href": "reference/check-definite-antecedents.html#permissions",
     "title": "check-definite-antecedents.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9379,7 +9379,7 @@
     "href": "reference/check-bare-mid.html#permissions",
     "title": "check-bare-mid.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9391,7 +9391,7 @@
     "href": "reference/check-bare-mid.html#example",
     "title": "check-bare-mid.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-bare-mid.yml in your repo.\n# Diff-scoped check: flags a bare `\\mid` in math on lines a PR adds, and\n# suggests `\\condE`, `\\condVar`, `\\condCov`, `\\condPr`, `\\condpmf`, `\\condpdf`,\n# `\\condcdf`, `\\given` or `\\setbuild` from the macros library.\n# Blocks by default; existing pages never block, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check bare mid in math\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-bare-mid.yml@v3\n    # with:\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-bare-mid.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-bare-mid.yml in your repo.\n# Diff-scoped check: flags a bare `\\mid` in math on lines a PR adds, and\n# suggests `\\condE`, `\\condVar`, `\\condCov`, `\\condPr`, `\\condpmf`, `\\condpdf`,\n# `\\condcdf`, `\\given` or `\\setbuild` from the macros library.\n# Blocks by default; existing pages never block, since only added lines count.\n# It needs only contents: read, granted on the job.\nname: Check bare mid in math\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-bare-mid.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn instead of block (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-bare-mid.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9607,7 +9607,7 @@
     "href": "reference/check-chunk-options.html#permissions",
     "title": "check-chunk-options.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9619,7 +9619,7 @@
     "href": "reference/check-chunk-options.html#example",
     "title": "check-chunk-options.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-chunk-options.yml in your repo.\n# Diff-scoped check: flags a chunk option line (\"#| ...\") below the option\n# block at the top of its chunk, which knitr and Quarto read as a comment, so\n# the option is dropped.\n# Fails by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check chunk options\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-chunk-options.yml@v3\n    # with:\n    #   globs: '*.qmd *.Rmd'                    # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn only (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\nSee examples/check-chunk-options.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-chunk-options.yml in your repo.\n# Diff-scoped check: flags a chunk option line (\"#| ...\") below the option\n# block at the top of its chunk, which knitr and Quarto read as a comment, so\n# the option is dropped.\n# Fails by default.\n# It needs only contents: read, granted on the job.\nname: Check chunk options\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-chunk-options.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.Rmd'                    # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn only (defaults to true)\nSee examples/check-chunk-options.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9739,7 +9739,7 @@
     "href": "reference/check-citation-authors.html#permissions",
     "title": "check-citation-authors.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -9751,7 +9751,7 @@
     "href": "reference/check-citation-authors.html#example",
     "title": "check-citation-authors.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-citation-authors.yml in your repo.\n# Diff-scoped check: flags a line a PR adds that types an author's surname next to\n# a citation of the same source, such as \"James et al. [@james2021islr, Figure 6.7]\",\n# where \"@james2021islr [Figure 6.7]\" already prints the names.\n# Warn-only by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check citation authors\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-citation-authors.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: true                              # fail on a finding (defaults to false)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\nSee examples/check-citation-authors.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-citation-authors.yml in your repo.\n# Diff-scoped check: flags a line a PR adds that types an author's surname next to\n# a citation of the same source, such as \"James et al. [@james2021islr, Figure 6.7]\",\n# where \"@james2021islr [Figure 6.7]\" already prints the names.\n# Warn-only by default.\n# It needs only contents: read, granted on the job.\nname: Check citation authors\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-citation-authors.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: true                              # fail on a finding (defaults to false)\nSee examples/check-citation-authors.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11107,7 +11107,7 @@
     "href": "reference/check-avoided-words.html#permissions",
     "title": "check-avoided-words.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11119,7 +11119,7 @@
     "href": "reference/check-avoided-words.html#example",
     "title": "check-avoided-words.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-avoided-words.yml in your repo.\nname: Check avoided words\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-avoided-words.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn on all but the always-failing rules (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-avoided-words.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-avoided-words.yml in your repo.\nname: Check avoided words\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-avoided-words.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn on all but the always-failing rules (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-avoided-words.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11251,7 +11251,7 @@
     "href": "reference/opencode-code-review.html",
     "title": "opencode-code-review.yml",
     "section": "",
-    "text": "Read-only OpenCode PR code review, run through the opencode CLI headless. The agent receives the PR diff as an attachment and may read the checked-out repository for context; it runs with file edits, shell commands, and web fetches denied, so the workflow itself posts whatever review the model produces.\nThe default caller stub is workflow_dispatch-triggered. Add a pull_request trigger in the caller if you want automatic reviews on PR updates. GitHub suppresses pull_request workflow runs when a pull request has merge conflicts with the target branch (gha#859). There is no opencode.yml mention bot yet, so unlike gemini-code-review.yml there is no comment-triggered re-dispatch path to keep names in sync with.\nRequires an OPENCODE_API_KEY secret (OpenCode Zen; free-tier models are available). Without it, each run posts a skip notice on the PR instead of a review.",
+    "text": "Read-only OpenCode PR code review, run through the opencode CLI headless. The agent receives the PR diff as an attachment and may read the checked-out repository for context; it runs with file edits, shell commands, and web fetches denied, so the workflow itself posts whatever review the model produces.\nThe default caller stub is workflow_dispatch-triggered. Add a pull_request trigger in the caller if you want automatic reviews on PR updates. GitHub suppresses pull_request workflow runs when a pull request has merge conflicts with the target branch (gha#859). There is no opencode.yml mention bot yet, so unlike gemini-code-review.yml there is no comment-triggered re-dispatch path to keep names in sync with.\nRequires an OPENCODE_API_KEY secret (OpenCode Zen; free-tier models are available). Without it, each run posts a skip notice on the PR instead of a review.\nGitHub reads @name in a comment as the user with that name, and notifies that person. A review of a notes repository is full of such names, because a cross-reference (@mcs:thm-append-length) and a citation key (@hastie2009esl) look the same. So the workflow puts each one that is outside code into a &lt;code&gt; element before it posts, and the prompt asks the reviewer to write them in code spans. @claude, @codex, and @copilot stay as they are.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11731,7 +11731,7 @@
     "href": "reference/check-caller-permissions.html#permissions",
     "title": "check-caller-permissions.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed. The callee is fetched anonymously from raw.githubusercontent.com, so the runner needs outbound access to it.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block. The callee is fetched anonymously from raw.githubusercontent.com, so the runner needs outbound access to it.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11743,7 +11743,7 @@
     "href": "reference/check-caller-permissions.html#example",
     "title": "check-caller-permissions.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-caller-permissions.yml in your repo.\nname: Check caller permissions\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n    paths:\n      - '.github/workflows/**'\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-caller-permissions.yml@v3\n    # with:\n    #   workflows-dir: .github/workflows   # where the callers live\n    #   fail: true                         # set false to warn only (defaults to true)\nSee examples/check-caller-permissions.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-caller-permissions.yml in your repo.\nname: Check caller permissions\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n    paths:\n      - '.github/workflows/**'\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-caller-permissions.yml@v3\n    # with:\n    #   workflows-dir: .github/workflows   # where the callers live\n    #   fail: true                         # set false to warn only (defaults to true)\nSee examples/check-caller-permissions.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -12259,7 +12259,7 @@
     "href": "reference/check-def-commentary.html#example",
     "title": "check-def-commentary.yml",
     "section": "Example",
-    "text": "Example\nname: Check definition divs for commentary\n\non:\n  pull_request:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-def-commentary.yml@v3\n    with:\n      paths-ignore: 'chapters/outtakes/**'",
+    "text": "Example\nname: Check definition divs for commentary\n\non:\n  pull_request:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-def-commentary.yml@v3\n    with:\n      paths-ignore: 'chapters/outtakes/**'",
     "crumbs": [
       "Overview",
       "Reference",
@@ -12307,7 +12307,7 @@
     "href": "reference/check-bitmap-figures.html#permissions",
     "title": "check-bitmap-figures.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -12319,7 +12319,7 @@
     "href": "reference/check-bitmap-figures.html#example",
     "title": "check-bitmap-figures.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-bitmap-figures.yml in your repo.\n# Diff-scoped check: flags a new bitmap figure (.png, .jpg, .gif, ...), a new\n# image reference to one, and a new raster figure device (fig-format: png,\n# dev: png), where a script-generated SVG would do. Allow a screenshot\n# directory through paths-ignore, or add\n# &lt;!-- check-bitmap-figures: allow: reason --&gt; on the line or the one above.\n# Blocking by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check bitmap figures\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-bitmap-figures.yml@v3\n    # with:\n    #   globs: '*.qmd *.yml'                    # text files to scan (recursive)\n    #   paths-ignore: 'images/screenshots/**'   # allowed bitmaps\n    #   fail: true                              # set false to warn only (defaults to true)\n    #   whole-tree: true                        # report every bitmap, not just a PR's additions\nSee examples/check-bitmap-figures.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-bitmap-figures.yml in your repo.\n# Diff-scoped check: flags a new bitmap figure (.png, .jpg, .gif, ...), a new\n# image reference to one, and a new raster figure device (fig-format: png,\n# dev: png), where a script-generated SVG would do. Allow a screenshot\n# directory through paths-ignore, or add\n# &lt;!-- check-bitmap-figures: allow: reason --&gt; on the line or the one above.\n# Blocking by default.\n# It needs only contents: read, granted on the job.\nname: Check bitmap figures\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-bitmap-figures.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.yml'                    # text files to scan (recursive)\n      # paths-ignore: 'images/screenshots/**'   # allowed bitmaps\n      # fail: true                              # set false to warn only (defaults to true)\nSee examples/check-bitmap-figures.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -12667,7 +12667,7 @@
     "href": "reference/check-citation-placement.html#usage",
     "title": "check-citation-placement.yml",
     "section": "Usage",
-    "text": "Usage\n\nInputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nprefixes\nstring\n'def'\nSpace-separated div id prefixes whose divs are read.\n\n\nfail\nboolean\ntrue\nFail the workflow when a citation splits a defined phrase.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository, because a public repository’s pull requests can run arbitrary code on it.\n\n\n\n\n\nPermissions\nOnly contents: read (the default), so no permissions: block is needed.\n\n\nExample\n# Copy to .github/workflows/check-citation-placement.yml in your repo.\n# Diff-scoped check: flags a citation, on a line a PR adds, that splits the\n# phrase a #def- div defines, such as \"A **unit vector** [@key] is a vector\n# ...\", where the citation belongs at the end of the sentence.\n# Fails by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check citation placement\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-citation-placement.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   prefixes: 'def thm'                     # div kinds to read (defaults to def)\n    #   fail: false                             # warn only (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\nSee examples/check-citation-placement.yml for the full caller stub.",
+    "text": "Usage\n\nInputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd *.md'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nprefixes\nstring\n'def'\nSpace-separated div id prefixes whose divs are read.\n\n\nfail\nboolean\ntrue\nFail the workflow when a citation splits a defined phrase.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository, because a public repository’s pull requests can run arbitrary code on it.\n\n\n\n\n\nPermissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.\n\n\nExample\n# Copy to .github/workflows/check-citation-placement.yml in your repo.\n# Diff-scoped check: flags a citation, on a line a PR adds, that splits the\n# phrase a #def- div defines, such as \"A **unit vector** [@key] is a vector\n# ...\", where the citation belongs at the end of the sentence.\n# Fails by default.\n# It needs only contents: read, granted on the job.\nname: Check citation placement\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-citation-placement.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # prefixes: 'def thm'                     # div kinds to read (defaults to def)\n      # fail: false                             # warn only (defaults to true)\nSee examples/check-citation-placement.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
