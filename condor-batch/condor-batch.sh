@@ -119,6 +119,16 @@
 # script can exit 70 (gha#2592). A slow copy that still moves data is never cut
 # off. Past the limit the script exits 70 at once, with no second copy.
 #
+# CONDOR_RESUBMITS (default 2, 0 for never) limits how many times a job is
+# submitted again on the same head after someone else, such as a cluster
+# administrator, put it on hold with condor_hold and periodic_remove then
+# removed it (gha#2300). Each time the script first waits
+# CONDOR_RESUBMIT_SECONDS (default 60, at most 600). A hold for the job's own fault, such as
+# exceeding its disk request, is never retried, and neither is one when
+# CONDOR_WAIT_MINUTES, which counts from the first submission, leaves less than
+# CONDOR_IDLE_MINUTES. A resubmitted job that never starts ends the run with
+# exit 70; it does not move to the next head.
+#
 # Exit codes: the last failing step's code, or 0; 71 = refused (too few steps);
 # 70 = the cluster could not run the job normally (copy or ssh failed, the
 # job was held, removed or aborted, condor_wait failed, or the job did not end
@@ -279,6 +289,12 @@ case "$idle_min" in
   *[!0-9]*) echo "CONDOR_IDLE_MINUTES must be a positive whole number of minutes: $idle_min" >&2; exit 64 ;;
   *) [ "$((10#$idle_min))" -gt 0 ] || { echo "CONDOR_IDLE_MINUTES must be a positive whole number of minutes: $idle_min" >&2; exit 64; } ;;
 esac
+resubmits="${CONDOR_RESUBMITS:-2}"
+[[ "$resubmits" =~ ^[0-9]{1,2}$ ]] || { echo "CONDOR_RESUBMITS must be a whole number from 0 to 99: $resubmits" >&2; exit 64; }
+resubmit_secs="${CONDOR_RESUBMIT_SECONDS:-60}"
+# At most 600: past STALE_MINUTES (at least 15), another job's sweep could take
+# the run directory, whose job is not queued during this wait.
+{ [[ "$resubmit_secs" =~ ^[0-9]{1,5}$ ]] && [ "$((10#$resubmit_secs))" -le 600 ]; } || { echo "CONDOR_RESUBMIT_SECONDS must be a whole number from 0 to 600: $resubmit_secs" >&2; exit 64; }
 # A job that does not start within CONDOR_IDLE_MINUTES on one head is moved to
 # the next head in this order (gha#2087): the script runs itself again with the
 # untried heads, in order (CONDOR_HEAD_TRY > 1), and a run directory of its own.
@@ -605,14 +621,14 @@ rc=0
 cluster_image="${CONDOR_IMAGE:-}"
 [ "$desktop" != 1 ] || cluster_image=
 # The head runs sweep_runs's definition, then the script below.
-ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
+ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" "$resubmits" "$resubmit_secs" < <(printf '%s\n' "$sweep_fn"; cat <<'REMOTE'
 set -euo pipefail
 # The job script, submit file and logs stay owner-only, like the tarball.
 umask 077
 # ssh drops an empty argument, so the optional image comes last and a bare dot
 # stands for "no transferred image".
 dir=$1 cpus=$2 mem=$3 disk=$4 desktop=$5 sent_image=$6 image=${7:-.} out=${8:-.} wait_min=${9:-.} idle_min=${10:-.}
-stale_min=${11:-60} orphan_hours=${12:-24} old_root=${13:-.}
+stale_min=${11:-60} orphan_hours=${12:-24} old_root=${13:-.} resubmits=${14:-0} resubmit_secs=${15:-60}
 [ "$image" != . ] || image=
 # A relative old root is under the login home, where the shell starts.
 [ "$old_root" = . ] || old_root=$(cd "$old_root" 2>/dev/null && pwd -P) || old_root=.
@@ -719,41 +735,86 @@ $out_attr
 $env_attr
 queue 1
 SUB
-condor_submit .condor.sub | tee .submit.out
-sed -n 's/.*submitted to cluster \([0-9][0-9]*\)\..*/\1/p' .submit.out > .cluster-id
-wait_rc=0 wait_args=() waited=0 late=
-if [ "$idle_min" != . ] && [ -s .cluster-id ]; then
-  # A job still idle (JobStatus 1) after the idle limit is removed below, so
-  # the runner takes over; one that started is waited for as usual (gha#2085).
-  waited=$((10#$idle_min * 60))
-  idle_rc=0
-  condor_wait -wait "$waited" condor.log || idle_rc=$?
-  if [ "$idle_rc" -ne 0 ]; then
-    status=$(timeout 60 condor_q "$(cat .cluster-id)" -af JobStatus 2>/dev/null | head -n 1) || true
-    # An evicted job is idle again (JobStatus 1) and waits to be matched anew,
-    # but it did start: its execute event (001) is in condor.log. Such a job is
-    # left to the wait limit like any started job, since a desktop pool's
-    # PREEMPT policy evicts running jobs, and reading one as never started
-    # removed a render 20 minutes in (gha#2488).
-    started=0
-    [ ! -f condor.log ] || ! grep -q '^001 (' condor.log || started=1
-    if [ "$status" = 1 ] && [ "$started" = 0 ]; then
-      late="did not start within $idle_min minutes" wait_rc=$idle_rc waited=-1
+# spent is how long the earlier submissions took, so CONDOR_WAIT_MINUTES counts
+# from the first one.
+attempt=1 spent=0 submitted_at=$SECONDS
+while :; do
+  # The first submission fails with condor_submit's own code, as it always has.
+  # A resubmission that fails is the cluster's trouble, not a step's.
+  condor_submit .condor.sub | tee .submit.out || {
+    submit_rc=$?
+    [ "$attempt" = 1 ] || { echo "condor-batch: resubmitting the job failed" >&2; exit 70; }
+    exit "$submit_rc"
+  }
+  sed -n 's/.*submitted to cluster \([0-9][0-9]*\)\..*/\1/p' .submit.out > .cluster-id
+  wait_rc=0 wait_args=() waited=0 late=
+  if [ "$idle_min" != . ] && [ -s .cluster-id ]; then
+    # A job still idle (JobStatus 1) after the idle limit is removed below, so
+    # the runner takes over; one that started is waited for as usual (gha#2085).
+    waited=$((10#$idle_min * 60))
+    idle_rc=0
+    condor_wait -wait "$waited" condor.log || idle_rc=$?
+    if [ "$idle_rc" -ne 0 ]; then
+      status=$(timeout 60 condor_q "$(cat .cluster-id)" -af JobStatus 2>/dev/null | head -n 1) || true
+      # An evicted job is idle again (JobStatus 1) and waits to be matched anew,
+      # but it did start: its execute event (001) is in condor.log. Such a job is
+      # left to the wait limit like any started job, since a desktop pool's
+      # PREEMPT policy evicts running jobs, and reading one as never started
+      # removed a render 20 minutes in (gha#2488).
+      started=0
+      [ ! -f condor.log ] || ! grep -q '^001 (' condor.log || started=1
+      if [ "$status" = 1 ] && [ "$started" = 0 ]; then
+        late="did not start within $idle_min minutes" wait_rc=$idle_rc waited=-1
+      fi
+    else
+      # The job ended inside the idle window: skip the second wait.
+      waited=-1
     fi
-  else
-    # The job ended inside the idle window: skip the second wait.
-    waited=-1
   fi
-fi
-if [ "$waited" -ge 0 ]; then
+  if [ "$waited" -ge 0 ]; then
+    if [ "$wait_min" != . ]; then
+      left=$((10#$wait_min * 60 - spent - waited))
+      [ "$left" -gt 0 ] || left=1
+      wait_args=(-wait "$left")
+    fi
+    condor_wait ${wait_args[@]+"${wait_args[@]}"} condor.log || wait_rc=$?
+    [ "$wait_min" = . ] || [ "$wait_rc" -eq 0 ] || late="did not end within $wait_min minutes"
+  fi
+  # Resubmit a job the cluster's side held and periodic_remove then removed
+  # (gha#2300: "NFS changes (by user condor)" turned a required check red).
+  # The reason is the hold's when the job's last events are a hold (012) with
+  # code 1, which condor_hold sets, by a user other than this account, and then
+  # the removal (009) by periodic_remove. Every other hold code (the disk
+  # request, a failed transfer) is the job's own and would come back.
+  reason=
+  if [ -z "$late" ] && [ "$attempt" -le "$((10#$resubmits))" ] && [ -f condor.log ]; then
+    reason=$(awk -v me="$(id -un)" '
+      /^[0-9][0-9][0-9] \(/ { ev = $1; gone = 0; if (ev != "009") { reason = ""; code = "" } }
+      ev == "009" && /PeriodicRemove/ { gone = 1 }
+      ev == "012" && /\(by user [^)]*\)[[:space:]]*$/ {
+        reason = $0; sub(/^[[:space:]]+/, "", reason)
+        who = $0; sub(/.*\(by user /, "", who); sub(/[@)].*/, "", who) }
+      ev == "012" && $1 == "Code" { code = $2 }
+      END { if (gone && reason != "" && code == "1" && who != me) print reason }' condor.log)
+  fi
+  [ -n "$reason" ] || break
+  spent=$((SECONDS - submitted_at + 10#$resubmit_secs))
   if [ "$wait_min" != . ]; then
-    left=$((10#$wait_min * 60 - waited))
-    [ "$left" -gt 0 ] || left=1
-    wait_args=(-wait "$left")
+    need=0; [ "$idle_min" = . ] || need=$((10#$idle_min * 60))
+    if [ $((10#$wait_min * 60 - spent)) -le "$need" ]; then
+      echo "condor-batch: not resubmitting the held job: too little of its $wait_min minutes is left" >&2
+      break
+    fi
   fi
-  condor_wait ${wait_args[@]+"${wait_args[@]}"} condor.log || wait_rc=$?
-  [ "$wait_min" = . ] || [ "$wait_rc" -eq 0 ] || late="did not end within $wait_min minutes"
-fi
+  # Keep what the held attempt printed, then start the next one on clean logs.
+  [ ! -f out.log ] || cat out.log
+  [ ! -f err.log ] || cat err.log >&2
+  echo "condor-batch: the cluster held and removed the job: $reason; resubmitting it in $((10#$resubmit_secs)) s ($attempt of at most $((10#$resubmits)))" >&2
+  mv condor.log "condor.log.$attempt"
+  rm -f out.log err.log output.tar.gz
+  sleep "$((10#$resubmit_secs))"
+  attempt=$((attempt + 1))
+done
 [ ! -f out.log ] || cat out.log
 [ ! -f err.log ] || cat err.log >&2
 # Record how long the job sat in the queue, from the submit (000) and first
@@ -816,7 +877,9 @@ if [ -n "$late" ] && [ -s .cluster-id ]; then
   # A job that never started left nothing worth reading here, and the runner
   # may now try the next head (exit 73, internal to this script, gha#2087).
   case "$late" in
-    "did not start"*) cd / && rm -rf "$dir"; exit 73 ;;
+    # A resubmitted job stays on this head: the next one would count the wait
+    # limit and the resubmissions from zero (gha#2300).
+    "did not start"*) [ "$attempt" -gt 1 ] || { cd / && rm -rf "$dir"; exit 73; } ;;
   esac
 fi
 echo "job did not end normally (condor_wait status $wait_rc): see $dir/condor.log" >&2

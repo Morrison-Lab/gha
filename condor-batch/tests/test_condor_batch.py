@@ -51,6 +51,8 @@ else mkdir -p "$dest"; fi
 
 SUBMIT_STUB = """\
 echo "condor_submit $*" >> "$STUB_LOG"
+s=$(cat "$STUB_LOG.sn" 2>/dev/null || echo 0); s=$((s + 1)); echo "$s" > "$STUB_LOG.sn"
+[ "$s" -lt "${STUB_SUBMIT_FAIL_FROM:-99}" ] || { echo "ERROR: Failed to connect to local queue manager" >&2; exit 1; }
 echo "1 job(s) submitted to cluster 77."
 cp .condor.sub "$STUB_LOG.sub"
 cp .condor-run.sh "$STUB_LOG.run"
@@ -76,6 +78,17 @@ if [ "${STUB_RESOURCES:-}" = evicted-aborted ]; then
   printf '\\t   Cpus                 :     9.90        4         4\\n' >> condor.log
   echo "..." >> condor.log
   echo "009 (077.000.000) 2026-11-17 10:09:00 Job was aborted." >> condor.log
+fi
+if [ "$w" -le "${STUB_HOLD_WAITS:-0}" ]; then
+  # The events of gha#2300: evicted, held, then removed by periodic_remove.
+  {
+    printf '004 (077.000.000) 2026-12-02 15:59:31 Job was evicted.\\n\\tCode 1009 Subcode 0\\n\\tReason: Claim deactivated\\n...\\n'
+    printf '012 (077.000.000) 2026-12-02 15:59:31 Job was held.\\n\\t%s\\n\\tCode %s Subcode 0\\n...\\n' \
+      "${STUB_HOLD_REASON:-NFS changes (by user condor)}" "${STUB_HOLD_CODE:-1}"
+    [ -z "${STUB_RELEASED:-}" ] || printf '013 (077.000.000) 2026-12-02 15:59:40 Job was released.\\n\\tvia condor_release (by user condor)\\n...\\n'
+    [ -n "${STUB_STILL_HELD:-}" ] || printf "009 (077.000.000) 2026-12-02 15:59:48 Job was aborted.\\n\\t%s\\n...\\n" "${STUB_REMOVED_BY:-The job attribute PeriodicRemove expression 'JobStatus == 5' evaluated to TRUE}"
+  } >> condor.log
+  echo "output of attempt $w" > out.log
 fi
 if [ -n "${STUB_RV:-}" ] && [ "$w" -ge "${STUB_RV_FROM_WAIT:-1}" ]; then
   if [ "${STUB_RESOURCES:-}" = evicted ]; then
@@ -929,6 +942,120 @@ def test_held_or_aborted_job_exits_70(tmp_path):
     proc, _ = _run(tmp_path, ["a", "b"], STUB_WAIT_RC="1")
     assert proc.returncode == 70
     assert "did not end normally" in proc.stderr
+
+
+def test_a_job_an_administrator_held_is_submitted_again(tmp_path):
+    # gha#2300: "NFS changes (by user condor)" held an mlg job, periodic_remove
+    # removed it, and the required check went red.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_RESUBMIT_SECONDS="0", STUB_HOLD_WAITS="1",
+        STUB_RV="3", STUB_RV_FROM_WAIT="2",
+    )
+    assert proc.returncode == 3, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    assert _count(calls, "condor_rm") == 0
+    assert "NFS changes (by user condor); resubmitting it in 0 s (1 of at most 2)" in proc.stderr
+    assert proc.stdout.count("output of attempt 1") == 1
+    # The second job's log starts clean, without the first one's eviction.
+    assert "the job was evicted" not in proc.stderr
+    assert not (tmp_path / "ci" / "42").exists()
+
+
+def test_a_job_held_every_time_exits_70_after_the_last_resubmission(tmp_path):
+    for limit, submits in [("", 3), ("0", 1), ("1", 2)]:
+        sub = tmp_path / f"limit{limit}"
+        sub.mkdir()
+        proc, calls = _run(
+            sub, ["a", "b"], CONDOR_RESUBMITS=limit, CONDOR_RESUBMIT_SECONDS="0",
+            STUB_HOLD_WAITS="9",
+        )
+        assert proc.returncode == 70, limit
+        assert _count(calls, "condor_submit") == submits, limit
+        assert "NFS changes (by user condor)" in proc.stderr
+        assert "did not end normally" in proc.stderr
+        assert proc.stdout.count(f"output of attempt {submits}") == 1
+
+
+def test_a_hold_that_is_the_jobs_own_is_not_resubmitted(tmp_path):
+    me = subprocess.run(["id", "-un"], capture_output=True, text=True, check=True).stdout.strip()
+    cases = {
+        "disk": {"STUB_HOLD_REASON": "Error from slot1@node: Job has exceeded allocated disk", "STUB_HOLD_CODE": "21"},
+        "coded": {"STUB_HOLD_CODE": "26"},
+        "removed-by-hand": {"STUB_REMOVED_BY": "via condor_rm (by user condor)"},
+        "self": {"STUB_HOLD_REASON": f"via condor_hold (by user {me})"},
+        "self-domain": {"STUB_HOLD_REASON": f"via condor_hold (by user {me}@cluster)"},
+        "released": {"STUB_RELEASED": "1"},
+        # condor_wait gave up on a job still held in the queue: a second one
+        # beside it would run the steps twice.
+        "still-held": {"STUB_STILL_HELD": "1"},
+    }
+    for name, env in cases.items():
+        sub = tmp_path / name
+        sub.mkdir()
+        proc, calls = _run(sub, ["a", "b"], CONDOR_RESUBMIT_SECONDS="0", STUB_HOLD_WAITS="1", **env)
+        assert proc.returncode == 70, name
+        assert _count(calls, "condor_submit") == 1, name
+
+
+def test_a_resubmission_counts_against_the_wait_limit(tmp_path):
+    # The delay before the second submission comes out of its wait.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_WAIT_MINUTES="15", CONDOR_RESUBMIT_SECONDS="2",
+        STUB_HOLD_WAITS="1", STUB_RV="0", STUB_RV_FROM_WAIT="2",
+    )
+    assert proc.returncode == 0, proc.stderr
+    waits = [int(c.split()[2]) for c in calls if c.startswith("condor_wait -wait")]
+    assert waits[0] == 900
+    assert 880 <= waits[1] <= 898
+
+
+def test_no_resubmission_without_time_left_for_it(tmp_path):
+    for name, env in {
+        "wait": {"CONDOR_WAIT_MINUTES": "1"},
+        "idle": {"CONDOR_WAIT_MINUTES": "20", "CONDOR_IDLE_MINUTES": "20"},
+    }.items():
+        sub = tmp_path / name
+        sub.mkdir()
+        proc, calls = _run(sub, ["a", "b"], CONDOR_RESUBMIT_SECONDS="60", STUB_HOLD_WAITS="1", **env)
+        assert proc.returncode == 70, name
+        assert _count(calls, "condor_submit") == 1, name
+        assert "not resubmitting the held job" in proc.stderr, name
+
+
+def test_a_failed_resubmission_exits_70(tmp_path):
+    # condor_submit's own exit 1 would read as a failing step.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_RESUBMIT_SECONDS="0", STUB_HOLD_WAITS="1",
+        STUB_SUBMIT_FAIL_FROM="2",
+    )
+    assert proc.returncode == 70
+    assert _count(calls, "condor_submit") == 2
+    assert "resubmitting the job failed" in proc.stderr
+
+
+def test_a_resubmitted_job_that_never_starts_stays_on_its_head(tmp_path):
+    # Moving to the next head would restart the wait limit and the resubmissions.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="a.example b.example", CONDOR_RESUBMIT_SECONDS="0",
+        CONDOR_IDLE_MINUTES="20", STUB_WAIT_RC="1", STUB_Q_STATUSES="2 1", STUB_HOLD_WAITS="2",
+    )
+    assert proc.returncode == 70, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    assert _count(calls, "condor_rm") == 1
+    assert "did not start within 20 minutes" in proc.stderr
+
+
+def test_malformed_resubmit_settings_are_refused(tmp_path):
+    for i, env in enumerate([
+        {"CONDOR_RESUBMITS": "-1"}, {"CONDOR_RESUBMITS": "two"}, {"CONDOR_RESUBMITS": "100"},
+        {"CONDOR_RESUBMIT_SECONDS": "1.5"}, {"CONDOR_RESUBMIT_SECONDS": "60s"},
+        {"CONDOR_RESUBMIT_SECONDS": "601"},
+    ]):
+        sub = tmp_path / str(i)
+        sub.mkdir()
+        proc, calls = _run(sub, ["a", "b"], **env)
+        assert proc.returncode == 64, env
+        assert calls == [], env
 
 
 def test_wait_limit_is_passed_to_condor_wait_and_a_late_job_is_removed(tmp_path):
