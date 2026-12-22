@@ -14,7 +14,7 @@ GLOB_RE = re.compile(r"^[A-Za-z0-9_./*?\[\]!-]+$")
 RENDER_ONE = (
     'render_one() {{ local rc=0 group; timeout -k 30 {minutes}m quarto render "$1" --to html & group=$!; '
     'wait "$group" || rc=$?; kill -KILL -- "-$group" 2>/dev/null || true; '
-    'if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "::error::$1 was stopped after {minutes} minutes."; '
+    'if [ "$rc" = 124 ]; then echo "::error::$1 was stopped after {minutes} minutes."; '
     'elif [ "$rc" != 0 ]; then echo "::error::$1 failed to render (exit $rc)."; fi; '
     '[ "$rc" = 0 ]; }}; export -f render_one; '
 )
