@@ -46,6 +46,7 @@ cat > "$HOME/.opencode/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 state="$RETRY_TEST_STATE"
 echo "$XDG_DATA_HOME|$XDG_STATE_HOME" >> "$state.dirs"
+echo "$0" >> "$state.bins"
 prev=""
 for a in "$@"; do [ "$prev" = "-m" ] && echo "$a" >> "$state.models"; prev="$a"; done
 n=$(( $(cat "$state.count" 2>/dev/null || echo 0) + 1 ))
@@ -162,6 +163,19 @@ if [[ "$recover_dirs" != /*opencode-data.*"|"/*opencode-data.*/state ||
   exit 1
 fi
 echo "pass [data-dirs]"
+
+# gha#2679: the install must not write the shared home folder, where one
+# job's install overwrote the binary another job was running; each run
+# runs a binary of its own.
+recover_bins="$(sort -u "$tmp/s-recover.tsv.bins")"
+clean_bins="$(sort -u "$tmp/s-clean.tsv.bins")"
+if [[ -e "$tmp/home-clean/.opencode" ||
+      "$recover_bins" != /*opencode-home.*/.opencode/bin/opencode ||
+      "$recover_bins" == *$'\n'* || "$recover_bins" == "$clean_bins" ]]; then
+  echo "FAIL [install-dirs]: want one install per run outside HOME, got '$recover_bins' and '$clean_bins'" >&2
+  exit 1
+fi
+echo "pass [install-dirs]"
 
 # gha#706: the signature quoted in UNTRUSTED stdout must not trigger the
 # retry -- only stderr counts. Pre-fix (grep over both files) this retried

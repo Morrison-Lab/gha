@@ -477,8 +477,15 @@ jobs:
               echo "::error::opencode-stall-seconds must be a whole number; got '$OPENCODE_STALL_SECONDS'." >&2
               rc=2
             else
-              curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION"
-              export PATH="$HOME/.opencode/bin:$PATH"
+              # The installer always writes $HOME/.opencode/bin. Jobs on one
+              # self-hosted machine share $HOME, so a job installing there
+              # overwrote the binary another job was running, which then
+              # crashed in Bun (exit 132, 134 or 135; gha#2679). A per-job
+              # HOME for the install gives each job its own binary.
+              oc_home="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-home.XXXXXX")"
+              curl -fsSL https://opencode.ai/install |
+                HOME="$oc_home" bash -s -- --version "$OPENCODE_VERSION"
+              export PATH="$oc_home/.opencode/bin:$PATH"
               XDG_DATA_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-data.XXXXXX")"
               export XDG_DATA_HOME XDG_STATE_HOME="$XDG_DATA_HOME/state"
               log_dir="$XDG_DATA_HOME/opencode/log"
