@@ -45,6 +45,7 @@ mkdir -p "$HOME/.opencode/bin"
 cat > "$HOME/.opencode/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 state="$RETRY_TEST_STATE"
+echo "$XDG_DATA_HOME|$XDG_STATE_HOME" >> "$state.dirs"
 prev=""
 for a in "$@"; do [ "$prev" = "-m" ] && echo "$a" >> "$state.models"; prev="$a"; done
 n=$(( $(cat "$state.count" 2>/dev/null || echo 0) + 1 ))
@@ -132,6 +133,17 @@ assert_outputs exhaust 1 3
 printf 'ok\n'             > "$tmp/s-clean.tsv"
 run_scenario clean 3 "$tmp/s-clean.tsv"
 assert_outputs clean 0 1
+
+# gha#2639: runners on one host share a home folder, so each run needs a
+# session database of its own; attempts within a run may share it.
+recover_dirs="$(sort -u "$tmp/s-recover.tsv.dirs")"
+clean_dirs="$(sort -u "$tmp/s-clean.tsv.dirs")"
+if [[ "$recover_dirs" != /*opencode-data.*"|"/*opencode-data.*/state ||
+      "$recover_dirs" == *$'\n'* || "$recover_dirs" == "$clean_dirs" ]]; then
+  echo "FAIL [data-dirs]: want one data folder per run, got '$recover_dirs' and '$clean_dirs'" >&2
+  exit 1
+fi
+echo "pass [data-dirs]"
 
 # gha#706: the signature quoted in UNTRUSTED stdout must not trigger the
 # retry -- only stderr counts. Pre-fix (grep over both files) this retried
