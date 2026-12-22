@@ -40,7 +40,8 @@ the arguments put in, so the Gram matrix ``\tp{\mX} \mX`` is matched as
 An argument is a macro, or a letter or number with an optional subscript.  In
 a transpose product it may also be a macro other than ``\tp`` applied to one
 braced group, such as ``\paren{\vX - \Expp\vX}``, so a product of
-parenthesized factors is matched as a whole.  Other macros keep the narrow
+parenthesized factors is matched as a whole.  A macro followed by two braced
+groups takes two arguments and is no argument here.  Other macros keep the narrow
 argument, because a braced one there turns ordinary notation such as
 ``\paren{1 - p}`` into findings.
 
@@ -54,7 +55,9 @@ What is not flagged:
 
 - code fences and code spans, HTML comments, and YAML front matter;
 - the line of a macro definition;
-- a line carrying, or following, ``<!-- check-macro-expansions: allow -->``,
+- ``#1^{(#2)}`` (``\iterpoint``) unless its index is ``t`` or ``\iter``;
+- a line carrying, or following,
+  ``<!-- check-macro-expansions: allow: <reason> -->``,
   the opt-out for a derivation that rewrites the chunk on purpose.
 
 Design notes, in the model of ``check-fform-paren``:
@@ -111,7 +114,8 @@ DEFAULT_MACROS_FILE = "latex-macros/macros.qmd"
 _DEFAULT_FAIL = False
 MIN_TOKENS = 4
 
-ALLOW_RE = re.compile(r"<!--\s*check-macro-expansions:\s*allow\s*-->")
+# The reason is optional, since older comments carry none.
+ALLOW_RE = re.compile(r"<!--\s*check-macro-expansions:\s*allow(?:\s*:.*?)?\s*-->")
 
 # A single-line macro definition; the body is the rest of the line.
 DEF_RE = re.compile(
@@ -142,12 +146,21 @@ ARG_PATTERN = r"(?:(?:" + _MACRO_ARG + r"|[A-Za-z0-9]+)" + _SUBSCRIPT + ")"
 # \tp{\matr{Q}} is not read as \matr times Q, and a bare letter only when it
 # stands alone, so the "out" of \text{factor out } is not one.  Any argument
 # may carry a subscript and a superscript, as \matr{\Omega}_{11} and
-# \matr{\Eigvals}^{-1} do.
+# \matr{\Eigvals}^{-1} do.  A macro followed by two braced groups takes two
+# arguments, so \devof{a}{b} is not \devof{a} times b.
 _SUPERSCRIPT = r"(?:\^(?:[A-Za-z0-9]|\{[^{}]*\}))?"
-PRODUCT_ARG_PATTERN = (r"(?:(?:" + _MACRO_ARG + r"\{(?:[^{}]|\{[^{}]*\})*\}"
+PRODUCT_ARG_PATTERN = (r"(?:(?:" + _MACRO_ARG + r"\{(?:[^{}]|\{[^{}]*\})*\}(?!\s*\{)"
                        r"|" + _MACRO_ARG + r"(?!\s*\{)"
                        r"|(?<![A-Za-z])[A-Za-z](?![A-Za-z]))"
                        + _SUBSCRIPT + _SUPERSCRIPT + ")")
+
+
+# A parenthesized superscript indexes a step, a layer, or a class, and only the
+# index tells which.  So \iterpoint's bare body is matched for an iteration
+# index alone, the ones check-iterate-subscripts defaults to: a number or
+# another letter, as in \matr{W}^{(1)} and \ntp^{(c)}, is left to a human.
+_INDEXED_BODY = "#1 ^ ( #2 )"
+_ITERATION_INDICES = ("t", "\\iter")
 
 
 class Expansion(NamedTuple):
@@ -298,16 +311,22 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
 _math_spans = mdmask.math_spans
 
 
-def expansion_hits(math: str, expansions: List[Expansion]
+def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
                    ) -> List[Tuple[Tuple[str, ...], str]]:
-    """``(names, matched text)`` for each longest, non-overlapping match."""
+    """``(names, matched text)`` for each longest, non-overlapping match.
+
+    ``math`` is one math span, so no match crosses the prose between two.
+    ``line`` is all the math on its line: a macro used there is not reported.
+    """
     found: List[Tuple[int, int, Tuple[str, ...]]] = []
     for exp in expansions:
-        if any("\\" + n in math for n in exp.names):
+        if any("\\" + n in (line or math) for n in exp.names):
             continue
         check_start = _opens_on_factor(exp.body)
         for m in exp.regex.finditer(math):
             if check_start and _mid_product(math, m):
+                continue
+            if exp.body == _INDEXED_BODY and m.group("a2") not in _ITERATION_INDICES:
                 continue
             found.append((m.start(), m.end(), exp.names))
     found.sort(key=lambda f: (-(f[1] - f[0]), f[0]))
@@ -351,9 +370,10 @@ def scan_file(lines: List[str], expansions: List[Expansion]
             number > 1 and ALLOW_RE.search(lines[number - 2]))
         if allowed or DEF_RE.match(raw) or not spans:
             continue
-        math = " ".join(masked[s:e] for s, e in spans)
-        for names, text in expansion_hits(math, expansions):
-            found.append(Finding(number, names, text))
+        line = " ".join(masked[s:e] for s, e in spans)
+        for s, e in spans:
+            for names, text in expansion_hits(masked[s:e], expansions, line):
+                found.append(Finding(number, names, text))
     return found, examined
 
 
@@ -361,7 +381,7 @@ def format_message(finding: Finding) -> str:
     macros = " or ".join("\\" + n for n in finding.names)
     return (f"{finding.text} -> {macros}: this expression spells out what "
             f"{macros} already says; write the macro, or mark a deliberate "
-            f"derivation step with <!-- check-macro-expansions: allow -->.")
+            f"derivation step with <!-- check-macro-expansions: allow: <reason> -->.")
 
 
 class Report(NamedTuple):

@@ -2,7 +2,7 @@
 # Diff-scoped check: flags math on lines a PR adds that writes out by hand what a shared macro
 # already says (such as `\sum_{i=1}^n` where `\sumin` exists in the latex-macros submodule's macros.qmd).
 # Warn-only by default. Skips with a warning when the macros file is missing.
-# Mark a derivation step that rewrites the chunk on purpose with `<!-- check-macro-expansions: allow -->`.
+# Mark a derivation step that rewrites the chunk on purpose with `<!-- check-macro-expansions: allow: <reason> -->`.
 # Only contents:read is needed (the default), so no permissions block is required.
 name: Check math that spells out a macro expansion
 
