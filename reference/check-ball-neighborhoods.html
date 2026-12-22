@@ -1603,6 +1603,7 @@ cookieconsent.run({
 <li>a norm with no difference inside, such as <code>\norm{\vw} \le t</code>, because the constrained form of a penalized fit is usually written that way on purpose;</li>
 <li>a comparison of two distances, such as the triangle inequality or a Lipschitz bound <code>\abs{f(x) - f(y)} \le L \abs{x - y}</code>, because the right-hand side holds a norm or absolute value;</li>
 <li>a difference whose first operand is a number, such as the step-size condition <code>\abs{1 - \steplen} &lt; 1</code>;</li>
+<li>a difference of two symbols bounded by a plain number, such as the residual bound <code>\abs{\prob_i - \outvar_i} &lt; 1</code>. A numeric center (<code>\abs{x - 1} &lt; 1</code>), a marked point (<code>x^*</code>, <code>x_0</code>), or a vector (<code>\vx</code>) in the difference is still flagged. A ball with a numeric radius and a plain symbol as its center, such as <code>\abs{x - a} &lt; 0.5</code>, is missed;</li>
 <li>a <code>&gt;</code> or <code>\ge</code> condition, which describes the complement of a ball;</li>
 <li>a code fence or code span, an HTML comment, or YAML front matter;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-ball-neighborhoods: allow: &lt;reason&gt; --&gt;</code>. The reason is required. The definition of the ball itself is the expected use.</li>
