@@ -109,8 +109,14 @@ def is_page(text: str) -> bool:
 
 
 def resolve_include(target: str, current: str, root: str) -> Optional[str]:
-    """An include's file: beside the includer, or at the root."""
-    for base in (os.path.dirname(current), root):
+    """An include's file: beside the includer, or at the root.
+
+    Quarto reads a target that starts with ``/`` from the project root, and
+    ``os.path.join`` would read it from the filesystem root (gha#2402).
+    """
+    bases = (root,) if target.startswith("/") else (os.path.dirname(current), root)
+    target = target.lstrip("/")
+    for base in bases:
         cand = os.path.normpath(os.path.join(base, target))
         if os.path.isfile(cand):
             return cand
@@ -216,6 +222,15 @@ class Report(NamedTuple):
     skipped: bool
 
 
+def _repo_path(path: str, root: str) -> str:
+    """``path`` as git names it: relative to ``root``, with symlinks resolved.
+
+    The notes sites reach their own subfiles as ``/<site>/_subfiles/...``
+    through a symlink named after the site that points at the root.
+    """
+    return os.path.relpath(os.path.realpath(path), os.path.realpath(root))
+
+
 def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
               max_math: int, max_lines: int) -> Optional[Finding]:
     """A finding for ``path`` if it is over a limit and the diff touched it.
@@ -235,7 +250,8 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
         own = touched.get(os.path.normpath(path))
         if own:
             line = own[0]
-        elif not any(touched.get(f) for f in files):
+        elif not any(touched.get(os.path.relpath(f, root))
+                     or touched.get(_repo_path(f, root)) for f in files):
             return None
     return Finding(line, hit[0], hit[1], hit[2], math, lines)
 

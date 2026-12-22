@@ -67,6 +67,30 @@ def test_link_repoints_beside_inline_math_pass(tmp_path, monkeypatch):
     assert run(tmp_path, monkeypatch, before, after) == 0
 
 
+def test_prose_moved_after_a_code_chunk_passes(tmp_path, monkeypatch):
+    # The added pool holds code, and an R "<-" paired with the next ">" on a
+    # later line, blanking the moved sentence between them (gha#2525).
+    text = ("```{r}\nfit <- lm(y ~ x)\n```\n\n" + SENT
+            + "\n\n> A quoted remark follows the sentence in this file.\n")
+    assert run(tmp_path, monkeypatch, {"a.qmd": text},
+               {"a.qmd": "{{< include b.qmd >}}\n", "b.qmd": "New first line.\n" + text}) == 0
+
+
+def test_reflow_around_comparisons_and_tags_passes(tmp_path, monkeypatch):
+    before = ("The rule holds when n < 5 for the first group of patients\n"
+              "and when n > 10 for the second group of patients.\n\n"
+              'A <span class="wide"\nid="a">marked phrase</span> sits in this other sentence.\n')
+    paras = [p.replace("\n", " ").strip() for p in before.split("\n\n")]
+    assert run(tmp_path, monkeypatch, {"a.qmd": before},
+               {"a.qmd": "\n\n".join(paras) + "\n"}) == 0
+
+
+def test_prose_moved_between_unpaired_braces_passes(tmp_path, monkeypatch):
+    text = "```r\nf <- function() {\n```\n\n" + SENT + "\n\n```r\n}\n```\n"
+    assert run(tmp_path, monkeypatch, {"a.qmd": text},
+               {"a.qmd": "x\n", "b.qmd": "New first line.\n" + text}) == 0
+
+
 def test_reflow_passes(tmp_path, monkeypatch):
     assert run(tmp_path, monkeypatch, {"a.qmd": SENT + "\n"},
                {"a.qmd": "The estimator is unbiased\nwhen the errors have mean zero\ngiven the design.\n"}) == 0
