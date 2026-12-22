@@ -4065,6 +4065,32 @@ jobs:
           whole-tree: 'true'
           fail: 'true'
           globs: 'website/reference/*.qmd'
+      # A 3D plot in a separate figure passes only with require-paired off.
+      - name: Add a separate 3D plot to the page
+        shell: bash
+        run: printf '%s\n' '```{r}' 'persp(x, y, z)' '```' >> _ci-c3d/page.qmd
+      - name: Check the separate plots with require-paired off
+        uses: ./check-contour-3d
+        with:
+          whole-tree: 'true'
+          globs: '_ci-c3d/**'
+          fail: 'true'
+          require-paired: 'false'
+      - name: Check the separate plots, expecting a failure
+        id: c3d-separate-expected-failure
+        continue-on-error: true
+        uses: ./check-contour-3d
+        with:
+          whole-tree: 'true'
+          globs: '_ci-c3d/**'
+          fail: 'true'
+      - name: Assert the separate plots failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.c3d-separate-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
       - name: Remove the staged plot
         if: always()
         shell: bash

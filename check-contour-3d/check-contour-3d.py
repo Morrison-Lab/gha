@@ -25,6 +25,13 @@ A file is satisfied when any of these holds:
 
 Whole paths are exempt through ``paths-ignore``.
 
+The two plots are one figure with two subfigures (Ezra, 2026-11-12;
+Morrison-Lab/psw#626; gha#1999), so a contour figure that has a 3D plot is also
+reported when the two do not share a ``#fig-`` div. They share one when a
+``#fig-`` div, in this file or in a file that includes it, holds both, each
+written there or included, or when one chunk draws both. The ``no-3d``
+comment exempts this too, and ``C3D_REQUIRE_PAIRED=false`` turns the rule off.
+
 Design notes, in the model of ``check-exm-figures``, whose parsing and git
 helpers this script imports through ``check-one-div-per-subfile``:
 
@@ -49,6 +56,7 @@ Configuration (environment variables, set by the composite action):
   C3D_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
   C3D_FAIL          "true" => fail on a finding; default "false".
   C3D_WHOLE_TREE    "true" => scan every tracked matching file in full.
+  C3D_REQUIRE_PAIRED  "false" => accept a 3D plot outside the contour's figure.
 """
 
 import importlib.util
@@ -92,6 +100,11 @@ ADVICE = (
     "to the file"
 )
 
+PAIR_ADVICE = (
+    "put both plots, as two subfigures, in one #fig- div, "
+    "or add <!-- no-3d: reason --> to the file"
+)
+
 CONTOUR_RES = [re.compile(p) for p in (
     r"\b(?:geom|stat)_contour(?:_filled)?\s*\(",
     r"\badd_contour\s*\(",
@@ -109,6 +122,8 @@ SURFACE_RES = [re.compile(p) for p in (
     r"\btype\s*=\s*[\"']surface[\"']",
 )]
 INCLUDE_3D_RE = re.compile(r"\{\{<\s*include\s+\S*[-_]3d\.qmd")
+INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s\"'>]+)")
+FIG_ID_RE = re.compile(r"(?:^|[\s{])#fig-")
 EXEMPT_RE = re.compile(r"<!--\s*no-3d:\s*(?!-->)\S")
 
 
@@ -118,14 +133,21 @@ class Figure(NamedTuple):
     first_call: int  # 1-based line of the first contour call
 
 
-def scan_blocks(lines: List[str]) -> Tuple[List[Figure], bool]:
-    """Code fences with a contour call, and whether any fence has a 3D call."""
+class Page(NamedTuple):
+    figures: List[Figure]            # code fences with a contour call
+    surfaces: List[int]              # lines of 3D calls inside code fences
+    includes: List[Tuple[int, str]]  # (line, path) of each include shortcode
+    fig_divs: List[Tuple[int, int]]  # first and last line of each #fig- div
+
+
+def scan_page(lines: List[str]) -> Page:
+    """The contour figures, 3D calls, includes and #fig- divs of one file."""
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
     start = 0
     call = 0
-    has_surface = False
-    figures: List[Figure] = []
+    page = Page([], [], [], [])
+    divs: List[Tuple[int, bool]] = []
     for idx, raw in enumerate(lines):
         if fence is None:
             raw, in_comment = ods.strip_comments(raw, in_comment)
@@ -135,18 +157,66 @@ def scan_blocks(lines: List[str]) -> Tuple[List[Figure], bool]:
                 fence = (m.group(1)[0], len(m.group(1)))
                 start = idx + 1
                 call = 0
+                continue
+            page.includes.extend((idx + 1, i.group(1)) for i in INCLUDE_RE.finditer(raw))
+            dm = ods.DIV_RE.match(raw)
+            if dm and dm.group(2):
+                divs.append((idx + 1, bool(FIG_ID_RE.search(ods.QUOTED_RE.sub("", dm.group(2))))))
+            elif dm and divs:
+                opened, is_fig = divs.pop()
+                if is_fig:
+                    page.fig_divs.append((opened, idx + 1))
             continue
         if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
                 and not m.group(2).strip()):
             if call:
-                figures.append(Figure(start, idx + 1, call))
+                page.figures.append(Figure(start, idx + 1, call))
             fence = None
             continue
         if any(r.search(raw) for r in SURFACE_RES):
-            has_surface = True
+            page.surfaces.append(idx + 1)
         if not call and any(r.search(raw) for r in CONTOUR_RES):
             call = idx + 1
-    return figures, has_surface
+    return page
+
+
+def includes_file(path: str, rel: str) -> bool:
+    """Whether an include path can name the file. Quarto resolves a nested
+    include from the top-level page, so only the end of the path is compared."""
+    tail = re.sub(r"^(?:\.{0,2}/)+", "", path)
+    return rel == tail or rel.endswith("/" + tail)
+
+
+class Corpus:
+    """Every page the globs match, to pair a contour subfile with a 3D one."""
+
+    def __init__(self, pages: Dict[str, Page]):
+        self.pages = pages
+        self.surface_files = [rel for rel, page in pages.items() if page.surfaces]
+
+    def shares_figure(self, page: Page, line: int) -> bool:
+        """Whether a #fig- div around the line also holds a 3D plot."""
+        for first, last in page.fig_divs:
+            if not first <= line <= last:
+                continue
+            if any(first <= n <= last for n in page.surfaces):
+                return True
+            for n, path in page.includes:
+                if first <= n <= last and (
+                        INCLUDE_3D_RE.search("{{< include " + path)
+                        or any(includes_file(path, rel) for rel in self.surface_files)):
+                    return True
+        return False
+
+    def is_paired(self, rel: str, figure: Figure) -> bool:
+        page = self.pages[rel]
+        if any(figure.start <= n <= figure.end for n in page.surfaces):
+            return True
+        if self.shares_figure(page, figure.start):
+            return True
+        return any(
+            includes_file(path, rel) and self.shares_figure(other, n)
+            for other in self.pages.values() for n, path in other.includes)
 
 
 def has_3d_sibling(rel: str) -> bool:
@@ -165,16 +235,36 @@ def is_satisfied(lines: List[str], has_surface: bool, rel: Optional[str]) -> boo
 def scan_file(lines: List[str], keep: Optional[Set[int]],
               rel: Optional[str] = None) -> Tuple[List[Figure], int]:
     """Contour figures with no 3D plot that hold a kept line, and figures seen."""
-    figures, has_surface = scan_blocks(lines)
-    if is_satisfied(lines, has_surface, rel):
+    page = scan_page(lines)
+    figures = page.figures
+    if is_satisfied(lines, bool(page.surfaces), rel):
         return [], len(figures)
     missing = [f for f in figures
                if keep is None or any(f.start <= n <= f.end for n in keep)]
     return missing, len(figures)
 
 
+def unpaired(lines: List[str], keep: Optional[Set[int]], rel: str,
+             corpus: Corpus) -> List[Figure]:
+    """Kept contour figures whose 3D plot is not in the same #fig- div."""
+    if any(EXEMPT_RE.search(line) for line in lines):
+        return []
+    return [f for f in corpus.pages[rel].figures
+            if (keep is None or any(f.start <= n <= f.end for n in keep))
+            and not corpus.is_paired(rel, f)]
+
+
+def load_corpus(globs: List[str], ignores: list) -> Corpus:
+    pages: Dict[str, Page] = {}
+    for rel in diffscope.git_paths(["ls-files", "--", *globs]) or []:
+        content = None if diffscope.ignored(rel, ignores) else diffscope.read_lines(rel)
+        if content is not None:
+            pages[rel] = scan_page(content)
+    return Corpus(pages)
+
+
 class Report(NamedTuple):
-    findings: List[Tuple[str, int]]  # (path, line of the first contour call)
+    findings: List[Tuple[str, int, str]]  # (path, line of the first contour call, message)
     files: int
     lines: int
     figures: int
@@ -182,7 +272,7 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: list,
-              whole_tree: bool) -> Report:
+              whole_tree: bool, require_paired: bool = True) -> Report:
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
         out = diffscope.git_paths(["ls-files", "--", *globs])
@@ -208,7 +298,8 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             wanted[rel] = {n for n, text in numbered.items()
                            if text.strip() and text not in deleted}
 
-    findings: List[Tuple[str, int]] = []
+    findings: List[Tuple[str, int, str]] = []
+    corpus: Optional[Corpus] = None
     files = lines = figures = 0
     for rel in sorted(wanted):
         content = diffscope.read_lines(rel)
@@ -219,7 +310,16 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         lines += len(content) if keep is None else len(keep)
         missing, seen = scan_file(content, keep, rel)
         figures += seen
-        findings.extend((rel, f.first_call) for f in missing)
+        findings.extend((rel, f.first_call, "Contour plot has no 3D surface plot. "
+                         f"Fix: {ADVICE}") for f in missing)
+        if missing or not seen or not require_paired:
+            continue
+        corpus = corpus or load_corpus(globs, ignores)
+        if rel not in corpus.pages:
+            continue
+        findings.extend((rel, f.first_call, "Contour plot and its 3D surface plot are "
+                         f"separate figures. Fix: {PAIR_ADVICE}")
+                        for f in unpaired(content, keep, rel, corpus))
     return Report(findings, files, lines, figures, False)
 
 
@@ -231,7 +331,8 @@ def main() -> int:
     fail = diffscope.env_flag("C3D_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("C3D_WHOLE_TREE", False)
 
-    report = run_check(base_ref, globs, ignores, whole_tree)
+    require_paired = diffscope.env_flag("C3D_REQUIRE_PAIRED", True)
+    report = run_check(base_ref, globs, ignores, whole_tree, require_paired)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -249,13 +350,12 @@ def main() -> int:
         f"{report.figures} contour figure(s) (scope: {scope})."
     )
     severity = "error" if fail else "warning"
-    for rel, line in report.findings:
-        print(f"::{severity} file={rel},line={line}::Contour plot has no 3D "
-              f"surface plot. Fix: {ADVICE}")
+    for rel, line, message in report.findings:
+        print(f"::{severity} file={rel},line={line}::{message}")
     if not report.findings:
         print("Every examined contour figure has a 3D plot or a stated exemption.")
         return 0
-    print(f"\n{len(report.findings)} contour figure(s) have no 3D plot.")
+    print(f"\n{len(report.findings)} contour figure(s) need a paired 3D plot.")
     return 1 if fail else 0
 
 
