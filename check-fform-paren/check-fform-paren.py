@@ -19,7 +19,8 @@ immediately followed by ``\paren{``, ``\sb{`` or ``\cb{`` (the ``DELIMITERS``
 constant) when ``\namef`` is a known f form that wraps its argument in that
 same delimiter. The delimiter is read from the f form's defining line,
 following ``\def`` aliases; an f form whose delimiter cannot be read is not
-suggested. The message is
+suggested. Nor is one that prints another symbol than ``\name`` does: ``\hff``
+prints theta-hat, where ``\hf`` prints f-hat (gha#2311). The message is
 ``\name\paren{...} -> \namef{...}``, with ``\sb`` or ``\cb`` in place of
 ``\paren`` when that is what was written.
 
@@ -104,6 +105,7 @@ DEF_RE = re.compile(
 DELIMITER_RE = re.compile(r"\\(" + "|".join(DELIMITERS) + r")(?![A-Za-z])")
 ALIAS_BODY_RE = re.compile(r"\s*\{\s*\\([A-Za-z]+)\s*\}\s*(?:%.*)?")
 MAX_ALIAS_DEPTH = 5
+MAX_EXPANSION_DEPTH = 10
 
 
 def _macro_bodies(text: str) -> Dict[str, str]:
@@ -132,11 +134,48 @@ def _delimiter_of(name: str, bodies: Dict[str, str]) -> Optional[str]:
     return None
 
 
+def _printed(text: str, bodies: Dict[str, str], depth: int = 0) -> str:
+    """``text`` with its argument-free macros expanded, and no braces or spaces."""
+    def expand(m: "re.Match[str]") -> str:
+        body = bodies.get(m.group(1))
+        if body is None or body.lstrip().startswith("[") or depth >= MAX_EXPANSION_DEPTH:
+            return m.group(0)
+        return _printed(body, bodies, depth + 1)
+
+    text = re.sub(r"(?<!\\)%.*", "", text)
+    return re.sub(r"[{}\s]", "", re.sub(r"\\([A-Za-z]+)", expand, text))
+
+
+def _prints_another_symbol(fname: str, bodies: Dict[str, str]) -> bool:
+    """Whether ``\\foof`` builds on a symbol other than the one ``\\foo`` prints.
+
+    Only an argument-free, one-line ``\\foo`` can be compared; any other is
+    taken to agree with its f form.
+    """
+    base = bodies.get(fname[:-1])
+    if base is None or base.lstrip().startswith("[") or base.count("{") != base.count("}"):
+        return False
+    symbol = _printed(base, bodies)
+    name = fname
+    for _ in range(MAX_ALIAS_DEPTH):
+        body = bodies[name]
+        found = DELIMITER_RE.search(body)
+        if found:
+            return _printed(re.sub(r"^\s*\[\d\]", "", body[:found.start()]), bodies) != symbol
+        alias = ALIAS_BODY_RE.fullmatch(body)
+        # Two aliases of one operator, as \\Exp and \\Expf are of \\E.
+        if not alias or _printed(body, bodies) == symbol or alias.group(1) not in bodies:
+            return False
+        name = alias.group(1)
+    return False
+
+
 def fform_delimiters(path: str) -> Optional[Dict[str, Optional[str]]]:
     """f form name (``fitprocf``, no backslash) -> the delimiter it builds in.
 
-    The delimiter is ``None`` when it cannot be read from the definition;
-    such an f form is never suggested.  ``None`` when the file cannot be read.
+    The delimiter is ``None`` when it cannot be read from the definition, or
+    when the f form prints another symbol than its base name does; such an f
+    form is never suggested.  ``None`` when the file cannot be read.
     """
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:
@@ -144,9 +183,9 @@ def fform_delimiters(path: str) -> Optional[Dict[str, Optional[str]]]:
     except OSError:
         return None
     bodies = _macro_bodies(text)
-    return {m.group(1) or m.group(2):
-            _delimiter_of(m.group(1) or m.group(2), bodies)
-            for m in FFORM_DEF_RE.finditer(text)}
+    names = [m.group(1) or m.group(2) for m in FFORM_DEF_RE.finditer(text)]
+    return {name: None if _prints_another_symbol(name, bodies) else _delimiter_of(name, bodies)
+            for name in names}
 
 
 def paren_uses(text: str, fforms: Dict[str, Optional[str]]
