@@ -1579,7 +1579,9 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#scope" id="toc-scope" class="nav-link active" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#one-figure-two-subfigures" id="toc-one-figure-two-subfigures" class="nav-link active" data-scroll-target="#one-figure-two-subfigures">One figure, two subfigures</a></li>
+  <li><a href="#aspect-ratio-of-3d-scenes" id="toc-aspect-ratio-of-3d-scenes" class="nav-link" data-scroll-target="#aspect-ratio-of-3d-scenes">Aspect ratio of 3D scenes</a></li>
+  <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1609,7 +1611,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that flags a contour or level-curve plot with no 3D surface plot of the same function. The lab’s rule (Ezra, 2026-11-03) is that every contour plot of a function of two variables gets a matching 3D surface plot. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1443">gha#1443</a>. It warns by default while the notes repositories catch up.</p>
+<p>Diff-scoped check that flags a contour or level-curve plot with no 3D surface plot of the same function, or with one in a separate figure. The lab’s rule (Ezra, 2026-11-03) is that every contour plot of a function of two variables gets a matching 3D surface plot. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1443">gha#1443</a>. That rule warns by default while the notes repositories catch up. A second rule, on the aspect ratio of 3D scenes, fails by default.</p>
 <p>A contour call, inside a code fence, is one of these:</p>
 <ul>
 <li><code>geom_contour</code>, <code>geom_contour_filled</code>, <code>stat_contour</code>;</li>
@@ -1618,17 +1620,38 @@ cookieconsent.run({
 <li>matplotlib’s <code>.contour(</code> and <code>.contourf(</code>;</li>
 <li><code>Plot.contour</code>.</li>
 </ul>
-<p>A file is satisfied when any of these holds:</p>
+<p>A file has a 3D plot when any of these conditions holds:</p>
 <ul>
 <li>it holds a 3D call in a code fence (<code>add_surface</code>, <code>plot_surface</code>, <code>plot_trisurf</code>, <code>persp</code>, <code>type = "surface"</code>);</li>
 <li>it includes a 3D figure subfile (<code>{{&lt; include ..._3d.qmd &gt;}}</code> or <code>...-3d.qmd</code>);</li>
 <li>a sibling subfile named <code>&lt;stem&gt;-3d.qmd</code> sits beside it;</li>
 <li>it holds an HTML comment <code>&lt;!-- no-3d: reason --&gt;</code> with a non-empty reason, for a contour plot that is not of a function of two variables, such as a density estimated from data.</li>
 </ul>
-<p>Use <code>paths-ignore</code> to exempt whole paths. The test is per file, so a file with two contour figures and one 3D plot passes. Put each figure in its own subfile to get a per-figure test.</p>
+<p>Use <code>paths-ignore</code> to exempt whole paths. This test is per file, so a file with two contour figures and one 3D plot passes it.</p>
+<section id="one-figure-two-subfigures" class="level2">
+<h2 class="anchored" data-anchor-id="one-figure-two-subfigures">One figure, two subfigures</h2>
+<p>The two plots belong in one figure, as two subfigures (Ezra, 2026-11-12, <a href="https://github.com/Morrison-Lab/psw/pull/626">psw#626</a>), so the check also flags a contour plot whose 3D plot is a separate figure (<a href="https://github.com/Morrison-Lab/gha/issues/1999">gha#1999</a>). A contour plot is paired when one <code>#fig-</code> div holds it and a 3D plot, each written in the div or included there, or when one chunk draws both. The div may be in the plot’s own file. It may also be in a file that includes the plot, even through another include:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>::: {#fig-loss layout-ncol=2}</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>{{&lt; include _fig-loss-contour.qmd &gt;}}</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>{{&lt; include _fig-loss-3d.qmd &gt;}}</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>The loss as level curves and as a surface.</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>:::</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The <code>no-3d</code> comment exempts a plot from this rule too, and <code>require-paired: false</code> turns the rule off. On 2026-12-22, 19 of the 44 contour plots in lds and 1 in sds had their 3D plot in a separate figure.</p>
+</section>
+<section id="aspect-ratio-of-3d-scenes" class="level2">
+<h2 class="anchored" data-anchor-id="aspect-ratio-of-3d-scenes">Aspect ratio of 3D scenes</h2>
+<p>The check also reads each <code>{r}</code>, <code>{python}</code>, or <code>{julia}</code> chunk that draws a plotly 3D scene, such as one with <code>add_surface</code>, <code>type = "scatter3d"</code>, <code>go.Surface</code>, or <code>px.scatter_3d</code>, and fails when the chunk sets neither <code>aspectmode</code> nor <code>aspectratio</code> (<a href="https://github.com/Morrison-Lab/gha/issues/1993">#1993</a>). Plotly’s default, <code>"auto"</code>, scales each axis to its data unless one range is more than four times the others, so the box can draw tall and thin. Set the mode to <code>"cube"</code>, or to <code>"data"</code> when the axes share a unit:</p>
+<ul>
+<li>R: <code>layout(scene = list(aspectmode = "cube"))</code>;</li>
+<li>Python: <code>fig.update_scenes(aspectmode="cube")</code>.</li>
+</ul>
+<p>When a helper function sets the mode, or the default is right for the figure, add <code>&lt;!-- aspectmode-ok: reason --&gt;</code> to the file. Set <code>aspect-fail: false</code> to report such scenes as warnings. Runs with <code>whole-tree: true</code> on 2026-12-22 found 81 such scenes in seven of 18 notes repositories, 41 of them in lds and 19 in vcods. Only a chunk a pull request edits is reported.</p>
+</section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only a contour figure whose code fence holds a line a pull request adds is reported, so existing figures are never reflagged. An added line whose exact text was also deleted in the same diff counts as moved rather than new, and a blank added line is not content.</p>
+<p>Only a contour figure or 3D scene whose code fence holds a line a pull request adds is reported, so existing figures are never reflagged. An added line whose exact text was also deleted in the same diff counts as moved rather than new, and a blank added line is not content.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing contour figures lack a 3D plot. Every run prints how many lines, files, and contour figures it examined.</p>
 </section>
 <section id="inputs" class="level2">
@@ -1662,6 +1685,18 @@ cookieconsent.run({
 <td>Fail the workflow when a contour plot has no 3D plot. The default is warning annotations only.</td>
 </tr>
 <tr class="even">
+<td><code>require-paired</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Also flag a plot whose 3D plot is a separate figure.</td>
+</tr>
+<tr class="odd">
+<td><code>aspect-fail</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Fail the workflow when a plotly 3D scene sets no <code>aspectmode</code>. Set <code>false</code> for warning annotations only.</td>
+</tr>
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
@@ -1688,21 +1723,21 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-contour-3d.yml in your repo.</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check contour 3D plots</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> main</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-contour-3d.yml@v3</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: true         # block on a finding (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-contour-3d.yml in your repo.</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check contour 3D plots</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> main</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-contour-3d.yml@v3</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: true         # block on a finding (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
 </section>
