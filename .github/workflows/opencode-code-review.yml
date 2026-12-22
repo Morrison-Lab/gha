@@ -50,9 +50,23 @@ on:
         description: >-
           Total OpenCode run attempts per review. Retries fire only on the
           transient Zen stream-drop class (finish_reason: network_error,
-          gha#600); auth, quota, and other failures are never retried.
+          gha#600) and on a silent hang (gha#2573); auth, quota, and other
+          failures are never retried.
         type: string
         default: '3'
+      opencode-stall-seconds:
+        description: >-
+          Seconds an attempt may run with no review text and nothing on
+          stderr beyond the session banner before it is killed as hung and
+          retried (gha#2573). 0 turns the stall check off.
+        type: string
+        default: '300'
+      opencode-fallback-model:
+        description: >-
+          Model for the attempts that follow a hung attempt. Empty keeps
+          opencode-model for every attempt.
+        type: string
+        default: ''
     secrets:
       OPENCODE_API_KEY:
         required: false
@@ -405,6 +419,13 @@ jobs:
       # pathological case where every attempt burns its full inner timeout,
       # control passes to the job-level timeout instead -- accepted rather
       # than adding a shared budget computation.
+      #
+      # gha#2573: an attempt can also hang with only the session banner on
+      # stderr and nothing on stdout until the 1500 s timeout kills it. A
+      # watchdog kills such an attempt after opencode-stall-seconds and
+      # retries it, on opencode-fallback-model when one is set. It fires
+      # only while stdout is empty and stderr holds at most one non-blank
+      # line, so a review that is narrating its tool calls is left alone.
       - name: Run OpenCode review
         id: run
         if: >-
@@ -418,6 +439,8 @@ jobs:
           OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny"}}'
           OPENCODE_MODEL: ${{ inputs.opencode-model }}
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
+          OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
+          OPENCODE_FALLBACK_MODEL: ${{ inputs.opencode-fallback-model }}
           PROMPT_FILE: ${{ steps.prep-prompt.outputs.prompt-file }}
           DIFF_FILE: ${{ steps.prep-diff.outputs.diff-file }}
         run: |
@@ -435,15 +458,53 @@ jobs:
             if [[ ! "$OPENCODE_ATTEMPTS" =~ ^[1-5]$ ]]; then
               echo "::error::opencode-attempts must be 1-5; got '$OPENCODE_ATTEMPTS'." >&2
               rc=2
+            elif [[ ! "$OPENCODE_STALL_SECONDS" =~ ^[0-9]+$ ]]; then
+              echo "::error::opencode-stall-seconds must be a whole number; got '$OPENCODE_STALL_SECONDS'." >&2
+              rc=2
             else
               curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION"
               export PATH="$HOME/.opencode/bin:$PATH"
+              model="$OPENCODE_MODEL"
               while :; do
               rc=0
-              timeout 1500 opencode run --agent plan -m "$OPENCODE_MODEL" -f "$DIFF_FILE" \
-                > review-output.md 2> review-error.log < "$PROMPT_FILE" || rc=$?
+              rm -f stalled.flag
+              timeout 1500 opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
+                > review-output.md 2> review-error.log < "$PROMPT_FILE" &
+              run_pid=$!
+              watch_pid=''
+              if [[ "$OPENCODE_STALL_SECONDS" -gt 0 ]]; then
+                # Kills the attempt only while it is still silent: no review
+                # text and at most the banner line on stderr (gha#2573).
+                (
+                  sleep "$OPENCODE_STALL_SECONDS"
+                  if [[ ! -s review-output.md ]] &&
+                     [[ "$(grep -c . review-error.log || true)" -le 1 ]]; then
+                    touch stalled.flag
+                    kill "$run_pid" 2>/dev/null || true
+                  fi
+                ) &
+                watch_pid=$!
+              fi
+              wait "$run_pid" || rc=$?
+              if [[ -n "$watch_pid" ]]; then
+                kill "$watch_pid" 2>/dev/null || true
+                wait "$watch_pid" 2>/dev/null || true
+              fi
+              if [[ -f stalled.flag ]]; then
+                rc=124
+                echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS produced no output in ${OPENCODE_STALL_SECONDS}s (hung, gha#2573)." >> review-error.log
+              fi
               if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$OPENCODE_ATTEMPTS" ]]; then
                 break
+              fi
+              if [[ -f stalled.flag ]]; then
+                attempt=$((attempt + 1))
+                if [[ -n "$OPENCODE_FALLBACK_MODEL" ]]; then
+                  model="$OPENCODE_FALLBACK_MODEL"
+                fi
+                echo "::warning::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS hung with no output for ${OPENCODE_STALL_SECONDS}s (gha#2573); retrying with $model."
+                sleep "${RETRY_SLEEP_SECONDS:-20}"
+                continue
               fi
               # Scoped to stderr ONLY (gha#706): review-output.md is the
               # model-generated review text, i.e. untrusted content -- a
