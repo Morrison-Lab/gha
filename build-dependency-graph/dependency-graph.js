@@ -16,9 +16,10 @@
      module and page (when the site's graph lists its modules, its sidebar sections), page or none
      for one site's tree, and site or none for the tree of all sites.
      They also have a Curvature slider, from straight arrows (0) to the old bend (1), at 0.3 by default.
-   In every graph, hovering over a box or dot, tapping it, or tabbing to it outlines its ancestors
-   (what it uses, directly or through a chain) in solid blue and its descendants (what uses it) in
-   dashed orange, and fades the rest (highlight()). */
+   In every graph, hovering over a box or dot, clicking or tapping it, or tabbing to it outlines its
+   ancestors (what it uses, directly or through a chain) in solid blue and its descendants (what uses
+   it) in dashed orange, and fades the rest.  A click keeps the outline on; a double-click opens the
+   node's definition (highlight()). */
 (function () {
   "use strict";
   var DEPTH = 2, NS = "http://www.w3.org/2000/svg";
@@ -528,10 +529,16 @@
      blue and its descendants (what uses it) in dashed orange, colors the arrows of those chains
      to match, and fades everything else.  The colors are the Okabe-Ito sky blue and orange, which
      colorblind readers tell apart and which stand out against the dark fills, and the line
-     styles differ too.  On a touch screen the first
-     tap on a node highlights it, a second tap follows its link, and a tap off the nodes clears
-     it.  `edges` are the drawn [used, user] pairs. */
+     styles differ too.  `edges` are the drawn [used, user] pairs.
+     With a mouse or pen, a click pins a node's highlight, a click on the pinned node or off the
+     nodes clears it, and a double-click follows the node's link.  A click with a modifier key and
+     a middle-click are left to the browser, so they still open the link in a new tab.
+     While a node is pinned, hovering changes nothing, so a chain can be traced across the tree;
+     tabbing to a node still highlights that node, and the pin shows again when focus leaves.
+     On a touch screen the first tap on a node pins it, a second tap follows its link, and a tap off
+     the nodes clears the pin. */
   var HL_CSS =
+    ".dg-node{cursor:pointer}" +
     ".dg-hl .dg-node,.dg-hl .dg-edge{opacity:0.15}" +
     ".dg-hl .dg-node.dg-on,.dg-hl .dg-node.dg-anc,.dg-hl .dg-node.dg-desc{opacity:1}" +
     ".dg-hl .dg-edge.dg-anc,.dg-hl .dg-edge.dg-desc{opacity:1;stroke-opacity:0.9;stroke-width:1.5px}" +
@@ -592,24 +599,50 @@
         mark(p, k === null ? null : anc[f] && (t === k || anc[t]) ? "dg-anc" : desc[t] && (f === k || desc[f]) ? "dg-desc" : null);
       });
     }
-    function update() { show(hovered !== null ? hovered : focused !== null ? focused : pinned); }
+    function update() {
+      if (pinned !== null) show(focused !== null ? focused : pinned);
+      else show(hovered !== null ? hovered : focused);
+    }
+    function nodeOf(ev) { return ev.target && ev.target.closest ? ev.target.closest(".dg-node") : null; }
     function key(ev) {
-      var a = ev.target && ev.target.closest ? ev.target.closest(".dg-node") : null;
+      var a = nodeOf(ev);
       return a ? a.getAttribute("data-k") : null;
     }
+    function modified(ev) { return ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey; }
     svg.addEventListener("pointerover", function (ev) {
       if (ev.pointerType !== "touch") { hovered = key(ev); update(); }
     });
     svg.addEventListener("pointerleave", function () { hovered = null; update(); });
     svg.addEventListener("pointerdown", function (ev) { touch = ev.pointerType === "touch"; });
-    svg.addEventListener("focusin", function (ev) { focused = touch ? null : key(ev); update(); });
+    /* Only focus that the browser would show, so from the keyboard: a click focuses a link too, and
+       that must not keep a highlight on after the click that unpins it. */
+    svg.addEventListener("focusin", function (ev) {
+      focused = ev.target.matches(":focus-visible") ? key(ev) : null;
+      update();
+    });
     svg.addEventListener("focusout", function () { focused = null; update(); });
     svg.addEventListener("click", function (ev) {
-      if (!touch) return;
+      if (ev.detail === 0 || modified(ev)) return;  // Enter on a focused link, or a click to open a new tab
       var k = key(ev);
-      if (k !== null && k !== pinned) ev.preventDefault();  // the first tap outlines; the second follows the link
-      pinned = k;
+      focused = null;
+      if (touch) {
+        if (k !== null && k !== pinned) ev.preventDefault();  // the first tap outlines; the second follows the link
+        pinned = k;
+      } else if (k !== null) {
+        ev.preventDefault();
+        if (ev.detail > 1) return;  // the second click of a double-click, which dblclick handles
+        pinned = k === pinned ? null : k;
+        if (pinned === null) hovered = null;  // turn the outline off at once, with the pointer still on the node
+      } else if (pinned !== null) {
+        /* A shaded wedge of the radial layout links to its page, but here it is the background. */
+        if (ev.target.tagName !== "text") ev.preventDefault();
+        pinned = null;
+      }
       update();
+    });
+    svg.addEventListener("dblclick", function (ev) {
+      var a = nodeOf(ev);
+      if (!touch && a && a.hasAttribute("href") && !modified(ev)) location.href = a.getAttribute("href");
     });
     return svg;
   }
@@ -627,10 +660,12 @@
     var note = document.createElement("span");
     note.style.cssText = "display:block;margin-top:0.2em";
     var what = compact ? "box or dot" : "box";
-    note.textContent = (compact ? "Hover a box or dot for its name; click it to open the page. " : "") +
+    note.textContent = (compact ? "Hover over a box or dot for its name. " : "") +
       "Arrows point from what is used to what uses it. A dashed " + what + " is on another site. " +
       "Hover over a " + what + ", or tab to it, to outline what it uses, directly or through a chain, in solid blue, " +
-      "and what uses it in dashed orange; on a touch screen, tap it once to outline and again to open it.";
+      "and what uses it in dashed orange. Click it to keep the outline on, and click it again to turn the outline off. " +
+      "Double-click it, or click it with Ctrl or Cmd held down, to open it. " +
+      "On a touch screen, tap it once to outline and again to open it.";
     p.appendChild(note);
     return p;
   }

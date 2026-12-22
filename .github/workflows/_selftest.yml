@@ -5691,6 +5691,15 @@ jobs:
         run: python3 build-dependency-graph/tests/test_build_dependency_graph.py
       - name: Run the dependency-graph link check tests
         run: python3 build-dependency-graph/tests/test_check_dependency_links.py
+      # The runner image has Chrome, so only the driver is installed.
+      - name: Run the click and highlight tests in a browser
+        shell: bash
+        env:
+          DG_BROWSER_CHANNEL: chrome
+        run: |
+          set -euo pipefail
+          npm install --silent --no-audit --no-fund --prefix "${RUNNER_TEMP}/pw" playwright-core@1.66.0
+          NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_highlight_clicks.mjs
       - name: Generate a fixture site
         shell: bash
         run: |
