@@ -179,6 +179,7 @@ website:
           - reference/check-ball-neighborhoods.qmd
           - reference/check-index-parens.qmd
           - reference/check-number-sets.qmd
+          - reference/check-raw-operatorname.qmd
           - reference/check-bare-mid.qmd
           - reference/check-recall-links.qmd
           - reference/check-undefined-notation.qmd
