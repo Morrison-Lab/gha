@@ -539,7 +539,7 @@ def main() -> int:
           f"(scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
-        location = f"file={f.path}" + (f",line={f.line}" if f.line else "")
+        location = f"file={diffscope.escape_property(f.path)}" + (f",line={f.line}" if f.line else "")
         print(f"::{severity} {location}::{f.message}")
     if not report.findings:
         print("Every examined page has a row in the sources record or needs none.")

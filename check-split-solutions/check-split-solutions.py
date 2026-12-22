@@ -382,7 +382,7 @@ def main() -> int:
         return 0
     for f in report.findings:
         severity = "error" if fail and f.blocking else "warning"
-        print(f"::{severity} file={f.path},line={f.line}::{f.message}")
+        print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("Every touched split exercise has its solution split with it.")
         return 0
