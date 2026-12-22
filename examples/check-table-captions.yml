@@ -1,0 +1,22 @@
+# Copy to .github/workflows/check-table-captions.yml in your repo.
+# Diff-scoped check: flags a table with no #tbl- label and caption when a PR
+# adds a line to it.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check table captions
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-table-captions.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
