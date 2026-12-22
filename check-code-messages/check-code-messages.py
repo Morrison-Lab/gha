@@ -36,6 +36,8 @@ Configuration (environment variables, set by the composite action):
                    the source lint skips with a warning.
   CCM_GLOBS        Space-separated git pathspecs for the source lint
                    (default: '*.qmd *.Rmd *.R').
+  CCM_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   CCM_WHOLE_TREE   "true" => lint every tracked matching file in full.
   CCM_SITE_DIR     Directory of rendered HTML to scan. Empty => skip.
   CCM_SITE_IGNORE  Comma/newline-separated glob patterns, relative to the
@@ -270,6 +272,7 @@ def source_findings(base_ref: str, globs: List[str], whole_tree: bool
         if diff is None:
             return None
         wanted = dict(added_lines(diff))
+    wanted = diffscope.drop_ignored(wanted, "CCM_PATHS_IGNORE")
     findings, files = [], 0
     for rel in sorted(wanted):
         text = _read(rel)

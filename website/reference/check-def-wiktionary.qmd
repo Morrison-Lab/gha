@@ -102,6 +102,7 @@ to `.github/workflows/` in your repository.
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
+| `paths-ignore` | (empty) | Comma/newline-separated glob patterns of files to skip |
 | `bib` | empty (every tracked `*.bib`) | Space-separated bibliography files whose URLs count as citations |
 | `fail` | `false` | Fail the workflow on a finding instead of warning |
 | `whole-tree` | `false` | Scan every definition, not only a pull request's additions |

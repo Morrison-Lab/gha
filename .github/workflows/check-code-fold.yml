@@ -22,6 +22,10 @@ on:
         description: Space-separated git pathspecs of tracked files to check.
         type: string
         default: '*.qmd'
+      paths-ignore:
+        description: Comma/newline-separated glob patterns of files to skip.
+        type: string
+        default: ''
       fail:
         description: Fail the workflow on a finding (else warnings only).
         type: boolean
@@ -58,6 +62,7 @@ jobs:
           python-version: ${{ inputs.python-version }}
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
           require-summary: ${{ inputs.require-summary }}
           default-fold: ${{ inputs.default-fold }}

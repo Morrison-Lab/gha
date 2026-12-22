@@ -21,6 +21,11 @@ inputs:
   globs:
     description: Space-separated git pathspecs of tracked files to check.
     default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (matched against repo-relative
+      paths) to ignore. A bare directory also ignores its contents.
+    default: ''
   fail:
     description: Fail the action on a finding (else warnings only).
     default: 'true'
@@ -38,5 +43,6 @@ runs:
         CBR_BASE_REF: ${{ inputs.base-ref }}
         CBR_WHOLE_TREE: ${{ inputs.whole-tree }}
         CBR_GLOBS: ${{ inputs.globs }}
+        CBR_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CBR_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-base-r-tabs.py"

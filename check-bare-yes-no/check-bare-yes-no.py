@@ -22,6 +22,8 @@ than scanning the whole tree. ``BYN_WHOLE_TREE=true`` measures a corpus.
 Configuration (environment variables, set by the composite action):
   BYN_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   BYN_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  BYN_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   BYN_FAIL        "false" => warnings only; default "true" => exit 1.
   BYN_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
@@ -127,7 +129,8 @@ def main() -> int:
     globs = os.environ.get("BYN_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = _flag("BYN_FAIL", True)
     whole = _flag("BYN_WHOLE_TREE", False)
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "BYN_PATHS_IGNORE")
     if wanted is None:
         level = "::warning::" if base_ref else ""
         print(f"{level}Skipping the bare yes/no check for this run "

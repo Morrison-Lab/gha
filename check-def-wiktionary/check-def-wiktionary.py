@@ -53,6 +53,8 @@ Diff-scoped: a definition is examined when the diff adds a line inside it.
 Configuration (environment variables, set by the composite action):
   DWK_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   DWK_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  DWK_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   DWK_FAIL        "true" => exit 1 on a finding; default "false" => warnings.
   DWK_WHOLE_TREE  "true" => scan every tracked matching file in full.
   DWK_OFFLINE     "true" => skip the lookups (used by tests and offline runs).
@@ -741,7 +743,8 @@ def main() -> int:
     flag = lambda name: env(name, "").strip().lower() in truthy  # noqa: E731
     fail, whole, offline = flag("DWK_FAIL"), flag("DWK_WHOLE_TREE"), flag("DWK_OFFLINE")
     list_titles, fix = flag("DWK_LIST_TITLES"), flag("DWK_FIX")
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "DWK_PATHS_IGNORE")
     if wanted is None and whole:
         print(f"::error::git could not list the files matching {' '.join(globs)}; "
               "check the pathspecs (write ':(exclude)_dir', not ':!_dir').")

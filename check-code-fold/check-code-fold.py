@@ -32,6 +32,8 @@ than scanning the whole tree. ``CCF_WHOLE_TREE=true`` measures a corpus.
 Configuration (environment variables, set by the composite action):
   CCF_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   CCF_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  CCF_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   CCF_FAIL        "false" => warnings only; default "true" => exit 1.
   CCF_WHOLE_TREE  "true" => scan every tracked matching file in full.
   CCF_REQUIRE_SUMMARY  "true" => also flag a new folded chunk with no code-summary.
@@ -176,7 +178,8 @@ def main() -> int:
     whole = _flag("CCF_WHOLE_TREE", False)
     require_summary = _flag("CCF_REQUIRE_SUMMARY", False)
     default_fold = _flag("CCF_DEFAULT_FOLD", False)
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "CCF_PATHS_IGNORE")
     if wanted is None:
         level = "::warning::" if base_ref else ""
         print(f"{level}Skipping the code-fold check for this run "

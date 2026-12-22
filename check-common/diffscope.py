@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 import sys
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple, TypeVar
 
 # A check may load this file by path rather than through sys.path, so put this
 # directory on the path before importing its sibling.
@@ -329,6 +329,21 @@ def ignored(rel: str, ignores: List["re.Pattern[str]"]) -> bool:
 def split_list(value: str) -> List[str]:
     """Items of a comma- or newline-separated input, trimmed, blanks dropped."""
     return [p.strip() for p in re.split(r"[,\n]", value) if p.strip()]
+
+
+_Kept = TypeVar("_Kept")
+
+
+def drop_ignored(wanted: Optional[Dict[str, _Kept]], env: str
+                 ) -> Optional[Dict[str, _Kept]]:
+    """``wanted`` without the files that the ``paths-ignore`` in ``env`` names.
+
+    None (no diff to read) stays None.
+    """
+    ignores = compile_ignores(split_list(os.environ.get(env, "")))
+    if wanted is None or not ignores:
+        return wanted
+    return {rel: kept for rel, kept in wanted.items() if not ignored(rel, ignores)}
 
 
 def env_flag(name: str, default: bool) -> bool:
