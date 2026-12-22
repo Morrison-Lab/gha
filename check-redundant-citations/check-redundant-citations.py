@@ -28,7 +28,7 @@ What is not flagged:
 - the same key in different list items: each item is its own claim, as in a
   list of video timestamps;
 - cross-references (``@def-``, ``@eq-``, ``@fig-`` and the like), code fences,
-  and chunk options (``#|`` lines).
+  code spans, HTML comments, and chunk options (``#|`` lines).
 
 Design notes, in the model of ``check-wikipedia-further-reading``:
 
@@ -66,6 +66,7 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -206,7 +207,10 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     fence: Optional[Tuple[str, int]] = None
     blocks: List[List[Tuple[int, str, int]]] = [[]]
     item = 0
+    in_comment = False
     for idx, raw in enumerate(lines):
+        if fence is None:
+            raw, in_comment = mdmask.mask_markdown_line(raw, in_comment)
         m = FENCE_RE.match(raw)
         if fence is not None:
             if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]

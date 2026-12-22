@@ -67,6 +67,24 @@ def test_citation_spanning_lines():
     assert flagged(text) == [(3, "james")]
 
 
+@pytest.mark.parametrize("text", [
+    "| a | cite as `[@key]` |\n| b | cite as `[@key]` |\n",
+    "Source: `@key`.\nSource: `@key`.\n",
+    "One [@key].\n<!-- was [@key] -->\n",
+    "One [@key].\n<!--\nold [@key]\n-->\n",
+])
+def test_code_spans_and_comments_are_not_citations(text):
+    assert flagged(text) == []
+
+
+@pytest.mark.parametrize("between", [
+    "`code`", "<!-- note -->", "<!-- the ` mark --> then `x`", "`<!--`", "<!-- open\nclosed -->", "```\n<!--\n```",
+])
+def test_citations_around_code_and_comments_still_count(between):
+    text = f"One [@key].\n{between}\nTwo [@key].\n"
+    assert flagged(text) == [(text.count("\n"), "key")]
+
+
 def test_bracketed_key_on_a_source_line_is_counted_once():
     text = "::: {#def-a}\nBody.\n\nSource: Holm [-@holm]; @other.\n:::\n"
     assert flagged(text) == []
