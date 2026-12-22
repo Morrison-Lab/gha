@@ -45,7 +45,9 @@ Configuration (environment variables, set by the composite action):
 """
 
 import contextlib
+import contextlib
 import importlib.util
+import io
 import io
 import os
 import re
@@ -122,10 +124,14 @@ def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str], List[int]]:
     figures: List[Figure] = []
     prose = [""] * len(lines)
     owners = [0] * len(lines)
+    last_close = max((i for i, line in enumerate(lines) if "-->" in line), default=-1)
     for idx, raw in enumerate(lines):
         owners[idx] = next((n for n, a, _ in stack if OWNER_RE.search(a)), 0)
         if fence is None:
-            raw, in_comment = ods.strip_comments(raw, in_comment)
+            shown, opens = ods.strip_comments(raw, in_comment)
+            # Pandoc prints a `<!--` that nothing closes, so it hides nothing.
+            if in_comment or not opens or idx < last_close:
+                raw, in_comment = shown, opens
         m = ods.FENCE_RE.match(raw)
         if fence is not None:
             if fence[3] is None:
@@ -219,14 +225,25 @@ class Line(NamedTuple):
 
 
 def expand_page(rel: str) -> List[Line]:
-    """The page's lines, included subfiles in place of their shortcodes."""
+    """The page's lines, included subfiles in place of their shortcodes.
+
+    A broken include on a page nobody touched is not this check's news, so the
+    warnings ``expand_traced`` prints are dropped; the render reports them.
+    """
     def name(path: Path) -> str:
         return os.path.relpath(path, root).replace(os.sep, "/")
 
     root = Path.cwd().resolve()
     page = (root / rel).resolve()
-    return [Line(text, name(src), n, tuple((name(p), k) for p, k in via))
-            for text, src, n, via in bdg.expand_traced(page, (page,))]
+    with contextlib.redirect_stderr(io.StringIO()):
+        return [Line(text, name(src), n, tuple((name(p), k) for p, k in via))
+                for text, src, n, via in bdg.expand_traced(page, (page,))]
+
+
+def files_held(rel: str, page: List[Line]) -> Set[str]:
+    """The files a page is made of, one holding only include lines among them."""
+    return ({rel} | {line.rel for line in page}
+            | {via for line in page for via, _ in line.via})
 
 
 def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
@@ -247,7 +264,7 @@ def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
         if rel in unread:
             continue
         page = expand_page(rel)
-        held = {line.rel for line in page} | {rel}
+        held = files_held(rel, page)
         left -= held
         if held & wanted and not diffscope.ignored(rel, ignores):
             yield page
@@ -256,10 +273,10 @@ def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
     # Quarto never renders these files, so a broken include in one is not news.
     with contextlib.redirect_stderr(io.StringIO()):
         alone = {rel: expand_page(rel) for rel in sorted(unread | left)}
-    inner = {line.rel for rel, page in alone.items() for line in page if line.rel != rel}
+    inner = {held for rel, page in alone.items() for held in files_held(rel, page) - {rel}}
     # The outermost subfiles first, then what two that include each other hold.
     for rel in sorted(alone, key=lambda r: (r in inner, r)):
-        held = {line.rel for line in alone[rel]} | {rel}
+        held = files_held(rel, alone[rel])
         if held & left and (rel not in inner or rel in left):
             left -= held
             if not diffscope.ignored(rel, ignores):
@@ -292,14 +309,17 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             return Report([], 0, 0, 0, True)
         diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
                              base.strip(), "--", *globs])
-        if diff is None:
+        status = diffscope.run_git(["diff", "--name-status", "-M", base.strip()])
+        if diff is None or status is None:
             return Report([], 0, 0, 0, True)
+        renames = diffscope.parse_renames(status)
         added, deleted = diffscope.parse_diff(diff)
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
                 continue
             wanted[rel] = {n for n, text in numbered.items()
-                           if text.strip() and text not in deleted}
+                           if text.strip() and text not in deleted
+                           and not diffscope.is_repointed_include(text, deleted, renames)}
 
     def added(rel: str, number: int) -> bool:
         return rel in wanted and (wanted[rel] is None or number in wanted[rel])

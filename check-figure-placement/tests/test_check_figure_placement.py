@@ -134,6 +134,9 @@ def site(tmp_path, monkeypatch, files, edit=None, ignore=()):
     def write(contents):
         for name, text in contents.items():
             (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+            if text is None:
+                (tmp_path / name).unlink()
+                continue
             (tmp_path / name).write_bytes(text if isinstance(text, bytes) else text.encode())
         git("add", "-A")
         git("commit", "-qm", "x")
@@ -228,7 +231,7 @@ def test_ignored_page_does_not_judge_the_figures_it_includes(tmp_path, monkeypat
 def test_unreadable_page_does_not_stop_the_check(tmp_path, monkeypatch):
     """A page that is not UTF-8, and an include that names a directory."""
     found = site(tmp_path, monkeypatch, {
-        "latin.qmd": b"Caf\xe9.\n", "dir.qmd": "{{< include sub >}}\n",
+        "latin.qmd": b"na\xefve\n", "dir.qmd": "{{< include sub >}}\n",
         "sub/_fig-a.qmd": FIGURE})
     assert found == [("sub/_fig-a.qmd", 1, "Figure fig-a is never cited.")]
 
@@ -236,6 +239,45 @@ def test_unreadable_page_does_not_stop_the_check(tmp_path, monkeypatch):
 def test_line_numbers_are_those_git_reports(tmp_path, monkeypatch):
     found = site(tmp_path, monkeypatch, {"page.qmd": "a\x0cb\u2028c\n\n" + FIGURE})
     assert [line for _, line, _ in found] == [3]
+
+
+def test_figure_through_a_subfile_of_only_include_lines(tmp_path, monkeypatch):
+    files = {"page.qmd": "See @fig-a.\n\n{{< include _wrap.qmd >}}\n",
+             "_wrap.qmd": "{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
+    assert site(tmp_path / "whole", monkeypatch, files) == []
+    assert site(tmp_path / "diff", monkeypatch, {**files, "_wrap.qmd": "Soon.\n"},
+                {"_wrap.qmd": files["_wrap.qmd"]}) == []
+
+
+def test_touched_figure_is_read_in_its_untouched_outer_subfile(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "_fig-a.qmd": FIGURE,
+             "_exm-a.qmd": "::: {#exm-a}\nSee @fig-a.\n\n{{< include _fig-a.qmd >}}\n:::\n"}
+    assert site(tmp_path, monkeypatch, files,
+                {"_fig-a.qmd": FIGURE.replace("a.png", "b.png")}) == []
+
+
+def test_renamed_subfile_does_not_sweep_in_its_figures(tmp_path, monkeypatch):
+    section = "A section.\n\nWith text.\n\n" + FIGURE
+    assert site(tmp_path, monkeypatch,
+                {"page.qmd": "{{< include _sec.qmd >}}\n", "_sec.qmd": section},
+                {"page.qmd": "{{< include _section.qmd >}}\n", "_section.qmd": section,
+                 "_sec.qmd": None}) == []
+
+
+def test_include_inside_a_code_block_is_not_expanded(tmp_path):
+    """A fence closes only on its own mark, so an inner one changes nothing."""
+    (tmp_path / "_a.qmd").write_text("A.\n")
+    include = "{{< include _a.qmd >}}\n"
+    for fence, inner in (("~~~", ""), ("````", "```\n"), ("~~~", "```\n")):
+        page = tmp_path / "page.qmd"
+        page.write_text(f"{fence}\n{inner}{include}{fence}\n{include}")
+        read = [(text, src.name) for text, src, _, _ in fpl.bdg.expand_traced(page)]
+        assert read[-3:] == [(include.strip(), "page.qmd"), (fence, "page.qmd"),
+                             ("A.", "_a.qmd")], (fence, inner)
+
+
+def test_unclosed_comment_does_not_hide_later_figures():
+    assert len(messages("Text.\n<!-- todo\n\n::: {#fig-a}\n![](a.png)\n:::\n")) == 1
 
 
 def test_no_base_ref_skips_instead_of_scanning():
