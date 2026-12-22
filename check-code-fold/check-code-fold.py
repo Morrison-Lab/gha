@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag an executed code chunk that sets ``#| code-fold: false``.
+Flag an executed code chunk that sets ``#| code-fold: false``, and, on
+request, one that folds its code with no ``code-summary``.
 
 The lab's rule (Ezra, 2026-11-05; Morrison-Lab/psw teaching chapter, "Set
 `code-fold` by whether the prose mentions the code"): every executed chunk is
@@ -16,14 +17,18 @@ names an engine, such as ``{r}``, ``{python}`` or ``{julia}``. A plain fence
 has no options. A ``code-fold: false`` anywhere else, such as in front matter,
 is not examined.
 
-With ``CCF_REQUIRE_SUMMARY=true`` (off by default) it also flags a new
+With ``CCF_REQUIRE_SUMMARY=true`` (off by default) it also flags an
 executed chunk whose code folds but that sets no ``code-summary``, so the
 toggle says what the hidden code does rather than a site-wide "Show code"
 (lds#2849). A chunk folds when it sets ``code-fold: true`` or ``show``, or
 sets no ``code-fold`` while ``CCF_DEFAULT_FOLD`` is true (the project's own
 ``code-fold`` default). A chunk with ``echo: false`` or ``include: false``
-shows no code and is skipped. A chunk is reported when the diff adds its
-opening fence line or any line of its option block.
+shows no code and is skipped, and so is a ``mermaid`` or ``dot`` chunk without
+``echo: true``, since Quarto hides a diagram's source by default. The summary
+rule reads the options in the chunk header (``{r, echo=FALSE}``) too; an option
+line overrides the header. A chunk is reported when the diff adds its
+opening fence line or any line of its option block. An edit that only deletes
+an option line adds no line, so it is not seen.
 
 ``CCF_FLAG_FALSE=false`` turns the ``code-fold: false`` rule off, for a
 repository that wants only the summary rule (gha#2111).
@@ -40,7 +45,7 @@ Configuration (environment variables, set by the composite action):
   CCF_FAIL        "false" => warnings only; default "true" => exit 1.
   CCF_WHOLE_TREE  "true" => scan every tracked matching file in full.
   CCF_FLAG_FALSE       "false" => do not flag ``code-fold: false`` (default "true").
-  CCF_REQUIRE_SUMMARY  "true" => also flag a new folded chunk with no code-summary.
+  CCF_REQUIRE_SUMMARY  "true" => also flag a folded chunk with no code-summary.
   CCF_DEFAULT_FOLD     "true" => a chunk with no code-fold option folds (default "false").
 """
 
@@ -60,8 +65,13 @@ ADVICE = ("set `#| code-fold: show` when the prose mentions the code, "
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 ENGINE_RE = re.compile(r"^\s*\{[ \t]*[A-Za-z][\w-]*[ \t,}]")
 # An option line starts with the engine's comment prefix and a bar:
-# `#|` for R, Python and Julia, and `//|` for an `{ojs}` chunk.
-OPTION_RE = re.compile(r"^[ \t]*(?:#|//)\|(.*)$")
+# `#|` for R, Python and Julia, `//|` for `{ojs}` and `{dot}`, `%%|` for `{mermaid}`.
+OPTION_RE = re.compile(r"^[ \t]*(?:#|//|%%)\|(.*)$")
+# A `key=value` option in a chunk header, as in `{r, echo=FALSE}`.
+HEADER_KV_RE = re.compile(
+    r"([A-Za-z][\w.-]*)[ \t]*=[ \t]*(\"[^\"]*\"|'[^']*'|[^\s,}]+)")
+# Quarto shows these engines' diagram and hides its source unless `echo: true`.
+DIAGRAM_RE = re.compile(r"^\s*\{[ \t]*(?:mermaid|dot)[ \t,}]")
 FOLD_FALSE_RE = re.compile(r"^\s*code-fold\s*:\s*[\"']?false[\"']?\s*$", re.IGNORECASE)
 OPTION_KV_RE = re.compile(r"^\s*([A-Za-z][\w-]*)\s*:\s*(.*?)\s*$")
 SUMMARY_ADVICE = ('add `#| code-summary: "Code: <what the code does>"` so the '
@@ -103,11 +113,21 @@ def _option_value(value: str) -> str:
     return value.strip().strip("\"'").strip().lower()
 
 
+def header_options(info: str) -> Dict[str, str]:
+    """The options a chunk fence sets, keyed by name, with R's ``T``/``F`` spelled out."""
+    options = {"echo": "false"} if DIAGRAM_RE.match(info) else {}
+    for key, value in HEADER_KV_RE.findall(info):
+        value = _option_value(value)
+        options[key.lower().replace(".", "-")] = {"t": "true", "f": "false"}.get(value, value)
+    return options
+
+
 def chunk_options(lines: List[str]) -> List[Tuple[int, int, Dict[str, str]]]:
     """``(fence line, last option line, options)`` for each executed chunk.
 
-    The options are the ``#|`` lines at the top of the chunk, keyed by name;
-    a later value for the same key wins, as knitr reads it.
+    The options are those in the chunk header, then the ``#|`` lines at the
+    top of the chunk, keyed by name; a later value for the same key wins, as
+    knitr reads it.
     """
     chunks: List[Tuple[int, int, Dict[str, str]]] = []
     fence: Optional[str] = None
@@ -118,7 +138,7 @@ def chunk_options(lines: List[str]) -> List[Tuple[int, int, Dict[str, str]]]:
             if fm:
                 fence = fm.group(1)[0]
                 if ENGINE_RE.match(fm.group(2)):
-                    options = {}
+                    options = header_options(fm.group(2))
                     chunks.append((idx + 1, idx + 1, options))
             continue
         if fm and fm.group(1)[0] == fence and not fm.group(2).strip():
@@ -185,6 +205,10 @@ def main() -> int:
     flag_false = _flag("CCF_FLAG_FALSE", True)
     require_summary = _flag("CCF_REQUIRE_SUMMARY", False)
     default_fold = _flag("CCF_DEFAULT_FOLD", False)
+    if not (flag_false or require_summary):
+        print("::warning::check-code-fold: flag-false and require-summary are both "
+              "off, so no rule runs.")
+        return 0
     wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
                                     "CCF_PATHS_IGNORE")
     if wanted is None:

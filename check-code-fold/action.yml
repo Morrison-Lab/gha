@@ -2,7 +2,8 @@ name: Check code-fold options
 description: >-
   Diff-scoped check that flags an executed code chunk that sets
   `#| code-fold: false`, when the diff adds the line; a chunk is `show` or
-  `true` (Ezra, 2026-11-05). Fails by default.
+  `true` (Ezra, 2026-11-05). On request, it also flags a folded chunk with
+  no `code-summary`. Fails by default.
 inputs:
   python-version:
     description: Python version to set up.

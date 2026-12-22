@@ -190,6 +190,38 @@ def test_flag_false_turns_the_false_rule_off(tmp_path, monkeypatch):
     assert ccf.main() == 0
 
 
+@pytest.mark.parametrize("header", [
+    "{r, echo=FALSE}", "{r setup, include = F}", "{r echo=FALSE, fig.width=5}",
+    '{r, code-summary="Code: fit the model"}',
+])
+def test_chunk_header_options_count(header):
+    assert missing(f"```{header}\nx <- 1\n```", default_fold=True) == []
+
+
+def test_an_option_line_overrides_the_header():
+    text = "```{r, echo=FALSE}\n#| echo: true\nx <- 1\n```"
+    assert len(missing(text, default_fold=True)) == 1
+
+
+def test_a_header_value_does_not_leak_an_option():
+    text = '```{r, fig.cap="set echo=FALSE here"}\nx <- 1\n```'
+    assert len(missing(text, default_fold=True)) == 1
+
+
+@pytest.mark.parametrize("engine,mark", [("mermaid", "%%"), ("dot", "//")])
+def test_a_diagram_shows_its_source_only_with_echo(engine, mark):
+    hidden = f"```{{{engine}}}\n{mark}| label: fig-a\nA\n```"
+    shown = f"```{{{engine}}}\n{mark}| echo: true\nA\n```"
+    assert missing(hidden, default_fold=True) == []
+    assert len(missing(shown, default_fold=True)) == 1
+
+
+def test_both_rules_off_warns(monkeypatch, capsys):
+    monkeypatch.setenv("CCF_FLAG_FALSE", "false")
+    assert ccf.main() == 0
+    assert "::warning::" in capsys.readouterr().out
+
+
 def test_defaults_agree_across_script_action_and_workflow():
     def input_block(text: str, name: str) -> str:
         start = text.index(f"\n      {name}:" if "workflow_call" in text else f"\n  {name}:")

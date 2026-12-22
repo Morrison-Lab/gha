@@ -897,6 +897,37 @@ jobs:
         uses: ./check-code-fold
         with:
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Stage a page with an open chunk and an unlabeled folded one
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-code-fold
+          printf '%s\n' '```{r}' '#| code-fold: false' 'x <- 1' '```' > _ci-code-fold/open.qmd
+          printf '%s\n' '```{r}' '#| code-fold: true' 'x <- 1' '```' > _ci-code-fold/folded.qmd
+          git add -f _ci-code-fold
+      - name: flag-false turns the code-fold rule off (must pass)
+        uses: ./check-code-fold
+        with:
+          whole-tree: 'true'
+          globs: '_ci-code-fold/open.qmd'
+          flag-false: 'false'
+          require-summary: 'true'
+      - name: require-summary flags the folded chunk (must fail)
+        id: code-fold-summary
+        continue-on-error: true
+        uses: ./check-code-fold
+        with:
+          whole-tree: 'true'
+          globs: '_ci-code-fold/folded.qmd'
+          flag-false: 'false'
+          require-summary: 'true'
+      - name: Assert the summary rule failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.code-fold-summary.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
   # check-base-r-tabs is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-base-r-tabs@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly.

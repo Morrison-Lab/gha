@@ -8,6 +8,7 @@ The lab's rule (Ezra, 2026-11-05) is that every executed chunk is
 `show` when the prose mentions the code, or `true` when it does not.
 `false` removes the fold toggle and gains nothing,
 because `show` also keeps the code and its output together.
+On request, the check also flags a folded chunk that sets no `code-summary`.
 
 The check reads the option lines at the top of each chunk
 whose fence names an engine, such as `{r}`, `{python}`, or `{julia}`.
@@ -25,13 +26,19 @@ rather than a site-wide "Show code".
 A chunk folds when it sets `code-fold: true` or `show`,
 or sets no `code-fold` while `default-fold` is true.
 Set `default-fold: true` when the project's own `code-fold` default is true.
-A chunk with `echo: false` or `include: false` shows no code and is skipped.
+A chunk with `echo: false` or `include: false` shows no code and is skipped,
+whether the option is on a `#|` line or in the chunk header (`{r, echo=FALSE}`).
+So is a `{mermaid}` or `{dot}` chunk without `echo: true`,
+since Quarto hides a diagram's source by default.
 The chunk is reported when the PR adds its opening fence line
 or any line of its option block.
+A PR that only deletes an option line, such as a `code-summary`,
+adds no line, so the check does not see it.
 
 A repository that still writes `code-fold: false`
 can run the summary rule alone with `flag-false: false`
 ([gha#2111](https://github.com/Morrison-Lab/gha/issues/2111)).
+With both rules off, the check runs nothing and prints a warning.
 
 ## Usage
 
