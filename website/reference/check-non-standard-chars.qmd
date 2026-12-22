@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-non-standard-chars.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-non-standard-chars.yml@v3
     # with:
     #   runs-on: private-runner  # self-hosted runner label (private repositories only)
 ```

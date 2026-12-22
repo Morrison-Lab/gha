@@ -40,7 +40,7 @@ on:
 
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-news.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-news.yml@v3
     # with:
     #   changelog: NEWS.md
     #   no-changelog-label: no-changelog

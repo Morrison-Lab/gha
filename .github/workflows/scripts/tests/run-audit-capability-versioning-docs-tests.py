@@ -439,7 +439,29 @@ def main() -> int:
                 flagged is expected and (expected or not findings),
                 str(findings),
             )
-        for stale in (".github/workflows/cap3.yml", "examples/cap3.yml"):
+        # A reference page shows the input although the stub does not.
+        block = "```yaml\njobs:\n  c:\n    with:\n      old: x\n"
+        for tag, page, expected in (
+            ("v2", block + "      new-input: x\n```\n", True),
+            ("v2", block + "      # new-input: x\n```\n", True),
+            ("v2", block + "      # Note: see new-input below\n```\n", False),
+            ("v2", "## Inputs\n\n| `new-input` | string | `''` | What it does. |\n", True),
+            ("v2", "## Inputs\n\n| `old` | string | `''` | Unlike `new-input`. |\n", False),
+            ("v2", "## Inputs\n\n## Outputs\n\n| `new-input` | What it holds. |\n", False),
+            ("v3", block + "      new-input: x\n```\n", False),
+        ):
+            build_fixture(root, {"cap": ("v3", all_region_indices), "cap3": (tag, all_region_indices)})
+            write(root, ".github/workflows/cap3.yml", workflow + "      new-input:\n        type: string\n")
+            write(root, "examples/cap3.yml", f"uses: Morrison-Lab/gha/.github/workflows/cap3.yml@{tag}\n")
+            write(root, "website/reference/cap3.qmd", page)
+            findings, _population, _regions = audit.run_audit(root, check_git_tags=True)
+            flagged = any("website/reference/cap3.qmd shows the input 'new-input'" in f for f in findings)
+            check(
+                f"a reference page of a {tag} capability is {'flagged' if expected else 'not flagged'}: {page!r}",
+                flagged is expected,
+                str(findings),
+            )
+        for stale in (".github/workflows/cap3.yml", "examples/cap3.yml", "website/reference/cap3.qmd"):
             (root / stale).unlink()
 
         # Tag does not exist at all (e.g. pinned to v99 while v2/v3 exist)

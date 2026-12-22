@@ -16,7 +16,7 @@ on:
 
 jobs:
   extra:
-    uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v3
     # with:
     #   path: '.'                         # package root, if not the repo root
     #   extra-packages: 'any::ggthemes'   # extra R packages a README/example needs

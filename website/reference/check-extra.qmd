@@ -68,8 +68,8 @@ this check does not install.
 | `check-readme-freshness` | boolean | `true` | When the README job runs, fail if `README.md` is modified or untracked after the render. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
-Pin `@v2`: this capability was added after `@v1` was frozen, so it does not
-exist at that tag.
+Pin `@v3`: `@v2` is frozen and lacks the `runs-on` input,
+and the capability does not exist at `@v1`.
 
 ## Permissions
 
@@ -90,7 +90,7 @@ on:
 
 jobs:
   extra:
-    uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v3
     # with:
     #   path: '.'
     #   extra-packages: 'any::ggthemes'
