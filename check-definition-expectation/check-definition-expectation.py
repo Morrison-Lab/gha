@@ -44,6 +44,10 @@ import sys
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional, Set
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -205,7 +209,7 @@ def main() -> int:
               f"check for this run ({reason}; not falling back to a whole-tree scan).")
         return 0
     for f in report.findings:
-        print(f"::{'error' if fail else 'warning'} file={f.path},line={f.line}::{f.message}")
+        print(f"::{'error' if fail else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("No touched definition writes a weighted sum or integral where an expectation fits.")
         return 0

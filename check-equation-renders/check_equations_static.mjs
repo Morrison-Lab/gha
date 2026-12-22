@@ -30,6 +30,7 @@ import { liteAdaptor } from 'mathjax-full/js/adaptors/liteAdaptor.js';
 import { RegisterHTMLHandler } from 'mathjax-full/js/handlers/html.js';
 import { AllPackages } from 'mathjax-full/js/input/tex/AllPackages.js';
 import { STATE } from 'mathjax-full/js/core/MathItem.js';
+import { escapeProperty } from "../check-common/annotations.mjs";
 
 // Left out so that MathJax raises an error rather than hiding it, as the
 // browser crawl's DOM scan would otherwise have to find it.
@@ -157,7 +158,7 @@ async function main() {
     for (const { anchorId, message } of errors) {
       totalErrors += 1;
       const location = anchorId ? `${relPath}#${anchorId}` : relPath;
-      console.log(`::${level} file=${relPath}::Equation render error at ${location}: ${message}`);
+      console.log(`::${level} file=${escapeProperty(relPath)}::Equation render error at ${location}: ${message}`);
     }
   }
   if (totalErrors > 0) {

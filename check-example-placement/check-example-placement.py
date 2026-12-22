@@ -396,7 +396,7 @@ def main() -> int:
     print(f"Read {len(pages_now)} page(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in findings:
-        print(f"::{severity} file={f.source},line={f.line}::{f.rule}: {f.message} Mark a deliberate "
+        print(f"::{severity} file={diffscope.escape_property(f.source)},line={f.line}::{f.rule}: {f.message} Mark a deliberate "
               "case with <!-- check-example-placement: allow: <reason> -->.")
     if not findings:
         print("Every new definition, result, and example has its partner.")

@@ -195,7 +195,7 @@ def main() -> int:
             if keep is not None and not any(start <= n <= end for n in keep):
                 continue
             findings += 1
-            print(f"::{severity} file={rel},line={heading}::Tabset has an "
+            print(f"::{severity} file={diffscope.escape_property(rel)},line={heading}::Tabset has an "
                   f"\"R (tidymodels)\" tab and no base R tab. Fix: {ADVICE}, "
                   f"or opt out with <!-- base-r-tab: none: reason -->.")
     print(f"Examined {len(wanted)} file(s); {findings} tabset(s) without a base R tab flagged.")

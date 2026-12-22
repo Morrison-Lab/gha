@@ -519,7 +519,7 @@ def main() -> int:
     for finding in report.findings:
         severity = finding.severity if fail else "warning"
         errors += severity == "error"
-        print(f"::{severity} file={finding.path},line={finding.line}::{finding.message}")
+        print(f"::{severity} file={diffscope.escape_property(finding.path)},line={finding.line}::{finding.message}")
     if not report.findings:
         print("No examined definition or result duplicates another.")
         return 0

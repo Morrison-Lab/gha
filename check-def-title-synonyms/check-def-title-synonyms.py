@@ -181,12 +181,12 @@ def main() -> int:
                 continue
             if bad_title(title):
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::Definition title "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Definition title "
                       f"'{title}' lists synonyms with parentheses or 'also called'. "
                       f"Fix: {ADVICE}")
             elif two_definitions(title, bodies.get(number, "")):
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::Definition title "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Definition title "
                       f"'{title}' lists aliases, but the definition states the "
                       f"term twice. Only true synonyms share a title; give "
                       f"equivalent but distinct concepts their own definitions "

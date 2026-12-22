@@ -28,7 +28,12 @@ from __future__ import annotations
 import argparse
 import pathlib
 import re
+import os
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, os.pardir, os.pardir, "check-common"))
+import diffscope  # noqa: E402
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -120,7 +125,7 @@ def audit(root: pathlib.Path, path: pathlib.Path) -> tuple[list[str], int, int]:
         if ALLOW.search(text):
             continue
         findings.append(
-            f"::error file={path.relative_to(root)},line={line}::job '{job_id}', step "
+            f"::error file={diffscope.escape_property(path.relative_to(root))},line={line}::job '{job_id}', step "
             f"'{step.get('name', index)}' runs {uses} over the whole repository. "
             "Add globs: '_ci-<fixture>/**', or a '# whole-tree-ok: <reason>' "
             "comment inside the step when the whole tree is the point (gha#2567)."

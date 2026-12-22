@@ -315,7 +315,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, t in report.findings:
-        print(f"::{severity} file={rel},line={t.line}::{format_message(t.text)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={t.line}::{format_message(t.text)}")
     if not report.findings:
         print("Every examined axis title holds a plain word or a stated exemption.")
         return 0

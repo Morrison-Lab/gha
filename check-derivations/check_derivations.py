@@ -78,6 +78,10 @@ import yaml
 
 import simulate_derivations as simulate
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 SHARED_DIR = Path(__file__).resolve().parent / "derivations"
 SKIPPED_DIRS = {"_site", "_freeze", "_book", "_output", "node_modules"}
 
@@ -1001,7 +1005,7 @@ def report(results: list[Result], root: Path, fail: bool = True) -> tuple[int, i
             print(f"known failure: {rel}:{result.line}: {result.message}")
         else:
             failures += 1
-            print(f"::{level} file={rel},line={result.line}::{result.message}")
+            print(f"::{level} file={diffscope.escape_property(rel)},line={result.line}::{result.message}")
     return failures, expected
 
 
