@@ -211,7 +211,7 @@ class TestRunAntigravity(unittest.TestCase):
         self.assertIn("See <code>@mcs:thm-a</code>.", mock_run.call_args.args[0][-1])
 
     def test_quote_mentions_failure_keeps_the_review(self):
-        with patch.object(run_antigravity, "QUOTE_MENTIONS", "/nonexistent/quote-mentions.py"):
+        with patch("quote_mentions.QUOTE_MENTIONS", "/nonexistent/quote-mentions.py"):
             self.assertEqual(run_antigravity.quote_mentions("See @mcs:thm-a."), "See @mcs:thm-a.")
 
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "owner/repo"})

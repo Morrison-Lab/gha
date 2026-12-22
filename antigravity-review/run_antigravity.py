@@ -6,7 +6,6 @@ using the Google Antigravity Python SDK (google-antigravity).
 
 import argparse
 import asyncio
-import importlib.util
 import json
 import os
 import random
@@ -14,6 +13,8 @@ import re
 import subprocess
 import sys
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from quote_mentions import quote_mentions
 
 try:
     from google.antigravity import Agent, LocalAgentConfig, CapabilitiesConfig, BuiltinTools
@@ -39,11 +40,6 @@ LOCATION_GUIDANCE = (
     "]\n"
     "```\n"
     "Alternatively, you may include location headers formatted as `**Location:** [path/to/file.ext:L12-L20]`."
-)
-
-# Where quote-mentions.py is, in the checkout of this repository that holds the action.
-QUOTE_MENTIONS = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "scripts", "quote-mentions.py"
 )
 
 MENTION_GUIDANCE = (
@@ -546,21 +542,6 @@ def validate_inline_comments(
             invalid_comments.append(comment)
 
     return valid_comments, invalid_comments
-
-
-def quote_mentions(text: str) -> str:
-    """Put each `@name` outside code into a code element, so that it notifies nobody (gha#2656).
-
-    A failure here must not cost the review, so it returns the text unchanged.
-    """
-    try:
-        spec = importlib.util.spec_from_file_location("quote_mentions", QUOTE_MENTIONS)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module.quote_mentions(text)
-    except Exception as err:
-        print(f"::warning::Could not quote the @names in the review ({err}).", file=sys.stderr)
-        return text
 
 
 def post_github_comment(pr_number: Optional[int], content: str, mode: str, diff: str = ""):
