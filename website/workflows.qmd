@@ -158,6 +158,10 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   That job does not upload to Codecov, produce a JUnit report, or apply
   `min-coverage`.
   On failure it uploads `examples-coverage-test-failures`.
+- [`pkgdown.yml`](reference/pkgdown.qmd) builds an R package's
+  [pkgdown](https://pkgdown.r-lib.org/) website,
+  and deploys it to the `gh-pages` branch from the default branch or a tag.
+  A pull request only builds the site.
   The percent appears in the log and step summary.
   Enabling it adds a check named
   `<caller job> / Examples and vignettes coverage`.

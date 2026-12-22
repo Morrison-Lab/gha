@@ -28,6 +28,7 @@ updates:
       - "/lint-workflows"
       - "/landing-page"
       - "/lint-yaml"
+      - "/pkgdown"
       - "/preview"
       - "/quarto-publish"
       - "/spellcheck"
