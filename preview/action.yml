@@ -200,6 +200,13 @@ inputs:
       caller's root `404.html` must send a missing preview page to the same
       page on the main site, or a link to a dropped page shows a 404. Opt-in.
     default: 'false'
+  prune-keep-pages:
+    description: >-
+      Space-separated pages, relative to the rendered site root, that
+      `prune-unchanged-pages` never drops, besides `index.html`, which always
+      stays. List a page whose HTML stays the same while a data file it
+      fetches changes, such as `chapters/dependency-tree.html` (gha#2475).
+    default: ''
   docx-tracked-changes:
     description: >-
       Generate Word DOCX documents with tracked changes against the published
@@ -1057,6 +1064,7 @@ runs:
         DEPLOYED_BRANCH: ${{ inputs.deployed-branch }}
         DEPLOYED_SUBDIR: ${{ inputs.deployed-subdir }}
         NORMALIZE_PATTERNS: ${{ inputs.changed-chapters-normalize-patterns }}
+        KEEP: index.html ${{ inputs.prune-keep-pages }}
       run: python3 "$GITHUB_ACTION_PATH/prune-unchanged-pages.py"
 
     - name: Upload preview artifact

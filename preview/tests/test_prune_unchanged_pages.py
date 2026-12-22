@@ -144,6 +144,29 @@ def test_keep_list_and_default_keep_index(page_pruner, monkeypatch, repo_factory
     assert site_files(site) == ["index.html"]
 
 
+def test_a_listed_page_stays_with_its_changed_data(page_pruner, monkeypatch, repo_factory, capsys):
+    # The tree page's HTML matches the published one; only its JSON changed (gha#2475).
+    tree = page("same", stem="dependency-tree")
+    published = {
+        "index.html": page("home"),
+        "chapters/dependency-tree.html": tree,
+        "chapters/dependency-graph.json": "old",
+        "chapters/one.html": page("same"),
+    }
+    work = repo_factory(published=published)
+    site = work / "site"
+    for relative, content in published.items():
+        write(site, relative, content)
+    write(site, "chapters/dependency-graph.json", "new")
+
+    keep = "index.html chapters/dependency-tree.html chapters/gone.html"
+    outputs = run_prune(page_pruner, monkeypatch, work, site, KEEP=keep)
+
+    assert site_files(site) == ["chapters/dependency-graph.json", "chapters/dependency-tree.html", "index.html"]
+    assert outputs == {"status": "pruned", "pruned-pages": "1", "kept-pages": "2"}
+    assert "not in the site: chapters/gone.html" in capsys.readouterr().out
+
+
 def test_other_previews_are_not_the_published_site(page_pruner, monkeypatch, repo_factory):
     """A page another preview holds is not on the main site, so it stays."""
     work = repo_factory(published={"pr-preview/pr-1/one.html": page("same")})
