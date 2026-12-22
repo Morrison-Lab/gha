@@ -34,6 +34,9 @@ done
 
 LOG_FILE=$(mktemp)
 
+# shellcheck source=quarto-publish/per_file/frozen-results.sh
+source "$(dirname "$REDIRECT_STUBS_SCRIPT")/per_file/frozen-results.sh"
+
 if [ "${SKIP_PROJECT_RENDER:-false}" = "true" ]; then
   # A parallel publish gives the per-file pass a job of its own (gha#1420),
   # so that job renders no whole-project format.
@@ -58,7 +61,7 @@ else
   STUB_PROFILE=gha-skip-stubs
   STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
   rm -f "$STUB_PROFILE_FILE"
-  trap 'rm -f "$STUB_PROFILE_FILE"' EXIT
+  trap 'rm -f "$STUB_PROFILE_FILE"; frozen_results_restore' EXIT
   # An explicit --profile replaces QUARTO_PROFILE and the project's
   # `profile: default:`, so the skip render names the active profiles too.
   # Without them a project whose render list sits in its default profile
@@ -68,7 +71,8 @@ else
   else
     STUB_COUNT=0
   fi
-  for fmt in "${FORMAT_LIST[@]}"; do
+  for i in "${!FORMAT_LIST[@]}"; do
+    fmt="${FORMAT_LIST[i]}"
     # A page with `redirect-stub: true` or `html-only: true` builds html only (gha#1544):
     # leave it out of every other format's render.
     FMT_PROFILE_ARG=("${PROFILE_ARG[@]}")
@@ -76,12 +80,14 @@ else
       echo "Skipping $STUB_COUNT redirect stub(s) in the $fmt render."
       FMT_PROFILE_ARG=(--profile "${ACTIVE_PROFILES:+$ACTIVE_PROFILES,}$STUB_PROFILE")
     fi
+    frozen_results_stash "$PROJECT_PATH" "$fmt" "${FORMAT_LIST[@]:i+1}"
     if [ "$first" = true ]; then
       quarto render "$PROJECT_PATH" "${FMT_PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" --to "$fmt" 2>&1 | tee "$LOG_FILE"
       first=false
     else
       quarto render "$PROJECT_PATH" "${FMT_PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" --to "$fmt" --no-clean 2>&1 | tee -a "$LOG_FILE"
     fi
+    frozen_results_restore
     if [ -d "$SITE_LIBS" ]; then
       cp -a "$SITE_LIBS/." "$SITE_LIBS_STAGE/"
     fi
