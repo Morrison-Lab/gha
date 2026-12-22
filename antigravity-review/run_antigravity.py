@@ -6,6 +6,7 @@ using the Google Antigravity Python SDK (google-antigravity).
 
 import argparse
 import asyncio
+import importlib.util
 import json
 import os
 import random
@@ -38,6 +39,17 @@ LOCATION_GUIDANCE = (
     "]\n"
     "```\n"
     "Alternatively, you may include location headers formatted as `**Location:** [path/to/file.ext:L12-L20]`."
+)
+
+# Where quote-mentions.py is, in the checkout of this repository that holds the action.
+QUOTE_MENTIONS = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "scripts", "quote-mentions.py"
+)
+
+MENTION_GUIDANCE = (
+    "\n\nWrite every name that starts with an at sign, such as a cross-reference (`@mcs:thm-append-length`) "
+    "or a citation key (`@hastie2009esl`), inside backticks. "
+    "Outside code, GitHub reads it as a user's name and notifies that person."
 )
 
 NOISE_GUIDANCE = (
@@ -92,6 +104,7 @@ MODE_PROMPTS = {
         "surface every actionable finding and recommendation immediately in this single review. "
         "Provide actionable, constructive feedback with clear code examples where applicable."
         + LOCATION_GUIDANCE
+        + MENTION_GUIDANCE
         + NOISE_GUIDANCE
         + STRUCTURED_REVIEW_GUIDANCE
     ),
@@ -102,6 +115,7 @@ MODE_PROMPTS = {
         "Do not stagger security findings across multiple review rounds; surface every finding immediately in a single audit pass. "
         "Classify findings by severity (Critical, High, Medium, Low) and provide defensive remediation guidance."
         + LOCATION_GUIDANCE
+        + MENTION_GUIDANCE
         + NOISE_GUIDANCE
         + STRUCTURED_REVIEW_GUIDANCE
     ),
@@ -534,6 +548,21 @@ def validate_inline_comments(
     return valid_comments, invalid_comments
 
 
+def quote_mentions(text: str) -> str:
+    """Put each `@name` outside code into a code element, so that it notifies nobody (gha#2656).
+
+    A failure here must not cost the review, so it returns the text unchanged.
+    """
+    try:
+        spec = importlib.util.spec_from_file_location("quote_mentions", QUOTE_MENTIONS)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.quote_mentions(text)
+    except Exception as err:
+        print(f"::warning::Could not quote the @names in the review ({err}).", file=sys.stderr)
+        return text
+
+
 def post_github_comment(pr_number: Optional[int], content: str, mode: str, diff: str = ""):
     """Post agent analysis report as a GitHub PR review (with inline comments if present) or issue comment."""
     header = f"### 🤖 Antigravity Agent Report ({mode.title()})\n\n"
@@ -581,9 +610,9 @@ def post_github_comment(pr_number: Optional[int], content: str, mode: str, diff:
                 if head_sha and resolved_pr_num:
                     payload = {
                         "commit_id": head_sha,
-                        "body": full_body,
+                        "body": quote_mentions(full_body),
                         "event": "COMMENT",
-                        "comments": valid_comments,
+                        "comments": [{**c, "body": quote_mentions(c["body"])} for c in valid_comments],
                     }
                     repo_slug = os.environ.get("GITHUB_REPOSITORY")
                     if not repo_slug:
@@ -618,7 +647,7 @@ def post_github_comment(pr_number: Optional[int], content: str, mode: str, diff:
     target_pr = resolved_pr_num or pr_number
     if target_pr:
         cmd.append(str(target_pr))
-    cmd.extend(["--body", full_body])
+    cmd.extend(["--body", quote_mentions(full_body)])
 
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
