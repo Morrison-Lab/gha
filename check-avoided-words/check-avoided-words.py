@@ -51,6 +51,16 @@ gha#1568):
   that link, but "gradient descent (see [Gradient Descent](gd.qmd))" repeats
   the words before it, which can (gha#2036).
 
+- **denial-first sentences** (gha#1992): "The padding is not a convention, it
+  is an identity", or "not a convention but an identity". psw's
+  "Say what it is before what it is not" asks for the claim first. The second
+  half may start the next line.
+
+- **functions named without the word "function"** (gha#1988): "the sigmoid
+  turns ..." or a link whose whole text is "softmax". psw's word-choice page
+  asks for "the sigmoid function". "The logit of $p$", a value, passes, and so
+  does "also called the sigmoid". Warn-only while in trial.
+
 - **definition crossrefs used as nouns**: "a", "an", "the", or a form of "be"
   right before `@def-x`, as in "which is @def-affine-map with ...", which
   renders "which is Definition 3 with ...". Name the term and link it.
@@ -296,12 +306,38 @@ ADD_SUBTRACT_RE = re.compile(
 )
 
 
+# A denial and then the claim it makes way for (gha#1992). In the "but" form
+# both halves open with an article, so "is not tight, but it needs no
+# independence", which states two facts, passes.
+DENIAL_RE = re.compile(
+    r"(?i)\b(?P<phrase>(?:is|are|was|were) not\s(?:"
+    r"[^,;:.!?()]{1,70}[,;]\s(?:it|they|this|that|he|she)\s(?:is|are|was|were)\b"
+    r"|an?\s[^,;:.!?()]{1,70},?\sbut\san?\s))"
+)
+# A named function with no noun after it (gha#1988): "the sigmoid is", or a
+# link whose text is only the name. What follows must end the noun phrase, so
+# "the softmax output" and "the logit of $p$" pass.
+_FUNCTION_NAME = r"(?:expit|logit|sigmoid|softmax|softplus|tanh|relu|probit|gelu|signum)"
+FUNCNAME_RE = re.compile(
+    r"(?i)(?<!called )(?<!called the )"
+    r"(?P<phrase>\bthe [*_]{0,2}" + _FUNCTION_NAME + r"[*_]{0,2}(?![\w-])"
+    r"|\[(?:the )?" + _FUNCTION_NAME + r"\](?:\([^)\s]*\)|\{[^}]*\}))"
+    r"(?=\s*(?:$|[.,;:)]|(?:is|are|was|turns?|maps?|gives?|takes?|has|sends?|returns?"
+    r"|squashes|approaches|and|or|at|to|that|which|whose|in|on|with|as|by|for)\b))"
+)
+
+
+def _mask_counterexample(masked: str) -> str:
+    """Blank a line that a cross mark shows as a counterexample."""
+    return "" if "\u274c" in masked else masked
+
+
 # Rules that fail the run whatever CAW_FAIL says (gha#1402: Ezra asked for a
 # failing check; since gha#1473 every rule fails by default).
 ALWAYS_FAIL = frozenset({"parenref", "thing", "vague"})
 # Rules in their trial period: a finding is a warning and never fails the run
 # (gha#1570: warn-only first; promote after several PRs with no false positive).
-WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract"})
+WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract", "funcname"})
 RULES = (
     ("position", POSITION_RE,
      'Refer to a place in the document by its label, not "above" or "below"; '
@@ -369,6 +405,16 @@ RULES = (
      '(psw, "Start from the side that simplifies"; Ezra, 2026-12-02). '
      "Arithmetic that really adds and subtracts, such as adding and "
      "subtracting fractions, takes the check-avoided-words allow comment."),
+    ("denial", DENIAL_RE,
+     "Say what the subject is before what it is not: state the claim, then the "
+     'contrast if a reader needs it, as in "the padding is an identity" (psw, '
+     '"Say what it is before what it is not"; gha#1992). A deliberate use takes '
+     "the check-avoided-words allow comment."),
+    ("funcname", FUNCNAME_RE,
+     'Add the word "function", as in "the sigmoid function", when the sentence '
+     'is about the function; "the logit of $p$" names a value and passes (psw, '
+     "\"Name a function with the word 'function'\"; gha#1988). A deliberate use "
+     "takes the check-avoided-words allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
      'trailing "(@def-x)" crossref, a "([why](url))" link, or a '
@@ -385,7 +431,8 @@ RULES = (
 
 
 # Rule-specific masking applied before a rule's pattern runs.
-_PREMASK = {"british": _mask_british, "intercept": _mask_intercept}
+_PREMASK = {"british": _mask_british, "intercept": _mask_intercept,
+            "denial": _mask_counterexample, "funcname": _mask_counterexample}
 
 
 class Finding(NamedTuple):
@@ -408,7 +455,18 @@ def _find(masked: str) -> List[Tuple[str, str]]:
 def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     hits, examined = engine.scan_markdown(lines, _find, ALLOW_RE)
-    return [Finding(number, rule, phrase) for number, (rule, phrase) in hits], examined
+    found = [Finding(number, rule, phrase) for number, (rule, phrase) in hits]
+    # A denial whose claim starts the next line, since the notes break lines at
+    # clauses. It is reported on the line that makes the claim.
+    kept = dict(engine.scan_markdown(lines, lambda masked: [_mask_counterexample(masked)], ALLOW_RE)[0])
+    for number, line in kept.items():
+        before = kept.get(number - 1, "")
+        if not before.strip() or not line.strip() or DENIAL_RE.search(before) or DENIAL_RE.search(line):
+            continue
+        hit = DENIAL_RE.search(f"{before.rstrip()} {line.lstrip()}")
+        if hit:
+            found.append(Finding(number, "denial", hit.group("phrase").strip()))
+    return sorted(found), examined
 
 
 # A position word whose noun names code gets a hint on how to label it

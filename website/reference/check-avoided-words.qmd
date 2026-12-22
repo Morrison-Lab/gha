@@ -66,6 +66,26 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   both of that form, and none in 17 other notes repositories.
   Source: Ezra's review of mds, 2026-11-02 (gha#1402).
   This rule fails the run whatever `fail` says.
+- **A denial before the claim.**
+  `The padding is not a convention, it is an identity`,
+  or `is not a convention but an identity`.
+  State the claim, and add the contrast only if a reader needs it.
+  The claim may start the next line.
+  A line with the ❌ mark is a counterexample and passes.
+  Runs with `whole-tree: true` on 2026-12-22 found six,
+  five in lds and one in mds.
+  Source: psw, "Say what it is before what it is not",
+  and Ezra's review of lds, 2026-11-12
+  ([#1992](https://github.com/Morrison-Lab/gha/issues/1992)).
+- **A function named without the word "function".**
+  `the sigmoid turns ...`, or a link whose text is only `softmax`.
+  Write `the sigmoid function`.
+  `the logit of $p$` names a value and passes.
+  This rule only warns, whatever `fail` says, while it is in trial:
+  runs with `whole-tree: true` on 2026-12-22 found 51 uses
+  in seven of 18 notes repositories, 35 of them in lds.
+  Source: psw, "Name a function with the word 'function'"
+  ([#1988](https://github.com/Morrison-Lab/gha/issues/1988)).
 - **A definition crossref used as a noun.**
   A crossref after "a", "an", "the", or a form of "be",
   such as `which is @def-affine-map with $\vec{b} = \vzero$`,

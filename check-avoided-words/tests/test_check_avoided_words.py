@@ -84,7 +84,7 @@ def found(text: str):
     ("Name two things that this argument omits.", "thing", "things"),
     ("The main thing to check is the residuals.", "thing", "thing"),
     ("At the score $\\eta$, the slope is 0.25.", "linpred", "score"),
-    ("The sigmoid turns any score into a probability.", "linpred", "score"),
+    ("The sigmoid turns any number into a probability.", "linpred", "score"),
     ("A log-odds of 0 is a score of zero.", "linpred", "score"),
     ("The scores are the linear predictor of each class.", "linpred",
      "scores"),
@@ -292,6 +292,51 @@ def test_parenref_flags_a_see_link_that_repeats_the_term(text):
     "Fit the model (see [Section 2](#sec-x)).",
 ])
 def test_parenref_passes_a_see_link_that_adds_something(text):
+    assert found(text) == {}
+
+
+@pytest.mark.parametrize("text, line", [
+    ("The padding is not a convention, it is an identity.", 1),
+    ("A dendrogram is not a clustering; it is every clustering at once.", 1),
+    ("The padding is not a convention but an identity.", 1),
+    ("The padding is not a convention,\nit is an identity.", 2),
+    ("Such rows are not errors,\nthey are missing values.", 2),
+])
+def test_denial_flags_a_denial_before_its_claim(text, line):
+    assert found(text) == {line: ("denial", found(text)[line][1])}
+
+
+@pytest.mark.parametrize("text", [
+    "The padding is an identity, not a convention.",
+    "The bound is not tight, but it needs no independence.",
+    "This is not a list but can be passed on.",
+    "The sum is not zero.\nIt is one.",
+    "The sum is not zero,\n\nit is one.",
+    "> \u274c The padding is not a convention, it is an identity.",
+    "The padding is not a convention, it is an identity. <!-- check-avoided-words: allow -->",
+])
+def test_denial_passes(text):
+    assert found(text) == {}
+
+
+@pytest.mark.parametrize("text", [
+    "The sigmoid turns any number into a probability.",
+    "Apply the [softmax](mc.qmd#def-softmax), then take the log.",
+    "Compare it with the ReLU.",
+])
+def test_funcname_flags_a_function_named_alone(text):
+    assert [rule for rule, _ in found(text).values()] == ["funcname"]
+
+
+@pytest.mark.parametrize("text", [
+    "The sigmoid function turns any number into a probability.",
+    "The logit of $p$ is large.",
+    "The softmax output sums to one.",
+    "The **log-odds**, also called the **logit**, of an event is large.",
+    "The [sigmoid function](f.qmd#def-s) is smooth.",
+    "A sigmoid-shaped curve.",
+])
+def test_funcname_passes(text):
     assert found(text) == {}
 
 
