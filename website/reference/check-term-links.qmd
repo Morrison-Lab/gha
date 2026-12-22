@@ -55,6 +55,11 @@ a label such as "note" or "example".
   Prose outside divs is still checked.
   The plural of a term counts as the term, and the longest term wins, so
   "test set" is not also a use of "set".
+- **`unlinked-first-use-in-touched-div`.**
+  The same, on a line the pull request does not add,
+  when it adds another line of the same div,
+  or of the same section outside divs.
+  It is reported only with `touched-divs: true`.
 - **`partial-link`.**
   A link covers only part of a longer defined phrase,
   such as "logistic [regression](...)" when "logistic regression" is defined.
@@ -118,6 +123,16 @@ because such a link usually wraps the word inside a sentence.
 Use `allow-file` for other ordinary words.
 Findings are reported only on lines the pull request adds, so adopting the
 check does not reflag what the corpus already carries.
+With `touched-divs: true`, a div or section that the pull request adds a line to
+is read whole for first uses,
+so an edited paragraph gets its old terms linked too
+([gha#1991](https://github.com/Morrison-Lab/gha/issues/1991)).
+A moved line does not count as an edit.
+Expect more findings:
+over the 50 latest page-changing commits of three notes sites (2026-12-22),
+the input added 252 findings on old lines to 35 on new ones,
+none for 22 of the commits and 62 for one,
+measured without the sites' own `allow-file` lists.
 With no `base-ref`, the check skips with a warning instead of widening to the
 whole tree; `whole-tree: true` asks for that scan on purpose, to measure a
 corpus.
@@ -185,6 +200,7 @@ jobs:
 | `terms-file` | `''` | File of extra terms, one per line |
 | `terms-from` | `''` | Space-separated `owner/repo` prerequisite sites (such as mds, pds, and sds), cloned shallowly; their definitions make their terms known. A private one needs the optional `WORKFLOW_TOKEN` secret. Empty means the repository's predecessors in the course sequence (mds, pds, sds, and lds; dds and mlg each default to all four), and a defaulted site that cannot be cloned only warns. `none` turns the default off |
 | `allow-file` | `''` | File of terms to leave alone, one per line |
+| `touched-divs` | `false` | Also report an unlinked first use on an old line of a div or section the pull request edits |
 | `whole-tree` | `false` | Report every finding, not only those on added lines |
 | `fail` | `true` | Fail the job on a finding (`false`: warning annotations only) |
 | `python-version` | `3.x` | Python version to set up |

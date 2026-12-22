@@ -25,6 +25,9 @@ Findings:
 - `unlinked-first-use`: the first occurrence of a known term in a passage is plain
   text, not inside a link or an `@def-...` cross-reference. The term's own def div
   is skipped, and so is any other passage in a div of a file that holds that def div.
+- `unlinked-first-use-in-touched-div`: the same on a line the diff does not add, with
+  `--touched-divs true`, when the diff adds another line of the same div, or of the
+  same section outside divs (gha#1991).
 - `partial-link`: a link covers only part of a longer defined phrase, such as
   "logistic [regression](#def-regression)" when "logistic regression" is defined.
   The whole phrase is the link (Ezra, 2026-10-24, lds#1375; gha#1219).
@@ -53,6 +56,7 @@ Opt-outs: `<!-- check-term-links: allow: reason -->` on a line skips that line
 that are ordinary English in this corpus.
 
 Scope: only a finding on a line a diff adds is reported (`--base-ref`, `--diff`),
+or, for first uses with `--touched-divs true`, in a div or section it adds a line to,
 so adopting the check does not reflag the corpus. An added line whose exact text
 the same diff also deletes is moved, not new, so splitting a file reflags nothing;
 so is a line, ignoring indentation and a list marker, that an unchanged line of
@@ -614,8 +618,13 @@ def scan_passage(
     used_optouts: Optional[Set[int]] = None,
     def_words: Optional[Dict[str, Set[str]]] = None,
     seen: Optional[Set[str]] = None,
+    touched: bool = False,
 ) -> List[Finding]:
-    """Findings for one passage; `seen` holds the terms already met earlier in the same scope."""
+    """Findings for one passage; `seen` holds the terms already met earlier in the same scope.
+
+    With `touched`, a first use on a line the diff does not add is reported too, under its
+    own rule name, because the diff edits another line of the same scope (gha#1991).
+    """
     findings: List[Finding] = []
     line_of: List[int] = []  # offset -> 1-based line number
     chunks: List[str] = []
@@ -746,22 +755,27 @@ def scan_passage(
                         ),
                     ))
                 continue
-            if not reportable(n):
-                if n in opted:
-                    # An opted-out use is exempt, not a first use: the next use is (gha#1283 review).
-                    seen.discard(key)
+            old_line = not reportable(n)
+            if n in opted:
+                # An opted-out use is exempt, not a first use: the next use is (gha#1283 review).
+                seen.discard(key)
+                continue
+            if old_line and not touched:
                 continue
             # Name the whole phrase when a count before the term completes its title
             # ("5-fold cross-validation"), so the link covers all of it (Ezra, 2026-11-26).
             title_words = set().union(*((def_words or {}).get(d, set()) for d in terms[key]))
             ahead = title_prefix(text, raw, start, title_words, set(key.split()))
             phrase = f"{ahead[1]} {m.group(0)}" if ahead else m.group(0)
+            scope = "div" if passage.in_div else "section"
             findings.append(Finding(
-                file=path, line=n, rule="unlinked-first-use", term=key,
+                file=path, line=n, term=key,
+                rule="unlinked-first-use-in-touched-div" if old_line else "unlinked-first-use",
                 message=(
                     f"'{phrase}' is a defined term; link its first use in this "
-                    f"{'div' if passage.in_div else 'section'} to its definition"
+                    f"{scope} to its definition"
                     f"{', the whole phrase' if ahead else ''}. "
+                    f"{f'The line is old, but this change edits its {scope}. ' if old_line else ''}"
                     f"{KEEP_TERM}"
                 ),
             ))
@@ -797,7 +811,9 @@ def scan_file(
     rx: Optional["re.Pattern[str]"],
     added: Optional[Set[int]],
     def_words: Optional[Dict[str, Set[str]]] = None,
+    touched_divs: bool = False,
 ) -> List[Finding]:
+    """Findings for one file; `touched_divs` also reads the old lines of each div or section the diff edits."""
     if FILE_OPT_OUT_RE.search("\n".join(lines)):
         return []
     masked, opted = preprocess(lines)
@@ -808,10 +824,13 @@ def scan_file(
     # Prose outside divs runs heading to heading: a term met in one paragraph is not
     # a first use again in a later paragraph of the same section (gha#1283).
     section_seen: Dict[int, Set[str]] = {}
-    for passage in passages:
+    edited = [touched_divs and bool(added) and any(n in added for n, _ in p.lines) for p in passages]
+    edited_sections = {p.section for p, hit in zip(passages, edited) if hit and not p.in_div}
+    for passage, hit in zip(passages, edited):
         seen = None if passage.in_div else section_seen.setdefault(passage.section, set())
         findings.extend(scan_passage(
             path, passage, terms, rx, opted, added, own_defs, used_optouts, def_words, seen,
+            touched=hit if passage.in_div else touched_divs and passage.section in edited_sections,
         ))
     for n in sorted(opted):
         if (added is None or n in added) and BARE_OPT_OUT_RE.search(lines[n - 1]):
@@ -988,6 +1007,7 @@ def main() -> int:
     ap.add_argument("--base-ref", default=env("TERM_LINKS_BASE_REF", ""))
     ap.add_argument("--diff", default=env("TERM_LINKS_DIFF_FILE", ""))
     ap.add_argument("--whole-tree", default=env("TERM_LINKS_WHOLE_TREE", "false"))
+    ap.add_argument("--touched-divs", default=env("TERM_LINKS_TOUCHED_DIVS", "false"))
     ap.add_argument("--fail", default=env("TERM_LINKS_FAIL", "true"))
     args = ap.parse_args()
 
@@ -1047,7 +1067,9 @@ def main() -> int:
         added = added_map.get(f) if added_map is not None else None
         if added_map is not None and not added:
             continue
-        findings.extend(scan_file(f, lines, terms, rx, added, def_words))
+        findings.extend(scan_file(
+            f, lines, terms, rx, added, def_words, truthy(args.touched_divs),
+        ))
 
     severity = "error" if should_fail else "warning"
     if findings:

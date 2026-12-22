@@ -53,6 +53,12 @@ inputs:
       Path to a file of terms to leave alone, one per line (`#` starts a
       comment), for a term that is ordinary English in this corpus.
     default: ''
+  touched-divs:
+    description: >-
+      Also report an unlinked first use on an old line when the diff adds
+      another line of the same div, or of the same section outside divs
+      (gha#1991).
+    default: 'false'
   fail:
     description: >-
       Fail the action when a finding is reported (else non-blocking).
@@ -76,5 +82,6 @@ runs:
         TERM_LINKS_TERMS_FILE: ${{ inputs.terms-file }}
         TERM_LINKS_TERMS_DIRS: ${{ inputs.terms-dirs }}
         TERM_LINKS_ALLOW_FILE: ${{ inputs.allow-file }}
+        TERM_LINKS_TOUCHED_DIVS: ${{ inputs.touched-divs }}
         TERM_LINKS_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-term-links.py"

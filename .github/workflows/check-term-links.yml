@@ -52,6 +52,13 @@ on:
           Path to a file of terms to leave alone, one per line.
         type: string
         default: ''
+      touched-divs:
+        description: >-
+          Also report an unlinked first use on an old line when the pull
+          request adds another line of the same div, or of the same section
+          outside divs (gha#1991).
+        type: boolean
+        default: false
       fail:
         description: >-
           Fail the workflow when a finding is reported (else non-blocking).
@@ -132,6 +139,7 @@ jobs:
           paths-ignore: ${{ inputs.paths-ignore }}
           terms-file: ${{ inputs.terms-file }}
           allow-file: ${{ inputs.allow-file }}
+          touched-divs: ${{ inputs.touched-divs }}
           fail: ${{ inputs.fail }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
           # it was built on. The payload's pull_request.base.sha can lag that tip,
