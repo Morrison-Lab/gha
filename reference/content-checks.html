@@ -1608,7 +1608,7 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="config-file">Config file</h2>
 <p>The config file is optional. Without one, every bundled check runs at its own defaults.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># .github/content-checks.yml</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">defaults</span><span class="kw">:</span><span class="co">              # every check that declares the input gets this value</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">defaults</span><span class="kw">:</span><span class="co">              # for every check that declares the input</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">paths-ignore</span><span class="kw">:</span><span class="at"> </span><span class="st">'_extensions/**,latex-macros/**'</span></span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">checks</span><span class="kw">:</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-def-wiktionary</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">      # do not run this check</span></span>
@@ -1617,7 +1617,9 @@ cookieconsent.run({
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">globs</span><span class="kw">:</span><span class="at"> </span><span class="st">'*.qmd *.md'</span></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">exempt-labels</span><span class="kw">:</span><span class="co">                     # rename the label that lifts a check</span></span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-pr-concerns</span><span class="kw">:</span><span class="at"> split-later</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>A name under <code>checks:</code> that is not a bundled check is an error, and so is an input the check does not declare, so a typo cannot silently leave a check at its defaults. <code>exempt-labels:</code> maps a check to the label that lifts it, in place of its default. A check that declares no <code>exempt</code> input is an error as well, and so is a label that is not a string or is empty.</p>
+<p>A name under <code>checks:</code> that is not a bundled check is an error, and so is an input the check does not declare, so a typo cannot silently leave a check at its defaults. A YAML list as a value is an error as well. Write several items as one string, with spaces between <code>globs</code> and commas between <code>paths-ignore</code> patterns.</p>
+<p>A <code>paths-ignore</code> under <code>defaults:</code> adds to a check’s own list. For example, <code>check-one-function-per-file</code> still skips <code>.github</code> and <code>tests</code>. A <code>paths-ignore</code> set for one check under <code>checks:</code> replaces that check’s list.</p>
+<p><code>exempt-labels:</code> maps a check to the label that lifts it, in place of its default. A check that declares no <code>exempt</code> input is an error as well, and so is a label that is not a string or is empty.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
