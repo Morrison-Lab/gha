@@ -58,7 +58,7 @@ Without one, every bundled check runs at its own defaults.
 
 ```yaml
 # .github/content-checks.yml
-defaults:              # every check that declares the input gets this value
+defaults:              # for every check that declares the input
   paths-ignore: '_extensions/**,latex-macros/**'
 checks:
   check-def-wiktionary: false      # do not run this check
@@ -72,6 +72,14 @@ exempt-labels:                     # rename the label that lifts a check
 A name under `checks:` that is not a bundled check is an error,
 and so is an input the check does not declare,
 so a typo cannot silently leave a check at its defaults.
+A YAML list as a value is an error as well.
+Write several items as one string,
+with spaces between `globs` and commas between `paths-ignore` patterns.
+
+A `paths-ignore` under `defaults:` adds to a check's own list.
+For example, `check-one-function-per-file` still skips `.github` and `tests`.
+A `paths-ignore` set for one check under `checks:` replaces that check's list.
+
 `exempt-labels:` maps a check to the label that lifts it, in place of its default.
 A check that declares no `exempt` input is an error as well,
 and so is a label that is not a string or is empty.
