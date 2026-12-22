@@ -755,11 +755,12 @@ REMOTE
 IFS= read -r -d '' remote_resume <<'REMOTE' || true
 # The shell that waited before the connection dropped may still run, since a
 # lost network does not end it. Stop it, so that only one shell reads, resubmits
-# or removes this job.
+# or removes this job. Without -ww, ps cuts the command line at the terminal's
+# width, or at $COLUMNS, and the folder name at its end is lost.
 old=$(cat .waiter 2>/dev/null) || old=
 case "$old" in
   ''|*[!0-9]*) ;;
-  *) case "$(ps -o args= -p "$old" 2>/dev/null)" in *"${dir##*/}"*) kill "$old" 2>/dev/null || true ;; esac ;;
+  *) case "$(ps -ww -o args= -p "$old" 2>/dev/null)" in *"${dir##*/}"*) kill "$old" 2>/dev/null || true ;; esac ;;
 esac
 # Claim the job now, so a connection made after another drop stops this shell.
 echo "$$" > .waiter

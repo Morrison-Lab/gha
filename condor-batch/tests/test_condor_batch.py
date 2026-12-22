@@ -852,6 +852,8 @@ def test_the_shell_left_waiting_is_stopped(tmp_path):
             text = SCRIPT.read_text()
             body = text.split("remote_resume <<'REMOTE' || true\n")[1].split("\nREMOTE\n")[0]
             done = subprocess.run(["bash", "-euo", "pipefail", "-c", f'dir="{ci}"; cd "$dir"\n{body}'],
+                                  # A narrow width must not hide the folder's name from ps.
+                                  env={**os.environ, "COLUMNS": "20"},
                                   capture_output=True, text=True, check=False)
             assert done.returncode == 0, done.stderr
             assert (ci / ".cluster-id").read_text() == "77\n"
