@@ -1,0 +1,62 @@
+name: Check chunk options
+description: >-
+  Diff-scoped check that flags a chunk option line, such as "#| fig-height:
+  3", below the unbroken block of option lines at the top of its chunk, in
+  .qmd and .Rmd files. knitr and Quarto read such a line as a comment and drop
+  the option with no warning (Morrison-Lab/lds#2956, gha#2498). Skips fences
+  that are not chunks. Reports a chunk when a diff adds any line from its
+  opening fence to the option (an added line whose exact text was also deleted
+  in the same diff counts as moved). Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every use the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.Rmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a dropped chunk option is found (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check chunk options
+      shell: bash
+      env:
+        CCO_BASE_REF: ${{ inputs.base-ref }}
+        CCO_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CCO_GLOBS: ${{ inputs.globs }}
+        CCO_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CCO_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-chunk-options.py"

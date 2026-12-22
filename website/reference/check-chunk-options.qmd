@@ -1,0 +1,122 @@
+---
+title: "check-chunk-options.yml"
+---
+
+Diff-scoped check that flags a chunk option line
+below the option block at the top of its chunk.
+knitr and Quarto read `#|` options only from the unbroken block of `#|` lines
+that opens a chunk.
+A `#|` line below any other line, even a comment or a blank line, is a comment,
+so its option is dropped with no warning.
+It happened on Morrison-Lab/lds#2920, a pull request in a private repository,
+where a `# nolint start` comment dropped a figure's height.
+
+Flagged, since the figure height is dropped:
+
+````markdown
+```{{r}}
+#| fig-width: 6.5
+# nolint start
+#| fig-height: 3.5
+plot(1:3)
+```
+````
+
+Preferred:
+
+````markdown
+```{{r}}
+#| fig-width: 6.5
+#| fig-height: 3.5
+# nolint start
+plot(1:3)
+```
+````
+
+## What it flags
+
+In `.qmd` and `.Rmd` files,
+an option line below the option block of an executable chunk,
+a fence that opens with `{r`, `{python`, or any other `{engine`.
+An option line starts with `#|`, or with the engine's own comment mark,
+such as `//|` in `{ojs}`, `%%|` in `{mermaid}`, and `--|` in `{sql}`.
+A chunk inside an HTML comment counts too, since knitr runs it.
+
+## What it does not flag
+
+- an option inside the block, or a chunk with no options;
+- a fence that is not a chunk, such as `{{r}}`, `{=html}`, `{.r}`, or a plain `r`,
+  and a chunk shown inside a longer fence;
+- in a `{racket}` chunk, a `#|` line with no `key:` after it,
+  since `#| ... |#` is a Racket block comment;
+- a line carrying, or following,
+  a comment with `check-chunk-options: allow: <reason>`.
+  The reason is required.
+
+Writers: put every option in one block at the top of the chunk,
+and put tool comments such as `# nolint start` below it.
+Reviewers: the check cannot see an option whose name is misspelled,
+so read the rendered chunk for the effect each option should have.
+
+## Scope
+
+A chunk is reported when a pull request adds any line
+from its opening fence to the option,
+because a comment added over an old option is what drops it.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+A scan of mcs, dsa, afl, csci201, ifp, dsc, pds, sds, psw, and rme
+found no hits on 2026-12-22.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a dropped chunk option is found. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-chunk-options.yml in your repo.
+# Diff-scoped check: flags a chunk option line ("#| ...") below the option
+# block at the top of its chunk, which knitr and Quarto read as a comment, so
+# the option is dropped.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check chunk options
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-chunk-options.yml@v3
+    # with:
+    #   globs: '*.qmd *.Rmd'                    # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+```
+
+See
+[`examples/check-chunk-options.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-chunk-options.yml)
+for the full caller stub.
