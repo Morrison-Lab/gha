@@ -107,6 +107,7 @@ runs:
         CLASSIFY_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/classify-opencode-run.sh
         SUPPORT_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/check_opencode_support.py
         FENCE_TRUNCATE_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/fence-and-truncate.sh
+        QUOTE_CROSSREFS_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/quote-crossrefs.py
         # GitHub caps comments at 65,536 characters. A review near this
         # budget is already far past useful reading length; the raw-error
         # budget matches report-gemini-failure's.
@@ -178,7 +179,8 @@ runs:
             if [[ "$review_bytes" -gt "$MAX_REVIEW_BYTES" ]]; then
               review_body="$review_body"$'\n\n... (truncated; full output in the workflow run)'
             fi
-            printf '%s\n' "$review_body"
+            # `@mcs:thm-x` in plain text notifies the GitHub user `mcs` (gha#2656).
+            printf '%s\n' "$review_body" | python3 "$QUOTE_CROSSREFS_SCRIPT"
             printf '\n---\n\nReviewed by [opencode](https://opencode.ai)'
             if [[ -n "$RUN_URL" ]]; then
               printf ' | [View run](%s)' "$RUN_URL"

@@ -1279,6 +1279,9 @@ jobs:
       - name: Run prior-verdict link rewrite tests (gha#1766)
         shell: bash
         run: bash .github/workflows/scripts/tests/run-placeholder-link-tests.sh
+      - name: Run cross-reference quoting tests (gha#2656)
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-quote-crossrefs-tests.sh
       - name: Run detect-review-request matcher tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-detect-review-request-tests.sh

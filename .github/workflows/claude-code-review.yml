@@ -2103,6 +2103,29 @@ jobs:
             echo "Rewrote a made-up prior-verdict link to ${PRIOR_URL} (gha#1766)."
           fi
           # placeholder-link rewrite end
+          # A cross-reference such as `@mcs:thm-x` outside code notifies the GitHub
+          # user of that name, so put it in a code span (gha#2656). The code
+          # between the markers is a copy of scripts/quote-crossrefs.py.
+          QUOTE_PY="$(cat <<'PY'
+          # crossref-quoting begin
+          import re
+          import sys
+
+          CODE = r"^ {0,3}(?P<f>```+|~~~+).*?(?:^ {0,3}(?P=f)[`~]*[ \t]*$|\Z)|<!--.*?-->|(?P<t>`+)(?!`).*?(?<!`)(?P=t)(?!`)"
+          SITE = r"(?:afl|csci201|data571|dsa|dsc|fp|ids|ifp|lads|lds|mcs|mds|pds|pdv|psc|psw|rme|sds|vcods|wai|win)"
+          KIND = r"(?:cnj|cor|def|eq|exm|exr|fig|lem|lst|prp|rem|sec|sol|tbl|thm)"
+          REF = rf"(?<![\w/@`.])@(?:{SITE}(?::[\w-]+)?|{KIND}-[\w-]+)(?![\w-])"
+          body = sys.stdin.read()
+          sys.stdout.write(re.sub(
+              rf"(?P<code>{CODE})|(?P<ref>{REF})",
+              lambda m: m["code"] or f"`{m['ref']}`",
+              body, flags=re.S | re.M))
+          # crossref-quoting end
+          PY
+          )"
+          QUOTED="$(printf '%s' "$REVIEW" | python3 -c "$QUOTE_PY")" || QUOTED=""
+          # Post the review unchanged if the rewrite fails.
+          REVIEW="${QUOTED:-$REVIEW}"
           BODY_FILE="$(mktemp)"
           if [[ "$VERDICT" == "skipped" || "$VERDICT" == "unreviewed-commits-skipped" ]]; then
             printf '%s\n\n---\n\n%s' \
