@@ -56,6 +56,7 @@ EXPECTED_COMPOSITE_INPUTS = (
     "changed-chapters-normalize-patterns",
     "banner-index",
     "prune-unchanged-pages",
+    "prune-keep-pages",
 )
 
 EXPECTED_WORKFLOW_INPUTS = EXPECTED_COMPOSITE_INPUTS + (
