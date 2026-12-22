@@ -9417,6 +9417,9 @@ jobs:
         uses: ./check-table-captions
         with:
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          # Each reference page lists its inputs in a table under its own
+          # heading, which is this site's layout, not a numbered table.
+          paths-ignore: 'website/reference/**'
       # Stage a page with a table that has no caption, then assert that the
       # default call really fails.
       - name: Stage a page with a table that has no caption
