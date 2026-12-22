@@ -234,11 +234,12 @@ def declared_inputs(workflow_text: str) -> set[str]:
 
 
 def shown_inputs(text: str) -> set[str]:
-    """Return the keys directly under each ``with:``, commented out or not, and each input table row's name.
+    """Return the keys directly under each ``with:``, commented out or not, and each row's name under ``## Inputs``.
 
     Any other key, such as a job's own ``timeout-minutes:``, is not an input.
     """
-    shown = set(re.findall(r"^\|\s*`([\w-]+)`\s*\|", text, re.M))
+    section = re.search(r"^## Inputs\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    shown = set(re.findall(r"^\|\s*`([\w-]+)`\s*\|", section.group(1), re.M)) if section else set()
     with_indent = key_indent = None
     for line in text.splitlines():
         # Reading a leading `#` as a space keeps a commented key at its own column.

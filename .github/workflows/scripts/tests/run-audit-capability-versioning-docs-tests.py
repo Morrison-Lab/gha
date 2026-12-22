@@ -445,8 +445,9 @@ def main() -> int:
             ("v2", block + "      new-input: x\n```\n", True),
             ("v2", block + "      # new-input: x\n```\n", True),
             ("v2", block + "      # Note: see new-input below\n```\n", False),
-            ("v2", "| `new-input` | string | `''` | What it does. |\n", True),
-            ("v2", "| `old` | string | `''` | Unlike `new-input`. |\n", False),
+            ("v2", "## Inputs\n\n| `new-input` | string | `''` | What it does. |\n", True),
+            ("v2", "## Inputs\n\n| `old` | string | `''` | Unlike `new-input`. |\n", False),
+            ("v2", "## Inputs\n\n## Outputs\n\n| `new-input` | What it holds. |\n", False),
             ("v3", block + "      new-input: x\n```\n", False),
         ):
             build_fixture(root, {"cap": ("v3", all_region_indices), "cap3": (tag, all_region_indices)})
