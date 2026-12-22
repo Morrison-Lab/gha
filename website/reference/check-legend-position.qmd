@@ -1,0 +1,114 @@
+---
+title: "check-legend-position.yml"
+---
+
+Diff-scoped check that flags a legend placed beside or above its plot.
+The lab's rule (Ezra, 2026-12-07) is on pdv's page
+[Placing Legends](https://morrison-lab.github.io/pdv/chapters/legends.html):
+a legend goes below the plotting area by default.
+Many readers open a page on a phone,
+where a legend at the side makes everything in the figure smaller
+([gha#2342](https://github.com/Morrison-Lab/gha/issues/2342)).
+
+## What it flags
+
+In the code chunks of a page, and in `.R` and `.py` files:
+
+| Library | Flagged | Write instead |
+| --- | --- | --- |
+| ggplot2, plotnine | `legend.position`, or a guide's `position`, of `"right"`, `"left"`, or `"top"` | `theme(legend.position = "bottom")` |
+| matplotlib | a `loc` of `"outside ..."` other than `"outside lower ..."`, or a `legend()` call whose `bbox_to_anchor` has an x over 1, or an x of 1 with a `loc` that is not a right one | `fig.legend(loc="outside lower center")` |
+| plotly | a legend with `orientation` `"v"`, or with an `x` over 1 that is not horizontal | `legend = list(orientation = "h", y = -0.2)` |
+| Observable Plot | `legend: true`, `"swatches"`, or `"ramp"` on a scale | `plot.legend("color")` after the plot |
+
+With `implicit: true`, it also flags code that draws a legend
+and gives it no place, which ggplot2 and plotly put at the right:
+
+- a ggplot2 chunk that maps `color`, `fill`, `shape`, or `linetype` in `aes()`;
+- a plotly chunk that sets `showlegend` to true.
+
+The check does not read a theme set for the whole project, as in `.Rprofile`,
+so leave `implicit` off in a repository that has one.
+
+## What it does not flag
+
+- a legend inside the plotting area,
+  since the check cannot see whether it covers data;
+- a matplotlib legend with a negative y, since it sits below the plot;
+- a legend put above the plot by a coordinate, such as a y over 1;
+- a place that the code computes;
+- a figure with no legend;
+- a commented-out line;
+- code with a comment `check-legend-position: allow: <reason>`
+  on the line or on the line before it.
+  The reason is required.
+
+Writers: a figure drawn only for slides or for print
+may keep its legend at the side, so say that in the comment.
+Reviewers: check that an inset legend covers no data,
+at every setting of an interactive figure's controls.
+
+## Scope
+
+A legend is reported when a pull request adds a line of the setting.
+With `implicit: true`, any added line of the chunk counts.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose.
+Such runs on 2026-12-22 found 26 legends in lds,
+6 in mcs, 2 in sds, 2 in rme, 1 in pds,
+and none in the other six notes repositories.
+With `implicit: true` they found 150 in lds and 12 in sds,
+but both set the place for the whole site,
+so most of those legends are below the plot.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.R *.py'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `implicit`       | boolean | `false` | Also flag code that draws a legend and gives it no place. |
+| `fail`           | boolean | `true`  | Fail the workflow when a legend is placed beside or above its plot. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-legend-position.yml in your repo.
+# Diff-scoped check: flags a legend placed beside or above its plot in the
+# lines a PR adds.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check legend position
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-legend-position.yml@v3
+    # with:
+    #   globs: '*.qmd *.Rmd *.R *.py'           # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   implicit: true                          # also flag a legend with no place given
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+```
+
+See
+[`examples/check-legend-position.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-legend-position.yml)
+for the full caller stub.
