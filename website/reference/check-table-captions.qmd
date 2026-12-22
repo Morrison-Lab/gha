@@ -1,0 +1,119 @@
+---
+title: "check-table-captions.yml"
+---
+
+Diff-scoped check that every table has a numbered caption.
+The rule is in psw,
+["Captions are captions, not headings"](https://morrison-lab.github.io/psw/chapters/paper-organization.html#captions-are-captions-not-headings).
+Two bare tables once reached a practice midterm,
+because nothing looked for a caption
+([gha#1948](https://github.com/Morrison-Lab/gha/issues/1948)).
+It fails by default.
+
+## What it flags
+
+- A pipe table or a grid table, at any indent,
+  in a list item, or in a blockquote.
+- An `{r}` or `{julia}` chunk that calls a function that prints a table,
+  such as `kable`, `gt`, `flextable`, `datatable`, or `tbl_summary`,
+  and a `{python}` chunk that calls `.to_markdown()`.
+  A chunk whose options hide the output passes,
+  and so does a call whose result is assigned.
+
+A table passes in any of these forms:
+
+- a `#tbl-` or `#fig-` div around it,
+  with the caption as the last paragraph:
+
+  ```markdown
+  ::: {#tbl-values}
+
+  | a | b |
+  |---|---|
+  | 1 | 2 |
+
+  The two values.
+
+  :::
+  ```
+
+- a line `: The two values. {#tbl-values}`
+  right after a Markdown table, or right before one;
+- on a chunk, `#| label: tbl-values` with `#| tbl-cap: The two values.`
+
+Writers: say in the caption what the table shows.
+Reviewers: this check asks whether a caption exists,
+and [`check-self-contained-captions`](check-self-contained-captions.qmd)
+asks whether it stands alone,
+so read whether the caption is right for the table.
+
+## Scope
+
+A table is reported when a pull request adds any of its lines,
+so an old table is reported when someone edits it.
+With no `base-ref`, or when the diff cannot be computed,
+the check skips instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose.
+Such runs on 2026-12-22 found 250 tables
+in 12 of 18 notes repositories.
+The largest counts were 71 in lds, 62 in rme, and 39 in mcs.
+
+To exempt a table, such as one used for layout,
+put `<!-- check-table-captions: allow: <reason> -->`
+on the line before it.
+The reason is required.
+
+## Limitations
+
+- Simple, multiline, and HTML tables are not seen.
+- A data frame printed by its name,
+  or a table from a function the script does not list, is not seen.
+- A subfile's table is reported even when the page that includes it
+  puts it inside a captioned div.
+  Give such a table the allow comment.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a table has no numbered caption. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-table-captions.yml in your repo.
+# Diff-scoped check: flags a table with no #tbl- label and caption when a PR
+# adds a line to it.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check table captions
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-table-captions.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+```
+
+See
+[`examples/check-table-captions.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-table-captions.yml)
+for the full caller stub.
