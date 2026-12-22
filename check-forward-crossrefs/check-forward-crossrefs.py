@@ -608,7 +608,7 @@ def main() -> int:
     print(f"Read {report.pages} page(s) in sidebar order (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
-        print(f"::{severity} file={f.source},line={f.number}::{f.message}{included(f.via)}")
+        print(f"::{severity} file={diffscope.escape_property(f.source)},line={f.number}::{f.message}{included(f.via)}")
     if not report.findings:
         print("No forward references found.")
         return 0

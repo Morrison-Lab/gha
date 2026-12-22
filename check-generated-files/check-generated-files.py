@@ -107,7 +107,7 @@ def main() -> int:
     for path in stale:
         print("::%s file=%s::%s is not what `%s` writes. Edit the generator's "
               "source rather than this file, rerun `%s`, and commit the result."
-              % (level, path, path, command, command))
+              % (level, diffscope.escape_property(path), path, command, command))
     show_diff(pathspecs)
     print("check-generated-files: %d stale file(s) under %s"
           % (len(stale), scope))

@@ -259,7 +259,7 @@ def main() -> int:
     print(f"Examined {report.files} chapter(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for finding in report.findings:
-        print(f"::{severity} file={finding.path},line={finding.line}::A result div "
+        print(f"::{severity} file={diffscope.escape_property(finding.path)},line={finding.line}::A result div "
               f"(#{finding.kind}-) is not preceded by an exercise and its solution. "
               f"Fix: {ADVICE}")
     if not report.findings:

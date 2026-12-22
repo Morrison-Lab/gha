@@ -256,7 +256,7 @@ def main() -> int:
         for item in exercises(lines):
             if touched(item, wanted[rel]):
                 findings += 1
-                print(f"::{severity} file={rel},line={item.line}::Paragraph "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={item.line}::Paragraph "
                       f"'{item.snippet}...' mixes scenario information with the "
                       f"task. Fix: {ADVICE}")
     print(f"Examined {len(wanted)} file(s); {findings} paragraph(s) flagged.")

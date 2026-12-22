@@ -372,9 +372,9 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, attrs in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(attrs)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(attrs)}")
     for rel, line, attrs in report.titles:
-        print(f"::{severity} file={rel},line={line}::{title_message(attrs)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{title_message(attrs)}")
     if not report.findings and not report.titles:
         print("Every examined example has a figure or a stated exemption, "
               "and no div title has a block ahead of it.")

@@ -201,7 +201,7 @@ def main() -> int:
         for number, math, reason in inline_key_equations(lines):
             if keep is None or number in keep:
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::Inline equation "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Inline equation "
                       f"'{math[:40]}' {reason}. Fix: {ADVICE}.")
     print(f"Examined {len(wanted)} file(s); {findings} inline key equation(s) flagged.")
     return 1 if findings and fail else 0

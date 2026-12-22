@@ -316,7 +316,7 @@ def main() -> int:
               f"check for this run ({reason}; not falling back to a whole-tree scan).")
         return 0
     for f in report.findings:
-        print(f"::{'error' if fail else 'warning'} file={f.path},line={f.line}::{f.message}")
+        print(f"::{'error' if fail else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("No touched sentence joins two statements with a semicolon.")
         return 0

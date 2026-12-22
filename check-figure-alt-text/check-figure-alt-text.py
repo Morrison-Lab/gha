@@ -329,7 +329,7 @@ def main() -> int:
           f"(scope: {scope}).")
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
-        print(f"::{severity} file={rel},line={f.start}::{format_message(f)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.start}::{format_message(f)}")
     if not report.findings:
         print("Every examined figure and image has alt text.")
         return 0

@@ -108,7 +108,14 @@ else
 fi
 
 for path in "${matches[@]}"; do
-  echo "::${annotation_level} file=${path}::check-junk-files: '${path}' is tracked but looks like operating-system or editor detritus. Remove it with: git rm --cached '${path}'"
+  # A comma ends a workflow command's property and a colon ends the properties,
+  # so a file name holding either is escaped (gha#1931). `%` goes first.
+  property=${path//'%'/%25}
+  property=${property//$'\r'/%0D}
+  property=${property//$'\n'/%0A}
+  property=${property//:/%3A}
+  property=${property//,/%2C}
+  echo "::${annotation_level} file=${property}::check-junk-files: '${path}' is tracked but looks like operating-system or editor detritus. Remove it with: git rm --cached '${path}'"
 done
 
 # Cap the ready-to-paste removal command. A tree with hundreds of these wants

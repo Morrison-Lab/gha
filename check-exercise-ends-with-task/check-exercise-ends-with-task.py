@@ -39,6 +39,10 @@ import re
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 SIBLING = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                        "check-exercise-question-paragraph",
                        "check-exercise-question-paragraph.py")
@@ -290,7 +294,7 @@ def main() -> int:
         for item in exercises(lines):
             if touched(item, wanted[rel]):
                 findings += 1
-                print(f"::{severity} file={rel},line={item.line}::Exercise does not "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={item.line}::Exercise does not "
                       f"end with a task: {item.reason}. Fix: {ADVICE}")
     print(f"Examined {len(wanted)} file(s); {findings} exercise(s) flagged.")
     return 1 if findings and fail else 0
