@@ -2316,3 +2316,127 @@ def test_table_cells_default_agrees_across_yaml():
         )
         value = default_line.split(":", 1)[1].strip().strip("'\"").lower()
         assert value == str(nlb._DEFAULT_TABLE_CELLS).lower(), rel
+
+
+# ── clause markers (opt-in, NLB_CLAUSE_MARKERS, gha#2203) ──────────────────
+
+@pytest.mark.parametrize("line, marker", [
+    ("The loss is never negative, so its mean is not either.", "so"),
+    ("The estimate is biased because the sample is small.", "because"),
+    ("The bound is loose, since it holds for every rule.", "since"),
+    ("The matrix is singular when two columns are equal.", "when"),
+    ("The product is zero exactly when a factor is zero.", "exactly when"),
+    ("The product is zero only if some factor is zero.", "only if"),
+    ("The degree-one fit wins, though its training error is high.", "though"),
+    ("Compare it with a rule whose errors are independent.", "whose"),
+    ("The curve is rescaled so that its area is one.", "so that"),
+    ("The third point is the one at which the slope is zero.", "at which"),
+    ("The matrix is symmetric, as its entries show.", "as"),
+    ("The matrix is symmetric, as @thm-hat says.", "as"),
+    ("The first vector is the mean, which is known.", "which"),
+    ("The marked point is the minimum, where the slope is zero.", "where"),
+    ("The denominator is small, and it does not grow.", "and it"),
+    ("The first claim is a theorem, but it needs a proof.", "but it"),
+])
+def test_clause_marker_found(line, marker):
+    assert nlb.clause_marker(line) == marker
+
+
+@pytest.mark.parametrize("line", [
+    # The clause already starts the line, or the lead-in is short.
+    "because the sample is small and the noise is large.",
+    "Then, when the loop ends, return the list.",
+    # The marker ends the line, so the clause is on the next one.
+    "The estimate is biased in small samples because",
+    # Phrases, not clauses.
+    "The estimate is biased because of the small sample.",
+    "The course has used this textbook since 2020.",
+    "The rule has not changed in any release since then.",
+    "The course covers trees and graphs, as well as relations.",
+    "The loss is convex in the slope, as in @exm-loss.",
+    "No release has changed the default, so far.",
+    "The page covers the mean, the median, and the mode.",
+    # A comma-only marker with no comma.
+    "Use the same scale for each one so the plots line up.",
+    # Markup is not prose: a div fence, a code span, math and a comment.
+    '::: {.content-visible .only-here when-format="html"}',
+    "Run the whole example with `x if y else z` instead.",
+    r"The indicator is $\text{one if } x > 0$ and zero elsewhere.",
+    "The whole paragraph stays here <!-- because it is short -->",
+])
+def test_clause_marker_not_found(line):
+    assert nlb.clause_marker(line) is None
+
+
+def test_clause_marker_min_before_is_inclusive():
+    line = "The sum is odd when n is odd."
+    before = line.index("when")
+    assert nlb.clause_marker(line, before) == "when"
+    assert nlb.clause_marker(line, before + 1) is None
+
+
+def _run_marker_main(tmp_path, monkeypatch, line, **env):
+    _init_repo(tmp_path)
+    (tmp_path / "a.md").write_text("Base.\n")
+    _commit(tmp_path, "base")
+    (tmp_path / "a.md").write_text(f"Base.\n{line}\n")
+    _commit(tmp_path, "add line")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("NLB_BASE_REF", "HEAD~1")
+    monkeypatch.setenv("NLB_FAIL", "true")
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    return nlb.main()
+
+
+_MARKER_LINE = "The estimate is biased because the sample is small."
+
+
+def test_clause_marker_warns_without_failing(tmp_path, monkeypatch, capsys):
+    rc = _run_marker_main(
+        tmp_path, monkeypatch, _MARKER_LINE, NLB_CLAUSE_MARKERS="true"
+    )
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "::warning file=a.md,line=2::" in out
+    assert "::error" not in out
+
+
+def test_clause_marker_does_not_mask_a_failing_reason(tmp_path, monkeypatch, capsys):
+    rc = _run_marker_main(
+        tmp_path, monkeypatch, _MARKER_LINE + "\nOne sentence. Two sentences.",
+        NLB_CLAUSE_MARKERS="true",
+    )
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "::warning file=a.md,line=2::" in out
+    assert "::error file=a.md,line=3::" in out
+
+
+@pytest.mark.parametrize("env", [
+    {},
+    {"NLB_CLAUSE_MARKERS": "true", "NLB_CLAUSE_MARKER_MIN_BEFORE": "60"},
+])
+def test_clause_marker_silent_when_off_or_gated(tmp_path, monkeypatch, capsys, env):
+    assert _run_marker_main(tmp_path, monkeypatch, _MARKER_LINE, **env) == 0
+    assert "No lines missing semantic breaks." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("key, constant", [
+    ("clause-markers", "_DEFAULT_CLAUSE_MARKERS"),
+    ("clause-marker-min-before", "_DEFAULT_CLAUSE_MARKER_MIN_BEFORE"),
+])
+def test_clause_marker_defaults_agree_across_yaml(key, constant):
+    root = Path(__file__).resolve().parents[2]
+    # Same skip as test_table_cells_default_agrees_across_yaml (gha#765).
+    if (root / ".github/workflows/.restored-from-default-branch").is_file():
+        pytest.skip("workflows restored from the default branch")
+    for rel in ("check-new-line-breaks/action.yml",
+                ".github/workflows/check-new-line-breaks.yml"):
+        text = (root / rel).read_text()
+        idx = text.index(f"\n{' ' * (2 if rel.endswith('action.yml') else 6)}{key}:")
+        default_line = next(
+            ln for ln in text[idx:].splitlines() if ln.strip().startswith("default:")
+        )
+        value = default_line.split(":", 1)[1].strip().strip("'\"").lower()
+        assert value == str(getattr(nlb, constant)).lower(), rel

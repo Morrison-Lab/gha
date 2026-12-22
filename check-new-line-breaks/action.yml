@@ -64,6 +64,20 @@ inputs:
       stay on one source line, so the fix is to keep the cell short and move
       its prose out of the table. Off by default.
     default: 'false'
+  clause-markers:
+    description: >-
+      Also warn on an added line that carries on past a word that opens a
+      clause, such as "because", "when", "whose", ", so" or ", which", and
+      suggest a break before that word. A word list cannot tell every clause
+      from a phrase, so this always warns and never fails the run, whatever
+      `fail` is. Off by default.
+    default: 'false'
+  clause-marker-min-before:
+    description: >-
+      Minimum number of visible characters before that word for
+      `clause-markers` to apply, inclusive, so a short lead-in ("Then, when
+      ...") is left alone. Ignored when `clause-markers` is 'false'.
+    default: '20'
 runs:
   using: composite
   steps:
@@ -82,4 +96,6 @@ runs:
         NLB_CLAUSE_BREAKS: ${{ inputs.clause-breaks }}
         NLB_CLAUSE_MIN_LENGTH: ${{ inputs.clause-min-length }}
         NLB_TABLE_CELLS: ${{ inputs.table-cells }}
+        NLB_CLAUSE_MARKERS: ${{ inputs.clause-markers }}
+        NLB_CLAUSE_MARKER_MIN_BEFORE: ${{ inputs.clause-marker-min-before }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-new-line-breaks.py"

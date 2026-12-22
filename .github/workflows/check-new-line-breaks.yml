@@ -54,6 +54,22 @@ on:
           default.
         type: boolean
         default: false
+      clause-markers:
+        description: >-
+          Also warn on an added line that carries on past a word that opens a
+          clause, such as "because", "when", "whose", ", so" or ", which", and
+          suggest a break before that word. A word list cannot tell every clause
+          from a phrase, so this always warns and never fails the run, whatever
+          `fail` is. Off by default.
+        type: boolean
+        default: false
+      clause-marker-min-before:
+        description: >-
+          Minimum number of visible characters before that word for
+          `clause-markers` to apply, inclusive, so a short lead-in ("Then, when
+          ...") is left alone. Ignored when `clause-markers` is false.
+        type: string
+        default: '20'
 
 jobs:
   check-new-line-breaks:
@@ -78,6 +94,8 @@ jobs:
           clause-breaks: ${{ inputs.clause-breaks }}
           clause-min-length: ${{ inputs.clause-min-length }}
           table-cells: ${{ inputs.table-cells }}
+          clause-markers: ${{ inputs.clause-markers }}
+          clause-marker-min-before: ${{ inputs.clause-marker-min-before }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there's no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

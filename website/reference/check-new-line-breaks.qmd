@@ -43,6 +43,28 @@ to accommodate a hyperlink or a code element -- so a line that is long only
 because of a link target or a code span does not qualify.
 Set `clause-breaks: false` to check sentences only.
 
+An optional third check, `clause-markers: true`,
+warns on a line that carries on past a word that opens a clause.
+The words are a closed list:
+
+- anywhere in the line: `when`, `if`, `because`, `since`, `although`, `though`,
+  `unless`, `whenever`, `whereas`, `while`, `whose`, `so that`,
+  and a preposition before `which`
+- after a comma: `so`, `as`, `which`, `where`,
+  and a coordinator (`and`, `but`, or `or`) before a pronoun, `there`, or `then`
+
+`because of`, `since 2020`, `as well`, and `, and the last item` do not count.
+A word list cannot tell every clause from a phrase,
+so this check always warns and never fails the run, whatever `fail` is.
+It does not read table cells, and it misses a line that opens with the clause
+(`Since x is even, y is odd`),
+because finding where that clause ends needs a parser.
+
+Measured on 2026-12-22 over every prose line of six notes sites,
+it flags from 1.4% (sds) to 5.5% (dsc) of the lines, and 2.9% in lds.
+In a random sample of 50 lds hits, 3 were phrases rather than clauses (`as here`);
+see [gha#2203](https://github.com/Morrison-Lab/gha/issues/2203).
+
 ## Inputs
 
 | Input            | Type    | Default | Description                                                                          |
@@ -54,6 +76,8 @@ Set `clause-breaks: false` to check sentences only.
 | `clause-breaks`  | boolean | `true`  | Also flag a long line carrying a mid-line semicolon (a proxy for SemBr rule 5), on top of the rule 4 sentence check that always runs. Set `false` to check sentences only. |
 | `clause-min-length` | string | `'80'` | Minimum line length before `clause-breaks` applies, inclusive. Measured on visible prose, after stripping inline markup such as code spans, link targets, bare URLs, and HTML entities, so a line long only because of a URL does not qualify. Ignored when `clause-breaks` is `false`. |
 | `table-cells` | boolean | `false` | Also check each cell of an added pipe-table row with the sentence and clause rules. A row cannot take a line break, so the fix is to keep the cell short and move its prose out of the table. |
+| `clause-markers` | boolean | `false` | Also warn on an added line that carries on past a word that opens a clause, such as `because`, `when` or `, so`. Always a warning, whatever `fail` is. |
+| `clause-marker-min-before` | string | `'20'` | Minimum number of visible characters before that word, inclusive. Ignored when `clause-markers` is `false`. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
 ## Permissions
@@ -89,6 +113,7 @@ jobs:
     #                                          # semicolon clause check (on by default)
     #   clause-min-length: 100                 # raise the clause check's length gate
     #   table-cells: true                      # also check pipe-table cells
+    #   clause-markers: true                   # also warn on a mid-line 'because', ', so', 'when', ...
     #   runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
