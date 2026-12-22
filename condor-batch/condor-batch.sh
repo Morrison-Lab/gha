@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# check-one-function-per-file: allow-multiple
 # Run a file of CI steps as ONE HTCondor job on a WWU CS cluster head.
 #
 # Usage: condor-batch.sh <checkout-dir> <steps-file>
@@ -9,7 +10,9 @@
 # runs it in an always() step, because a cancelled workflow run can kill this
 # script before its own signal trap reaches the head, and the job then runs on
 # (lds run 46187524096 left cluster job 28183 running and restarting for two
-# days).
+# days). The --cancel form, the trap, and the cleanup after a dropped ssh
+# connection each print what the job was doing before they delete its run
+# directory (gha#2487).
 #
 # <steps-file> holds one shell command per line. All of them run, in order,
 # in one slot: one queue entry however many steps there are. A file with fewer
@@ -143,21 +146,51 @@ ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly
 # The job is removed only when this schedd has its cluster id with this
 # directory's log, since a head name that reaches another schedd could find an
 # unrelated job with the same id.
+# With "report" as $2 it also prints, to stderr, what the job was doing: its
+# queue entry, its condor.log events, and the end of its output. A cancelled or
+# timed-out run otherwise says nothing about whether its job sat in the queue
+# or ran slowly, since the run directory is deleted here (gha#2487). The files
+# are read after condor_rm, so a slow read cannot keep the job in the queue;
+# each read is bounded in time and size. Image-size events (006) are left out,
+# since a long job logs many of them; a hold (012) gives its reason on the next
+# line.
 clean_script='cd "$1" 2>/dev/null || exit 0
 dir=$(pwd -P)
 id=$(head -n 1 .cluster-id 2>/dev/null) || id=
+report=${2:-}
+# A caller killed while the report prints must not end the removal with SIGPIPE.
+[ "$report" != report ] || trap "" PIPE
+report_files() {
+  [ "$report" = report ] || return 0
+  echo "--- events in condor.log (cluster ${id:-not submitted})"
+  timeout -k 5 20 sed -n -e "/^006 (/b" -e "/^[0-9][0-9][0-9] (/p" -e "/^012 (/{n;p}" -e "/^[[:space:]]*Reason: /p" condor.log | tail -c 8000
+  for f in out.log err.log; do
+    echo "--- last 50 lines of $f"
+    timeout -k 5 20 tail -n 50 "$f" | tail -c 8000
+    echo
+  done
+}
 if [ -n "$id" ]; then
   # When the queue cannot be read, keep the directory and fail, so the caller
   # keeps its record and a later cancel or cleanup can remove the job.
-  if ! log=$(timeout 60 condor_q "$id" -af UserLog 2>/dev/null); then
+  # One query answers both whose job it is and what it was doing, so the
+  # report does not delay condor_rm. UserLog comes last: a path may hold spaces.
+  if ! entry=$(timeout 60 condor_q "$id" -af JobStatus EnteredCurrentStatus RemoteHost UserLog 2>/dev/null); then
     echo "condor-batch: could not read the queue for cluster $id; keeping $dir" >&2
+    report_files >&2
     exit 1
   fi
+  log=${entry#* * * }
   if [ -n "$log" ] && { [ "$log" = "$PWD/condor.log" ] || [ "$(cd "${log%/*}" 2>/dev/null && pwd -P)" = "$dir" ]; }; then
+    if [ "$report" = report ]; then
+      echo "--- condor_q $id: JobStatus (1 idle, 2 running, 5 held), EnteredCurrentStatus, RemoteHost" >&2
+      echo "${entry%" $log"}" >&2
+    fi
     condor_rm "$id" || true
     sleep 3
   fi
 fi
+report_files >&2
 cd / && rm -rf "$dir"'
 
 if [ "${1:-}" = --cancel ]; then
@@ -170,7 +203,7 @@ if [ "${1:-}" = --cancel ]; then
     s_opts=("${ssh_opts[@]}")
     [ -z "$s_port" ] || s_opts+=(-p "$s_port")
     echo "removing the cluster job and run directory $s_dir on $s_host" >&2
-    if printf '%s\n' "$clean_script" | ssh "${s_opts[@]}" -o ConnectTimeout=15 "$s_host" bash -s -- "$s_dir"; then
+    if printf '%s\n' "$clean_script" | ssh "${s_opts[@]}" -o ConnectTimeout=15 "$s_host" bash -s -- "$s_dir" report; then
       rm -f "$state"
     else
       echo "::warning::could not reach $s_host, or read its queue, to remove $s_dir; a later job's sweep removes it" >&2
@@ -561,7 +594,7 @@ fi
 # running and keeps its run directory (the quota filled this way on
 # 2026-11-03). On SIGTERM, SIGINT or SIGHUP, remove the job and the directory.
 # shellcheck disable=SC2090
-trap 'printf "%s\n" "$clean_script" | ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" || true; rm -rf "$pack_dir"; exit 143' TERM INT HUP
+trap 'printf "%s\n" "$clean_script" | ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" report || true; rm -rf "$pack_dir"; exit 143' TERM INT HUP
 
 # The remote script runs on the head: it writes the job and submits it once.
 rc=0
@@ -801,7 +834,7 @@ if [ "$rc" -eq 255 ]; then
   # The connection dropped, so the job may still be queued with nobody waiting
   # for it: remove it now if the head answers, and otherwise leave the state
   # file for the --cancel step or a later sweep.
-  if printf '%s\n' "$clean_script" | ssh "${ssh_opts[@]}" -o ConnectTimeout=15 "$head_host" bash -s -- "$root/$run"; then
+  if printf '%s\n' "$clean_script" | ssh "${ssh_opts[@]}" -o ConnectTimeout=15 "$head_host" bash -s -- "$root/$run" report; then
     [ -z "$state_file" ] || rm -f "$state_file"
   fi
 fi
