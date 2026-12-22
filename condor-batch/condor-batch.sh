@@ -109,6 +109,13 @@
 # CONDOR_WAIT_MINUTES, which still counts from submission. Unlike a total wait
 # limit, this never cuts off a long job that is running (gha#2085).
 #
+# CONDOR_STALL_SECONDS (default 300) ends a copy to the head that has moved no
+# data for that long, and a sweep after a failed copy that takes longer. A head
+# can answer ssh while its shared disk hangs; without a limit the copy then
+# waits until the caller's job timeout, which cancels the step before the
+# script can exit 70 (gha#2592). A slow copy that still moves data is never cut
+# off. Past the limit the script exits 70 at once, with no second copy.
+#
 # Exit codes: the last failing step's code, or 0; 71 = refused (too few steps);
 # 70 = the cluster could not run the job normally (copy or ssh failed, the
 # job was held, removed or aborted, condor_wait failed, or the job did not end
@@ -362,7 +369,7 @@ if [ "$desktop" = 1 ]; then
   image_file="${CONDOR_IMAGE_FILE:-}"
   [ -z "$image_file" ] || [ -r "$image_file" ] || { echo "CONDOR_IMAGE_FILE is not readable: $image_file" >&2; exit 70; }
 fi
-transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
+transfer_failed() { echo "${1:-copying to the cluster head failed}" >&2; exit 70; }
 # sweep_runs (defined on the head): a job that did not end normally keeps its
 # run directory, and a cancelled run can leave its job queued. Enough of either
 # fill the head's disk or quota, after which every copy fails ("Disk quota
@@ -514,19 +521,31 @@ echo "condor-batch: checkout tarball $(( tar_kib / 1024 )) MiB, $(( raw_kib / 10
 # sent owner-only. The remote script then sets the run directory's mode outright,
 # since a default ACL on the root would override the umask.
 private=('--rsync-path=umask 077 && rsync' '--chmod=D700,F600')
+stall_secs="${CONDOR_STALL_SECONDS:-300}"
+[[ "$stall_secs" =~ ^[1-9][0-9]{0,5}$ ]] || stall_secs=300
+send=(rsync -a "--timeout=$stall_secs" "${private[@]}" -e "ssh ${ssh_opts[*]}")
+hung="stalled for ${stall_secs}s; the head's disk may be hung"
 copied=0
 for attempt in 1 2; do
-  if rsync -a "${private[@]}" --mkpath -e "ssh ${ssh_opts[*]}" "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
-    rsync -a "${private[@]}" --mkpath -e "ssh ${ssh_opts[*]}" "$steps" "$head_host:$root/$run/.condor-steps" &&
-    { [ -z "$image_file" ] || rsync -a "${private[@]}" -e "ssh ${ssh_opts[*]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; }; then
+  copy_rc=0
+  "${send[@]}" --mkpath "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
+    "${send[@]}" --mkpath "$steps" "$head_host:$root/$run/.condor-steps" &&
+    { [ -z "$image_file" ] || "${send[@]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; } || copy_rc=$?
+  if [ "$copy_rc" = 0 ]; then
     copied=1
     break
   fi
+  # rsync exits 30 when its --timeout runs out.
+  [ "$copy_rc" -ne 30 ] || transfer_failed "copying to $head_host $hung"
   [ "$attempt" = 1 ] || break
   echo "copy failed; removing run directories older than $stale_min minutes from $root" >&2
+  sweep_rc=0 limit=()
+  command -v timeout >/dev/null && limit=(timeout -k 10 "$stall_secs")
   # shellcheck disable=SC2016
   printf '%s\nsweep_runs "$@"\n' "$sweep_fn" |
-    ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root" "$stale_min" "$orphan_hours" "$run" || true
+    ${limit[@]+"${limit[@]}"} ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root" "$stale_min" "$orphan_hours" "$run" || sweep_rc=$?
+  # timeout exits 124, or 137 when it had to send SIGKILL.
+  case "$sweep_rc" in 124|137) transfer_failed "removing old run directories on $head_host $hung" ;; esac
 done
 [ "$copied" = 1 ] || transfer_failed
 

@@ -16,6 +16,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / "condor-batch.sh"
 
 SSH_STUB = """\
 echo "ssh $*" >> "$STUB_LOG"
+[ -z "${STUB_SSH_SLEEP:-}" ] || exec sleep "$STUB_SSH_SLEEP"
 [ -z "${STUB_SSH_RC:-}" ] || exit "$STUB_SSH_RC"
 case " $* " in *" ${STUB_SSH_FAIL_HOST:-none-} "*) exit 255 ;; esac
 # A call naming STUB_SSH_FAIL_PATH fails, so it is recorded and never run here.
@@ -350,6 +351,38 @@ def test_failed_copy_sweeps_only_old_run_directories_then_retries(tmp_path):
     assert not (ci / "1").exists()
     assert (ci / "99").exists()
     assert (ci / "image").exists()
+
+
+def test_a_copy_that_stalls_exits_70_without_a_second_copy(tmp_path):
+    # A head whose shared disk hangs accepts the connection and never moves the
+    # data; rsync --timeout then exits 30 (gha#2592).
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RSYNC_RC="30", CONDOR_STALL_SECONDS="7")
+    assert proc.returncode == 70
+    assert "stalled for 7s" in proc.stderr
+    assert _count(calls, "rsync ") == 1
+    assert _count(calls, "condor_submit") == 0
+
+
+def test_every_copy_carries_the_stall_limit(tmp_path):
+    for n, (value, used) in enumerate({"": "300", "0": "300", "x": "300", "45": "45"}.items()):
+        case = tmp_path / str(n)
+        case.mkdir()
+        proc, calls = _run(case, ["a", "b"], STUB_RV="0", CONDOR_STALL_SECONDS=value)
+        copies = [c for c in calls if c.startswith("rsync ")]
+        assert proc.returncode == 0
+        assert len(copies) == 2
+        assert all(f" --timeout={used} " in c for c in copies)
+
+
+def test_a_sweep_that_hangs_after_a_failed_copy_exits_70(tmp_path):
+    began = time.time()
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RSYNC_RC="255", STUB_SSH_SLEEP="30",
+                       CONDOR_STALL_SECONDS="1")
+    assert proc.returncode == 70
+    assert time.time() - began < 20
+    assert "removing old run directories" in proc.stderr
+    assert _count(calls, "rsync ") == 1
+    assert _count(calls, "condor_submit") == 0
 
 
 HOST = socket.gethostname()
