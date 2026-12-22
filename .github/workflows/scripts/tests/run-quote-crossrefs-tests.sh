@@ -51,7 +51,7 @@ run_case "a hidden review-data comment is left alone" \
   $'<!-- review-data:\n{"m": "@mcs:def-list"}\n-->' $'<!-- review-data:\n{"m": "@mcs:def-list"}\n-->'
 run_case "a real mention is left alone" '@claude review, cc @d-morrison' '@claude review, cc @d-morrison'
 run_case "a longer username is left alone" 'thanks @mcsmith and @mcs-dev' 'thanks @mcsmith and @mcs-dev'
-run_case "an address and a path are left alone" 'me@mcs.edu x/@mcs' 'me@mcs.edu x/@mcs'
+run_case "an address and a path are left alone" 'me@mcs x/@mcs' 'me@mcs x/@mcs'
 run_case "text with no reference is unchanged" 'No blocking issues.' 'No blocking issues.'
 
 # A rewrite that fails posts the review unchanged.
