@@ -664,7 +664,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   A `$$` display counts as introduced when the prose line just before it ends with a colon and says it gives notation ("is denoted by:"), as Morrison-Lab/pds#608 writes it.
   A form on the right of `\eqdef` is used, not introduced, which is how the pds case passed every review.
   Introductions are read from the whole tree, and uses only from added lines.
-  The exception is a diff that removes the last introduction of a form, or of a semantic macro that opens a definition (`\Nat \eqdef ...`) or sits on a notation line: every remaining use is then reported, added or not (Morrison-Lab/mcs#448, gha#2569).
+  The exception is a diff that removes the last introduction of a form, or of a semantic macro that opens a definition (`\Nat \eqdef ...`) or a math span in a notation div or page: every remaining use is then reported, added or not (Morrison-Lab/mcs#448, gha#2569).
   Only the base versions of the files the diff touches are read for this, since every other file is the same at both ends, and TeX's own commands (`TEX_COMMANDS`) are never tracked.
   Measured 2026-12-11 with `whole-tree: true`: 5 uses in pds (the motivating ones) and none in lds, mds, sds, mcs, rme, or psw, so it blocks by default (`fail: true`).
   A mode that treats every semantic macro as a form found 50 macros with no introduction in pds.

@@ -210,8 +210,19 @@ def test_unannounced_display_does_not_introduce(text):
     (r"$$\Nat \eqdef \cb{0, 1, 2, 3, \ldots}$$", {r"\Nat"}),
     (r"$\E{X} \eqdef \int x \, p(x) \, dx$", {r"\E"}),
     (r"$\Var(X) := \E{(X - \mu)^2}$", {r"\Var"}),
-    (r"Let $\Nat$ denote the natural numbers.", {r"\Nat"}),
     ("::: {.notation}\n| $\\posints$ | positive integers |\n:::", {r"\posints"}),
+    (r"$\displaystyle \Nat \eqdef \cb{0, 1}$", {r"\Nat"}),
+    (r"$\paren{\Nat} \eqdef \cb{0, 1}$", {r"\Nat"}),
+    (r"$\left( \E{X} \right) \eqdef 0$", {r"\E"}),
+    # A "denotes" sentence mentions many symbols, so it introduces no macro.
+    (r"Let $\Nat$ denote the natural numbers.", set()),
+    (r"Here $\vx \in \Nat$ denotes a vector.", set()),
+    # Only the leading macro of a notation-div span counts.
+    ("::: {.notation}\n| $\\vx \\in \\Nat$ | a vector |\n:::", {r"\vx"}),
+    # Environment openers, sizing and relation macros are TeX's own.
+    (r"$\begin{aligned} x \eqdef 1$", set()),
+    (r"$\ell \eqdef 2$", set()),
+    (r"$\eqdef$ is the defining relation", set()),
     # TeX's own commands, and macros right of the relation, are not introduced.
     (r"$\hat{\beta} \eqdef \argmin_b f(b)$", set()),
     (r"$\alpha \eqdef 0.05$", set()),
@@ -289,6 +300,39 @@ def test_kept_introduction_reports_nothing(defined, new_defs):
     result = run(defined, {"CUN_BASE_REF": "main"})
     assert result.returncode == 0, result.stdout
     assert "removed the last introduction" not in result.stdout
+
+
+def test_reworded_denotes_sentence_reports_no_macro(defined):
+    # A "denotes" sentence mentions macros it does not introduce (\vx, \eqdef,
+    # \displaystyle); rewording it must not report their uses elsewhere.
+    (defined / "defs.qmd").write_text(
+        "::: {#def-natural-numbers}\n$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n:::\n"
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n"
+        "Here $\\displaystyle \\vx \\in \\Nat^n$ denotes a vector.\n")
+    (defined / "uses.qmd").write_text("$\\vx$ and $\\displaystyle a \\eqdef b$\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "more")
+    git(defined, "branch", "-f", "main")
+    (defined / "defs.qmd").write_text(
+        "::: {#def-natural-numbers}\n$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n:::\n"
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n"
+        "Here $\\vx$ is a vector.\n")
+    git(defined, "commit", "-qam", "reword")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert "uses.qmd" not in result.stdout, result.stdout
+    assert "\\displaystyle" not in result.stdout and "\\eqdef" not in result.stdout
+
+
+def test_use_left_of_a_relation_elsewhere_does_not_mask_removal(defined):
+    # \Nat sits left of \eqdef here, but does not open the relation, so it
+    # introduces nothing at either end of the diff.
+    (defined / "defs.qmd").write_text(
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n"
+        "$\\sum_{n \\in \\Nat} a_n \\eqdef S$\n")
+    git(defined, "commit", "-qam", "drop def")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "::error file=note.qmd,line=1::" in result.stdout
 
 
 def test_introduction_moved_to_another_file_reports_nothing(defined):

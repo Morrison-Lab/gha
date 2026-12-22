@@ -128,16 +128,21 @@ So the check also reads the base version of each file the diff touches,
 and collects the forms it introduced.
 It also collects each semantic macro
 that opens the left side of a defining relation,
-such as `\Nat` in `\Nat \eqdef ...`.
-A macro on a line that introduces everything it uses counts too:
-a line in a `.notation` div or page, or a "denotes" sentence.
+such as `\Nat` in `\Nat \eqdef ...`,
+and the macro that opens each math span in a `.notation` div or page.
+Only that leading macro counts.
+The other macros on the line are uses,
+and a "denotes" sentence introduces no macro,
+because it mentions more symbols than the one it names.
+The same rule is applied after the diff, over every file,
+so a use of `\Nat` elsewhere cannot stand in for its deleted definition.
 When nothing introduces one of these after the diff,
 every remaining use of it is reported,
 on any line of any file, added or not.
-TeX's own commands, such as Greek letters, accents, and fonts,
-are never tracked this way.
-An introduction that was reworded, moved, or renamed with its file
-still counts, so it reports nothing.
+TeX's own commands, such as Greek letters, accents, fonts,
+and environment openers, are never tracked this way.
+A definition that was reworded, moved, or renamed with its file
+still introduces the same macro, so it reports nothing.
 
 With no `base-ref`, or when the diff cannot be computed
 (a shallow clone, an unresolvable ref),
