@@ -72,7 +72,7 @@ LEAD_RE = re.compile(r"^(?:then|also|next|finally|and|now|lastly),?\s+", re.I)
 TASK_VERBS = frozenset("""
     answer apply argue build calculate check choose classify compare compute
     construct count decide define derive describe determine draw estimate
-    evaluate explain express find fit give identify implement interpret
+    evaluate explain express find fit give guess identify implement interpret
     justify list match name plot predict prove report rewrite round say
     select show simplify sketch solve state test verify write
 """.split())

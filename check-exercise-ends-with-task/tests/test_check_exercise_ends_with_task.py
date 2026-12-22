@@ -37,6 +37,7 @@ def reasons(text: str):
     "Let $p = 0.3$.\nShow that the odds equal $3/7$.",
     "Describe the data.\n\n![A plot](plot.png)\n\nWhat do you see?",
     "Find the mean.\n\n::: {.callout-tip}\nA hint.\n:::",
+    "Let `f` double its input.\n\nGuess what `(f 10)` returns.",
     "Find the mean.\n\n<!-- a note -->",
     "Find the mean.\n\n$$\nx = 1\n$$",
     "Find the mean of these:\n\n- 1\n- 2",
