@@ -6,24 +6,28 @@
 # ones a PR creates, by comparing the site with its merge base. Exempt a line with
 # <!-- check-forward-crossrefs: allow: reason -->.
 # Warn-only by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check forward cross-references
 
 on:
   # No push trigger: a push to main has no base to compare against, so the
-  # check would only skip. To count everything, uncomment whole-tree: true
-  # under with: below, then dispatch.
+  # check would only skip. Start it by hand to count everything.
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3
-    # with:
-    #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced
-    #   later-sites: 'sds lds rme'             # a link to a later course is a forward reference
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked
-    #   fail: false                            # set true to block (defaults to false)
-    #   whole-tree: true                       # report and count every forward reference
-    #   submodule-paths: 'latex-macros'        # when a full submodule checkout would fail
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced
+      # later-sites: 'sds lds rme'             # a link to a later course is a forward reference
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # mention-min-words: '2'                 # fewest words in a term whose mentions are checked
+      # fail: false                            # set true to block (defaults to false)
+      # submodule-paths: 'latex-macros'        # when a full submodule checkout would fail
