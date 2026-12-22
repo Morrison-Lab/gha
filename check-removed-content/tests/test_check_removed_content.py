@@ -208,8 +208,34 @@ def test_a_kept_or_retargeted_link_passes(after):
     assert ids(LINKED, after) == []
 
 
-def test_a_link_to_an_id_the_change_removes_passes():
-    assert ids(LINKED + "\n\n::: {#def-unbiased}", UNLINKED) == []
+@pytest.mark.parametrize("setter", [
+    "::: {#def-unbiased}", "#| label: def-unbiased", "```{r def-unbiased}",
+    '```{r, label="def-unbiased"}', '<span id="def-unbiased"></span>',
+])
+def test_a_link_to_an_id_the_change_removes_passes(setter):
+    assert ids(LINKED + "\n\n" + setter, UNLINKED) == []
+
+
+T = "The estimator is unbiased when the errors have mean zero"
+
+
+@pytest.mark.parametrize("before,after,lost", [
+    (f"{T}, by @thm-gauss.", f"{T}.\n<!-- was: by @thm-gauss -->", ["thm-gauss"]),
+    (f"{T}, by @thm-gauss.", T.replace("estimator", "[estimator](e.qmd#def-est)") + ".", ["thm-gauss"]),
+    (f"- {T} by @thm-gauss", f"- {T} here\n- the variance follows from @thm-var", ["thm-gauss"]),
+    (f"{T} given the design, and is [normal on [0,1]](b_(c).qmd#def-u) in large samples.",
+     f"{T} given the design, and is normal on [0,1] in large samples.", ["def-u"]),
+    (f"{T}, by @eq-cv.", f"{T}, by [the per-pair form](r.html#eq-cv-pair).", []),
+    (f"{T}, as in @fig-res.", f"{T}, as in @Fig-res.", []),
+    (T.replace("unbiased", "[unbiased](#bias)") + ".", f"{T}.", []),
+    (T.replace("unbiased", "[unbiased](https://x.org/Bias#History)") + ".", f"{T}.", []),
+    ("Let each entry be a [random](n.qmd#def-random) matrix with full rank.",
+     "Let each entry be a [random matrix](v.qmd#def-random-matrix) with full rank.", []),
+    (T.replace("unbiased", "[unbiased](a.qmd#def-u)") + " across all of the draws.",
+     f"{T}.\nThat holds across all of the draws, so it is [unbiased](b.qmd#def-unbiased).", []),
+])
+def test_what_counts_as_a_dropped_link(before, after, lost):
+    assert ids(before, after) == lost
 
 
 def test_a_deleted_sentence_is_not_a_dropped_link():
@@ -220,6 +246,7 @@ def test_a_deleted_sentence_is_not_a_dropped_link():
     ("", {}, 1),
     ("dropped-crossref-ok: defined on this page", {}, 0),
     ("dropped-crossref-ok:", {}, 1),
+    ("dropped-crossref-ok:\n\n## Summary", {}, 1),
     ("removed-content-ok: old text", {}, 1),
     ("", {"RCO_CROSSREFS": "false"}, 0),
 ])

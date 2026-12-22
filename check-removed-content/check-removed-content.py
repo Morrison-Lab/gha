@@ -20,13 +20,14 @@ and display math are not examined.
 
 Opt-outs (a removal that is deliberate):
   * ``removed-content-ok: reason`` anywhere in the PR body (``RCO_PR_BODY``)
-    or in an added line (typically an HTML comment), for the whole PR.
+    or in an added line (typically an HTML comment), for the whole PR. It does
+    not cover a dropped cross-reference, described next.
   * A deleted file whose path or file name the PR body names is exempt.
 
 Dropped cross-references (gha#2132). A sentence that stays but loses a link is
 flagged too: Ezra's rule (2026-11-19) is that a forward reference is better
 than no link at all. A removed sentence that some added sentence matches, by the
-same overlap, must keep each id it linked to (``@def-x``, ``@site:def-x``,
+same overlap, must keep each numbered or ``sec-`` id it linked to (``@def-x``, ``@site:def-x``,
 ``[text](page.qmd#def-x)``) somewhere among the added lines. The same words
 linked to another target are a new target, not a dropped link, and an id whose
 own div, label or anchor the PR removes is not asked for. To drop a link on
@@ -58,6 +59,7 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 import prbody  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd *.md"
@@ -78,14 +80,21 @@ MARKUP_RE = re.compile(r"[*_`~]|\{[^}]*\}|<[^>]+>|@[\w-]+|\[@[^\]]*\]")
 XREF_ADVICE = ("keep the link, saying that it points ahead if it does, or write "
                "'dropped-crossref-ok: reason' in the PR body or in an HTML "
                "comment on an added line")
-XREF_OK_RE = re.compile(r"dropped-crossref-ok:\s*(?!-->)\S", re.I)
-ADDED_XREF_OK_RE = re.compile(r"<!--\s*dropped-crossref-ok:\s*(?!-->)\S", re.I)
-KIND = r"(?:def|thm|lem|cor|prp|cnj|exm|exr|sol|rem|prf|fig|tbl|eq|sec|alg|lst|dat)"
+XREF_OK_RE = re.compile(r"dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
+ADDED_XREF_OK_RE = re.compile(r"<!--\s*dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
+# The ids asked for are those Quarto numbers, and section ids. Quarto also reads
+# a capital first letter, as in `@Fig-x`.
+XREF_ID = (r"((?:[Dd]ef|[Tt]hm|[Ll]em|[Cc]or|[Pp]rp|[Cc]nj|[Ee]xm|[Ee]xr|[Ss]ol|[Rr]em|[Pp]rf"
+           r"|[Ff]ig|[Tt]bl|[Ee]q|[Ss]ec|[Aa]lg|[Ll]st|[Dd]at)-[\w-]*\w)")
 XREF_RE = re.compile(
-    rf"(?<![\w@.])@(?:[a-z][\w-]*:)?({KIND}-[\w-]*\w)"
-    r"|\[([^\[\]]*)\]\([^()\s]*#([\w:.-]+)[^()]*\)")
-# Where an id is set: `{#def-x}` on a div, heading or equation, or a chunk label.
-TARGET_RE = re.compile(r"\{[^{}]*#([\w:.-]+)|^\s*(?:#|//|%%)\|\s*label:\s*[\"']?([\w:.-]+)")
+    rf"(?<![\w@.])@(?:[a-z][\w-]*:)?{XREF_ID}"
+    r"|\[((?:[^\[\]]|\[[^\[\]]*\]){0,300})\]"
+    rf"\((?:[^()\s#]|\([^()\s]*\))*(?:#|@(?:[a-z][\w-]*:)?){XREF_ID}[^()]*\)")
+# Where an id is set: `{#def-x}`, a chunk label in an option or the header, or `id="def-x"`.
+TARGET_RE = re.compile(
+    rf"\{{[^{{}}]*#{XREF_ID}|\|\s*label:\s*[\"']?{XREF_ID}"
+    rf"|^\s*`{{3,}}\s*\{{[^{{}}]*?\b{XREF_ID}|\bid=[\"']{XREF_ID}")
+LIST_ITEM_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 SENT_RE = re.compile(r"(?<=[.!?])\s+")
 
 
@@ -219,44 +228,54 @@ def crossrefs(text: str) -> Dict[str, str]:
     """Each id a text links to, with its link text ('' for an ``@id`` citation)."""
     found: Dict[str, str] = {}
     for m in XREF_RE.finditer(text):
-        found.setdefault(m.group(1) or m.group(3), " ".join(normalize(m.group(2) or "")))
+        ident = m.group(1) or m.group(3)
+        words = " ".join(normalize(m.group(2) or "")) or (m.group(2) or "").strip()
+        found.setdefault(ident[0].lower() + ident[1:], words)
     return found
 
 
 def targets(lines: List[str]) -> Set[str]:
-    """The ids that divs, headings, equations and chunk labels set in some lines."""
-    return {m.group(1) or m.group(2) for line in lines for m in TARGET_RE.finditer(line)}
+    """The ids that divs, headings, equations, anchors and chunk labels set."""
+    return {next(filter(None, m.groups())) for line in lines for m in TARGET_RE.finditer(line)}
 
 
 def added_sentences(added: List[str]) -> List[Tuple[Set[Tuple[str, ...]], Dict[str, str]]]:
-    """The word trigrams and the links of each added sentence."""
-    prose = "\n".join("" if SKIP_LINE_RE.match(a) else a.strip() for a in added)
+    """The word trigrams and the links of each added sentence or list item."""
+    prose = "\n".join("" if SKIP_LINE_RE.match(a) else LIST_ITEM_RE.sub("\n\n", a.strip())
+                      for a in added)
     return [(trigrams(normalize(sent)), crossrefs(sent))
             for part in re.split(r"\n{2,}", prose)
             for sent in SENT_RE.split(part) if sent.strip()]
 
 
+def is_retargeted(lost: str, before: Dict[str, str], near: List[Dict[str, str]]) -> bool:
+    """Whether a lost link's words now point elsewhere. A lost citation has no
+    words, so another citation, or a link to the same kind of id, replaces it."""
+    kind, text = lost.split("-")[0], before[lost]
+    return any(f" {text} " in f" {words} " if text else not words or ident.split("-")[0] == kind
+               for links in near for ident, words in links.items() if ident not in before)
+
+
 def dropped_crossrefs(removed: List[Removed], added: List[str], gone: Set[str],
                       min_overlap: float, min_words: int) -> List[Tuple[str, int, str, str]]:
     """(path, line, snippet, id) of each link lost from a sentence that stays."""
+    added = mdmask.replace_comments("\n".join(added)).split("\n")
     kept = set(crossrefs("\n".join(added))) | gone
     sentences = None
     found: List[Tuple[str, int, str, str]] = []
     for path, line, snippet, words in sentences_of(removed, min_words):
         before = crossrefs(snippet)
-        lost = {i: text for i, text in before.items() if i not in kept}
+        lost = [i for i in before if i not in kept]
         grams = trigrams(words)
         if not lost or not grams:
             continue
         sentences = sentences or added_sentences(added)
-        overlap, after = max(((len(grams & s) / len(grams), links) for s, links in sentences),
-                             key=lambda pair: pair[0], default=(0, {}))
-        if overlap < min_overlap:
+        shared = [(len(grams & s) / len(grams), links) for s, links in sentences if grams & s]
+        if max((overlap for overlap, _ in shared), default=0) < min_overlap:
             continue
-        # The same words linked elsewhere, or as many links as before, is a new
-        # target, not a dropped link.
-        found.extend((path, line, snippet, i) for i, text in lost.items()
-                     if not (text in after.values() if text else len(after) >= len(before)))
+        near = [links for _, links in shared]
+        found.extend((path, line, snippet, i) for i in lost
+                     if not is_retargeted(i, before, near))
     return found
 
 
