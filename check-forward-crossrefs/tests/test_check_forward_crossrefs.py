@@ -474,7 +474,7 @@ def test_a_symlink_out_of_the_tree_reads_the_checkouts_target(tmp_path, monkeypa
     git(site, "commit", "-qm", "unrelated")
     report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
     assert report.findings == [] and not report.skipped
-    snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
+    snap = cfx.basetree.base_snapshot("HEAD~1", tmp_path / "snap")
     assert snap is not None and (snap / "self-link").is_symlink()
     # /etc exists on this machine, so the base links to the directory the checkout reaches.
     assert (snap / "etc-link").resolve() == Path("/etc").resolve()
@@ -518,7 +518,7 @@ def test_an_outside_symlink_replaced_by_a_file_reports_the_files_findings(tmp_pa
     report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
     assert [f.key[2] for f in report.findings] == ["thm-later"]
     # The base link keeps its own outside target, not the checkout's new directory.
-    snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
+    snap = cfx.basetree.base_snapshot("HEAD~1", tmp_path / "snap")
     assert snap is not None and (snap / "ext").resolve() == outside.resolve()
 
 
@@ -535,7 +535,7 @@ def test_an_absolute_symlink_into_the_tree_reads_the_base_copy(tmp_path, monkeyp
     report = scan(site, monkeypatch, whole_tree=False, base_ref="HEAD~1")
     assert [f.key[2] for f in report.findings] == ["thm-later"]
     # scan() moved into the site, which base_snapshot reads as the checkout.
-    snap = cfx.base_snapshot("HEAD~1", tmp_path / "snap")
+    snap = cfx.basetree.base_snapshot("HEAD~1", tmp_path / "snap")
     assert snap is not None
     assert (snap / "ext").resolve() == (snap / "real").resolve()
     assert (snap / "ext" / "_ext.qmd").read_text(encoding="utf-8") == "Nothing here.\n"
