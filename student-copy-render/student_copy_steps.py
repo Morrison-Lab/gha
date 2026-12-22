@@ -11,6 +11,7 @@ from fail import fail
 from fragment_line import fragment_line
 from list_path import list_path
 from read_names import read_names
+from whole_number import whole_number
 
 
 def build(env: dict[str, str]) -> list[str]:
@@ -19,9 +20,8 @@ def build(env: dict[str, str]) -> list[str]:
         fail("check is required")
     if "\n" in check or "\r" in check:
         fail("check must be one line; condor-batch runs each line in its own shell")
-    parallel_text = env.get("SC_PARALLEL", "4").strip() or "4"
-    if not (parallel_text.isascii() and parallel_text.isdigit() and len(parallel_text) < 5) or int(parallel_text) < 1:
-        fail(f"parallel must be a whole number from 1 to 9999, not {parallel_text!r}")
+    parallel = whole_number("parallel", env.get("SC_PARALLEL", "4"), "4")
+    minutes = whole_number("fragment-minutes", env.get("SC_FRAGMENT_MINUTES", "20"), "20")
     documents = env.get("SC_DOCUMENTS", "all").strip()
     if documents == "all":
         renders = ["quarto render", "quarto render --profile solution"]
@@ -31,7 +31,7 @@ def build(env: dict[str, str]) -> list[str]:
                    for p in ("", " --profile solution")]
     fragments = env.get("SC_FRAGMENTS", "all").strip()
     glob = env.get("SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd").strip()
-    return [*renders, fragment_line(fragments, glob, int(parallel_text)), check]
+    return [*renders, fragment_line(fragments, glob, parallel, minutes), check]
 
 
 if __name__ == "__main__":

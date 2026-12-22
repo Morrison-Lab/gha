@@ -18,6 +18,9 @@ inputs:
   parallel:
     description: Questions rendered at once after the first, from 1 to 9999.
     default: '4'
+  fragment-minutes:
+    description: Minutes one question may take to render alone, from 1 to 9999, before it is stopped and fails by name.
+    default: '20'
   head:
     description: Passed to condor-batch.
     default: csci-lab-head.cs.wwu.edu:922
@@ -45,6 +48,7 @@ runs:
         SC_FRAGMENTS: ${{ inputs.fragments }}
         SC_FRAGMENT_GLOB: ${{ inputs.fragment-glob }}
         SC_PARALLEL: ${{ inputs.parallel }}
+        SC_FRAGMENT_MINUTES: ${{ inputs.fragment-minutes }}
         SCRIPT: ${{ github.action_path }}/../../../student-copy-render/student_copy_steps.py
       run: |
         set -euo pipefail
