@@ -181,7 +181,9 @@ def drop_unparsable(freeze_dir):
 
 
 def wipe(freeze_dir, reason):
-    print(f"::notice::Discarding the restored Quarto freeze: {reason}")
+    # A plain log line, like drop_unparsable's: a full re-render is a
+    # recovery, not a finding for a gate that counts notices (gha#2577).
+    print(f"Discarding the restored Quarto freeze: {reason}")
     shutil.rmtree(freeze_dir)
 
 
