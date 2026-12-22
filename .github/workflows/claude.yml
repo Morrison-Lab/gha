@@ -1059,30 +1059,17 @@ jobs:
         with:
           execution-file: ${{ steps.claude.outputs.execution_file || '/home/runner/work/_temp/claude-execution-output.json' }}
 
-      # Purge session scratch files and setup artifacts before the auto-commit
-      # sweep so they are never committed onto the branch (gha#981, gha#983).
-      - name: Purge session scratch files
+      # Before the purge, which reads .gitmodules to tell a leftover repository
+      # from a declared submodule: the base branch's copy may still name a
+      # submodule that the PR drops (gha#2618).
+      - name: Restore the PR's own config files
         if: always() && steps.gate.outputs.skip != 'true' && steps.pr_checkout.outputs.branch != ''
-        uses: Morrison-Lab/gha/.github/actions/purge-session-scratch@v3
-
-      # Push the commits Claude made on the PR branch (the agent isn't granted
-      # `git push`). A same-repo non-fast-forward failure would silently DROP
-      # commits, so let it fail loudly; a fork's branch lives elsewhere (this
-      # token can't push there), which is an expected warning.
-      - name: Push PR branch if Claude committed
-        id: push_pr
-        if: always() && steps.gate.outputs.skip != 'true' && steps.pr_checkout.outputs.branch != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PUSH_TOKEN: ${{ secrets.WORKFLOW_TOKEN || secrets.GITHUB_TOKEN }}
-          BRANCH: ${{ steps.pr_checkout.outputs.branch }}
-          STARTING_SHA: ${{ steps.pr_checkout.outputs.starting_sha }}
         run: |
           # claude-code-action's restoreConfigFromBase resets the agent's own
           # config files to the base branch before the run, so a PR can't
           # rewrite the reviewing agent's instructions. On a PR that
           # legitimately edits one of those files, that reset is a residual
-          # working-tree change; the auto-commit below would commit it and
+          # working-tree change; the auto-commit in the push step would commit it and
           # silently revert the PR's own config edits (#39). Force those paths
           # back to their PR-tip (HEAD) state first so the sweep never commits a
           # change to a config file the action itself reset.
@@ -1105,6 +1092,26 @@ jobs:
           for cfg in .claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md .husky; do
             git checkout HEAD -- "$cfg" 2>/dev/null || rm -rf "$cfg" 2>/dev/null || true
           done
+
+      # Purge session scratch files and setup artifacts before the auto-commit
+      # sweep so they are never committed onto the branch (gha#981, gha#983).
+      - name: Purge session scratch files
+        if: always() && steps.gate.outputs.skip != 'true' && steps.pr_checkout.outputs.branch != ''
+        uses: Morrison-Lab/gha/.github/actions/purge-session-scratch@v3
+
+      # Push the commits Claude made on the PR branch (the agent isn't granted
+      # `git push`). A same-repo non-fast-forward failure would silently DROP
+      # commits, so let it fail loudly; a fork's branch lives elsewhere (this
+      # token can't push there), which is an expected warning.
+      - name: Push PR branch if Claude committed
+        id: push_pr
+        if: always() && steps.gate.outputs.skip != 'true' && steps.pr_checkout.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUSH_TOKEN: ${{ secrets.WORKFLOW_TOKEN || secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ steps.pr_checkout.outputs.branch }}
+          STARTING_SHA: ${{ steps.pr_checkout.outputs.starting_sha }}
+        run: |
           # Sweep changes Claude staged or left untracked but never committed so
           # they aren't dropped (uncommitted edits never advance HEAD, and the
           # push below only fires when HEAD moved). HEAD is the PR's checked-out

@@ -141,7 +141,9 @@ jobs:
             # Stage the conflict markers so no unmerged entries remain in the
             # index: open-sync-pr's `git switch -C` refuses to run with unmerged
             # paths. Every non-conflicting upstream change is already staged.
-            git add -A
+            # Only tracked paths can be unmerged, so -u covers them; open-sync-pr
+            # stages the rest, without a leftover repository (gha#2618).
+            git add -u
             echo "::warning::Merge conflicts detected; the PR will carry conflict markers for manual resolution."
             commit_message="Merge upstream ${UPSTREAM_REPO}@${upstream_sha} (conflicts — manual resolution required)"
           else
