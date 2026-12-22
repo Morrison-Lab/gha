@@ -21,7 +21,7 @@ args = sys.argv[1:]
 log = os.environ["FAKE_QUARTO_LOG"]
 if args[0] == "inspect":
     if os.environ.get("FAKE_QUARTO_INSPECT_FAIL"):
-        sys.stderr.write("ERROR: NotFound: readfile self/sub/self/sub/x.qmd\\n")
+        sys.stderr.write(os.environ["FAKE_QUARTO_STDERR"] + "\\n")
         sys.exit(1)
     if args[1] == ".":
         files = [os.path.join(os.getcwd(), n) for n in ("a.qmd", "b.qmd", "c.qmd")]
@@ -37,7 +37,8 @@ else:
 
 
 def run(formats, fail_on="", inspect_fails=False, files=None, config="",
-        extra_configs=None):
+        extra_configs=None, links=None,
+        stderr="ERROR: NotFound: readfile self/sub/self/sub/x.qmd"):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         fake = tmp / "bin" / "quarto"
@@ -54,6 +55,8 @@ def run(formats, fail_on="", inspect_fails=False, files=None, config="",
             (project / "_quarto.yml").write_text(config, encoding="utf-8")
         for name, text in (extra_configs or {}).items():
             (project / name).write_text(text, encoding="utf-8")
+        for name, target in (links or {}).items():
+            (project / name).symlink_to(target)
         log = tmp / "log.txt"
         env = dict(
             os.environ,
@@ -61,6 +64,7 @@ def run(formats, fail_on="", inspect_fails=False, files=None, config="",
             FAKE_QUARTO_LOG=str(log),
             FAKE_QUARTO_FAIL=fail_on,
             FAKE_QUARTO_INSPECT_FAIL="1" if inspect_fails else "",
+            FAKE_QUARTO_STDERR=stderr.replace("PROJECT", str(project)),
         )
         result = subprocess.run(
             [sys.executable, str(SCRIPT), str(project), "_site", *formats],
@@ -113,6 +117,32 @@ def main():
         errors.append(f"inspect failure: render-list fallback, got {code} {calls}")
     if "readfile self/sub" not in out:
         errors.append("a failed quarto inspect must show its stderr")
+
+    # The self-symlink failure is expected, so it is no warning (gha#2239). Any
+    # other failure still is: a file missing at both paths, a link that leads
+    # elsewhere, no such link, a second missing file, or another error.
+    esc = chr(27)
+    doubled = "readfile 'PROJECT/self/sub/self/sub/x.qmd'"
+    note = f"{esc}[91mERROR: NotFound: No such file or directory (os error 2): {doubled}{esc}[39m"
+    page = {"a.qmd": "---\nformat: pdf\n---\n", "sub/x.qmd": "x\n", "other/y.qmd": "y\n"}
+    for name, links, stderr, warns in (
+        ("self-symlink", {"self": "."}, note, False),
+        ("relative path", {"self": "."}, "ERROR: readfile self/sub/self/sub/x.qmd", False),
+        ("missing file", {"self": "."}, note.replace("x.qmd", "gone.qmd"), True),
+        ("link elsewhere", {"self": "other"}, note, True),
+        ("symlink loop", {"loop": "loop"}, note, True),
+        ("no link", {}, note, True),
+        ("two files", {"self": "."}, note + "\nERROR: readfile 'PROJECT/gone.qmd'", True),
+        ("other error", {"self": "."}, "ERROR: YAMLError: bad front matter", True),
+    ):
+        code, calls, out = run(["pdf"], inspect_fails=True, files=page, links=links, stderr=stderr,
+                               config="project:\n  render: ['*.qmd']\n")
+        if code != 0 or calls != ["render a.qmd --to pdf --output-dir _site"]:
+            errors.append(f"inspect failure ({name}): fallback must render a.qmd, got {code} {calls}")
+        if ("::warning::" in out) != warns:
+            errors.append(f"inspect failure ({name}): warning expected: {warns}, got {out}")
+        if "quarto inspect a.qmd failed" not in out:
+            errors.append(f"inspect failure ({name}): the log must say so, got {out}")
 
     # With QUARTO_PROFILE unset, the `profile: default:` of _quarto.yml applies, so
     # the website profile's `!references.qmd` keeps that page out (mds, gha#1214).
