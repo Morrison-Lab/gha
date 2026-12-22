@@ -1544,7 +1544,9 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#usage" id="toc-usage" class="nav-link active" data-scroll-target="#usage">Usage</a></li>
+  <li><a href="#dropped-cross-references" id="toc-dropped-cross-references" class="nav-link active" data-scroll-target="#dropped-cross-references">Dropped cross-references</a></li>
+  <li><a href="#when-it-runs" id="toc-when-it-runs" class="nav-link" data-scroll-target="#when-it-runs">When it runs</a></li>
+  <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/Morrison-Lab/gha/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/Morrison-Lab/gha/edit/main/website/reference/check-removed-content.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
@@ -1576,10 +1578,26 @@ cookieconsent.run({
 <p>Removed lines are normalized (markup, link targets, math, punctuation, and case dropped) and cut into sentences, so a reflow or a change of line breaks is not a removal. A removed sentence passes when at least <code>min-overlap</code> of its word trigrams occur among the trigrams of the lines the pull request adds, in any checked file. A moved sentence passes, and so does a lightly reworded one. Headings, code, YAML, includes, tables, display math, and sentences with fewer than <code>min-words</code> alphabetic words are not examined.</p>
 <p>Two opt-outs cover a deliberate removal:</p>
 <ul>
-<li><code>removed-content-ok: reason</code> in the pull request body, or in an added HTML comment (which counts on any run), exempts the whole pull request.</li>
+<li><code>removed-content-ok: reason</code> in the pull request body, or in an added HTML comment (which counts on any run), exempts the whole pull request, except for a <a href="#dropped-cross-references">dropped cross-reference</a>.</li>
 <li>A deleted file whose path or file name the pull request body names is exempt.</li>
 </ul>
+<section id="dropped-cross-references" class="level2">
+<h2 class="anchored" data-anchor-id="dropped-cross-references">Dropped cross-references</h2>
+<p>The check also flags a sentence that stays but loses a link (<a href="https://github.com/Morrison-Lab/gha/issues/2132">gha#2132</a>). Ezra’s rule (2026-11-19) is that when no good order avoids a forward reference, the reference is better than no link at all.</p>
+<p>When an added sentence matches a removed one, each id that the removed sentence linked to, as <code>@def-x</code>, <code>@site:def-x</code>, or <code>[text](page.qmd#def-x)</code>, must appear in a link somewhere among the added lines, outside HTML comments. Only the ids that Quarto numbers (<code>def-</code>, <code>thm-</code>, <code>fig-</code>, and the rest) and <code>sec-</code> ids are asked for. These changes are not dropped links:</p>
+<ul>
+<li>the same words linked to another target, even inside a longer link;</li>
+<li>a citation such as <code>@eq-x</code> replaced by another citation;</li>
+<li>a citation replaced by a link to the same kind of id;</li>
+<li>a link to an id that the pull request itself removes.</li>
+</ul>
+<p>To drop a link on purpose, write <code>dropped-crossref-ok: reason</code> in the pull request body or in an added HTML comment. <code>removed-content-ok</code> does not cover a dropped link. Set <code>crossrefs: false</code> to turn the rule off. On 2026-12-22, the rule reported 9 links in 7 of the 134 latest commits that changed pages of lds, sds, or pds.</p>
+<p>Writers: when you reword a sentence, carry its links over. Reviewers: the check does not see a link lost from a sentence that was mostly rewritten, or one whose text holds a sentence end, such as “i.i.d. draws”, so compare those by hand.</p>
+</section>
+<section id="when-it-runs" class="level2">
+<h2 class="anchored" data-anchor-id="when-it-runs">When it runs</h2>
 <p>With no base ref the check skips. The pull request body is read when the check runs, so an opt-out added to the body counts on a re-run. In a private repository the job token cannot read the body, so the check uses the copy in the event, which a re-run repeats. The example stub also runs on <code>edited</code>, which carries the new body.</p>
+</section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
 <p>Copy <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-removed-content.yml"><code>examples/check-removed-content.yml</code></a> to <code>.github/workflows/</code> in your repository.</p>
@@ -1636,6 +1654,11 @@ cookieconsent.run({
 <td>Fail on a finding; <code>false</code> gives warnings only</td>
 </tr>
 <tr class="even">
+<td><code>crossrefs</code></td>
+<td><code>true</code></td>
+<td>Also flag a sentence that stays but loses a cross-reference link</td>
+</tr>
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version to set up</td>

@@ -2428,7 +2428,31 @@
     "href": "reference/check-removed-content.html",
     "title": "check-removed-content.yml",
     "section": "",
-    "text": "Diff-scoped check that fails a pull request that removes prose which reappears nowhere in the pull request. The lab’s rule (Ezra, 2026-11-09, review of pull request 2032 in the private lds repository) is that content is moved, never deleted.\nRemoved lines are normalized (markup, link targets, math, punctuation, and case dropped) and cut into sentences, so a reflow or a change of line breaks is not a removal. A removed sentence passes when at least min-overlap of its word trigrams occur among the trigrams of the lines the pull request adds, in any checked file. A moved sentence passes, and so does a lightly reworded one. Headings, code, YAML, includes, tables, display math, and sentences with fewer than min-words alphabetic words are not examined.\nTwo opt-outs cover a deliberate removal:\nWith no base ref the check skips. The pull request body is read when the check runs, so an opt-out added to the body counts on a re-run. In a private repository the job token cannot read the body, so the check uses the copy in the event, which a re-run repeats. The example stub also runs on edited, which carries the new body.",
+    "text": "Diff-scoped check that fails a pull request that removes prose which reappears nowhere in the pull request. The lab’s rule (Ezra, 2026-11-09, review of pull request 2032 in the private lds repository) is that content is moved, never deleted.\nRemoved lines are normalized (markup, link targets, math, punctuation, and case dropped) and cut into sentences, so a reflow or a change of line breaks is not a removal. A removed sentence passes when at least min-overlap of its word trigrams occur among the trigrams of the lines the pull request adds, in any checked file. A moved sentence passes, and so does a lightly reworded one. Headings, code, YAML, includes, tables, display math, and sentences with fewer than min-words alphabetic words are not examined.\nTwo opt-outs cover a deliberate removal:",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-removed-content.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-removed-content.html#dropped-cross-references",
+    "href": "reference/check-removed-content.html#dropped-cross-references",
+    "title": "check-removed-content.yml",
+    "section": "Dropped cross-references",
+    "text": "Dropped cross-references\nThe check also flags a sentence that stays but loses a link (gha#2132). Ezra’s rule (2026-11-19) is that when no good order avoids a forward reference, the reference is better than no link at all.\nWhen an added sentence matches a removed one, each id that the removed sentence linked to, as @def-x, @site:def-x, or [text](page.qmd#def-x), must appear in a link somewhere among the added lines, outside HTML comments. Only the ids that Quarto numbers (def-, thm-, fig-, and the rest) and sec- ids are asked for. These changes are not dropped links:\n\nthe same words linked to another target, even inside a longer link;\na citation such as @eq-x replaced by another citation;\na citation replaced by a link to the same kind of id;\na link to an id that the pull request itself removes.\n\nTo drop a link on purpose, write dropped-crossref-ok: reason in the pull request body or in an added HTML comment. removed-content-ok does not cover a dropped link. Set crossrefs: false to turn the rule off. On 2026-12-22, the rule reported 9 links in 7 of the 134 latest commits that changed pages of lds, sds, or pds.\nWriters: when you reword a sentence, carry its links over. Reviewers: the check does not see a link lost from a sentence that was mostly rewritten, or one whose text holds a sentence end, such as “i.i.d. draws”, so compare those by hand.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-removed-content.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-removed-content.html#when-it-runs",
+    "href": "reference/check-removed-content.html#when-it-runs",
+    "title": "check-removed-content.yml",
+    "section": "When it runs",
+    "text": "When it runs\nWith no base ref the check skips. The pull request body is read when the check runs, so an opt-out added to the body counts on a re-run. In a private repository the job token cannot read the body, so the check uses the copy in the event, which a re-run repeats. The example stub also runs on edited, which carries the new body.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2452,7 +2476,7 @@
     "href": "reference/check-removed-content.html#inputs",
     "title": "check-removed-content.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nbase-ref\n(empty)\nGit ref or SHA to diff against; empty skips the check (composite only; the workflow sets it)\n\n\nglobs\n*.qmd *.md\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip. Text moved into an ignored file still counts as present.\n\n\npr-body\n(empty)\nPull request body, searched for the opt-out and for deleted files’ names (composite only; the workflow sets it)\n\n\nmin-overlap\n0.6\nTrigram overlap that counts as moved\n\n\nmin-words\n5\nFewest alphabetic words of an examined sentence\n\n\nfail\ntrue\nFail on a finding; false gives warnings only\n\n\npython-version\n3.x\nPython version to set up",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nbase-ref\n(empty)\nGit ref or SHA to diff against; empty skips the check (composite only; the workflow sets it)\n\n\nglobs\n*.qmd *.md\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip. Text moved into an ignored file still counts as present.\n\n\npr-body\n(empty)\nPull request body, searched for the opt-out and for deleted files’ names (composite only; the workflow sets it)\n\n\nmin-overlap\n0.6\nTrigram overlap that counts as moved\n\n\nmin-words\n5\nFewest alphabetic words of an examined sentence\n\n\nfail\ntrue\nFail on a finding; false gives warnings only\n\n\ncrossrefs\ntrue\nAlso flag a sentence that stays but loses a cross-reference link\n\n\npython-version\n3.x\nPython version to set up",
     "crumbs": [
       "Overview",
       "Reference",
