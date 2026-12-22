@@ -36,7 +36,8 @@ CASES = [(path.name, use) for path in sorted(WORKFLOWS.glob("*.yml"))
 
 def test_the_known_workflows_are_covered():
     assert {name for name, _ in CASES} >= {
-        "check-bibliography-dois.yml", "lint-changed-files.yml", "spellcheck.yml", "version-check.yml"}
+        "check-bibliography-dois.yml", "lint-changed-files.yml", "preview.yml", "quarto-publish.yml",
+        "spellcheck.yml", "version-check.yml"}
 
 
 @pytest.mark.parametrize("name, use", CASES, ids=[name for name, _ in CASES])

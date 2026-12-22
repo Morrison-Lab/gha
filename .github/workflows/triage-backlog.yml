@@ -35,8 +35,7 @@ on:
         description: >-
           The most open issues to fetch, as a whole number of 1 or more.
           Empty means the script's default of 1000. The run fails when the
-          repository has this many open issues or more, because the list
-          may be cut short.
+          repository has this many open issues or more.
         type: string
         default: ''
 

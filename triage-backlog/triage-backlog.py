@@ -39,8 +39,8 @@ count is a measurement for a reader and labelling must not stop on it.  The
 count is taken when the issues are read, before this run closes any.
 
 The fetch pages through the REST API with `gh api`, which a cloud session also
-allows. It stops with an error when it has read --limit issues (default 1000)
-and more pages remain.
+allows. It stops with an error when the repository has --limit open issues
+(default 1000) or more.
 
 Input JSON is a list of objects carrying at least `number` and `title`;
 `labels` (a list of names or of {name} objects), `created_at`/`createdAt`,
@@ -187,15 +187,15 @@ DEFAULT_FETCH_LIMIT = 1000
 
 
 class TruncatedFetch(RuntimeError):
-    """The fetch reached its limit with pages left to read."""
+    """The repository has as many open issues as the limit, or more."""
 
 
 def check_not_truncated(count: int, limit: int) -> None:
-    """Raise when a fetch reached its limit: a truncated list would make the
+    """Raise when a fetch reached its limit: stopping short would make the
     examined count and the ceiling report a floor."""
     if count >= limit:
         raise TruncatedFetch(
-            f"read {count} open issues with more to come, at the --limit of {limit}; "
+            f"read {count} open issues, at or over the --limit of {limit}; "
             "raise --limit and run again"
         )
 
@@ -219,9 +219,9 @@ def fetch_open_issues(repo: str | None, limit: int = DEFAULT_FETCH_LIMIT, api=gh
     while True:
         batch = api(f"{repo_path(repo)}/issues?state=open&per_page=100&page={page}")
         issues += [i for i in batch if "pull_request" not in i]
+        check_not_truncated(len(issues), limit)
         if len(batch) < 100:
             return issues
-        check_not_truncated(len(issues), limit)
         page += 1
 
 
@@ -301,7 +301,7 @@ def main(argv=None) -> int:
     ap.add_argument("--labels-only", action="store_true",
                     help="with --apply, add priority labels and close nothing")
     ap.add_argument("--limit", type=int, default=DEFAULT_FETCH_LIMIT, metavar="N",
-                    help="stop with an error once this many issues are read and more remain")
+                    help="stop with an error when the repository has this many open issues or more")
     ap.add_argument("--ceiling", type=int, metavar="N",
                     help="report the open count against a ceiling of N")
     args = ap.parse_args(argv)

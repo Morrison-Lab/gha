@@ -121,7 +121,7 @@ got = tb.fetch_open_issues("o/r", api=fake_pages)
 check("the fetch reads each page and drops pull requests",
       len(got) == 100 and got[-1]["number"] == 100 and len(paths) == 2 and paths[0].startswith("repos/o/r/issues?"))
 try:
-    tb.fetch_open_issues("o/r", limit=50, api=fake_pages)
+    tb.fetch_open_issues("o/r", limit=100, api=fake_pages)
     check("a fetch past its limit is refused", False)
 except tb.TruncatedFetch:
     check("a fetch past its limit is refused", True)

@@ -28,7 +28,7 @@ inputs:
     description: >-
       The most open issues to fetch, as a whole number of 1 or more. Empty
       means the script's default of 1000. The run fails when the repository
-      has this many open issues or more, because the list may be cut short.
+      has this many open issues or more.
     default: ''
   github-token:
     description: >-
@@ -92,8 +92,8 @@ runs:
         TRIAGE_REPO: ${{ inputs.repo }}
       run: |
         set -euo pipefail
-        # The script adds labels and creates none, so a missing label would
-        # stop the run part-way through the edits.
+        # Adding a missing label through the API creates it with no color or
+        # description, so ask for it to be made on purpose first.
         for label in P1 P2 P3; do
           if ! gh api "repos/$TRIAGE_REPO/labels/$label" --silent; then
             echo "::error::The label $label is missing from $TRIAGE_REPO, or could not be read. Create it, then run this again."
