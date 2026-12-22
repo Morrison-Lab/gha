@@ -26,7 +26,7 @@ if [ "$DOCX_TRACKED_CHANGES" = "true" ] && [ "$HAS_LABEL_DOCX" != "true" ]; then
     *) restored=false ;;
   esac
   if [ "$restored" = "true" ]; then
-    echo "::notice::docx-tracked-changes is on, so the preview renders docx as if labelled preview:docx."
+    echo "docx-tracked-changes is on, so the preview renders docx as if labelled preview:docx."
   fi
 fi
 

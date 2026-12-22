@@ -70,7 +70,7 @@ jobs:
           LABELS=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
           if printf '%s\n' "$LABELS" | grep -Fxq "$SKIP_LABEL"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Link check skipped - '$SKIP_LABEL' label present on PR"
+            echo "Link check skipped - '$SKIP_LABEL' label present on PR"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi

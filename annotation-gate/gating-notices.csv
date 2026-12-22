@@ -1,0 +1,42 @@
+file,message,why
+.github/actions/condor-batch/action.yml,running the steps on the runner: $1,the cluster is misconfigured; the one expected reason is in default-allow
+.github/actions/open-failure-issue/action.yml,Appended this failure,a workflow failed
+.github/actions/open-failure-issue/action.yml,Filed failure issue,a workflow failed
+.github/actions/open-failure-issue/action.yml,[dry-run],a dry run is asked for by hand
+.github/actions/report-gemini-failure/action.yml,[dry-run],a dry run is asked for by hand
+.github/actions/report-opencode-run/action.yml,[dry-run],a dry run is asked for by hand
+.github/actions/report-push-failure/action.yml,Patch suppressed,a push was rejected for holding a secret
+.github/actions/report-push-failure/action.yml,[dry-run],a dry run is asked for by hand
+.github/actions/report-review-failure/action.yml,[dry-run],a dry run is asked for by hand
+.github/workflows/ai-code-review.yml,Could not list a complete file set,the pull request got no review
+.github/workflows/claude-code-review.yml,Could not restore default-branch workflow files,the pull request got no review
+.github/workflows/claude.yml,Could not list a complete file set,the pull request got no review
+.github/workflows/gemini.yml,Could not list a complete file set,the pull request got no review
+.github/workflows/gemini.yml,completed without summary output,the request got no answer
+.github/workflows/preview-deploy.yml,"deploying anyway, which cancels it",another site build was cancelled
+.github/workflows/scripts/audit_callee_permissions.py,{note},only this repository runs it
+.github/workflows/scripts/audit_capability_versioning_docs.py,is not released,only this repository runs it
+.github/workflows/scripts/check-tag-drift.sh,Major Tag Drift Notice,only this repository runs it
+.github/workflows/scripts/check-tag-drift.sh,is up to date with,only this repository runs it
+.github/workflows/scripts/check-tag-drift.sh,tag drift check skipped,only this repository runs it
+.github/workflows/scripts/decide_auto_slide.py,Holding the slide,only this repository runs it
+.github/workflows/scripts/dispatch-review.sh,Could not list a complete file set,the pull request got no review
+.github/workflows/scripts/dispatch-review.sh,Could not verify whether,the pull request got no review
+.github/workflows/scripts/dispatch-review.sh,PR_BRANCH could not be resolved,the review's checks do not reach the pull request
+.github/workflows/scripts/run-small-model-agent.sh,in dry-run mode,a dry run is asked for by hand
+.github/workflows/scripts/workflow_discovery.py,Skipping {label},only this repository runs it
+annotation-gate/annotation_gate.py,Annotation gate deferred,"the gate skips its own job, so this never gates"
+check-accessibility/check_accessibility.mjs,its baseline could not be loaded,a page was not checked
+check-derivations/check_derivations.py,no *.derivations.yml sidecar found,the caller runs a check that has nothing to check
+check-outtakes-duplicates/check-outtakes-duplicates.py,"else ""::notice::""","the caller gives no base-ref, so nothing was checked"
+check-slide-overflow/check_slide_overflow.mjs,its baseline could not be measured,a deck was not checked
+content-checks/run-content-checks.py,turned off by the config,only a run that names its checks by hand prints it
+download-cache/cached-download.sh,Could not write $GHA_RELEASE_CACHE_DIR,the runner's cache folder is broken
+preview/action.yml,JuliaCall is not installed,Julia chunks would not run
+preview/create-docx-tracked-changes.py,Skipping DOCX tracked changes generation,the preview has no tracked changes
+preview/detect-changed-chapters.py,Skipping changed-chapter detection,the preview marks no changes
+preview/highlight-html-changes.py,""".join(lines)",part of a page's changes is not highlighted
+preview/highlight-html-changes.py,Skipping HTML change highlighting,the preview marks no changes
+preview/prune-unchanged-pages.py,Kept every page in the preview,the published site could not be read
+quarto-publish/action.yml,JuliaCall is not installed,Julia chunks would not run
+scripts/with-render-slot.sh,render slots on,the runner host is overloaded

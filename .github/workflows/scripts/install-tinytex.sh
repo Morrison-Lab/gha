@@ -27,7 +27,7 @@ home_dir="${TINYTEX_HOME:-$HOME/.TinyTeX}"
 case "$platform" in
   Linux-x86_64 | linux-x86_64) platform="linux-x86_64" ;;
   *)
-    echo "::notice::No cached TinyTeX install for $platform; using quarto install tinytex."
+    echo "No cached TinyTeX install for $platform; using quarto install tinytex."
     exit 3
     ;;
 esac
@@ -36,7 +36,7 @@ version="${TINYTEX_VERSION:-$(awk '$1 !~ /^#/ && NF { print $1; exit }' "$pins")
 want="$(awk -v v="$version" -v p="$platform" \
   '$1 !~ /^#/ && $1 == v && $2 == p { print $3 }' "$pins")"
 if [ -z "$want" ]; then
-  echo "::notice::TinyTeX $version has no pinned digest; using quarto install tinytex."
+  echo "TinyTeX $version has no pinned digest; using quarto install tinytex."
   exit 3
 fi
 

@@ -39,6 +39,9 @@ DEFAULT = [
     r"^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$",
     r'^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.',
     r"^SUBMODULES_TOKEN is empty; cloning submodules anonymously \(works for public submodules; a private one will fail at checkout\)\.$",
+    r"^(accessibility|slide-overflow) check skipped on a self-hosted runner \(gha#2108\)$",
+    r"^PR #\d+ (is closed or merged|edits workflow files|targets base .+); skipping review dispatch\b",
+    r"^PR #\d+ is from a fork \(.+\); dispatching\b",
 ]
 
 
