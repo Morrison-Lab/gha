@@ -75,6 +75,13 @@ def test_action_and_workflow_structure():
         on_data = (wf_data.get("on") or wf_data.get(True) or {}) if wf_data else {}
         if not wf_data or "workflow_call" not in on_data:
             failures.append("check-bibliography-dois.yml is not a workflow_call workflow")
+        # A self-hosted runner has no sudo for the R setup steps, and the caller
+        # may not know its CI_RUNNER variable put the job on one (gha#1901).
+        step = wf_data["jobs"]["check-dois"]["steps"][-1]
+        toolchain = step["with"]["preinstalled-toolchain"]
+        for part in ("inputs.preinstalled-toolchain", "||", "runner.environment == 'self-hosted'"):
+            if part not in toolchain:
+                failures.append(f"preinstalled-toolchain lacks {part}: {toolchain}")
     else:
         text = wf_path.read_text(encoding="utf-8")
         if "workflow_call:" not in text and "workflow_call" not in text:
