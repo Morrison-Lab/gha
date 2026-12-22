@@ -456,7 +456,7 @@ jobs:
           # without a URL here the reviewer wrote a made-up
           # `#issuecomment-placeholder` link (Morrison-Lab/bcs#1122).
           SUMMARY=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
-            --jq '.[] | select((.user.login == "github-actions[bot]" or .user.login == "claude[bot]") and (.body | test("### (Code Review|Verdict)"))) | {created_at, html_url, body}' \
+            --jq '.[] | select((.user.login == "github-actions[bot]" or .user.login == "claude[bot]") and ((.body // "") | test("### (Code Review|Verdict)"))) | {created_at, html_url, body}' \
             2>/dev/null | jq -rs '.[-3:] |
                   map("=== Summary posted \(.created_at) at \(.html_url) ===\n\(.body)") | join("\n\n")' \
             2>/dev/null || true)

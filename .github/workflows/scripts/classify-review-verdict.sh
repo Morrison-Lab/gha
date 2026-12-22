@@ -976,6 +976,89 @@ footer_regex = re.compile(
 )
 
 
+# gha#1894: "Needs more work. Ready for merge once fixed." states what approval
+# would take, not an approval, yet the scan is last-match-wins and read it as
+# clean. Two rules, by what comes before the positive phrase:
+#
+# - After a rejection, only a bare approval ("This is now ready for merge.")
+#   overrides it. The ways to word a condition have no end, so this lists what
+#   may surround the phrase and holds anything else, at the cost of a re-review.
+# - With no rejection, only a condition that names an unfinished fix ("once the
+#   typo is fixed", "after fixing it") withholds the approval, and only right
+#   after the phrase or at the start of its sentence. Waiting on CI, on a
+#   person, or on a merge time asks for no change, and finished work ("after all
+#   findings have been addressed") is no condition.
+_LIMIT = (
+    r"\b(?:once(?!\s+(?:more|again)\b)|after|if|when(?!\s+you(?:\s+are|['’]re)\b)|until|unless|"
+    r"as\s+(?:soon|long)\s+as|following|pending|provided|providing|assuming|"
+    r"conditional(?:ly)?|contingent|subject\s+to)\b"
+)
+_FIX_STEM = r"(?:fix|address|correct|chang|up(?:dat)|add|handl|renam|re(?:solv|mov|stor|vert))"
+_UNFINISHED_FIX = (
+    rf"(?:{_LIMIT}\s+(?:[^,.;!?]*?(?:\b(?:is|are|gets?)|['’]s)\s+)?(?:\w+ly\s+)?{_FIX_STEM}e?d\b|"
+    rf"{_LIMIT}\s+(?:{_FIX_STEM}ing\b|(?:you|the\s+author)\s+{_FIX_STEM}(?!\w*ed\b)))"
+)
+_FIX_COMES_AFTER_RE = re.compile(rf"[\s,(:;—–-]*(?:but\s+)?(?:only\s+)?{_UNFINISHED_FIX}", re.IGNORECASE)
+_FIX_COMES_FIRST_RE = re.compile(rf"\W*(?:(?:but|and|so)\s+)?{_UNFINISHED_FIX}", re.IGNORECASE)
+# The words a bare approval may hold beside the phrase itself.
+_BARE_BEFORE_RE = re.compile(
+    r"(?:\W|\b(?:this|it|the|pr|pull|request|change|changes|branch|code|diff|head|commit|round|"
+    r"revision|version|hotfix|verdict|status|current|latest|updated|and|but|so|therefore|overall|"
+    r"is|are|looks|look|now|"
+    r"again|fully|all|i|consider)\b)*",
+    re.IGNORECASE,
+)
+_BARE_AFTER_RE = re.compile(
+    r"(?:\W|\b(?:now|again|once\s+(?:again|more)|as\s+is|to\s+me|when\s+you\s+are|when\s+you['’]re|"
+    r"all\s+(?:clear|good|set)|"
+    r"(?:no|zero)\s+(?:\w+\s+)?(?:blockers|comments|concerns|findings|issues|problems))\b)*",
+    re.IGNORECASE,
+)
+# Finished work asks for nothing: "tests were added", "with the latest fixes".
+_FINISHED_RE = re.compile(
+    rf"\b(?:is|are|was|were|been)\s+(?:\w+ly\s+|now\s+|all\s+)?{_FIX_STEM}e?d\b|"
+    r"\bwith\s+(?:the\s+)?(?:latest|new|recent)\s+(?:fix(?:es)?|changes|commits?|push)\b",
+    re.IGNORECASE,
+)
+# What still asks for something: in a clause before a bare approval, and in the
+# sentence or list item after it.
+_ASKS_BEFORE_RE = re.compile(
+    rf"{_LIMIT}|\b(?:with|without|just|please|must|should|need\w*|{_FIX_STEM}\w*)\b", re.IGNORECASE
+)
+_ASKS_NEXT_RE = re.compile(
+    rf"\W*(?:{_LIMIT}|(?:just|please|but|only|except)\b|"
+    rf"{_FIX_STEM}e?\s+(?:the|this|that|these|those|it|your|an?|all|both)\b|.*\b(?:must|should|needs?)\b)",
+    re.IGNORECASE,
+)
+
+
+def is_conditional(before, after, following, rejected_before):
+    """Whether the text around a positive phrase makes it no verdict.
+
+    `before` and `after` hold the rest of the phrase's line, joined to the lines
+    its paragraph continues on. `following` is the next line when it is a list
+    item, and is empty otherwise.
+    """
+    # 400 characters is longer than a sentence, and keeps a long line fast.
+    before = re.split(r"[.!?](?=\s|$)", before[-400:])[-1]
+    sentence, *rest = re.split(r"[.!?](?=\s|$)", after[:400])
+    # What comes next: "Ready for merge. Once the typo is fixed."
+    next_text = next((text for text in [*rest, following[:400]] if text.strip()), "")
+    *clauses, own_clause = re.split(r"[,;]", before)
+    if rejected_before:
+        return not (
+            _BARE_BEFORE_RE.fullmatch(own_clause)
+            and _BARE_AFTER_RE.fullmatch(sentence)
+            and not _ASKS_BEFORE_RE.search(_FINISHED_RE.sub("", ",".join(clauses)))
+            and not _ASKS_NEXT_RE.match(next_text)
+        )
+    return bool(
+        _FIX_COMES_FIRST_RE.match(before.split(";")[-1])
+        or _FIX_COMES_AFTER_RE.match(sentence)
+        or ("," not in next_text and _FIX_COMES_FIRST_RE.match(next_text))
+    )
+
+
 def classify_prose_lines(src_lines):
     """Scan lines for a verdict heading/label and classify its prose conclusion.
 
@@ -993,7 +1076,14 @@ def classify_prose_lines(src_lines):
 
     verdict_lines = src_lines[last_idx:]
     content_lines = []
+    # Indices of content lines that continue the line before them, so that a
+    # condition is still seen when its sentence wraps (gha#1894).
+    continues = set()
+    # Indices of list items on the line right after another content line.
+    items = set()
+    prev_blank = True
     for _vl_idx, line in enumerate(verdict_lines):
+        joined_to_prev, prev_blank = not prev_blank, not line.strip()
         if re.search(r"^[ \t>*_#-]*verdict[: \t*_-]*$", line, re.IGNORECASE) or \
            re.search(r"^[ \t]*#{1,6}[ \t]+(\*\*)?verdict[: \t*_-]*$", line, re.IGNORECASE):
             continue
@@ -1005,6 +1095,9 @@ def classify_prose_lines(src_lines):
             if remainder:
                 content_lines.append(remainder)
             continue
+        if joined_to_prev and content_lines:
+            is_item = re.match(r"(?:[-*+]|\d+[.)])\s|#", stripped)
+            (items if is_item else continues).add(len(content_lines))
         content_lines.append(stripped)
 
     if not content_lines:
@@ -1089,6 +1182,18 @@ def classify_prose_lines(src_lines):
             if any(start <= m.start() < end for start, end in disclaimer_spans):
                 continue
             text_matched = m.group(0).lower()
+            if re.match(r"ready|approved|lgtm|clean", text_matched):
+                before, after = norm_line[:m.start()], norm_line[m.end():]
+                if line_index in continues:
+                    before = expand_contractions(strip_emphasis(content_lines[line_index - 1])) + " " + before
+                if line_index + 1 in continues:
+                    after += " " + expand_contractions(strip_emphasis(content_lines[line_index + 1]))
+                rejected_before = any(
+                    pos < m.start() and clean_val == "false" for pos, clean_val, _ in line_matches
+                ) or (last_verdict is not None and last_verdict[0] == "false")
+                following = content_lines[line_index + 1] if line_index + 1 in items else ""
+                if is_conditional(before, after, following, rejected_before):
+                    continue
             if text_matched == "passed":
                 # Ignore incidental test/CI/suite passed occurrences
                 prefix = norm_line[:m.start()]

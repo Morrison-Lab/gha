@@ -5,6 +5,8 @@
 # between its begin and end markers and runs them against a stub `gh`.
 # The stub feeds sample comment JSON through the step's own `--jq` filter,
 # so the author and heading match is tested, not only the rewrite.
+# It also runs the context step's SUMMARY filter, which gives the reviewer
+# the prior verdicts and their links (gha#2283).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -103,6 +105,18 @@ run_case "an API failure falls back to the PR" \
   "see #issuecomment-xyz now" "see $PR_URL now" "$two_verdicts" 1
 run_case "text with no comment link is unchanged" \
   "Ready for merge." "Ready for merge." "$two_verdicts"
+
+# The context step's prior-verdict summary, from the same sample comments.
+sed -n '/^ *SUMMARY=\$(gh api/,/|| true)$/p' "$WORKFLOW" > "$TMP/summary.sh"
+summary="$(PATH="$TMP/bin:$PATH" STUB_JSON="$two_verdicts" REPO=o/r PR_NUMBER=7 \
+  bash -e -c 'source "$1"; printf "%s" "${SUMMARY:?}"' _ "$TMP/summary.sh" \
+  | sed -n 's/^=== Summary posted .* at \(.*\) ===$/\1/p')" || true
+if [ "$summary" = "$PRIOR"$'\n'"$NEWER" ]; then
+  echo "ok   the summary keeps the verdicts after a null-body comment"
+else
+  echo "::error::summary after a null-body comment: expected both verdicts, got [$summary]"
+  fails=$((fails + 1))
+fi
 
 if [ "$fails" -gt 0 ]; then
   echo "::error::$fails placeholder-link case(s) failed"
