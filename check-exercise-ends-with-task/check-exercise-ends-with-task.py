@@ -27,6 +27,8 @@ tree. ``EET_WHOLE_TREE=true`` measures a corpus.
 Configuration (environment variables, set by the composite action):
   EET_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   EET_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  EET_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   EET_FAIL        "true" (default) => exit 1 on a finding; "false" => warnings.
   EET_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
@@ -270,7 +272,8 @@ def main() -> int:
     globs = os.environ.get("EET_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = eqp._flag("EET_FAIL", True)
     whole = eqp._flag("EET_WHOLE_TREE", False)
-    wanted = eqp.wanted_lines(base_ref, globs, whole)
+    wanted = eqp.diffscope.drop_ignored(eqp.wanted_lines(base_ref, globs, whole),
+                                        "EET_PATHS_IGNORE")
     if wanted is None:
         level = "::warning::" if base_ref else ""
         print(f"{level}Skipping the exercise-ends-with-task check for this run "

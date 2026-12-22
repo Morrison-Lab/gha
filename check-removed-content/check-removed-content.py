@@ -28,6 +28,8 @@ Diff-scoped: with no base ref the check skips rather than examining history.
 Configuration (environment variables, set by the composite action):
   RCO_BASE_REF     Git ref/SHA to diff against. Empty => skip.
   RCO_GLOBS        Space-separated git pathspecs (default: '*.qmd *.md').
+  RCO_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   RCO_FAIL         "true" (default) => exit 1 on a finding; "false" => warnings.
   RCO_PR_BODY      The pull request body, searched for the opt-out marker.
   RCO_MIN_OVERLAP  Trigram overlap that counts as present (default 0.6).
@@ -237,6 +239,9 @@ def main() -> int:
     if OK_RE.search(body) or any(ADDED_OK_RE.search(a) for a in added):
         print(f"removed-content-ok marker found; {len(removed)} removed line(s) not examined.")
         return 0
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("RCO_PATHS_IGNORE", "")))
+    removed = [r for r in removed if not diffscope.ignored(r.path, ignores)]
     removed = prose_only([r for r in removed
                           if not (deleted.get(r.path) and exempt_deleted(r.path, body))],
                          base)

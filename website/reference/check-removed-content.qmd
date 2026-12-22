@@ -44,6 +44,7 @@ to `.github/workflows/` in your repository.
 | --- | --- | --- |
 | `base-ref` | (empty) | Git ref or SHA to diff against; empty skips the check (composite only; the workflow sets it) |
 | `globs` | `*.qmd *.md` | Space-separated git pathspecs of tracked files to check |
+| `paths-ignore` | (empty) | Comma/newline-separated glob patterns of files to skip. Text moved into an ignored file still counts as present. |
 | `pr-body` | (empty) | Pull request body, searched for the opt-out and for deleted files' names (composite only; the workflow sets it) |
 | `min-overlap` | `0.6` | Trigram overlap that counts as moved |
 | `min-words` | `5` | Fewest alphabetic words of an examined sentence |

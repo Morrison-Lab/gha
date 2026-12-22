@@ -52,6 +52,8 @@ base ref the check skips rather than scanning the whole tree.
 Configuration (environment variables, set by the composite action):
   EXB_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   EXB_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  EXB_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   EXB_FAIL        default "true" => exit 1 on a finding; "false" => warnings.
   EXB_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
@@ -565,7 +567,8 @@ def main() -> int:
     globs = os.environ.get("EXB_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = diffscope.env_flag("EXB_FAIL", DEFAULT_FAIL)
     whole = diffscope.env_flag("EXB_WHOLE_TREE", False)
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "EXB_PATHS_IGNORE")
     if wanted is None:
         level = "::warning::" if base_ref else ""
         print(f"{level}Skipping the exercise background check for this run "

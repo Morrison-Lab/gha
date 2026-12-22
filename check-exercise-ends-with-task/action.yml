@@ -28,6 +28,11 @@ inputs:
       Space-separated git pathspecs of tracked files to check (recursive by
       default).
     default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (matched against repo-relative
+      paths) to ignore. A bare directory also ignores its contents.
+    default: ''
   fail:
     description: >-
       Fail the action when an exercise does not end with a task. Defaults to
@@ -47,5 +52,6 @@ runs:
         EET_BASE_REF: ${{ inputs.base-ref }}
         EET_WHOLE_TREE: ${{ inputs.whole-tree }}
         EET_GLOBS: ${{ inputs.globs }}
+        EET_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         EET_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-exercise-ends-with-task.py"

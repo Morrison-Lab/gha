@@ -27,6 +27,18 @@ BAD_PAGES = {
     "check-def-title-synonyms": ("::: {#def-a}\n\n#### Mean (also called average)\n\n"
                                  "The mean is a number.\n\n:::\n"),
     "check-def-wiktionary": "::: {#def-b}\n\n#### Kernel\n\nA **kernel** is a map.\n\n:::\n",
+    "check-exercise-background": ("::: {#def-kernel}\n#### Kernel\nA kernel is a map.\n:::\n\n"
+                                  "::: {#exr-a}\n#### Maximize the kernel\n\n"
+                                  "Find the maximum.\n:::\n"),
+    "check-exercise-ends-with-task": ("::: {#exr-b}\n\nWhat is the slope?\n\n"
+                                      "![A line](a.svg)\n\n:::\n"),
+    "check-exercise-question-paragraph": (
+        "::: {#exr-c}\n\nA study follows 100 patients for a year and records each death. "
+        "Compute the death rate.\n\n:::\n"),
+    "check-key-equations-displayed": (
+        "::: {#thm-a}\n\n#### The mean minimizes the loss\n\n$$a = b + c$$\n\n:::\n\n"
+        "::: {.proof}\n\nBy algebra, $a = b + c$.\n\n:::\n"),
+    "check-removed-content": "",
 }
 
 
@@ -64,16 +76,6 @@ def test_shared_paths_ignore_reaches_the_check(tmp_path, monkeypatch, name):
     assert run(tmp_path, monkeypatch, name) == 0
 
 
-# The checks that still lack the input; gha#2502 adds it to each.
-PENDING = {
-    "check-exercise-background",
-    "check-exercise-ends-with-task",
-    "check-exercise-question-paragraph",
-    "check-key-equations-displayed",
-    "check-removed-content",
-}
-
-
 def test_every_bundled_check_takes_paths_ignore():
-    lacking = {n for n, c in rcc.discover().items() if "paths-ignore" not in c.env_inputs.values()}
-    assert lacking == PENDING
+    lacking = [n for n, c in rcc.discover().items() if "paths-ignore" not in c.env_inputs.values()]
+    assert lacking == []

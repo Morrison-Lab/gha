@@ -37,6 +37,8 @@ no base ref the check skips rather than scanning the whole tree.
 Configuration (environment variables, set by the composite action):
   EQP_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   EQP_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  EQP_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   EQP_FAIL        "true" (default) => exit 1 on a finding; "false" => warnings.
   EQP_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
@@ -236,7 +238,8 @@ def main() -> int:
     globs = os.environ.get("EQP_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = _flag("EQP_FAIL", True)
     whole = _flag("EQP_WHOLE_TREE", False)
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "EQP_PATHS_IGNORE")
     if wanted is None:
         level = "::warning::" if base_ref else ""
         print(f"{level}Skipping the exercise question paragraph check for this run "
