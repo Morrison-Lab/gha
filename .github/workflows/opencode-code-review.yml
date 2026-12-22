@@ -431,6 +431,10 @@ jobs:
       # The CLI prints a color-reset code alone on the line before and after
       # the banner, so the count drops color codes first: counted raw, the
       # banner is three lines and the watchdog never fires (gha#2634).
+      # The CLI keeps a session database in the user's data folder. Runners
+      # on one host share a home folder, so parallel reviews shared that file
+      # and one damaged copy failed every later review ("file is not a
+      # database", gha#2639). Each run gets its own data and state folders.
       - name: Run OpenCode review
         id: run
         if: >-
@@ -469,6 +473,8 @@ jobs:
             else
               curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION"
               export PATH="$HOME/.opencode/bin:$PATH"
+              XDG_DATA_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-data.XXXXXX")"
+              export XDG_DATA_HOME XDG_STATE_HOME="$XDG_DATA_HOME/state"
               model="$OPENCODE_MODEL"
               while :; do
               rc=0
