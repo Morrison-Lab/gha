@@ -13,6 +13,7 @@ The script's name has a hyphen, so load it by path.
 import importlib.util
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -269,6 +270,35 @@ def test_vague_passes_named_sources_code_and_allow_comment():
     assert found("Several infected people were enrolled.") == {}
     assert found("Several open sources agree with the data.") == {}
     assert found("Some <!-- check-avoided-words: allow --> authors here.") == {}
+
+
+@pytest.mark.parametrize("text", [
+    "Fit by gradient descent (see [Gradient Descent](gd.qmd#def-gd)) here.",
+    "Fit by **gradient descent** (see [gradient descent](gd.qmd)).",
+    "Take two eigenvalues (see [eigenvalue](la.qmd#def-eigenvalue)).",
+    "Each random variable (see also [random variables](p.qmd)) has one.",
+    "It is a kernel (see [the kernel](k.qmd)).",
+])
+def test_parenref_flags_a_see_link_that_repeats_the_term(text):
+    assert [rule for rule, _ in found(text).values()] == ["parenref"]
+
+
+@pytest.mark.parametrize("text", [
+    "The bound holds (see [the proof](page.qmd#thm-b)).",
+    "Fit by gradient descent (see [why it converges](gd.qmd#thm-c)).",
+    "Use descent (see [gradient descent](gd.qmd)).",
+    "Use subgradient (see [gradient](gd.qmd)).",
+    "Fit the model (see [Section 2](#sec-x)).",
+])
+def test_parenref_passes_a_see_link_that_adds_something(text):
+    assert found(text) == {}
+
+
+def test_parenref_stays_fast_on_a_long_line():
+    text = "word " * 20000 + "(see [other](x.qmd))"
+    start = time.monotonic()
+    assert found(text) == {}
+    assert time.monotonic() - start < 5
 
 
 def test_parenref_passes_linked_term_and_see():

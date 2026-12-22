@@ -48,7 +48,8 @@ gha#1568):
   A parenthetical that holds only a link, as in "gradient descent
   ([Gradient Descent](gd.qmd))", is flagged too (gha#2034).
   "(see @thm-x)" and "(see [the proof](url))" pass, since no word can carry
-  that link.
+  that link, but "gradient descent (see [Gradient Descent](gd.qmd))" repeats
+  the words before it, which can (gha#2036).
 
 - **definition crossrefs used as nouns**: "a", "an", "the", or a form of "be"
   right before `@def-x`, as in "which is @def-affine-map with ...", which
@@ -210,6 +211,10 @@ PARENREF_RE = re.compile(
     r"(?i)[^\s(]\s+\(@(?:def|thm|lem|prp|cor)-[\w-]+\)"
     r"|\(\[(?:why|proof|here|details?)\]\([^)\s]+\)\)"
     r"|[^\s(]\s+\(\[[^\]]+\]\([^)\s]+\)\)"
+    # "gradient descent (see [Gradient Descent](gd.qmd))": the link repeats the
+    # words before it, up to a plural (gha#2036).
+    r"|(?<![\w'-])(?P<named>[\w'-]+(?: [\w'-]+){0,5}?)s?[*_]{0,3}"
+    r"\s+\(see(?: also)?\s+\[(?:an? |the )?(?P=named)s?\]\([^)\s]+\)\)"
 )
 # A definition crossref used as a noun phrase, "an @def-x" or "which is
 # @def-x with b = 0": it renders "which is Definition 3 with b = 0", where the
@@ -366,7 +371,8 @@ RULES = (
      "subtracting fractions, takes the check-avoided-words allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
-     'trailing "(@def-x)" crossref or "([why](url))" link '
+     'trailing "(@def-x)" crossref, a "([why](url))" link, or a '
+     '"(see [term](url))" that repeats the term '
      "(Ezra, 2026-11-02; gha#1402). A deliberate use takes the "
      "check-avoided-words allow comment."),
     ("nounref", NOUNREF_RE,
