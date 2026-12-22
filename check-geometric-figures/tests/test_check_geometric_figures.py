@@ -5,6 +5,8 @@ import importlib.util
 import subprocess
 from pathlib import Path
 
+import pytest
+
 _DIR = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location(
     "check_geometric_figures", _DIR / "check-geometric-figures.py")
@@ -272,6 +274,19 @@ def test_a_figure_in_a_sibling_or_nested_subfile_counts(tmp_path, monkeypatch):
     assert unpaired(tmp_path, monkeypatch, files) == []
 
 
+@pytest.mark.parametrize("sibling", [
+    "<!-- no-figure: another claim -->\n", "<!-- todo\n", "```r\nx\n", CLAIM.strip(),
+])
+def test_a_sibling_file_cannot_silence_a_claim(tmp_path, monkeypatch, sibling):
+    files = {"p.qmd": "{{< include _x.qmd >}}\n{{< include _a.qmd >}}\n", "_x.qmd": sibling, "_a.qmd": CLAIM}
+    assert ("_a.qmd", 1) in unpaired(tmp_path, monkeypatch, files)
+
+
+def test_a_quoted_include_is_followed(tmp_path, monkeypatch):
+    files = {"p.qmd": '{{< include "_a.qmd" >}}\n\n' + FIG, "_a.qmd": CLAIM}
+    assert unpaired(tmp_path, monkeypatch, files) == []
+
+
 def test_one_including_page_with_a_figure_is_enough(tmp_path, monkeypatch):
     include = "{{< include _s/_a.qmd >}}\n\n"
     files = {"p.qmd": include + "Text.\n", "q.qmd": include + FIG, "_s/_a.qmd": CLAIM}
@@ -285,7 +300,8 @@ def test_an_include_cycle_ends(tmp_path, monkeypatch):
 
 def test_run_check_drops_a_claim_paired_in_its_page(tmp_path, monkeypatch):
     unpaired(tmp_path, monkeypatch, {
-        "p.qmd": "{{< include _s/_a.qmd >}}\n\n" + FIG, "_s/_a.qmd": CLAIM, "_s/_b.qmd": CLAIM})
+        "p.qmd": "{{< include _s/_a.qmd >}}\n\n{{< include _s/_f.md >}}\n", "_s/_f.md": FIG,
+        "_s/_a.qmd": CLAIM, "_s/_b.qmd": CLAIM})
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
     report = geo.run_check("", ["*.qmd"], [], True, 40)

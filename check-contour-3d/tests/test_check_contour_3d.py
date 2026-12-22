@@ -199,6 +199,15 @@ def test_a_wrapper_in_an_ignored_path_pairs(tmp_path):
     assert (report.figures, report.findings) == (1, [])
 
 
+def test_run_check_accepts_a_pair_made_by_the_including_page(tmp_path):
+    separate({"_c.qmd": CONTOUR, "_surf.qmd": SURFACE, "_d.qmd": CONTOUR,
+              "w.qmd": fig("a", includes("_c.qmd", "_surf.qmd"))})
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    report = c3d.run_check("", ["*.qmd"], [], True)
+    assert [f[:2] for f in report.findings] == [("_d.qmd", 2)]
+
+
 def test_a_div_that_is_not_a_figure_does_not_pair():
     body = "::: {#exm-a}\n" + CONTOUR + SURFACE + ":::\n"
     assert separate({"a.qmd": body}) == [("a.qmd", 3)]

@@ -23,7 +23,8 @@ lies within `window` lines (default 40)
 or in a div that encloses the claim.
 When the claim is in a subfile with no figure of its own,
 the check reads each page that includes the subfile, with the includes written out,
-and one page with a figure near the claim is enough
+and one page with a figure near the claim is enough.
+A `no-figure` comment in another file does not exempt the claim
 ([gha#2075](https://github.com/Morrison-Lab/gha/issues/2075)).
 `<!-- no-figure: reason -->` nearby exempts a claim no figure can show.
 Only claims on lines a pull request adds are reported, one per paragraph.

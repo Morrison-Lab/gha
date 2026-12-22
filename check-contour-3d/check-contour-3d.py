@@ -326,12 +326,15 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         lines += len(content) if keep is None else len(keep)
         missing, seen = scan_file(content, keep, rel)
         figures += seen
+        if seen and (missing or require_paired):
+            corpus = corpus or load_corpus(globs)
+        if missing and corpus and rel in corpus.pages:
+            missing = [f for f in missing if not corpus.is_paired(rel, f)]
         findings.extend((rel, f.first_call, "Contour plot has no 3D surface plot. "
                          f"Fix: {ADVICE}") for f in missing)
         if missing or not seen or not require_paired:
             continue
-        corpus = corpus or load_corpus(globs)
-        if rel not in corpus.pages:
+        if corpus is None or rel not in corpus.pages:
             continue
         findings.extend((rel, f.first_call, "Contour plot and its 3D surface plot are "
                          f"separate figures. Fix: {PAIR_ADVICE}")

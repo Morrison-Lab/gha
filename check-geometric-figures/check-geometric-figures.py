@@ -23,7 +23,8 @@ include of a ``_fig`` subfile (the test ``check-exm-figures`` uses).
 A claim with no figure in its own file is looked for again in each page that
 includes the file, with the includes written out, because a subfile's figure
 often sits in the page around it (gha#2075); one such page with a figure near
-the claim is enough.
+the claim is enough. Only a figure counts there: a ``no-figure`` comment in
+another file was written about something else.
 ``<!-- no-figure: reason -->`` in the same span exempts a claim that no
 figure can show; the reason is required.
 
@@ -102,6 +103,7 @@ exf = _load_sibling("check-exm-figures")
 ods = viz.ods
 
 DEFAULT_GLOBS = "*.qmd"
+PAGE_GLOBS = ("*.qmd", "*.Rmd", "*.md")
 DEFAULT_WINDOW = 40
 _DEFAULT_FAIL = True
 
@@ -213,7 +215,7 @@ GEOM_TERM_RE = re.compile(
 )
 BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 LINK_TARGET_RE = re.compile(r"\]\([^)]*\)")
-INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
+INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s\"']+?)[\"']?\s*>\}\}")
 RESULT_PREFIXES = ("def-", "thm-", "lem-", "prp-", "cor-", "exr-", "sol-",
                    "cnj-", "conj-")
 ID_RE = re.compile(r"#([a-z]+-[\w:.-]+)")
@@ -401,10 +403,26 @@ class Site:
         left = set(claims)
         for root, here in by_root.items():
             page = self.expand(root)
-            keep = {i for i, (rel, n, _) in enumerate(page, 1) if (rel, n) in here}
-            missing, _ = check_lines([text for _, _, text in page], keep, window)
-            left -= {page[i - 1][:2] for i in keep - set(missing)}
+            texts = [text for _, _, text in page]
+            divs = viz.scan_divs(texts)
+            for idx, (rel, n, _) in enumerate(page):
+                if (rel, n) not in here:
+                    continue
+                spans = [texts[max(0, idx - window):idx + window + 1]]
+                spans += [texts[d.start - 1:d.end] for d in divs if d.start <= idx + 1 <= d.end]
+                if any(exf.has_figure(span) for span in spans):
+                    left.discard((rel, n))
         return left
+
+
+def load_site(globs: List[str]) -> Site:
+    """Every page, ignored paths included, since any of them can show the claim."""
+    files: Dict[str, List[str]] = {}
+    for rel in diffscope.git_paths(["ls-files", "--", *globs, *PAGE_GLOBS]) or []:
+        got = diffscope.read_lines(rel)
+        if got is not None:
+            files[rel] = got
+    return Site(files)
 
 
 def touched(keep: Optional[Set[int]], start: int, end: int) -> bool:
@@ -547,7 +565,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             if got is not None:
                 corpus[rel] = got
     if findings:
-        left = Site(corpus).still_missing([(rel, n) for rel, n, _ in findings], window)
+        left = load_site(globs).still_missing([(rel, n) for rel, n, _ in findings], window)
         findings = [f for f in findings if f[:2] in left]
     defs, geo_defs = check_definitions(corpus, None if whole_tree else wanted,
                                        all_definitions)
