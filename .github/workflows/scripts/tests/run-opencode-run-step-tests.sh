@@ -58,10 +58,12 @@ case "$kind" in
   textnet) printf 'The retry greps for finish_reason: network_error here.\n'
            echo "Error: 500 Internal" >&2; exit 1 ;;
   # gha#2573: the session banner on stderr, then silence.
-  hang) echo "> plan * model" >&2; sleep 4; exit 1 ;;
+  # The real CLI (1.18.21) puts a color-reset code alone on the line before
+  # and after the banner (gha#2634).
+  hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2; sleep 4; exit 1 ;;
   # Narrates on stderr but takes longer than the stall window: must not
   # be killed.
-  chatty) echo "> plan * model" >&2; echo "read file" >&2; sleep 2
+  chatty) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; sleep 2
           printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
   ok)   printf '# review\n\n### Verdict\nAPPROVE\n' ; exit 0 ;;
   *)    echo "unknown kind '$kind'" >&2; exit 70 ;;

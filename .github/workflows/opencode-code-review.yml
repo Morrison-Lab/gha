@@ -428,6 +428,9 @@ jobs:
       # retries it, on opencode-fallback-model when one is set. It fires
       # only while stdout is empty and stderr holds at most one non-blank
       # line, so a review that is narrating its tool calls is left alone.
+      # The CLI prints a color-reset code alone on the line before and after
+      # the banner, so the count drops color codes first: counted raw, the
+      # banner is three lines and the watchdog never fires (gha#2634).
       - name: Run OpenCode review
         id: run
         if: >-
@@ -480,7 +483,7 @@ jobs:
                 (
                   sleep "$OPENCODE_STALL_SECONDS"
                   if [[ ! -s review-output.md ]] &&
-                     [[ "$(grep -c . review-error.log || true)" -le 1 ]]; then
+                     [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
                     touch stalled.flag
                     kill "$run_pid" 2>/dev/null || true
                   fi
