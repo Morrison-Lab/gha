@@ -1466,3 +1466,99 @@ def test_a_phrase_in_the_allow_file_is_passed_over_whole():
 def test_the_message_names_the_other_sense_for_one_word_only():
     assert "link the whole phrase to a section that teaches it" in run_text("The data.\n", DATA_DEF)[0].message
     assert "means something else" not in run_text("The data set.\n", DATA_DEF)[0].message
+
+
+NATURALS_DEF = """\
+::: {#def-nonnegative-integers aliases="def-natural-numbers def-nonneg-ints"}
+
+#### Non-negative integers, natural numbers
+
+The **non-negative integers** start at $0$.
+
+:::
+"""
+
+
+def alias_findings(tmp_path, page, site=False, definition=NATURALS_DEF, **env):
+    """The canonical-for-alias lines and exit code of a whole-tree run over `page`."""
+    repo, other = tmp_path / "repo", tmp_path / "site"
+    repo.mkdir()
+    other.mkdir()
+    ((other if site else repo) / "d.qmd").write_text(definition)
+    (repo / "page.qmd").write_text(page)
+    git(repo, "init", "-q")
+    git(repo, "add", "-A")
+    res = run_cli(repo, WHOLE_TREE="true", TERMS_DIRS=str(other), **env)
+    return [ln for ln in res.stdout.splitlines() if ln.startswith("::") and "canonical-for-alias" in ln], res
+
+
+@pytest.mark.parametrize("site", [False, True])
+@pytest.mark.parametrize("link", [
+    "[natural numbers](#def-nonnegative-integers)",
+    "[natural number](https://x.io/mcs/chapters/sets.html#def-nonnegative-integers)",
+    "[The natural\nnumbers](sets.qmd#def-nonnegative-integers)",
+    "[natural numbers](@mcs:def-nonnegative-integers)",
+])
+def test_a_link_naming_the_alias_term_uses_the_alias_id(tmp_path, link, site):
+    found, res = alias_findings(tmp_path, f"Plain.\n\nTake {link} here.\n", site)
+    assert len(found) == 1
+    assert found[0].startswith("::warning file=page.qmd,line=3,")
+    assert "'def-natural-numbers' instead of 'def-nonnegative-integers'" in found[0]
+    assert res.returncode == 0  # a warning even though the check fails by default
+
+
+@pytest.mark.parametrize("link", [
+    "[natural numbers](#def-natural-numbers)",
+    "[non-negative integers](#def-nonnegative-integers)",
+    "[whole numbers](#def-nonnegative-integers)",
+    "[natural numbers](#def-integers)",
+    "[natural numbers](#def-nonnegative-integers-order)",
+    "`[natural numbers](#def-nonnegative-integers)`",
+    "[natural numbers](#def-nonnegative-integers) <!-- check-term-links: allow: the ISO name -->",
+])
+def test_other_links_to_an_aliased_definition_pass(tmp_path, link):
+    found, res = alias_findings(tmp_path, f"Take {link} here.\n")
+    assert found == []
+    assert "stale-allow" not in res.stdout
+
+
+@pytest.mark.parametrize("body", [
+    "# Covariance (of two variables)\n\nText.",
+    "The **covariance** of $X$ and $Y$ is small.",
+    "# Joint spread\n\nThe __covariance__ of $X$ and $Y$.",
+])
+def test_an_alias_that_only_renames_the_id_is_not_another_name(tmp_path, body):
+    renamed = f'::: {{#def-cov aliases="def-covariance"}}\n\n{body}\n\n:::\n'
+    assert alias_findings(tmp_path, "The [covariance](#def-cov).\n", definition=renamed)[0] == []
+
+
+def test_a_warning_beside_an_error_still_fails(tmp_path):
+    page = "[natural numbers](#def-nonnegative-integers)\n\n# Next\n\nThe non-negative integers.\n"
+    found, res = alias_findings(tmp_path, page)
+    assert len(found) == 1 and "::error" in res.stdout and res.returncode == 1
+
+
+CIRCUIT_LINK = "::: {#prf-shannon}\n\nBuild a [circuit](https://x.io/dsa#def-boolean-circuit).\n\n:::\n"
+CIRCUIT_USE = "::: {#exm-c}\n\nEach circuit is small.\n\n:::\n"
+
+
+def test_a_finding_names_the_new_link_that_made_the_word_a_term(repo):
+    (repo / "proof.qmd").write_text(CIRCUIT_LINK)
+    (repo / "use.qmd").write_text(CIRCUIT_USE)
+    git(repo, "add", ".")
+    out = run_cli(repo, BASE_REF="main").stdout
+    assert [ln for ln in out.splitlines() if "use.qmd:3" in ln and "adds at proof.qmd:3" in ln]
+    assert "'risk' a term" not in out  # a definition div teaches that one
+
+
+def test_a_link_that_was_there_before_is_not_named(repo):
+    git(repo, "checkout", "-q", "main")
+    (repo / "proof.qmd").write_text(CIRCUIT_LINK)
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "link")
+    git(repo, "checkout", "-q", "-b", "later")
+    (repo / "use.qmd").write_text(CIRCUIT_USE + CIRCUIT_LINK.replace("prf-shannon", "prf-two"))
+    git(repo, "add", ".")
+    out = run_cli(repo, BASE_REF="main").stdout
+    assert "use.qmd:3: [unlinked-first-use]" in out
+    assert "is what makes" not in out

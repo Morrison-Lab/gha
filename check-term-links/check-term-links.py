@@ -47,6 +47,9 @@ Findings:
   `\\eqdef` or `:=`, of exactly one `#def-` div there. TeX's own commands, and a macro this
   repository defines too, are not learned, and a `\\name` line in the allow file leaves
   one out. Reported only with `--macros true`.
+- `canonical-for-alias`: a link to a definition's main id whose text names an alias id of
+  the same div, such as "[natural numbers](#def-nonnegative-integers)" when that div has
+  `aliases="def-natural-numbers"` (gha#2581). Link the alias id. It never fails the check.
 - `no-definition`: a bold term in a passage that is not a def div, and that
   matches no known term, so it is introduced as technical with no definition
   anywhere in the corpus. Give it a `#def-` div.
@@ -77,10 +80,11 @@ skips with a warning rather than widening to the whole tree.
 
 import argparse
 import importlib.util
+import itertools
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
@@ -224,8 +228,12 @@ LINK_ONLY_COMMON_WORDS = frozenset({
 LINK_ASIDE_RE = re.compile(r"\(([^)]*)\)")
 CAPITAL_ACRONYM_RE = re.compile(r"[\w-]*[A-Z][\w-]*[A-Z][\w-]*(?:\s\w+)?")  # "MSE", "k-NN", "ROC curve"
 LEADING_ARTICLE_RE =re.compile(r"^(?:the|a|an)\s+", re.I)
+DIV_ALIASES_RE = re.compile(r"""\baliases=(["'])(?P<ids>[^"']*)\1""")
+TITLE_END_RE = re.compile(r"[,;(]|\b(?:or|also called|known as)\b")
 MIN_TERM_LEN = 3
 MAX_TERM_WORDS = 5
+# Rules that are always a warning, whatever `--fail` says.
+WARN_ONLY_RULES = frozenset({"canonical-for-alias"})
 
 
 @dataclass(frozen=True)
@@ -630,6 +638,18 @@ def harvest_terms(
     return terms
 
 
+def terms_new_links_teach(
+    masked: Sequence[str], added: Set[int], allowed_out: Set[str]
+) -> Tuple[Set[str], Dict[str, int]]:
+    """The terms a file teaches without the links on its added lines, and term -> line for those links."""
+    without = [LINK_RE.sub(" ", line) if n in added else line for n, line in enumerate(masked, start=1)]
+    taught: Dict[str, int] = {}
+    for n in sorted(added):
+        for key in harvest_terms(masked[n - 1:n], allowed_out):
+            taught.setdefault(key, n)
+    return set(harvest_terms(without, allowed_out)), taught
+
+
 def harvest_def_words(masked: Sequence[str]) -> Dict[str, Set[str]]:
     """Map def id -> the words of that div's title and bold terms (gha#1787).
 
@@ -672,6 +692,52 @@ def harvest_def_words(masked: Sequence[str]) -> Dict[str, Set[str]]:
     return words
 
 
+def same_term(one: str, other: str) -> bool:
+    """Whether two term keys differ at most in the number of their last word."""
+    (head, _, last), (other_head, _, other_last) = one.rpartition(" "), other.rpartition(" ")
+    return head == other_head and (
+        last in plural_forms(other_last) or other_last in plural_forms(last))
+
+
+def alias_term(alias_id: str) -> str:
+    """The term key an alias id spells: "natural numbers" for `def-natural-numbers`."""
+    return term_key(alias_id[len("def-"):])
+
+
+def alias_named(text: str, aliases: Set[str]) -> Optional[str]:
+    """The alias id whose words are the term `text` names, or None."""
+    key = term_key(linked_term(text))
+    return next((a for a in sorted(aliases) if same_term(key, alias_term(a))), None)
+
+
+def harvest_aliases(masked: Sequence[str]) -> Dict[str, Set[str]]:
+    """Map def id -> the ids in its div's `aliases` attribute, other than old spellings of its main name.
+
+    `{#def-cov aliases="def-covariance"}` titled "Covariance" renames an id, so a link whose
+    text is "covariance" rightly uses `#def-cov`. The main name is the heading, the first
+    bold term, or the id itself.
+    """
+    aliases: Dict[str, Set[str]] = {}
+    for i, line in enumerate(masked):
+        opened = DIV_OPEN_RE.match(line.strip())
+        attrs = (opened.group("attrs") or "") if opened else ""
+        def_id, named = DEF_ID_RE.search(attrs), DIV_ALIASES_RE.search(attrs)
+        if not def_id or not named:
+            continue
+        body = list(itertools.takewhile(lambda s: not DIV_OPEN_RE.match(s.strip()), masked[i + 1:]))
+        heading = next(filter(None, map(HEADING_RE.match, map(str.strip, body))), None)
+        bold = BOLD_RE.search("\n".join(body))
+        main_names = {alias_term(def_id.group("id"))}
+        if heading:
+            main_names.add(term_key(TITLE_END_RE.split(heading.group("title"))[0]))
+        if bold:
+            main_names.add(term_key(bold.group("term") or bold.group("term2")))
+        aliases.setdefault(def_id.group("id"), set()).update(
+            a for a in named.group("ids").split()
+            if a.startswith("def-") and not any(same_term(alias_term(a), name) for name in main_names))
+    return aliases
+
+
 def term_regex(keys: Sequence[str]) -> "re.Pattern[str]":
     """One alternation, longest term first, matching a term's inflected last word and flexible spacing."""
     parts = []
@@ -706,6 +772,15 @@ def other_sense_note(key: str) -> str:
         "If the word belongs to a phrase that means something else, as 'data' does in "
         "'data frame', link the whole phrase to a section that teaches it, or list the "
         "phrase in the allow file. "
+    )
+
+
+def new_link_note(key: str, file: Path, line: int, root: Path) -> str:
+    """Which link of this change made a word a term, for a word no other line teaches."""
+    where = str(file.relative_to(root)).replace("\\", "/")
+    return (
+        f" The link this change adds at {where}:{line} is what makes '{key}' a term; "
+        "if its text is only part of the term's name, link the whole name there instead."
     )
 
 
@@ -1037,6 +1112,33 @@ def unlinked_macros(
     return findings
 
 
+def canonical_alias_links(
+    path: Path, masked: Sequence[str], aliases: Dict[str, Set[str]],
+    opted: Set[int], added: Optional[Set[int]], used_optouts: Set[int],
+) -> List[Finding]:
+    """Each link to a definition's main id whose text names one of its alias ids."""
+    findings: List[Finding] = []
+    text = mask_inline("\n".join(masked))
+    for link in LINK_RE.finditer(text):
+        target = re.search(r"[#:@](def-[A-Za-z0-9_-]+)$", link.group("url") or "")
+        alias = alias_named(link.group("text"), aliases.get(target.group(1), set())) if target else None
+        if not target or not alias:
+            continue
+        n = text.count("\n", 0, link.start()) + 1
+        if n in opted:
+            used_optouts.add(n)
+        elif added is None or n in added:
+            shown = " ".join(link.group("text").split())
+            findings.append(Finding(
+                file=path, line=n, rule="canonical-for-alias", term=alias_term(alias),
+                message=(
+                    f"'{shown}' is the definition's other name; link it to '{alias}' "
+                    f"instead of '{target.group(1)}', so the link names the term it shows."
+                ),
+            ))
+    return findings
+
+
 def scan_file(
     path: Path,
     lines: Sequence[str],
@@ -1046,6 +1148,7 @@ def scan_file(
     def_words: Optional[Dict[str, Set[str]]] = None,
     touched_divs: bool = False,
     macros: Optional[Dict[str, str]] = None,
+    aliases: Optional[Dict[str, Set[str]]] = None,
 ) -> List[Finding]:
     """Findings for one file; `touched_divs` also reads the old lines of each div or section the diff edits."""
     if FILE_OPT_OUT_RE.search("\n".join(lines)):
@@ -1068,6 +1171,8 @@ def scan_file(
         ))
     if macros:
         findings.extend(unlinked_macros(path, masked, macros, opted, added, used_optouts))
+    if aliases:
+        findings.extend(canonical_alias_links(path, masked, aliases, opted, added, used_optouts))
     for n in sorted(opted):
         if (added is None or n in added) and BARE_OPT_OUT_RE.search(lines[n - 1]):
             findings.append(Finding(
@@ -1196,11 +1301,14 @@ def read_term_list(path: str) -> Set[str]:
     return keys
 
 
-def harvest_dirs(dirs: Sequence[str], allowed_out: Set[str]) -> Dict[str, Set[str]]:
+def harvest_dirs(
+    dirs: Sequence[str], allowed_out: Set[str], aliases: Optional[Dict[str, Set[str]]] = None,
+) -> Dict[str, Set[str]]:
     """Terms defined by the `.qmd` files under each directory of a prerequisite site.
 
     The def ids are dropped: they name divs in another repository, so they must
     not exempt a passage here (the own-def exemption compares ids).
+    `aliases`, when given, gains each def div's alias ids.
     """
     terms: Dict[str, Set[str]] = {}
     for d in dirs:
@@ -1217,6 +1325,9 @@ def harvest_dirs(dirs: Sequence[str], allowed_out: Set[str]) -> Dict[str, Set[st
             masked, _ = preprocess(text.splitlines())
             for k in harvest_terms(masked, allowed_out):
                 terms.setdefault(k, set())
+            if aliases is not None:
+                for did, names in harvest_aliases(masked).items():
+                    aliases.setdefault(did, set()).update(names)
     return terms
 
 
@@ -1280,6 +1391,9 @@ def main() -> int:
     terms: Dict[str, Set[str]] = {}
     def_words: Dict[str, Set[str]] = {}
     own_macros: Set[str] = set()
+    aliases: Dict[str, Set[str]] = {}
+    known_before: Set[str] = set()  # the terms known without the links this diff adds
+    taught: Dict[str, Tuple[Path, int]] = {}  # term -> an added link that teaches it
     for f in files:
         try:
             contents[f] = f.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -1290,8 +1404,17 @@ def main() -> int:
         own_macros |= defined_macros(masked).keys()
         if FILE_OPT_OUT_RE.search("\n".join(contents[f])):
             continue
-        for k, ids in harvest_terms(masked, allowed_out).items():
+        learned = harvest_terms(masked, allowed_out)
+        for k, ids in learned.items():
             terms.setdefault(k, set()).update(ids)
+        before, by_link = set(learned), {}
+        if added_map and added_map.get(f):
+            before, by_link = terms_new_links_teach(masked, added_map[f], allowed_out)
+        known_before |= before
+        for k, n in by_link.items():
+            taught.setdefault(k, (f, n))
+        for did, names in harvest_aliases(masked).items():
+            aliases.setdefault(did, set()).update(names)
         for did, ws in harvest_def_words(masked).items():
             def_words.setdefault(did, set()).update(ws)
     own_macros |= allowed_macros(args.allow_file)
@@ -1302,8 +1425,10 @@ def main() -> int:
     for k in read_term_list(args.terms_file):
         if usable_term(k, allowed_out):
             terms.setdefault(k, set())
-    for k in harvest_dirs(args.terms_dirs.split(), allowed_out):
+            known_before.add(k)
+    for k in harvest_dirs(args.terms_dirs.split(), allowed_out, aliases):
         terms.setdefault(k, set())
+        known_before.add(k)
     rx = scan_regex(terms, allowed_out)
 
     findings: List[Finding] = []
@@ -1312,19 +1437,26 @@ def main() -> int:
         if added_map is not None and not added:
             continue
         findings.extend(scan_file(
-            f, lines, terms, rx, added, def_words, truthy(args.touched_divs), macros,
+            f, lines, terms, rx, added, def_words, truthy(args.touched_divs), macros, aliases,
         ))
+    # One new link can make a word a term everywhere, so name that link (gha#2581).
+    findings = [
+        replace(fd, message=fd.message + new_link_note(fd.term, *taught[fd.term], root))
+        if fd.rule.startswith("unlinked-first-use") and fd.term in taught and fd.term not in known_before
+        else fd for fd in findings
+    ]
 
-    severity = "error" if should_fail else "warning"
+    blocking = should_fail and any(fd.rule not in WARN_ONLY_RULES for fd in findings)
     if findings:
         print(f"check-term-links: {len(findings)} finding(s); {len(terms)} known term(s).\n")
         for fd in findings:
             rel = str(fd.file.relative_to(root)).replace("\\", "/")
             print(f"  {rel}:{fd.line}: [{fd.rule}] {fd.message}")
+            severity = "error" if should_fail and fd.rule not in WARN_ONLY_RULES else "warning"
             print(f"::{severity} file={diffscope.escape_property(rel)},line={fd.line},title=Term link::[{fd.rule}] {fd.message}")
     else:
         print(f"check-term-links: Clean ({len(terms)} known term(s), {len(files)} file(s)).")
-    return 1 if findings and should_fail else 0
+    return 1 if blocking else 0
 
 
 if __name__ == "__main__":

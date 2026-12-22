@@ -125,7 +125,7 @@ class Site:
 
 
 def harvest_sources(dirs: Sequence[str], allowed_out: Set[str]):
-    """Term -> def ids and def id -> title key, over every site's sources together.
+    """Term -> def ids, def id -> title key, and def id -> alias ids, over every site's sources together.
 
     A site may publish a definition written in another site's sources (dsc
     includes mcs subfiles), so a definition is matched to the site that
@@ -133,6 +133,7 @@ def harvest_sources(dirs: Sequence[str], allowed_out: Set[str]):
     """
     terms: Dict[str, Set[str]] = {}
     titles: Dict[str, str] = {}
+    aliases: Dict[str, Set[str]] = {}
     for d in dirs:
         for f in sorted(Path(d).rglob("*.qmd")):
             if ".git" in f.parts or ".quarto" in f.parts:
@@ -145,7 +146,9 @@ def harvest_sources(dirs: Sequence[str], allowed_out: Set[str]):
                 terms.setdefault(key, set()).update(ids)
             for def_id, title in def_titles(masked).items():
                 titles.setdefault(def_id, title)
-    return terms, titles
+            for def_id, names in ctl.harvest_aliases(masked).items():
+                aliases.setdefault(def_id, set()).update(names)
+    return terms, titles, aliases
 
 
 def choose(key: str, ids: Set[str], titles: Dict[str, str],
@@ -237,7 +240,7 @@ def first_uses(lines: Sequence[str], terms: Dict[str, Set[str]], rx) -> List[Tup
     return out
 
 
-def link_file(path: Path, rel: str, terms, rx, sites, config, defs, titles) -> Tuple[int, List[str]]:
+def link_file(path: Path, rel: str, terms, rx, sites, config, defs, titles, aliases) -> Tuple[int, List[str]]:
     """Write the links into one file; return the count and the uses left unlinked."""
     lines = path.read_text(encoding="utf-8").split("\n")
     ordered = sites_for(rel, sites, config.get("prefer", {}))
@@ -255,6 +258,9 @@ def link_file(path: Path, rel: str, terms, rx, sites, config, defs, titles) -> T
             notes.append(f"{rel}:{n}: '{word}' has no definition on a published site")
             continue
         site, def_id = target
+        # "natural numbers" links to the alias id it names, as the check asks (gha#2581).
+        alias = ctl.alias_named(word, aliases.get(def_id, set()))
+        def_id = alias if alias in site.pages else def_id
         edits.append((n, col, word, site.url_of(def_id)))
     count = 0
     for n, col, word, url in sorted(edits, key=lambda e: (e[0], -e[1])):
@@ -283,7 +289,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     config = json.loads(Path(args.config).read_text(encoding="utf-8")) if args.config else {}
     allowed_out = ctl.read_term_list(args.allow_file)
     sites = [Site(spec) for spec in args.site]
-    defs, titles = harvest_sources([s.dir for s in sites if s.dir], allowed_out)
+    defs, titles, aliases = harvest_sources([s.dir for s in sites if s.dir], allowed_out)
     ignores = ctl.ignore_regexes(args.paths_ignore)
     files = [Path(f).resolve() for f in args.files] or ctl.tracked_files(root, ["*.qmd"])
     files = [f for f in files
@@ -304,7 +310,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     notes: List[str] = []
     for f in files:
         rel = str(f.relative_to(root)).replace("\\", "/")
-        n, extra = link_file(f, rel, terms, rx, sites, config, defs, titles)
+        n, extra = link_file(f, rel, terms, rx, sites, config, defs, titles, aliases)
         total += n
         notes += extra
     print(f"link-terms: linked {total} first use(s) in {len(files)} file(s).")

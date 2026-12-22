@@ -113,6 +113,18 @@ Never link its first word alone to the other concept
   Drop the parenthetical (Ezra, 2026-11-02; again 2026-11-23).
   Until 2026-11-23 the check counted this form as a link,
   while `check-avoided-words` failed it.
+- **`canonical-for-alias`.**
+  A link to a definition's main id whose text names one of its alias ids,
+  such as "[natural numbers](...#def-nonnegative-integers)"
+  when that div is `{#def-nonnegative-integers aliases="def-natural-numbers"}`
+  ([gha#2581](https://github.com/Morrison-Lab/gha/issues/2581)).
+  Link the alias id, as `...#def-natural-numbers`,
+  so the link names the term it shows.
+  An alias that spells the definition's heading or first bold term is an old id,
+  not another name, and is never asked for.
+  The aliases are read from the scanned files and the prerequisite sites.
+  This rule is always a warning, whatever `fail` says;
+  a repository with an annotation gate still stops on it.
 - **`no-definition`.**
   A bold term in a passage that is not a definition div, and that matches no
   known term: it is introduced as technical and defined nowhere.
@@ -133,7 +145,14 @@ include shortcodes, headings, images, and the target of a link.
 `<!-- check-term-links: allow: reason -->` exempts a line, and
 `<!-- check-term-links: ignore-file -->` a file.
 
-Answer a finding by linking the term,
+When a link the pull request adds is what makes a word a term,
+the finding names that link.
+If its text is only part of the term's name,
+such as "circuit" for a Boolean circuit,
+link the whole name there,
+and the findings on the word elsewhere go away.
+
+Answer any other finding by linking the term,
 writing its definition first when none exists.
 Never delete or replace the term to quiet the check,
 since that passes the check and loses the term
