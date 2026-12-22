@@ -59,6 +59,12 @@ inputs:
       another line of the same div, or of the same section outside divs
       (gha#1991).
     default: 'false'
+  macros:
+    description: >-
+      Also report the first use of a macro that a prerequisite site defines,
+      when the file links that definition nowhere (gha#2141). Needs
+      terms-dirs.
+    default: 'false'
   fail:
     description: >-
       Fail the action when a finding is reported (else non-blocking).
@@ -83,5 +89,6 @@ runs:
         TERM_LINKS_TERMS_DIRS: ${{ inputs.terms-dirs }}
         TERM_LINKS_ALLOW_FILE: ${{ inputs.allow-file }}
         TERM_LINKS_TOUCHED_DIVS: ${{ inputs.touched-divs }}
+        TERM_LINKS_MACROS: ${{ inputs.macros }}
         TERM_LINKS_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-term-links.py"

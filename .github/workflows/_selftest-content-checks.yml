@@ -6585,6 +6585,37 @@ jobs:
         run: |
           set -euo pipefail
           [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
+      # A macro the prerequisite site defines, used on a page that links nothing.
+      - name: Stage a page that uses a prerequisite macro
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/macro-site"
+          printf '%s\n' '::: {#def-zeb}' '' '#### Zeb' '' 'A **zeb** is' '' \
+            '$$\zeb{a} \eqdef 1$$' '' ':::' > "$RUNNER_TEMP/macro-site/d.qmd"
+          printf '%s\n' 'Take $\zeb{a}$ here.' > _ci-term-links/page.qmd
+      - name: Check the page without macros, expecting a pass
+        uses: ./check-term-links
+        with:
+          whole-tree: 'true'
+          globs: '_ci-term-links/*.qmd'
+          terms-dirs: ${{ runner.temp }}/macro-site
+      - name: Check the page with macros, expecting a failure
+        id: term-links-macros-expected-failure
+        continue-on-error: true
+        uses: ./check-term-links
+        with:
+          whole-tree: 'true'
+          globs: '_ci-term-links/*.qmd'
+          terms-dirs: ${{ runner.temp }}/macro-site
+          macros: 'true'
+      - name: Assert macros reached the script
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.term-links-macros-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
       - name: Remove the staged page
         if: always()
         shell: bash
@@ -9503,6 +9534,117 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-table-captions || true
           rm -rf _ci-table-captions
+  # check-nested-python-calls is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-nested-python-calls@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the scanner and both scopes; the composite calls below
+  # prove action.yml wires each input through to the script.
+  nested-python-calls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-nested-python-calls unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-nested-python-calls/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-nested-python-calls
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a page with a nested Python call, then assert that the default
+      # call really fails.
+      - name: Stage a page with a nested Python call
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-nested-python-calls
+          printf '%s\n' '```{python}' \
+            'y = f(g(1))' \
+            '```' \
+            > _ci-nested-python-calls/page.qmd
+          git add -f _ci-nested-python-calls/page.qmd
+      # Blocking by default: the default call must fail.
+      - name: Check the staged page with the default fail, expecting a failure
+        id: nested-python-calls-expected-failure
+        continue-on-error: true
+        uses: ./check-nested-python-calls
+        with:
+          whole-tree: 'true'
+          globs: '_ci-nested-python-calls/**'
+      - name: Assert the default call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.nested-python-calls-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-nested-python-calls to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-nested-python-calls failed on the staged page, as expected."
+      # Were fail dropped, this call would fail as the one above did.
+      - name: Check the staged page warn-only
+        uses: ./check-nested-python-calls
+        with:
+          fail: 'false'
+          whole-tree: 'true'
+          globs: '_ci-nested-python-calls/**'
+      # Diff-scoped against HEAD, the staged page is an uncommitted change, so
+      # the diff examines it and the call must fail. Were base-ref dropped, the
+      # call would skip and pass, so this failure proves base-ref arrived.
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: nested-python-calls-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-nested-python-calls
+        with:
+          base-ref: HEAD
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.nested-python-calls-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no base and no whole-tree, the call skips (exit 0). Were the skip
+      # a whole-tree fallback, it would fail on the staged page.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-nested-python-calls
+        with:
+          base-ref: ''
+      # Each of these must pass over the same staged page, so each proves its
+      # input reached the script: were it dropped, the call would fail.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-nested-python-calls
+        with:
+          whole-tree: 'true'
+          globs: '_ci-nested-python-calls/**'
+          paths-ignore: '_ci-nested-python-calls/**'
+      - name: Check again with globs excluding the page
+        uses: ./check-nested-python-calls
+        with:
+          whole-tree: 'true'
+          globs: 'website/reference/check-nested-python-calls.qmd'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-nested-python-calls || true
+          rm -rf _ci-nested-python-calls
   # check-citation-placement is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-citation-placement@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The

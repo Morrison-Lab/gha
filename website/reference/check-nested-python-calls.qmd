@@ -1,0 +1,116 @@
+---
+title: "check-nested-python-calls.yml"
+---
+
+Diff-scoped check that flags a function call passed straight to another call
+in a Python chunk.
+The lab's rule is that no call's result goes straight into another call
+(Ezra, 2026-10-09,
+[`avoid-nesting`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/coding/avoid-nesting.md)).
+Naming the intermediate result makes the data flow read top to bottom
+and lets a reader inspect each value.
+[`lint-changed-lines`](lint-changed-lines.qmd) checks R code for it,
+and Ruff has no such rule for Python
+([gha#2434](https://github.com/Morrison-Lab/gha/issues/2434)).
+
+Flagged:
+
+```python
+fits = np.polyval(np.polyfit(x, y, 1), x)
+```
+
+Preferred:
+
+```python
+coefficients = np.polyfit(x, y, 1)
+fits = np.polyval(coefficients, x)
+```
+
+## What it flags
+
+In a `{python}` chunk, a call that is itself an argument of another call,
+by position, by keyword, or unpacked with `*` or `**`.
+A constructor counts, as it does in the R rule,
+so write `scene={"aspectmode": "cube"}`
+rather than `scene=dict(aspectmode="cube")`.
+
+## What it does not flag
+
+- the steps of a method chain,
+  such as `df.query("a > 1").groupby("b").mean()`, which is Python's pipe;
+- the argument of `print()` or `display()`,
+  since R shows a value without a call around it;
+- plotnine's `aes()` and `vars()`,
+  and a polars expression that starts with `pl.col()`, `pl.lit()`, or `pl.when()`,
+  since the outer call reads them as its own syntax;
+- a call that is only part of an argument, such as `f(a + g(x))`,
+  `f(g(x)[0])`, `f([g(x)])`, or `f(g(x) if a else b)`;
+- a plain `python` fence, a chunk shown inside a longer fence,
+  and a chunk that Python cannot parse;
+- a call with a comment `# check-nested-python-calls: allow: <reason>`
+  on the outer call's lines, or on the line before them.
+  The reason is required.
+
+Writers: name each intermediate result for what it holds.
+Reviewers: the check does not see a call that is only part of an argument,
+which the rule covers too, so read those by hand.
+
+## Scope
+
+A nested call is reported when a pull request adds
+the line that opens the outer call, or any line of the inner one.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose.
+Such runs on 2026-12-22 found 1,427 nested calls in lds,
+36 in sds, 20 in rme, 10 in mds, 4 in pds, and none in mcs or psw.
+They stay until someone edits them.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a call is passed straight to another call. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-nested-python-calls.yml in your repo.
+# Diff-scoped check: flags f(g(x)) in the Python chunks a PR edits. Name the
+# intermediate result.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check nested Python calls
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-nested-python-calls.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+```
+
+See
+[`examples/check-nested-python-calls.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-nested-python-calls.yml)
+for the full caller stub.
