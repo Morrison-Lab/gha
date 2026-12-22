@@ -809,6 +809,16 @@ def test_lowercase_locator_word_before_a_capital_still_splits(word):
     ]
 
 
+@pytest.mark.parametrize("word", [
+    "chap", "chaps", "Chap", "secs", "Secs", "eqs", "figs", "vols", "nos", "para", "paras", "bk",
+])
+def test_other_locator_forms_before_digit_do_not_split(word):
+    """The locator that failed on lds#3613, and its family (gha#2303)."""
+    line = f"[@barocas2023fairness, {word}. 3]:"
+    assert nlb.split_sentences(line) == [line]
+    assert nlb.split_sentences(f"The word is {word}. Then more.") == [f"The word is {word}.", "Then more."]
+
+
 PRAGMA = "<!-- check-term-links: allow: the verb, not the term; linked earlier -->"
 
 

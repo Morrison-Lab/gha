@@ -2537,8 +2537,8 @@ case that turns red when the guard is removed.
 A citation locator such as `[@h, p. 331]` no longer ends a sentence.
 The protection is `_LOCATOR_RE`, a bare `p.` followed by whitespace and a
 digit, applied beside `_ABBREV_RE` rather than added to it.
-Lowercase `sec.`, `ch.`, `eq.`, `fig.`, `vol.`, and `no.` get the same
-protection, under the same digit rule and at the same cost (gha#2042).
+`sec.`, `ch.`, `chap.`, `eq.`, `fig.`, `vol.`, `no.`, `para.`, their plurals, and `bk.`
+get the same protection in either case, under the same digit rule and at the same cost (gha#2042, gha#2303).
 `p` stays out of the abbreviation list because `Plot variable p. Then fit it.`
 must still split.
 The accepted cost is that a sentence ending in a bare `p.` before one that
