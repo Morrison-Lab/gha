@@ -1,0 +1,170 @@
+"""Tests for check-raw-operatorname."""
+
+import importlib.util
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE.parent / "check-raw-operatorname.py"
+
+_spec = importlib.util.spec_from_file_location("cro", SCRIPT)
+cro = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cro)
+
+
+@pytest.mark.parametrize("math, text, name", [
+    # The motivating case from dsc#82.
+    (r"\operatorname{len}(xs)", r"\operatorname{len}", "len"),
+    (r"\operatorname {len}(xs)", r"\operatorname {len}", "len"),
+    (r"\operatorname*{argmax}_x f(x)", r"\operatorname*{argmax}", "argmax"),
+    (r"\operatorname{ node }", r"\operatorname{ node }", "node"),
+    (r"\operatorname{in\text{-}deg}(v)", r"\operatorname{in\text{-}deg}", r"in\text{-}deg"),
+    (r"1 + \operatorname{single}", r"\operatorname{single}", "single"),
+])
+def test_flags(math, text, name):
+    assert cro.operatorname_hits(math) == [(text, name)]
+
+
+def test_two_in_one_span_keep_their_order():
+    hits = cro.operatorname_hits(r"\operatorname{len}(\operatorname{rev}(xs))")
+    assert [name for _, name in hits] == ["len", "rev"]
+
+
+@pytest.mark.parametrize("math", [
+    r"\lenf{xs}",
+    r"\len",
+    r"\mathrm{len}",
+    r"\operatornamewithlimits{argmax}",
+    r"\log n",
+    r"operatorname{len}",
+])
+def test_passes(math):
+    assert cro.operatorname_hits(math) == []
+
+
+def test_definition_lines_pass():
+    lines = [r"\def\len{\operatorname{len}}",
+             r"$\providecommand{\lenf}[1]{{\operatorname{len}\paren{#1}}}$",
+             r"\DeclareMathOperator{\rev}{rev}"]
+    assert cro.scan_file(lines)[0] == []
+
+
+def test_scan_reads_inline_and_display_math():
+    lines = ["Inline $\\operatorname{len}(xs)$.", "$$",
+             "\\operatorname{rev}(xs)", "$$"]
+    found, examined = cro.scan_file(lines)
+    assert [(f.line, f.name) for f in found] == [(1, "len"), (3, "rev")]
+    assert examined == 4
+
+
+def test_scan_skips_prose_code_comments_and_front_matter():
+    lines = [
+        "---",
+        "title: \"$\\operatorname{len}$\"",
+        "---",
+        "\\operatorname{len} outside math.",
+        "`$\\operatorname{len}$` in a code span.",
+        "<!-- $\\operatorname{len}$ -->",
+        "```",
+        "$\\operatorname{len}$",
+        "```",
+    ]
+    assert cro.scan_file(lines)[0] == []
+
+
+def test_allow_comment_needs_a_reason():
+    allowed = ["<!-- check-raw-operatorname: allow: shows the raw form -->",
+               "Write $\\operatorname{len}$ by hand."]
+    assert cro.scan_file(allowed)[0] == []
+    bare = ["<!-- check-raw-operatorname: allow: -->",
+            "Write $\\operatorname{len}$ by hand."]
+    assert len(cro.scan_file(bare)[0]) == 1
+
+
+def test_message_names_the_fix():
+    message = cro.format_message(cro.Finding(1, r"\operatorname{len}", "len"))
+    assert "'len'" in message and "Morrison-Lab/macros" in message
+    assert "check-raw-operatorname: allow" in message
+
+
+def git(cwd, *args):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                   env={**os.environ,
+                        "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",  # phi-allow
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})  # phi-allow
+
+
+def run_main(cwd, **env):
+    full = {k: v for k, v in os.environ.items() if not k.startswith("CRO_")}
+    full.update(env)
+    return subprocess.run(["python3", str(SCRIPT)], cwd=cwd, env=full,
+                          capture_output=True, text=True)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "page.qmd").write_text("Old $\\operatorname{len}(xs)$ here.\n")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "base")
+    git(tmp_path, "checkout", "-q", "-b", "work")
+    return tmp_path
+
+
+def test_diff_scope_reports_only_added_lines(repo):
+    page = repo / "page.qmd"
+    page.write_text(page.read_text() + "New $\\operatorname{rev}(xs)$.\n")
+    git(repo, "commit", "-qam", "add")
+    result = run_main(repo, CRO_BASE_REF="main")
+    assert result.returncode == 1
+    assert "line=2" in result.stdout and "line=1" not in result.stdout
+
+
+def test_moved_line_is_not_new(repo):
+    page = repo / "page.qmd"
+    page.write_text("Intro.\n" + page.read_text())
+    git(repo, "commit", "-qam", "move")
+    assert run_main(repo, CRO_BASE_REF="main").returncode == 0
+
+
+def test_added_macro_passes(repo):
+    page = repo / "page.qmd"
+    page.write_text(page.read_text() + "New $\\lenf{xs}$.\n")
+    git(repo, "commit", "-qam", "add")
+    assert run_main(repo, CRO_BASE_REF="main").returncode == 0
+
+
+def test_warn_only(repo):
+    page = repo / "page.qmd"
+    page.write_text(page.read_text() + "New $\\operatorname{rev}(xs)$.\n")
+    git(repo, "commit", "-qam", "add")
+    result = run_main(repo, CRO_BASE_REF="main", CRO_FAIL="false")
+    assert result.returncode == 0
+    assert "::warning file=page.qmd,line=2" in result.stdout
+
+
+def test_no_base_skips(repo):
+    result = run_main(repo)
+    assert result.returncode == 0
+    assert "Skipping" in result.stdout
+
+
+def test_whole_tree(repo):
+    result = run_main(repo, CRO_WHOLE_TREE="true")
+    assert result.returncode == 1
+    assert "line=1" in result.stdout
+
+
+def test_defaults_agree():
+    """The script, action.yml and the reusable workflow declare one default."""
+    root = HERE.parent.parent
+    action = (HERE.parent / "action.yml").read_text()
+    workflow = (root / ".github" / "workflows" / "check-raw-operatorname.yml").read_text()
+    for text in (action, workflow):
+        assert f"default: '{cro.DEFAULT_GLOBS}'" in text
+    assert cro._DEFAULT_FAIL is True
+    assert "default: 'true'" in action.split("fail:", 1)[1]
+    assert "default: true" in workflow.split("fail:", 1)[1]

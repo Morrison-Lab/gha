@@ -1,0 +1,125 @@
+---
+title: "check-raw-operatorname.yml"
+---
+
+Diff-scoped check that flags a raw `\operatorname` call in math.
+An operator name typed in place,
+such as `\operatorname{len}`,
+is a macro the page defines for itself,
+and the lab keeps every macro in the Morrison-Lab/macros library
+so that all notes sites print an operator the same way.
+The library defines named operators such as `\len` and `\lenf{x}`,
+and a missing one is added there first.
+Notes repositories never define a macro locally, even as a stopgap.
+
+The check reads the lines a pull request adds
+to `.qmd`, `.Rmd`, and `.md` files.
+It flags `\operatorname` and `\operatorname*` in math,
+with a braced argument, a single character, or a command as the name.
+Each finding reports the file, the line, the expression, and the name,
+and asks for the macro from the library instead.
+
+## What passes
+
+The check does not flag:
+
+- a longer command that shares the prefix, such as `\operatornamewithlimits`;
+- a different font command, such as `\mathrm{len}`;
+- a line that defines a macro,
+  with `\def`, `\newcommand`, or `\providecommand`,
+  so the macros library's own definitions pass;
+- `\operatorname` outside math;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-raw-operatorname: allow: <reason> -->`.
+  The reason is required.
+  A passage that compares notations is the expected use.
+
+## Why it blocks
+
+Measured 2026-12-21 with `whole-tree: true` over the default inputs:
+
+| Repository | Hits | What they are |
+| ---------- | ---- | ------------- |
+| mcs | 56 | list length and other operators on the functions and recursion pages |
+| dsc | 293 | tree, graph, and automaton operators, such as height and degree |
+| csci201 | 7 | the practice midterms |
+| ifp | 0 | |
+| acc | 0 | |
+
+The existing hits are many,
+and each wants a library macro written first,
+so they convert when someone edits them.
+The check blocks lines a pull request adds,
+so no new raw operator name lands meanwhile.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- A repository macro that expands to `\operatorname` is not expanded,
+  so its uses are not found.
+- An `\operatorname` whose name holds braces nested more than two deep
+  is reported with a shortened name.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a raw `\operatorname` is found. Set `false` to warn only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-raw-operatorname.yml in your repo.
+# Diff-scoped check: flags a raw `\operatorname{...}` in math on lines a PR
+# adds, and asks for a named semantic macro from the macros library instead
+# (such as `\len` and `\lenf{x}`), so each operator name is written one way.
+# Blocks by default; existing pages never block, since only added lines count.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check raw operatorname in math
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-raw-operatorname.yml@v3
+    # with:
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn instead of block (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-raw-operatorname.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-raw-operatorname.yml)
+for the full caller stub.
