@@ -375,7 +375,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, phrase, kind in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(phrase, kind)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(phrase, kind)}")
     if not report.findings:
         print("No unlinked definite opener, pronoun opener or bare demonstrative.")
         return 0

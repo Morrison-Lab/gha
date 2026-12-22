@@ -23,6 +23,7 @@ import { join, relative } from 'node:path';
 import { escapeCell } from '../check-common/escape_cell.mjs';
 import { startStaticServer } from '../check-common/static_server.mjs';
 import { newViolations } from './new_violations.mjs';
+import { escapeProperty } from "../check-common/annotations.mjs";
 
 const PAGE_LOAD_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 1_000;
@@ -215,7 +216,7 @@ async function main() {
 
   const level = args.fail ? 'error' : 'warning';
   for (const { page, message } of current.errors) {
-    console.log(`::${level} file=${page}::check-accessibility could not check ${page}: ${message}`);
+    console.log(`::${level} file=${escapeProperty(page)}::check-accessibility could not check ${page}: ${message}`);
   }
 
   // A baseline page that could not be loaded has nothing to compare against;
@@ -223,11 +224,11 @@ async function main() {
   const compared = { ...current.checked };
   for (const { page, message } of baseline?.errors ?? []) {
     delete compared[page];
-    console.log(`::notice file=${page}::check-accessibility skipped ${page}: its baseline could not be loaded (${message})`);
+    console.log(`::notice file=${escapeProperty(page)}::check-accessibility skipped ${page}: its baseline could not be loaded (${message})`);
   }
   const findings = newViolations(compared, baseline?.checked ?? null);
   for (const f of findings) {
-    console.log(`::${level} file=${f.page},title=Accessibility violation::${formatFinding(f)}`);
+    console.log(`::${level} file=${escapeProperty(f.page)},title=Accessibility violation::${formatFinding(f)}`);
   }
 
   const pageCount = Object.keys(current.checked).length;

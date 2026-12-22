@@ -321,7 +321,7 @@ def main() -> int:
     else:
         findings, files = src
         for rel, n, msg in findings:
-            print(f"::{level} file={rel},line={n}::{msg}")
+            print(f"::{level} file={diffscope.escape_property(rel)},line={n}::{msg}")
         total += len(findings)
         print(f"Source lint: {files} file(s) read, {len(findings)} finding(s).")
 
@@ -331,7 +331,7 @@ def main() -> int:
             print(f"::{level}::No HTML under '{site_dir}'; nothing rendered to scan.")
             total += 1
         for rel, n, msg in findings:
-            print(f"::{level} file={site_dir}/{rel},line={n}::{msg}")
+            print(f"::{level} file={diffscope.escape_property(f'{site_dir}/{rel}')},line={n}::{msg}")
         total += len(findings)
         print(f"Rendered output: {files} page(s) scanned, {len(findings)} finding(s).")
 

@@ -439,10 +439,10 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, message in report.findings:
-        print(f"::{severity} file={rel},line={line}::{message}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{message}")
     aspect_severity = "error" if aspect_fail else "warning"
     for rel, line in report.scenes:
-        print(f"::{aspect_severity} file={rel},line={line}::3D scene leaves its aspect "
+        print(f"::{aspect_severity} file={diffscope.escape_property(rel)},line={line}::3D scene leaves its aspect "
               f"ratio to plotly. Fix: {ASPECT_ADVICE}")
     if not report.findings:
         print("Every examined contour figure has a 3D plot or a stated exemption.")

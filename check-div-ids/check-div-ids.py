@@ -236,7 +236,7 @@ def main() -> int:
           f"(scope: {scope}).")
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
-        print(f"::{severity} file={rel},line={f.line}::{format_message(f)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")
     if not report.findings:
         print("Every theorem-type div has its id.")
         return 0

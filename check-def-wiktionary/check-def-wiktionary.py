@@ -784,10 +784,10 @@ def main() -> int:
         new_entries.update(added)
         for msg in messages:
             if msg.startswith("::NOTE::"):
-                print(f"::warning file={rel},line={start}::{msg[8:]}")
+                print(f"::warning file={diffscope.escape_property(rel)},line={start}::{msg[8:]}")
                 continue
             findings += 1
-            print(f"::{severity} file={rel},line={start}::{msg}")
+            print(f"::{severity} file={diffscope.escape_property(rel)},line={start}::{msg}")
         if fix and fixes:
             apply_fixes(rel, lines, start, end, body, fixes)
             edited[rel] = lines

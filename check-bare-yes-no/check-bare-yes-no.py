@@ -148,7 +148,7 @@ def main() -> int:
         for number, text in bare_answers(lines):
             if keep is None or number in keep:
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::Solution opens with "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Solution opens with "
                       f"a bare yes or no ('{text[:40]}'). Fix: {ADVICE}")
     print(f"Examined {len(wanted)} file(s); {findings} bare yes/no answer(s) flagged.")
     return 1 if findings and fail else 0

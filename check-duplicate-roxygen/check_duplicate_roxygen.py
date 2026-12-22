@@ -25,6 +25,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -701,7 +705,7 @@ def print_report(
                     f"Duplicate roxygen '@param {group.param_name}' documentation matching '{primary_name}'. "
                     f"Consolidate using @inheritParams or @inheritDotParams."
                 )
-            print(f"::{annotation_level} file={rel_path},line={p.line}::{msg}")
+            print(f"::{annotation_level} file={diffscope.escape_property(rel_path)},line={p.line}::{msg}")
 
     print("To opt out a file, block, or parameter that intentionally duplicates documentation,")
     print("add one of the following directives:")

@@ -36,6 +36,10 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 UNITS_PT = {"pt": 72.0 / 72.27, "bp": 1.0, "in": 72.0, "cm": 72.0 / 2.54, "mm": 72.0 / 25.4, "pc": 12.0 * 72.0 / 72.27}
 LENGTH = re.compile(r"^\s*(\d*\.?\d+)\s*(pt|bp|in|cm|mm|pc)\s*$")
 NUMBER = re.compile(r"^(\d+(?:\.\d+)*)[.:]?$")
@@ -422,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     level = "error" if fail else "warning"
     for f in findings:
         print(
-            f"::{level} file={f.pdf}::Question {f.number} (page {f.page}) has {f.room / 72:.2f}in of room "
+            f"::{level} file={diffscope.escape_property(f.pdf)}::Question {f.number} (page {f.page}) has {f.room / 72:.2f}in of room "
             f"after it; it needs {f.needed / 72:.2f}in ({f.reason}). "
             "Start it on a page of its own (answer-space: page) or give it more space."
         )

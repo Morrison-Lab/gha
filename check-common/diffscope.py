@@ -346,6 +346,20 @@ def drop_ignored(wanted: Optional[Dict[str, _Kept]], env: str
     return {rel: kept for rel, kept in wanted.items() if not ignored(rel, ignores)}
 
 
+def escape_property(value: object) -> str:
+    """A value for a property of a workflow command, such as ``file=``.
+
+    GitHub ends a property at a comma and the properties at a colon, so a file
+    name holding either one would break the annotation. The escapes are those
+    of ``@actions/core``; ``%`` goes first, or it would escape the escapes.
+    """
+    text = str(value)
+    for char, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"),
+                       (":", "%3A"), (",", "%2C")):
+        text = text.replace(char, code)
+    return text
+
+
 def env_flag(name: str, default: bool) -> bool:
     """A boolean environment input; empty means ``default``."""
     value = os.environ.get(name, "").strip().lower()

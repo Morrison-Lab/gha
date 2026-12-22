@@ -38,6 +38,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
+import { escapeProperty } from "../check-common/annotations.mjs";
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -275,7 +276,7 @@ async function main() {
       const level = fail ? 'error' : 'warning';
       for (const { anchorId, message } of errors) {
         const location = anchorId ? `${relPath}#${anchorId}` : relPath;
-        console.log(`::${level} file=${relPath}::Equation render error at ${location}: ${message}`);
+        console.log(`::${level} file=${escapeProperty(relPath)}::Equation render error at ${location}: ${message}`);
       }
     }
   } finally {

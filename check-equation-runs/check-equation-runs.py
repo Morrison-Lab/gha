@@ -333,7 +333,7 @@ def main() -> int:
           f"runs of at least {min_equations} equations).")
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
-        print(f"::{severity} file={rel},line={found.line}::{format_message(found)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found)}")
     if not report.findings:
         print("No examined sentence holds a run of inline equations.")
         return 0

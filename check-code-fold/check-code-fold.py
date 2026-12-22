@@ -232,14 +232,14 @@ def main() -> int:
         for number, text in fold_false_options(lines) if flag_false else ():
             if keep is None or number in keep:
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::Chunk sets "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Chunk sets "
                       f"'{text[:40]}'. Fix: {ADVICE}.")
         if not require_summary:
             continue
         for number, last in missing_summaries(lines, default_fold):
             if keep is None or any(number <= n <= last for n in keep):
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::Chunk folds its "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Chunk folds its "
                       f"code but sets no code-summary. Fix: {SUMMARY_ADVICE}.")
     print(f"Examined {len(wanted)} file(s); {findings} code-fold finding(s) flagged.")
     return 1 if findings and fail else 0

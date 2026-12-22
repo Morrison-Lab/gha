@@ -385,6 +385,17 @@ tracked_prose_files <- function() {
 
 # ── Main Entrypoint ──────────────────────────────────────────────────────────
 
+# Escape a value for a property of a workflow command, such as `file=`: GitHub
+# ends a property at a comma and the properties at a colon (gha#1931).
+# `%` goes first, or it would escape the escapes.
+escape_property <- function(value) {
+  codes <- c("%" = "%25", "\r" = "%0D", "\n" = "%0A", ":" = "%3A", "," = "%2C")
+  for (char in names(codes)) {
+    value <- gsub(char, codes[[char]], value, fixed = TRUE)
+  }
+  value
+}
+
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   
@@ -537,7 +548,7 @@ main <- function() {
       snip <- substr(item$context, 1, 40)
       cat(sprintf("%-35s %-6d %-25s %s\n", item$file, item$line, item$tell, snip))
       cat(sprintf("::warning file=%s,line=%d::AI tell '%s' found: \"%s\"\n",
-                  item$file, item$line, item$tell, snip))
+                  escape_property(item$file), item$line, item$tell, snip))
     }
     cat("\n")
   }
