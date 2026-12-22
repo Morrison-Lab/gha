@@ -1593,26 +1593,31 @@ cookieconsent.run({
 <td>Space-separated git pathspecs of tracked files to check</td>
 </tr>
 <tr class="odd">
+<td><code>paths-ignore</code></td>
+<td>(empty)</td>
+<td>Comma/newline-separated glob patterns of files to skip. Text moved into an ignored file still counts as present.</td>
+</tr>
+<tr class="even">
 <td><code>pr-body</code></td>
 <td>(empty)</td>
 <td>Pull request body, searched for the opt-out and for deleted files’ names (composite only; the workflow sets it)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>min-overlap</code></td>
 <td><code>0.6</code></td>
 <td>Trigram overlap that counts as moved</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>min-words</code></td>
 <td><code>5</code></td>
 <td>Fewest alphabetic words of an examined sentence</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>fail</code></td>
 <td><code>true</code></td>
 <td>Fail on a finding; <code>false</code> gives warnings only</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version to set up</td>
