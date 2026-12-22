@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   R-CMD-check:
-    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     # with:
     #   path: '.'
     #   error-on: '"note"'             # full matrix only; hard job omits this
@@ -44,7 +44,7 @@ jobs:
     # secrets:
     #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}  # only for private submodules
   R-CMD-check-hard:
-    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     # secrets:
     #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}
     with:

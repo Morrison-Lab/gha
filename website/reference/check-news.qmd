@@ -6,7 +6,7 @@ Enforce a changelog entry on each pull request (wraps `UCD-SERG/changelog-check-
 Supports both direct changelog edits (`NEWS.md`/`CHANGELOG.md`) and fragment-based
 changelog files (`news.d/` or `changelog.d/` files named `<slug>.<category>.md`).
 R package repos can use the [`assemble-news`](assemble-news.qmd)
-composite action (`uses: Morrison-Lab/gha/.github/actions/assemble-news@v2`) at
+composite action (`uses: Morrison-Lab/gha/.github/actions/assemble-news@v3`) at
 release time to collate `news.d/` fragments into `NEWS.md` under section headings.
 
 ## Inputs
@@ -40,7 +40,7 @@ on:
 
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-news.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-news.yml@v3
     # with:
     #   changelog: NEWS.md
     #   no-changelog-label: no-changelog

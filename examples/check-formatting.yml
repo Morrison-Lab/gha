@@ -20,7 +20,7 @@ on:
 
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-formatting.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-formatting.yml@v3
     # with:
     #   # Pin a different Air release than the default (0.11.0).
     #   version: '0.10.0'

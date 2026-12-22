@@ -77,7 +77,7 @@ on:
   workflow_dispatch:
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-junk-files.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-junk-files.yml@v3
     # with:
     #   paths-ignore: 'tests/fixtures/'
     #   fail: false

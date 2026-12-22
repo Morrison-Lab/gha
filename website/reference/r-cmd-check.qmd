@@ -161,7 +161,7 @@ concurrency:
 
 jobs:
   R-CMD-check:
-    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     # with:
     #   error-on: '"note"'
     #   cran-incoming-remote: false
@@ -176,7 +176,7 @@ jobs:
     #   checkout-submodules: true
     #   timeout-minutes: 50
   R-CMD-check-hard:
-    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     with:
       hard: true
 ```
@@ -184,6 +184,6 @@ jobs:
 See the [`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
 directory for the full caller stub.
 
-A brand-new capability is not usable at `@v2` until that tag slides past
+A brand-new capability is not usable at `@v3` until that tag slides past
 this merge; pin the example as-is and wait for the slide, or point a
 template repo at this branch to try it.

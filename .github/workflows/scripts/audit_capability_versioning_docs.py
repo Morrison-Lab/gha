@@ -77,7 +77,8 @@ without restating one.
 A website page that only links to such a list holds no list to drift, so it
 is not a region.
 
-**A stub pinned at a frozen major must not show an input that major lacks**
+**A stub or reference page of a capability pinned at a frozen major must not
+show an input that major lacks**
 (gha#2367). A frozen tag never gains an input, so a caller that uncomments
 one fails before any job starts. The newest major is exempt, since it
 slides past the merge that adds an input.
@@ -232,14 +233,14 @@ def declared_inputs(workflow_text: str) -> set[str]:
     return set((triggers.get("workflow_call") or {}).get("inputs") or {})
 
 
-def shown_inputs(stub: str) -> set[str]:
-    """Return the keys directly under each ``with:`` in `stub`, commented out or not.
+def shown_inputs(text: str) -> set[str]:
+    """Return the keys directly under each ``with:``, commented out or not, and each input table row's name.
 
     Any other key, such as a job's own ``timeout-minutes:``, is not an input.
     """
-    shown: set[str] = set()
+    shown = set(re.findall(r"^\|\s*`([\w-]+)`\s*\|", text, re.M))
     with_indent = key_indent = None
-    for line in stub.splitlines():
+    for line in text.splitlines():
         # Reading a leading `#` as a space keeps a commented key at its own column.
         match = re.match(r"(\s*)([\w-]+):", re.sub(r"^(\s*)#", r"\1 ", line))
         if not match:
@@ -251,21 +252,25 @@ def shown_inputs(stub: str) -> set[str]:
             if key == "with":
                 with_indent, key_indent = indent, None
             continue
+        # A key commented out as `# key:` under a live `with:` sits two columns
+        # deeper than its siblings once the `#` is read as a space.
+        uncommented = re.match(r"(\s*)# (?=\S)", line)
+        columns = {indent, len(uncommented.group(1))} if uncommented else {indent}
         if key_indent is None:
             key_indent = indent
-        if indent == key_indent:
+        if key_indent in columns:
             shown.add(key)
     return shown
 
 
-def inputs_missing_at_tag(repo_root: pathlib.Path, tag: str, rel_path: str, stub: str) -> list[str]:
-    """Inputs `stub` shows, commented out or not, that `rel_path` lacks at `tag`."""
+def inputs_missing_at_tag(repo_root: pathlib.Path, tag: str, rel_path: str, text: str) -> list[str]:
+    """Inputs `text` (a stub or a reference page) shows, commented out or not, that `rel_path` lacks at `tag`."""
     released = subprocess.run(
         ["git", "show", f"{tag}:{rel_path}"], cwd=repo_root, capture_output=True, text=True, check=True
     )
     current = (repo_root / rel_path).read_text(encoding="utf-8")
     gained = declared_inputs(current) - declared_inputs(released.stdout)
-    return sorted(gained & shown_inputs(stub))
+    return sorted(gained & shown_inputs(text))
 
 
 def major_tags(repo_root: pathlib.Path) -> list[str]:
@@ -408,12 +413,14 @@ def run_audit(
                 )
                 continue
             if tag != newest and raw_path.endswith((".yml", ".yaml")):
-                stub = population[name].read_text(encoding="utf-8")
-                for missing in inputs_missing_at_tag(repo_root, tag, raw_path, stub):
-                    findings.append(
-                        f"INPUT: '{name}' pins {tag} in its own example stub, which "
-                        f"shows the input '{missing}' that {tag} lacks; pin {newest}"
-                    )
+                page = repo_root / "website" / "reference" / f"{name}.qmd"
+                for doc in filter(pathlib.Path.is_file, (population[name], page)):
+                    text = doc.read_text(encoding="utf-8")
+                    for missing in inputs_missing_at_tag(repo_root, tag, raw_path, text):
+                        findings.append(
+                            f"INPUT: '{name}' pins {tag}, but {doc.relative_to(repo_root)} "
+                            f"shows the input '{missing}' that {tag} lacks; pin {newest}"
+                        )
 
     return findings, len(population), len(REGIONS)
 

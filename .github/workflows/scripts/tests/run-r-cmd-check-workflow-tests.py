@@ -499,8 +499,8 @@ def check_example(path: pathlib.Path) -> list[str]:
     if not isinstance(doc, dict):
         return [f"{path}: not a YAML mapping"]
 
-    if "@v2" not in text:
-        errors.append(f"{path}: caller stub must pin @v2")
+    if "@v3" not in text:
+        errors.append(f"{path}: caller stub must pin @v3")
 
     jobs = doc.get("jobs") or {}
     if "R-CMD-check" not in jobs:

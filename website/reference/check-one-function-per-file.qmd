@@ -41,7 +41,7 @@ on:
   workflow_dispatch:
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-one-function-per-file.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-one-function-per-file.yml@v3
     # with:
     #   runs-on: private-runner  # self-hosted runner label (private repositories only)
 ```

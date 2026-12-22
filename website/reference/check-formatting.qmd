@@ -60,7 +60,7 @@ on:
   workflow_dispatch:
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-formatting.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-formatting.yml@v3
     # with:
     #   version: '0.10.0'
     #   path: 'R'
