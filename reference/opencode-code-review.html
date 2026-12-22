@@ -1734,9 +1734,18 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="failure-reporting">Failure reporting</h2>
 <p>The workflow classifies each run’s outcome into two kinds:</p>
 <ul>
-<li><strong>review</strong> — the agent exited 0 with non-empty output, posted as a comment.</li>
-<li><strong>failed</strong> — anything else (non-zero exit, empty output). The failure comment always begins <code>OpenCode review failed:</code> and includes the raw CLI stderr for triage.</li>
+<li><code>review</code> — the agent exited 0 with a supported review, posted as a comment.</li>
+<li><code>failed</code> — anything else: a non-zero exit, empty output, or a refused review. The failure comment always begins <code>OpenCode review failed:</code> and includes the raw CLI stderr for triage.</li>
 </ul>
+<p>A finished run is refused as failed in these cases (<a href="https://github.com/Morrison-Lab/gha/issues/2558">gha#2558</a>):</p>
+<ul>
+<li>its text states no verdict;</li>
+<li>it reads as clean but carries no review-data block, or an unreadable one;</li>
+<li>it reads as clean, but the diff was cut at 400,000 bytes before the model saw it;</li>
+<li>it reads as clean, but an assessment is empty, repeats the prompt’s example, has fewer than six distinct words, or matches the other assessment;</li>
+<li>it reads as clean, but names none of the changed files.</li>
+</ul>
+<p>The refused text stays in the comment, folded and fenced, so nothing reads it as a verdict. A review passes without these tests when each review-data block asks for changes, as <code>NOT_CLEAN</code> does. With no readable block, the verdict section must open with a request for changes, such as <code>REQUEST_CHANGES</code> or “Needs more work”. Any other verdict is held to the clean rules. A posted review’s last line says how many of the changed files it names, such as <code>names 3 of 11 changed files</code>: read a clean review of a large pull request with a low count as a partial read.</p>
 <p>A missing API key skips with an <code>OpenCode review skipped</code> notice instead.</p>
 </section>
 <section id="concurrency" class="level2">

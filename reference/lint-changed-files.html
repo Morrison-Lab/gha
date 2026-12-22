@@ -1711,7 +1711,7 @@ cookieconsent.run({
 <td><code>preinstalled-toolchain</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>The runner already provides R with pak and has no sudo, as a self-hosted runner does. Skips <code>setup-r</code> and <code>setup-r-dependencies</code> and installs the package’s dependencies (Suggests included), <code>gh</code>, <code>lintr</code> and <code>extra-packages</code> with pak. <code>install-quarto</code> then has no effect, and <code>apt-packages</code> must already be installed.</td>
+<td>The runner already provides R with pak and has no sudo, as a self-hosted runner does. Skips <code>setup-r</code> and <code>setup-r-dependencies</code> and installs the package’s dependencies (Suggests included), <code>gh</code>, <code>lintr</code> and <code>extra-packages</code> with pak. <code>install-quarto</code> then has no effect, and <code>apt-packages</code> must already be installed. Implied on a self-hosted runner, including one the <code>CI_RUNNER</code> variable picks, so a caller rarely sets it.</td>
 </tr>
 <tr class="even">
 <td><code>runs-on</code></td>

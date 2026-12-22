@@ -1667,7 +1667,7 @@ cookieconsent.run({
 <td><code>preinstalled-toolchain</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>The runner already provides R and has no sudo, as a self-hosted runner does. Skips the R setup step.</td>
+<td>The runner already provides R and has no sudo, as a self-hosted runner does. Skips the R setup step. Implied on a self-hosted runner, including one the <code>CI_RUNNER</code> variable picks, so a caller rarely sets it.</td>
 </tr>
 </tbody>
 </table>
