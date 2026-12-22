@@ -73,6 +73,11 @@ WRITE_RE = re.compile(
 )
 ALLOW_RE = re.compile(r"<!--\s*check-write-idiom:\s*allow(?:\s*:.*?)?\s*-->")
 
+UNCHANGED_NOTE = (
+    " (This line is not new, but the change edits its paragraph. Fix it too if "
+    "that is a small edit.)"
+)
+
 MESSAGE = (
     '"Write ..." means derive, express, state or give here; name the action '
     'literally ("Derive an expression for", "Express", "State", "Give") '
@@ -155,10 +160,47 @@ class Report(NamedTuple):
     files: int
     lines: int
     skipped: bool
+    # Findings on the lines a diff leaves alone in a paragraph it edits.
+    nearby: Tuple[Tuple[str, Finding], ...] = ()
+
+
+# How a check treats the unchanged lines of a paragraph the diff edits
+# (gha#2269): not read, reported as warnings, or judged like an added line.
+PARAGRAPH_MODES = ("off", "warn", "fail")
+
+# A line that is a block of its own: a heading, a table row, a div fence, or a
+# code fence. An edit to one table row says nothing about the next row.
+_OWN_BLOCK_RE = re.compile(r"^[ \t>]*(?:#{1,6}(?:\s|$)|\||:::|```|~~~)")
+_LIST_ITEM_RE = re.compile(r"^[ \t>]*(?:[-*+]|\(?(?:\d+|[A-Za-z])[.)])[ \t]")
+_BLANK_RE = re.compile(r"^[ \t>]*$")
+
+
+def edited_paragraphs(lines: List[str], keep: Set[int]) -> Set[int]:
+    """The line numbers of every paragraph or list item that holds a line of ``keep``."""
+    out: Set[int] = set()
+    block: List[int] = []
+
+    def close() -> None:
+        if not keep.isdisjoint(block):
+            out.update(block)
+        block.clear()
+
+    for number, text in enumerate(lines, 1):
+        if _BLANK_RE.match(text):
+            close()
+            continue
+        alone = _OWN_BLOCK_RE.match(text)
+        if alone or _LIST_ITEM_RE.match(text):
+            close()
+        block.append(number)
+        if alone:
+            close()
+    close()
+    return out
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool, scan=None) -> Report:
+              whole_tree: bool, scan=None, paragraphs: bool = False) -> Report:
     """Scan the added lines since ``base_ref``, or every line when whole-tree.
 
     ``scan`` is the per-file scanner (default ``scan_file``), so a sibling check
@@ -167,6 +209,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     ``keep`` the set of added line numbers (``None`` for a whole-tree scan),
     and its findings are reported as returned, not filtered to ``keep``. One
     with a true ``wants_path`` too is called as ``scan(content, keep, path)``.
+
+    With ``paragraphs``, a finding on an unchanged line of a paragraph that
+    holds an added line goes into the report's ``nearby``. A scanner with
+    ``wants_scope`` has none.
     """
     scan = scan or scan_file
     wanted: Dict[str, Optional[Set[int]]] = {}
@@ -195,6 +241,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                            if not (text.strip() and text in deleted)}
 
     findings: List[Tuple[str, Finding]] = []
+    nearby: List[Tuple[str, Finding]] = []
     files = lines = 0
     for rel in sorted(wanted):
         content = diffscope.read_lines(rel)
@@ -209,10 +256,13 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             args = (rel,) if getattr(scan, "wants_path", False) else ()
             findings.extend((rel, f) for f in scan(content, keep, *args)[0])
             continue
+        near = edited_paragraphs(content, keep) if paragraphs and keep else set()
         for finding in scan(content)[0]:
             if keep is None or finding.line in keep:
                 findings.append((rel, finding))
-    return Report(findings, files, lines, False)
+            elif finding.line in near:
+                nearby.append((rel, finding))
+    return Report(findings, files, lines, False, tuple(nearby))
 
 
 def main(scan=None, prefix: str = "CWI_", name: str = "write-idiom",
@@ -234,9 +284,14 @@ def main(scan=None, prefix: str = "CWI_", name: str = "write-idiom",
     fail = diffscope.env_flag(prefix + "FAIL",
                               _DEFAULT_FAIL if default_fail is None else default_fail)
     whole_tree = diffscope.env_flag(prefix + "WHOLE_TREE", False)
+    paragraphs = os.environ.get(prefix + "PARAGRAPHS", "").strip().lower() or "off"
+    if paragraphs not in PARAGRAPH_MODES:
+        print(f"::error::{prefix}PARAGRAPHS must be one of "
+              f"{', '.join(PARAGRAPH_MODES)}, got {paragraphs!r}.")
+        return 2
     describe = format_finding or format_message
 
-    report = run_check(base_ref, globs, ignores, whole_tree, scan)
+    report = run_check(base_ref, globs, ignores, whole_tree, scan, paragraphs != "off")
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -252,20 +307,24 @@ def main(scan=None, prefix: str = "CWI_", name: str = "write-idiom",
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.lines} line(s) across {report.files} file(s) "
           f"(scope: {scope}).")
-    if not report.findings:
+    if not report.findings and not report.nearby:
         print(clean)
         return 0
 
     blocking = False
-    for rel, finding in report.findings:
+    found = [(rel, finding, False) for rel, finding in report.findings]
+    found += [(rel, finding, True) for rel, finding in report.nearby]
+    for rel, finding, unchanged in sorted(found, key=lambda f: (f[0], f[1].line)):
         rule = getattr(finding, "rule", None)
         hard = rule in always_fail
         errors = hard or (fail and rule not in warn_only)
+        if unchanged:
+            errors = errors and paragraphs == "fail"
         blocking = blocking or errors
         severity = "error" if errors else "warning"
         print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
-              f"{describe(finding)}")
-    print(f"\n{len(report.findings)} line(s) {summary}")
+              f"{describe(finding)}{UNCHANGED_NOTE if unchanged else ''}")
+    print(f"\n{len(found)} line(s) {summary}")
     return 1 if blocking else 0
 
 

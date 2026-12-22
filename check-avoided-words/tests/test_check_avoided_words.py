@@ -683,7 +683,7 @@ def _repo(tmp_path):
 def _main_env(monkeypatch, repo, **extra):
     monkeypatch.chdir(repo)
     for key in ("CAW_BASE_REF", "CAW_GLOBS", "CAW_PATHS_IGNORE", "CAW_FAIL",
-                "CAW_WHOLE_TREE"):
+                "CAW_WHOLE_TREE", "CAW_PARAGRAPHS"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("CAW_BASE_REF", "HEAD")
     for key, value in extra.items():
@@ -747,6 +747,94 @@ def test_write_idiom_prefix_is_not_read(tmp_path, monkeypatch, capsys):
     assert wi.main() == 0
 
 
+# -- unchanged lines of a paragraph the diff edits (gha#2269) ----------------
+
+OLD = "The first thing is here.\nIt stands.\n\nAnother thing, elsewhere.\n"
+
+
+def _edited_page(tmp_path, monkeypatch, old, new, **env):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text(old)
+    git("add", "-A")
+    git("commit", "-q", "-m", "page")
+    (repo / "page.qmd").write_text(new)
+    git("add", "-A")
+    _main_env(monkeypatch, repo, **env)
+
+
+@pytest.mark.parametrize("mode, code, severity", [
+    ("", 0, None), ("off", 0, None), ("warn", 0, "warning"), ("fail", 1, "error"),
+])
+def test_paragraph_modes(tmp_path, monkeypatch, capsys, mode, code, severity):
+    _edited_page(tmp_path, monkeypatch, OLD, OLD.replace("It stands.", "It stays."),
+                 CAW_PARAGRAPHS=mode)
+    assert wi.main() == code
+    out = capsys.readouterr().out
+    if severity is None:
+        assert "::" not in out
+    else:
+        assert f"::{severity} file=page.qmd,line=1::" in out
+        assert "This line is not new" in out
+    assert "line=4" not in out
+
+
+def test_paragraph_warn_still_fails_an_added_line(tmp_path, monkeypatch, capsys):
+    _edited_page(tmp_path, monkeypatch, OLD, OLD.replace("It stands.", "It is a thing."),
+                 CAW_PARAGRAPHS="warn")
+    assert wi.main() == 1
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=1::" in out
+    added = next(x for x in out.splitlines() if "::error file=page.qmd,line=2::" in x)
+    assert "This line is not new" not in added
+
+
+def test_paragraph_fail_respects_fail_off_and_warn_only_rules(tmp_path, monkeypatch, capsys):
+    old = "See the table above.\nThe normal distribution.\nIt stands.\n"
+    _edited_page(tmp_path, monkeypatch, old, old.replace("stands", "stays"),
+                 CAW_PARAGRAPHS="fail", CAW_FAIL="false")
+    assert wi.main() == 0
+    monkeypatch.setenv("CAW_FAIL", "true")
+    capsys.readouterr()
+    assert wi.main() == 1
+    out = capsys.readouterr().out
+    assert "::error file=page.qmd,line=1::" in out
+    assert "::warning file=page.qmd,line=2::" in out
+
+
+def test_paragraph_mode_ignores_a_moved_paragraph(tmp_path, monkeypatch, capsys):
+    first, second = OLD.split("\n\n")
+    _edited_page(tmp_path, monkeypatch, OLD, second + "\n" + first + "\n",
+                 CAW_PARAGRAPHS="fail")
+    assert wi.main() == 0
+
+
+def test_unknown_paragraph_mode_is_an_error(tmp_path, monkeypatch, capsys):
+    _edited_page(tmp_path, monkeypatch, OLD, OLD, CAW_PARAGRAPHS="yes")
+    assert wi.main() == 2
+    assert "CAW_PARAGRAPHS must be one of" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text, line, expected", [
+    ("a\nb\n\nc", 1, {1, 2}),
+    ("a\n  \nb", 1, {1}),
+    ("# H\na\nb", 3, {2, 3}),
+    ("a\n# H\nb", 2, {2}),
+    ("- a\n  b\n- c", 2, {1, 2}),
+    ("- a\n  b\n- c", 3, {3}),
+    ("1. a\n2. b", 1, {1}),
+    ("(a) x\n(b) y", 1, {1}),
+    ("intro:\n- a", 1, {1}),
+    ("::: {#def-x}\na\nb\n:::\nc", 2, {2, 3}),
+    ("a\n```r\nx\n```\nb", 1, {1}),
+    ("| a |\n| b |", 1, {1}),
+    ("> a\n> b\n>\n> c", 1, {1, 2}),
+    ("**a** b\nc", 2, {1, 2}),
+    ("a\nb", 9, set()),
+])
+def test_edited_paragraphs(text, line, expected):
+    assert wi.engine.edited_paragraphs(text.split("\n"), {line}) == expected
+
+
 # -- the action, the workflow and the script agree ---------------------------
 
 def test_defaults_agree_across_action_workflow_and_script():
@@ -757,11 +845,13 @@ def test_defaults_agree_across_action_workflow_and_script():
     assert wi._DEFAULT_FAIL is True
     assert "default: 'true'" in action
     assert re.search(r"fail:\n(?:.*\n)*?\s+default: true", workflow)
+    for text in (action, workflow):
+        assert re.search(r" paragraphs:\n(?: {4,}.*\n)*? +default: 'off'", text)
 
 
 def test_action_passes_every_input_to_the_script_under_the_caw_prefix():
     action = (_DIR / "action.yml").read_text()
-    for var in ("BASE_REF", "WHOLE_TREE", "GLOBS", "PATHS_IGNORE", "FAIL"):
+    for var in ("BASE_REF", "WHOLE_TREE", "GLOBS", "PATHS_IGNORE", "FAIL", "PARAGRAPHS"):
         assert f"CAW_{var}:" in action
 
 

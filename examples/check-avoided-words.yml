@@ -22,3 +22,4 @@ jobs:
       # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn on all but the always-failing rules (defaults to true)
+      # paragraphs: warn                        # also report the unchanged lines of an edited paragraph

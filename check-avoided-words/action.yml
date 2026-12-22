@@ -50,6 +50,13 @@ inputs:
       Set 'false' for warning annotations only; the `parenref`, `thing` and `vague`
       rules always fail.
     default: 'true'
+  paragraphs:
+    description: >-
+      What to do with the unchanged lines of a paragraph or list item that the
+      diff edits (gha#2269): 'off' (default) reads only added lines, 'warn'
+      reports a finding on an unchanged line as a warning, and 'fail' judges it
+      like an added line. An annotation gate fails on a warning too.
+    default: 'off'
 runs:
   using: composite
   steps:
@@ -66,4 +73,5 @@ runs:
         CAW_GLOBS: ${{ inputs.globs }}
         CAW_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CAW_FAIL: ${{ inputs.fail }}
+        CAW_PARAGRAPHS: ${{ inputs.paragraphs }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-avoided-words.py"
