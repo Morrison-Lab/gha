@@ -105,6 +105,7 @@ website:
           - reference/check-citation-authors.qmd
           - reference/check-swallowed-citations.qmd
           - reference/check-citation-locators.qmd
+          - reference/check-page-figures.qmd
           - reference/check-legend-position.qmd
           - reference/check-nested-python-calls.qmd
           - reference/check-table-captions.qmd

@@ -1,0 +1,64 @@
+name: Check page figures
+description: >-
+  Diff-scoped check that flags a notes page, read with its includes expanded,
+  that holds at least `min-divs` definitions and examples and no figure
+  (gha#2477). `<!-- check-page-figures: allow: <reason> -->` on the page, or
+  in a file it includes, exempts it. Warns by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only pages that show a line added since
+      this ref are checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      report every such page the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Read every page the globs match, instead of only the pages that show a
+      line added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of the pages to read. Git pathspecs match
+      at any depth, so this is recursive by default. A file whose name starts
+      with `_` is read only through the pages that include it.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a page of definitions and examples has no figure
+      (else non-blocking). Defaults to 'false'.
+    default: 'false'
+  min-divs:
+    description: Fewest definition and example divs of a page that is judged.
+    default: '3'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check page figures
+      shell: bash
+      env:
+        CPF_BASE_REF: ${{ inputs.base-ref }}
+        CPF_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CPF_GLOBS: ${{ inputs.globs }}
+        CPF_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CPF_FAIL: ${{ inputs.fail }}
+        CPF_MIN_DIVS: ${{ inputs.min-divs }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-page-figures.py"

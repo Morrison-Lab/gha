@@ -14,7 +14,9 @@ on:
     types: [completed]
 
 jobs:
-  deploy:
+  # The job id names the check run on main's commit. audit_slide_readiness.py
+  # leaves it out, so a PR's preview does not hold a tag slide (gha#2631).
+  preview-deploy:
     # timeout-minutes is defined in the reusable workflow
     permissions:
 

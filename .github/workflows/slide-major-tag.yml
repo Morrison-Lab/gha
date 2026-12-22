@@ -129,8 +129,9 @@ jobs:
           echo "Tagging the checked commit $GITHUB_SHA."
 
       # Readiness bar from CLAUDE.md: every check run on this commit is green
-      # or skipped, none pending. Dependabot updater runs and this job are
-      # exempt (see audit_slide_readiness.py). An automatic run applied the
+      # or skipped, none pending. Dependabot updater runs, the site-preview
+      # jobs, and this job are exempt (see audit_slide_readiness.py). An
+      # automatic run applied the
       # same bar in decide_auto_slide.py.
       - name: Require every check run on this commit to be green
         if: github.event_name == 'workflow_dispatch'

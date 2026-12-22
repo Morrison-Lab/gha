@@ -4,12 +4,15 @@
 `slide-major-tag.yml` tags `$GITHUB_SHA`, and the standing tag-slide policy in
 CLAUDE.md sets the readiness bar: every check run on that exact commit is
 green or skipped, none pending.
-Two kinds of run are exempt:
+Three kinds of run are exempt:
 
 - Dependabot updater runs, named `Dependabot`.
   They are not tests of the commit and can stay in progress for a long time
   (coordinator, 2026-10-28).
 - The slide job itself, which is in progress by definition.
+- The two site-preview jobs that `workflow_run` starts.
+  GitHub records such a run against main's commit whatever pull request it
+  serves, so it says nothing about the commit being tagged (gha#2631).
 
 The check fails closed: a listing shorter than the API's `total_count`,
 or one with no runs at all, is an error, not a clean bill.
@@ -29,7 +32,13 @@ import sys
 import urllib.request
 from collections.abc import Callable
 
-DEFAULT_EXEMPT = ("Dependabot",)
+PREVIEW_RUNS = (
+    "preview-equations / gate",
+    "preview-equations / check",
+    "preview-deploy / gate",
+    "preview-deploy / deploy",
+)
+DEFAULT_EXEMPT = ("Dependabot", *PREVIEW_RUNS)
 PASSING = ("success", "skipped", "neutral")
 PAGE_SIZE = 100
 
@@ -107,7 +116,7 @@ def main() -> int:
         "--exempt",
         action="append",
         default=[],
-        help="check run name to ignore; Dependabot is always ignored",
+        help="check run name to ignore; Dependabot and site-preview runs are always ignored",
     )
     args = parser.parse_args()
     token = os.environ.get("GITHUB_TOKEN", "")
