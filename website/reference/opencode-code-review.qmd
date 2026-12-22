@@ -32,7 +32,9 @@ review.
 | `checkout-submodules` | boolean | `false` | Check out git submodules. |
 | `opencode-model` | string | `'opencode/big-pickle'` | Model passed to `opencode run -m`. |
 | `opencode-version` | string | `'1.18.21'` | opencode CLI release installed at run time. |
-| `opencode-attempts` | string | `'3'` | Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)); auth, quota, and other failures are never retried. |
+| `opencode-attempts` | string | `'3'` | Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)); A silent hang is retried too (see `opencode-stall-seconds`); auth, quota, and other failures are never retried. |
+| `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns the check off. |
+| `opencode-fallback-model` | string | `''` | Model for the attempts after a hung one. Empty keeps `opencode-model`. |
 
 ## Secrets
 
@@ -129,6 +131,8 @@ jobs:
     #   checkout-submodules: true
     #   opencode-model: opencode/big-pickle
     #   opencode-attempts: '3'
+    #   opencode-stall-seconds: '300'
+    #   opencode-fallback-model: ''
     #   prompt-addendum: |
     #     Repo-specific review guidance.
 ```

@@ -45,6 +45,8 @@ mkdir -p "$HOME/.opencode/bin"
 cat > "$HOME/.opencode/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 state="$RETRY_TEST_STATE"
+prev=""
+for a in "$@"; do [ "$prev" = "-m" ] && echo "$a" >> "$state.models"; prev="$a"; done
 n=$(( $(cat "$state.count" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$state.count"
 kind=$(sed -n "${n}p" "$state")
@@ -55,6 +57,12 @@ case "$kind" in
   # the real failure is a different stderr error. Must NOT retry.
   textnet) printf 'The retry greps for finish_reason: network_error here.\n'
            echo "Error: 500 Internal" >&2; exit 1 ;;
+  # gha#2573: the session banner on stderr, then silence.
+  hang) echo "> plan * model" >&2; sleep 4; exit 1 ;;
+  # Narrates on stderr but takes longer than the stall window: must not
+  # be killed.
+  chatty) echo "> plan * model" >&2; echo "read file" >&2; sleep 2
+          printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
   ok)   printf '# review\n\n### Verdict\nAPPROVE\n' ; exit 0 ;;
   *)    echo "unknown kind '$kind'" >&2; exit 70 ;;
 esac
@@ -81,6 +89,7 @@ run_scenario() {
     export PATH="$tmp/bin:$PATH"
     export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL=m \
       OPENCODE_ATTEMPTS="$attempts" RETRY_SLEEP_SECONDS=0 \
+      OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
       RETRY_TEST_STATE="$state_file" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
@@ -134,5 +143,38 @@ run_scenario badinput 99 "$tmp/s-badinput.tsv"
 # Validation fires inside the captured region before any attempt runs, so
 # rc=2 with attempts still emitted (defined) and no CLI invocation.
 assert_outputs badinput 2 1
+
+# gha#2573: a silent hang is killed after the stall window and retried,
+# on the fallback model when one is set.
+printf 'hang\nok\n' > "$tmp/s-hang.tsv"
+STALL=1 FALLBACK=fb run_scenario hang 3 "$tmp/s-hang.tsv"
+assert_outputs hang 0 2
+got_models=$(tr '\n' ' ' < "$tmp/s-hang.tsv.models")
+if [[ "$got_models" != "m fb " ]]; then
+  echo "FAIL [hang]: expected models 'm fb ', got '$got_models'" >&2
+  exit 1
+fi
+
+printf 'hang\nhang\nhang\n' > "$tmp/s-hangall.tsv"
+STALL=1 run_scenario hangall 3 "$tmp/s-hangall.tsv"
+assert_outputs hangall 124 3
+if [[ "$(sort -u "$tmp/s-hangall.tsv.models")" != "m" ]]; then
+  echo "FAIL [hangall]: with no fallback every attempt must use opencode-model" >&2
+  exit 1
+fi
+
+# A review narrating its tool calls is slow, not hung.
+printf 'chatty\n' > "$tmp/s-chatty.tsv"
+STALL=1 run_scenario chatty 3 "$tmp/s-chatty.tsv"
+assert_outputs chatty 0 1
+
+# opencode-stall-seconds 0 turns the watchdog off: the hang fails once.
+printf 'hang\nok\n' > "$tmp/s-nostall.tsv"
+STALL=0 run_scenario nostall 3 "$tmp/s-nostall.tsv"
+assert_outputs nostall 1 1
+
+printf 'ok\n' > "$tmp/s-badstall.tsv"
+STALL=x run_scenario badstall 3 "$tmp/s-badstall.tsv"
+assert_outputs badstall 2 1
 
 echo "All opencode run-step retry scenarios passed."
