@@ -5948,6 +5948,16 @@ GitHub counts a skipped required check as passing, so a gray
 `require-review` keeps the gray skip because it attests delivery, and the
 skip notice was delivered.
 
+To get a review after a quota skip, re-run **all** jobs of the run
+(`POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun`) or push a new commit.
+"Re-run failed jobs" repeats only `require-clean-verdict`,
+because the skipped `claude-review` job concluded `success`
+(gha#2268, measured on run 46797415969).
+It starts no new review, so the gate passes only if a fallback review
+or a newer clean review of the head has been recorded since.
+A `/review` comment also works,
+except on a PR that edits a top-level workflow file, where it is skipped (gha#921).
+
 Consumers requiring server-side merge blocking can add
 `review / require-clean-verdict` to branch protection / repository ruleset
 required checks.
