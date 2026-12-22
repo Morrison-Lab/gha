@@ -125,8 +125,10 @@ _ABBREV_RE = re.compile(_abbrev_pattern(_ABBREVS))
 # The lowercase section, chapter, equation, figure, volume and number locators
 # (`[@key, sec. 4.2]`) are protected by the same rule (gha#2042), at the same
 # cost: `The answer is no. 2 of the cases fail.` is no longer split.
+# So are the other forms Pandoc reads as those locators, plurals and `chap.`
+# included, in either case (gha#2303).
 _LOCATOR_RE = re.compile(
-    r"(?<!\w)(p|sec|ch|eq|fig|vol|no)\.(?=\s+\d)"
+    r"(?<!\w)(p|(?i:(?:ch|chap|sec|eq|fig|vol|no|para)s?|bk))\.(?=\s+\d)"
 )
 
 # Lowercase abbreviation forms, protected ONLY on the lowercase-follower branch
