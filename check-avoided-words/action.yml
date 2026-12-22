@@ -6,7 +6,8 @@ description: >-
   "recently" (psw#418; Google developer documentation style guide), and a
   generic placeholder set such as "domain A" (psw#427), and "score" for a
   linear predictor (write "log-odds" or "linear predictor"; gha#1568), and British
-  spellings such as "colour" outside quotes, titles and links (gha#2095). Skips code
+  spellings such as "colour" outside quotes, titles and links (gha#2095), and a
+  denial before its claim, "is not X, it is Y" (gha#1992). Skips code
   fences and spans, HTML comments and front matter. Scoped to lines a diff
   adds (an added line whose exact text was also deleted in the same diff
   counts as moved). Fails by default; the trailing-parenthetical-link, "thing" and vague-attribution

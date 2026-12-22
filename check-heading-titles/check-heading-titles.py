@@ -176,7 +176,8 @@ TITLE_ATTR_RE = re.compile(r"""(?<![\w-])title\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 NAME_ATTR_RE = re.compile(r"""(?<![\w-])name\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 # The divs that Quarto writes as \\begin{definition}[title] in a PDF.
 THEOREM_DIV_RE = re.compile(r"#(?:thm|lem|cor|prp|cnj|def|exm|exr|rem|sol|alg)-"
-                            r"|(?<![\w-])\.(?:proof|remark|solution)(?![\w-])")
+                            r"|(?<![\w-])\.(?:proof|remark|solution)(?![\w-])"
+                            r"|^\s*(?:proof|remark|solution)\s*$")
 # Pandoc's rule for dollar math: no space just inside either dollar sign, and
 # no digit after the closing one, so "$5 or $6" is not math.
 MATH_SPAN_RE = re.compile(r"(?<!\\)\$(?!\s)([^$]+)(?<![\s\\])\$(?!\d)|\\\((.+?)\\\)")

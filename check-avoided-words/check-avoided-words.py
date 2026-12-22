@@ -306,22 +306,33 @@ ADD_SUBTRACT_RE = re.compile(
 )
 
 
-# A denial and then the claim it makes way for (gha#1992). In the "but" form
-# both halves open with an article, so "is not tight, but it needs no
-# independence", which states two facts, passes.
+# A denial and then the claim it makes way for (gha#1992), read from the start
+# of its sentence. A word such as "when" or "because" before the denial makes
+# it a condition ("When the matrix is not invertible, it is singular"), so that
+# sentence passes. In the "but" form both halves open with an article, so
+# "is not tight, but it needs no independence", which states two facts, passes.
+_CONDITION = (r"(?:when|whenever|if|because|since|as|although|though|while|unless|until|once"
+              r"|where|wherever|whether|that|which|who|whose|for)\b")
 DENIAL_RE = re.compile(
-    r"(?i)\b(?P<phrase>(?:is|are|was|were) not\s(?:"
-    r"[^,;:.!?()]{1,70}[,;]\s(?:it|they|this|that|he|she)\s(?:is|are|was|were)\b"
-    r"|an?\s[^,;:.!?()]{1,70},?\sbut\san?\s))"
+    r"(?i)(?:^|(?<=[.!?;:]\s))[\s>*+-]*(?P<phrase>"
+    r"(?:(?!\b" + _CONDITION + r")[^.!?;:]){0,120}?\b(?:is|are|was|were) not\s(?:"
+    r"[^,;:.!?]{1,70}[,;]\s(?:it|they|this|that|he|she)\s(?:is|are|was|were)\b"
+    r"|an?\s[^,;:.!?]{1,70},?\sbut\san?\s)"
+    r"|not an?\s[^,;:.!?]{1,70},?\sbut\san?\s)"
 )
+# A line that opens a block, so the line before it does not run into it.
+BLOCK_START_RE = re.compile(r"^\s*(?:#|\||:::|[-*+]\s|\d+[.)]\s)")
+_LINK_RE = re.compile(r"\[([^\[\]]*)\]\([^()\s]*\)(?:\{[^}]*\})?")
+_MATH_RE = re.compile(r"\$[^$]+\$")
 # A named function with no noun after it (gha#1988): "the sigmoid is", or a
 # link whose text is only the name. What follows must end the noun phrase, so
 # "the softmax output" and "the logit of $p$" pass.
-_FUNCTION_NAME = r"(?:expit|logit|sigmoid|softmax|softplus|tanh|relu|probit|gelu|signum)"
+_FUNCTION_NAME = r"(?:expit|logit|logistic|sigmoid|softmax|softplus|tanh|relu|probit|gelu|signum)"
 FUNCNAME_RE = re.compile(
     r"(?i)(?<!called )(?<!called the )"
     r"(?P<phrase>\bthe [*_]{0,2}" + _FUNCTION_NAME + r"[*_]{0,2}(?![\w-])"
-    r"|\[(?:the )?" + _FUNCTION_NAME + r"\](?:\([^)\s]*\)|\{[^}]*\}))"
+    r"|\[(?:the )?" + _FUNCTION_NAME + r"\](?:\([^)\s]*\)(?:\{[^}]*\})?|\{[^}]*\}))"
+    r"(?!\s*(?:,|and\b|or\b)[^.;:]{1,60}\bfunctions\b)"
     r"(?=\s*(?:$|[.,;:)]|(?:is|are|was|turns?|maps?|gives?|takes?|has|sends?|returns?"
     r"|squashes|approaches|and|or|at|to|that|which|whose|in|on|with|as|by|for)\b))"
 )
@@ -330,6 +341,11 @@ FUNCNAME_RE = re.compile(
 def _mask_counterexample(masked: str) -> str:
     """Blank a line that a cross mark shows as a counterexample."""
     return "" if "\u274c" in masked else masked
+
+
+def _plain_sentence(masked: str) -> str:
+    """The line with each link read as its text and each formula as one word."""
+    return _MATH_RE.sub("M", _LINK_RE.sub(r"\1", _mask_counterexample(masked)))
 
 
 # Rules that fail the run whatever CAW_FAIL says (gha#1402: Ezra asked for a
@@ -432,7 +448,7 @@ RULES = (
 
 # Rule-specific masking applied before a rule's pattern runs.
 _PREMASK = {"british": _mask_british, "intercept": _mask_intercept,
-            "denial": _mask_counterexample, "funcname": _mask_counterexample}
+            "denial": _plain_sentence, "funcname": _mask_counterexample}
 
 
 class Finding(NamedTuple):
@@ -458,10 +474,12 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     found = [Finding(number, rule, phrase) for number, (rule, phrase) in hits]
     # A denial whose claim starts the next line, since the notes break lines at
     # clauses. It is reported on the line that makes the claim.
-    kept = dict(engine.scan_markdown(lines, lambda masked: [_mask_counterexample(masked)], ALLOW_RE)[0])
+    kept = dict(engine.scan_markdown(lines, lambda masked: [_plain_sentence(masked)], ALLOW_RE)[0])
     for number, line in kept.items():
         before = kept.get(number - 1, "")
-        if not before.strip() or not line.strip() or DENIAL_RE.search(before) or DENIAL_RE.search(line):
+        if not before.strip() or not line.strip() or before.lstrip().startswith(("#", "|", ":::")):
+            continue
+        if BLOCK_START_RE.match(line) or DENIAL_RE.search(before) or DENIAL_RE.search(line):
             continue
         hit = DENIAL_RE.search(f"{before.rstrip()} {line.lstrip()}")
         if hit:

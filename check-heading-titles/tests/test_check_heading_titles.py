@@ -265,6 +265,7 @@ def test_these_brackets_pass(tmp_path, body):
 @pytest.mark.parametrize("body", [
     "::: {#thm-x name=\"Values on $[0, 1]$\"}\nText.\n:::\n",
     "::: {.proof}\n#### Values on $[0, 1]$\n:::\n",
+    "::: proof\n#### Values on $[0, 1]$\n:::\n",
 ])
 def test_a_name_attribute_and_a_proof_title_are_flagged(tmp_path, body):
     assert [kind for kind, _ in kinds(tmp_path, body)] == ["bracket"]

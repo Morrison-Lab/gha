@@ -72,8 +72,10 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   State the claim, and add the contrast only if a reader needs it.
   The claim may start the next line.
   A line with the ❌ mark is a counterexample and passes.
-  Runs with `whole-tree: true` on 2026-12-22 found six,
-  five in lds and one in mds.
+  So does a denial inside a condition,
+  as in `When the matrix is not invertible, it is singular`.
+  Runs with `whole-tree: true` on 2026-12-22 found seven such sentences:
+  five in lds, one in mds, and one in mcs.
   Source: psw, "Say what it is before what it is not",
   and Ezra's review of lds, 2026-11-12
   ([#1992](https://github.com/Morrison-Lab/gha/issues/1992)).
@@ -83,7 +85,7 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   `the logit of $p$` names a value and passes.
   This rule only warns, whatever `fail` says, while it is in trial:
   runs with `whole-tree: true` on 2026-12-22 found 51 uses
-  in seven of 18 notes repositories, 35 of them in lds.
+  in seven of 18 notes repositories, 36 of them in lds.
   Source: psw, "Name a function with the word 'function'"
   ([#1988](https://github.com/Morrison-Lab/gha/issues/1988)).
 - **A definition crossref used as a noun.**

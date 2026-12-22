@@ -84,7 +84,7 @@ def found(text: str):
     ("Name two things that this argument omits.", "thing", "things"),
     ("The main thing to check is the residuals.", "thing", "thing"),
     ("At the score $\\eta$, the slope is 0.25.", "linpred", "score"),
-    ("The sigmoid turns any number into a probability.", "linpred", "score"),
+    ("The sigmoid function turns any score into a probability.", "linpred", "score"),
     ("A log-odds of 0 is a score of zero.", "linpred", "score"),
     ("The scores are the linear predictor of each class.", "linpred",
      "scores"),
@@ -301,6 +301,10 @@ def test_parenref_passes_a_see_link_that_adds_something(text):
     ("The padding is not a convention but an identity.", 1),
     ("The padding is not a convention,\nit is an identity.", 2),
     ("Such rows are not errors,\nthey are missing values.", 2),
+    ("Not a convention, but an identity.", 1),
+    ("The padding is not a [convention](a.qmd#def-x), it is an identity.", 1),
+    ("The value is not $f(x)$, it is $f(0)$.", 1),
+    ("The sum is one. The padding is not a convention, it is an identity.", 1),
 ])
 def test_denial_flags_a_denial_before_its_claim(text, line):
     assert found(text) == {line: ("denial", found(text)[line][1])}
@@ -312,6 +316,12 @@ def test_denial_flags_a_denial_before_its_claim(text, line):
     "This is not a list but can be passed on.",
     "The sum is not zero.\nIt is one.",
     "The sum is not zero,\n\nit is one.",
+    "When the matrix is not invertible, it is singular.",
+    "Because $X$ is not observed, it is treated as latent.",
+    "If $f$ is not convex,\nthis is harder.",
+    "A matrix that is not square, it is said, has no inverse.",
+    "# Rows that are not errors,\nthey are missing values.",
+    "The rows are not errors,\n- they are missing values.",
     "> \u274c The padding is not a convention, it is an identity.",
     "The padding is not a convention, it is an identity. <!-- check-avoided-words: allow -->",
 ])
@@ -323,6 +333,8 @@ def test_denial_passes(text):
     "The sigmoid turns any number into a probability.",
     "Apply the [softmax](mc.qmd#def-softmax), then take the log.",
     "Compare it with the ReLU.",
+    "This is the logistic.",
+    "Apply the [expit](x.qmd){.a}.",
 ])
 def test_funcname_flags_a_function_named_alone(text):
     assert [rule for rule, _ in found(text).values()] == ["funcname"]
@@ -335,9 +347,23 @@ def test_funcname_flags_a_function_named_alone(text):
     "The **log-odds**, also called the **logit**, of an event is large.",
     "The [sigmoid function](f.qmd#def-s) is smooth.",
     "A sigmoid-shaped curve.",
+    "Compare the sigmoid and tanh functions.",
+    "> \u274c The logit is the inverse of the logistic.",
 ])
 def test_funcname_passes(text):
     assert found(text) == {}
+
+
+def test_denial_fails_and_funcname_only_warns():
+    assert "denial" not in wi.WARN_ONLY
+    assert "funcname" in wi.WARN_ONLY
+
+
+def test_denial_stays_fast_on_a_long_line():
+    start = time.monotonic()
+    assert found("the sum is not " * 5000) == {}
+    assert found("a. b " * 5000 + "is not") == {}
+    assert time.monotonic() - start < 5
 
 
 def test_parenref_stays_fast_on_a_long_line():
