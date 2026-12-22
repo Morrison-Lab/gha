@@ -30,7 +30,8 @@ passes either limit, when the diff adds a line to the page or to a file it
 includes. The finding sits on the first added line. A moved line, and a line
 whose only change is to its spelling or its inline links, does not count as
 added (``diffscope.DeletedTexts``), so repointing links on a long page is not
-flagged.
+flagged. Nor does an include line whose only change is to the folder of a file
+that moved, since the page includes the same file as before (gha#2624).
 
 What is not flagged: a page the diff did not touch, and a page carrying
 ``<!-- check-page-length: allow -->`` anywhere in its own file.
@@ -196,16 +197,40 @@ def format_message(f: Finding) -> str:
             f"the new pages")
 
 
-def parse_diff(diff: str) -> Dict[str, List[int]]:
+def include_names(text: str) -> str:
+    """``text`` with each include's folder dropped, leaving the file name."""
+    return INCLUDE_RE.sub(
+        lambda m: f"{{{{< include {os.path.basename(m.group(1))} >}}}}", text)
+
+
+def follows_moved_file(text: str, deleted: Set[str], path: str, root: str) -> bool:
+    """Whether ``text`` only repoints an include at a file that moved.
+
+    A deleted line must match it in all but the include's folder, and the file
+    that line named must be gone. If the old file is still there, the new path
+    names a different file, which may be longer.
+    """
+    if not INCLUDE_RE.search(text):
+        return False
+    names = include_names(text)
+    return any(include_names(old) == names
+               and not any(resolve_include(m.group(1), path, root)
+                           for m in INCLUDE_RE.finditer(old))
+               for old in deleted)
+
+
+def parse_diff(diff: str, root: str = ".") -> Dict[str, List[int]]:
     """``{path: [added line numbers]}`` of non-blank added lines.
 
     A line whose text the diff also deleted (a moved line, a spelling-only
     fix, or a line whose only change is to its inline links) adds nothing to
-    the page, so it is left out: a link repoint does not lengthen a page.
+    the page, so it is left out: a link repoint does not lengthen a page. An
+    include line that only follows a moved file is left out too (gha#2624).
     """
     added, deleted = diffscope.parse_diff(diff)
     return {path: [n for n, text in sorted(lines.items())
-                   if text.strip() and text not in deleted]
+                   if text.strip() and text not in deleted
+                   and not follows_moved_file(text, deleted, path, root)]
             for path, lines in added.items()}
 
 

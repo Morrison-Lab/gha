@@ -170,6 +170,36 @@ def test_moved_line_on_a_long_page_is_not_flagged(repo):
     assert cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000).findings == []
 
 
+def repoint_include(repo, page):
+    """Commit the page with its include read from shared/ instead."""
+    page.write_text(page.read_text().replace("_sub.qmd", "shared/_sub.qmd"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "repoint")
+
+
+def test_include_of_a_moved_file_is_not_flagged(repo):
+    """The page includes the same file from its new folder (gha#2624)."""
+    page, sub = make_page(repo, 20)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "base")
+    (repo / "shared").mkdir()
+    sub.rename(repo / "shared" / "_sub.qmd")
+    repoint_include(repo, page)
+    assert cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000).findings == []
+
+
+def test_include_of_a_same_named_other_file_is_flagged(repo):
+    """The old file is still there, so the page now includes another one."""
+    page, sub = make_page(repo, 20)
+    (repo / "shared").mkdir()
+    (repo / "shared" / "_sub.qmd").write_text(sub.read_text())
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "base")
+    repoint_include(repo, page)
+    rep = cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000)
+    assert [r for r, _ in rep.findings] == ["page.qmd"]
+
+
 def test_allow_marker_exempts_the_page(repo):
     page, sub = make_page(repo, 20, marker="<!-- check-page-length: allow -->\n")
     git(repo, "add", "."); git(repo, "commit", "-qm", "base")

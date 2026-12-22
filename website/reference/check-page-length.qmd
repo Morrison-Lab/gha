@@ -48,6 +48,9 @@ when the pull request adds a non-blank line to the page or to a file it includes
 The finding sits on the first added line in the page itself,
 or on line 1 when only an included file changed.
 A page the diff did not touch is not reflagged, so nothing is swept.
+An include line whose only change is the folder of a file that moved
+does not count as an added line,
+because the page includes the same file as before.
 `<!-- check-page-length: allow -->` anywhere in the page's own file exempts it.
 
 With no `base-ref`, or when the diff cannot be computed,
