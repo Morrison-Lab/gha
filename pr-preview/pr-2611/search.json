@@ -12051,23 +12051,11 @@
     ]
   },
   {
-    "objectID": "reference/check-literal-math-letters.html#suggestions-from-the-macros-file",
-    "href": "reference/check-literal-math-letters.html#suggestions-from-the-macros-file",
+    "objectID": "reference/check-literal-math-letters.html#rules-a-caller-turns-on",
+    "href": "reference/check-literal-math-letters.html#rules-a-caller-turns-on",
     "title": "check-literal-math-letters.yml",
-    "section": "Suggestions from the macros file",
-    "text": "Suggestions from the macros file\nWithout macros-file, the check suggests macros from a short list of statistical roles, such as \\predvar for x. In a repository about sets or graphs, that advice is wrong (#2562).\nWith macros-file: 'latex-macros/macros.qmd', the message lists up to six macros in the file that print the flagged letter, with their meanings from the interpretations.tsv in the same directory:\nx -&gt; \\setelem [a generic element of a set],\nor \\predvar [predictor variable, observed value], or ... or 3 more\nPick the one whose meaning fits. Deprecated macros are left out, and a letter that no macro prints keeps its earlier message.",
-    "crumbs": [
-      "Overview",
-      "Reference",
-      "check-literal-math-letters.yml"
-    ]
-  },
-  {
-    "objectID": "reference/check-literal-math-letters.html#operators",
-    "href": "reference/check-literal-math-letters.html#operators",
-    "title": "check-literal-math-letters.yml",
-    "section": "Operators",
-    "text": "Operators\noperators: 'H' flags the letter where it is applied to an argument, as in H(p, q), H\\paren{p}, or E_{Y}[X], and names the macros that print that operator, such as \\entropyf{...} and \\crossentropyf{...}{...} (#2538). It applies in every mode, and whatever letters says. Name only letters that stand for one operator in the repository. In a whole-tree run over lds on 2026-12-22, some of the lines found with H wrote the hidden state of a neural network, and in mcs every line found with E wrote a predicate such as E(n).",
+    "section": "Rules a caller turns on",
+    "text": "Rules a caller turns on\nThe inputs macros-file and operators are empty by default. Each adds nothing until a caller sets it.\n\nSuggestions from the macros file\nWithout macros-file, the check suggests macros from a short list of statistical roles, such as \\predvar for x. In a repository about sets or graphs, that advice is wrong (#2562).\nWith macros-file: 'latex-macros/macros.qmd', the message lists up to six macros in the file that print the flagged letter, with their meanings from the interpretations.tsv in the same directory:\nx -&gt; \\setelem [a generic element of a set],\nor \\predvar [predictor variable, observed value], or ... or 3 more\nPick the one whose meaning fits. Deprecated macros are left out, and a letter that no macro prints keeps its earlier message.\n\n\nOperators\noperators: 'H' flags the letter where it is applied to an argument, as in H(p, q), H\\paren{p}, or E_{Y}[X], and names the macros that print that operator, such as \\entropyf{...} and \\crossentropyf{...}{...} (#2538). It applies in every mode, and whatever letters says. Name only letters that stand for one operator in the repository. In a whole-tree run over lds on 2026-12-22, some of the lines found with H wrote the hidden state of a neural network, and in mcs every line found with E wrote a predicate such as E(n).",
     "crumbs": [
       "Overview",
       "Reference",

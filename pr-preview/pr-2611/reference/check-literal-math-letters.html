@@ -1581,8 +1581,11 @@ cookieconsent.run({
   <ul>
   <li><a href="#scope" id="toc-scope" class="nav-link active" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  <li><a href="#rules-a-caller-turns-on" id="toc-rules-a-caller-turns-on" class="nav-link" data-scroll-target="#rules-a-caller-turns-on">Rules a caller turns on</a>
+  <ul class="collapse">
   <li><a href="#suggestions-from-the-macros-file" id="toc-suggestions-from-the-macros-file" class="nav-link" data-scroll-target="#suggestions-from-the-macros-file">Suggestions from the macros file</a></li>
   <li><a href="#operators" id="toc-operators" class="nav-link" data-scroll-target="#operators">Operators</a></li>
+  </ul></li>
   <li><a href="#false-positive-rate" id="toc-false-positive-rate" class="nav-link" data-scroll-target="#false-positive-rate">False-positive rate</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1647,17 +1650,21 @@ cookieconsent.run({
 <li>A passage about the notation must be in a <code>.notation</code> div to be exempt. A heading titled “Notation” is not enough.</li>
 </ul>
 </section>
-<section id="suggestions-from-the-macros-file" class="level2">
-<h2 class="anchored" data-anchor-id="suggestions-from-the-macros-file">Suggestions from the macros file</h2>
+<section id="rules-a-caller-turns-on" class="level2">
+<h2 class="anchored" data-anchor-id="rules-a-caller-turns-on">Rules a caller turns on</h2>
+<p>The inputs <code>macros-file</code> and <code>operators</code> are empty by default. Each adds nothing until a caller sets it.</p>
+<section id="suggestions-from-the-macros-file" class="level3">
+<h3 class="anchored" data-anchor-id="suggestions-from-the-macros-file">Suggestions from the macros file</h3>
 <p>Without <code>macros-file</code>, the check suggests macros from a short list of statistical roles, such as <code>\predvar</code> for <code>x</code>. In a repository about sets or graphs, that advice is wrong (<a href="https://github.com/Morrison-Lab/gha/issues/2562">#2562</a>).</p>
 <p>With <code>macros-file: 'latex-macros/macros.qmd'</code>, the message lists up to six macros in the file that print the flagged letter, with their meanings from the <code>interpretations.tsv</code> in the same directory:</p>
 <pre class="text"><code>x -&gt; \setelem [a generic element of a set],
 or \predvar [predictor variable, observed value], or ... or 3 more</code></pre>
 <p>Pick the one whose meaning fits. Deprecated macros are left out, and a letter that no macro prints keeps its earlier message.</p>
 </section>
-<section id="operators" class="level2">
-<h2 class="anchored" data-anchor-id="operators">Operators</h2>
+<section id="operators" class="level3">
+<h3 class="anchored" data-anchor-id="operators">Operators</h3>
 <p><code>operators: 'H'</code> flags the letter where it is applied to an argument, as in <code>H(p, q)</code>, <code>H\paren{p}</code>, or <code>E_{Y}[X]</code>, and names the macros that print that operator, such as <code>\entropyf{...}</code> and <code>\crossentropyf{...}{...}</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2538">#2538</a>). It applies in every mode, and whatever <code>letters</code> says. Name only letters that stand for one operator in the repository. In a whole-tree run over lds on 2026-12-22, some of the lines found with <code>H</code> wrote the hidden state of a neural network, and in mcs every line found with <code>E</code> wrote a predicate such as <code>E(n)</code>.</p>
+</section>
 </section>
 <section id="false-positive-rate" class="level2">
 <h2 class="anchored" data-anchor-id="false-positive-rate">False-positive rate</h2>
