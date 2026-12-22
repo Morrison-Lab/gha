@@ -70,7 +70,7 @@ ADVICE = (
 )
 
 ID_RE = re.compile(r"#(rem-[A-Za-z0-9_-]+)")
-ALLOW_RE = re.compile(r"<!--\s*check-results-in-remarks:\s*allow\s*-->", re.IGNORECASE)
+ALLOW_RE = re.compile(r"<!--\s*check-results-in-remarks:\s*allow(?:\s*:.*?)?\s*-->", re.IGNORECASE)
 CLAIM_RE = re.compile(
     r"\b(?:equals?|is\s+at\s+least|is\s+at\s+most|never|exactly\s+when|"
     r"if\s+and\s+only\s+if|iff|for\s+(?:every|all)|holds?|satisf(?:y|ies))\b",

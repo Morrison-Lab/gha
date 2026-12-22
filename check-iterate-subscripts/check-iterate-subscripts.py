@@ -75,7 +75,7 @@ DEFAULT_SYMBOLS = "vcoef steplen"
 DEFAULT_INDICES = r"t \iter"
 _DEFAULT_FAIL = True
 
-ALLOW_RE = re.compile(r"<!--\s*check-iterate-subscripts:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-iterate-subscripts:\s*allow(?:\s*:.*?)?\s*-->")
 
 
 class Finding(NamedTuple):

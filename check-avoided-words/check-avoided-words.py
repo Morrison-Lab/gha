@@ -157,7 +157,7 @@ _spec.loader.exec_module(engine)
 
 DEFAULT_GLOBS = engine.DEFAULT_GLOBS
 _DEFAULT_FAIL = True
-ALLOW_RE = re.compile(r"<!--\s*check-avoided-words:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-avoided-words:\s*allow(?:\s*:.*?)?\s*-->")
 
 POSITION_NOUNS = (
     "equation|formula|figure|table|result|theorem|lemma|corollary|definition|"

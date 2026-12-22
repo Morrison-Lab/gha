@@ -93,7 +93,7 @@ _DEFAULT_FAIL = True
 # Expansion steps allowed for one side; a runaway (a recursive macro) gives up.
 MAX_STEPS = 20000
 
-ALLOW_RE = re.compile(r"<!--\s*check-tautological-equations:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-tautological-equations:\s*allow(?:\s*:.*?)?\s*-->")
 DEFINES_MACRO_RE = re.compile(
     r"\\(?:providecommand|newcommand|renewcommand|def|DeclareMathOperator)(?![A-Za-z])")
 

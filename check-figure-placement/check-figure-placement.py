@@ -89,7 +89,7 @@ _DEFAULT_FAIL = True
 FIG_ID_RE = re.compile(r"\{[^}]*#(fig-[\w:.-]+)")
 CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*(fig-[\w:.-]+)")
 OWNER_RE = re.compile(r"#(?:exm|exr|sol)-")
-ALLOW_RE = re.compile(r"<!--\s*figure-placement:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*figure-placement:\s*allow(?:\s*:.*?)?\s*-->")
 
 UNCITED = ("Figure {id} is never cited. Fix: cite it with @{id} in a sentence "
            "that says what the reader should see in it")

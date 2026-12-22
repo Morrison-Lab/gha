@@ -89,7 +89,7 @@ for _stream in (sys.stdout, sys.stderr):
 DEFAULT_GLOBS = "*.qmd *.Rmd *.md"
 _DEFAULT_FAIL = True
 
-ALLOW_RE = re.compile(r"<!--\s*check-precedence-parens:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-precedence-parens:\s*allow(?:\s*:.*?)?\s*-->")
 
 # Each connective maps to its kind; two different kinds at one level are
 # flagged, and so is a repeated kind that is not associative.

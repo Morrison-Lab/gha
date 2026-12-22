@@ -47,7 +47,8 @@ The check does not count:
 - a `@sec-` crossref, which renders its own "Section n" label;
 - a link to a `#def-` div, since a term linked to its definition is ordinary prose;
 - a link inside a code fence, a code span, an HTML comment, or the YAML front matter;
-- a line carrying, or following, `<!-- check-title-references: allow -->`.
+- a line carrying, or following, `<!-- check-title-references: allow -->`;
+  a reason may follow, as in `allow: <reason>`.
 
 The check cannot see a book, article, or video, whose title lives off-site.
 The reviewer instruction in psw covers books, articles, and videos.

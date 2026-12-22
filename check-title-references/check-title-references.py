@@ -66,7 +66,7 @@ import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = engine.DEFAULT_GLOBS
 _DEFAULT_FAIL = True
-ALLOW_RE = re.compile(r"<!--\s*check-title-references:\s*allow\s*-->")
+ALLOW_RE = re.compile(r"<!--\s*check-title-references:\s*allow(?:\s*:.*?)?\s*-->")
 
 TYPE_WORDS = (
     "section|subsection|subsubsection|chapter|page|part|appendix|lecture|"

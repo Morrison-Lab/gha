@@ -98,11 +98,11 @@ THEOREM_DIV_RE = re.compile(
 
 # Directives
 FILE_OPT_OUT_RE = re.compile(
-    r"<!--\s*(?:check-informal-definitions|detect-informal-definitions):\s*ignore-file\s*-->",
+    r"<!--\s*(?:check-informal-definitions|detect-informal-definitions):\s*ignore-file(?:\s*:.*?)?\s*-->",
     re.IGNORECASE,
 )
 LINE_OPT_OUT_RE = re.compile(
-    r"<!--\s*(?:check-informal-definitions|detect-informal-definitions):\s*(?:allow|ignore|opt-out|disable)\s*-->",
+    r"<!--\s*(?:check-informal-definitions|detect-informal-definitions):\s*(?:allow|ignore|opt-out|disable)(?:\s*:.*?)?\s*-->",
     re.IGNORECASE,
 )
 
