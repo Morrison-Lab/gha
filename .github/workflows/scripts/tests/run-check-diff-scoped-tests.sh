@@ -330,5 +330,20 @@ grep -q "check-diff-scoped: phi                OK" /tmp/dsout && ok "phi passes 
                                                               || bad "cp1252 phi" "phi failed under cp1252 wrapper run"
 rm -rf "$d"
 
+# 16. The one-function rule runs too, and a second function in a changed file is a
+#     finding even inside a quoted string, as in gha#2602.
+d=$(make_real_clean_repo)
+(
+  cd "$d"
+  mkdir -p check-one-function-per-file
+  cp "$REPO_ROOT/check-one-function-per-file/check-one-function-per-file.py" check-one-function-per-file/
+  printf 'one() {\n  :\n}\ntext=\x27\ntwo() {\n  :\n}\n\x27\n' > pair.sh
+  git add -A; git commit -qm pair
+) >/dev/null 2>&1
+rc=$(run "$d" origin/main)
+[ "$rc" = 1 ] && ok "a second function in one file is a finding (1)" \
+              || bad "one-function check" "expected 1, got $rc"
+rm -rf "$d"
+
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
