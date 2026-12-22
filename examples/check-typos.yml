@@ -7,22 +7,24 @@
 # plus filename typos on paths the PR added or renamed). A first run
 # over an existing repo does not reflag years of drift. Pass base-ref: all
 # to scan the whole tree once you are ready to clean it.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check typos
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-typos.yml@v3
-    # with:
-    #   globs: '*.md *.qmd'                    # pathspecs to check (recursive)
-    #   paths-ignore: 'CHANGELOG.md,vendor/*'  # skip known-noisy paths
-    #   config: '_typos.toml'                  # explicit config; empty auto-discovers
-    #   fail: false                            # warn-only instead of blocking (defaults to true)
-    #   base-ref: all                          # whole-tree scan instead of the PR diff
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      base-ref: ${{ github.event_name == 'workflow_dispatch' && 'all' || '' }}
+      # globs: '*.md *.qmd'                    # pathspecs to check (recursive)
+      # paths-ignore: 'CHANGELOG.md,vendor/*'  # skip known-noisy paths
+      # config: '_typos.toml'                  # explicit config; empty auto-discovers
+      # fail: false                            # warn-only instead of blocking (defaults to true)

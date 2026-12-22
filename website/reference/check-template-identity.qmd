@@ -66,7 +66,8 @@ which defaults to the repository the workflow runs in.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -77,7 +78,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # no longer holds the template's repository URL, Pages URL, or a listed
 # literal. In the template itself it passes with a notice.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check template identity
 
 on:
@@ -87,8 +88,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-template-identity.yml@v3
     with:
       template: your-org/your-template  # owner/name of the template repo
