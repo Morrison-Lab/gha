@@ -12,7 +12,7 @@ A contour call is one of ``geom_contour``, ``geom_contour_filled``,
 ``.contour(`` and ``.contourf(``), ``Plot.contour`` or a plotly
 ``type = "contour"``, inside a code fence.
 
-A file is satisfied when any of these holds:
+A file has a 3D plot when any of these holds:
 
 - it holds a 3D call in a code fence (``add_surface``, ``plot_surface``,
   ``plot_trisurf``, ``persp``, ``persp3d``, ``type = "surface"``);
@@ -28,16 +28,18 @@ Whole paths are exempt through ``paths-ignore``.
 The two plots are one figure with two subfigures (Ezra, 2026-11-12;
 Morrison-Lab/psw#626; gha#1999), so a contour figure that has a 3D plot is also
 reported when the two do not share a ``#fig-`` div. They share one when a
-``#fig-`` div, in this file or in a file that includes it, holds both, each
-written there or included, or when one chunk draws both. The ``no-3d``
+``#fig-`` div, in this file or in a file that includes it (through other
+includes too), holds both, each written there or included, or when one chunk
+draws both. Every tracked ``.qmd``, ``.Rmd`` and ``.md`` file is read for the
+div, whatever the globs and the ignored paths say. The ``no-3d``
 comment exempts this too, and ``C3D_REQUIRE_PAIRED=false`` turns the rule off.
 
 Design notes, in the model of ``check-exm-figures``, whose parsing and git
 helpers this script imports through ``check-one-div-per-subfile``:
 
-- **File-level.** The test is per file, not per figure, so a file with two
-  contour figures and one 3D plot passes. Put each figure in its own
-  subfile (the lab's one-figure-per-subfile layout) to get a per-figure test.
+- **File-level existence.** Whether a 3D plot exists is tested per file, so a
+  file with two contour figures and one 3D plot has one. Whether the two are
+  paired is tested per figure.
 - **Diff-scoped by default.** A contour call is reported only when its code
   fence holds a line the diff adds, so existing figures are never reflagged.
   An added line whose exact text was also deleted in the same diff is moved,
@@ -92,12 +94,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 import diffscope  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
+PAGE_GLOBS = ("*.qmd", "*.Rmd", "*.md")
 _DEFAULT_FAIL = False
 
 ADVICE = (
-    "add a 3D surface plot of the same function (a sibling <name>-3d.qmd "
-    "subfile, included beside this figure), or add <!-- no-3d: reason --> "
-    "to the file"
+    "add a 3D surface plot of the same function as a second subfigure, in one "
+    "#fig- div with this plot (a <name>-3d.qmd subfile, for example), or add "
+    "<!-- no-3d: reason --> to the file"
 )
 
 PAIR_ADVICE = (
@@ -180,43 +183,72 @@ def scan_page(lines: List[str]) -> Page:
     return page
 
 
-def includes_file(path: str, rel: str) -> bool:
-    """Whether an include path can name the file. Quarto resolves a nested
-    include from the top-level page, so only the end of the path is compared."""
-    tail = re.sub(r"^(?:\.{0,2}/)+", "", path)
-    return rel == tail or rel.endswith("/" + tail)
+def resolve_include(path: str, includer: str) -> Optional[str]:
+    """The tracked path an include names, or None when no such file exists.
+
+    Quarto resolves a nested include from the top-level page, which sits in the
+    including file's directory or above it, so each of those is tried. Symlinks
+    are followed: a site can include its own files through a link to itself.
+    """
+    folder = "" if path.startswith("/") else os.path.dirname(includer)
+    while True:
+        target = os.path.join(folder, path.lstrip("/"))
+        if os.path.isfile(target):
+            return os.path.relpath(os.path.realpath(target), os.path.realpath("."))
+        if not folder:
+            return None
+        folder = os.path.dirname(folder)
 
 
 class Corpus:
-    """Every page the globs match, to pair a contour subfile with a 3D one."""
+    """Every page of the repository, to follow a figure through its includes."""
 
     def __init__(self, pages: Dict[str, Page]):
         self.pages = pages
-        self.surface_files = [rel for rel, page in pages.items() if page.surfaces]
+        self.targets: Dict[str, List[Tuple[int, str, Optional[str]]]] = {}
+        self.includers: Dict[str, List[Tuple[str, int]]] = {}
+        for rel, page in pages.items():
+            self.targets[rel] = [(n, path, resolve_include(path, rel))
+                                 for n, path in page.includes]
+            for n, _, target in self.targets[rel]:
+                if target:
+                    self.includers.setdefault(target, []).append((rel, n))
 
-    def shares_figure(self, page: Page, line: int) -> bool:
+    def has_surface(self, rel: Optional[str], seen: frozenset = frozenset()) -> bool:
+        """Whether a file, or a file it includes, draws a 3D plot."""
+        if rel not in self.pages or rel in seen:
+            return False
+        return bool(self.pages[rel].surfaces) or any(
+            self.has_surface(target, seen | {rel}) for _, _, target in self.targets[rel])
+
+    def shares_figure(self, rel: str, line: int) -> bool:
         """Whether a #fig- div around the line also holds a 3D plot."""
+        page = self.pages[rel]
         for first, last in page.fig_divs:
             if not first <= line <= last:
                 continue
             if any(first <= n <= last for n in page.surfaces):
                 return True
-            for n, path in page.includes:
-                if first <= n <= last and (
-                        INCLUDE_3D_RE.search("{{< include " + path)
-                        or any(includes_file(path, rel) for rel in self.surface_files)):
+            for n, path, target in self.targets[rel]:
+                if first <= n <= last and (INCLUDE_3D_RE.search("{{< include " + path)
+                                           or self.has_surface(target)):
                     return True
         return False
 
     def is_paired(self, rel: str, figure: Figure) -> bool:
-        page = self.pages[rel]
-        if any(figure.start <= n <= figure.end for n in page.surfaces):
+        if any(figure.start <= n <= figure.end for n in self.pages[rel].surfaces):
             return True
-        if self.shares_figure(page, figure.start):
-            return True
-        return any(
-            includes_file(path, rel) and self.shares_figure(other, n)
-            for other in self.pages.values() for n, path in other.includes)
+        queue = [(rel, figure.start)]
+        seen = set()
+        while queue:
+            here = queue.pop()
+            if here in seen:
+                continue
+            seen.add(here)
+            if self.shares_figure(*here):
+                return True
+            queue.extend(self.includers.get(here[0], []))
+        return False
 
 
 def has_3d_sibling(rel: str) -> bool:
@@ -254,10 +286,11 @@ def unpaired(lines: List[str], keep: Optional[Set[int]], rel: str,
             and not corpus.is_paired(rel, f)]
 
 
-def load_corpus(globs: List[str], ignores: list) -> Corpus:
+def load_corpus(globs: List[str]) -> Corpus:
+    """Every page, ignored paths included, since any of them can hold the #fig- div."""
     pages: Dict[str, Page] = {}
-    for rel in diffscope.git_paths(["ls-files", "--", *globs]) or []:
-        content = None if diffscope.ignored(rel, ignores) else diffscope.read_lines(rel)
+    for rel in diffscope.git_paths(["ls-files", "--", *globs, *PAGE_GLOBS]) or []:
+        content = diffscope.read_lines(rel)
         if content is not None:
             pages[rel] = scan_page(content)
     return Corpus(pages)
@@ -314,7 +347,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
                          f"Fix: {ADVICE}") for f in missing)
         if missing or not seen or not require_paired:
             continue
-        corpus = corpus or load_corpus(globs, ignores)
+        corpus = corpus or load_corpus(globs)
         if rel not in corpus.pages:
             continue
         findings.extend((rel, f.first_call, "Contour plot and its 3D surface plot are "

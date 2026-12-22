@@ -113,8 +113,16 @@ CONTOUR = chunk("contour(x, y, z)")
 SURFACE = chunk("persp(x, y, z)")
 
 
+@pytest.fixture(autouse=True)
+def in_an_empty_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+
 def separate(files, keep=None):
     """(file, line) of each contour figure whose 3D plot is in another figure."""
+    for rel, text in files.items():
+        Path(rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(rel).write_text(text)
     pages = {rel: c3d.scan_page(text.split("\n")) for rel, text in files.items()}
     corpus = c3d.Corpus(pages)
     return [(rel, f.first_call) for rel, text in files.items()
@@ -147,10 +155,48 @@ def test_one_chunk_that_draws_both_is_paired():
 
 
 def test_an_including_file_can_pair_two_subfiles():
-    includes = "{{< include sub/_flat.qmd >}}\n{{< include sub/_surface.qmd >}}\n"
+    both = includes("sub/_flat.qmd", "sub/_surface.qmd")
     files = {"sub/_flat.qmd": CONTOUR, "sub/_surface.qmd": SURFACE}
-    assert separate({"p.qmd": fig("p", includes), **files}) == []
-    assert separate({"p.qmd": includes, **files}) == [("sub/_flat.qmd", 2)]
+    assert separate({"p.qmd": fig("p", both), **files}) == []
+    assert separate({"p.qmd": both, **files}) == [("sub/_flat.qmd", 2)]
+
+
+def includes(*paths):
+    return "".join(f"{{{{< include {p} >}}}}\n" for p in paths)
+
+
+def test_an_include_through_a_link_to_the_repository_pairs(tmp_path):
+    (tmp_path / "site").symlink_to(".")
+    files = {"_s/_c.qmd": CONTOUR, "_s/_top.qmd": SURFACE,
+             "w.qmd": fig("a", includes("site/_s/_c.qmd", "/_s/_top.qmd"))}
+    assert separate(files) == []
+
+
+def test_a_nested_include_pairs_on_either_side():
+    files = {"_s/_c.qmd": CONTOUR, "_s/_p.qmd": SURFACE, "_s/_panel.qmd": includes("_s/_c.qmd"),
+             "_s/_surf.qmd": includes("_s/_p.qmd")}
+    assert separate({"w.qmd": fig("a", includes("_s/_panel.qmd", "_s/_surf.qmd")), **files}) == []
+
+
+def test_a_file_of_the_same_name_elsewhere_does_not_pair():
+    files = {"a/w.qmd": fig("a", includes("_plot.qmd", "_other.qmd")), "a/_plot.qmd": "Text.\n",
+             "a/_other.qmd": SURFACE, "b/_plot.qmd": CONTOUR}
+    assert separate(files) == [("b/_plot.qmd", 2)]
+
+
+def test_an_include_cycle_ends():
+    files = {"a.qmd": CONTOUR + includes("b.qmd"), "b.qmd": includes("a.qmd")}
+    assert separate(files) == [("a.qmd", 2)]
+
+
+def test_a_wrapper_in_an_ignored_path_pairs(tmp_path):
+    files = {"_s/_c.qmd": CONTOUR, "_s/_c-3d.qmd": SURFACE,
+             "slides/w.md": fig("a", includes("_s/_c.qmd", "_s/_c-3d.qmd"))}
+    separate(files)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    report = c3d.run_check("", ["*.qmd"], c3d.diffscope.compile_ignores(["slides/**"]), True)
+    assert (report.figures, report.findings) == (1, [])
 
 
 def test_a_div_that_is_not_a_figure_does_not_pair():

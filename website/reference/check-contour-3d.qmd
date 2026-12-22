@@ -19,7 +19,7 @@ A contour call, inside a code fence, is one of these:
 - matplotlib's `.contour(` and `.contourf(`;
 - `Plot.contour`.
 
-A file is satisfied when any of these holds:
+A file has a 3D plot when any of these conditions holds:
 
 - it holds a 3D call in a code fence
   (`add_surface`, `plot_surface`, `plot_trisurf`, `persp`, `type = "surface"`);
@@ -30,7 +30,8 @@ A file is satisfied when any of these holds:
   such as a density estimated from data.
 
 Use `paths-ignore` to exempt whole paths.
-This test is per file, so a file with two contour figures and one 3D plot passes it.
+This test is per file,
+so a file with two contour figures and one 3D plot passes it.
 
 ## One figure, two subfigures
 
@@ -41,7 +42,8 @@ so the check also flags a contour plot whose 3D plot is a separate figure
 A contour plot is paired when one `#fig-` div holds it and a 3D plot,
 each written in the div or included there,
 or when one chunk draws both.
-The div may be in the plot's own file or in a file that includes it:
+The div may be in the plot's own file.
+It may also be in a file that includes the plot, even through another include:
 
 ```markdown
 ::: {#fig-loss layout-ncol=2}
@@ -55,7 +57,7 @@ The loss as level curves and as a surface.
 
 The `no-3d` comment exempts a plot from this rule too,
 and `require-paired: false` turns the rule off.
-On 2026-12-22, 18 of the 44 contour plots in lds
+On 2026-12-22, 19 of the 44 contour plots in lds
 and 1 in sds had their 3D plot in a separate figure.
 
 ## Scope
