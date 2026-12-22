@@ -600,6 +600,14 @@ jobs:
       landing_target: ${{ needs.build.outputs.landing_target }}
       bootstrap_latest_tag: ${{ needs.build.outputs.bootstrap_latest_tag }}
       DOCS_SOURCE_DIR: ${{ needs.build.outputs.DOCS_SOURCE_DIR || '.' }}
+      # Reset any git credential helper in the runner user's ~/.gitconfig.
+      # The deploy actions below push with a token in the URL, which git
+      # hands to the helper, and read any "fatal:" on stderr as a failed
+      # push. A cache daemon with a stale socket therefore failed deploys
+      # that had landed (gha#2019).
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: credential.helper
+      GIT_CONFIG_VALUE_0: ""
     permissions:
       contents: write
       pull-requests: write
