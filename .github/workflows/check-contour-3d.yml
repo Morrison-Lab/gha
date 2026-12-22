@@ -37,6 +37,18 @@ on:
           (else warning annotations only). Defaults to false.
         type: boolean
         default: false
+      require-paired:
+        description: >-
+          Also report a contour plot whose 3D plot is a separate figure
+          rather than a subfigure of the same `#fig-` div (gha#1999).
+        type: boolean
+        default: true
+      aspect-fail:
+        description: >-
+          Fail the workflow when a plotly 3D scene sets no `aspectmode`
+          (else warning annotations only). Defaults to true.
+        type: boolean
+        default: true
 
 jobs:
   check-contour-3d:
@@ -59,6 +71,8 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          require-paired: ${{ inputs.require-paired }}
+          aspect-fail: ${{ inputs.aspect-fail }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

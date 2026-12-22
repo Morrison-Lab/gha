@@ -2,7 +2,10 @@
 as a nearby figure, the exemption, paragraph dedupe, math and code skipping."""
 
 import importlib.util
+import subprocess
 from pathlib import Path
+
+import pytest
 
 _DIR = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location(
@@ -235,3 +238,71 @@ def test_diff_scope_reports_when_definition_or_example_is_touched():
     assert len(def_findings(files, {"_s/_exm-pr-curve.qmd": {5}})) == 1
     assert len(def_findings(files, {"_s/_def-pr-curve.qmd": {5}})) == 1
     assert def_findings(files, {"_s/_def-pr-curve.qmd": {99}}) == []
+
+
+FIG = "![Ellipses](a.svg)\n"
+
+
+def unpaired(tmp_path, monkeypatch, files, window=40):
+    monkeypatch.chdir(tmp_path)
+    for rel, text in files.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text)
+    corpus = {rel: text.split("\n") for rel, text in files.items()}
+    claims = [(rel, n) for rel, lines in corpus.items() for n in geo.check_lines(lines, None, window)[0]]
+    return sorted(geo.Site(corpus).still_missing(claims, window))
+
+
+def test_a_subfile_claim_sees_the_figure_of_its_page(tmp_path, monkeypatch):
+    files = {"p.qmd": "{{< include _s/_a.qmd >}}\n\n" + FIG, "_s/_a.qmd": CLAIM}
+    assert unpaired(tmp_path, monkeypatch, files) == []
+
+
+def test_a_subfile_claim_with_no_figure_anywhere_is_flagged(tmp_path, monkeypatch):
+    files = {"p.qmd": "{{< include _s/_a.qmd >}}\n\nText.\n", "_s/_a.qmd": CLAIM}
+    assert unpaired(tmp_path, monkeypatch, files) == [("_s/_a.qmd", 1)]
+
+
+def test_a_figure_beyond_the_window_does_not_count(tmp_path, monkeypatch):
+    files = {"p.qmd": "{{< include _s/_a.qmd >}}\n" + "\nText.\n" * 4 + FIG, "_s/_a.qmd": CLAIM}
+    assert unpaired(tmp_path, monkeypatch, files, window=3) == [("_s/_a.qmd", 1)]
+
+
+def test_a_figure_in_a_sibling_or_nested_subfile_counts(tmp_path, monkeypatch):
+    files = {"p.qmd": "{{< include _s/_a.qmd >}}\n\n{{< include _s/_b.qmd >}}\n",
+             "_s/_a.qmd": "{{< include _s/_c.qmd >}}\n", "_s/_c.qmd": CLAIM, "_s/_b.qmd": FIG}
+    assert unpaired(tmp_path, monkeypatch, files) == []
+
+
+@pytest.mark.parametrize("sibling", [
+    "<!-- no-figure: another claim -->\n", "<!-- todo\n", "```r\nx\n", CLAIM.strip(),
+])
+def test_a_sibling_file_cannot_silence_a_claim(tmp_path, monkeypatch, sibling):
+    files = {"p.qmd": "{{< include _x.qmd >}}\n{{< include _a.qmd >}}\n", "_x.qmd": sibling, "_a.qmd": CLAIM}
+    assert ("_a.qmd", 1) in unpaired(tmp_path, monkeypatch, files)
+
+
+def test_a_quoted_include_is_followed(tmp_path, monkeypatch):
+    files = {"p.qmd": '{{< include "_a.qmd" >}}\n\n' + FIG, "_a.qmd": CLAIM}
+    assert unpaired(tmp_path, monkeypatch, files) == []
+
+
+def test_one_including_page_with_a_figure_is_enough(tmp_path, monkeypatch):
+    include = "{{< include _s/_a.qmd >}}\n\n"
+    files = {"p.qmd": include + "Text.\n", "q.qmd": include + FIG, "_s/_a.qmd": CLAIM}
+    assert unpaired(tmp_path, monkeypatch, files) == []
+
+
+def test_an_include_cycle_ends(tmp_path, monkeypatch):
+    files = {"_a.qmd": CLAIM + "{{< include _b.qmd >}}\n", "_b.qmd": "{{< include _a.qmd >}}\n"}
+    assert unpaired(tmp_path, monkeypatch, files) == [("_a.qmd", 1)]
+
+
+def test_run_check_drops_a_claim_paired_in_its_page(tmp_path, monkeypatch):
+    unpaired(tmp_path, monkeypatch, {
+        "p.qmd": "{{< include _s/_a.qmd >}}\n\n{{< include _s/_f.md >}}\n", "_s/_f.md": FIG,
+        "_s/_a.qmd": CLAIM, "_s/_b.qmd": CLAIM})
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    report = geo.run_check("", ["*.qmd"], [], True, 40)
+    assert [f[:2] for f in report.findings] == [("_s/_b.qmd", 1)]

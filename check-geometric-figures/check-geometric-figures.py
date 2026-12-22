@@ -20,6 +20,11 @@ The claim has a figure when one of these lies within ``GEOM_WINDOW`` lines
 (default 40) of it in the same file, or anywhere in a div that encloses it:
 an image, a ``fig-`` labeled chunk or div, an ``@fig-`` reference, or an
 include of a ``_fig`` subfile (the test ``check-exm-figures`` uses).
+A claim with no figure in its own file is looked for again in each page that
+includes the file, with the includes written out, because a subfile's figure
+often sits in the page around it (gha#2075); one such page with a figure near
+the claim is enough. Only a figure counts there: a ``no-figure`` comment in
+another file was written about something else.
 ``<!-- no-figure: reason -->`` in the same span exempts a claim that no
 figure can show; the reason is required.
 
@@ -91,12 +96,14 @@ def _load_sibling(name: str):
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+from includes import resolve_include  # noqa: E402
 
 viz = _load_sibling("check-visualization-figures")
 exf = _load_sibling("check-exm-figures")
 ods = viz.ods
 
 DEFAULT_GLOBS = "*.qmd"
+PAGE_GLOBS = ("*.qmd", "*.Rmd", "*.md")
 DEFAULT_WINDOW = 40
 _DEFAULT_FAIL = True
 
@@ -208,7 +215,7 @@ GEOM_TERM_RE = re.compile(
 )
 BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 LINK_TARGET_RE = re.compile(r"\]\([^)]*\)")
-INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
+INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s\"']+?)[\"']?\s*>\}\}")
 RESULT_PREFIXES = ("def-", "thm-", "lem-", "prp-", "cor-", "exr-", "sol-",
                    "cnj-", "conj-")
 ID_RE = re.compile(r"#([a-z]+-[\w:.-]+)")
@@ -261,48 +268,6 @@ def code_and_comment_mask(lines: List[str]) -> List[Optional[str]]:
             continue
         out.append(text)
     return out
-
-
-def resolve_include(including: str, target: str) -> str:
-    """The repository path an include shortcode in ``including`` names.
-
-    Quarto resolves a nested include against the top-level page that renders
-    it, not against the including subfile (gha#2264), and that page sits in
-    the subfile's directory or one of its ancestors. So the candidates are the
-    target joined to each of those directories, nearest first, up to the
-    repository root; the first that exists wins. A path through a symlink
-    (mds's ``mds -> .``) is resolved to the tracked file it names, so it
-    matches the paths ``git ls-files`` gives. With no candidate on disk, the
-    nearest one is returned, as before.
-    """
-    if target.startswith("/"):
-        candidates = [target.lstrip("/")]
-    else:
-        candidates = []
-        directory = os.path.dirname(including)
-        while True:
-            candidates.append(os.path.join(directory, target))
-            parent = os.path.dirname(directory)
-            # An absolute path ends at "/", whose parent is itself.
-            if not directory or parent == directory:
-                break
-            directory = parent
-    for candidate in candidates:
-        path = os.path.normpath(candidate)
-        if os.path.isfile(path):
-            return _tracked_path(path)
-    return os.path.normpath(candidates[0])
-
-
-def _tracked_path(path: str) -> str:
-    """``path`` with symlinks resolved, relative to the working directory.
-
-    A path that resolves outside the working directory is kept as written.
-    """
-    real = os.path.relpath(os.path.realpath(path), os.path.realpath(os.curdir))
-    if real == os.pardir or real.startswith(os.pardir + os.sep):
-        return path
-    return real
 
 
 class Found(NamedTuple):
@@ -383,6 +348,83 @@ def next_example(path: str, lines: List[str], div, reader,
     return None
 
 
+def include_targets(rel: str, lines: List[str]) -> List[Tuple[int, str]]:
+    """``(1-based line, included path)`` of each include outside code and comments."""
+    found = []
+    for i, text in enumerate(code_and_comment_mask(lines)):
+        inc = INCLUDE_RE.search(text or "")
+        if inc and "{{</*" not in text:
+            found.append((i + 1, resolve_include(rel, inc.group(1))))
+    return found
+
+
+class Site:
+    """The pages, with their includes, for a claim whose figure is in another file."""
+
+    def __init__(self, files: Dict[str, List[str]]):
+        self.files = files
+        self.targets = {rel: dict(include_targets(rel, lines)) for rel, lines in files.items()}
+        self.parents: Dict[str, Set[str]] = {}
+        for rel, targets in self.targets.items():
+            for target in targets.values():
+                self.parents.setdefault(target, set()).add(rel)
+
+    def roots(self, rel: str) -> List[str]:
+        """The pages that include a file, directly or not, and that no page includes."""
+        found, queue, seen = [], [rel], set()
+        while queue:
+            here = queue.pop()
+            if here in seen:
+                continue
+            seen.add(here)
+            above = self.parents.get(here, set())
+            queue.extend(above)
+            if not above:
+                found.append(here)
+        return sorted(found)
+
+    def expand(self, rel: str, via: Tuple[str, ...] = ()) -> List[Tuple[str, int, str]]:
+        """``(file, line, text)`` of a page, with each include followed by what it names."""
+        out: List[Tuple[str, int, str]] = []
+        for n, text in enumerate(self.files[rel], 1):
+            out.append((rel, n, text))
+            target = self.targets[rel].get(n)
+            if target in self.files and target != rel and target not in via:
+                out.extend(self.expand(target, via + (rel,)))
+        return out
+
+    def still_missing(self, claims: List[Tuple[str, int]], window: int) -> Set[Tuple[str, int]]:
+        """The claims that have no figure in any page that shows them."""
+        by_root: Dict[str, Set[Tuple[str, int]]] = {}
+        for claim in claims:
+            if claim[0] in self.files:
+                for root in self.roots(claim[0]):
+                    by_root.setdefault(root, set()).add(claim)
+        left = set(claims)
+        for root, here in by_root.items():
+            page = self.expand(root)
+            texts = [text for _, _, text in page]
+            divs = viz.scan_divs(texts)
+            for idx, (rel, n, _) in enumerate(page):
+                if (rel, n) not in here:
+                    continue
+                spans = [texts[max(0, idx - window):idx + window + 1]]
+                spans += [texts[d.start - 1:d.end] for d in divs if d.start <= idx + 1 <= d.end]
+                if any(exf.has_figure(span) for span in spans):
+                    left.discard((rel, n))
+        return left
+
+
+def load_site(globs: List[str]) -> Site:
+    """Every page, ignored paths included, since any of them can show the claim."""
+    files: Dict[str, List[str]] = {}
+    for rel in diffscope.git_paths(["ls-files", "--", *globs, *PAGE_GLOBS]) or []:
+        got = diffscope.read_lines(rel)
+        if got is not None:
+            files[rel] = got
+    return Site(files)
+
+
 def touched(keep: Optional[Set[int]], start: int, end: int) -> bool:
     return keep is None or any(start <= n <= end for n in keep)
 
@@ -409,11 +451,8 @@ def check_definitions(files: Dict[str, List[str]],
 
     index: Dict[str, List[Tuple[str, int]]] = {}
     for rel, content in list(files.items()):
-        for i, text in enumerate(code_and_comment_mask(content)):
-            inc = INCLUDE_RE.search(text or "")
-            if inc and "{{</*" not in text:
-                index.setdefault(resolve_include(rel, inc.group(1)),
-                                 []).append((rel, i + 1))
+        for line, target in include_targets(rel, content):
+            index.setdefault(target, []).append((rel, line))
 
     def parents(rel: str) -> List[Tuple[str, int]]:
         return index.get(os.path.normpath(rel), [])
@@ -525,6 +564,9 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             got = diffscope.read_lines(rel)
             if got is not None:
                 corpus[rel] = got
+    if findings:
+        left = load_site(globs).still_missing([(rel, n) for rel, n, _ in findings], window)
+        findings = [f for f in findings if f[:2] in left]
     defs, geo_defs = check_definitions(corpus, None if whole_tree else wanted,
                                        all_definitions)
     return Report(findings, files, lines, claims, False, defs, geo_defs)

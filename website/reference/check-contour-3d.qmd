@@ -3,12 +3,14 @@ title: "check-contour-3d.yml"
 ---
 
 Diff-scoped check that flags a contour or level-curve plot
-with no 3D surface plot of the same function.
+with no 3D surface plot of the same function,
+or with one in a separate figure.
 The lab's rule (Ezra, 2026-11-03) is that every contour plot
 of a function of two variables gets a matching 3D surface plot.
 This implements
 [gha#1443](https://github.com/Morrison-Lab/gha/issues/1443).
-It warns by default while the notes repositories catch up.
+That rule warns by default while the notes repositories catch up.
+A second rule, on the aspect ratio of 3D scenes, fails by default.
 
 A contour call, inside a code fence, is one of these:
 
@@ -18,7 +20,7 @@ A contour call, inside a code fence, is one of these:
 - matplotlib's `.contour(` and `.contourf(`;
 - `Plot.contour`.
 
-A file is satisfied when any of these holds:
+A file has a 3D plot when any of these conditions holds:
 
 - it holds a 3D call in a code fence
   (`add_surface`, `plot_surface`, `plot_trisurf`, `persp`, `type = "surface"`);
@@ -29,12 +31,63 @@ A file is satisfied when any of these holds:
   such as a density estimated from data.
 
 Use `paths-ignore` to exempt whole paths.
-The test is per file, so a file with two contour figures and one 3D plot passes.
-Put each figure in its own subfile to get a per-figure test.
+This test is per file,
+so a file with two contour figures and one 3D plot passes it.
+
+## One figure, two subfigures
+
+The two plots belong in one figure, as two subfigures
+(Ezra, 2026-11-12, [psw#626](https://github.com/Morrison-Lab/psw/pull/626)),
+so the check also flags a contour plot whose 3D plot is a separate figure
+([gha#1999](https://github.com/Morrison-Lab/gha/issues/1999)).
+A contour plot is paired when one `#fig-` div holds it and a 3D plot,
+each written in the div or included there,
+or when one chunk draws both.
+The div may be in the plot's own file.
+It may also be in a file that includes the plot, even through another include:
+
+```markdown
+::: {#fig-loss layout-ncol=2}
+{{</* include _fig-loss-contour.qmd */>}}
+
+{{</* include _fig-loss-3d.qmd */>}}
+
+The loss as level curves and as a surface.
+:::
+```
+
+The `no-3d` comment exempts a plot from this rule too,
+and `require-paired: false` turns the rule off.
+On 2026-12-22, 19 of the 44 contour plots in lds
+and 1 in sds had their 3D plot in a separate figure.
+
+## Aspect ratio of 3D scenes
+
+The check also reads each `{r}`, `{python}`, or `{julia}` chunk
+that draws a plotly 3D scene,
+such as one with `add_surface`, `type = "scatter3d"`, `go.Surface`,
+or `px.scatter_3d`, and fails when the chunk sets neither `aspectmode` nor `aspectratio`
+([#1993](https://github.com/Morrison-Lab/gha/issues/1993)).
+Plotly's default, `"auto"`, scales each axis to its data
+unless one range is more than four times the others,
+so the box can draw tall and thin.
+Set the mode to `"cube"`, or to `"data"` when the axes share a unit:
+
+- R: `layout(scene = list(aspectmode = "cube"))`;
+- Python: `fig.update_scenes(aspectmode="cube")`.
+
+When a helper function sets the mode,
+or the default is right for the figure,
+add `<!-- aspectmode-ok: reason -->` to the file.
+Set `aspect-fail: false` to report such scenes as warnings.
+Runs with `whole-tree: true` on 2026-12-22 found 81 such scenes
+in seven of 18 notes repositories, 41 of them in lds and 19 in vcods.
+Only a chunk a pull request edits is reported.
 
 ## Scope
 
-Only a contour figure whose code fence holds a line a pull request adds is reported,
+Only a contour figure or 3D scene
+whose code fence holds a line a pull request adds is reported,
 so existing figures are never reflagged.
 An added line whose exact text was also deleted in the same diff
 counts as moved rather than new, and a blank added line is not content.
@@ -52,6 +105,8 @@ Every run prints how many lines, files, and contour figures it examined.
 | `globs`        | string  | `'*.qmd'`     | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`         | boolean | `false`       | Fail the workflow when a contour plot has no 3D plot. The default is warning annotations only. |
+| `require-paired` | boolean | `true`       | Also flag a plot whose 3D plot is a separate figure. |
+| `aspect-fail`  | boolean | `true`        | Fail the workflow when a plotly 3D scene sets no `aspectmode`. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |

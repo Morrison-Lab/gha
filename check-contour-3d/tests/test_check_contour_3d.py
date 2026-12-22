@@ -9,6 +9,7 @@ The script's name has a hyphen, so load it by path.
 """
 
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -108,9 +109,198 @@ def test_scope_keeps_only_figures_with_an_added_line():
     assert found == []
 
 
+CONTOUR = chunk("contour(x, y, z)")
+SURFACE = chunk("persp(x, y, z)")
+
+
+@pytest.fixture(autouse=True)
+def in_an_empty_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+
+def separate(files, keep=None):
+    """(file, line) of each contour figure whose 3D plot is in another figure."""
+    for rel, text in files.items():
+        Path(rel).parent.mkdir(parents=True, exist_ok=True)
+        Path(rel).write_text(text)
+    pages = {rel: c3d.scan_page(text.split("\n")) for rel, text in files.items()}
+    corpus = c3d.Corpus(pages)
+    return [(rel, f.first_call) for rel, text in files.items()
+            for f in c3d.unpaired(text.split("\n"), keep, rel, corpus)]
+
+
+def fig(name, body):
+    return f"::: {{#fig-{name}}}\n{body}\nCaption.\n:::\n"
+
+
+def test_two_figures_are_separate():
+    assert separate({"a.qmd": fig("a", CONTOUR) + fig("b", SURFACE)}) == [("a.qmd", 3)]
+
+
+def test_two_plots_with_no_figure_div_are_separate():
+    assert separate({"a.qmd": CONTOUR + SURFACE}) == [("a.qmd", 2)]
+
+
+@pytest.mark.parametrize("body", [
+    CONTOUR + SURFACE,
+    "::: {#fig-l}\n" + CONTOUR + ":::\n::: {#fig-r}\n" + SURFACE + ":::\n",
+    CONTOUR + "{{< include _x-3d.qmd >}}\n",
+])
+def test_one_figure_div_around_both_is_paired(body):
+    assert separate({"a.qmd": fig("a", body)}) == []
+
+
+def test_one_chunk_that_draws_both_is_paired():
+    assert separate({"a.qmd": chunk("contour(x, y, z)\npersp(x, y, z)")}) == []
+
+
+def test_an_including_file_can_pair_two_subfiles():
+    both = includes("sub/_flat.qmd", "sub/_surface.qmd")
+    files = {"sub/_flat.qmd": CONTOUR, "sub/_surface.qmd": SURFACE}
+    assert separate({"p.qmd": fig("p", both), **files}) == []
+    assert separate({"p.qmd": both, **files}) == [("sub/_flat.qmd", 2)]
+
+
+def includes(*paths):
+    return "".join(f"{{{{< include {p} >}}}}\n" for p in paths)
+
+
+def test_an_include_through_a_link_to_the_repository_pairs(tmp_path):
+    (tmp_path / "site").symlink_to(".")
+    files = {"_s/_c.qmd": CONTOUR, "_s/_top.qmd": SURFACE,
+             "w.qmd": fig("a", includes("site/_s/_c.qmd", "/_s/_top.qmd"))}
+    assert separate(files) == []
+
+
+def test_a_nested_include_pairs_on_either_side():
+    files = {"_s/_c.qmd": CONTOUR, "_s/_p.qmd": SURFACE, "_s/_panel.qmd": includes("_s/_c.qmd"),
+             "_s/_surf.qmd": includes("_s/_p.qmd")}
+    assert separate({"w.qmd": fig("a", includes("_s/_panel.qmd", "_s/_surf.qmd")), **files}) == []
+
+
+def test_a_file_of_the_same_name_elsewhere_does_not_pair():
+    files = {"a/w.qmd": fig("a", includes("_plot.qmd", "_other.qmd")), "a/_plot.qmd": "Text.\n",
+             "a/_other.qmd": SURFACE, "b/_plot.qmd": CONTOUR}
+    assert separate(files) == [("b/_plot.qmd", 2)]
+
+
+def test_an_include_cycle_ends():
+    files = {"a.qmd": CONTOUR + includes("b.qmd"), "b.qmd": includes("a.qmd")}
+    assert separate(files) == [("a.qmd", 2)]
+
+
+def test_a_wrapper_in_an_ignored_path_pairs(tmp_path):
+    files = {"_s/_c.qmd": CONTOUR, "_s/_c-3d.qmd": SURFACE,
+             "slides/w.md": fig("a", includes("_s/_c.qmd", "_s/_c-3d.qmd"))}
+    separate(files)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    report = c3d.run_check("", ["*.qmd"], c3d.diffscope.compile_ignores(["slides/**"]), True)
+    assert (report.figures, report.findings) == (1, [])
+
+
+def test_run_check_accepts_a_pair_made_by_the_including_page(tmp_path):
+    separate({"_c.qmd": CONTOUR, "_surf.qmd": SURFACE, "_d.qmd": CONTOUR,
+              "w.qmd": fig("a", includes("_c.qmd", "_surf.qmd"))})
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    report = c3d.run_check("", ["*.qmd"], [], True)
+    assert [f[:2] for f in report.findings] == [("_d.qmd", 2)]
+
+
+def test_a_div_that_is_not_a_figure_does_not_pair():
+    body = "::: {#exm-a}\n" + CONTOUR + SURFACE + ":::\n"
+    assert separate({"a.qmd": body}) == [("a.qmd", 3)]
+
+
+def test_the_exemption_and_the_scope_apply_to_pairing():
+    text = CONTOUR + SURFACE
+    assert separate({"a.qmd": "<!-- no-3d: density -->\n" + text}) == []
+    assert separate({"a.qmd": text}, keep={5}) == []
+
+
+@pytest.mark.parametrize("paired,code", [("true", 1), ("false", 0)])
+def test_main_reads_require_paired(tmp_path, monkeypatch, paired, code):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "a.qmd").write_text(CONTOUR + SURFACE)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("C3D_WHOLE_TREE", "true")
+    monkeypatch.setenv("C3D_FAIL", "true")
+    monkeypatch.setenv("C3D_REQUIRE_PAIRED", paired)
+    assert c3d.main() == code
+
+
 def test_defaults_agree():
     action = (_DIR / "action.yml").read_text()
     workflow = (_DIR.parent / ".github" / "workflows" / "check-contour-3d.yml").read_text()
     assert c3d._DEFAULT_FAIL is False
     assert "default: 'false'" in action.split("fail:")[1]
     assert "default: false" in workflow.split("fail:")[1]
+    assert "default: 'true'" in action.split("  require-paired:")[1]
+    assert "default: true" in workflow.split("  require-paired:")[1]
+    assert "C3D_REQUIRE_PAIRED: ${{ inputs.require-paired }}" in action
+    assert "require-paired: ${{ inputs.require-paired }}" in workflow
+    assert c3d._DEFAULT_ASPECT_FAIL is True
+    assert "default: 'true'" in action.split("aspect-fail:")[1].split("runs:")[0]
+    assert "default: true" in workflow.split("aspect-fail:")[1].split("jobs:")[0]
+
+
+def scenes(text: str, keep=None):
+    return c3d.scan_scenes(text.split("\n"), keep)
+
+
+@pytest.mark.parametrize("engine, call", [
+    ("r", "plot_ly() |> add_surface(z = z) |> layout(scene = list(xaxis = ax))"),
+    ("r", 'plot_ly(x = x, y = y, z = z, type = "scatter3d")'),
+    ("r", 'add_trace(p, type = "surface", z = z)'),
+    ("python", "go.Figure(go.Surface(z=z))"),
+    ("python", "fig.add_trace(go.Scatter3d(x=x, y=y, z=z))"),
+    ("python", "px.scatter_3d(d, x='a', y='b', z='c')"),
+    ("python", "fig.add_trace({'type': 'surface', 'z': z})"),
+    ("python", "fig.add_trace(go.Cone(x=x, y=y, z=z))"),
+    ("r", "add_mesh(p, x = x, y = y, z = z)"),
+    ("r", "add_surface(p, z = z)  # TODO: set aspectmode"),
+])
+def test_a_scene_with_no_aspectmode_is_flagged(engine, call):
+    assert scenes(f"```{{{engine}}}\n{call}\n```\n") == [2]
+
+
+@pytest.mark.parametrize("text", [
+    "```{r}\nadd_surface(p, z = z) |>\n  layout(scene = list(aspectmode = 'cube'))\n```\n",
+    "```{python}\ngo.Surface(z=z)\nfig.update_scenes(aspectmode='data')\n```\n",
+    "```{python}\ngo.Surface(z=z)\nfig.update_layout(scene_aspectmode='cube')\n```\n",
+    "```{python}\ngo.Surface(z=z)\nfig.update_layout(scene2_aspectmode='cube')\n```\n",
+    "```{r}\nadd_surface(p, z = z) |>\n  layout(scene = list(aspectratio = list(x = 1, y = 1, z = 1)))\n```\n",
+    "```r\nadd_surface(p, z = z)\n```\n",
+    "<!-- aspectmode-ok: scene_layout() sets it -->\n```{r}\nadd_surface(p, z = z)\n```\n",
+    "<!--\n```{r}\nadd_surface(p, z = z)\n```\n-->\n",
+    "```{r}\n# add_surface(p, z = z)\n```\n",
+    "```{r}\nplot_ly(z = z, type = 'contour')\n```\n",
+])
+def test_these_chunks_need_no_aspectmode(text):
+    assert scenes(text) == []
+
+
+def test_a_commented_aspectmode_and_an_empty_reason_do_not_count():
+    body = "```{r}\n# aspectmode = 'cube'\nadd_surface(p, z = z)\n```\n"
+    assert scenes(body) == [3]
+    assert scenes("<!-- aspectmode-ok: -->\n" + body) == [4]
+
+
+def test_only_a_chunk_with_an_added_line_is_judged():
+    doc = chunk("add_surface(p, z = z)") + "\n" + chunk("add_surface(q, z = z)")
+    assert scenes(doc, {6}) == [6]
+    assert scenes(doc, {4}) == []
+
+
+@pytest.mark.parametrize("fail, code", [("true", 1), ("false", 0)])
+def test_main_exit_code_follows_aspect_fail(tmp_path, monkeypatch, capsys, fail, code):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "a.qmd").write_text(chunk("add_surface(p, z = z)"))
+    subprocess.run(["git", "init", "-q"], check=True)
+    subprocess.run(["git", "add", "a.qmd"], check=True)
+    monkeypatch.setenv("C3D_WHOLE_TREE", "true")
+    monkeypatch.setenv("C3D_ASPECT_FAIL", fail)
+    assert c3d.main() == code
+    assert "file=a.qmd,line=2" in capsys.readouterr().out
