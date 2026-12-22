@@ -26,8 +26,9 @@ or, inside a list item, with the item's sentence.
 The join stops at a capitalized paragraph,
 at any block between the paragraph, the display, and the follower
 (a solution or callout div included),
-and at the end of a list:
+and at the end of a list (bullet, number, or letter markers: `a.`, `a)`, `(a)`):
 a paragraph after the list does not continue a sentence inside it.
+A lettered item that is itself a question or instruction counts as the task.
 `<!-- ends-with-task-ok: reason -->` inside an exercise exempts it.
 
 An untouched exercise is never reflagged.

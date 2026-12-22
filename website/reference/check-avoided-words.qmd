@@ -113,6 +113,8 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   A math span after "write", "writes", or "writing" and then "for"
   (or "to mean", "to denote", "to stand for"),
   as in `Write $L$ for that number`,
+  the phrase "write the following for it:" at the end of a line
+  (or with "them", "this", or "that"),
   and a passive such as `is written $f(x)$` or `are written as $A$`.
   Write `let $L$ denote that number` or `$L$ denotes that number` instead,
   since "write" names a physical act.

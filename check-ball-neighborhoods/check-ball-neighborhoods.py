@@ -26,6 +26,10 @@ What is not flagged:
   ``\norm{\vx - \vz} \le \norm{\vx - \vy} + \norm{\vy - \vz}`` or a Lipschitz
   bound ``\abs{f(x) - f(y)} \le L \abs{x - y}``, because the right-hand side
   holds a norm or absolute value: neither statement is a neighborhood;
+- a difference of two symbols bounded by a plain number, such as
+  ``\abs{\prob_i - \outvar_i} < 1``: a bound on a residual, not a neighborhood
+  (gha#2202). A numeric center (``x - 1``), a marked point (``x^*``, ``x_0``), or
+  a vector (``\vx``) in the difference is still flagged;
 - a ``>`` or ``\ge`` condition (the complement of a ball);
 - code fences and code spans, HTML comments, and YAML front matter;
 - a line carrying, or following,
@@ -173,6 +177,26 @@ def _depth_zero(text: str) -> List[bool]:
 NUMBER_FIRST_RE = re.compile(r"\s*\d+(?:\.\d+)?\s*-")
 
 
+# ``\abs{\prob_i - \outvar_i} < 1`` bounds a difference of two quantities. The
+# difference still names a center when that is a number (``\abs{x - 1} < 1``), a
+# marked point (``x^*``, ``x_0``), or when the points are vectors (``\vx``).
+NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
+SPACING_END_RE = re.compile(r"(?:\\[,;: ]|[\s.,;])+$")
+FRAC_RE = re.compile(r"\\[dt]?frac(?![A-Za-z])")
+NUMBER_LAST_RE = re.compile(r"-[^A-Za-z]*$")
+POINT_RE = re.compile(r"\^\{?\s*\\?\*|_\{?\s*0(?!\d)|\\v[a-z]")
+
+
+def bounds_by_a_number(content: str, rhs: str) -> bool:
+    """Whether a difference with no center in it is bounded by a plain number."""
+    if not NUMBER_RE.fullmatch(SPACING_END_RE.sub("", rhs).strip()):
+        return False
+    last = NUMBER_LAST_RE.search(FRAC_RE.sub("", content))
+    # An unbalanced match starts inside a group, as the "-1}" of y^{-1} does.
+    center = last is not None and last.group(0).count("{") == last.group(0).count("}")
+    return not center and not POINT_RE.search(content)
+
+
 def has_difference(content: str) -> bool:
     r"""Whether ``content`` holds a binary minus outside every group.
 
@@ -290,7 +314,7 @@ def ball_conditions(math: str) -> List[Tuple[str, bool]]:
         if not has_difference(content):
             continue
         rhs = rhs_of(math, rel.end())
-        if not rhs.strip() or RHS_NORM_RE.search(rhs):
+        if not rhs.strip() or RHS_NORM_RE.search(rhs) or bounds_by_a_number(content, rhs):
             continue
         text = " ".join(math[start:rel.end() + len(rhs)].split())
         found.append((text, rel.group(0) in CLOSED))

@@ -34,6 +34,16 @@ def texts(math):
     r"\norm{f(\vy) - f(\vx)} < \tolout / 2",
     r"\norm{\vy - \vx} \lt \tolin",
     r"\abs{\frac{1}{m} - \frac{1}{n}} < \frac{1}{N}",
+    # A number is the center, or the radius is a power.
+    r"\abs{x - 1} < 1",
+    r"\abs{x - (-1)} < 0.5",
+    r"\abs{x - \frac{1}{2}} < 1",
+    r"\abs{x - 10^{-2}} < 1",
+    # A marked point or a vector.
+    r"\norm{\vx - \vx^*} < 1",
+    r"\abs{x_i - x_0} \le 2",
+    r"\abs{x - x^{*}} < 1",
+    r"\norm{\vcoef - \vcoef^*} < 10^{-8}",
 ])
 def test_flags_a_neighborhood(math):
     assert len(texts(math)) == 1
@@ -56,6 +66,11 @@ def test_flags_a_neighborhood(math):
     # A step-size factor: the first operand is a number.
     r"\abs{1 - \steplen\,\eigval_i} < 1",
     r"|1 - \learnrate| < 1",
+    # A residual bounded by a plain number (gha#2202).
+    r"\abs{\prob_i - \outvar_i} < 1",
+    r"\abs{\prob_i - \outvar_i} \le 0.5.",
+    r"\abs{\prob_i - \outvar_i} < 1\,",
+    r"\abs{p - y^{-1}} < 1",
     # A difference inside a group is not a top-level difference.
     r"\norm{f(x - y)} < 1",
     # Conditioning bars are not an absolute value.

@@ -134,6 +134,28 @@ def test_new_page_with_no_sources_file_is_reported(repo):
     assert "does not exist" in report.findings[0].message
 
 
+def test_partial_that_another_page_includes_is_not_a_page(repo):
+    # gha#2519: psw keeps partials beside its pages, with no leading underscore.
+    _commit(repo, "chapters/teaching.qmd", "Old.\n")
+    _write(repo, "chapters/teaching.qmd", "Old.\n\n{{< include teaching/arc.qmd >}}\n")
+    _write(repo, "chapters/teaching/arc.qmd", "Arc.\n")
+    _write(repo, "chapters/teaching/lab.qmd", "A nested page nothing includes.\n")
+    _write(repo, "chapters/trees.qmd", "Trees.\n")
+    assert _paths(_run("HEAD")) == ["chapters/teaching/lab.qmd", "chapters/trees.qmd"]
+
+
+def test_commented_out_include_does_not_make_a_partial(repo):
+    _commit(repo, "chapters/sets.qmd", "<!-- {{< include trees.qmd >}} -->\n")
+    _write(repo, "chapters/trees.qmd", "Trees.\n")
+    assert _paths(_run("HEAD")) == ["chapters/trees.qmd"]
+
+
+def test_chapter_that_a_slides_file_includes_is_still_a_page(repo):
+    _write(repo, "slides/sets.qmd", "{{< include /chapters/sets.qmd >}}\n")
+    _write(repo, "chapters/sets.qmd", "Sets.\n")
+    assert _paths(_run("HEAD")) == ["chapters/sets.qmd"]
+
+
 HEAD = "---\ntitle: A page about sets\n---\n\n"
 KEPT = "A set is a collection of distinct elements.\n"
 MOVED = ("The union of two sets holds every element of either.\n"
@@ -162,6 +184,14 @@ def test_page_split_off_an_existing_page_needs_no_row(repo, capsys):
     report = _split(repo, HEAD + KEPT, HEAD + _new_lines(4) + moved)
     assert report.pages == 1 and report.findings == []
     assert "chapters/unions.qmd: split off" in capsys.readouterr().out
+
+
+def test_partial_claims_the_text_it_took_before_a_copy_does(repo):
+    _commit(repo, "chapters/sets.qmd", HEAD + KEPT + MOVED)
+    _write(repo, "chapters/sets.qmd", HEAD + KEPT + "{{< include sets/ops.qmd >}}\n")
+    _write(repo, "chapters/sets/ops.qmd", MOVED)
+    _write(repo, "chapters/unions.qmd", HEAD + MOVED)
+    assert _paths(_run("HEAD")) == ["chapters/unions.qmd"]
 
 
 def test_page_with_half_its_text_new_is_new(repo):
@@ -232,6 +262,16 @@ def test_text_moved_into_a_new_subfile_is_moved(repo):
     include = "{{< include _subfiles/_new.qmd >}}\n"
     report = _split(repo, HEAD + KEPT, HEAD + include, subfile=MOVED)
     assert report.findings == []
+
+
+def test_split_page_counts_its_new_partial_named_without_underscore(repo):
+    first, rest = MOVED.split("\n", 1)
+    _commit(repo, "chapters/sets.qmd", HEAD + KEPT + MOVED)
+    _write(repo, "chapters/sets.qmd", HEAD + KEPT)
+    _write(repo, "chapters/unions.qmd",
+           HEAD + first + "\n{{< include part.qmd >}}\n")
+    _write(repo, "chapters/part.qmd", rest)
+    assert _paths(_run("HEAD")) == []
 
 
 @pytest.mark.parametrize("target", ["archive/sets.qmd", "chapters/_sets.qmd"])

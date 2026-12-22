@@ -45,6 +45,36 @@ def test_task_last_passes(body):
     assert reasons(exercise(body)) == []
 
 
+@pytest.mark.parametrize("markers", [
+    ("a. ", "b. "), ("a) ", "b) "), ("(a) ", "(b) "),
+    ("A.  ", "B.  "), ("A) ", "B) "), ("(A) ", "(B) "),
+    ("i. ", "ii. "), ("(i) ", "(ii) "), ("(1) ", "(2) "),
+])
+def test_lettered_options_after_the_task_pass(markers):
+    # gha#2517: multiple-choice options are a list, not a last paragraph.
+    options = "\n".join(m + "The odds" for m in markers)
+    assert reasons(exercise("Which one equals $3/7$?\n\n" + options)) == []
+
+
+@pytest.mark.parametrize("body", [
+    "Let $X$ be Gaussian.\n\n(a) What is its mean?\n\n(b) What is its variance?",
+    "Let $X$ be Gaussian.\n\na) Let $c = 2$. Find the mean of $cX$.",
+    "(a) What is the mean of $X$?",
+])
+def test_lettered_tasks_after_a_setup_pass(body):
+    assert reasons(exercise(body)) == []
+
+
+@pytest.mark.parametrize("last", [
+    "A clinic records 40 visits.",
+    "B. Russell wrote the data down.",
+    "The table holds\n(a) the mean and\n(b) the variance.",
+])
+def test_prose_that_resembles_a_lettered_marker_is_still_judged(last):
+    text = exercise("Find the mean.\n\n" + last)
+    assert reasons(text) == ["its last paragraph holds no question or instruction"]
+
+
 @pytest.mark.parametrize("body, word", [
     ("What do you see?\n\n![A plot](plot.png)", "figure"),
     ("What do you see?\n\n{{< include _plot.qmd >}}", "include"),

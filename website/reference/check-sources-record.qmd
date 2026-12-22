@@ -41,6 +41,13 @@ which records that a survey ran and found nothing.
 
 A new page is a file the diff adds that the `pages` pathspecs match
 and whose base name does not start with `_`, since a `_` file is a subfile.
+A file that another file matching `pages` includes is not a page either,
+whatever its name, because it renders as part of the page that includes it
+([#2519](https://github.com/Morrison-Lab/gha/issues/2519)).
+A chapter that only a file outside `pages` includes,
+such as a slides file, is still a page.
+The default `pages` also matches files in folders under `chapters/`,
+so a slides file kept there does exempt the chapter it includes.
 A renamed page is not new.
 Neither is a page split off from existing pages,
 since it adds no topic to survey

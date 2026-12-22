@@ -225,6 +225,7 @@ def test_optional_step_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, ca
     ("such as writing $d_i$ for the deviation,", "writing $d_i$ for"),
     ("We write $S$ to denote the sum.", "write $s$ to denote"),
     ("Write $q$ to stand for the quantile.", "write $q$ to stand for"),
+    ("and we write the following for it:", "write the following for it"),
     ("The average fit at $x$ is written $f(x)$.", "is written $"),
     ("The two sums are written as $A$ and $B$.", "are written as $"),
 ])
@@ -234,6 +235,9 @@ def test_notation_write_forms(text, phrase):
 
 def test_notation_write_passes_express_typing_and_denote():
     assert found("Write the sum as $S$.") == {}
+    assert found("Write the following for each patient:") == {}
+    assert found("Write the following for loop:") == {}
+    assert found("the marginal survival is written recursively:") == {}
     assert found("Write $X$ in terms of $Y$.") == {}
     assert found("Never write the mean as $m$ for an observed value.") == {}
     assert found("Let $L$ denote that number.") == {}
