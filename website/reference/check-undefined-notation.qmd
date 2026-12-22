@@ -108,9 +108,11 @@ and name the form so it can join `forms.csv`.
 
 ## Scope
 
+### Added lines
+
 Only lines a pull request adds are reported,
 so existing pages never block,
-with one exception.
+except for a removed introduction.
 An added line whose exact text was also deleted in the same diff
 counts as moved rather than new.
 
