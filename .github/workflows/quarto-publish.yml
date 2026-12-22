@@ -506,10 +506,12 @@ jobs:
           done < <(jq -r 'reverse | .[].name' <<< "$MATRIX")
           # A result that does not parse would make Quarto warn on every later
           # render that restores it; drop it so that page runs again instead.
+          # A plain log line, not ::notice::, so a gate that counts notices
+          # does not fail on the recovery itself (gha#2577).
           dropped=0
           while IFS= read -r -d '' file; do
             if ! python3 -m json.tool "$file" > /dev/null 2>&1; then
-              echo "::notice::Dropping unparsable freeze result $file"
+              echo "Dropping unparsable freeze result $file"
               rm -f "$file"
               dropped=$((dropped + 1))
             fi
