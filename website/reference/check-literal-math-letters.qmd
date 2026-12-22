@@ -97,6 +97,40 @@ from one that examined everything and found nothing.
 - A passage about the notation must be in a `.notation` div to be exempt.
   A heading titled "Notation" is not enough.
 
+## Suggestions from the macros file
+
+Without `macros-file`,
+the check suggests macros from a short list of statistical roles,
+such as `\predvar` for `x`.
+In a repository about sets or graphs, that advice is wrong
+([#2562](https://github.com/Morrison-Lab/gha/issues/2562)).
+
+With `macros-file: 'latex-macros/macros.qmd'`,
+the message lists up to six macros in the file that print the flagged letter,
+with their meanings from the `interpretations.tsv` in the same directory:
+
+```text
+x -> \setelem [a generic element of a set],
+or \predvar [predictor variable, observed value], or ... or 3 more
+```
+
+Pick the one whose meaning fits.
+Deprecated macros are left out,
+and a letter that no macro prints keeps its earlier message.
+
+## Operators
+
+`operators: 'H'` flags the letter where it is applied to an argument,
+as in `H(p, q)`, `H\paren{p}`, or `E_{Y}[X]`,
+and names the macros that print that operator,
+such as `\entropyf{...}` and `\crossentropyf{...}{...}`
+([#2538](https://github.com/Morrison-Lab/gha/issues/2538)).
+It applies in every mode, and whatever `letters` says.
+Name only letters that stand for one operator in the repository.
+In a whole-tree run over lds on 2026-12-22,
+some of the lines found with `H` wrote the hidden state of a neural network,
+and in mcs every line found with `E` wrote a predicate such as `E(n)`.
+
 ## False-positive rate
 
 Measured on 2026-10-16 in whole-tree mode over `chapters/*.qmd`:
@@ -128,7 +162,9 @@ so an allow-list for indices would remove little of the volume.
 | `deprecated-files` | string | `''` | Space-separated interpretation files (for example `latex-macros/interpretations.tsv`). A row saying `deprecated, use \x` marks that macro deprecated, and a use on an added line is flagged. |
 | `letters` | string | `''` | Space-separated letters or Greek commands (for example `J`). When set, only the named letters are flagged, in either mode, so a caller can block one letter whose macro is certain, such as `J` for `\objfn`, with `fail: true`. Deprecated macros are still flagged. |
 | `wrappers` | string | `''` | Space-separated generic wrapper macros (for example `\vecf \vec`) that only mark a symbol's type. A direct use of one on an added line is flagged in either mode, whatever `letters` says, because a semantic macro should name the quantity (Morrison-Lab/lds#2881, a private repository, wrote `\vecf{z}`). |
-| `submodules` | string | `'false'` | Passed to `actions/checkout`, so a macros submodule is available for `deprecated-files`. |
+| `macros-file` | string | `''` | A macros file (for example `latex-macros/macros.qmd`). The message then lists the macros in it that print the flagged letter, with their meanings. |
+| `operators` | string | `''` | Space-separated capital letters (for example `H E`). A use as an operator, such as `H(p, q)`, is flagged in every mode. Needs `macros-file`. |
+| `submodules` | string | `'false'` | Passed to `actions/checkout`, so a macros submodule is available for `deprecated-files` and `macros-file`. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
 ## Permissions
@@ -163,6 +199,9 @@ jobs:
     #   whole-tree: true                       # scan every line, not just a PR's additions
     #   letters: 'J'                           # flag only these letters (with fail: true, a block)
     #   wrappers: '\vecf \vec'                 # flag generic wrappers used in place of a semantic macro
+    #   macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)
+    #   operators: 'H'                         # flag H(p, q) where a macro names the operator
+    #   submodules: 'true'                     # check out latex-macros
     #   runs-on: private-runner               # self-hosted runner label (private repositories only)
 ```
 

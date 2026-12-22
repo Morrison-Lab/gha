@@ -901,3 +901,119 @@ def test_chunk_trailing_allow_comment_still_exempts():
 def test_chunk_allow_text_inside_a_string_does_not_exempt():
     code = 'xlab("check-literal-math-letters: allow Log-odds z")'
     assert flagged(_chunk(code)) == {2: ["z[log-odds]"]}
+
+
+# -- Candidates from the macros file (gha#2562) and operators (gha#2538) ------
+
+MACROS = r"""
+\providecommand{\distop}[1]{\mathbbm{#1}}
+\def\setelem{x}
+\def\predvar{x}
+\def\oldvar{x}
+\def\param{\theta}
+\def\entropy{\distop{H}}
+\providecommand{\entropyf}[1]{{\entropy\paren{#1}}}
+\def\crossentropy{\entropy}
+\providecommand{\crossentropyf}[2]{{\crossentropy\paren{#1, #2}}}
+\providecommand{\E}[1]{{\mathbb{E}\sb{#1}}}
+\def\reals{\mathbb{R}}
+\def\loopa{\loopb}
+\def\loopb{\loopa}
+"""
+MEANINGS = (
+    "\\setelem\ta generic element of a set (prints x)\n"
+    "\\oldvar\tdeprecated, use \\predvar\n"
+    "\\entropyf\tShannon entropy of a random variable, H(X)\n"
+)
+
+
+def _macros_run(tmp_path, monkeypatch, capsys, line, **env):
+    lib = tmp_path / "latex-macros"
+    lib.mkdir()
+    (lib / "macros.qmd").write_text(MACROS, encoding="utf-8")
+    (lib / "interpretations.tsv").write_text(MEANINGS, encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "page.qmd").write_text(line + "\n", encoding="utf-8")
+    _git(tmp_path, "add", "page.qmd")
+    monkeypatch.chdir(tmp_path)
+    for name in ("LML_LETTERS", "LML_MODE", "LML_OPERATORS", "LML_BASE_REF"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LML_WHOLE_TREE", "true")
+    monkeypatch.setenv("LML_GLOBS", "*.qmd")
+    monkeypatch.setenv("LML_FAIL", "true")
+    monkeypatch.setenv("LML_MACROS_FILE", "latex-macros/macros.qmd")
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    code = lml.main()
+    # Leave the module's tables empty for the other tests.
+    for table in (lml.LETTER_MACROS, lml.OPERATOR_MACROS, lml.MEANINGS, lml.OPERATORS):
+        table.clear()
+    return code, capsys.readouterr().out
+
+
+def test_the_message_lists_the_macros_that_print_the_letter(tmp_path, monkeypatch, capsys):
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, r"Take $x$ and $\theta$ and $w$.")
+    assert code == 1
+    assert r"x -> \setelem [a generic element of a set], or \predvar; " in out
+    assert r"\theta -> \param; w. Fix" in out
+    assert r"\oldvar" not in out and "outcome" not in out
+
+
+@pytest.mark.parametrize("math", ["H(p, q)", r"H\paren{p}", r"H\left(p\right)", r"-H (p)", "H[p]", r"H\bigl(p\bigr)",
+                                  r"H_{p|q}(x)", r"H_\alpha(x)", r"H\{p\}", r"H\cb{p}"])
+def test_an_operator_letter_is_flagged_in_every_mode(tmp_path, monkeypatch, capsys, math):
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, f"By ${math}$.",
+                            LML_LETTERS="J", LML_OPERATORS="H")
+    assert code == 1
+    assert (r"H(...) -> \entropyf{...} [Shannon entropy of a random variable, H(X)], "
+            r"or \crossentropyf{...}{...}") in out
+
+
+@pytest.mark.parametrize("math", ["H", "H_1", "H^2 + (p)", r"\entropyf{p}", r"\text{H(p)}", "E[X]", "RH(p)",
+                                  r"\mathbb H(p)"])
+def test_these_are_no_operator_use(tmp_path, monkeypatch, capsys, math):
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, f"By ${math}$.",
+                            LML_LETTERS="J", LML_OPERATORS="H")
+    assert code == 0, out
+
+
+def test_a_macro_that_prints_its_operator_itself_is_named(tmp_path, monkeypatch, capsys):
+    _, out = _macros_run(tmp_path, monkeypatch, capsys, "By $E[X]$.", LML_LETTERS="J", LML_OPERATORS="E")
+    assert r"E(...) -> \E{...}." in out
+
+
+def test_an_operator_no_macro_prints_is_a_warning(tmp_path, monkeypatch, capsys):
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, "By $R(x)$.", LML_LETTERS="J", LML_OPERATORS="R")
+    assert code == 0 and "::warning::No macro in the macros file" in out
+
+
+def test_a_missing_macros_file_warns_and_keeps_the_check(tmp_path, monkeypatch, capsys):
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, "Take $x$.", LML_MACROS_FILE="no/such.qmd")
+    assert code == 1
+    assert "::warning::Could not read the macros file" in out
+    assert r"x -> \predvar if this is the predictor variable" in out
+
+
+def test_a_missing_meanings_file_warns(tmp_path, monkeypatch, capsys):
+    (tmp_path / "bare").mkdir()
+    (tmp_path / "bare" / "macros.qmd").write_text(MACROS, encoding="utf-8")
+    _, out = _macros_run(tmp_path, monkeypatch, capsys, "Take $x$.", LML_MACROS_FILE="bare/macros.qmd")
+    assert "::warning::Could not read 'bare/interpretations.tsv'" in out
+    assert r"x -> \setelem, or \predvar, or \oldvar" in out
+
+
+def test_a_long_meaning_is_cut_at_a_word():
+    lml.MEANINGS["\\m"] = "word " * 30
+    try:
+        shown = lml._candidates(["\\m"])
+    finally:
+        lml.MEANINGS.clear()
+    assert shown.endswith("word ...]") and len(shown) < 85
+
+
+def test_the_operator_pattern_is_linear_in_spaces():
+    lml.OPERATORS.add("H")
+    try:
+        assert lml.scan_math("H" + " " * 50000 + "x") == ["H", "x"]
+    finally:
+        lml.OPERATORS.clear()
