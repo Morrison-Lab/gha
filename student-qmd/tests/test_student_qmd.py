@@ -28,6 +28,7 @@ sys.path.insert(0, str(HERE.parent))
 import check_student_qmd  # noqa: E402
 import make_student_qmd  # noqa: E402
 from student_qmd_common import (  # noqa: E402
+    FENCE,
     Config,
     StudentQmdError,
     expand_includes,
@@ -396,6 +397,146 @@ def test_mid_paragraph_comment_line_does_not_split_the_paragraph(project):
     write(project / "hw" / "hw1.qmd", HOMEWORK + "\nline one\n<!-- note -->\nline two\n")
     assert generate() == 0
     assert "line one\nline two" in student(project).read_text()
+
+
+def list_fence_homework(opener: str) -> str:
+    """A question whose part opens with a code block, then its answer, then
+    a second question: a fence misread there drops or leaks what follows."""
+    indent = " " * (opener.index("```"))
+    return (
+        "::: {#exr-a}\nComplete the module.\n\n"
+        f"{opener}\n{indent}import torch\n{indent}```\n:::\n\n"
+        f"::: {{.sol}}\n{ANSWER_A}\n:::\n\n"
+        "::: {#exr-b}\nWrite a self-attention module.\n:::\n"
+    )
+
+
+LIST_FENCES = ["c. ```python", "- ```python", "2) ```", "(iv) ```{.python}", "- a. ```python", ":   ```python",
+               "~   ```python", "[^1]: ```python"]
+
+
+@pytest.mark.parametrize("opener", LIST_FENCES)
+def test_generator_reads_a_fence_that_opens_a_list_item(project, opener):
+    write(project / "hw" / "hw1.qmd", list_fence_homework(opener))
+    assert generate() == 0
+    text = student(project).read_text()
+    assert opener in text
+    assert "Write a self-attention module." in text
+    assert ANSWER_A not in text
+
+
+LATER = "\n```python\nx = 1\n```\n"
+SOL = f"::: {{.sol}}\n{ANSWER_A}\n:::\n"
+
+
+@pytest.mark.parametrize("text", [
+    # Pandoc opens no fence in the middle of a paragraph.
+    f"Text\n- ```\n\n{SOL}{LATER}",
+    f"Text\n- ```\n\n  ::: {{.sol}}\n  {ANSWER_A}\n  :::\n{LATER}",
+    # The block ends with its item, though no closer comes.
+    f"c. ```python\n   import torch\n\n{SOL}{LATER}",
+    f"c. ```python\n   import torch\n\nMore text.\n\n{SOL}{LATER}",
+    # An unindented closer after a blank line is outside the item, so it opens.
+    f"c. ```python\n   import torch\n\n```\n\n{SOL}{LATER}",
+    # One space after a capital and a period makes no list.
+    f"A. ```\n\n{SOL}{LATER}",
+    f"A. ```\n   import torch\n   ```\n\n{SOL}{LATER}",
+    # A run indented four columns past the item's text is code, not the closer.
+    f'c. ```python\n   s = """\n       ```\n   """\n   ```\n\n{SOL}{LATER}',
+    # After a task-list box the run is a code span or text.
+    f"- [ ] ```python\n  import torch\n  ```\n\n{SOL}{LATER}",
+    f"- [x] ```python\n  import torch\n\n  ```\n\n{SOL}{LATER}",
+    # Nor may a note to the instructor pass as code.
+    f"Text\n- ```\n<!-- {ANSWER_A} -->\n{LATER}",
+    f"Text\n- ```\n\n<div class=\"sol\">\n{ANSWER_A}\n</div>\n{LATER}",
+])
+def test_an_unsure_list_fence_is_refused(project, capsys, text):
+    """A misread fence copies the answer after it, so refuse rather than guess."""
+    write(project / "hw" / "hw1.qmd", HOMEWORK + "\n" + text)
+    assert generate() == 1
+    assert "::error::" in capsys.readouterr().out
+    assert not student(project).exists() or ANSWER_A not in student(project).read_text()
+
+
+@pytest.mark.parametrize("text", [
+    "c. ```python\n   x = 1\n\n\n   y = 2\n   ```\n",
+    "c. ```python\nx = 1\n```\n",
+    "A.  ```python\n    x = 1\n    ```\n",
+    "(A) ```python\n    x = 1\n    ```\n",
+    "c. ```python\n   x = 1\n     ```\n",
+    "Term\n~ ```python\n  x = 1\n  ```\n",
+    "[^note]: ```python\n    x = 1\n\n    y = 2\n    ```\n",
+    "-\t```python\n\tx = 1\n\n\ty = 2\n\t```\n",
+    "```python\n- x\n\n# ::: {.sol}\n```\n",
+])
+def test_a_closed_list_fence_is_kept(project, text):
+    write(project / "hw" / "hw1.qmd", HOMEWORK + "\n" + text)
+    assert generate() == 0
+    assert text.strip() in student(project).read_text()
+
+
+HIDDEN = f"::: {{.sol}}\n{ANSWER_A}\n:::"
+
+
+@pytest.mark.parametrize("text", [
+    f"Text\n~~~\n\n{HIDDEN}\n\n~~~",
+    f"Text\n   ```\n\n{HIDDEN}\n\n   ```",
+    f"    ```\n{HIDDEN}\n    ```",
+    f"```\n\n{HIDDEN}\n\n    ```",
+    f"    ```\n    x\n  ```\n\n```\n{HIDDEN}\n```",
+    f"[^1]: ```r\n    x\n    ```\n```\n{HIDDEN}\n[^1]: ```r\n```",
+])
+def test_an_unsure_fence_over_a_div_is_refused(project, capsys, text):
+    """Pandoc reads such a run of backticks or tildes as text, and the div as a div."""
+    write(project / "hw" / "hw1.qmd", HOMEWORK + "\n" + text + "\n")
+    assert generate() == 1
+    assert "Pandoc may not read" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", [
+    f"```\n{HIDDEN}\n```",
+    f"Text\n```\n{HIDDEN}\n```",
+    f"Text\n\n~~~\n{HIDDEN}\n~~~",
+    f"1. Item\n\n    ```r\n    x <- 1\n    ```\n\n```\n{HIDDEN}\n```",
+    "Text\n~~~\nx = 1\n~~~",
+])
+def test_a_plain_fence_is_kept(project, text):
+    write(project / "hw" / "hw1.qmd", HOMEWORK + "\n" + text + "\n")
+    assert generate() == 0
+
+
+@needs_quarto
+@pytest.mark.parametrize("opener", [*LIST_FENCES, "- ```{r}"])
+def test_check_agrees_on_a_fence_that_opens_a_list_item(project, opener):
+    write(project / "hw" / "hw1.qmd", list_fence_homework(opener))
+    assert generate() == 0
+    assert check() == 0
+
+
+@pytest.mark.parametrize("line", ["c. ```x``` is code", "word ```python", "e.g. ```python", "-```python"])
+def test_a_line_that_opens_no_fence(line):
+    assert FENCE.match(line) is None
+
+
+def test_a_fence_header_may_hold_a_backtick():
+    assert FENCE.match("```{r, fig.cap='`x`'}").group(1) == "```"
+
+
+def test_a_dropped_render_chunk_leaves_its_list_marker(project):
+    extra = "\na. First.\n\nb. ```sh\n   quarto render hw1.qmd\n   ```\n\n   More of b.\n\nc. Last.\n"
+    write(project / "hw" / "hw1.qmd", HOMEWORK + extra)
+    assert generate("--drop-render-chunks", "true") == 0
+    text = student(project).read_text()
+    assert "quarto render" not in text
+    assert "a. First.\n\nb.\n\n   More of b.\n\nc. Last." in text
+
+
+@needs_quarto
+def test_check_passes_when_a_dropped_render_chunk_opened_a_list_item(project):
+    extra = "\na. First.\n\nb. ```sh\n   quarto render hw1.qmd\n   ```\n\nc. Last.\n"
+    write(project / "hw" / "hw1.qmd", HOMEWORK + extra)
+    assert generate("--drop-render-chunks", "true") == 0
+    assert check("--drop-render-chunks", "true") == 0
 
 
 def test_render_chunks_dropped_but_refs_div_kept(project):

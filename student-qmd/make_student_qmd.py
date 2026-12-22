@@ -24,7 +24,8 @@ each source that students can open and render themselves:
 - blank runs left behind are collapsed.
 
 It fails, rather than guess, on a missing include, unbalanced divs, a code
-fence that is never closed, or a comment that is never closed.
+fence that is never closed, a comment that is never closed, or a code fence
+that Pandoc may not read as one (`refuse_unsure_fences`).
 
 It also fails on an answer written in a raw HTML `<div>` rather than a `:::`
 div: a `<div>` with a hidden class, or a `content-visible` or
@@ -61,6 +62,7 @@ from student_qmd_common import (  # noqa: E402
     DEFAULT_STUDENT_PROFILE,
     Config,
     FENCE,
+    LIST_MARKERS,
     StudentQmdError,
     check_unique_names,
     expand_includes,
@@ -87,6 +89,11 @@ BARE = re.compile(r"^\s*:{3,}\s*([\w-]+)\s*:*\s*$")
 PROFILE = re.compile(
     r"""(?<![\w-])(when|unless)-profile\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'}]+))"""
 )
+# A div fence, a raw div tag or a comment: what this script acts on outside code.
+ACTED_ON = re.compile(r"\s*(?::{3,}|</?div\b|<!--)", re.IGNORECASE)
+FOOTNOTE = re.compile(r"\[\^[^\]\s]+\]:\s*")
+# A backtick or tilde run after a task-list box, as in "- [ ] ```python".
+BOXED_FENCE = re.compile(r"\s*(?:%s)\[[ xX]\]\s+(?:%s)(?:`{3,}|~{3,})" % (LIST_MARKERS, LIST_MARKERS))
 # Stands in for a removed render chunk until empty divs are dropped. It holds
 # a NUL, which no source line can.
 REMOVED = "\x00removed render chunk\x00"
@@ -136,6 +143,93 @@ def opener(lines: list[str], i: int) -> str:
             raise StudentQmdError(f"line {i + 1}: a div's attribute block is never closed")
         text += " " + lines[j]
     return text
+
+
+def refuse_unsure_fences(lines: list[str]) -> None:
+    """Refuse a code fence that Pandoc may read otherwise, when it matters.
+
+    Whether "- ```" opens a fence depends on the lines around it: Pandoc reads
+    it as text inside a paragraph, and ends the block with its list item. Taking
+    such a line for a fence hides the `:::` lines up to the next closer, and so
+    copies an answer. So the block must close before its item ends, and hold no
+    line this script would act on outside code. A run of backticks indented four
+    or more columns past the item's text is code to Pandoc, not the closer.
+    After a task-list box Pandoc opens no block at all.
+
+    Elsewhere, a run indented four or more columns is a fence only inside a list
+    item, an indented fence or a tilde fence cannot interrupt a paragraph, and a
+    fence right under an item's code block may still belong to the item. After
+    any of these, which
+    lines are code is unsure to the end of the file, so from there on no block
+    may hold a line this script would act on outside code. The exception is a
+    block whose fences are both indented four or more columns, with no other
+    fence between: either both are fences or neither is, so it leaves no doubt.
+    """
+    fence = ""
+    column = 0  # where the current fence's list item text starts, or 0
+    start = 0
+    blank = False
+    unsure = 0  # the first line whose reading as a fence is unsure, or 0
+    held = 0  # the current block's first line this script would act on, or 0
+    in_item = False  # no blank line yet since a list item's block closed
+    paired = False  # the block is unsure only by its indent, and holds no other fence
+    for n, line in enumerate(lines, start=1):
+        text = line.expandtabs(4)
+        indent = len(text) - len(text.lstrip())
+        if not fence:
+            if BOXED_FENCE.match(line):
+                raise StudentQmdError(
+                    f"line {n}: Pandoc opens no code block after a task-list box; "
+                    "put the code fence on its own line, after a blank line"
+                )
+            if m := FENCE.match(line):
+                fence, start, blank, held = m.group(1), n, False, 0
+                # A footnote's text continues at four columns, whatever its name.
+                before = line[: m.start(1)]
+                column = len(FOOTNOTE.sub("    ", before).expandtabs(4)) if before.strip() else 0
+                interrupts = (fence[0] == "~" or indent) and n > 1 and lines[n - 2].strip()
+                paired = False
+                if not column and not unsure and (indent >= 4 or interrupts or in_item):
+                    unsure = n
+                    paired = indent >= 4 and not in_item
+                if re.search(r"(?<!\S)[A-Z]\. $", before):
+                    raise StudentQmdError(
+                        f"line {n}: Pandoc reads {before.strip()!r} as a list marker only "
+                        "before two spaces, so this code fence opens no block; add a space"
+                    )
+            in_item = in_item and bool(text.strip())
+            continue
+        if column:
+            if fence_closes(line, fence) and indent >= column + 4:
+                raise StudentQmdError(
+                    f"line {n}: this fence is indented too far to close the code block "
+                    f"opened on line {start}; indent it to the list item's text, or, if "
+                    "it is part of the code, open the block with a longer fence"
+                )
+            left = blank and text.strip() and indent < column
+            if left or ACTED_ON.match(line):
+                raise StudentQmdError(
+                    f"line {start}: the code fence after a list marker is not closed "
+                    f"before line {n}, which looks like the end of its list item; close "
+                    "it, or open the fence on its own line, indented to the item's text"
+                )
+            blank = not text.strip()
+        elif not unsure and indent >= 4 and fence_closes(line, fence):
+            unsure = n
+        if not held and ACTED_ON.match(line):
+            held = n
+        if unsure and held:
+            raise StudentQmdError(
+                f"line {held}: this line looks like code only because of the fence on line "
+                f"{unsure}, which Pandoc may not read as one; put a blank line "
+                "before that fence, and don't indent it outside a list"
+            )
+        if fence_closes(line, fence):
+            fence, in_item = "", bool(column)
+            if paired and indent >= 4:
+                unsure = 0
+        elif FENCE.match(line):
+            paired = False
 
 
 def drop_hidden_divs(lines: list[str], cfg: Config) -> list[str]:
@@ -234,23 +328,27 @@ def replace_render_chunks(lines: list[str]) -> list[str]:
 
     These are the commands an instructor keeps in a source to build its
     handouts; they mean nothing to a student.
+    A chunk that opens a list item leaves the item's marker, so the item's
+    later text and the numbering of the items after it stay as they were.
     """
     out: list[str] = []
     block: list[str] = []
     fence = ""
+    marker = ""  # the list marker the current chunk's opener follows, if any
     for line in lines:
         if fence:
             block.append(line)
             if fence_closes(line, fence):
                 fence = ""
                 if any("quarto render" in b for b in block):
-                    out.append(REMOVED)
+                    out.append(marker or REMOVED)
                 else:
                     out.extend(block)
                 block = []
             continue
         if m := FENCE.match(line):
             fence = m.group(1)
+            marker = line[: m.start(1)].rstrip()
             block = [line]
             continue
         out.append(line)
@@ -351,6 +449,7 @@ def student_qmd(src: Path, cfg: Config) -> str:
     if raw:
         raise StudentQmdError("; ".join(raw))
     lines = drop_html_comments(drop_yaml_comments(expanded))
+    refuse_unsure_fences(lines)
     lines = drop_front_matter_keys(lines, cfg.drop_front_matter_keys)
     shown = drop_hidden_divs(lines, cfg)
     if cfg.drop_render_chunks:
