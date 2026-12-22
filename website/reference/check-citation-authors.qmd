@@ -52,6 +52,15 @@ and they stop at the end of the previous sentence.
 - a name inside link text or emphasis,
   where it is part of a term or a title,
   as in `[Cook's distance](#def-cooks)` or `**Cox proportional hazards**`;
+- a name that is part of what a method, a result, or a work is called,
+  as in `Holm's step-down procedure`, `the Stan User's Guide`,
+  or `ISO 80000-2:2019`
+  ([#2166](https://github.com/Morrison-Lab/gha/issues/2166)).
+  The name must be a possessive or follow "the" or "a",
+  and one of the next four words must be
+  a noun such as "procedure", "test", or "layer",
+  or a capitalized one such as "Guide" or "Manual".
+  So `Holm's paper` and `Cox models the hazard` are still flagged;
 - a one-letter word, or a word that is not capitalized;
 - code fences and code spans, HTML comments, and YAML front matter;
 - a line carrying, or following,

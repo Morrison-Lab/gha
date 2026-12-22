@@ -17,7 +17,7 @@ the move adds and removes.
 
 The check reads each page the sidebar of `_quarto-website.yml` lists,
 in order, with its includes expanded,
-and reports three kinds of use:
+and reports four kinds of use:
 
 - An exercise, example, solution, definition, or result div
   that cites a label defined further down the same page, outside that div,
@@ -31,6 +31,17 @@ and reports three kinds of use:
   learned as `check-term-links` learns them.
   Moving a definition to a later page
   turns every earlier mention into this case.
+- A link to a site that comes later in the course sequence,
+  by URL or as `@sds:id`,
+  when `later-sites` names that site
+  ([#2561](https://github.com/Morrison-Lab/gha/issues/2561)).
+  A link in a `.reading` or `.videos` box passes,
+  and so does one under a heading that says "Further reading",
+  "Additional resources", or "See also",
+  since further reading may point ahead.
+  A reference-style link is judged on the line that holds its URL.
+  Runs with `whole-tree: true` on 2026-12-22 found
+  41 such links in mcs, 77 in mds, 15 in lads, 29 in pds, and 117 in sds.
 
 Plain mentions are matched only for terms of two or more words
 (`mention-min-words`),
@@ -133,6 +144,7 @@ so the check warns rather than fails by default.
 | `mentions`     | boolean | `true`        | Also report plain mentions of terms defined later. |
 | `mention-min-words` | string | `'2'`    | The fewest words a term needs for its mentions to be reported. |
 | `prior-repos`  | string  | `''`          | Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. |
+| `later-sites`  | string  | `''`          | Space-separated sites later in the course sequence, each a lab site's name (`sds`) or a base URL. A link to one is reported. |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) whose findings are not reported; their files are still read for definitions. |
 | `submodules`   | string  | `'true'`      | Passed to `actions/checkout`, so a page that includes a subfile from a submodule is read with it. |
 | `submodule-paths` | string | `''`       | Submodule paths to initialize instead, for a repository with a private submodule a full checkout cannot fetch. |
@@ -171,6 +183,7 @@ jobs:
     uses: Morrison-Lab/gha/.github/workflows/check-forward-crossrefs.yml@v3
     # with:
     #   prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds Morrison-Lab/pds'  # earlier sites' terms count as introduced
+    #   later-sites: 'sds lds rme'             # a link to a later course is a forward reference
     #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
     #   mention-min-words: '2'                 # fewest words in a term whose mentions are checked
     #   fail: false                            # set true to block (defaults to false)

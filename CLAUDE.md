@@ -753,6 +753,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   Measured 2026-11-20 over psw, rme, and lds (whole tree): 2, 2, and 190 hits.
   The ones read by hand were nearly all true, mostly video lists in lds (`Starmer explains [x](url) [@starmer2018x]`);
   the false ones were a standard's name (`ISO 80000-2:2019 [@iso80000_2_2019]`) and an eponym outside emphasis (`the Elman recurrent layer [@elman1990time]`).
+  A name that is part of what a method, a result, or a work is called now passes (gha#2166): it is a possessive or follows an article, and one of the next four words is a noun in `NAMED_THINGS`, or a capitalized one in `TITLED_WORKS`.
+  Measured again 2026-12-22: 139 hits in lds, 15 in pds, 7 in ifp, 6 in sds, and 5 in the other twelve notes repositories, with no such name among those read.
   The allow comment needs a reason: `<!-- check-citation-authors: allow: <reason> -->`.
   Its env vars use the `CCA_` prefix.
 - `check-swallowed-citations/` (Python, stdlib only, from Morrison-Lab/lds#3239) flags an in-text crossref (`@eq-x`, `@fig-x`, and the other Quarto prefixes) followed, with only spaces or one line break between them, by a bracket holding a citation, such as `@eq-x [@key, section 3]`.
@@ -890,8 +892,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   Its env vars use the `CFK_` prefix.
 - `check-forward-crossrefs/` (Python with PyYAML, gha#2453, from Ezra's questions of 2026-12-14 about moving content between Morrison-Lab/lds pages) reads each page that `_quarto-website.yml`'s sidebar lists, in order, with includes expanded, and flags a use of content the reader has not reached yet.
   The three kinds are an exercise, example, solution, definition, or result div citing a label defined further down its page, outside that div; an `@id` citation of, or link to, a label first defined on a later page; and a plain mention of a term (two or more words by default) whose definition div is later.
+  With `later-sites` set, a link to a site later in the course sequence is a fourth kind, outside reading boxes, video boxes, and sections headed as further reading (gha#2561).
   It loads `check-term-links` by path for its masking and term matching, and `build-dependency-graph` by path for `sidebar_pages` and `expand_traced`, which keeps each expanded line's source line and the include lines that brought it in, so keep those directories and `check-common` beside it.
-  It reads the site at HEAD and at the merge base (the base tree read with `git ls-tree` and `git cat-file`, since `git archive` drops `export-ignore` paths, with each submodule linked to the checkout's copy, so a submodule bump is not seen) and reports the HEAD findings the base lacks, matched by kind, use-line text, and label or term rather than by line number or path.
+  It reads the site at HEAD and at the merge base (the base tree read by `check-common/basetree.py` with `git ls-tree` and `git cat-file`, since `git archive` drops `export-ignore` paths, with each submodule linked to the checkout's copy, so a submodule bump is not seen) and reports the HEAD findings the base lacks, matched by kind, use-line text, and label or term rather than by line number or path.
   So a moved or deleted line or include, a term renamed inside its definition, and a sidebar reorder are reported when they create a forward reference the base lacked, and renaming a file alone is not.
   With no base a diff-scoped run skips rather than falling back.
   Measured 2026-12-14 with `whole-tree: true`: 822 findings in lds, 117 in mds, 43 in pds, 159 in sds, and 17 in psw, many of them deliberate previews, so it is warn-only by default (`fail: false`).
@@ -985,6 +988,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
   for `check-duplicate-definitions` and `check-title-references`.
+  `basetree.py` beside it writes the tree at the merge base into a directory,
+  for a check that reads whole pages at both ends (`check-forward-crossrefs`).
   `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):
   `check-avoided-words` flags the list, and `parse_diff` adds each deleted line's American respellings to the deleted set,
   so a line whose only change is a spelling fix reads as moved in every check that uses the moved-line test.

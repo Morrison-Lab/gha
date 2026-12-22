@@ -26,6 +26,12 @@ lists (a same-page citation, a later-page citation, and a plain mention):
   usually an ordinary word where it appears. A term also defined on a site in ``prior-dirs`` (the sites
   before this one in the course sequence) counts as already introduced.
 
+- **Later course.** With ``later-sites`` set, a link to one of those sites
+  (``https://morrison-lab.github.io/sds/...``, ``@sds:def-noise``), which come
+  after this one in the course sequence (gha#2561). A pointer to further
+  reading may name a later site, so a link in a reading or video box, or under
+  a heading such as "Further reading", passes.
+
 Pages are read with their includes expanded, by ``build-dependency-graph``'s
 ``expand_traced``, so a finding names the subfile line that holds it and
 the include lines that brought that subfile in.
@@ -53,14 +59,14 @@ it. A pragma with no reason exempts nothing.
 
 Configuration (environment variables, set by the composite action):
   CFX_BASE_REF, CFX_WHOLE_TREE, CFX_CONFIG, CFX_PATHS_IGNORE, CFX_FAIL,
-  CFX_DIV_PREFIXES, CFX_MENTIONS, CFX_MENTION_MIN_WORDS, CFX_PRIOR_DIRS.
+  CFX_DIV_PREFIXES, CFX_MENTIONS, CFX_MENTION_MIN_WORDS, CFX_PRIOR_DIRS,
+  CFX_LATER_SITES.
 """
 
 import importlib.util
 import os
 import posixpath
 import re
-import subprocess
 import sys
 import tempfile
 from collections import Counter
@@ -76,6 +82,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "check-common"))
+import basetree  # noqa: E402
 import diffscope  # noqa: E402
 
 
@@ -113,6 +120,9 @@ def compile_label_res(extra: Optional[Set[str]] = None) -> None:
 
 
 compile_label_res()
+LAB_SITES = "https://morrison-lab.github.io/"
+FURTHER_CLASS_RE = re.compile(r"\.(?:reading|videos)\b|^(?:reading|videos)$")
+FURTHER_HEADING_RE = re.compile(r"\b(?:further|additional|optional|extra|more)\s+(?:reading|resources?)\b|\bsee also\b", re.I)
 EXTERNAL_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*(\{[^}]*\}|\S.*)?$")
 DIV_CLOSE_RE = re.compile(r"^(:{3,})\s*$")
@@ -409,91 +419,64 @@ def reading_order(pages: List[List[Line]], mentions: bool,
     return out
 
 
+def later_site_res(sites: List[str]) -> Dict[str, "re.Pattern[str]"]:
+    """Each later site, with the pattern of a link or a citation that leads there.
+
+    A site is a name (``sds``), which stands for the lab's site of that name
+    and for the ``@sds:`` citation prefix, or a base URL.
+    """
+    out: Dict[str, "re.Pattern[str]"] = {}
+    for site in sites:
+        url = site.rstrip("/") if "://" in site else LAB_SITES + site
+        ref = "" if "://" in site else r"|(?<![\w@/.])@%s:[\w:.-]*\w" % re.escape(site)
+        # No name character may follow, so "sds" is not found in "sdsx".
+        page = r"(?i:https?://%s)(?![\w-])[^\s)>\"]*" % re.escape(url.split("://", 1)[1])
+        out[site] = re.compile(page + ref)
+    return out
+
+
+def later_courses(lines: List[Line], sites: Dict[str, "re.Pattern[str]"]) -> List[Finding]:
+    """Links and citations that lead to a site later in the course sequence."""
+    out: List[Finding] = []
+    boxes: List[bool] = []  # for each open div, whether it holds further reading
+    further = 0             # the level of the open heading that announces further reading
+    for ln in lines:
+        s = ln.masked.strip()
+        div = DIV_OPEN_RE.match(s)
+        if DIV_CLOSE_RE.match(s):
+            if boxes:
+                boxes.pop()
+        elif div:
+            boxes.append(FURTHER_CLASS_RE.search((div.group(2) or "").strip()) is not None)
+        # A heading inside a div says nothing about what follows the div.
+        heading = None if boxes else ctl.HEADING_RE.match(s)
+        if heading:
+            level = len(s) - len(s.lstrip("#"))
+            if not further or level <= further:
+                further = level if FURTHER_HEADING_RE.search(heading.group("title")) else 0
+        if further or any(boxes) or allowed(ln):
+            continue
+        for site, pattern in sites.items():
+            for target in dict.fromkeys(m.group(0).rstrip(".,;:") for m in pattern.finditer(ln.masked)):
+                out.append(Finding(
+                    ln.source, ln.number,
+                    f"Links to {target}, on a site that comes later in the course sequence "
+                    f"({site}), so the reader has not met it. Define what this passage needs "
+                    "here or on an earlier site, or move the link to further reading.",
+                    ln.source, ln.number, via=ln.via,
+                    key=("later-site", ln.text.strip(), target)))
+    return out
+
+
 class Report(NamedTuple):
     findings: List[Finding]
     pages: int
     skipped: str
 
 
-def base_snapshot(base_ref: str, dest: Path) -> Optional[Path]:
-    """Write the tree at the merge base of `base_ref` and HEAD into `dest`.
-
-    Returns the directory in `dest` that matches the current directory, or
-    None when the merge base or its tree cannot be read.
-
-    The tree is read with ``git ls-tree`` and ``git cat-file`` rather than
-    ``git archive``, which leaves out paths marked ``export-ignore`` while the
-    HEAD side reads every file. A symlink that points inside the tree is
-    written as it is, and an absolute one into the tree is rewritten to the
-    same path in `dest`. One that points outside the tree is linked to its
-    own target, resolved from the checkout, so each end reads the content its
-    own link names; when that target is missing or inside the checkout, the
-    base link is left out rather than reading HEAD's content.
-    A submodule is a gitlink with no files, so each one is linked to the
-    current checkout's copy, which is what an include into it reads at HEAD,
-    while the checkout still has a submodule there; a submodule the PR
-    replaced with ordinary files is left out.
-    """
-    base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
-    top = diffscope.run_git(["rev-parse", "--show-toplevel"])
-    if not base or not base.strip() or not top:
-        return None
-    listing = subprocess.run(["git", "ls-tree", "-r", "-z", "--full-tree", base.strip()],
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if listing.returncode != 0:
-        return None
-    entries = []
-    for entry in listing.stdout.split(b"\0"):
-        if not entry:
-            continue
-        meta, _, raw = entry.partition(b"\t")
-        mode, kind, sha = meta.decode().split()
-        entries.append((mode, kind, sha, os.fsdecode(raw)))
-    blobs = [e for e in entries if e[1] == "blob"]
-    batch = subprocess.run(["git", "cat-file", "--batch"],
-                           input="".join(f"{e[2]}\n" for e in blobs).encode(),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if batch.returncode != 0:
-        return None
-    out, pos = batch.stdout, 0
-    root = dest.resolve()
-    checkout = Path(top.strip()).resolve()
-    for mode, _, _, path in blobs:
-        end = out.index(b"\n", pos)
-        size = int(out[pos:end].split()[2])
-        data = out[end + 1:end + 1 + size]
-        pos = end + 1 + size + 1
-        target = dest / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if mode == "120000":
-            link = os.fsdecode(data)
-            if not os.path.isabs(link):
-                if (target.parent / link).resolve().is_relative_to(root):
-                    target.symlink_to(link)
-                    continue
-                own = ((checkout / path).parent / link).resolve()
-            else:
-                own = Path(link).resolve()
-                if own.is_relative_to(checkout):
-                    inside = dest / own.relative_to(checkout)
-                    target.symlink_to(os.path.relpath(inside, target.parent))
-                    continue
-            if own.exists() and not own.is_relative_to(checkout):
-                target.symlink_to(own)
-        else:
-            target.write_bytes(data)
-    for mode, _, _, path in entries:
-        here = Path(top.strip()) / path
-        if mode == "160000" and (here / ".git").exists():
-            there = dest / path
-            there.parent.mkdir(parents=True, exist_ok=True)
-            there.symlink_to(here, target_is_directory=True)
-    prefix = diffscope.run_git(["rev-parse", "--show-prefix"]) or ""
-    return dest / prefix.strip()
-
-
 def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
-            prior: Set[str], min_words: int) -> Optional[Tuple[List[Finding], int]]:
+            prior: Set[str], min_words: int,
+            later: Dict[str, "re.Pattern[str]"]) -> Optional[Tuple[List[Finding], int]]:
     """Every finding in the site at `root`, and its page count; None with no sidebar."""
     pages_paths = site_pages(root / config)
     if not pages_paths:
@@ -509,6 +492,7 @@ def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
     findings: List[Finding] = []
     for name, lines in read:
         findings.extend(same_page(lines, prefixes, name))
+        findings.extend(later_courses(lines, later))
     findings.extend(reading_order(pages, mentions, prior, min_words, names))
     return list(dict.fromkeys(findings)), len(pages)
 
@@ -541,14 +525,15 @@ def new_findings(head: List[Finding], base: List[Finding]) -> List[Finding]:
 
 def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
               prefixes: Set[str], mentions: bool, prior_dirs: List[str],
-              min_words: int = 2) -> Report:
+              min_words: int = 2, later_sites: Optional[List[str]] = None) -> Report:
     root = Path.cwd().resolve()
     if not whole_tree and not base_ref:
         return Report([], 0, "no base-ref given")
     prior: Set[str] = set()
     if mentions and prior_dirs:
         prior = set(ctl.harvest_dirs(prior_dirs, set()))
-    head = analyze(root, config, prefixes, mentions, prior, min_words)
+    later = later_site_res(later_sites or [])
+    head = analyze(root, config, prefixes, mentions, prior, min_words, later)
     if head is None:
         return Report([], 0, f"no pages listed in {config}'s sidebar")
     findings, npages = head
@@ -558,10 +543,10 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
         # forward reference: a moved line or include, an edited definition, a
         # deleted include, a renamed term, or a reordered sidebar.
         with tempfile.TemporaryDirectory() as tmp:
-            base_root = base_snapshot(base_ref, Path(tmp))
+            base_root = basetree.base_snapshot(base_ref, Path(tmp))
             if base_root is None:
                 return Report([], 0, f"could not read the tree at the merge base of '{base_ref}'")
-            base = analyze(base_root, config, prefixes, mentions, prior, min_words)
+            base = analyze(base_root, config, prefixes, mentions, prior, min_words, later)
         if base is None:
             return Report([], 0, f"no pages listed in {config}'s sidebar "
                                  f"at the merge base of '{base_ref}'")
@@ -609,7 +594,7 @@ def main() -> int:
     min_words = int(raw_min)
 
     report = run_check(base_ref, whole_tree, config, ignores, prefixes, mentions,
-                       prior_dirs, min_words)
+                       prior_dirs, min_words, os.environ.get("CFX_LATER_SITES", "").split())
     if report.skipped:
         level = "::warning::" if base_ref or whole_tree else ""
         why = ("" if whole_tree else

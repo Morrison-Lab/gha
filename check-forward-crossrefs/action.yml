@@ -65,6 +65,14 @@ inputs:
       example checkouts of mds, pds and sds); a term one of them defines counts
       as already introduced.
     default: ''
+  later-sites:
+    description: >-
+      Space-separated sites later in the course sequence, each a lab site's
+      name (`sds`) or a base URL. A link to one, or an `@sds:id` citation, is
+      reported as a forward reference, except in a reading or video box or
+      under a heading such as "Further reading". Empty (the default) skips
+      the rule.
+    default: ''
   paths-ignore:
     description: >-
       Comma/newline-separated glob patterns (relative paths). A finding whose
@@ -98,6 +106,7 @@ runs:
         CFX_MENTIONS: ${{ inputs.mentions }}
         CFX_MENTION_MIN_WORDS: ${{ inputs.mention-min-words }}
         CFX_PRIOR_DIRS: ${{ inputs.prior-dirs }}
+        CFX_LATER_SITES: ${{ inputs.later-sites }}
         CFX_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CFX_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-forward-crossrefs.py"
