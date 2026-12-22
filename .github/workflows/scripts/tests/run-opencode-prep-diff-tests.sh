@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Offline tests for opencode-code-review's "Capture diff and changed-file
-# list" step (gha#2563): extract the step's `run:` block and run it against a
+# list" step (gha#2563) and the prompt that names the diff (gha#2673):
+# extract each step's `run:` block and run it against a
 # stub `gh`, asserting that the diff and the changed-file list land inside
 # GITHUB_WORKSPACE. opencode auto-rejects reads outside its project
 # directory, so a diff written to /tmp could not be paged on a long PR and
@@ -16,18 +17,22 @@ workflow="$here/../../opencode-code-review.yml"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-awk '
-  /^      - name: Capture diff and changed-file list$/ { in_step = 1 }
+extract_step() {
+  awk -v header="      - name: $1" '
+  $0 == header { in_step = 1 }
   in_step && /^        run: \|/ { in_body = 1; next }
   in_body && /^          / { sub(/^          /, ""); print; next }
   in_body && /^$/ { print; next }
   in_body { exit }
-' "$workflow" > "$tmp/step.sh"
-if [[ ! -s "$tmp/step.sh" ]]; then
-  echo "FAIL: could not extract the Capture diff run block" >&2
-  exit 1
-fi
-bash -n "$tmp/step.sh" || { echo "FAIL: extracted script does not parse" >&2; exit 1; }
+' "$workflow" > "$2"
+  if [[ ! -s "$2" ]]; then
+    echo "FAIL: could not extract the '$1' run block" >&2
+    exit 1
+  fi
+  bash -n "$2" || { echo "FAIL: the '$1' script does not parse" >&2; exit 1; }
+}
+extract_step 'Capture diff and changed-file list' "$tmp/step.sh"
+extract_step 'Compose prompt file' "$tmp/prompt-step.sh"
 
 # Stub gh: `pr diff --patch` prints DIFF_LINES numbered lines, and
 # `pr diff --name-only` prints two paths.
@@ -90,5 +95,19 @@ run_case rerun 10 400000 long
 check_case rerun 0 long
 [[ "$(wc -l < "$tmp/ws-long/.opencode-review-input/pr.diff")" -eq 10 ]] \
   || { echo "FAIL [rerun]: the old diff was not replaced" >&2; exit 1; }
+
+# gha#2673: the prompt names the diff file by its path in the workspace, so
+# the agent does not go looking for it elsewhere.
+GITHUB_WORKSPACE="$tmp/ws-long" GITHUB_OUTPUT="$tmp/gho-prompt.txt" \
+  DIFF_FILE="$tmp/ws-long/.opencode-review-input/pr.diff" \
+  NAMES_FILE="$tmp/ws-long/.opencode-review-input/changed-files.txt" \
+  REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 PROMPT_ADDENDUM='' \
+  EVENT_HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
+  bash "$tmp/prompt-step.sh"
+prompt=$(sed -n 's/^prompt-file=//p' "$tmp/gho-prompt.txt")
+grep -q '^\.opencode-review-input/pr\.diff in the working directory' "$prompt" \
+  || { echo "FAIL [prompt]: the prompt does not name the diff file" >&2; exit 1; }
+rm -f "$prompt"
+echo "pass [prompt]"
 
 echo "All opencode prep-diff scenarios passed."

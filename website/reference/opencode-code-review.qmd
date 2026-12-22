@@ -5,9 +5,9 @@ title: "opencode-code-review.yml"
 Read-only OpenCode PR code review, run through the
 [opencode](https://opencode.ai) CLI headless.
 The agent receives the PR diff as an attachment and may read the checked-out
-repository for context; it runs with file edits, shell commands, and web
-fetches denied, so the workflow itself posts whatever review the model
-produces.
+repository for context; it runs with file edits, shell commands, web
+fetches, and paths outside the checkout denied,
+so the workflow itself posts whatever review the model produces.
 
 The default caller stub is `workflow_dispatch`-triggered.
 Add a `pull_request` trigger in the caller if you want automatic reviews on
