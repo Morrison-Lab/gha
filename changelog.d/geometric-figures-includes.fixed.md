@@ -1,0 +1,1 @@
+- `check-geometric-figures` finds a claim's figure in the page that includes its subfile (gha#2075).

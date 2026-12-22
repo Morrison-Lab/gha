@@ -1006,6 +1006,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
   for `check-duplicate-definitions` and `check-title-references`.
+  `includes.py` beside it resolves the path an `include` shortcode names, trying each directory above the including file,
+  for `check-geometric-figures`, `check-function-graphs`, and `check-contour-3d`.
   `basetree.py` beside it writes the tree at the merge base into a directory,
   for a check that reads whole pages at both ends (`check-forward-crossrefs`, `check-example-placement`).
   `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):

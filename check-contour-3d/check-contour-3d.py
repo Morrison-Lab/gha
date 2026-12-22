@@ -92,6 +92,7 @@ ods = _load_sibling("check-one-div-per-subfile")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+from includes import resolve_include  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 PAGE_GLOBS = ("*.qmd", "*.Rmd", "*.md")
@@ -183,38 +184,20 @@ def scan_page(lines: List[str]) -> Page:
     return page
 
 
-def resolve_include(path: str, includer: str) -> Optional[str]:
-    """The tracked path an include names, or None when no such file exists.
-
-    Quarto resolves a nested include from the top-level page, which sits in the
-    including file's directory or above it, so each of those is tried. Symlinks
-    are followed: a site can include its own files through a link to itself.
-    """
-    folder = "" if path.startswith("/") else os.path.dirname(includer)
-    while True:
-        target = os.path.join(folder, path.lstrip("/"))
-        if os.path.isfile(target):
-            return os.path.relpath(os.path.realpath(target), os.path.realpath("."))
-        if not folder:
-            return None
-        folder = os.path.dirname(folder)
-
-
 class Corpus:
     """Every page of the repository, to follow a figure through its includes."""
 
     def __init__(self, pages: Dict[str, Page]):
         self.pages = pages
-        self.targets: Dict[str, List[Tuple[int, str, Optional[str]]]] = {}
+        self.targets: Dict[str, List[Tuple[int, str, str]]] = {}
         self.includers: Dict[str, List[Tuple[str, int]]] = {}
         for rel, page in pages.items():
-            self.targets[rel] = [(n, path, resolve_include(path, rel))
+            self.targets[rel] = [(n, path, resolve_include(rel, path))
                                  for n, path in page.includes]
             for n, _, target in self.targets[rel]:
-                if target:
-                    self.includers.setdefault(target, []).append((rel, n))
+                self.includers.setdefault(target, []).append((rel, n))
 
-    def has_surface(self, rel: Optional[str], seen: frozenset = frozenset()) -> bool:
+    def has_surface(self, rel: str, seen: frozenset = frozenset()) -> bool:
         """Whether a file, or a file it includes, draws a 3D plot."""
         if rel not in self.pages or rel in seen:
             return False
