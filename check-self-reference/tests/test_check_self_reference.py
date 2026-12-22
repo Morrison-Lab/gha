@@ -53,6 +53,16 @@ def flagged(tmp_path, body):
     "With this section's $p = 0.8$, the risk is small.",
     "These lectures' ideas recur.",
     "In this chapter’s notation, a hyperplane is a set.",
+    # The two sentences of lds#4216, with their links.
+    "as the [statistics notes](https://morrison-lab.github.io/sds/"
+    "model-validation.html#rem-noise-conditional-covariates) also say.",
+    "The [probability notes](https://morrison-lab.github.io/pds/"
+    "variance-covariance.html#rem-conditional-marginal-noise) contrast this "
+    "noise",
+    "The math notes call this set a hyperplane.",
+    "As sds shows, the estimate is unbiased.",
+    "The page of the statistics notes defines the same sets.",
+    "The pds notes separate the two cases.",
 ])
 def test_self_reference_is_flagged(tmp_path, sentence):
     assert flagged(tmp_path, sentence + "\n")
@@ -82,6 +92,19 @@ def test_self_reference_is_flagged(tmp_path, sentence):
     "In this chapter we write the hyperplane as a set.",
     "`this chapter's` appears only in a code span here.",
     "This page-turner's plot moves fast.",
+    # A pointer for reading and a credited proof.
+    "The psw notes cover [the structure of a paper](https://x.org/a.html).",
+    "The psc notes show how to pin package versions.",
+    "The statistics notes prove it as the [theorem](https://x.org/b.html).",
+    "See [overfitting](https://x.org/c.html) in the statistics notes.",
+    "([proved in the probability notes](https://x.org/d.html)).",
+    # Not a notes site.
+    "The release notes say that the function moved.",
+    "Statistics shows that the estimate is unbiased.",
+    "The file `sds shows` is a code span.",
+    "MDS shows the clusters, and LDS defines a hidden state.",
+    "The path chapters/sds shows the file.",
+    "The pds notes are online.",
 ])
 def test_content_sentences_pass(tmp_path, sentence):
     assert flagged(tmp_path, sentence + "\n") == []

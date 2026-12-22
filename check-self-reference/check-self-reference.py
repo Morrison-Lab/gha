@@ -34,6 +34,12 @@ as "In this chapter's notation" or "this section's $p$" (Ezra, 2026-12-14,
 content. Rule text: psw, ``chapters/conciseness.qmd``, "Write about the
 subject, not about the text".
 
+Also flagged: a sentence that credits a claim to one of the lab's notes sites,
+such as "as the statistics notes also say" or "The probability notes contrast
+this noise with" (Ezra, 2026-12-20, on lds#4216). State the claim and link its
+definition or result. A pointer for further reading ("The psw notes cover")
+and a credited proof ("The statistics notes prove it as") pass.
+
 What is not counted: code fences, HTML comments, YAML front matter; a
 sentence that names a figure or table placed beside it ("Table 2 shows the
 estimates" and "This figure shows" are fine, so figure, table and example are
@@ -146,6 +152,37 @@ SOURCE_ADVICE = ("quote the source as a block quote followed by its "
                  "<!-- check-self-reference: allow -->")
 
 
+# "as the statistics notes also say", "The probability notes contrast", "as sds
+# shows": a claim credited to a sibling notes site (gha#2560). A site's subject
+# or short name must come first, so "the release notes say" passes.
+SITE_CODES = ("acc", "afl", "csci201", "dsa", "dsc", "gla", "ifp", "lads",
+              "lds", "mcs", "mcsg", "mds", "pds", "pdv", "psc", "psw", "rme",
+              "sds")
+SITE_SUBJECTS = ("computing", "data science", "linear algebra",
+                 "machine learning", "math", "mathematics", "maths",
+                 "probability", "programming", "regression", "statistics",
+                 "visualization", "writing")
+_CLAIM_VERBS = ("say", "call", "contrast", "define", "distinguish", "note",
+                "separate", "show", "state")
+_CLAIM_ADVERBS = r"(?:(?:also|already|both|instead|likewise|similarly|then)\s+)?"
+SITE_PATTERN = re.compile(
+    r"(?:\bthe\s+(?:" + "|".join(SITE_SUBJECTS + SITE_CODES) + r")\s+notes\s+"
+    + _CLAIM_ADVERBS + r"(?:" + "|".join(_CLAIM_VERBS) + r")s?\b"
+    # A bare short name takes a singular verb: "sds shows", not "pds notes".
+    # In capitals it is an acronym: "MDS shows the clusters" (scaling).
+    r"|(?<![\w./#:@-])(?-i:" + "|".join(SITE_CODES) + r")\s+"
+    + _CLAIM_ADVERBS + r"(?:" + "|".join(
+        v + "s" for v in _CLAIM_VERBS if v != "note") + r")\b"
+    # "show how to" points the reader to a page.
+    r")(?!\s+how\b)",
+    re.IGNORECASE)
+_LINK_PATTERN = re.compile(r"\[([^\[\]]*)\]\([^()\s]*\)")
+SITE_ADVICE = ("state the claim itself and link its definition or result, as "
+               "in \"The [noise](...) is defined only once the inputs are "
+               "chosen\" (psw, Put the content first), or add "
+               "<!-- check-self-reference: allow -->")
+
+
 class Finding(NamedTuple):
     path: str
     line: int
@@ -206,6 +243,11 @@ def line_findings(text: str) -> Optional[str]:
         phrase = text[src.start():src.end()]
         return (f"'{phrase}' narrates a source's materials. "
                 f"Fix: {SOURCE_ADVICE}")
+    site = SITE_PATTERN.search(
+        _LINK_PATTERN.sub(r"\1", mdmask.mask_code_spans(text)))
+    if site:
+        return (f"'{site.group(0)}' credits a claim to another notes site. "
+                f"Fix: {SITE_ADVICE}")
     own = POSSESSIVE_PATTERN.search(mdmask.mask_code_spans(text))
     if own:
         phrase = text[own.start():own.end()]

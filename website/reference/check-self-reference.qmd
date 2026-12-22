@@ -42,6 +42,24 @@ State the content directly instead:
 (psw, "Write about the subject, not about the text").
 Measured 2026-12-14 with `whole-tree: true` over lds: 11 hits.
 
+The check also flags a sentence that credits a claim to one of the lab's
+notes sites, such as `as the statistics notes also say`,
+`The probability notes contrast this noise with`, or `as sds shows`
+(Ezra, 2026-12-20).
+State the claim and link its definition or result instead.
+A site is named by its subject and "notes", or by its short name in lowercase;
+the verbs are say, call, contrast, define, distinguish, note, separate, show,
+and state.
+A pointer ("The psw notes cover", "The psc notes show how to") and a credited proof
+("The statistics notes prove it as") pass.
+Measured 2026-12-22 with `whole-tree: true` over lds: 7 hits.
+The check reads one line at a time,
+so it misses a sentence whose line breaks between the site and the verb.
+Reviewers: look for such split sentences,
+and for a sentence that opens with "They" or "It"
+when the nearest noun is not the one it means.
+The check does not flag such a word, because most uses are clear.
+
 The check does not count:
 
 - a line inside a code fence, an HTML comment or the YAML front matter;
