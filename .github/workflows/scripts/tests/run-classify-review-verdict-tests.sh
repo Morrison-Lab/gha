@@ -2932,6 +2932,175 @@ run_test "gha#2270: a Needs-more-work review keeps its own slug" \
 **Needs more work.** I did not recheck the earlier findings." \
 "false" "needs-more-work"
 
+# gha#2319, gha#2374, gha#2528: what "them" means in "I did not re-check them"
+# cannot be decided from the wording, so the payload's prior_findings decides.
+# The prose of the clean cases is quoted from reviews that failed the gate.
+run_test "gha#2319: link targets stay clean when prior findings are declared settled" \
+"The mds anchors \`thm-newton-quadratic\` and \`thm-descent-direction\` and the local bare ids were checked in the previous round.
+I did not re-check them in this round because the commit changes only the line breaks and the macro token.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"true" "ready-for-merge"
+
+run_test "gha#2374: definitions stay clean when prior findings are declared settled" \
+"These rest on the earlier rounds' checks. I did not re-read those definitions this round.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"true" "ready-for-merge"
+
+run_test "gha#2528: linked issues stay clean when prior findings are declared settled" \
+"I read the PR body but did not re-read those issues this round.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"true" "ready-for-merge"
+
+run_test "gha#2528: the same words with NONE declared stay clean" \
+"I read the PR body but did not re-read those issues this round.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"NONE\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"true" "ready-for-merge"
+
+run_test "gha#2528: with no declaration the wording rule still decides" \
+"I read the PR body but did not re-read those issues this round.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: an unedited placeholder declares nothing" \
+"I read the PR body but did not re-read those issues this round.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"<NONE, SETTLED, or UNSETTLED>\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: a declared UNSETTLED is not clean, whatever the prose says" \
+"Everything reads well.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"UNSETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: not re-checking the earlier findings counts even when SETTLED is declared" \
+"I did not re-check the earlier findings.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: not re-checking those two open findings counts even when SETTLED is declared" \
+"I did not re-check those two open findings.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: a declaration cannot rescue a NOT_CLEAN payload" \
+"Fine.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"NOT_CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "needs-more-work"
+
+run_test "gha#2528: I saw the earlier findings but did not re-check them counts even when SETTLED is declared" \
+"I saw the earlier findings but did not re-check them.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: the earlier findings are open and did not re-check them counts even when SETTLED is declared" \
+"The earlier findings are open and I did not re-check those.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: not re-checking lines no finding touches stays clean with no declaration" \
+"I did not re-check those lines because no findings touched them.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"true" "ready-for-merge"
+
+run_test "gha#2528: not re-checking definitions, beside settled findings stays clean with no declaration" \
+"I did not re-read those definitions since the earlier findings are fixed.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"true" "ready-for-merge"
+
+run_test "gha#2528: UNSETTLED still counts after a later verdict heading supersedes the payload" \
+"Fine.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"UNSETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->
+
+### Verdict
+
+**Ready for merge**" \
+"false" "unsettled-prior-findings"
+
+run_test "gha#2528: a line break after the findings does not hide them when SETTLED is declared" \
+"I saw the earlier findings
+but did not re-check them.
+
+### Verdict
+
+**Ready for merge**
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"prior_findings\": \"SETTLED\", \"commit_sha\": \"a1fee78899c4af2bcfaadc4d96c779dcb8848a00\"} -->" \
+"false" "unsettled-prior-findings"
+
 echo "classify-review-verdict tests: $passed passed, $failed failed."
 
 if (( failed > 0 )); then

@@ -204,6 +204,13 @@ and the merge decision belongs to the gates.
 The classifier still reads "Ready for merge" as clean,
 for reviews posted by older pins.
 
+A clean verdict does not pass while findings from an earlier round are open.
+The reviewer states this in the review data as `prior_findings`:
+`NONE` when there were none, `SETTLED` when each one was checked and is closed,
+and `UNSETTLED` otherwise, which fails the gate.
+A review that writes "I did not re-check the earlier findings"
+fails the gate whatever the field says.
+
 | Result | What it attests |
 | ------ | --------------- |
 | Green | The review completed, was posted for the current PR head, and produced an affirmatively clean verdict ("No blocking issues"). |
