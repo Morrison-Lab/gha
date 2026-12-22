@@ -206,7 +206,211 @@ def test_unannounced_display_does_not_introduce(text):
     assert not any(intro for _, _, intro in uses(text))
 
 
+@pytest.mark.parametrize("text, macros", [
+    (r"$$\Nat \eqdef \cb{0, 1, 2, 3, \ldots}$$", {r"\Nat"}),
+    (r"$\E{X} \eqdef \int x \, p(x) \, dx$", {r"\E"}),
+    (r"$\Var(X) := \E{(X - \mu)^2}$", {r"\Var"}),
+    ("::: {.notation}\n| $\\posints$ | positive integers |\n:::", {r"\posints"}),
+    (r"$\displaystyle \Nat \eqdef \cb{0, 1}$", {r"\Nat"}),
+    (r"$\paren{\Nat} \eqdef \cb{0, 1}$", {r"\Nat"}),
+    (r"$\left( \E{X} \right) \eqdef 0$", {r"\E"}),
+    # A "denotes" sentence mentions many symbols, so it introduces no macro.
+    (r"Let $\Nat$ denote the natural numbers.", set()),
+    (r"Here $\vx \in \Nat$ denotes a vector.", set()),
+    # Only the leading macro of a notation-div span counts.
+    ("::: {.notation}\n| $\\vx \\in \\Nat$ | a vector |\n:::", {r"\vx"}),
+    # Environment openers, sizing and relation macros are TeX's own.
+    (r"$\begin{aligned} x \eqdef 1$", set()),
+    (r"$\ell \eqdef 2$", set()),
+    (r"$\eqdef$ is the defining relation", set()),
+    # An update step assigns; it does not define.
+    (r"Repeat $\vcoef^{(t+1)} \eqdef \vcoef^{(t)} - \steplen g$.", set()),
+    (r"$\vx := \vx - g$", set()),
+    # An accent wraps the defined macro.
+    (r"$\hat{\Nat} \eqdef \cb{0}$", {r"\Nat"}),
+    # A display spanning lines is one piece of math, split at its row breaks.
+    ("$$\n\\Nat\n  \\eqdef \\cb{0, 1}\n$$", {r"\Nat"}),
+    ("$$\n\\begin{aligned}\n\\Nat &\\eqdef 1 \\\\\n\\Int &\\eqdef 2\n"
+     "\\end{aligned}\n$$", {r"\Nat", r"\Int"}),
+    # TeX's own commands, and macros right of the relation, are not introduced.
+    (r"$\hat{\beta} \eqdef \argmin_b f(b)$", set()),
+    (r"$\alpha \eqdef 0.05$", set()),
+    (r"$y \eqdef \Nat$", set()),
+    (r"We use $\Nat$ here.", set()),
+    (r"\newcommand{\Nat}{\mathbb{N}}", set()),
+])
+def test_introduced_macros(text, macros):
+    assert cun.introduced_macros(text.split("\n")) == macros
+
+
+@pytest.mark.parametrize("text, macros", [
+    (r"Let $\Nat$ denote $\cb{0}$.", {r"\Nat"}),
+    (r"Here $\vx \in \Nat^n$ denotes a vector.", {r"\vx"}),
+    ("::: {.notation}\n- $n \\in \\Nat$: a count\n:::", {r"\Nat"}),
+])
+def test_head_introduces_more(text, macros):
+    # The head reads "denotes" sentences and every notation-div macro, so a
+    # rewording can hide a removal but never report one.
+    assert cun.introduced_macros(text.split("\n"), lenient=True) == macros
+
+
 def test_announcement_covers_only_the_next_display():
     text = ("It is denoted by:\n$$\n\\Pr(X \\in dx)\n$$\n"
             "$$\n\\Pr(Y \\in dy)\n$$")
     assert uses(text) == [(3, "differential-event", True), (6, "differential-event", False)]
+
+
+# A PR that deletes a form's only introduction (Morrison-Lab/mcs#448, gha#2569).
+@pytest.fixture
+def defined(tmp_path):
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "config", "user.name", "t")
+    git(tmp_path, "config", "user.email", "t@example.invalid")  # phi-allow
+    (tmp_path / "defs.qmd").write_text(
+        "::: {#def-natural-numbers}\n$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n:::\n"
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n")
+    (tmp_path / "note.qmd").write_text(
+        "ISO 80000-2 includes $0$ in $\\Nat$.\nThen $\\Pr(Y \\in dy)$ is small.\n")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-q", "-m", "base")
+    git(tmp_path, "switch", "-q", "-c", "topic")
+    return tmp_path
+
+
+def test_deleted_macro_definition_reports_untouched_use(defined):
+    (defined / "defs.qmd").write_text("Let $\\Pr(X \\in dx)$ denote a small interval.\n")
+    git(defined, "commit", "-qam", "drop def")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "::error file=note.qmd,line=1::" in result.stdout
+    assert "removed its last introduction" in result.stdout
+    assert "macro \\Nat" in result.stdout
+    assert "line=2" not in result.stdout
+
+
+def test_deleted_form_introduction_reports_untouched_use(defined):
+    (defined / "defs.qmd").write_text(
+        "::: {#def-natural-numbers}\n$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n:::\n")
+    git(defined, "commit", "-qam", "drop notation")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "::error file=note.qmd,line=2::" in result.stdout
+    assert "line=1::" not in result.stdout
+
+
+def test_deleted_file_counts_as_deleted_introduction(defined):
+    git(defined, "rm", "-q", "defs.qmd")
+    git(defined, "commit", "-qm", "drop page")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "note.qmd,line=1::" in result.stdout and "note.qmd,line=2::" in result.stdout
+
+
+@pytest.mark.parametrize("new_defs", [
+    # Reworded, still introducing both.
+    "$$\\Nat \\eqdef \\cb{0, 1, 2, 3, \\ldots}$$\n"
+    "Here $\\Pr(X \\in dx)$ denotes a small interval.\n",
+    # Moved to another place in the same file.
+    "Intro.\n\nLet $\\Pr(X \\in dx)$ denote a small interval.\n"
+    "$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n",
+])
+def test_kept_introduction_reports_nothing(defined, new_defs):
+    (defined / "defs.qmd").write_text(new_defs)
+    git(defined, "commit", "-qam", "edit defs")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
+    assert "removed the last introduction" not in result.stdout
+
+
+def test_reworded_denotes_sentence_reports_no_macro(defined):
+    # A "denotes" sentence mentions macros it does not introduce (\vx, \eqdef,
+    # \displaystyle); rewording it must not report their uses elsewhere.
+    (defined / "defs.qmd").write_text(
+        "::: {#def-natural-numbers}\n$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n:::\n"
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n"
+        "Here $\\displaystyle \\vx \\in \\Nat^n$ denotes a vector.\n")
+    (defined / "uses.qmd").write_text("$\\vx$ and $\\displaystyle a \\eqdef b$\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "more")
+    git(defined, "branch", "-f", "main")
+    (defined / "defs.qmd").write_text(
+        "::: {#def-natural-numbers}\n$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n:::\n"
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n"
+        "Here $\\vx$ is a vector.\n")
+    git(defined, "commit", "-qam", "reword")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert "uses.qmd" not in result.stdout, result.stdout
+    assert "\\displaystyle" not in result.stdout and "\\eqdef" not in result.stdout
+
+
+def test_use_left_of_a_relation_elsewhere_does_not_mask_removal(defined):
+    # \Nat sits left of \eqdef here, but does not open the relation, so it
+    # introduces nothing at either end of the diff.
+    (defined / "defs.qmd").write_text(
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n"
+        "$\\sum_{n \\in \\Nat} a_n \\eqdef S$\n")
+    git(defined, "commit", "-qam", "drop def")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "::error file=note.qmd,line=1::" in result.stdout
+
+
+@pytest.mark.parametrize("new_def", [
+    # Reworded into psw's "denote" phrasing.
+    "Let $\\Nat$ denote $\\cb{0, 1, 2, \\ldots}$.\n",
+    # Reflowed across lines.
+    "$$\n\\Nat\n  \\eqdef \\cb{0, 1, 2, \\ldots}\n$$\n",
+])
+def test_rewritten_definition_reports_nothing(defined, new_def):
+    (defined / "defs.qmd").write_text(
+        new_def + "Let $\\Pr(X \\in dx)$ denote a small interval.\n")
+    git(defined, "commit", "-qam", "rewrite")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
+    assert "removed the last introduction" not in result.stdout
+
+
+def test_one_annotation_per_line_and_form(defined):
+    (defined / "note.qmd").write_text("Both $\\Nat$ and $\\Nat^2$ are sets.\n")
+    (defined / "defs.qmd").write_text("")
+    git(defined, "commit", "-qam", "drop defs")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.stdout.count("file=note.qmd,line=1::") == 1, result.stdout
+
+
+def test_deleted_update_step_reports_nothing(defined):
+    (defined / "gd.qmd").write_text(
+        "Repeat $\\vcoef^{(t+1)} \\eqdef \\vcoef^{(t)} - g$.\n")
+    (defined / "uses.qmd").write_text("The fit $\\vcoef$ converges.\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "gd")
+    git(defined, "branch", "-f", "main")
+    (defined / "gd.qmd").write_text("Repeat until done.\n")
+    git(defined, "commit", "-qam", "drop step")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
+
+
+def test_introduction_moved_to_another_file_reports_nothing(defined):
+    git(defined, "mv", "defs.qmd", "numbers.qmd")
+    git(defined, "commit", "-qm", "rename")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
+
+
+def test_left_behind_use_respects_allow_and_ignore(defined):
+    (defined / "defs.qmd").write_text("")
+    (defined / "note.qmd").write_text(
+        "ISO 80000-2 includes $0$ in $\\Nat$. "
+        "<!-- check-undefined-notation: allow: mcs defines it -->\n")
+    (defined / "old.qmd").write_text("$\\Pr(Y \\in dy)$\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "edit")
+    result = run(defined, {"CUN_BASE_REF": "main", "CUN_PATHS_IGNORE": "old.qmd"})
+    assert result.returncode == 0, result.stdout
+
+
+def test_whole_tree_reports_no_removals(defined):
+    result = run(defined, {"CUN_WHOLE_TREE": "true"})
+    assert result.returncode == 0, result.stdout
+    assert "removed the last introduction" not in result.stdout
