@@ -18,8 +18,10 @@ The check reads these calls, on a line a pull request adds:
   where only the quoted strings count as words,
   so `expression(f(x))` is flagged and `expression("Density, " * f(x))` is not;
 - matplotlib `set_xlabel("...")`, `set_ylabel("...")` and `set_zlabel("...")`;
-- plotly `xaxis_title`, `yaxis_title`, and `title` inside `xaxis = list(...)`
-  or `yaxis = dict(...)` on one line.
+- plotly `xaxis_title`, `yaxis_title`, and `zaxis_title`,
+  and `title` inside a `list(...)` or `dict(...)` given to a name that holds "axis",
+  as an argument (`xaxis = list(...)`) or a variable (`ld3_xaxis <- list(...)`),
+  including a call that spans lines.
 
 A title is flagged when it holds no plain word.
 After math spans (`$...$`) are dropped, a word is a run of three or more letters,
