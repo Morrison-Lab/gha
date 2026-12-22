@@ -64,6 +64,76 @@ else
   echo "ok: unknown path fails"
 fi
 
+# Jobs on one self-hosted runner share the home git config (gha#2415). A lock
+# held on it by another job must not stop this one, and the token must not be
+# written there.
+fresh_clone
+cp "$GIT_CONFIG_GLOBAL" "$tmp/home-config"
+cp "$tmp/home-config" "$tmp/home-config.before"
+touch "$tmp/home-config.lock"
+mkdir -p "$tmp/runner-temp"
+for token in '' new; do
+  : > "$tmp/github-env"
+  if (cd "$tmp/work" && GIT_CONFIG_GLOBAL="$tmp/home-config" RUNNER_TEMP="$tmp/runner-temp" \
+      GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gha.earlier GIT_CONFIG_VALUE_0=kept \
+      GITHUB_ENV="$tmp/github-env" SUBMODULES_TOKEN="$token" SUBMODULE_PATHS='' \
+      bash "$script" > "$tmp/out.txt" 2>&1) \
+    && [ -f "$tmp/work/pub/f.txt" ] && cmp -s "$tmp/home-config" "$tmp/home-config.before"; then
+    echo "ok: a locked home config is left alone (token: ${token:-none})"
+  else
+    echo "::error::a locked home config broke the checkout or was changed (token: ${token:-none})"
+    sed 's/^/    /' "$tmp/out.txt"
+    fails=$((fails + 1))
+  fi
+done
+if grep -q 'x-access-token' "$tmp/out.txt" "$tmp/github-env"; then
+  echo "::error::the token was printed or put in the environment file"
+  fails=$((fails + 1))
+fi
+
+# Later steps read the environment file: they, and git inside a submodule, use
+# the token, and an earlier GIT_CONFIG_COUNT entry stays.
+rm -f "$tmp/home-config.lock"
+mapfile -t later < <(cat "$tmp/github-env")
+later=(env GIT_CONFIG_GLOBAL="$tmp/home-config" GIT_CONFIG_KEY_0=gha.earlier GIT_CONFIG_VALUE_0=kept
+  "${later[@]}")
+want="https://x-access-token:new@github.com/o/r"
+got=$("${later[@]}" git ls-remote --get-url https://github.com/o/r)
+nested=$("${later[@]}" git -C "$tmp/work" submodule --quiet foreach 'git ls-remote --get-url https://github.com/o/r' | sort -u)
+earlier=$("${later[@]}" git config gha.earlier)
+if [ "$got" = "$want" ] && [ "$nested" = "$want" ] && [ "$earlier" = kept ]; then
+  echo "ok: later steps and submodules get this job's token"
+else
+  echo "::error::later steps got url=$got submodule=$nested earlier=$earlier"
+  fails=$((fails + 1))
+fi
+# actions/checkout sets include.path without --add, twice in one job, and
+# fails when the global config already holds more than one.
+if "${later[@]}" git config --global include.path "$tmp/creds" \
+  && "${later[@]}" git config --global include.path "$tmp/creds2"; then
+  echo "ok: a later actions/checkout can set its own include"
+else
+  echo "::error::a later actions/checkout could not set include.path"
+  fails=$((fails + 1))
+fi
+
+# git before 2.31 ignores GIT_CONFIG_COUNT, so there the rewrite stays global.
+mkdir -p "$tmp/old-git"
+real_git=$(command -v git)
+printf '#!/usr/bin/env bash\nunset GIT_CONFIG_COUNT\nexec "%s" "$@"\n' "$real_git" > "$tmp/old-git/git"
+chmod +x "$tmp/old-git/git"
+fresh_clone
+cp "$tmp/home-config.before" "$tmp/old-config"
+(cd "$tmp/work" && PATH="$tmp/old-git:$PATH" GIT_CONFIG_GLOBAL="$tmp/old-config" RUNNER_TEMP="$tmp/runner-temp" \
+  SUBMODULES_TOKEN=new SUBMODULE_PATHS='' bash "$script" > "$tmp/out.txt" 2>&1)
+if [ "$(GIT_CONFIG_GLOBAL="$tmp/old-config" git ls-remote --get-url https://github.com/o/r)" = "$want" ]; then
+  echo "ok: an old git still gets the token"
+else
+  echo "::error::an old git got no token"
+  sed 's/^/    /' "$tmp/out.txt"
+  fails=$((fails + 1))
+fi
+
 # A checkout owned by another user, as in a container job, where the workspace
 # belongs to the runner's user but git runs as root (gha#2345). Only root can
 # hand the clone to another user, so the selftest runs this file under sudo.
