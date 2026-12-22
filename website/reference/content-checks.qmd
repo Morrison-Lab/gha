@@ -33,6 +33,10 @@ the input defaults in its `action.yml`,
 then the config's `defaults:`,
 then the config's settings for that check.
 The pull request body goes to each check that declares a `pr-body` input.
+In a public repository those checks read the current body when they run,
+so a re-run sees an edit to the body.
+A private repository's job token cannot read the body,
+so there they use the copy in the event, which a re-run repeats.
 The pull request's labels lift each check that declares an `exempt` input:
 `check-pr-concerns` is lifted by `mixed-ok` and `check-pr-size` by `size-exempt`,
 the labels their standalone workflows use.

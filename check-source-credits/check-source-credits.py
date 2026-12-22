@@ -55,7 +55,9 @@ need it for a link given only as evidence, such as an upstream issue.
 
 Environment variables (set by the composite action):
   CSRC_BASE_REF      Git ref/SHA to diff against. Empty => skip.
-  CSRC_PR_BODY       The pull request body.
+  CSRC_PR_BODY       The pull request body from the event. With PR_BODY_TOKEN
+                     set, the current body is read from the API instead
+                     (check-common/prbody.py).
   CSRC_COMMITS       "true" (default) => also read the PR's commit messages.
   CSRC_GLOBS         Space-separated git pathspecs of content files
                      (default '*.qmd *.md').
@@ -82,6 +84,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, os.pardir, "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+import prbody  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd *.md"
 DEFAULT_BIB_GLOBS = "*.bib"
@@ -364,7 +367,7 @@ def ignore_lists(repo: str, config: str) -> Tuple[List[str], Set[str]]:
 
 def main() -> int:
     base_ref = os.environ.get("CSRC_BASE_REF", "").strip()
-    body = os.environ.get("CSRC_PR_BODY", "")
+    body = prbody.current_body(os.environ.get("CSRC_PR_BODY", ""))
     fail = diffscope.env_flag("CSRC_FAIL", True)
     globs = _items(os.environ.get("CSRC_GLOBS", DEFAULT_GLOBS)) or DEFAULT_GLOBS.split()
     bib_globs = _items(os.environ.get("CSRC_BIB_GLOBS", DEFAULT_BIB_GLOBS))

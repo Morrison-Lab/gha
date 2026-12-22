@@ -77,8 +77,11 @@ such as a link given only as evidence that a claim was checked,
 or a link to an upstream issue.
 The marker counts in prose or an HTML comment,
 not inside a code span or fence.
-The pull request body is read from the event,
-so the example stub also runs on `edited`.
+The pull request body is read when the check runs,
+so an opt-out added to the body counts on a re-run.
+In a private repository the job token cannot read the body,
+so the check uses the copy in the event, which a re-run repeats.
+The example stub also runs on `edited`, which carries the new body.
 
 ## Measured
 

@@ -31,7 +31,9 @@ Configuration (environment variables, set by the composite action):
   RCO_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
                     skip, matched against the repo-relative path.
   RCO_FAIL         "true" (default) => exit 1 on a finding; "false" => warnings.
-  RCO_PR_BODY      The pull request body, searched for the opt-out marker.
+  RCO_PR_BODY      The pull request body from the event, searched for the
+                   opt-out marker. With PR_BODY_TOKEN set, the current body
+                   is read from the API instead (check-common/prbody.py).
   RCO_MIN_OVERLAP  Trigram overlap that counts as present (default 0.6).
   RCO_MIN_WORDS    Fewest words of an examined sentence (default 5).
 """
@@ -44,10 +46,12 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import prbody  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd *.md"
 ADVICE = ("move the content (to a subfile, another page, or an outtakes file) "
-          "or write 'removed-content-ok: reason' in the PR body")
+          "or write 'removed-content-ok: reason' in the PR body and re-run "
+          "(in a private repository, in an HTML comment on an added line)")
 
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 OK_RE = re.compile(r"removed-content-ok:", re.I)
@@ -227,7 +231,7 @@ def main() -> int:
     base_ref = os.environ.get("RCO_BASE_REF", "").strip()
     globs = os.environ.get("RCO_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
     fail = diffscope.env_flag("RCO_FAIL", True)
-    body = os.environ.get("RCO_PR_BODY", "")
+    body = prbody.current_body(os.environ.get("RCO_PR_BODY", ""))
     base = merge_base(base_ref)
     diff = diff_since(base, globs) if base else None
     if diff is None or base is None:
