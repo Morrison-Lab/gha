@@ -36,7 +36,7 @@ It takes three more inputs for the `workflow_run` mode described at the end:
 
 A notice fails the gate in every repository that calls the action,
 unless the gate allows it.
-So choose one of these for each notice an action, a reusable workflow,
+So choose one of these options for each notice an action, a reusable workflow,
 or one of their scripts prints:
 
 - Print a plain log line, without `::notice::`, when the message is routine,
