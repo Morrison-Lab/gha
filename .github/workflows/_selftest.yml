@@ -747,9 +747,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Scan repository for AI tells
+        with:
+          fetch-depth: 2
+      - name: Scan the lines this change adds for AI tells
         uses: ./check-ai-tells
         with:
+          # HEAD^1 is the base tip of the pull request's merge commit (gha#1007).
+          base-ref: 'HEAD^1'
           paths-ignore: 'check-ai-tells/tests/positive-control.md'
           fail: false
       - name: Create AI tells ignore test fixture
@@ -4448,7 +4452,8 @@ jobs:
           fi
           echo "claude.yml's SENSITIVE_PATHS mirror matches claude-code-action@${sha}."
 
-  # Runs the two workflow-wide audits: no step may take SUBMODULES_TOKEN
+  # Runs the workflow-wide audits: every whole-tree selftest step is limited to
+  # a fixture or says why it is not (gha#2567), no step may take SUBMODULES_TOKEN
   # through a `token:` input (gha#442, and see that audit's own note on why it
   # is not scoped to actions/checkout), and every third-party action must be
   # pinned to a commit SHA or an image digest (gha#328). The rationale and the exact anchors for each live beside the
@@ -4463,7 +4468,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-      # Both audits below moved out of this file into parsed-YAML scripts
+      # The token and pin audits below moved out of this file into parsed-YAML scripts
       # (gha#716, gha#720). Grepping workflow text saw only one of the two
       # ways a step spells `uses:`, and could not tell a real reference from
       # one written inside a `run:` heredoc; a parsed walk does both by
@@ -4482,6 +4487,16 @@ jobs:
       - name: Assert all third-party actions in workflows are SHA-pinned
         shell: bash
         run: python3 .github/workflows/scripts/audit_workflow_action_pins.py
+
+      - name: Run selftest-scope audit unit tests
+        shell: bash
+        run: |
+          python3 -m pip install --quiet pytest==9.1.1 pyyaml==6.0.3
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_selftest_scope.py -q
+
+      - name: Assert every whole-tree selftest step is limited to a fixture or says why not
+        shell: bash
+        run: python3 .github/workflows/scripts/audit_selftest_scope.py
 
       - name: Assert every runs-on that reads CI_RUNNER is guarded to private repos
         shell: bash

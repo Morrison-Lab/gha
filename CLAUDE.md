@@ -318,6 +318,16 @@ A new check also has to appear in these lists, or CI fails (gha#1264):
   which stopped every run of it (gha#1863).
   Keep each file under the limit, and split again rather than grow one past it.
 
+Put the job's fixture in a `_ci-<name>/` directory, and give each step that sets `whole-tree: 'true'`
+`globs: '_ci-<name>/**'` (or `paths`, where that is the input).
+Without the limit the check also reads this repository's own files and annotates them on every pull request (gha#2567).
+A step that scans the whole tree on purpose says so inside the step, as in `# whole-tree-ok: <reason>`.
+`audit_selftest_scope.py` fails a step with neither, in the `lint-checkout-tokens` job,
+and does not count a pattern such as `*.qmd`, which matches in any directory.
+It cannot judge a check with no `globs` or `paths` input, or one that scans the whole tree with no `whole-tree` input
+(such as `check-typed-output` or `check-quarto-links`), so reviewers read those steps by hand.
+Reviewers: check that the reason is about this repository's own files, not about the fixture.
+
 `.github/dependabot.yml` covers every `check-*` directory by glob, so a check named `check-...` needs no line there.
 A capability with another name and an external `uses:` still does.
 

@@ -549,6 +549,7 @@ jobs:
         uses: ./check-literal-math-letters
         with:
           whole-tree: 'true'
+          globs: '_ci-literal-math/**'
       - name: Check the staged page, expecting a failure
         id: literal-math-expected-failure
         continue-on-error: true
@@ -556,6 +557,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-literal-math/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -603,8 +605,8 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
-          # check-ai-tells' positive control quotes a literal x in math on purpose.
-          paths-ignore: '_ci-literal-math,check-ai-tells/tests/**'
+          globs: '_ci-literal-math/**'
+          paths-ignore: '_ci-literal-math'
       - name: Check again with globs excluding the page
         uses: ./check-literal-math-letters
         with:
@@ -670,6 +672,7 @@ jobs:
         uses: ./check-wikipedia-further-reading
         with:
           whole-tree: 'true'
+          globs: '_ci-wikipedia-reading/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -685,6 +688,7 @@ jobs:
         uses: ./check-wikipedia-further-reading
         with:
           whole-tree: 'true'
+          globs: '_ci-wikipedia-reading/**'
           fail: 'false'
       - name: Check again diff-scoped against HEAD, expecting a failure
         id: wikipedia-reading-diff-expected-failure
@@ -712,6 +716,7 @@ jobs:
         uses: ./check-wikipedia-further-reading
         with:
           whole-tree: 'true'
+          globs: '_ci-wikipedia-reading/**'
           # The unit tests carry Wikipedia bullets as fixtures.
           paths-ignore: '_ci-wikipedia-reading'
       - name: Check again with globs excluding the page
@@ -1197,6 +1202,7 @@ jobs:
         uses: ./check-code-messages
         with:
           whole-tree: 'true'
+          globs: '_ci-ccm/**'
           fail: 'true'
       - name: Assert both failing calls failed
         shell: bash
@@ -1225,6 +1231,7 @@ jobs:
         with:
           site-dir: _ci-ccm/_site
           whole-tree: 'true'
+          globs: '_ci-ccm/**'
           fail: 'false'
   # check-heading-levels is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-heading-levels@v3` does not resolve until the
@@ -1272,7 +1279,7 @@ jobs:
         uses: ./check-heading-levels
         with:
           whole-tree: 'true'
-          paths-ignore: 'website/**'
+          globs: '_ci-heading-levels/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -1288,16 +1295,15 @@ jobs:
         uses: ./check-heading-levels
         with:
           whole-tree: 'true'
+          globs: '_ci-heading-levels/**'
           fail: 'false'
-          paths-ignore: 'website/**'
       - name: Check again with the page exempted through paths-ignore
         uses: ./check-heading-levels
         with:
           whole-tree: 'true'
+          globs: '_ci-heading-levels/**'
           fail: 'true'
-          paths-ignore: |
-            _ci-heading-levels
-            website/**
+          paths-ignore: '_ci-heading-levels'
       - name: Check again with globs excluding the page
         uses: ./check-heading-levels
         with:
@@ -1358,7 +1364,7 @@ jobs:
         uses: ./check-heading-titles
         with:
           whole-tree: 'true'
-          paths-ignore: 'website/**'
+          globs: '_ci-heading-titles/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -1374,16 +1380,15 @@ jobs:
         uses: ./check-heading-titles
         with:
           whole-tree: 'true'
+          globs: '_ci-heading-titles/**'
           fail: 'false'
-          paths-ignore: 'website/**'
       - name: Check again with the page exempted through paths-ignore
         uses: ./check-heading-titles
         with:
           whole-tree: 'true'
+          globs: '_ci-heading-titles/**'
           fail: 'true'
-          paths-ignore: |
-            _ci-heading-titles
-            website/**
+          paths-ignore: '_ci-heading-titles'
       - name: Check again with globs excluding the page
         uses: ./check-heading-titles
         with:
@@ -1522,9 +1527,7 @@ jobs:
         uses: ./check-result-titles
         with:
           whole-tree: 'true'
-          paths-ignore: |
-            website/**
-            build-dependency-graph/tests/fixture/**
+          globs: '_ci-result-titles/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -1558,27 +1561,24 @@ jobs:
         uses: ./check-result-titles
         with:
           whole-tree: 'true'
+          globs: '_ci-result-titles/**'
           fail: 'false'
-          paths-ignore: 'website/**'
       - name: Check again with the failing pages exempted through paths-ignore
         uses: ./check-result-titles
         with:
           whole-tree: 'true'
+          globs: '_ci-result-titles/**'
           fail: 'true'
           paths-ignore: |
             _ci-result-titles/title
             _ci-result-titles/statement
-            website/**
-            build-dependency-graph/tests/fixture/**
       - name: Check again with prefixes that exclude theorems
         uses: ./check-result-titles
         with:
           whole-tree: 'true'
+          globs: '_ci-result-titles/**'
           fail: 'true'
           prefixes: 'lem'
-          paths-ignore: |
-            website/**
-            build-dependency-graph/tests/fixture/**
       - name: Check again with globs naming only the page that keeps both rules
         uses: ./check-result-titles
         with:
@@ -1640,8 +1640,7 @@ jobs:
         uses: ./check-title-references
         with:
           whole-tree: 'true'
-          globs: '*.qmd'
-          paths-ignore: 'website/**'
+          globs: '_ci-title-references/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -1658,17 +1657,14 @@ jobs:
         with:
           whole-tree: 'true'
           fail: 'false'
-          globs: '*.qmd'
-          paths-ignore: 'website/**'
+          globs: '_ci-title-references/**'
       - name: Check again with the page exempted through paths-ignore
         uses: ./check-title-references
         with:
           whole-tree: 'true'
           fail: 'true'
-          globs: '*.qmd'
-          paths-ignore: |
-            _ci-title-references
-            website/**
+          globs: '_ci-title-references/**'
+          paths-ignore: '_ci-title-references'
       - name: Check again with globs excluding the page
         uses: ./check-title-references
         with:
@@ -1730,7 +1726,7 @@ jobs:
         uses: ./check-self-reference
         with:
           whole-tree: 'true'
-          paths-ignore: 'website/**'
+          globs: '_ci-self-reference/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -1746,16 +1742,15 @@ jobs:
         uses: ./check-self-reference
         with:
           whole-tree: 'true'
+          globs: '_ci-self-reference/**'
           fail: 'false'
-          paths-ignore: 'website/**'
       - name: Check again with the page exempted through paths-ignore
         uses: ./check-self-reference
         with:
           whole-tree: 'true'
+          globs: '_ci-self-reference/**'
           fail: 'true'
-          paths-ignore: |
-            _ci-self-reference
-            website/**
+          paths-ignore: '_ci-self-reference'
       - name: Check again with globs excluding the page
         uses: ./check-self-reference
         with:
@@ -2055,6 +2050,7 @@ jobs:
         uses: ./check-one-div-per-subfile
         with:
           whole-tree: 'true'
+          globs: '_ci-one-div/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -2071,6 +2067,7 @@ jobs:
         uses: ./check-one-div-per-subfile
         with:
           whole-tree: 'true'
+          globs: '_ci-one-div/**'
       - name: Check again diff-scoped against HEAD, expecting a failure
         id: one-div-diff-expected-failure
         continue-on-error: true
@@ -2099,6 +2096,7 @@ jobs:
         uses: ./check-one-div-per-subfile
         with:
           whole-tree: 'true'
+          globs: '_ci-one-div/**'
           fail: 'true'
           paths-ignore: '_ci-one-div'
       - name: Check again with globs excluding the subfile
@@ -2153,6 +2151,7 @@ jobs:
         uses: ./check-div-ids
         with:
           whole-tree: 'true'
+          globs: '_ci-div-ids/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -2169,11 +2168,13 @@ jobs:
         uses: ./check-div-ids
         with:
           whole-tree: 'true'
+          globs: '_ci-div-ids/**'
           fail: 'false'
       - name: Check again with the page exempted through paths-ignore
         uses: ./check-div-ids
         with:
           whole-tree: 'true'
+          globs: '_ci-div-ids/**'
           fail: 'true'
           paths-ignore: '_ci-div-ids'
       - name: Check again with globs excluding the page
@@ -2230,6 +2231,7 @@ jobs:
         uses: ./check-def-commentary
         with:
           whole-tree: 'true'
+          globs: '_ci-def-commentary/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -2248,6 +2250,7 @@ jobs:
         uses: ./check-def-commentary
         with:
           whole-tree: 'true'
+          globs: '_ci-def-commentary/**'
           paths-ignore: '_ci-def-commentary'
       - name: Check again with globs excluding the page
         uses: ./check-def-commentary
@@ -2258,6 +2261,7 @@ jobs:
         uses: ./check-def-commentary
         with:
           whole-tree: 'true'
+          globs: '_ci-def-commentary/**'
           fail: 'false'
       - name: Remove the staged page
         if: always()
@@ -2305,6 +2309,7 @@ jobs:
         uses: ./check-unexplained-contrasts
         with:
           whole-tree: 'true'
+          globs: '_ci-unexplained-contrasts/**'
           fail: 'false'
       - name: Check the staged page with fail on, expecting a failure
         id: unexplained-contrasts-expected-failure
@@ -2312,6 +2317,7 @@ jobs:
         uses: ./check-unexplained-contrasts
         with:
           whole-tree: 'true'
+          globs: '_ci-unexplained-contrasts/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -2330,6 +2336,7 @@ jobs:
         uses: ./check-unexplained-contrasts
         with:
           whole-tree: 'true'
+          globs: '_ci-unexplained-contrasts/**'
           paths-ignore: '_ci-unexplained-contrasts'
       - name: Remove the staged page
         if: always()
@@ -2377,6 +2384,7 @@ jobs:
         uses: ./check-unexplained-choices
         with:
           whole-tree: 'true'
+          globs: '_ci-unexplained-choices/**'
           fail: 'false'
       - name: Check the staged page with the default fail, expecting a failure
         id: unexplained-choices-expected-failure
@@ -2384,6 +2392,7 @@ jobs:
         uses: ./check-unexplained-choices
         with:
           whole-tree: 'true'
+          globs: '_ci-unexplained-choices/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -2402,6 +2411,7 @@ jobs:
         uses: ./check-unexplained-choices
         with:
           whole-tree: 'true'
+          globs: '_ci-unexplained-choices/**'
           fail: 'true'
           paths-ignore: '_ci-unexplained-choices'
       - name: Remove the staged page
@@ -2523,6 +2533,7 @@ jobs:
         uses: ./check-solution-citations
         with:
           whole-tree: 'true'
+          globs: '_ci-solution-citations/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -2541,6 +2552,7 @@ jobs:
         uses: ./check-solution-citations
         with:
           whole-tree: 'true'
+          globs: '_ci-solution-citations/**'
           paths-ignore: '_ci-solution-citations'
       - name: Check again with globs excluding the page
         uses: ./check-solution-citations
@@ -2551,6 +2563,7 @@ jobs:
         uses: ./check-solution-citations
         with:
           whole-tree: 'true'
+          globs: '_ci-solution-citations/**'
           fail: 'false'
       - name: Remove the staged page
         if: always()
@@ -2740,6 +2753,7 @@ jobs:
         uses: ./check-exm-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-exm/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -2758,6 +2772,7 @@ jobs:
         uses: ./check-exm-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-exm/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -2796,6 +2811,7 @@ jobs:
         uses: ./check-exm-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-exm/**'
           fail: 'true'
           paths-ignore: '_ci-exm'
       - name: Check again with globs excluding the example
@@ -2857,6 +2873,7 @@ jobs:
         uses: ./check-lone-subfloats
         with:
           whole-tree: 'true'
+          globs: '_ci-cls/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -2875,6 +2892,7 @@ jobs:
         uses: ./check-lone-subfloats
         with:
           whole-tree: 'true'
+          globs: '_ci-cls/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -2913,6 +2931,7 @@ jobs:
         uses: ./check-lone-subfloats
         with:
           whole-tree: 'true'
+          globs: '_ci-cls/**'
           fail: 'true'
           paths-ignore: '_ci-cls'
       - name: Check again with globs excluding the figure
@@ -2973,6 +2992,7 @@ jobs:
         uses: ./check-stub-sections
         with:
           whole-tree: 'true'
+          globs: '_ci-css/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -2991,6 +3011,7 @@ jobs:
         uses: ./check-stub-sections
         with:
           whole-tree: 'true'
+          globs: '_ci-css/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -3029,6 +3050,7 @@ jobs:
         uses: ./check-stub-sections
         with:
           whole-tree: 'true'
+          globs: '_ci-css/**'
           fail: 'true'
           paths-ignore: '_ci-css'
       - name: Check again with globs excluding the page
@@ -3124,7 +3146,7 @@ jobs:
         uses: ./check-bitmap-figures
         with:
           whole-tree: 'true'
-          paths-ignore: 'check-bitmap-figures/**'
+          globs: '_ci-cbf/**'
       - name: Assert the whole-tree call failed
         shell: bash
         env:
@@ -3192,6 +3214,7 @@ jobs:
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest check-equation-labels/tests/ -v
       - name: Check the whole tree, which is fully labeled
+        # whole-tree-ok: asserts that this repository has no unlabeled equation
         uses: ./check-equation-labels
         with:
           whole-tree: 'true'
@@ -3215,6 +3238,7 @@ jobs:
         uses: ./check-equation-labels
         with:
           whole-tree: 'true'
+          globs: '_ci-cel/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -3233,6 +3257,7 @@ jobs:
         uses: ./check-equation-labels
         with:
           whole-tree: 'true'
+          globs: '_ci-cel/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -3249,6 +3274,7 @@ jobs:
         uses: ./check-equation-labels
         with:
           whole-tree: 'true'
+          globs: '_ci-cel/**'
           fail: 'false'
       - name: Check again diff-scoped against HEAD, expecting a failure
         id: cel-diff-expected-failure
@@ -3278,6 +3304,7 @@ jobs:
         uses: ./check-equation-labels
         with:
           whole-tree: 'true'
+          globs: '_ci-cel/**'
           fail: 'true'
           paths-ignore: '_ci-cel'
       - name: Check again with globs excluding the equation
@@ -3317,6 +3344,7 @@ jobs:
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest check-figure-alt-text/tests/ -v
       - name: Check the whole tree, which has no figure without alt text
+        # whole-tree-ok: asserts that this repository's figures all have alt text
         uses: ./check-figure-alt-text
         with:
           whole-tree: 'true'
@@ -3340,6 +3368,7 @@ jobs:
         uses: ./check-figure-alt-text
         with:
           whole-tree: 'true'
+          globs: '_ci-cfa/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -3358,6 +3387,7 @@ jobs:
         uses: ./check-figure-alt-text
         with:
           whole-tree: 'true'
+          globs: '_ci-cfa/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -3374,6 +3404,7 @@ jobs:
         uses: ./check-figure-alt-text
         with:
           whole-tree: 'true'
+          globs: '_ci-cfa/**'
           fail: 'false'
       - name: Check again diff-scoped against HEAD, expecting a failure
         id: cfa-diff-expected-failure
@@ -3403,6 +3434,7 @@ jobs:
         uses: ./check-figure-alt-text
         with:
           whole-tree: 'true'
+          globs: '_ci-cfa/**'
           fail: 'true'
           paths-ignore: '_ci-cfa'
       - name: Check again with globs excluding the image
@@ -3442,6 +3474,7 @@ jobs:
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest check-figure-keys/tests/ -v
       - name: Check the whole tree, which has no unkeyed Mermaid diagram
+        # whole-tree-ok: asserts that this repository's diagrams all have keys
         uses: ./check-figure-keys
         with:
           whole-tree: 'true'
@@ -3466,6 +3499,7 @@ jobs:
         uses: ./check-figure-keys
         with:
           whole-tree: 'true'
+          globs: '_ci-cfk/**'
           fail: 'true'
       # The default is warn-only, so the same finding must pass with no fail
       # input, which proves fail: 'true' above reached the script.
@@ -3473,6 +3507,7 @@ jobs:
         uses: ./check-figure-keys
         with:
           whole-tree: 'true'
+          globs: '_ci-cfk/**'
       - name: Check again diff-scoped against HEAD, expecting a failure
         id: cfk-diff-expected-failure
         continue-on-error: true
@@ -3502,6 +3537,7 @@ jobs:
         uses: ./check-figure-keys
         with:
           whole-tree: 'true'
+          globs: '_ci-cfk/**'
           fail: 'true'
           paths-ignore: '_ci-cfk'
       - name: Check again with globs excluding the diagram
@@ -3557,6 +3593,7 @@ jobs:
       # The docs quote the shortcode only in escaped form, so the whole tree
       # must still pass with a submodule named.
       - name: Check the whole tree, which includes from no submodule
+        # whole-tree-ok: asserts that this repository includes nothing from a submodule
         uses: ./check-submodule-includes
         with:
           whole-tree: 'true'
@@ -3574,6 +3611,7 @@ jobs:
         uses: ./check-submodule-includes
         with:
           whole-tree: 'true'
+          globs: '_ci-csi/** _ci-csi-sub/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -3592,6 +3630,7 @@ jobs:
         uses: ./check-submodule-includes
         with:
           whole-tree: 'true'
+          globs: '_ci-csi/** _ci-csi-sub/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -3608,6 +3647,7 @@ jobs:
         uses: ./check-submodule-includes
         with:
           whole-tree: 'true'
+          globs: '_ci-csi/** _ci-csi-sub/**'
           fail: 'false'
       - name: Check again diff-scoped against HEAD, expecting a failure
         id: csi-diff-expected-failure
@@ -3637,6 +3677,7 @@ jobs:
         uses: ./check-submodule-includes
         with:
           whole-tree: 'true'
+          globs: '_ci-csi/** _ci-csi-sub/**'
           fail: 'true'
           paths-ignore: '_ci-csi'
       - name: Check again with globs excluding the page
@@ -3649,6 +3690,7 @@ jobs:
         uses: ./check-submodule-includes
         with:
           whole-tree: 'true'
+          globs: '_ci-csi/** _ci-csi-sub/**'
           fail: 'true'
           allow-submodules: 'latex-macros, _ci-csi-sub'
       - name: Remove the staged page and .gitmodules
@@ -3987,6 +4029,7 @@ jobs:
         uses: ./check-contour-3d
         with:
           whole-tree: 'true'
+          globs: '_ci-c3d/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -4003,6 +4046,7 @@ jobs:
         uses: ./check-contour-3d
         with:
           whole-tree: 'true'
+          globs: '_ci-c3d/**'
       - name: Check again with no base, expecting a skip
         uses: ./check-contour-3d
         with:
@@ -4012,6 +4056,7 @@ jobs:
         uses: ./check-contour-3d
         with:
           whole-tree: 'true'
+          globs: '_ci-c3d/**'
           fail: 'true'
           paths-ignore: '_ci-c3d'
       - name: Check again with globs excluding the plot
@@ -4070,6 +4115,7 @@ jobs:
         uses: ./check-visualization-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-viz/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -4088,6 +4134,7 @@ jobs:
         uses: ./check-visualization-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-viz/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -4126,6 +4173,7 @@ jobs:
         uses: ./check-visualization-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-viz/**'
           fail: 'true'
           paths-ignore: '_ci-viz'
       - name: Check again with globs excluding the div
@@ -4194,6 +4242,7 @@ jobs:
         uses: ./check-geometric-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-geom/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -4212,6 +4261,7 @@ jobs:
         uses: ./check-geometric-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-geom/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -4310,6 +4360,7 @@ jobs:
         uses: ./check-tree-lists
         with:
           whole-tree: 'true'
+          globs: '_ci-tls/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -4328,6 +4379,7 @@ jobs:
         uses: ./check-tree-lists
         with:
           whole-tree: 'true'
+          globs: '_ci-tls/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -4366,6 +4418,7 @@ jobs:
         uses: ./check-tree-lists
         with:
           whole-tree: 'true'
+          globs: '_ci-tls/**'
           fail: 'true'
           paths-ignore: '_ci-tls'
       - name: Check again with globs excluding the tree
@@ -4425,6 +4478,7 @@ jobs:
         uses: ./check-duplicate-definitions
         with:
           whole-tree: 'true'
+          globs: '_ci-cdd/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -4443,6 +4497,7 @@ jobs:
         uses: ./check-duplicate-definitions
         with:
           whole-tree: 'true'
+          globs: '_ci-cdd/**'
       - name: Assert the default call failed
         shell: bash
         env:
@@ -4481,6 +4536,7 @@ jobs:
         uses: ./check-duplicate-definitions
         with:
           whole-tree: 'true'
+          globs: '_ci-cdd/**'
           fail: 'true'
           paths-ignore: '_ci-cdd/b.qmd'
       - name: Check again with globs excluding the duplicate
@@ -4493,12 +4549,14 @@ jobs:
         uses: ./check-duplicate-definitions
         with:
           whole-tree: 'true'
+          globs: '_ci-cdd/**'
           fail: 'true'
           prefixes: 'thm'
       - name: Check again with fail off
         uses: ./check-duplicate-definitions
         with:
           whole-tree: 'true'
+          globs: '_ci-cdd/**'
           fail: 'false'
       # The prefixes 'thm' call above passed, so with id-prefixes 'exm' this
       # call fails only if the input reached the script (Morrison-Lab/mcs#235).
@@ -4515,6 +4573,7 @@ jobs:
         uses: ./check-duplicate-definitions
         with:
           whole-tree: 'true'
+          globs: '_ci-cdd/**'
           fail: 'true'
           prefixes: 'thm'
           id-prefixes: 'exm'
@@ -4586,6 +4645,7 @@ jobs:
         uses: ./check-static-figures
         with:
           whole-tree: 'true'
+          globs: '_ci-csf/**'
       - name: Check again with no base, expecting a skip
         uses: ./check-static-figures
         with:
@@ -4897,6 +4957,7 @@ jobs:
         uses: ./check-self-contained-captions
         with:
           whole-tree: 'true'
+          globs: '_ci-scc/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -4911,6 +4972,7 @@ jobs:
         uses: ./check-self-contained-captions
         with:
           whole-tree: 'true'
+          globs: '_ci-scc/**'
           paths-ignore: '_ci-scc'
       - name: Remove the staged caption
         if: always()
@@ -4962,6 +5024,7 @@ jobs:
         uses: ./check-note-sheet-rows
         with:
           whole-tree: 'true'
+          globs: '_ci-note-sheet/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -4977,19 +5040,20 @@ jobs:
         uses: ./check-note-sheet-rows
         with:
           whole-tree: 'true'
-          paths-ignore: 'website/**'
+          globs: '_ci-note-sheet/**'
       - name: Check again with the sheet exempted through paths-ignore
         uses: ./check-note-sheet-rows
         with:
           whole-tree: 'true'
+          globs: '_ci-note-sheet/**'
           fail: 'true'
-          paths-ignore: '_ci-note-sheet, website/**'
+          paths-ignore: '_ci-note-sheet'
       - name: Check again with globs excluding the sheet
         uses: ./check-note-sheet-rows
         with:
           whole-tree: 'true'
           fail: 'true'
-          globs: '*.note-sheet-selftest-nomatch'
+          globs: '_ci-note-sheet/*.nomatch'
       - name: Remove the staged sheet
         if: always()
         shell: bash
@@ -5038,6 +5102,7 @@ jobs:
         uses: ./check-multipart-exercises
         with:
           whole-tree: 'true'
+          globs: '_ci-multipart/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -5052,11 +5117,13 @@ jobs:
         uses: ./check-multipart-exercises
         with:
           whole-tree: 'true'
+          globs: '_ci-multipart/**'
           fail: 'false'
       - name: Check again with the exercise exempted through paths-ignore
         uses: ./check-multipart-exercises
         with:
           whole-tree: 'true'
+          globs: '_ci-multipart/**'
           paths-ignore: '_ci-multipart'
       - name: Check again with no base, expecting a skip
         uses: ./check-multipart-exercises
@@ -5137,12 +5204,14 @@ jobs:
         uses: ./check-restated-results
         with:
           whole-tree: 'true'
+          globs: '_ci-restated-results/**'
       - name: Check again with the default, expecting a failure
         id: restated-results-expected-failure
         continue-on-error: true
         uses: ./check-restated-results
         with:
           whole-tree: 'true'
+          globs: '_ci-restated-results/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -5205,12 +5274,14 @@ jobs:
         uses: ./check-results-in-remarks
         with:
           whole-tree: 'true'
+          globs: '_ci-results-in-remarks/**'
       - name: Check again with the default, expecting a failure
         id: results-in-remarks-expected-failure
         continue-on-error: true
         uses: ./check-results-in-remarks
         with:
           whole-tree: 'true'
+          globs: '_ci-results-in-remarks/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -5273,12 +5344,14 @@ jobs:
         uses: ./check-result-definition-links
         with:
           whole-tree: 'true'
+          globs: '_ci-result-definition-links/**'
       - name: Check again with the default, expecting a failure
         id: result-definition-links-expected-failure
         continue-on-error: true
         uses: ./check-result-definition-links
         with:
           whole-tree: 'true'
+          globs: '_ci-result-definition-links/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -5341,12 +5414,14 @@ jobs:
         uses: ./check-corollary-sources
         with:
           whole-tree: 'true'
+          globs: '_ci-corollary-sources/**'
       - name: Check again with the default, expecting a failure
         id: corollary-sources-expected-failure
         continue-on-error: true
         uses: ./check-corollary-sources
         with:
           whole-tree: 'true'
+          globs: '_ci-corollary-sources/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -5410,12 +5485,14 @@ jobs:
         uses: ./check-definition-expectation
         with:
           whole-tree: 'true'
+          globs: '_ci-definition-expectation/**'
       - name: Check again with the default, expecting a failure
         id: definition-expectation-expected-failure
         continue-on-error: true
         uses: ./check-definition-expectation
         with:
           whole-tree: 'true'
+          globs: '_ci-definition-expectation/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -5478,6 +5555,7 @@ jobs:
         uses: ./check-extracted-lemmas
         with:
           whole-tree: 'true'
+          globs: '_ci-extracted-lemmas/**'
           fail: 'false'
       - name: Check again with the default, expecting a failure
         id: extracted-lemmas-expected-failure
@@ -5485,6 +5563,7 @@ jobs:
         uses: ./check-extracted-lemmas
         with:
           whole-tree: 'true'
+          globs: '_ci-extracted-lemmas/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -5559,6 +5638,7 @@ jobs:
         uses: ./check-definition-equations
         with:
           whole-tree: 'true'
+          globs: '_ci-definition-equations/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -5639,6 +5719,7 @@ jobs:
         uses: ./check-hybrid-sentences
         with:
           whole-tree: 'true'
+          globs: '_ci-hybrid-sentences/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -6126,6 +6207,7 @@ jobs:
         uses: ./check-split-solutions
         with:
           whole-tree: 'true'
+          globs: '_ci-split-solutions/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -6140,11 +6222,13 @@ jobs:
         uses: ./check-split-solutions
         with:
           whole-tree: 'true'
+          globs: '_ci-split-solutions/**'
           fail: 'false'
       - name: Check again with the exercise exempted through paths-ignore
         uses: ./check-split-solutions
         with:
           whole-tree: 'true'
+          globs: '_ci-split-solutions/**'
           paths-ignore: '_ci-split-solutions'
       - name: Check again with no base, expecting a skip
         uses: ./check-split-solutions
@@ -6403,6 +6487,7 @@ jobs:
         uses: ./check-local-macros
         with:
           whole-tree: 'true'
+          globs: '_ci-local-macros/**'
       - name: Check the staged page, expecting a failure
         id: local-macros-expected-failure
         continue-on-error: true
@@ -6410,6 +6495,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-local-macros/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -6457,6 +6543,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-local-macros/**'
           paths-ignore: '_ci-local-macros'
       - name: Check again with globs excluding the page
         uses: ./check-local-macros
@@ -6554,6 +6641,7 @@ jobs:
         uses: ./check-fform-paren
         with:
           whole-tree: 'true'
+          globs: '_ci-fform-paren/**'
           macros-file: '_ci-fform-paren/macros.qmd'
       - name: Check the staged page, expecting a failure
         id: fform-paren-expected-failure
@@ -6562,6 +6650,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-fform-paren/**'
           macros-file: '_ci-fform-paren/macros.qmd'
       - name: Assert the failing call actually failed
         shell: bash
@@ -6612,6 +6701,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-fform-paren/**'
           macros-file: '_ci-fform-paren/macros.qmd'
           paths-ignore: '_ci-fform-paren'
       - name: Check again with globs excluding the page
@@ -6672,6 +6762,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-iterate-subscripts/**'
       - name: Check the staged page, expecting a failure
         id: iterate-subscripts-expected-failure
         continue-on-error: true
@@ -6679,6 +6770,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-iterate-subscripts/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -6726,6 +6818,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-iterate-subscripts/**'
           paths-ignore: '_ci-iterate-subscripts'
       - name: Check again with globs excluding the page
         uses: ./check-iterate-subscripts
@@ -6738,12 +6831,14 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-iterate-subscripts/**'
           symbols: 'vw'
       - name: Check again with an index list that omits the index
         uses: ./check-iterate-subscripts
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-iterate-subscripts/**'
           indices: 'k'
       - name: Remove the staged files
         if: always()
@@ -6794,6 +6889,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-ball-neighborhoods/**'
       - name: Check the staged page, expecting a failure
         id: ball-neighborhoods-expected-failure
         continue-on-error: true
@@ -6801,6 +6897,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-ball-neighborhoods/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -6846,6 +6943,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-ball-neighborhoods/**'
           paths-ignore: '_ci-ball-neighborhoods/**'
       - name: Check again with globs excluding the page
         uses: ./check-ball-neighborhoods
@@ -6904,6 +7002,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-index-parens/**'
       - name: Check the staged page, expecting a failure
         id: index-parens-expected-failure
         continue-on-error: true
@@ -6911,6 +7010,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-index-parens/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -6977,6 +7077,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-index-parens/**'
           paths-ignore: '_ci-index-parens/**'
       - name: Check again with globs excluding the pages
         uses: ./check-index-parens
@@ -7048,6 +7149,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-number-sets/**'
       - name: Check the staged page, expecting a failure
         id: number-sets-expected-failure
         continue-on-error: true
@@ -7055,6 +7157,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-number-sets/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -7100,6 +7203,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-number-sets/**'
           paths-ignore: '_ci-number-sets/**'
       - name: Check again with globs excluding the page
         uses: ./check-number-sets
@@ -7156,6 +7260,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-raw-operatorname/**'
       - name: Check the staged page, expecting a failure
         id: raw-operatorname-expected-failure
         continue-on-error: true
@@ -7163,6 +7268,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-raw-operatorname/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -7208,6 +7314,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-raw-operatorname/**'
           paths-ignore: '_ci-raw-operatorname/**'
       - name: Check again with globs excluding the page
         uses: ./check-raw-operatorname
@@ -7264,6 +7371,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-bare-mid/**'
       - name: Check the staged page, expecting a failure
         id: bare-mid-expected-failure
         continue-on-error: true
@@ -7271,6 +7379,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-bare-mid/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -7316,6 +7425,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-bare-mid/**'
           paths-ignore: '_ci-bare-mid/**'
       - name: Check again with globs excluding the page
         uses: ./check-bare-mid
@@ -7372,6 +7482,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-recall-links/**'
       - name: Check the staged page, expecting a failure
         id: recall-links-expected-failure
         continue-on-error: true
@@ -7379,6 +7490,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-recall-links/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -7424,6 +7536,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-recall-links/**'
           paths-ignore: '_ci-recall-links/**'
       - name: Check again with globs excluding the page
         uses: ./check-recall-links
@@ -7482,6 +7595,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-undefined-notation/**'
       - name: Check the staged page, expecting a failure
         id: undefined-notation-expected-failure
         continue-on-error: true
@@ -7489,6 +7603,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-undefined-notation/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -7534,6 +7649,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-undefined-notation/**'
           paths-ignore: '_ci-undefined-notation/**'
       - name: Check again with globs excluding the page
         uses: ./check-undefined-notation
@@ -7550,6 +7666,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-undefined-notation/**'
           notation-files: 'glossary*'
       # A forms-file row that replaces the bundled form with one the page does
       # not use must pass; were forms-file dropped, the bundled form would fail.
@@ -7564,6 +7681,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-undefined-notation/**'
           forms-file: '_ci-undefined-notation/forms.csv'
       - name: Remove the staged files
         if: always()
@@ -7625,6 +7743,7 @@ jobs:
           forms-file: ${{ runner.temp }}/forms.csv
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-mixed-forms/**'
       - name: Check the staged page, expecting a failure
         id: mixed-forms-expected-failure
         continue-on-error: true
@@ -7633,6 +7752,7 @@ jobs:
           forms-file: ${{ runner.temp }}/forms.csv
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-mixed-forms/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -7679,6 +7799,7 @@ jobs:
           forms-file: ${{ runner.temp }}/forms.csv
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-mixed-forms/**'
           paths-ignore: '_ci-mixed-forms/**'
       - name: Check again with globs excluding the page
         uses: ./check-mixed-macro-forms
@@ -7856,6 +7977,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-precedence-parens/**'
       - name: Check the staged page, expecting a failure
         id: precedence-parens-expected-failure
         continue-on-error: true
@@ -7863,6 +7985,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-precedence-parens/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -7910,6 +8033,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-precedence-parens/**'
           paths-ignore: '_ci-precedence-parens'
       - name: Check again with globs excluding the page
         uses: ./check-precedence-parens
@@ -7968,6 +8092,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-double-inequalities/**'
       - name: Check the staged page, expecting a failure
         id: double-inequalities-expected-failure
         continue-on-error: true
@@ -7975,6 +8100,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-double-inequalities/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -8022,6 +8148,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-double-inequalities/**'
           paths-ignore: '_ci-double-inequalities'
       - name: Check again with globs excluding the page
         uses: ./check-double-inequalities
@@ -8084,6 +8211,7 @@ jobs:
         uses: ./check-prose-math-relations
         with:
           whole-tree: 'true'
+          globs: '_ci-prose-math-relations/**'
       - name: Check the staged page, expecting a failure
         id: prose-math-relations-expected-failure
         continue-on-error: true
@@ -8091,6 +8219,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-prose-math-relations/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -8157,6 +8286,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-prose-math-relations/**'
           paths-ignore: '_ci-prose-math-relations'
       - name: Check again with globs excluding the pages
         uses: ./check-prose-math-relations
@@ -8216,6 +8346,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-r-head/**'
       - name: Check the staged page, expecting a failure
         id: r-head-expected-failure
         continue-on-error: true
@@ -8223,6 +8354,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-r-head/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -8269,6 +8401,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-r-head/**'
           paths-ignore: '_ci-r-head'
       - name: Check again with globs excluding the page
         uses: ./check-r-head
@@ -8281,6 +8414,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-r-head/**'
           data-files: '_data-*'
       - name: Remove the staged files
         if: always()
@@ -8334,6 +8468,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-lsn/**'
       - name: Check the staged page, expecting a failure
         id: lsn-expected-failure
         continue-on-error: true
@@ -8341,6 +8476,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-lsn/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -8387,6 +8523,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-lsn/**'
           paths-ignore: '_ci-lsn'
       - name: Check again with globs excluding the page
         uses: ./check-language-suffix-names
@@ -8399,6 +8536,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-lsn/**'
           suffixes: '_jl'
       - name: Remove the staged files
         if: always()
@@ -8452,6 +8590,7 @@ jobs:
         uses: ./check-citation-authors
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-authors/**'
       - name: Check the staged page, expecting a failure
         id: citation-authors-expected-failure
         continue-on-error: true
@@ -8459,6 +8598,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-citation-authors/**'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -8505,6 +8645,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-citation-authors/**'
           paths-ignore: '_ci-citation-authors/**'
       - name: Check again with globs excluding the page
         uses: ./check-citation-authors
@@ -8554,6 +8695,7 @@ jobs:
         uses: ./check-swallowed-citations
         with:
           whole-tree: 'true'
+          globs: '_ci-swallowed-citations/**'
       # Stage a page whose cross-reference swallows the citation on the next
       # line, then assert that the default call really fails.
       - name: Stage a page with a swallowed citation
@@ -8572,6 +8714,7 @@ jobs:
         uses: ./check-swallowed-citations
         with:
           whole-tree: 'true'
+          globs: '_ci-swallowed-citations/**'
       - name: Assert the default call actually failed
         shell: bash
         env:
@@ -8589,6 +8732,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-swallowed-citations/**'
       # Diff-scoped against HEAD, the staged page is an uncommitted change, so
       # the diff examines it and the call must fail. Were base-ref dropped, the
       # call would skip and pass, so this failure proves base-ref arrived.
@@ -8620,6 +8764,7 @@ jobs:
         uses: ./check-swallowed-citations
         with:
           whole-tree: 'true'
+          globs: '_ci-swallowed-citations/**'
           paths-ignore: '_ci-swallowed-citations/**'
       - name: Check again with globs excluding the page
         uses: ./check-swallowed-citations
@@ -8668,6 +8813,7 @@ jobs:
         uses: ./check-citation-locators
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-locators/**'
       # Stage a page whose citation locator "and" cuts in two, then assert
       # that the default call really fails.
       - name: Stage a page with a locator cut in two
@@ -8686,6 +8832,7 @@ jobs:
         uses: ./check-citation-locators
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-locators/**'
       - name: Assert the default call actually failed
         shell: bash
         env:
@@ -8703,6 +8850,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-citation-locators/**'
       # Diff-scoped against HEAD, the staged page is an uncommitted change, so
       # the diff examines it and the call must fail. Were base-ref dropped, the
       # call would skip and pass, so this failure proves base-ref arrived.
@@ -8734,6 +8882,7 @@ jobs:
         uses: ./check-citation-locators
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-locators/**'
           paths-ignore: '_ci-citation-locators/**'
       - name: Check again with globs excluding the page
         uses: ./check-citation-locators
@@ -8782,6 +8931,7 @@ jobs:
         uses: ./check-citation-placement
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-placement/**'
       # Stage a page whose citation splits the phrase a definition div
       # defines, then assert that the default call really fails.
       - name: Stage a page with a citation splitting a defined phrase
@@ -8803,6 +8953,7 @@ jobs:
         uses: ./check-citation-placement
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-placement/**'
       - name: Assert the default call actually failed
         shell: bash
         env:
@@ -8820,12 +8971,14 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-citation-placement/**'
       # Were prefixes dropped, the def- div would be read and the call would
       # fail; reading only rem- divs, it must pass.
       - name: Check the staged page reading only remark divs
         uses: ./check-citation-placement
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-placement/**'
           prefixes: 'rem'
       # Diff-scoped against HEAD, the staged page is an uncommitted change, so
       # the diff examines it and the call must fail. Were base-ref dropped, the
@@ -8858,6 +9011,7 @@ jobs:
         uses: ./check-citation-placement
         with:
           whole-tree: 'true'
+          globs: '_ci-citation-placement/**'
           paths-ignore: '_ci-citation-placement/**'
       - name: Check again with globs excluding the page
         uses: ./check-citation-placement
@@ -8917,6 +9071,7 @@ jobs:
         uses: ./check-macro-expansions
         with:
           whole-tree: 'true'
+          globs: '_ci-macro-expansions/**'
           macros-file: '_ci-macro-expansions/macros.qmd'
       - name: Check the staged page, expecting a failure
         id: macro-expansions-expected-failure
@@ -8925,6 +9080,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-macro-expansions/**'
           macros-file: '_ci-macro-expansions/macros.qmd'
       - name: Assert the failing call actually failed
         shell: bash
@@ -8975,6 +9131,7 @@ jobs:
         with:
           fail: 'true'
           whole-tree: 'true'
+          globs: '_ci-macro-expansions/**'
           macros-file: '_ci-macro-expansions/macros.qmd'
           paths-ignore: '_ci-macro-expansions'
       - name: Check again with globs excluding the page
@@ -9036,6 +9193,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-tautological-equations/**'
           macros-file: '_ci-tautological-equations/macros.qmd'
       - name: Check the staged page, expecting a failure by default
         id: tautological-equations-expected-failure
@@ -9043,6 +9201,7 @@ jobs:
         uses: ./check-tautological-equations
         with:
           whole-tree: 'true'
+          globs: '_ci-tautological-equations/**'
           macros-file: '_ci-tautological-equations/macros.qmd'
       - name: Assert the failing call actually failed
         shell: bash
@@ -9087,6 +9246,7 @@ jobs:
         uses: ./check-tautological-equations
         with:
           whole-tree: 'true'
+          globs: '_ci-tautological-equations/**'
           macros-file: '_ci-tautological-equations/macros.qmd'
           paths-ignore: '_ci-tautological-equations/**'
       - name: Check again with globs excluding the page
@@ -9147,6 +9307,7 @@ jobs:
         with:
           fail: 'false'
           whole-tree: 'true'
+          globs: '_ci-double-transposes/**'
           macros-file: '_ci-double-transposes/macros.qmd'
       - name: Check the staged page, expecting a failure by default
         id: double-transposes-expected-failure
@@ -9154,6 +9315,7 @@ jobs:
         uses: ./check-double-transposes
         with:
           whole-tree: 'true'
+          globs: '_ci-double-transposes/**'
           macros-file: '_ci-double-transposes/macros.qmd'
       - name: Assert the failing call actually failed
         shell: bash
@@ -9198,6 +9360,7 @@ jobs:
         uses: ./check-double-transposes
         with:
           whole-tree: 'true'
+          globs: '_ci-double-transposes/**'
           macros-file: '_ci-double-transposes/macros.qmd'
           paths-ignore: '_ci-double-transposes/**'
       - name: Check again with globs excluding the page
@@ -10378,6 +10541,7 @@ jobs:
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
       - name: Assert the failing call actually failed
         shell: bash
@@ -10396,6 +10560,7 @@ jobs:
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
       - name: Check again diff-scoped against HEAD, expecting a failure
         id: otd-diff-expected-failure
         continue-on-error: true
@@ -10410,6 +10575,7 @@ jobs:
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
           paths-ignore: '**/outtakes/**'
       - name: Assert the default, diff-scoped and ignore calls failed
@@ -10444,12 +10610,14 @@ jobs:
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
           paths-ignore: '_ci-otd/page.qmd'
       - name: Check again with outtakes pointing elsewhere
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
           outtakes: 'no-such-dir/**'
       - name: Check again with globs excluding the staged files
@@ -10462,18 +10630,21 @@ jobs:
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
           min-words: '200'
       - name: Check again with min-run out of reach
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
           min-run: '200'
       - name: Check the staged duplicate with fail off
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'false'
       # An edited copy whose longest shared run is 12 words is flagged only
       # through density, so a low density must fail and one out of reach pass.
@@ -10492,12 +10663,14 @@ jobs:
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
           density: '0.4'
       - name: Check the edited copy with density out of reach
         uses: ./check-outtakes-duplicates
         with:
           whole-tree: 'true'
+          globs: '_ci-otd/**'
           fail: 'true'
           density: '1.1'
       - name: Assert the low-density call failed
