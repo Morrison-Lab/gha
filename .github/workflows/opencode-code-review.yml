@@ -63,8 +63,11 @@ on:
         default: '300'
       opencode-fallback-model:
         description: >-
-          Model for the attempts that follow a hung attempt. Empty keeps
-          opencode-model for every attempt.
+          Model for the attempts that follow a hung attempt. Empty means
+          opencode/nemotron-3-ultra-free in a public repository, and
+          opencode-model again in a private one, whose diff should not go
+          to a second provider unless the caller names it (gha#2642). Set it
+          to the opencode-model value to never switch.
         type: string
         default: ''
     secrets:
@@ -449,7 +452,10 @@ jobs:
           OPENCODE_MODEL: ${{ inputs.opencode-model }}
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
-          OPENCODE_FALLBACK_MODEL: ${{ inputs.opencode-fallback-model }}
+          OPENCODE_FALLBACK_MODEL: >-
+            ${{ inputs.opencode-fallback-model
+            || (github.event.repository.private == false && 'opencode/nemotron-3-ultra-free')
+            || '' }}
           PROMPT_FILE: ${{ steps.prep-prompt.outputs.prompt-file }}
           DIFF_FILE: ${{ steps.prep-diff.outputs.diff-file }}
         run: |
