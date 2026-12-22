@@ -203,9 +203,16 @@ def test_an_option_line_overrides_the_header():
     assert len(missing(text, default_fold=True)) == 1
 
 
-def test_a_header_value_does_not_leak_an_option():
-    text = '```{r, fig.cap="set echo=FALSE here"}\nx <- 1\n```'
+@pytest.mark.parametrize("value", [
+    '"set echo=FALSE here"', 'paste("a", "set echo=FALSE here")', 'paste("With echo=FALSE", n)',
+])
+def test_a_header_value_does_not_leak_an_option(value):
+    text = f"```{{r, fig.cap={value}}}\nx <- 1\n```"
     assert len(missing(text, default_fold=True)) == 1
+
+
+def test_a_mermaid_diagram_may_set_code_fold_false():
+    assert flagged("```{mermaid}\n%%| code-fold: false\nflowchart LR\n```") == []
 
 
 @pytest.mark.parametrize("engine,mark", [("mermaid", "%%"), ("dot", "//")])

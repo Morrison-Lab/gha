@@ -67,9 +67,10 @@ ENGINE_RE = re.compile(r"^\s*\{[ \t]*[A-Za-z][\w-]*[ \t,}]")
 # An option line starts with the engine's comment prefix and a bar:
 # `#|` for R, Python and Julia, `//|` for `{ojs}` and `{dot}`, `%%|` for `{mermaid}`.
 OPTION_RE = re.compile(r"^[ \t]*(?:#|//|%%)\|(.*)$")
-# A `key=value` option in a chunk header, as in `{r, echo=FALSE}`.
+# A `key=value` option in a chunk header, as in `{r, echo=FALSE}`. The bare-string
+# alternatives match no key, so text inside a string argument is never an option.
 HEADER_KV_RE = re.compile(
-    r"([A-Za-z][\w.-]*)[ \t]*=[ \t]*(\"[^\"]*\"|'[^']*'|[^\s,}]+)")
+    r"([A-Za-z][\w.-]*)[ \t]*=[ \t]*(\"[^\"]*\"|'[^']*'|[^\s,}\"']+)|\"[^\"]*\"|'[^']*'")
 # Quarto shows these engines' diagram and hides its source unless `echo: true`.
 DIAGRAM_RE = re.compile(r"^\s*\{[ \t]*(?:mermaid|dot)[ \t,}]")
 FOLD_FALSE_RE = re.compile(r"^\s*code-fold\s*:\s*[\"']?false[\"']?\s*$", re.IGNORECASE)
@@ -101,7 +102,8 @@ def fold_false_options(lines: List[str]) -> List[Tuple[int, str]]:
             continue
         om = OPTION_RE.match(raw)
         if om:
-            if FOLD_FALSE_RE.match(om.group(1)):
+            # A mermaid diagram's source is hidden by default, so it needs no toggle.
+            if FOLD_FALSE_RE.match(om.group(1)) and not raw.lstrip().startswith("%%"):
                 found.append((idx + 1, raw.strip()))
         else:
             in_options = False
@@ -117,6 +119,8 @@ def header_options(info: str) -> Dict[str, str]:
     """The options a chunk fence sets, keyed by name, with R's ``T``/``F`` spelled out."""
     options = {"echo": "false"} if DIAGRAM_RE.match(info) else {}
     for key, value in HEADER_KV_RE.findall(info):
+        if not key:
+            continue
         value = _option_value(value)
         options[key.lower().replace(".", "-")] = {"t": "true", "f": "false"}.get(value, value)
     return options
