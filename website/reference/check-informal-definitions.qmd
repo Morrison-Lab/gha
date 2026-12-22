@@ -40,6 +40,8 @@ The check flags:
 - **More than one term in one def div.**
   A `::: {#def-...}` div whose body bolds more than one distinct term
   that is not introduced as an alias ("also called **x**", "or **x**").
+  A list of aliases ("also called **x**, a **y**, or a **z**")
+  may run over several lines of one paragraph.
   A repeated term, a bare abbreviation, a symbol, a gloss in parentheses
   or quotes, and bold inside a nested div are not counted.
   Nor is a bold label (a term ending in a period, opening a list item,

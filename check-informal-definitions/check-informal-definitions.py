@@ -392,8 +392,17 @@ ALIAS_CUE_RE = re.compile(
     r"|other\s+(?:names?|terms?)|synonyms?)\s*:?\s*(?:(?:the|a|an)\s*)?$"
 )
 DEF_ID_RE = re.compile(r"#def-")
-# The text between two bold aliases of one list: "A, B", "A and B", "A, or B".
-LIST_JOIN_RE = re.compile(r"\s*(?:,\s*)?(?:(?:and|or)\s+)?")
+# The text between two bold aliases of one list: "A, B", "A and B", "A, or a B".
+# An article needs a comma, "and", or "or" before it.
+LIST_JOIN_RE = re.compile(
+    r"\s*(?:,\s*)?(?:(?:and|or)\s+)?"
+    r"|\s*(?:,\s*(?:(?:and|or)\s+)?|(?:and|or)\s+)(?P<article>the|an?)\s+"
+)
+# What follows an alias that ends its list item, past a citation or a gloss in
+# parentheses. In "and a **parameter** is ..." the verb starts a new statement.
+ITEM_END_RE = re.compile(
+    r"\s*(?:(?:\[[^\]]*\]|\([^)]*\))\s*)*(?:$|[,;.]|(?:and|or)\b|:::|```|~~~)"
+)
 TITLE_RE = re.compile(r"^#{1,6}\s+(?P<title>.+)$")
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\s|\$)[^$\n]*?(?<![\s\\])\$(?!\d)")
 ABBREV_TERM_RE = re.compile(r"^[A-Z][A-Z0-9]{0,5}s?$")
@@ -514,6 +523,24 @@ def _is_alias(context: str, terms: List[str]) -> bool:
     return bool(terms) and bool(ALIAS_CUE_RE.search(context.rstrip().rstrip(",")))
 
 
+def _text_after(rest: str, following: Sequence[str]) -> str:
+    """``rest`` of a line, or the paragraph's next text when nothing is left."""
+    in_comment = False
+    for raw in following:
+        if rest.strip() or not raw.strip():
+            break
+        rest, in_comment = _strip_comments(raw, in_comment)
+    return rest
+
+
+def _joins_alias_list(between: str, rest: str, following: Sequence[str]) -> bool:
+    """Whether a bold span goes on with the alias list that ``between`` follows."""
+    join = LIST_JOIN_RE.fullmatch(between)
+    if not join or not join.group("article"):
+        return bool(join)
+    return bool(ITEM_END_RE.match(_text_after(rest, following)))
+
+
 def scan_def_div_terms(
     path: Path, lines: Sequence[str], added_lines: Optional[Set[int]] = None
 ) -> List[Finding]:
@@ -537,6 +564,8 @@ def scan_def_div_terms(
     terms: List[str] = []
     seen: Set[str] = set()
     prev_prose = ""
+    # The paragraph's text after its last alias; None when it has no alias yet.
+    alias_tail: Optional[str] = None
     code_fence = ""
     in_comment = False
     in_yaml = False
@@ -606,11 +635,14 @@ def scan_def_div_terms(
             continue
         if m_code and not in_comment:
             code_fence = m_code.group(2)
+            alias_tail = None
             continue
         line, in_comment = _strip_comments(raw, in_comment)
         stripped = line.strip()
         m_open = DIV_OPEN_RE.match(stripped)
         m_close = DIV_CLOSE_RE.match(stripped)
+        if m_open or m_close or not raw.strip():
+            alias_tail = None
         if m_open:
             stack.append(len(m_open.group("fence")))
             if not def_depth and DEF_ID_RE.search(m_open.group("attrs")):
@@ -640,7 +672,9 @@ def scan_def_div_terms(
         div_words |= word_stems(BOLD_SPAN_RE.sub(" ", INLINE_MATH_RE.sub(" ", prose)))
         for bold in BOLD_SPAN_RE.finditer(prose):
             own_words |= word_stems(bold.group("term"))
-        alias_end = -1
+        alias_end = 0
+        if alias_tail is not None:
+            alias_tail += " "
         if LINK_RE.search(prose):
             has_link = True
         prose = INLINE_MATH_RE.sub(_blank, prose)
@@ -668,16 +702,18 @@ def scan_def_div_terms(
                 context = before
             key = _term_key(term)
             countable = _is_countable_term(term, before)
-            joins_alias = alias_end >= 0 and LIST_JOIN_RE.fullmatch(
-                before[alias_end:]
+            joins_alias = alias_tail is not None and _joins_alias_list(
+                alias_tail + before[alias_end:], prose[m.end() :], lines[idx:]
             )
             if key in seen or not countable or joins_alias or _is_alias(context, terms):
                 if countable and (joins_alias or _is_alias(context, terms)):
-                    alias_end = m.end()
+                    alias_tail, alias_end = "", m.end()
                 seen.add(key)
                 continue
             seen.add(key)
             terms.append(term)
+        if alias_tail is not None:
+            alias_tail += prose[alias_end:]
         if prose.strip():
             prev_prose = prose
     return findings
