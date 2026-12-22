@@ -1629,6 +1629,7 @@ cookieconsent.run({
 </ul>
 <p>Every check is enabled by default (except <code>check-extra</code>, which is opt-in). Opt out of any specific check by passing its boolean flag as <code>false</code>.</p>
 <p>PR metadata governance workflows that inspect pull request labels (<a href="../reference/check-news.html"><code>check-news.yml</code></a>, <a href="../reference/version-check.html"><code>version-check.yml</code></a>) remain dedicated standalone workflows because they require <code>pull-requests: read</code> permissions to inspect live labels from the GitHub API.</p>
+<p>To keep a check’s report without letting it block, name it in <code>warn-only</code>, such as <code>warn-only: 'lint-markdown, check-typos'</code>. <code>check-non-standard-chars</code>, <code>check-formatting</code>, and <code>check-extra</code> take no <code>fail</code> setting, so neither <code>warn-only</code> nor <code>fail: false</code> changes them; turn one of them off instead.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1655,70 +1656,82 @@ cookieconsent.run({
 <td>Fail the job on findings (else warn only).</td>
 </tr>
 <tr class="even">
+<td><code>warn-only</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Comma- or space-separated names of checks that warn instead of failing, such as <code>'lint-markdown, check-typos'</code>.</td>
+</tr>
+<tr class="odd">
 <td><code>check-junk-files</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable junk files check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>junk-patterns</code></td>
 <td>string</td>
 <td>see <code>check-junk-files.qmd</code></td>
 <td>Gitignore patterns naming junk files.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>junk-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Paths to exempt from junk files scan.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-secrets</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable gitleaks secrets scan.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>secrets-config</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Custom gitleaks config file path.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>secrets-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Regex paths to exempt from secrets scan.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>check-non-standard-chars</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable non-standard character check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>non-standard-chars-extensions</code></td>
 <td>string</td>
 <td><code>'.R, .qmd, .md'</code></td>
 <td>File extensions to check for non-standard characters.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>check-new-line-breaks</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable semantic line break check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>new-line-breaks-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Base ref for diff-scoping new line breaks.</td>
+<td>Base ref for diff-scoping new line breaks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>new-line-breaks-globs</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Globs to check for new line breaks.</td>
+</tr>
+<tr class="even">
+<td><code>new-line-breaks-paths-ignore</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Globs of files to skip for the new line breaks check.</td>
 </tr>
 <tr class="odd">
 <td><code>check-typos</code></td>
@@ -1736,7 +1749,7 @@ cookieconsent.run({
 <td><code>typos-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Base ref for diff-scoping typo checks.</td>
+<td>Base ref for diff-scoping typo checks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
 <tr class="even">
 <td><code>check-ai-tells</code></td>
@@ -1757,114 +1770,120 @@ cookieconsent.run({
 <td>Comma- or space-separated list of tells to ignore.</td>
 </tr>
 <tr class="odd">
+<td><code>ai-tells-paths-ignore</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Globs of files to skip for the AI tells check.</td>
+</tr>
+<tr class="even">
 <td><code>lint-yaml</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable YAML linting.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>yaml-config-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Custom yamllint config file path.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>yaml-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Patterns to exclude from YAML linting.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>lint-workflows</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable workflow linting.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>workflows-path</code></td>
 <td>string</td>
 <td><code>'.'</code></td>
 <td>Path to workflow files.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>lint-markdown</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable Markdown linting.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>markdown-config-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Markdownlint config file path.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>markdown-globs</code></td>
 <td>string</td>
 <td><code>'*.md'</code></td>
 <td>Git pathspecs of Markdown files to lint.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>markdown-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Paths to exempt from Markdown linting.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>markdown-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Base ref for list-item splice checks.</td>
+<td>Base ref for list-item splice checks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-duplicate-roxygen</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable duplicate roxygen documentation check.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>duplicate-roxygen-path</code></td>
 <td>string</td>
 <td><code>'.'</code></td>
 <td>Directory path to scan for duplicate roxygen docs.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-one-function-per-file</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enforce one function per file in <code>R/</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>one-function-per-file-path</code></td>
 <td>string</td>
 <td><code>'R'</code></td>
 <td>Path to R directory.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-extra</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Run extra R checks (<code>warnings</code>, <code>random-order</code>, <code>readme</code>).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>extra-check</code></td>
 <td>string</td>
 <td><code>'warnings'</code></td>
 <td>Extra check type to run.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-formatting</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable Air R code formatting check.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>air-version</code></td>
 <td>string</td>
 <td><code>'0.11.0'</code></td>
 <td>Air release version to install.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>air-path</code></td>
 <td>string</td>
 <td><code>'.'</code></td>

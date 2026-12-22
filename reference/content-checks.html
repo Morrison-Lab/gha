@@ -1660,7 +1660,7 @@ cookieconsent.run({
 <p><code>content-checks/run-caller-checks.py</code> runs, on your machine, the checks a repository’s own workflows call (<a href="https://github.com/Morrison-Lab/gha/issues/2120">gha#2120</a>, <a href="https://github.com/Morrison-Lab/gha/issues/2566">gha#2566</a>). Run it from the repository, with a clone of gha beside it:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> <span class="at">-C</span> ../gha pull <span class="at">--ff-only</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> ../gha/content-checks/run-caller-checks.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>It needs Python with PyYAML. It reads each workflow that runs on <code>pull_request</code>, and runs this bundle and every standalone caller of a bundled check, each with the caller’s own <code>with:</code> values. It ends with what it could not reproduce, so read those in CI:</p>
+<p>It needs Python with PyYAML. It reads each workflow that runs on <code>pull_request</code>, and runs this bundle and every standalone caller of a bundled check, each with the caller’s own <code>with:</code> values. It ends with what it knows it could not reproduce, so read those in CI:</p>
 <ul>
 <li>a check that skipped, for example because a submodule is not checked out;</li>
 <li>an input it could not give a check, such as the prerequisite sites that <code>check-term-links.yml</code> clones;</li>

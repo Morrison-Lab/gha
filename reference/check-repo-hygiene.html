@@ -1623,6 +1623,7 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="when-to-use-this-workflow">When to use this workflow</h2>
 <p>Use this workflow in general repositories that do not fit a specific template type (such as <code>ai-config</code> or tool repositories), or when you want a baseline hygiene pass across any repo. Repository types like Quarto websites, Quarto books, Quarto manuscripts, and R packages have their own dedicated bundled workflows that build on top of these checks.</p>
 <p>Every individual check is enabled by default, and can be individually disabled with a boolean flag (<code>check-junk-files: false</code>, <code>check-secrets: false</code>, etc.) without giving up the other checks in the suite.</p>
+<p>To keep a check’s report without letting it block, name it in <code>warn-only</code>, such as <code>warn-only: 'lint-markdown, check-typos'</code>. <code>check-non-standard-chars</code> takes no <code>fail</code> setting, so neither <code>warn-only</code> nor <code>fail: false</code> changes it; turn it off instead.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1649,70 +1650,82 @@ cookieconsent.run({
 <td>Fail the job on findings (else warn only).</td>
 </tr>
 <tr class="even">
+<td><code>warn-only</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Comma- or space-separated names of checks that warn instead of failing, such as <code>'lint-markdown, check-typos'</code>.</td>
+</tr>
+<tr class="odd">
 <td><code>check-junk-files</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable junk files check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>junk-patterns</code></td>
 <td>string</td>
 <td>see <code>check-junk-files.qmd</code></td>
 <td>Gitignore patterns naming junk files.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>junk-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Paths to exempt from junk files scan.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-secrets</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable gitleaks secrets scan.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>secrets-config</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Custom gitleaks config file path.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>secrets-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Regex paths to exempt from secrets scan.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>check-non-standard-chars</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable non-standard character check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>non-standard-chars-extensions</code></td>
 <td>string</td>
 <td><code>'.qmd, .R, .md'</code></td>
 <td>File extensions to check for non-standard characters.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>check-new-line-breaks</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable semantic line break check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>new-line-breaks-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Base ref for diff-scoping new line breaks.</td>
+<td>Base ref for diff-scoping new line breaks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>new-line-breaks-globs</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Globs to check for new line breaks.</td>
+</tr>
+<tr class="even">
+<td><code>new-line-breaks-paths-ignore</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Globs of files to skip for the new line breaks check.</td>
 </tr>
 <tr class="odd">
 <td><code>check-typos</code></td>
@@ -1730,7 +1743,7 @@ cookieconsent.run({
 <td><code>typos-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Base ref for diff-scoping typo checks.</td>
+<td>Base ref for diff-scoping typo checks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
 <tr class="even">
 <td><code>lint-yaml</code></td>
@@ -1790,7 +1803,7 @@ cookieconsent.run({
 <td><code>markdown-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Base ref for list-item splice checks.</td>
+<td>Base ref for list-item splice checks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
 </tbody>
 </table>
