@@ -1,0 +1,62 @@
+name: Check list markers
+description: >-
+  Diff-scoped check that flags a wrapped line of a list item that opens with a
+  lettered or roman list marker, such as "(C)", "b.", or "iv)", in .qmd files.
+  Pandoc reads such a line as the start of a new list and renumbers it
+  (Morrison-Lab/lds#370, gha#2499). Leaves a deliberate lettered list alone.
+  Skips code fences, HTML comments, and front matter. Scoped to lines a diff
+  adds (an added line whose exact text was also deleted in the same diff
+  counts as moved). Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every use the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a misread list marker is found (else non-blocking).
+      Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check list markers
+      shell: bash
+      env:
+        CLM_BASE_REF: ${{ inputs.base-ref }}
+        CLM_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CLM_GLOBS: ${{ inputs.globs }}
+        CLM_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CLM_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-list-markers.py"

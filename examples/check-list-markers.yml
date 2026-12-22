@@ -1,0 +1,23 @@
+# Copy to .github/workflows/check-list-markers.yml in your repo.
+# Diff-scoped check: flags a wrapped line of a list item that opens with a
+# lettered or roman marker, such as "(C)", which Pandoc reads as the start of
+# a new list.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check list markers
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-list-markers.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions

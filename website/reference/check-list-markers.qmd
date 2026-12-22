@@ -1,0 +1,134 @@
+---
+title: "check-list-markers.yml"
+---
+
+Diff-scoped check that flags a wrapped line of a list item
+that opens with a lettered or roman list marker.
+Inside a list item,
+Pandoc reads a line that opens with `(A)`, `C)`, `c.`, `(ii)`, or `iv)`
+as the start of a new list, even in the middle of a sentence,
+and it renumbers that list.
+Nothing in the build warns
+(Morrison-Lab/lds#370, an issue in a private repository).
+
+Flagged:
+
+```markdown
+3.  Could it be
+    (A) underfit, (B) overfit,
+    (C) either, or (D) neither?
+```
+
+which renders "(B) either",
+because the third line became the second item of a list that started at "(A)".
+
+Preferred, with no line opening with a marker:
+
+```markdown
+3.  Could it be (A) underfit,
+    (B) overfit, (C) either,
+    or (D) neither?
+```
+
+## What it flags
+
+In `.qmd` files, a line that opens with a lettered or roman marker
+when all three hold:
+
+- It follows a text line with no blank line, heading, or div fence between them,
+  and no earlier line in that run opens with such a marker.
+- The run is part of a bulleted, numbered, or definition-list item.
+  Pandoc reads a marker in an ordinary paragraph as text.
+- The marker is not the first of a list (`a`, `A`, `i`, or `I`),
+  or the line before it stops in the middle of a sentence.
+
+An upper-case letter or numeral followed by a period
+counts only before two or more spaces,
+since Pandoc reads `C. Smith` as text.
+
+GitHub's own Markdown has no lettered lists,
+so add `*.md` to `globs` only where Quarto renders the `.md` files.
+
+## What it does not flag
+
+- a lettered list, whether it follows a blank line
+  or sits right under an item such as `1. Do these steps:`;
+- a line inside math that an earlier line opened;
+- code fences, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-list-markers: allow: <reason> -->`.
+  The reason is required.
+
+Writers: when a sentence names choices such as (A) and (B),
+break its lines at other places, or write the choices as a list.
+Reviewers: the check passes a list that starts at its first marker
+after a finished sentence, so read whether the writer meant a list there.
+
+## Limitations
+
+- A list inside a blockquote is not read.
+- A marker inside an item of another lettered list, such as `(ii)` under `a)`,
+  is not reported.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+A scan of mcs, dsa, afl, csci201, ifp, dsc, pds, sds, psw, rme, lds, mds, and lads
+found no hits on 2026-12-22,
+and passed the 64 lettered choices on csci201's practice midterms.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a misread list marker is found. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read` (the default), so no `permissions:` block is needed.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-list-markers.yml in your repo.
+# Diff-scoped check: flags a wrapped line of a list item that opens with a
+# lettered or roman marker, such as "(C)", which Pandoc reads as the start of
+# a new list.
+# Fails by default.
+# Only contents:read is needed (the default), so no permissions block is required.
+name: Check list markers
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    uses: Morrison-Lab/gha/.github/workflows/check-list-markers.yml@v3
+    # with:
+    #   globs: '*.qmd'                          # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+    #   fail: false                             # warn only (defaults to true)
+    #   whole-tree: true                        # scan every line, not just a PR's additions
+```
+
+See
+[`examples/check-list-markers.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-list-markers.yml)
+for the full caller stub.
