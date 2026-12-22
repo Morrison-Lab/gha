@@ -1652,12 +1652,12 @@ cookieconsent.run({
 <tr class="even">
 <td><a href="./reference/check-bare-yes-no.html"><code>check-bare-yes-no.yml</code></a></td>
 <td>Diff-scoped check that fails when a pull request adds a solution paragraph that opens with a bare “Yes.” or “No.”.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>fail</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
 <tr class="odd">
 <td><a href="./reference/check-base-r-tabs.html"><code>check-base-r-tabs.yml</code></a></td>
 <td>Diff-scoped check that fails when a pull request adds or edits a <code>panel-tabset</code> that has an “R (tidymodels)” tab and no base R tab.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>fail</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/check-bibliography-dois.html"><code>check-bibliography-dois.yml</code></a></td>
@@ -1692,12 +1692,12 @@ cookieconsent.run({
 <tr class="even">
 <td><a href="./reference/check-code-fold.html"><code>check-code-fold.yml</code></a></td>
 <td>Diff-scoped check that fails when a pull request adds <code>#\| code-fold: false</code> to an executed code chunk.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>fail</code>, <code>require-summary</code>, <code>default-fold</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code>, <code>require-summary</code>, <code>default-fold</code></td>
 </tr>
 <tr class="odd">
 <td><a href="./reference/check-code-messages.html"><code>check-code-messages.yml</code></a></td>
 <td>Diff-scoped, warn-only check that keeps warnings and non-output messages out of rendered code.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>fail</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/check-code-similarity.html"><code>check-code-similarity.yml</code></a></td>
@@ -1722,12 +1722,12 @@ cookieconsent.run({
 <tr class="even">
 <td><a href="./reference/check-def-title-synonyms.html"><code>check-def-title-synonyms.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags the title of a definition div that lists synonyms with parentheses or “also called”.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>fail</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
 <tr class="odd">
 <td><a href="./reference/check-def-wiktionary.html"><code>check-def-wiktionary.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags a definition div whose first bolded defined term does not cite its Wiktionary entry.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>bib</code>, <code>fail</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>bib</code>, <code>fail</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/check-definite-antecedents.html"><code>check-definite-antecedents.yml</code></a></td>

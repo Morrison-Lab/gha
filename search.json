@@ -2620,7 +2620,7 @@
     "href": "reference/check-def-wiktionary.html#inputs",
     "title": "check-def-wiktionary.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\nbib\nempty (every tracked *.bib)\nSpace-separated bibliography files whose URLs count as citations\n\n\nfail\nfalse\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every definition, not only a pull request’s additions\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip\n\n\nbib\nempty (every tracked *.bib)\nSpace-separated bibliography files whose URLs count as citations\n\n\nfail\nfalse\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every definition, not only a pull request’s additions\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
     "crumbs": [
       "Overview",
       "Reference",
@@ -4288,7 +4288,7 @@
     "href": "reference/check-base-r-tabs.html#inputs",
     "title": "check-base-r-tabs.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\nfail\ntrue\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every tabset, not only those a PR touches\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip\n\n\nfail\ntrue\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every tabset, not only those a PR touches\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5080,7 +5080,7 @@
     "href": "reference/check-def-title-synonyms.html#inputs",
     "title": "check-def-title-synonyms.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\nfail\nfalse\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every title, not only a pull request’s additions\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip\n\n\nfail\nfalse\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every title, not only a pull request’s additions\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
     "crumbs": [
       "Overview",
       "Reference",
@@ -7063,7 +7063,7 @@
     "href": "reference/check-bare-yes-no.html#inputs",
     "title": "check-bare-yes-no.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\nfail\ntrue\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every solution, not only a PR’s additions\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip\n\n\nfail\ntrue\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every solution, not only a PR’s additions\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
     "crumbs": [
       "Overview",
       "Reference",
@@ -8839,7 +8839,7 @@
     "href": "reference/check-code-fold.html#inputs",
     "title": "check-code-fold.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\nfail\ntrue\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every chunk, not only a PR’s additions\n\n\nrequire-summary\nfalse\nAlso flag a new folded chunk with no code-summary\n\n\ndefault-fold\nfalse\nTreat a chunk with no code-fold option as folded\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip\n\n\nfail\ntrue\nFail the workflow on a finding instead of warning\n\n\nwhole-tree\nfalse\nScan every chunk, not only a PR’s additions\n\n\nrequire-summary\nfalse\nAlso flag a new folded chunk with no code-summary\n\n\ndefault-fold\nfalse\nTreat a chunk with no code-fold option as folded\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; self-hosted only for a private repository\n\n\npython-version\n3.x\nPython version to set up",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11155,7 +11155,7 @@
     "href": "reference/check-code-messages.html#inputs",
     "title": "check-code-messages.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\nInput\nMeaning\n\n\n\n\nglobs\nSpace-separated pathspecs to lint (default *.qmd *.Rmd *.R)\n\n\nfail\nFail on a finding instead of warning (default true; set false to warn only)\n\n\nwhole-tree\nLint every tracked file, not just a PR’s additions\n\n\nruns-on, python-version\nRunner and Python version",
+    "text": "Inputs\n\n\n\n\n\n\n\nInput\nMeaning\n\n\n\n\nglobs\nSpace-separated pathspecs to lint (default *.qmd *.Rmd *.R)\n\n\npaths-ignore\nComma/newline-separated glob patterns of files to skip. Applies to the source lint; site-ignore covers the rendered scan.\n\n\nfail\nFail on a finding instead of warning (default true; set false to warn only)\n\n\nwhole-tree\nLint every tracked file, not just a PR’s additions\n\n\nruns-on, python-version\nRunner and Python version",
     "crumbs": [
       "Overview",
       "Reference",

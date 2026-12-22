@@ -1584,14 +1584,18 @@ cookieconsent.run({
 <td>Space-separated pathspecs to lint (default <code>*.qmd *.Rmd *.R</code>)</td>
 </tr>
 <tr class="even">
+<td><code>paths-ignore</code></td>
+<td>Comma/newline-separated glob patterns of files to skip. Applies to the source lint; <code>site-ignore</code> covers the rendered scan.</td>
+</tr>
+<tr class="odd">
 <td><code>fail</code></td>
 <td>Fail on a finding instead of warning (default <code>true</code>; set <code>false</code> to warn only)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td>Lint every tracked file, not just a PR’s additions</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code>, <code>python-version</code></td>
 <td>Runner and Python version</td>
 </tr>
