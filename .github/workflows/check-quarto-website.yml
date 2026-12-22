@@ -42,7 +42,7 @@ on:
       check-new-line-breaks:
         description: Enforce semantic line breaks on modified lines.
         type: boolean
-        default: true
+        default: false
       new-line-breaks-base-ref:
         description: Git ref to diff against for diff-scoped new line break checking.
         type: string
@@ -154,7 +154,7 @@ on:
       check-orphaned-images:
         description: Report tracked images that no source file references (warn-only unless orphaned-images-fail is true).
         type: boolean
-        default: true
+        default: false
       orphaned-images-paths-ignore:
         description: Globs of images to skip for the orphaned-images check.
         type: string
@@ -170,7 +170,7 @@ on:
       check-typed-output:
         description: Flag typed or faked code output in Quarto sources (warn-only unless typed-output-fail is true).
         type: boolean
-        default: true
+        default: false
       typed-output-globs:
         description: Space-separated git pathspecs of tracked files to check for typed output.
         type: string
@@ -194,7 +194,7 @@ on:
       check-informal-definitions:
         description: 'Flag technical concepts defined in running prose rather than in formal Quarto def divs (::: {#def-...}).'
         type: boolean
-        default: true
+        default: false
       informal-definitions-globs:
         description: Space-separated git pathspecs of tracked files to check for informal definitions.
         type: string

@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -193,6 +194,32 @@ def test_live_discovery_finds_the_lab_checks():
     for check in checks.values():
         assert check.script.is_file(), check.script
         assert "base-ref" in check.defaults
+
+
+def test_website_suite_leaves_bundled_checks_off():
+    """A repository that calls the suite and the bundle runs no check twice."""
+    root = SCRIPT.parent.parent
+    action = (root / "check-quarto-website" / "action.yml").read_text(encoding="utf-8")
+    texts = [action]
+    workflows = root / ".github" / "workflows"
+    # A review of a workflow-editing PR runs on main's copies (gha#765).
+    if not (workflows / ".restored-from-default-branch").exists():
+        texts.append((workflows / "check-quarto-website.yml").read_text(encoding="utf-8"))
+    shared = [
+        name
+        for name in rcc.discover()
+        if f"uses: Morrison-Lab/gha/{name}@" in action
+    ]
+    assert "check-orphaned-images" in shared
+    for name in shared:
+        for text in texts:
+            default = re.search(
+                rf"^ +{name}:\n(?: +(?:description|type): .*\n)+ +default: (.*)$",
+                text,
+                re.MULTILINE,
+            )
+            assert default, name
+            assert default.group(1).strip("'") == "false", name
 
 
 def git(repo, *args):
