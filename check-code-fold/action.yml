@@ -27,10 +27,15 @@ inputs:
   fail:
     description: Fail the action on a finding (else warnings only).
     default: 'true'
+  flag-false:
+    description: >-
+      Flag `code-fold: false`. Set 'false' to run only the
+      `require-summary` rule (gha#2111).
+    default: 'true'
   require-summary:
     description: >-
-      Also flag a new executed chunk whose code folds but that sets no
-      `code-summary` (lds#2849).
+      Also flag an executed chunk whose fence or options the diff adds,
+      whose code folds, and that sets no `code-summary` (lds#2849).
     default: 'false'
   default-fold:
     description: >-
@@ -53,6 +58,7 @@ runs:
         CCF_GLOBS: ${{ inputs.globs }}
         CCF_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CCF_FAIL: ${{ inputs.fail }}
+        CCF_FLAG_FALSE: ${{ inputs.flag-false }}
         CCF_REQUIRE_SUMMARY: ${{ inputs.require-summary }}
         CCF_DEFAULT_FOLD: ${{ inputs.default-fold }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-code-fold.py"

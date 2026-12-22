@@ -22,8 +22,11 @@ toggle says what the hidden code does rather than a site-wide "Show code"
 (lds#2849). A chunk folds when it sets ``code-fold: true`` or ``show``, or
 sets no ``code-fold`` while ``CCF_DEFAULT_FOLD`` is true (the project's own
 ``code-fold`` default). A chunk with ``echo: false`` or ``include: false``
-shows no code and is skipped. A chunk counts as new when the diff adds its
-opening fence line.
+shows no code and is skipped. A chunk is reported when the diff adds its
+opening fence line or any line of its option block.
+
+``CCF_FLAG_FALSE=false`` turns the ``code-fold: false`` rule off, for a
+repository that wants only the summary rule (gha#2111).
 
 Diff-scoped like check-bare-yes-no: only an added line is reported, an
 untouched chunk keeps its option, and with no base ref the check skips rather
@@ -36,6 +39,7 @@ Configuration (environment variables, set by the composite action):
                     skip, matched against the repo-relative path.
   CCF_FAIL        "false" => warnings only; default "true" => exit 1.
   CCF_WHOLE_TREE  "true" => scan every tracked matching file in full.
+  CCF_FLAG_FALSE       "false" => do not flag ``code-fold: false`` (default "true").
   CCF_REQUIRE_SUMMARY  "true" => also flag a new folded chunk with no code-summary.
   CCF_DEFAULT_FOLD     "true" => a chunk with no code-fold option folds (default "false").
 """
@@ -99,13 +103,13 @@ def _option_value(value: str) -> str:
     return value.strip().strip("\"'").strip().lower()
 
 
-def chunk_options(lines: List[str]) -> List[Tuple[int, Dict[str, str]]]:
-    """``(fence line number, options)`` for each executed chunk.
+def chunk_options(lines: List[str]) -> List[Tuple[int, int, Dict[str, str]]]:
+    """``(fence line, last option line, options)`` for each executed chunk.
 
     The options are the ``#|`` lines at the top of the chunk, keyed by name;
     a later value for the same key wins, as knitr reads it.
     """
-    chunks: List[Tuple[int, Dict[str, str]]] = []
+    chunks: List[Tuple[int, int, Dict[str, str]]] = []
     fence: Optional[str] = None
     options: Optional[Dict[str, str]] = None
     for idx, raw in enumerate(lines):
@@ -115,7 +119,7 @@ def chunk_options(lines: List[str]) -> List[Tuple[int, Dict[str, str]]]:
                 fence = fm.group(1)[0]
                 if ENGINE_RE.match(fm.group(2)):
                     options = {}
-                    chunks.append((idx + 1, options))
+                    chunks.append((idx + 1, idx + 1, options))
             continue
         if fm and fm.group(1)[0] == fence and not fm.group(2).strip():
             fence = None
@@ -127,22 +131,24 @@ def chunk_options(lines: List[str]) -> List[Tuple[int, Dict[str, str]]]:
         if not om:
             options = None
             continue
+        chunks[-1] = (chunks[-1][0], idx + 1, options)
         kv = OPTION_KV_RE.match(om.group(1))
         if kv:
             options[kv.group(1).lower()] = _option_value(kv.group(2))
     return chunks
 
 
-def missing_summaries(lines: List[str], default_fold: bool) -> List[int]:
-    """Fence line numbers of executed chunks that fold but set no code-summary."""
-    found: List[int] = []
-    for number, options in chunk_options(lines):
+def missing_summaries(lines: List[str], default_fold: bool) -> List[Tuple[int, int]]:
+    """``(fence line, last option line)`` of each executed chunk that folds but
+    sets no code-summary."""
+    found: List[Tuple[int, int]] = []
+    for number, last, options in chunk_options(lines):
         if options.get("echo") == "false" or options.get("include") == "false":
             continue
         fold = options.get("code-fold")
         folds = fold in ("true", "show") if fold is not None else default_fold
         if folds and not options.get("code-summary"):
-            found.append(number)
+            found.append((number, last))
     return found
 
 
@@ -176,6 +182,7 @@ def main() -> int:
     globs = os.environ.get("CCF_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = _flag("CCF_FAIL", True)
     whole = _flag("CCF_WHOLE_TREE", False)
+    flag_false = _flag("CCF_FLAG_FALSE", True)
     require_summary = _flag("CCF_REQUIRE_SUMMARY", False)
     default_fold = _flag("CCF_DEFAULT_FOLD", False)
     wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
@@ -194,17 +201,17 @@ def main() -> int:
         except OSError:
             continue
         keep = wanted[rel]
-        for number, text in fold_false_options(lines):
+        for number, text in fold_false_options(lines) if flag_false else ():
             if keep is None or number in keep:
                 findings += 1
                 print(f"::{severity} file={rel},line={number}::Chunk sets "
                       f"'{text[:40]}'. Fix: {ADVICE}.")
         if not require_summary:
             continue
-        for number in missing_summaries(lines, default_fold):
-            if keep is None or number in keep:
+        for number, last in missing_summaries(lines, default_fold):
+            if keep is None or any(number <= n <= last for n in keep):
                 findings += 1
-                print(f"::{severity} file={rel},line={number}::New chunk folds its "
+                print(f"::{severity} file={rel},line={number}::Chunk folds its "
                       f"code but sets no code-summary. Fix: {SUMMARY_ADVICE}.")
     print(f"Examined {len(wanted)} file(s); {findings} code-fold finding(s) flagged.")
     return 1 if findings and fail else 0
