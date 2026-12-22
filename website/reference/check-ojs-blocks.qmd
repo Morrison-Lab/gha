@@ -1,0 +1,123 @@
+---
+title: "check-ojs-blocks.yml"
+---
+
+Diff-scoped check that flags an unnamed OJS block cell that returns nothing.
+Quarto shows the value of an unnamed `{ojs}` cell.
+The value of a block cell, `{ ... }` at the top level of a chunk,
+is what the block returns,
+so a block with no `return` prints the word `undefined` on the page.
+It happened on Morrison-Lab/lds#2467, an issue in a private repository,
+where a cell that redraws two surfaces printed `undefined`
+over a figure's caption.
+
+Flagged, since the page prints `undefined`:
+
+````markdown
+```{{ojs}}
+{
+  Plotly.react(plot, data, layout)
+}
+```
+````
+
+Preferred, since Quarto shows the value of a named cell
+only when it is a DOM node:
+
+````markdown
+```{{ojs}}
+redraw = {
+  Plotly.react(plot, data, layout)
+}
+```
+````
+
+## What it flags
+
+In `.qmd` files,
+an unnamed block cell in an `{ojs}` chunk
+that never returns or yields a value itself.
+A `return` inside a function written in the block belongs to that function,
+and a bare `return` returns nothing.
+
+## What it does not flag
+
+- a named cell, such as `redraw = { ... }`;
+- a block that returns or yields a value on some path;
+- a chunk with `//| output: false`, `//| include: false`,
+  or `//| eval: false`;
+- a chunk shown inside a longer fence, written as `{{ojs}}`,
+  or inside an HTML comment;
+- a block with a comment `check-ojs-blocks: allow: <reason>`
+  on the line that opens it or the line before.
+  The reason is required.
+
+Writers: name a block cell that only has an effect, such as redrawing a plot.
+Reviewers: the check cannot see an unnamed call whose value is `undefined`,
+such as `console.log(x)`,
+or a block with a `return` that some paths skip,
+so look for the word on the rendered page.
+
+## Scope
+
+A block is reported when a pull request adds any of its lines.
+A pull request that only deletes the `return` adds no line,
+so the check does not see it.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+A scan of lds found no hits on 2026-12-22, after the fix of lds#2467.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a silent OJS block cell is found. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-ojs-blocks.yml in your repo.
+# Diff-scoped check: flags an unnamed block cell in an {ojs} chunk that
+# returns no value, so the page prints "undefined" where the cell is.
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check OJS blocks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-ojs-blocks.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'chapters/*.qmd'                 # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: false                             # warn only (defaults to true)
+```
+
+See
+[`examples/check-ojs-blocks.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-ojs-blocks.yml)
+for the full caller stub.
