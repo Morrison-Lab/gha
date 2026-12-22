@@ -494,20 +494,20 @@ jobs:
                 # text and at most the banner line on stderr (gha#2573).
                 (
                   waited=0
-                  while [[ "$waited" -lt "$OPENCODE_STALL_SECONDS" ]]; do
+                  while :; do
                     sleep 1
                     waited=$((waited + 1))
                     if grep -rqsiE 'level=ERROR .*small=false .*usage ?limit' "$log_dir"; then
-                      echo 'reached a usage limit' > stalled.flag
-                      kill "$run_pid" 2>/dev/null || true
-                      exit 0
+                      echo limit > stalled.flag
+                    elif [[ "$waited" -eq "$OPENCODE_STALL_SECONDS" && ! -s review-output.md ]] &&
+                         [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
+                      echo hung > stalled.flag
+                    else
+                      continue
                     fi
-                  done
-                  if [[ ! -s review-output.md ]] &&
-                     [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
-                    echo "hung with no output for ${OPENCODE_STALL_SECONDS}s" > stalled.flag
                     kill "$run_pid" 2>/dev/null || true
-                  fi
+                    break
+                  done
                 ) &
                 watch_pid=$!
               fi
@@ -518,7 +518,11 @@ jobs:
               fi
               if [[ -f stalled.flag ]]; then
                 rc=124
-                why="$(cat stalled.flag)"
+                stall="$(cat stalled.flag)"
+                case "$stall" in
+                  limit) why='reached a usage limit' ;;
+                  *) why="hung with no output for ${OPENCODE_STALL_SECONDS}s" ;;
+                esac
                 {
                   echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS ($model) $why."
                   # The CLI's own reason; its links name the account.
@@ -527,7 +531,7 @@ jobs:
                 } >> review-error.log
                 # A limit does not clear within a run, so the same model
                 # again would only repeat it.
-                if [[ "$why" == *limit* ]] &&
+                if [[ "$stall" == limit ]] &&
                    [[ -z "$OPENCODE_FALLBACK_MODEL" || "$model" == "$OPENCODE_FALLBACK_MODEL" ]]; then
                   break
                 fi

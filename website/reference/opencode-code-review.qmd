@@ -157,7 +157,7 @@ jobs:
     #   opencode-model: opencode/big-pickle
     #   opencode-attempts: '3'
     #   opencode-stall-seconds: '300'
-    #   opencode-fallback-model: ''
+    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash   # model after a hung attempt or a usage limit
     #   prompt-addendum: |
     #     Repo-specific review guidance.
 ```

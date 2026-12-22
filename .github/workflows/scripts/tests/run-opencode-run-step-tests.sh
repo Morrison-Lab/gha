@@ -69,6 +69,11 @@ case "$kind" in
          mkdir -p "$XDG_DATA_HOME/opencode/log"
          echo 'level=ERROR message="stream error" small=false agent=plan error.error="AI_APICallError: Free usage limit reached. Details: https://example.test/wrk_1/go"' > "$XDG_DATA_HOME/opencode/log/run.log"
          sleep 20; exit 1 ;;
+  # Reaches the limit after it has printed part of the review.
+  latelimit) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; echo '# review'; sleep 3
+         mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=ERROR message="stream error" small=false agent=plan error.error="Free usage limit reached."' > "$XDG_DATA_HOME/opencode/log/run.log"
+         sleep 20; exit 1 ;;
   title) mkdir -p "$XDG_DATA_HOME/opencode/log"
          echo 'level=ERROR message="stream error" small=true agent=title error.error="Free usage limit reached."' > "$XDG_DATA_HOME/opencode/log/run.log"
          printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; sleep 3
@@ -210,6 +215,16 @@ limit_error="$(cat "$(cat "$tmp/work-limitall.txt")/review-error.log")"
 if [[ "$limit_error" != *'(fb) reached a usage limit.'*'Free usage limit reached. Details: (link)'* ||
       "$limit_error" == *wrk_1* ]]; then
   echo "FAIL [limitall]: got review-error.log: $limit_error" >&2
+  exit 1
+fi
+
+# A limit reached after the stall window has passed is caught too.
+printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"
+SECONDS=0
+STALL=1 FALLBACK=fb run_scenario latelimit 3 "$tmp/s-latelimit.tsv"
+assert_outputs latelimit 0 2
+if [[ "$SECONDS" -ge 15 ]]; then
+  echo "FAIL [latelimit]: took ${SECONDS}s" >&2
   exit 1
 fi
 
