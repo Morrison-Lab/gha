@@ -15,6 +15,8 @@ Not flagged: ``A, B, and C``; a two-item list; an introductory phrase
 followed by a pair ("However, x and y", "In practice, a and b");
 a pair of participles, at least one ending in "-ed", describing the word
 before them ("the older deploy, queued or running, is cancelled");
+a blockquote, and the words inside quotation marks, since a quotation must
+stay as its source wrote it (a quoted item still counts as one list item);
 anything in a code fence, an HTML comment, YAML front matter, a table row,
 or on a line carrying ``<!-- check-serial-comma: allow -->``.
 
@@ -77,7 +79,12 @@ CLAUSE_WORDS = frozenset("""
 
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 DIV_RE = re.compile(r"^ {0,3}:{3,}")
-MARKER_RE = re.compile(r"^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d{1,2}[.)]|\(?[a-z][.)]|\([a-z]\))[ \t]+")
+# A blockquote line, on its own or as the text of a list item.
+QUOTE_RE = re.compile(r"^[ \t]*(?:(?:[-*+]|\d{1,2}[.)])[ \t]+)*>")
+# A quotation in running text. A straight mark opens one only after a space or
+# opening punctuation, so the inch mark in 5" opens none.
+QUOTED_RE = re.compile(r'“[^“”]*”|(?<![\w"])"(?=\S)[^"]*(?<=\S)"(?!\w)')
+MARKER_RE = re.compile(r"^[ \t]*(?:[-*+]|\d{1,2}[.)]|\(?[a-z][.)]|\([a-z]\))[ \t]+")
 HEADING_RE = re.compile(r"^#{1,6}\s")
 CONJ_RE = re.compile(r"\s(and|or)\s")
 ABBREV_RE = re.compile(r"\b(e\.g|i\.e|vs|etc|cf|al|Fig|Eq|Sec|No)\.")
@@ -90,6 +97,9 @@ PARTICIPLE_RE = re.compile(r"[a-z]{2,}(?:ed|ing)$")
 # A past participle ("queued"). An "-ing" word can also be a noun ("baking"),
 # so an appositive pair must hold at least one of these (gha#1831).
 PAST_PARTICIPLE_RE = re.compile(r"[a-z]{2,}ed$")
+# One word and a note that ends the part: "displayed (such as X)", but not
+# "dried (sun-dried) plums", where the word describes the noun after the note.
+NOTED_WORD_RE = re.compile(r"(\S+) \([^()]*\)\W*$")
 
 
 def clean(line: str) -> str:
@@ -111,8 +121,22 @@ def clean(line: str) -> str:
     line = ABBREV_RE.sub(lambda m: m.group(1).replace(".", ""), line)
     line = line.replace("**", "").replace("__", "")
     line = re.sub(r"(?<!\w)[*_]|[*_](?!\w)", "", line)
-    line = re.sub(r"[“”\"]", "", line)
     return line.strip()
+
+
+def mask_quotations(text: str) -> str:
+    """Each quotation as one word of the same length, so offsets still hold.
+
+    Punctuation that ends the quotation (``"mean,"``) moves past its closing
+    mark, where it still ends the item or the sentence. An unpaired mark
+    becomes a space.
+    """
+    def word(m: "re.Match[str]") -> str:
+        last = m.group()[-2]
+        end = last if last in ".,;:!?" else "X"
+        return "X" * (len(m.group()) - 1) + end
+
+    return re.sub("[“”\"]", " ", QUOTED_RE.sub(word, text))
 
 
 def paragraphs(lines: List[str]) -> List[List[Tuple[int, str]]]:
@@ -128,6 +152,7 @@ def paragraphs(lines: List[str]) -> List[List[Tuple[int, str]]]:
 
     fence: Optional[str] = None
     in_comment = False
+    in_quote = False
     front = bool(lines) and lines[0].strip() == "---"
     for idx, raw in enumerate(lines):
         number = idx + 1
@@ -152,17 +177,27 @@ def paragraphs(lines: List[str]) -> List[List[Tuple[int, str]]]:
             continue
         if fm:
             fence = fm.group(1)[0]
+            in_quote = False
+            flush()
+            continue
+        # Pandoc opens a blockquote only where no paragraph is open.
+        if QUOTE_RE.match(raw) and (in_quote or not cur or MARKER_RE.match(raw)):
+            in_quote = True
             flush()
             continue
         if not raw.strip() or DIV_RE.match(raw) or raw.lstrip().startswith("|"):
+            in_quote = False
             flush()
             continue
         if ALLOW in raw:
             flush()
             continue
         if MARKER_RE.match(raw) or HEADING_RE.match(raw):
+            in_quote = False
             flush()
             raw = MARKER_RE.sub("", raw, count=1) if MARKER_RE.match(raw) else HEADING_RE.sub("", raw, count=1)
+        if in_quote:  # the quoted paragraph, continued without its ">"
+            continue
         text = clean(raw)
         if text:
             cur.append((number, text))
@@ -190,6 +225,11 @@ def missing_serial(sentence: str) -> Optional[int]:
         item3 = padded[m.end():].strip()
         if not item2 or not item3 or len(item2.split()) > 4:
             continue
+        # "(mean, median, mode) and the range": the list closed before "and".
+        # The ")" of "a) apples, b) pears" closes nothing.
+        before = sentence[:offset]
+        if item2.count(")") > item2.count("(") and before.count("(") > before.count(")"):
+            continue
         if item3.split()[0].lower().strip(".,;:!?") in NOT_ITEM:
             continue
         if i == 0 and re.sub(r"\W", "", first.split()[0]).lower() in INTRO_WORDS:
@@ -201,9 +241,15 @@ def missing_serial(sentence: str) -> Optional[int]:
         # "the older deploy, queued or running, is cancelled": a pair of
         # participles set off after a word of another form is an appositive
         # describing that word, not the last two items of a list (gha#1829).
-        words = [re.sub(r"\W", "", w).lower() for w in (first.split()[-1], item2, item3)]
-        if (len(item2.split()) == 1 and len(item3.split()) == 1
-                and all(PARTICIPLE_RE.match(w) for w in words[1:])
+        # So is "expressions, inline or displayed (such as X)": before a note in
+        # parentheses, one past participle after "or" is enough (gha#2552).
+        noted = NOTED_WORD_RE.match(item3)
+        last = noted.group(1) if noted else item3
+        words = [re.sub(r"\W", "", w).lower() for w in (first.split()[-1], item2, last)]
+        if (len(item2.split()) == 1 and len(last.split()) == 1
+                and (all(PARTICIPLE_RE.match(w) for w in words[1:])
+                     or m.group(1) == "or" and noted
+                     and PAST_PARTICIPLE_RE.match(words[2]))
                 and any(PAST_PARTICIPLE_RE.match(w) for w in words[1:])
                 and not PARTICIPLE_RE.match(words[0])):
             continue
@@ -220,9 +266,10 @@ def findings(lines: List[str]) -> List[Tuple[int, str]]:
         for number, chunk in para:
             starts.append((len(text), number))
             text += chunk + " "
+        masked = mask_quotations(text)
         pos = 0
-        for sentence in SENTENCE_SPLIT_RE.split(text):
-            at = text.find(sentence, pos)
+        for sentence in SENTENCE_SPLIT_RE.split(masked):
+            at = masked.find(sentence, pos)
             pos = at + len(sentence)
             where = missing_serial(sentence)
             if where is None:
@@ -232,7 +279,7 @@ def findings(lines: List[str]) -> List[Tuple[int, str]]:
             for offset, number in starts:
                 if offset <= hit:
                     line = number
-            found.append((line, sentence.strip()))
+            found.append((line, text[at:pos].strip()))
     return found
 
 

@@ -59,6 +59,7 @@ NEW_INPUTS = (
     "changed-chapters-normalize-patterns",
     "max-elements-for-pairwise",
     "banner-index",
+    "prune-keep-pages",
     "docx-tracked-changes",
     "docx-tracked-changes-glob",
 )
@@ -278,6 +279,12 @@ def test_the_reusable_workflow_surfaces_every_output(workflow, action):
     for name in action["outputs"]:
         assert f"steps.build.outputs.{name} " in job_outputs[name] + " "
         assert f"jobs.build.outputs.{name} " in workflow_outputs[name]["value"] + " "
+
+
+def test_pruning_always_keeps_the_home_page(steps):
+    # A caller that lists its own pages must not lose index.html, which its 404.html reads.
+    keep = step_with_id(steps, "prune-unchanged-pages")["env"]["KEEP"]
+    assert keep.split(" ", 1) == ["index.html", "${{ inputs.prune-keep-pages }}"]
 
 
 TIMEZONE_STEP = "Set time zone"

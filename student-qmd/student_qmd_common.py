@@ -59,7 +59,14 @@ MISNAMED_ANSWER = frozenset(
 )
 
 
-FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+# The markers a line may open a list item with, more than one for a nested
+# list: `-`, `2.`, `(c)`, `iv)`, `#.`, `(@name)`, `:` or `~` for a
+# definition, and `[^1]:` for a footnote.
+LIST_MARKERS = r"(?:(?:[-*+:~]|\[\^[^\]\s]+\]:|\(?(?:\d+|[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+|#|@[\w-]*)[.)])\s+)*"
+# A code fence, which Pandoc also reads right after a list marker, as in
+# "c. ```python" (gha#1380). A backtick run with another backtick later on
+# its line is a code span there, unless a `{` after the run opens a header.
+FENCE = re.compile(r"^\s*(?:%s)(`{3,}(?=\s*\{|[^`]*$)|~{3,})" % LIST_MARKERS)
 # The code-span pattern is check-common's, so a fix to it reaches this
 # writer and checker too (gha#1856).
 CODE_SPAN = mdmask.CODE_SPAN_RE

@@ -14,6 +14,10 @@ It reduces math, code, links, and citations to placeholders,
 and skips an introductory phrase followed by a pair ("However, x and y"),
 "such as" and "for example" phrases, code fences, HTML comments,
 YAML front matter, and table rows.
+It also skips blockquotes and the words inside quotation marks,
+since a quotation keeps its source's punctuation.
+A quoted word still counts as one list item,
+so "iff", "and", or "or" is a list of three items.
 A line carrying `<!-- check-serial-comma: allow -->` is exempt.
 
 An untouched line is never reflagged.

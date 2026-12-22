@@ -34,7 +34,9 @@ With a page, the script drops:
 
 `KEEP` pages are never dropped (default `index.html`): the preview comment
 links the preview's home page, and lds's `404.html` reads it to tell a live
-preview from a removed one.
+preview from a removed one. A page whose HTML stays the same while a data file it
+fetches changes belongs there too, or the reader lands on the main site's page,
+which reads the main site's data (gha#2475).
 
 Every doubt keeps the page. A missing deployed branch prunes nothing, and a git
 failure prunes nothing with a notice rather than failing the preview, since a
@@ -272,6 +274,9 @@ def prune(site_dir, repo_dir, remote, branch, subdir, keep, patterns):
         return "skipped", 0, 0
     published = deployed_blobs(repo_dir, ref, subdir.strip("/"))
     same, total = unchanged_pages(repo_dir, remote, site_dir, published, keep, patterns)
+    for page in sorted(keep):
+        if not (site_dir / page).is_file():
+            print(f"  listed to keep, but not in the site: {page}")
     for page in same:
         print(f"  unchanged, dropped: {page}")
     remove_pages(repo_dir, site_dir, same, published)
