@@ -105,7 +105,7 @@ Every run prints how many lines, files, and contour figures it examined.
 | `globs`        | string  | `'*.qmd'`     | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`         | boolean | `false`       | Fail the workflow when a contour plot has no 3D plot. The default is warning annotations only. |
-| `require-paired` | boolean | `true`       | Also flag a contour plot whose 3D plot is a separate figure. |
+| `require-paired` | boolean | `true`       | Also flag a plot whose 3D plot is a separate figure. |
 | `aspect-fail`  | boolean | `true`        | Fail the workflow when a plotly 3D scene sets no `aspectmode`. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |
