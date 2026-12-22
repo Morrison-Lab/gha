@@ -79,8 +79,13 @@ name: lint-changed-files
 on:
   pull_request:
 
+permissions: {}
+
 jobs:
   lint:
+    permissions:
+      contents: read
+      pull-requests: read
     uses: Morrison-Lab/gha/.github/workflows/lint-changed-files.yml@v3
     # with:
     #   scope: 'changed-files'  # or 'package' / 'project'

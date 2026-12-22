@@ -92,7 +92,7 @@ is reported, and a source edit that changes no rendered output is not.
 
 ## Permissions
 
-Only `contents: read` (the default).
+Only `contents: read`, granted on the calling job as in the example.
 The build half is read-only and must never write to the base repo.
 
 ## Example
