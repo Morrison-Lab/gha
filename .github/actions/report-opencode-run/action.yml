@@ -107,6 +107,7 @@ runs:
         CLASSIFY_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/classify-opencode-run.sh
         SUPPORT_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/check_opencode_support.py
         FENCE_TRUNCATE_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/fence-and-truncate.sh
+        MENTIONS_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/quote-mentions.py
         # GitHub caps comments at 65,536 characters. A review near this
         # budget is already far past useful reading length; the raw-error
         # budget matches report-gemini-failure's.
@@ -209,6 +210,11 @@ runs:
             fi
           fi
         } > "$body_file"
+
+        # A reference such as `@mcs:thm-a` outside code notifies the GitHub
+        # user `mcs` (gha#2656). A failure here must not cost the comment.
+        python3 "$MENTIONS_SCRIPT" "$body_file" ||
+          echo "::warning::Could not put the @names in the comment into code elements."
 
         if [[ "$DRY_RUN" == "true" ]]; then
           echo "::notice::[dry-run] Would comment on #${ENTITY_NUMBER:-<none>} (kind=$kind); body written to $body_file"

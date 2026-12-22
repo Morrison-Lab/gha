@@ -2048,6 +2048,22 @@ jobs:
           unreviewed-commits: ${{ steps.payload.outputs.unreviewed_commits || needs.claude-review.outputs.unreviewed-commits || '0' }}
           head-sha: ${{ steps.target.outputs.reviewed_sha }}
 
+      # A reference such as `@mcs:thm-a` outside code notifies the GitHub
+      # user `mcs` (gha#2656). The prompt asks for code spans, and this step
+      # covers the reviews that miss one. It runs after the verdict is read,
+      # and a failure here must not cost the review its comment.
+      - name: Keep names in the review from notifying people
+        if: >-
+          steps.target.outputs.stale != 'true' &&
+          steps.payload.outputs.resolve_outcome == 'success' &&
+          steps.payload.outputs.quota_exhausted != 'true' &&
+          steps.payload.outputs.cancelled != 'true' &&
+          steps.payload.outputs.review_present == 'true'
+        continue-on-error: true
+        uses: Morrison-Lab/gha/.github/actions/quote-mentions@v3
+        with:
+          file: ${{ steps.payload.outputs.review_text_file }}
+
       - name: Post review comment
         id: post-comment
         if: >-

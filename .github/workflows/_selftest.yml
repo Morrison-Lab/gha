@@ -1409,6 +1409,11 @@ jobs:
       - name: Run classify-review-verdict tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-classify-review-verdict-tests.sh
+      - name: Run quote-mentions tests
+        shell: bash
+        run: |
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest .github/workflows/scripts/tests/test_quote_mentions.py -q
       - name: Run build-self-review-skip-notice tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-build-self-review-skip-notice-tests.sh
@@ -1710,6 +1715,23 @@ jobs:
             exit 1
           fi
           echo "classify-review-verdict surfaced clean=$CLEAN verdict=$VERDICT for the not-clean fixture"
+      # A real `uses:` call, which proves that the action finds its script and
+      # rewrites the file it is given (gha#2656).
+      - name: Prepare quote-mentions e2e fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'See @mcs:thm-a, not `@mcs:thm-b`.\n' > /tmp/selftest-quote-mentions.txt
+      - name: Exercise quote-mentions composite action end-to-end
+        uses: ./.github/actions/quote-mentions
+        with:
+          file: /tmp/selftest-quote-mentions.txt
+      - name: Assert quote-mentions put only the bare reference in a code element
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'See <code>@mcs:thm-a</code>, not `@mcs:thm-b`.\n' |
+            diff - /tmp/selftest-quote-mentions.txt
       # A second real `uses:` call, against a stub fixture, proving the
       # composite action's stub_review output passthrough works end-to-end —
       # not just check-review-execution.sh's own output (already covered by
@@ -2713,7 +2735,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '## Findings\n\n- The loop bound is off by one.\n\n### Verdict\n\nREQUEST_CHANGES\n' > review-ok.md
+          printf '## Findings\n\n- The loop bound is off by one.\n- See @mcs:thm-a.\n\n### Verdict\n\nREQUEST_CHANGES\n' > review-ok.md
           printf '### Verdict\n\nAPPROVE\n' > review-bare.md
           printf 'opencode: error: model "opencode/nope" not found\n' > review-error.log
       # Two real `uses:` calls, proving report-opencode-run's own
@@ -2794,6 +2816,11 @@ jobs:
           fi
           if ! grep -qF 'The loop bound is off by one.' "$BODY_FILE"; then
             echo "::error::the review body does not include the agent's review text verbatim"
+            exit 1
+          fi
+          # Outside code the reference would notify the GitHub user "mcs".
+          if ! grep -qF 'See <code>@mcs:thm-a</code>.' "$BODY_FILE"; then
+            echo "::error::the review body leaves '@mcs:thm-a' outside code (gha#2656)"
             exit 1
           fi
           if grep -qE 'OpenCode review (failed|skipped)' "$BODY_FILE"; then
