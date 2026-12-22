@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Run automated agentic code reviews, security audits, or test-suite generation
 
 using the Google Antigravity Python SDK (google-antigravity).
