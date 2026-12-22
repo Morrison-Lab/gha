@@ -64,6 +64,47 @@ def found(table, text: str):
     return {h.line: h.names for h in hits}
 
 
+NESTED = (
+    "\\def\\bbZ{\\mathbb{Z}}\n"
+    "\\def\\nonnegints{{\\bbZ_{\\geq 0}}}\n"
+    "\\def\\sumin{\\sum_{i=1}^n}\n"
+    "\\def\\avgin{\\frac{1}{n}\\sumin}\n"
+    "\\def\\avgsqin{\\frac{1}{n}\\avgin}\n"
+    "\\def\\ub{\\underbrace}\n"
+    "\\providecommand{\\ubf}[2]{\\ub{#1}_{#2}}\n"
+    "\\def\\loop{\\loop + 1 + 2}\n"
+    "\\def\\pair{\\bbZ\\sumin}\n"
+)
+
+
+@pytest.mark.parametrize("text, names", [
+    # The issue's case, in both spellings (gha#2263).
+    (r"$n \in \bbZ_{\geq 0}$", ("nonnegints",)),
+    (r"$n \in \mathbb{Z}_{\geq 0}$", ("nonnegints",)),
+    # Two rounds deep, and the longest match wins over the sum inside it.
+    (r"$\frac{1}{n} \sum_{i=1}^n x_i$", ("avgin",)),
+    (r"$\frac{1}{n} \frac{1}{n} \sum_{i=1}^n x_i$", ("avgsqin",)),
+    # An alias of a command that takes its argument from the body around it.
+    (r"$\underbrace{\vcoef}_{p}$", ("ubf",)),
+])
+def test_a_macro_nested_in_a_body_is_expanded(tmp_path, text, names):
+    macros = tmp_path / "macros.qmd"
+    macros.write_text(NESTED)
+    assert found(cme.load_expansions(str(macros), set()), text) == {1: names}
+
+
+@pytest.mark.parametrize("text", [
+    # The subscript belongs to what is under the brace, not to the brace.
+    r"$\underbrace{\vu_i \vx}$",
+    # An alias of other macros stays out of the table, however it expands.
+    r"$\mathbb{Z} \sum_{j=1}^n$",
+])
+def test_nested_expansion_leaves_other_math_alone(tmp_path, text):
+    macros = tmp_path / "macros.qmd"
+    macros.write_text(NESTED)
+    assert found(cme.load_expansions(str(macros), set()), text) == {}
+
+
 # -- the macros file ---------------------------------------------------------
 
 def test_expansions_keep_structured_bodies_only(table):
