@@ -44,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_student_qmd import config_args, config_from  # noqa: E402
 from student_qmd_common import (  # noqa: E402
     INCLUDE,
+    LIST_MARKERS,
     Config,
     StudentQmdError,
     check_unique_names,
@@ -83,7 +84,9 @@ def pandoc(text: str, *args: str) -> str:
 # Quarto runs these before Pandoc sees the document; Pandoc itself does not
 # read `{r}` as attributes, so it takes the whole cell for inline code and
 # the parse of everything after it goes wrong.
-EXEC_FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*\{\s*([A-Za-z][^}]*)\}\s*$")
+EXEC_FENCE = re.compile(
+    r"^(\s*(?:%s))(`{3,}|~{3,})\s*\{\s*([A-Za-z][^}]*)\}\s*$" % LIST_MARKERS
+)
 
 
 def cells_as_code(text: str) -> str:
