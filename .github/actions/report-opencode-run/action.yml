@@ -5,7 +5,8 @@ description: >-
   comment (gha#586). A completed run posts the agent's review text with a
   run link; a failed or empty run posts a "> [!CAUTION] **OpenCode review
   failed:**" comment carrying the classifier's advice and the raw CLI
-  output. The failure marker phrase is load-bearing --
+  output. A completed run whose text states no verdict, or a clean verdict
+  with nothing behind it, is a failed run too (gha#2558). The failure marker phrase is load-bearing --
   classify-review-delivery.sh keys on it -- so it is composed here, in one
   place. Meant to be called from opencode-code-review.yml right after the
   headless `opencode run` step. Requires `issues: write` on the calling job
@@ -28,6 +29,18 @@ inputs:
       same runner as the calling step.
     required: false
     default: ''
+  names-file:
+    description: >-
+      Path to the list of changed files, one per line. A clean review must
+      name at least one of them. Leave empty to skip that test.
+    required: false
+    default: ''
+  diff-truncated:
+    description: >-
+      '1' when the diff was cut before the model saw it, so a clean verdict
+      covers only part of the pull request and is refused.
+    required: false
+    default: '0'
   model:
     description: Model label shown in the review footer.
     required: false
@@ -58,7 +71,7 @@ inputs:
 
 outputs:
   kind:
-    description: '`review` when the run delivered text, else `failed`.'
+    description: '`review` when the run delivered a supported review, else `failed`.'
     value: ${{ steps.report.outputs.kind }}
   body-file:
     description: Path to the composed comment body.
@@ -82,6 +95,8 @@ runs:
         EXIT_CODE: ${{ inputs.exit-code }}
         REVIEW_FILE: ${{ inputs.review-file }}
         ERROR_FILE: ${{ inputs.error-file }}
+        NAMES_FILE: ${{ inputs.names-file }}
+        DIFF_TRUNCATED: ${{ inputs.diff-truncated }}
         MODEL: ${{ inputs.model }}
         ENTITY_NUMBER: ${{ inputs.entity-number }}
         RUN_URL: ${{ inputs.run-url }}
@@ -90,6 +105,7 @@ runs:
         # tree, so both scripts are located through github.action_path --
         # the same resolution report-gemini-failure uses.
         CLASSIFY_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/classify-opencode-run.sh
+        SUPPORT_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/check_opencode_support.py
         FENCE_TRUNCATE_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/fence-and-truncate.sh
         # GitHub caps comments at 65,536 characters. A review near this
         # budget is already far past useful reading length; the raw-error
@@ -122,11 +138,29 @@ runs:
         kind="$(sed -n '1s/^kind=//p' <<<"$classified")"
         headline="$(sed -n '2s/^headline=//p' <<<"$classified")"
         advice="$(tail -n +4 <<<"$classified")"
+
+        # A run can finish and still deliver no usable review (gha#2558).
+        refusal=''
+        coverage=''
+        if [[ "$kind" == "review" ]]; then
+          names_arg=''
+          if [[ -n "$NAMES_FILE" && -f "$NAMES_FILE" ]]; then
+            names_arg="$NAMES_FILE"
+          fi
+          support="$(python3 "$SUPPORT_SCRIPT" "$REVIEW_FILE" "$names_arg" "$DIFF_TRUNCATED")"
+          refusal="$(sed -n '1s/^refusal=//p' <<<"$support")"
+          coverage="$(sed -n '2s/^coverage=//p' <<<"$support")"
+          if [[ -n "$refusal" ]]; then
+            kind=failed
+            headline="OpenCode review failed: $refusal."
+            advice='The run finished, but its text does not support a clean verdict, so it does not count as a review. Re-run the review, or get the read from another reviewer when the diff was cut or the refusal repeats.'
+          fi
+        fi
         echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
         if [[ "$kind" != "review" && "$DRY_RUN" != "true" ]]; then
-          # headline is composed here from fixed strings plus the numeric
-          # exit code, so it is annotation-safe by construction.
+          # headline is composed from fixed strings plus the numeric exit
+          # code, never the model's text, so it is safe in an annotation.
           echo "::error::$headline"
         fi
 
@@ -149,10 +183,21 @@ runs:
             if [[ -n "$RUN_URL" ]]; then
               printf ' | [View run](%s)' "$RUN_URL"
             fi
+            if [[ -n "$coverage" ]]; then
+              printf ' | names %s changed files' "$coverage"
+            fi
             printf '\n'
           else
             printf '> [!CAUTION]\n> **%s**\n\n' "$headline"
             printf '%s\n\n' "$advice"
+            if [[ -n "$refusal" ]]; then
+              # Fenced, so no reader takes the refused text's review-data
+              # block for a live verdict.
+              refused_body="$(truncate_to_bytes "$review_text" "$MAX_REVIEW_BYTES")"
+              refused_fence="$(fence_for "$refused_body")"
+              printf '<details><summary>Refused review text</summary>\n\n%stext\n%s\n%s\n\n</details>\n\n' \
+                "$refused_fence" "$refused_body" "$refused_fence"
+            fi
             if [[ -n "$ERROR_OUTPUT" ]]; then
               error_body="$(truncate_to_bytes "$ERROR_OUTPUT" "$MAX_ERROR_BYTES")"
               error_fence="$(fence_for "$error_body")"

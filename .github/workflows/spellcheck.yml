@@ -39,6 +39,8 @@ on:
         description: >-
           The runner already provides R (with the pak package) and has no sudo,
           as a self-hosted runner does. Skips the R setup steps.
+          Implied on a self-hosted runner, such as one the CI_RUNNER variable
+          names, so a caller rarely sets it.
         type: boolean
         default: false
 
@@ -62,4 +64,4 @@ jobs:
           fail: ${{ inputs.fail }}
           additional-options: ${{ inputs.additional-options }}
           install-quarto: ${{ inputs.install-quarto }}
-          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain }}
+          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || runner.environment == 'self-hosted' }}

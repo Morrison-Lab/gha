@@ -47,6 +47,8 @@ on:
         description: >-
           The runner already provides R and has no sudo, as a self-hosted
           runner does. Skips the R setup step.
+          Implied on a self-hosted runner, such as one the CI_RUNNER variable
+          names, so a caller rarely sets it.
         type: boolean
         default: false
 
@@ -139,7 +141,7 @@ jobs:
           path: compare
 
       - name: Set up R
-        if: steps.exempt.outputs.skip != 'true' && !inputs.preinstalled-toolchain
+        if: steps.exempt.outputs.skip != 'true' && !(inputs.preinstalled-toolchain || runner.environment == 'self-hosted')
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       # Delegates to the check-dev-version composite (rather than invoking

@@ -38,15 +38,15 @@ maintainer's to choose.  Over the ceiling the run still exits 0, because the
 count is a measurement for a reader and labelling must not stop on it.  The
 count is taken when the issues are read, before this run closes any.
 
-The fetch asks gh for at most --limit issues (default 1000) and stops with an
-error when it gets exactly that many, because gh truncates silently and a
-truncated list would make the examined count and the ceiling report a floor.
+The fetch pages through the REST API with `gh api`, which a cloud session also
+allows. It stops with an error when the repository has --limit open issues
+(default 1000) or more.
 
 Input JSON is a list of objects carrying at least `number` and `title`;
 `labels` (a list of names or of {name} objects), `created_at`/`createdAt`,
 and `comments` (an int or a list) are read when present.  That is the shape
-`gh issue list --json number,title,labels,createdAt,comments` emits, and
-the shape the GitHub REST and MCP search endpoints emit.
+the GitHub REST and MCP search endpoints emit, and the shape
+`gh issue list --json number,title,labels,createdAt,comments` emits.
 """
 from __future__ import annotations
 
@@ -187,29 +187,42 @@ DEFAULT_FETCH_LIMIT = 1000
 
 
 class TruncatedFetch(RuntimeError):
-    """gh returned as many issues as the limit, so more may exist."""
+    """The repository has as many open issues as the limit, or more."""
 
 
 def check_not_truncated(count: int, limit: int) -> None:
-    """Raise when a fetch filled its limit: gh truncates without saying so."""
+    """Raise when a fetch reached its limit: stopping short would make the
+    examined count and the ceiling report a floor."""
     if count >= limit:
         raise TruncatedFetch(
-            f"gh returned {count} open issues, the --limit of {limit}; "
-            "the list may be truncated, so raise --limit and run again"
+            f"read {count} open issues, at or over the --limit of {limit}; "
+            "raise --limit and run again"
         )
 
 
-def fetch_open_issues(repo: str | None, limit: int = DEFAULT_FETCH_LIMIT) -> list[dict]:
-    cmd = [
-        "gh", "issue", "list", "--state", "open", "--limit", str(limit),
-        "--json", "number,title,labels,createdAt,comments",
-    ]
-    if repo:
-        cmd += ["-R", repo]
-    out = subprocess.run(cmd, check=True, capture_output=True, text=True)
-    issues = json.loads(out.stdout)
-    check_not_truncated(len(issues), limit)
-    return issues
+def gh_api(path: str, *args: str) -> object:
+    """`gh api`, since a cloud session refuses `gh issue` and GraphQL (ai-config#6700)."""
+    proc = subprocess.run(["gh", "api", path, *args], stdout=subprocess.PIPE, text=True)
+    proc.check_returncode()  # gh's own message went to stderr
+    return json.loads(proc.stdout) if proc.stdout.strip() else None
+
+
+def repo_path(repo: str | None) -> str:
+    """The REST path of *repo*, or of the current checkout's repository."""
+    return f"repos/{repo}" if repo else "repos/{owner}/{repo}"
+
+
+def fetch_open_issues(repo: str | None, limit: int = DEFAULT_FETCH_LIMIT, api=gh_api) -> list[dict]:
+    """Every open issue, paged until a short page; the endpoint also lists pull requests."""
+    issues: list[dict] = []
+    page = 1
+    while True:
+        batch = api(f"{repo_path(repo)}/issues?state=open&per_page=100&page={page}")
+        issues += [i for i in batch if "pull_request" not in i]
+        check_not_truncated(len(issues), limit)
+        if len(batch) < 100:
+            return issues
+        page += 1
 
 
 CLOSE_DISPOSITIONS = ("not-planned", "duplicate")
@@ -231,40 +244,40 @@ def apply_plan(
     repo: str | None,
     dry_run: bool,
     labels_only: bool = False,
+    api=gh_api,
 ) -> int:
     """Perform the label and close operations.  Returns the count of gh calls.
 
     With `labels_only`, a row the plan would close is skipped: it is not closed
-    and its labels are not changed."""
-    base = ["gh", "issue"]
-    tail = ["-R", repo] if repo else []
-    calls = 0
+    and its labels are not changed.  A close posts its comment first, so an
+    issue is never closed without a reason."""
+    made = 0
     for row in plan:
-        n = str(row["number"])
+        n = row["number"]
         disp = row["disposition"]
+        issue = f"{repo_path(repo)}/issues/{n}"
         if labels_only and disp in CLOSE_DISPOSITIONS:
             continue
         if disp in PRIORITY_LABELS:
             if disp in row["labels"]:
                 continue
-            remove = [p for p in PRIORITY_LABELS if p in row["labels"] and p != disp]
-            cmd = base + ["edit", n, "--add-label", disp] + tail
-            for old in remove:
-                cmd += ["--remove-label", old]
-        elif disp == "not-planned":
-            cmd = base + ["close", n, "--reason", "not planned", "--comment",
-                          f"Closed by the triage pass: {row['reason']}."] + tail
-        elif disp == "duplicate":
-            cmd = base + ["close", n, "--reason", "not planned", "--comment",
-                          f"Duplicate of #{row['duplicate_of']}."] + tail
+            calls = [(f"{issue}/labels", "-X", "POST", "-f", f"labels[]={disp}")]
+            calls += [(f"{issue}/labels/{old}", "-X", "DELETE")
+                      for old in PRIORITY_LABELS if old in row["labels"]]
+        elif disp in CLOSE_DISPOSITIONS:
+            why = (f"Duplicate of #{row['duplicate_of']}." if disp == "duplicate"
+                   else f"Closed by the triage pass: {row['reason']}.")
+            calls = [(f"{issue}/comments", "-X", "POST", "-f", f"body={why}"),
+                     (issue, "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=not_planned")]
         else:
             raise ValueError(f"unknown disposition {disp!r} on #{n}")
-        calls += 1
-        if dry_run:
-            print("DRY-RUN:", " ".join(cmd))
-        else:
-            subprocess.run(cmd, check=True)
-    return calls
+        made += len(calls)
+        for call in calls:
+            if dry_run:
+                print("DRY-RUN: gh api", " ".join(call))
+            else:
+                api(*call)
+    return made
 
 
 def parse_override(text: str) -> tuple[int, str]:
@@ -288,7 +301,7 @@ def main(argv=None) -> int:
     ap.add_argument("--labels-only", action="store_true",
                     help="with --apply, add priority labels and close nothing")
     ap.add_argument("--limit", type=int, default=DEFAULT_FETCH_LIMIT, metavar="N",
-                    help="most issues to fetch via gh; the run stops if gh returns this many")
+                    help="stop with an error when the repository has this many open issues or more")
     ap.add_argument("--ceiling", type=int, metavar="N",
                     help="report the open count against a ceiling of N")
     args = ap.parse_args(argv)

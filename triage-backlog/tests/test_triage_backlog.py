@@ -81,11 +81,15 @@ import io
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf):
     calls = tb.apply_plan(plan, None, dry_run=True)
-check("dry-run call count skips the already-labelled rows", calls == len(plan) - 2)
+fixture_closes = sum(1 for r in plan if r["disposition"] in tb.CLOSE_DISPOSITIONS)
+check("dry-run counts one call for a label, two for a close, none for a row already labelled",
+      calls == len(plan) - 2 + fixture_closes == buf.getvalue().count("DRY-RUN:"))
 check("a labelled issue with an older title twin is still a duplicate",
       by[15]["disposition"] == "duplicate" and by[15]["labels"] == ["P3"])
 check("not-planned close carries a reason comment",
-      "close 1 --reason not planned --comment Closed by the triage pass: junk title." in buf.getvalue())
+      "issues/1/comments -X POST -f body=Closed by the triage pass: junk title.\n"
+      "DRY-RUN: gh api repos/{owner}/{repo}/issues/1 -X PATCH -f state=closed -f state_reason=not_planned"
+      in buf.getvalue())
 
 # --labels-only: the close rows are skipped, neither closed nor labelled, and
 # every label row still runs.
@@ -94,14 +98,40 @@ with contextlib.redirect_stdout(buf_lo):
     calls_lo = tb.apply_plan(plan, None, dry_run=True, labels_only=True)
 closes = sum(1 for r in plan if r["disposition"] in tb.CLOSE_DISPOSITIONS)
 check("the fixture holds both kinds of close row", closes == 3)
-check("labels-only drops exactly the close rows", calls_lo == calls - closes)
-check("labels-only issues no close command", " close " not in buf_lo.getvalue())
+check("labels-only drops exactly the close rows", calls_lo == calls - 2 * closes)
+check("labels-only issues no close command", "state=closed" not in buf_lo.getvalue())
 close_numbers = [r["number"] for r in plan if r["disposition"] in tb.CLOSE_DISPOSITIONS]
 lo_lines = buf_lo.getvalue().splitlines()
 check("labels-only issues no command for a close row, labelled or not",
-      not any(f" issue edit {n} " in line or f" issue close {n} " in line
+      not any(f"/issues/{n}/" in line or f"/issues/{n} " in line
               for n in close_numbers for line in lo_lines))
-check("labels-only still labels", "edit 2 --add-label P1" in buf_lo.getvalue())
+check("labels-only still labels", "issues/2/labels -X POST -f labels[]=P1" in buf_lo.getvalue())
+
+# The fetch pages through REST, drops pull requests, and names the repository.
+paths = []
+
+
+def fake_pages(path, *args):
+    paths.append(path)
+    first = [{"number": i, "title": f"t{i}"} for i in range(99)] + [{"number": 99, "pull_request": {}}]
+    return first if path.endswith("page=1") else [{"number": 100, "title": "last"}]
+
+
+got = tb.fetch_open_issues("o/r", api=fake_pages)
+check("the fetch reads each page and drops pull requests",
+      len(got) == 100 and got[-1]["number"] == 100 and len(paths) == 2 and paths[0].startswith("repos/o/r/issues?"))
+try:
+    tb.fetch_open_issues("o/r", limit=100, api=fake_pages)
+    check("a fetch past its limit is refused", False)
+except tb.TruncatedFetch:
+    check("a fetch past its limit is refused", True)
+
+done = []
+tb.apply_plan([{"number": 7, "disposition": "P1", "labels": ["P2", "bug"], "reason": "", "duplicate_of": None}],
+              "o/r", dry_run=False, api=lambda *a: done.append(a))
+check("a relabel adds the new priority and removes the old one",
+      done == [("repos/o/r/issues/7/labels", "-X", "POST", "-f", "labels[]=P1"),
+               ("repos/o/r/issues/7/labels/P2", "-X", "DELETE")])
 
 check("ceiling report over",
       tb.ceiling_report(889, 600)
