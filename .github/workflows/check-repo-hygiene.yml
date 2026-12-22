@@ -7,6 +7,13 @@ on:
         description: Fail the job when any enabled check reports findings.
         type: boolean
         default: true
+      warn-only:
+        description: >-
+          Comma- or space-separated names of checks that warn instead of failing,
+          such as 'lint-markdown, check-typos'.
+          Each name is the input that turns the check on.
+        type: string
+        default: ''
       check-junk-files:
         description: Check for tracked operating-system and editor detritus.
         type: boolean
@@ -44,11 +51,15 @@ on:
         type: boolean
         default: true
       new-line-breaks-base-ref:
-        description: Git ref to diff against for diff-scoped new line break checking.
+        description: Git ref to diff against for diff-scoped new line break checking; empty means HEAD^1 on a pull request.
         type: string
         default: ''
       new-line-breaks-globs:
         description: Comma- or space-separated glob patterns to check.
+        type: string
+        default: ''
+      new-line-breaks-paths-ignore:
+        description: Globs of files to skip for the new line breaks check.
         type: string
         default: ''
       check-typos:
@@ -60,7 +71,7 @@ on:
         type: string
         default: ''
       typos-base-ref:
-        description: Git ref to diff against for diff-scoped typo checking.
+        description: Git ref to diff against for diff-scoped typo checking; empty means HEAD^1 on a pull request.
         type: string
         default: ''
       lint-yaml:
@@ -100,7 +111,7 @@ on:
         type: string
         default: ''
       markdown-base-ref:
-        description: Git ref to diff against for diff-scoped list-item splice checks.
+        description: Git ref to diff against for diff-scoped list-item splice checks; empty means HEAD^1 on a pull request.
         type: string
         default: ''
 
@@ -120,6 +131,7 @@ jobs:
         uses: Morrison-Lab/gha/check-repo-hygiene@v3
         with:
           fail: ${{ inputs.fail }}
+          warn-only: ${{ inputs.warn-only }}
           check-junk-files: ${{ inputs.check-junk-files }}
           junk-patterns: ${{ inputs.junk-patterns }}
           junk-paths-ignore: ${{ inputs.junk-paths-ignore }}
@@ -129,11 +141,12 @@ jobs:
           check-non-standard-chars: ${{ inputs.check-non-standard-chars }}
           non-standard-chars-extensions: ${{ inputs.non-standard-chars-extensions }}
           check-new-line-breaks: ${{ inputs.check-new-line-breaks }}
-          new-line-breaks-base-ref: ${{ inputs.new-line-breaks-base-ref }}
+          new-line-breaks-base-ref: ${{ inputs.new-line-breaks-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
           new-line-breaks-globs: ${{ inputs.new-line-breaks-globs }}
+          new-line-breaks-paths-ignore: ${{ inputs.new-line-breaks-paths-ignore }}
           check-typos: ${{ inputs.check-typos }}
           typos-config: ${{ inputs.typos-config }}
-          typos-base-ref: ${{ inputs.typos-base-ref }}
+          typos-base-ref: ${{ inputs.typos-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
           lint-yaml: ${{ inputs.lint-yaml }}
           yaml-config-file: ${{ inputs.yaml-config-file }}
           yaml-paths-ignore: ${{ inputs.yaml-paths-ignore }}
@@ -143,4 +156,4 @@ jobs:
           markdown-config-file: ${{ inputs.markdown-config-file }}
           markdown-globs: ${{ inputs.markdown-globs }}
           markdown-paths-ignore: ${{ inputs.markdown-paths-ignore }}
-          markdown-base-ref: ${{ inputs.markdown-base-ref }}
+          markdown-base-ref: ${{ inputs.markdown-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}

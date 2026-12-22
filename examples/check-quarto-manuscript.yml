@@ -19,3 +19,4 @@ jobs:
     #   check-bibliography-dois: true
     #   lint-qmd: true
     #   fail: true
+    #   warn-only: 'lint-qmd, check-ai-tells'

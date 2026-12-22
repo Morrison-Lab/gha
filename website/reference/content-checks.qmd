@@ -132,7 +132,7 @@ It needs Python with PyYAML.
 It reads each workflow that runs on `pull_request`, and runs this bundle
 and every standalone caller of a bundled check,
 each with the caller's own `with:` values.
-It ends with what it could not reproduce, so read those in CI:
+It ends with what it knows it could not reproduce, so read those in CI:
 
 - a check that skipped, for example because a submodule is not checked out;
 - an input it could not give a check,

@@ -118,6 +118,7 @@ Not indented paragraph, containing a tab\tcharacter in the middle of this line.
     encoding: 'utf8',
   });
   assert.match(stdout, /Skipping list-item merge splice check/);
+  assert.doesNotMatch(stdout, /^::/m, 'an expected skip emits no annotation (gha#2343)');
 
   // 2. Negative control: clean fixture (including ordinary wrapped lists per #895)
   const cleanFile = join(testDir, 'clean.md');

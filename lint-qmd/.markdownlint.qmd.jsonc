@@ -21,6 +21,10 @@
   // .qmd files routinely open with YAML front matter, not an H1.
   "MD041": false,
 
+  // The YAML title is the page's own heading, and Quarto pages and slides use
+  // several level-1 sections below it.
+  "MD025": false,
+
   // Repeated section headings across parent sections are expected in
   // multi-chapter Quarto books (e.g. "## Introduction" per chapter).
   "MD024": { "siblings_only": true },

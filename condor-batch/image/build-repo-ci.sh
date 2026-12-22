@@ -22,7 +22,8 @@
 # image-dir is the copy a CSCI desktop-pool head reads (the action's image-file
 # input); a CSE cluster head reads /cluster/home/morri313/ci/image/<repo>-ci.sif,
 # which cf463-02 cannot see, so copy the image there from a machine that mounts
-# it (README.md beside this script has the steps of a swap). A test.sh that renders catches a LaTeX package missing from the image
+# it (README.md beside this script has the steps of a swap).
+# A test.sh that renders catches a LaTeX package missing from the image
 # (repo-ci.def says why); list it in tlmgr-packages.txt and rebuild.
 set -euo pipefail
 

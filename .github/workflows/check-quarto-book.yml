@@ -7,6 +7,13 @@ on:
         description: Fail the job when any enabled check reports findings.
         type: boolean
         default: true
+      warn-only:
+        description: >-
+          Comma- or space-separated names of checks that warn instead of failing,
+          such as 'lint-qmd, check-ai-tells'.
+          Each name is the input that turns the check on.
+        type: string
+        default: ''
       check-junk-files:
         description: Check for tracked operating-system and editor detritus.
         type: boolean
@@ -44,11 +51,15 @@ on:
         type: boolean
         default: true
       new-line-breaks-base-ref:
-        description: Git ref to diff against for diff-scoped new line break checking.
+        description: Git ref to diff against for diff-scoped new line break checking; empty means HEAD^1 on a pull request.
         type: string
         default: ''
       new-line-breaks-globs:
         description: Comma- or space-separated glob patterns to check.
+        type: string
+        default: ''
+      new-line-breaks-paths-ignore:
+        description: Globs of files to skip for the new line breaks check.
         type: string
         default: ''
       check-typos:
@@ -60,7 +71,7 @@ on:
         type: string
         default: ''
       typos-base-ref:
-        description: Git ref to diff against for diff-scoped typo checking.
+        description: Git ref to diff against for diff-scoped typo checking; empty means HEAD^1 on a pull request.
         type: string
         default: ''
       check-ai-tells:
@@ -73,6 +84,10 @@ on:
         default: '10'
       ai-tells-ignore:
         description: Comma- or space-separated list of tell names to ignore.
+        type: string
+        default: ''
+      ai-tells-paths-ignore:
+        description: Globs of files to skip for the AI tells check.
         type: string
         default: ''
       lint-yaml:
@@ -112,7 +127,7 @@ on:
         type: string
         default: ''
       markdown-base-ref:
-        description: Git ref to diff against for diff-scoped list-item splice checks.
+        description: Git ref to diff against for diff-scoped list-item splice checks; empty means HEAD^1 on a pull request.
         type: string
         default: ''
       lint-qmd:
@@ -123,6 +138,10 @@ on:
         description: Path to a markdownlint config file for QMD files.
         type: string
         default: ''
+      qmd-max-line-length:
+        description: Longest prose line the QMD linter allows; 0 turns the line-length rule off.
+        type: string
+        default: '80'
       qmd-globs:
         description: Space-separated git pathspecs of .qmd files to lint.
         type: string
@@ -151,6 +170,10 @@ on:
         description: Globs of source files to skip for the Quarto links check.
         type: string
         default: ''
+      quarto-links-check-fragments:
+        description: Also check that the anchor in a relative link exists on its target page.
+        type: boolean
+        default: false
       check-orphaned-images:
         description: Report tracked images that no source file references (warn-only unless orphaned-images-fail is true).
         type: boolean
@@ -184,7 +207,7 @@ on:
         type: boolean
         default: false
       typed-output-base-ref:
-        description: Git ref to diff against for diff-scoped typed output check.
+        description: Git ref to diff against for diff-scoped typed output check; empty means HEAD^1 on a pull request.
         type: string
         default: ''
       typed-output-fail:
@@ -208,7 +231,7 @@ on:
         type: boolean
         default: false
       informal-definitions-base-ref:
-        description: Git ref to diff against for diff-scoped informal definitions check.
+        description: Git ref to diff against for diff-scoped informal definitions check; empty means HEAD^1 on a pull request.
         type: string
         default: ''
       informal-definitions-fail:
@@ -248,6 +271,7 @@ jobs:
         uses: Morrison-Lab/gha/check-quarto-book@v3
         with:
           fail: ${{ inputs.fail }}
+          warn-only: ${{ inputs.warn-only }}
           check-junk-files: ${{ inputs.check-junk-files }}
           junk-patterns: ${{ inputs.junk-patterns }}
           junk-paths-ignore: ${{ inputs.junk-paths-ignore }}
@@ -257,14 +281,16 @@ jobs:
           check-non-standard-chars: ${{ inputs.check-non-standard-chars }}
           non-standard-chars-extensions: ${{ inputs.non-standard-chars-extensions }}
           check-new-line-breaks: ${{ inputs.check-new-line-breaks }}
-          new-line-breaks-base-ref: ${{ inputs.new-line-breaks-base-ref }}
+          new-line-breaks-base-ref: ${{ inputs.new-line-breaks-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
           new-line-breaks-globs: ${{ inputs.new-line-breaks-globs }}
+          new-line-breaks-paths-ignore: ${{ inputs.new-line-breaks-paths-ignore }}
           check-typos: ${{ inputs.check-typos }}
           typos-config: ${{ inputs.typos-config }}
-          typos-base-ref: ${{ inputs.typos-base-ref }}
+          typos-base-ref: ${{ inputs.typos-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
           check-ai-tells: ${{ inputs.check-ai-tells }}
           ai-tells-threshold: ${{ inputs.ai-tells-threshold }}
           ai-tells-ignore: ${{ inputs.ai-tells-ignore }}
+          ai-tells-paths-ignore: ${{ inputs.ai-tells-paths-ignore }}
           lint-yaml: ${{ inputs.lint-yaml }}
           yaml-config-file: ${{ inputs.yaml-config-file }}
           yaml-paths-ignore: ${{ inputs.yaml-paths-ignore }}
@@ -274,9 +300,10 @@ jobs:
           markdown-config-file: ${{ inputs.markdown-config-file }}
           markdown-globs: ${{ inputs.markdown-globs }}
           markdown-paths-ignore: ${{ inputs.markdown-paths-ignore }}
-          markdown-base-ref: ${{ inputs.markdown-base-ref }}
+          markdown-base-ref: ${{ inputs.markdown-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
           lint-qmd: ${{ inputs.lint-qmd }}
           qmd-config-file: ${{ inputs.qmd-config-file }}
+          qmd-max-line-length: ${{ inputs.qmd-max-line-length }}
           qmd-globs: ${{ inputs.qmd-globs }}
           qmd-paths-ignore: ${{ inputs.qmd-paths-ignore }}
           check-links: ${{ inputs.check-links }}
@@ -284,6 +311,7 @@ jobs:
           lychee-args: ${{ inputs.lychee-args }}
           check-quarto-links: ${{ inputs.check-quarto-links }}
           quarto-links-paths-ignore: ${{ inputs.quarto-links-paths-ignore }}
+          quarto-links-check-fragments: ${{ inputs.quarto-links-check-fragments }}
           check-orphaned-images: ${{ inputs.check-orphaned-images }}
           orphaned-images-paths-ignore: ${{ inputs.orphaned-images-paths-ignore }}
           orphaned-images-base-ref: ${{ inputs.orphaned-images-base-ref }}
@@ -292,13 +320,13 @@ jobs:
           typed-output-globs: ${{ inputs.typed-output-globs }}
           typed-output-paths-ignore: ${{ inputs.typed-output-paths-ignore }}
           typed-output-diff-scoped: ${{ inputs.typed-output-diff-scoped }}
-          typed-output-base-ref: ${{ inputs.typed-output-base-ref }}
+          typed-output-base-ref: ${{ inputs.typed-output-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
           typed-output-fail: ${{ inputs.typed-output-fail }}
           check-informal-definitions: ${{ inputs.check-informal-definitions }}
           informal-definitions-globs: ${{ inputs.informal-definitions-globs }}
           informal-definitions-paths-ignore: ${{ inputs.informal-definitions-paths-ignore }}
           informal-definitions-diff-scoped: ${{ inputs.informal-definitions-diff-scoped }}
-          informal-definitions-base-ref: ${{ inputs.informal-definitions-base-ref }}
+          informal-definitions-base-ref: ${{ inputs.informal-definitions-base-ref || (github.event_name == 'pull_request' && 'HEAD^1') || '' }}
           informal-definitions-fail: ${{ inputs.informal-definitions-fail }}
           check-bibliography-dois: ${{ inputs.check-bibliography-dois }}
           bib-exclude-keys: ${{ inputs.bib-exclude-keys }}

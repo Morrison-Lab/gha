@@ -8,6 +8,12 @@ inputs:
   fail:
     description: Fail the action when any enabled check reports findings.
     default: 'true'
+  warn-only:
+    description: >-
+      Comma- or space-separated names of checks that warn instead of failing,
+      such as 'lint-markdown, check-typos'.
+      Each name is the input that turns the check on.
+    default: ''
   check-junk-files:
     description: Check for tracked operating-system and editor detritus.
     default: 'true'
@@ -40,6 +46,9 @@ inputs:
     default: ''
   new-line-breaks-globs:
     description: Comma- or space-separated glob patterns to check for new line breaks.
+    default: ''
+  new-line-breaks-paths-ignore:
+    description: Globs of files to skip for the new line breaks check.
     default: ''
   check-typos:
     description: Scan files for spelling typos using crate-ci/typos.
@@ -89,7 +98,7 @@ runs:
       with:
         patterns: ${{ inputs.junk-patterns }}
         paths-ignore: ${{ inputs.junk-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-junk-files') && 'false' || inputs.fail }}
 
     - name: Check for committed secrets
       if: inputs.check-secrets != 'false'
@@ -97,7 +106,7 @@ runs:
       with:
         config: ${{ inputs.secrets-config }}
         paths-ignore: ${{ inputs.secrets-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-secrets') && 'false' || inputs.fail }}
 
     - name: Check for non-standard characters
       if: inputs.check-non-standard-chars != 'false'
@@ -111,7 +120,8 @@ runs:
       with:
         base-ref: ${{ inputs.new-line-breaks-base-ref }}
         globs: ${{ inputs.new-line-breaks-globs }}
-        fail: ${{ inputs.fail }}
+        paths-ignore: ${{ inputs.new-line-breaks-paths-ignore }}
+        fail: ${{ contains(inputs.warn-only, 'check-new-line-breaks') && 'false' || inputs.fail }}
 
     - name: Check for typos
       if: inputs.check-typos != 'false'
@@ -119,7 +129,7 @@ runs:
       with:
         config: ${{ inputs.typos-config }}
         base-ref: ${{ inputs.typos-base-ref }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'check-typos') && 'false' || inputs.fail }}
 
     - name: Lint YAML
       if: inputs.lint-yaml != 'false'
@@ -127,14 +137,14 @@ runs:
       with:
         config-file: ${{ inputs.yaml-config-file }}
         paths-ignore: ${{ inputs.yaml-paths-ignore }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'lint-yaml') && 'false' || inputs.fail }}
 
     - name: Lint workflows
       if: inputs.lint-workflows != 'false'
       uses: Morrison-Lab/gha/lint-workflows@v3
       with:
         path: ${{ inputs.workflows-path }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'lint-workflows') && 'false' || inputs.fail }}
 
     - name: Lint Markdown
       if: inputs.lint-markdown != 'false'
@@ -144,4 +154,4 @@ runs:
         globs: ${{ inputs.markdown-globs }}
         paths-ignore: ${{ inputs.markdown-paths-ignore }}
         base-ref: ${{ inputs.markdown-base-ref }}
-        fail: ${{ inputs.fail }}
+        fail: ${{ contains(inputs.warn-only, 'lint-markdown') && 'false' || inputs.fail }}

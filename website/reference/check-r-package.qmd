@@ -47,11 +47,19 @@ PR metadata governance workflows that inspect pull request labels
 remain dedicated standalone workflows because they require
 `pull-requests: read` permissions to inspect live labels from the GitHub API.
 
+To keep a check's report without letting it block,
+name it in `warn-only`, such as `warn-only: 'lint-markdown, check-typos'`.
+`check-non-standard-chars`, `check-formatting`,
+and `check-extra` take no `fail` setting,
+so neither `warn-only` nor `fail: false` changes them;
+turn one of them off instead.
+
 ## Inputs
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
 | `fail` | boolean | `true` | Fail the job on findings (else warn only). |
+| `warn-only` | string | `''` | Comma- or space-separated names of checks that warn instead of failing, such as `'lint-markdown, check-typos'`. |
 | `check-junk-files` | boolean | `true` | Enable junk files check. |
 | `junk-patterns` | string | see `check-junk-files.qmd` | Gitignore patterns naming junk files. |
 | `junk-paths-ignore` | string | `''` | Paths to exempt from junk files scan. |
@@ -61,14 +69,16 @@ remain dedicated standalone workflows because they require
 | `check-non-standard-chars` | boolean | `true` | Enable non-standard character check. |
 | `non-standard-chars-extensions` | string | `'.R, .qmd, .md'` | File extensions to check for non-standard characters. |
 | `check-new-line-breaks` | boolean | `true` | Enable semantic line break check. |
-| `new-line-breaks-base-ref` | string | `''` | Base ref for diff-scoping new line breaks. |
+| `new-line-breaks-base-ref` | string | `''` | Base ref for diff-scoping new line breaks; empty means `HEAD^1` on a pull request. |
 | `new-line-breaks-globs` | string | `''` | Globs to check for new line breaks. |
+| `new-line-breaks-paths-ignore` | string | `''` | Globs of files to skip for the new line breaks check. |
 | `check-typos` | boolean | `true` | Enable typos check. |
 | `typos-config` | string | `''` | Typos configuration file path. |
-| `typos-base-ref` | string | `''` | Base ref for diff-scoping typo checks. |
+| `typos-base-ref` | string | `''` | Base ref for diff-scoping typo checks; empty means `HEAD^1` on a pull request. |
 | `check-ai-tells` | boolean | `true` | Enable AI tells check on prose. |
 | `ai-tells-threshold` | string | `'10'` | Maximum allowed tell density (per 1,000 words). |
 | `ai-tells-ignore` | string | `''` | Comma- or space-separated list of tells to ignore. |
+| `ai-tells-paths-ignore` | string | `''` | Globs of files to skip for the AI tells check. |
 | `lint-yaml` | boolean | `true` | Enable YAML linting. |
 | `yaml-config-file` | string | `''` | Custom yamllint config file path. |
 | `yaml-paths-ignore` | string | `''` | Patterns to exclude from YAML linting. |
@@ -78,7 +88,7 @@ remain dedicated standalone workflows because they require
 | `markdown-config-file` | string | `''` | Markdownlint config file path. |
 | `markdown-globs` | string | `'*.md'` | Git pathspecs of Markdown files to lint. |
 | `markdown-paths-ignore` | string | `''` | Paths to exempt from Markdown linting. |
-| `markdown-base-ref` | string | `''` | Base ref for list-item splice checks. |
+| `markdown-base-ref` | string | `''` | Base ref for list-item splice checks; empty means `HEAD^1` on a pull request. |
 | `check-duplicate-roxygen` | boolean | `true` | Enable duplicate roxygen documentation check. |
 | `duplicate-roxygen-path` | string | `'.'` | Directory path to scan for duplicate roxygen docs. |
 | `check-one-function-per-file` | boolean | `true` | Enforce one function per file in `R/`. |
