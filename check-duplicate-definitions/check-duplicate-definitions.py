@@ -78,8 +78,6 @@ import json
 import os
 import re
 import sys
-import time
-import urllib.request
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 for _stream in (sys.stdout, sys.stderr):
@@ -103,12 +101,13 @@ def _load_sibling(name: str):
 ods = _load_sibling("check-one-div-per-subfile")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
+import anchor_index  # noqa: E402
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 DEFAULT_PREFIXES = "def thm lem cor prp"
-DEFAULT_INDEX_URL = "https://morrison-lab.github.io/{site}/anchor-index.json"
+DEFAULT_INDEX_URL = anchor_index.DEFAULT_INDEX_URL
 _DEFAULT_FAIL = True
 MIN_NAME_LEN = 3
 
@@ -323,18 +322,12 @@ def load_index(site: str, url_template: str,
             print(f"::warning::Could not read the index file for site "
                   f"'{site}' ({err}); its definitions were not checked.")
             return None
-    url = url_template.replace("{site}", site)
-    last = ""
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(url, timeout=30) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception as err:  # network, HTTP or JSON error
-            last = str(err)
-            time.sleep(2 * (attempt + 1))
-    print(f"::warning::Could not fetch {url} ({last}); "
-          f"site '{site}' was not checked for duplicate definitions.")
-    return None
+    try:
+        return anchor_index.fetch(site, url_template)
+    except anchor_index.IndexUnavailable as err:
+        print(f"::warning::{err}; "
+              f"site '{site}' was not checked for duplicate definitions.")
+        return None
 
 
 def site_url(url_template: str, entry: Entry) -> str:

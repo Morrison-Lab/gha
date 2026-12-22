@@ -1,0 +1,48 @@
+"""Unit tests for check-common/anchor_index.py, with no network."""
+
+import io
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import anchor_index  # noqa: E402
+
+
+def test_fetch_retries_then_reads_the_index(monkeypatch):
+    urls = []
+
+    def urlopen(url, timeout):
+        urls.append(url)
+        if len(urls) < 3:
+            raise OSError("down")
+        return io.BytesIO(b'{"xrefs": {}}')
+
+    monkeypatch.setattr(anchor_index.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(anchor_index.time, "sleep", lambda _seconds: None)
+    assert anchor_index.fetch("mcs") == {"xrefs": {}}
+    assert urls == ["https://morrison-lab.github.io/mcs/anchor-index.json"] * 3
+
+
+def test_fetch_does_not_retry_a_missing_index(monkeypatch):
+    urls = []
+
+    def urlopen(url, timeout):
+        urls.append(url)
+        raise anchor_index.urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+    monkeypatch.setattr(anchor_index.urllib.request, "urlopen", urlopen)
+    with pytest.raises(anchor_index.IndexUnavailable, match="404"):
+        anchor_index.fetch("rme")
+    assert len(urls) == 1
+
+
+def test_fetch_raises_after_three_failures(monkeypatch):
+    def urlopen(url, timeout):
+        raise OSError("down")
+
+    monkeypatch.setattr(anchor_index.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(anchor_index.time, "sleep", lambda _seconds: None)
+    with pytest.raises(anchor_index.IndexUnavailable, match="down"):
+        anchor_index.fetch("mcs")

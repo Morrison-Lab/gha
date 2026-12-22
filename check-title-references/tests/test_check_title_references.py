@@ -97,6 +97,102 @@ def test_other_links_pass(repo, line):
     assert flagged(line) == []
 
 
+DIVS = """::: {#exr-hand}
+
+## Solve the normal equations by hand {.unnumbered}
+
+:::
+
+::: {#rem-cv .callout title="What the cross-validation estimate estimates"}
+Text.
+:::
+
+::: {#thm-chain}
+
+## Chain rule
+
+:::
+
+::: {#exr-code}
+<!-- a comment
+over two lines -->
+
+## Using the `lm` function to fit a model
+
+:::
+
+::: {title="Why the \\"best\\" $\\hat{y}$ line is best" #rem-best}
+:::
+
+::: {#def-fit}
+
+## Fitted values of a model at its own inputs
+
+:::
+"""
+
+
+@pytest.fixture
+def divs(repo, monkeypatch):
+    (repo / "divs.qmd").write_text(DIVS)
+    subprocess.run(["git", "add", "-A"], check=True)
+
+    def fetch(site):
+        if site != "mcs":
+            raise ctr.anchor_index.IndexUnavailable(f"Could not fetch {site}")
+        return {"xrefs": {"exm-draws": {"title": "The same draws in \\(\\reals\\)"},
+                          "exm-kappa": {"title": "Cohen\u2019s kappa for the test"},
+                          "rem-none": {"page": "x.html"}}}
+
+    monkeypatch.setattr(ctr.anchor_index, "fetch", fetch)
+    return repo
+
+
+@pytest.mark.parametrize("line", [
+    "Redo [Solve the normal equations by hand](#exr-hand) first.",
+    "It is not that ([what the cross-validation estimate estimates](divs.qmd#rem-cv)).",
+    "See [The same draws in $\\reals$](https://morrison-lab.github.io/mcs/c/p.html#exm-draws).",
+    "See [the same draws in $\\reals$](@mcs:exm-draws).",
+    "Do [Using the `lm` function to fit a model](#exr-code).",
+    "See [Why the \"best\" $\\hat{y}$ line is best](#rem-best).",
+    "See [Cohen's kappa for the test](@mcs:exm-kappa).",
+    "In the section [Solve the normal equations by hand](#exr-hand), we did.",
+])
+def test_bare_div_title_is_flagged(divs, line):
+    findings, _ = ctr.scan_file([line])
+    assert [f.rule for f in findings] == ["div-title-ref"]
+
+
+@pytest.mark.parametrize("line", [
+    "Redo the [Solve the normal equations by hand](#exr-hand) exercise first.",
+    "The remark [What the cross-validation estimate estimates](divs.qmd#rem-cv) says so.",
+    "See the example titled \"[The same draws in $\\reals$](@mcs:exm-draws)\".",
+    "By the [chain rule](#thm-chain), done.",
+    "By [Chain rule](#thm-chain), done.",
+    "The [fitted values of a model at its own inputs](#def-fit) are here.",
+    "Redo [the exercise on normal equations](#exr-hand) first.",
+    "See [no title](@mcs:rem-none) and [no such div](@mcs:rem-gone).",
+])
+def test_other_div_links_pass(divs, line):
+    assert flagged(line) == []
+
+
+def test_a_page_named_like_a_div_is_a_page(divs):
+    (divs / "rem-intro.qmd").write_text(
+        '---\ntitle: "An introduction to the remaining topics"\n---\n')
+    subprocess.run(["git", "add", "-A"], check=True)
+    ctr.reset_index()
+    link = "[An introduction to the remaining topics](rem-intro.qmd)"
+    assert flagged(f"Read the {link} chapter.") == []
+    assert [f.rule for f in ctr.scan_file([f"Read {link}."])[0]] == ["title-ref"]
+
+
+def test_unreadable_site_warns_once_and_passes(divs, capsys):
+    line = "See [A title of more than four words](@sds:exm-x)."
+    assert flagged(line) == flagged(line) == []
+    assert capsys.readouterr().out.count("::warning::") == 1
+
+
 def test_skips_code_comments_and_allow_marker(repo):
     link = "[Practical considerations](#practical-considerations)"
     lines = [

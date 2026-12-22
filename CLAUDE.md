@@ -962,6 +962,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It runs each check through `run-check/run-check.sh`, and the checks load `check-common/`, so keep both beside it.
 - `check-common/` (Python, stdlib only, gha#1856) is not a check: it holds `diffscope.py`, the one copy of the diff-scoping helpers.
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
+  `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
+  for `check-duplicate-definitions` and `check-title-references`.
   `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):
   `check-avoided-words` flags the list, and `parse_diff` adds each deleted line's American respellings to the deleted set,
   so a line whose only change is a spelling fix reads as moved in every check that uses the moved-line test.
