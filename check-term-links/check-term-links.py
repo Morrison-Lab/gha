@@ -222,6 +222,7 @@ class Passage:
     lines: List[Tuple[int, str]]  # (1-based line number, masked text)
     attrs: str = ""  # the attributes of every div the passage sits in
     section: int = 0  # headings outside divs above the passage; prose outside divs shares one scope per section
+    div_no: int = 0  # the innermost open div, numbered in file order; 0 outside divs
 
 
 # A div that carries its own argument: an exercise, a solution, a result or a proof reads on its own,
@@ -396,6 +397,8 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
     passages: List[Passage] = []
     stack: List[Tuple[int, Optional[str]]] = []  # (fence length, def id or None)
     attrs_stack: List[str] = []
+    open_divs: List[int] = []
+    div_count = 0
     cur: List[Tuple[int, str]] = []
     section = 0
 
@@ -405,7 +408,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             div_id = next((d for _, d in reversed(stack) if d), None) if stack else None
             passages.append(Passage(
                 div_id=div_id, in_div=bool(stack), lines=cur, attrs=" ".join(attrs_stack),
-                section=section,
+                section=section, div_no=open_divs[-1] if open_divs else 0,
             ))
         cur = []
 
@@ -419,12 +422,15 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             d = DEF_ID_RE.search(attrs)
             stack.append((len(m_open.group("fence")), d.group("id") if d else None))
             attrs_stack.append(attrs)
+            div_count += 1
+            open_divs.append(div_count)
             continue
         if m_close:
             flush()
             if stack and len(m_close.group("fence")) >= stack[-1][0]:
                 stack.pop()
                 attrs_stack.pop()
+                open_divs.pop()
             continue
         # A setext heading: a `===` or `---` underline straight after a one-line block.
         # Pandoc reads one only after a blank line (or a fence, or the file start), so the
@@ -824,13 +830,17 @@ def scan_file(
     # Prose outside divs runs heading to heading: a term met in one paragraph is not
     # a first use again in a later paragraph of the same section (gha#1283).
     section_seen: Dict[int, Set[str]] = {}
-    edited = [touched_divs and bool(added) and any(n in added for n, _ in p.lines) for p in passages]
-    edited_sections = {p.section for p, hit in zip(passages, edited) if hit and not p.in_div}
-    for passage, hit in zip(passages, edited):
+    # A nested div or a heading splits a div into passages, so an edit is judged by the
+    # innermost div (or the section, outside divs), not by the passage.
+    edited = {
+        (p.div_no, 0 if p.in_div else p.section) for p in passages
+        if touched_divs and added and any(n in added for n, _ in p.lines)
+    }
+    for passage in passages:
         seen = None if passage.in_div else section_seen.setdefault(passage.section, set())
         findings.extend(scan_passage(
             path, passage, terms, rx, opted, added, own_defs, used_optouts, def_words, seen,
-            touched=hit if passage.in_div else touched_divs and passage.section in edited_sections,
+            touched=(passage.div_no, 0 if passage.in_div else passage.section) in edited,
         ))
     for n in sorted(opted):
         if (added is None or n in added) and BARE_OPT_OUT_RE.search(lines[n - 1]):

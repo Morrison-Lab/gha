@@ -1148,6 +1148,18 @@ def test_an_edited_section_is_read_whole_but_its_divs_and_neighbors_are_not():
     assert touched(page, {5}) == [(3, TOUCHED)]
 
 
+@pytest.mark.parametrize("middle", ["::: {.callout-note}\nAside.\n:::", "**Part two.**\n\n### Sub"])
+def test_a_nested_div_or_a_heading_does_not_split_an_edited_div(middle):
+    page = f"::: {{#thm-a}}\nThe risk here.\n\n{middle}\n\nNew tail.\n:::\n"
+    tail = page.splitlines().index("New tail.") + 1
+    assert touched(page, {tail}) == [(2, TOUCHED)]
+
+
+def test_an_edit_in_a_nested_div_does_not_reach_the_outer_div():
+    page = "::: {#thm-a}\nThe risk here.\n\n::: {.callout-note}\nAside.\n:::\n:::\n"
+    assert touched(page, {5}) == []
+
+
 def test_an_allowed_old_line_passes_and_leaves_the_next_use_as_the_first():
     page = TWO_DIVS.replace("The risk is old text.", "The risk. <!-- check-term-links: allow: x -->\nThe risk.")
     assert touched(page, {5}) == [(4, TOUCHED)]

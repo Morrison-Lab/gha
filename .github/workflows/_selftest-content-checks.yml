@@ -6525,6 +6525,34 @@ jobs:
           whole-tree: 'true'
           globs: '_ci-term-links/*.qmd'
           allow-file: ${{ runner.temp }}/allow.txt
+      # Commit the staged fixture, then add a line to the page's div, so the unlinked
+      # term sits on an old line of an edited div.
+      - name: Edit another line of the committed page's div
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -c user.name=ci -c user.email=ci@example.invalid commit -q -m fixture  # phi-allow
+          printf '%s\n' '::: {#exm-a}' '' 'The zebra ran.' 'It is new.' '' ':::' > _ci-term-links/page.qmd
+      - name: Check the edited page without touched-divs, expecting a pass
+        uses: ./check-term-links
+        with:
+          base-ref: HEAD
+          globs: '_ci-term-links/*.qmd'
+      - name: Check the edited page with touched-divs, expecting a failure
+        id: term-links-touched-expected-failure
+        continue-on-error: true
+        uses: ./check-term-links
+        with:
+          base-ref: HEAD
+          globs: '_ci-term-links/*.qmd'
+          touched-divs: 'true'
+      - name: Assert touched-divs read the old line
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.term-links-touched-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$OUTCOME" = failure ] || { echo "::error::expected failure, got $OUTCOME"; exit 1; }
       - name: Remove the staged page
         if: always()
         shell: bash
