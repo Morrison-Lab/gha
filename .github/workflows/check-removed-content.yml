@@ -11,6 +11,10 @@ on:
         description: Space-separated git pathspecs of tracked files to check.
         type: string
         default: '*.qmd *.md'
+      paths-ignore:
+        description: Comma/newline-separated glob patterns of files to skip.
+        type: string
+        default: ''
       min-overlap:
         description: >-
           Fraction of a removed sentence's word trigrams that must appear among
@@ -46,6 +50,7 @@ jobs:
         with:
           python-version: ${{ inputs.python-version }}
           globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
           min-overlap: ${{ inputs.min-overlap }}
           min-words: ${{ inputs.min-words }}
           fail: ${{ inputs.fail }}

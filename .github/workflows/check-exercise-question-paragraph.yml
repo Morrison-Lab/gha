@@ -19,6 +19,10 @@ on:
           by default).
         type: string
         default: '*.qmd'
+      paths-ignore:
+        description: Comma/newline-separated glob patterns of files to skip.
+        type: string
+        default: ''
       fail:
         description: >-
           Fail the workflow when an exercise paragraph mixes scenario
@@ -46,6 +50,7 @@ jobs:
           python-version: ${{ inputs.python-version }}
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.

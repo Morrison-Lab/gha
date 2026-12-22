@@ -61,6 +61,7 @@ to `.github/workflows/` in your repository.
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
+| `paths-ignore` | (empty) | Comma/newline-separated glob patterns of files to skip. Their definitions still count as defined terms. |
 | `fail` | `true` | Fail the workflow on a finding; `false` warns instead |
 | `whole-tree` | `false` | Scan every exercise, not only a PR's additions |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; self-hosted only for a private repository |

@@ -20,6 +20,12 @@ inputs:
   globs:
     description: Space-separated git pathspecs of tracked files to check.
     default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (matched against repo-relative
+      paths) to ignore. A bare directory also ignores its contents.
+      Their definitions still count as defined terms.
+    default: ''
   fail:
     description: Fail the action on a finding (false gives warnings only).
     default: 'true'
@@ -37,5 +43,6 @@ runs:
         EXB_BASE_REF: ${{ inputs.base-ref }}
         EXB_WHOLE_TREE: ${{ inputs.whole-tree }}
         EXB_GLOBS: ${{ inputs.globs }}
+        EXB_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         EXB_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-exercise-background.py"

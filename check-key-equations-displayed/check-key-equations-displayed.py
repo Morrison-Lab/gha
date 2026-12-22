@@ -33,6 +33,8 @@ base ref the check skips. ``KED_WHOLE_TREE=true`` measures a corpus.
 Configuration (environment variables, set by the composite action):
   KED_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   KED_GLOBS       Space-separated git pathspecs (default: '*.qmd').
+  KED_PATHS_IGNORE  Comma/newline-separated glob patterns of files to
+                    skip, matched against the repo-relative path.
   KED_FAIL        "false" => warnings only; default "true" => exit 1.
   KED_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
@@ -180,7 +182,8 @@ def main() -> int:
     globs = os.environ.get("KED_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = _flag("KED_FAIL", True)
     whole = _flag("KED_WHOLE_TREE", False)
-    wanted = wanted_lines(base_ref, globs, whole)
+    wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
+                                    "KED_PATHS_IGNORE")
     if wanted is None:
         level = "::warning::" if base_ref else ""
         print(f"{level}Skipping the key-equation display check for this run "
