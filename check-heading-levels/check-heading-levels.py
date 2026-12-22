@@ -418,7 +418,7 @@ def main() -> int:
     print(f"Examined {report.files} file(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
-        print(f"::{severity} file={f.path},line={f.line}::{f.message}")
+        print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("No heading breaks its page's outline.")
         return 0

@@ -594,7 +594,7 @@ def main() -> int:
             if touched(item, wanted[rel]):
                 findings += 1
                 words = ", ".join(item.missing)
-                print(f"::{severity} file={rel},line={item.line}::Exercise title "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={item.line}::Exercise title "
                       f"'{item.title[:50]}' uses {words}, which the body never "
                       f"mentions. Fix: {ADVICE}")
     print(f"Examined {len(wanted)} file(s); {findings} exercise(s) flagged.")

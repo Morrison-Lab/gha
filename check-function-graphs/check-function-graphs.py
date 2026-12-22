@@ -81,6 +81,7 @@ exf = _load_sibling("check-exm-figures")
 geo = _load_sibling("check-geometric-figures")
 ods = exf.ods
 # check-exm-figures put check-common on sys.path (gha#1856).
+import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
@@ -328,7 +329,7 @@ def main() -> int:
           f"(scope: {scope}).")
     severity = "error" if fail else "warning"
     for rel, d in report.findings:
-        print(f"::{severity} file={rel},line={d.start}::{format_message(d)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={d.start}::{format_message(d)}")
     if not report.findings:
         print("Every examined function definition has a graph or a stated exemption.")
         return 0

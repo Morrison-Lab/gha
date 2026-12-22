@@ -876,7 +876,7 @@ def main() -> int:
             # GitHub annotation
             severity = "error" if should_fail else "warning"
             print(
-                f"::{severity} file={rel_str},line={f.line},title=Definition problem::[{f.rule}] {f.message}"
+                f"::{severity} file={diffscope.escape_property(rel_str)},line={f.line},title=Definition problem::[{f.rule}] {f.message}"
             )
 
     else:

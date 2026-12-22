@@ -245,7 +245,7 @@ def main() -> int:
           f"div kinds: {' '.join(prefixes)}).")
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
-        print(f"::{severity} file={rel},line={found.line}::{format_message(found)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found)}")
     if not report.findings:
         print("No examined div holds an inline example.")
         return 0

@@ -367,7 +367,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, msg in report.findings:
-        print(f"::{severity} file={rel},line={line}::{msg}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{msg}")
     if not report.findings:
         print("Every examined figure is cited and nested.")
         return 0

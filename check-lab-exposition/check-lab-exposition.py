@@ -311,7 +311,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for f in report.findings:
-        print(f"::{severity} file={f.path},line={f.line}::{format_message(f)}")
+        print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{format_message(f)}")
     if not report.findings:
         print("No lab page gains a definition or result div.")
         return 0

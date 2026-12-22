@@ -153,7 +153,7 @@ def main() -> int:
     level = "error" if fail else "warning"
     for f in findings:
         print("::%s file=%s,line=%d,title=Format output file::%s"
-              % (level, f.path, f.line or 1, f.message))
+              % (level, diffscope.escape_property(f.path), f.line or 1, f.message))
     if not findings:
         print("check-format-output-files: every page names an output-file for %s"
               % ", ".join(required))

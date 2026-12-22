@@ -608,9 +608,9 @@ def main() -> int:
     kind = "" if all_definitions else " of a geometric term"
     print(f"Found {report.geometric_defs} definition(s){kind}.")
     for rel, line, text in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(text)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(text)}")
     for rel, line, message in report.definitions:
-        print(f"::{severity} file={rel},line={line}::{message}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{message}")
     if not report.findings and not report.definitions:
         print("Every examined geometric claim has a figure nearby or a stated "
               "exemption, and every examined geometric definition's example "
