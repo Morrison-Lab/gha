@@ -409,3 +409,20 @@ def test_quarto_freeze_is_saved_even_when_the_render_fails_or_is_cancelled(steps
     condition = step_named(steps, "Save Quarto freeze")["if"]
     assert condition.startswith("always()")
     assert "closed" in condition
+
+
+@pytest.mark.parametrize(
+    ("capability", "name"),
+    [("preview", "incremental-page-dependencies"), ("quarto-publish", "page-dependencies")],
+)
+def test_page_dependencies_reach_the_freeze_pruner(capability, name):
+    """gha#2541: both actions hand the pruner the pairs their caller declared."""
+    action = yaml.safe_load((REPO_ROOT / capability / "action.yml").read_text(encoding="utf-8"))
+    steps = [step for step in action["runs"]["steps"]
+             if "prune-stale-freeze.py" in step.get("env", {}).get("SCRIPT", "")]
+    assert name in action["inputs"]
+    assert [step["env"].get("PAGE_DEPENDENCIES") for step in steps] == [f"${{{{ inputs.{name} }}}}"]
+    if is_workflows_restored(REPO_ROOT / ".github" / "workflows"):
+        pytest.skip("workflows were restored from the default branch")
+    text = (REPO_ROOT / ".github" / "workflows" / f"{capability}.yml").read_text(encoding="utf-8")
+    assert f"{name}: ${{{{ inputs.{name} }}}}" in text
