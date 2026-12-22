@@ -22,10 +22,6 @@ on:
         description: 'OpenCode model, to try one before relying on it'
         type: string
         default: opencode/big-pickle
-      version:
-        description: 'opencode CLI release, to try one before pinning it'
-        type: string
-        default: '1.18.21'
 
 jobs:
   review:
@@ -36,14 +32,13 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
-    uses: ./.github/workflows/opencode-code-review.yml
+    uses: Morrison-Lab/gha/.github/workflows/opencode-code-review.yml@v3
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}
     with:
       pr-number: ${{ inputs.pr_number }}
       opencode-model: ${{ inputs.model }}
-      opencode-version: ${{ inputs.version }}
       # opencode-attempts: '3'                # total attempts; retries only the transient Zen network_error drop (gha#600)
       # opencode-stall-seconds: '300'         # kill and retry an attempt silent this long (gha#2573); '0' turns it off
-      # opencode-fallback-model: ''           # model after a hung attempt; '' is a second free model in a public repo only
+      # opencode-fallback-model: opencode-go/deepseek-v4.1-flash   # model after a hung attempt or a usage limit (gha#2642)
