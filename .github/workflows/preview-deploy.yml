@@ -302,6 +302,8 @@ jobs:
       # The step limit still turns a hang into a failure whose log can be
       # read, rather than one that holds the runner for the whole job
       # (gha#2222).
+      # Each phase prints its name and the time before it starts, so the last
+      # line of a hung step's log names the phase that hung (gha#2554).
       - name: Deploy or remove PR preview
         if: steps.meta.outputs.action == 'deploy' || steps.meta.outputs.action == 'remove'
         id: push
@@ -317,6 +319,7 @@ jobs:
           GIT_CONFIG_GLOBAL: /dev/null
         run: |
           set -euo pipefail
+          phase() { echo "[$(date -u +%H:%M:%SZ)] $*"; }
           target="pr-preview/pr-${PR_NUMBER}"
           work="${RUNNER_TEMP}/gh-pages-sparse"
           rm -rf "$work"
@@ -336,10 +339,13 @@ jobs:
           fi
           push_log="${RUNNER_TEMP}/gh-pages-push.log"
           for attempt in 1 2 3 4 5; do
+            phase "Looking for the gh-pages branch"
             if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+              phase "Fetching gh-pages"
               git fetch -q --depth=1 --filter=blob:none origin gh-pages
               # The tree is clean here: the first pass has no HEAD yet,
               # and a retry follows the commit of the pass before.
+              phase "Checking out ${target}"
               git checkout -q -B gh-pages FETCH_HEAD
             elif [ "$ACTION" = remove ]; then
               echo "There is no gh-pages branch, so there is no preview to remove."
@@ -347,6 +353,11 @@ jobs:
             else
               # The repository's first preview: start gh-pages here.
               git checkout -q --orphan gh-pages
+            fi
+            if [ "$ACTION" = deploy ]; then
+              phase "Copying the new preview into ${target}"
+            else
+              phase "Removing the old ${target}"
             fi
             rm -rf "$target"
             if [ "$ACTION" = deploy ]; then
@@ -360,6 +371,7 @@ jobs:
             fi
             # A remove of a preview that is already gone has nothing to stage,
             # and `git add` on a pathspec that matches nothing fails.
+            phase "Staging ${target}"
             if [ -e "$target" ] || [ -n "$(git ls-files -- "$target")" ]; then
               git add -A -- "$target"
             fi
@@ -367,12 +379,14 @@ jobs:
               echo "gh-pages already holds this ${target}; nothing to push."
               exit 0
             fi
+            phase "Committing"
             git commit -q -m "$message"
-            if git push -q origin HEAD:refs/heads/gh-pages 2> "$push_log"; then
+            phase "Pushing to gh-pages (attempt ${attempt} of 5)"
+            # tee, so what the push prints shows up while it still runs.
+            if git push -q origin HEAD:refs/heads/gh-pages 2>&1 | tee "$push_log"; then
               echo "Pushed $(git rev-parse --short HEAD) to gh-pages (attempt ${attempt})."
               exit 0
             fi
-            cat "$push_log" >&2
             # Retry only when another deploy moved gh-pages; any other
             # rejection (permissions, protection, file size) fails now.
             if ! grep -qE 'non-fast-forward|fetch first|cannot lock ref' "$push_log"; then
