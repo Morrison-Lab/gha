@@ -178,3 +178,94 @@ def test_deleted_file_name_needs_whole_word():
 def test_prose_mentioning_marker_does_not_exempt(tmp_path, monkeypatch):
     assert run(tmp_path, monkeypatch, {"a.qmd": SENT + "\n"},
                {"a.qmd": "Write removed-content-ok: reason in the PR body.\n"}) == 1
+
+
+LINKED = "The estimator is [unbiased](bias.qmd#def-unbiased) when the errors have mean zero, by @thm-gauss."
+UNLINKED = "The estimator is unbiased when the errors have mean zero, by @thm-gauss."
+
+
+def ids(before, after):
+    removed = [rco.Removed("a.qmd", n, line) for n, line in enumerate(before.split("\n"), 1)]
+    added = after.split("\n")
+    gone = rco.targets([r.text for r in removed]) - rco.targets(added)
+    return [f[3] for f in rco.dropped_crossrefs(removed, added, gone, 0.6, 5)]
+
+
+def test_a_dropped_link_is_named():
+    assert ids(LINKED, UNLINKED) == ["def-unbiased"]
+    assert ids(LINKED, LINKED.replace("by @thm-gauss", "by a theorem")) == ["thm-gauss"]
+
+
+@pytest.mark.parametrize("after", [
+    LINKED.replace("when", "if"),
+    LINKED.replace("bias.qmd#def-unbiased", "estimation.qmd#def-unbiased"),
+    LINKED.replace("[unbiased](bias.qmd#def-unbiased)", "[unbiased](@sds:def-unbiased)"),
+    UNLINKED + "\n\nSee [unbiased estimators](bias.qmd#def-unbiased).",
+    LINKED.replace("#def-unbiased", "#def-unbiased-estimator"),
+    LINKED.replace("@thm-gauss", "@thm-gauss-markov"),
+])
+def test_a_kept_or_retargeted_link_passes(after):
+    assert ids(LINKED, after) == []
+
+
+@pytest.mark.parametrize("setter", [
+    "::: {#def-unbiased}", "#| label: def-unbiased", "```{r def-unbiased}",
+    '```{r, label="def-unbiased"}', '<span id="def-unbiased"></span>',
+])
+def test_a_link_to_an_id_the_change_removes_passes(setter):
+    assert ids(LINKED + "\n\n" + setter, UNLINKED) == []
+
+
+T = "The estimator is unbiased when the errors have mean zero"
+
+
+@pytest.mark.parametrize("before,after,lost", [
+    (f"{T}, by @thm-gauss.", f"{T}.\n<!-- was: by @thm-gauss -->", ["thm-gauss"]),
+    (f"{T}, by @thm-gauss.", T.replace("estimator", "[estimator](e.qmd#def-est)") + ".", ["thm-gauss"]),
+    (f"- {T} by @thm-gauss", f"- {T} here\n- the variance follows from @thm-var", ["thm-gauss"]),
+    (f"{T} given the design, and is [normal on [0,1]](b_(c).qmd#def-u) in large samples.",
+     f"{T} given the design, and is normal on [0,1] in large samples.", ["def-u"]),
+    (f"{T}, by @eq-cv.", f"{T}, by [the per-pair form](r.html#eq-cv-pair).", []),
+    (f"{T}, as in @fig-res.", f"{T}, as in @Fig-res.", []),
+    (T.replace("unbiased", "[unbiased](#bias)") + ".", f"{T}.", []),
+    (T.replace("unbiased", "[unbiased](https://x.org/Bias#History)") + ".", f"{T}.", []),
+    ("Let each entry be a [random](n.qmd#def-random) matrix with full rank.",
+     "Let each entry be a [random matrix](v.qmd#def-random-matrix) with full rank.", []),
+    (T.replace("unbiased", "[unbiased](a.qmd#def-u)") + " across all of the draws.",
+     f"{T}.\nThat holds across all of the draws, so it is [unbiased](b.qmd#def-unbiased).", []),
+])
+def test_what_counts_as_a_dropped_link(before, after, lost):
+    assert ids(before, after) == lost
+
+
+def test_a_deleted_sentence_is_not_a_dropped_link():
+    assert ids(LINKED, "Something else entirely is written on this line now.") == []
+
+
+@pytest.mark.parametrize("body,extra,code", [
+    ("", {}, 1),
+    ("dropped-crossref-ok: defined on this page", {}, 0),
+    ("dropped-crossref-ok:", {}, 1),
+    ("dropped-crossref-ok:\n\n## Summary", {}, 1),
+    ("removed-content-ok: old text", {}, 1),
+    ("", {"RCO_CROSSREFS": "false"}, 0),
+])
+def test_main_reports_a_dropped_link(tmp_path, monkeypatch, body, extra, code):
+    assert run(tmp_path, monkeypatch, {"a.qmd": LINKED + "\n"}, {"a.qmd": UNLINKED + "\n"},
+               body=body, extra=extra) == code
+
+
+def test_an_added_comment_allows_a_dropped_link(tmp_path, monkeypatch):
+    after = "<!-- dropped-crossref-ok: linked in the heading -->\n" + UNLINKED + "\n"
+    assert run(tmp_path, monkeypatch, {"a.qmd": LINKED + "\n"}, {"a.qmd": after}) == 0
+
+
+def test_the_crossrefs_input_reaches_the_script():
+    root = os.path.join(HERE, "..")
+    action = open(os.path.join(root, "action.yml"), encoding="utf-8").read()
+    workflow = open(os.path.join(root, "..", ".github/workflows/check-removed-content.yml"),
+                    encoding="utf-8").read()
+    assert "RCO_CROSSREFS: ${{ inputs.crossrefs }}" in action
+    assert "default: 'true'" in action.split("  crossrefs:")[1]
+    assert "crossrefs: ${{ inputs.crossrefs }}" in workflow
+    assert "default: true" in workflow.split("  crossrefs:")[1]

@@ -31,6 +31,13 @@ on:
           true; false gives warning annotations only.
         type: boolean
         default: true
+      crossrefs:
+        description: >-
+          Also report a sentence that stays but loses a cross-reference link,
+          unless `dropped-crossref-ok: reason` is in the PR body or in an
+          added HTML comment (gha#2132).
+        type: boolean
+        default: true
 
 jobs:
   check-removed-content:
@@ -59,6 +66,7 @@ jobs:
           min-overlap: ${{ inputs.min-overlap }}
           min-words: ${{ inputs.min-words }}
           fail: ${{ inputs.fail }}
+          crossrefs: ${{ inputs.crossrefs }}
           pr-body: ${{ github.event.pull_request.body }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base
           # tip it was built on; a push has no base, so the check is skipped.

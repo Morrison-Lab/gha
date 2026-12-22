@@ -4,7 +4,8 @@ description: >-
   which reappear nowhere among the lines it adds (Ezra, 2026-11-09,
   Morrison-Lab/gha#1791). A moved or reflowed sentence passes; a deliberate
   removal is opted out with `removed-content-ok: reason` in the PR body.
-  Fails by default.
+  Also fails one that keeps a sentence but drops a cross-reference link in it
+  (Morrison-Lab/gha#2132). Fails by default.
 inputs:
   python-version:
     description: Python version to set up.
@@ -43,6 +44,12 @@ inputs:
       Fail the action when removed content is not found. Defaults to 'true';
       'false' gives warning annotations only.
     default: 'true'
+  crossrefs:
+    description: >-
+      Also report a sentence that stays but loses a link to a definition,
+      result, figure, or section, unless `dropped-crossref-ok: reason` is in
+      the PR body or in an added HTML comment (gha#2132).
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -61,4 +68,5 @@ runs:
         RCO_MIN_OVERLAP: ${{ inputs.min-overlap }}
         RCO_MIN_WORDS: ${{ inputs.min-words }}
         RCO_FAIL: ${{ inputs.fail }}
+        RCO_CROSSREFS: ${{ inputs.crossrefs }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-removed-content.py"

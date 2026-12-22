@@ -24,9 +24,45 @@ Two opt-outs cover a deliberate removal:
 
 - `removed-content-ok: reason` in the pull request body,
   or in an added HTML comment (which counts on any run),
-  exempts the whole pull request.
+  exempts the whole pull request,
+  except for a [dropped cross-reference](#dropped-cross-references).
 - A deleted file whose path or file name the pull request body names
   is exempt.
+
+## Dropped cross-references
+
+The check also flags a sentence that stays but loses a link
+([gha#2132](https://github.com/Morrison-Lab/gha/issues/2132)).
+Ezra's rule (2026-11-19) is that when no good order avoids a forward reference,
+the reference is better than no link at all.
+
+When an added sentence matches a removed one,
+each id that the removed sentence linked to,
+as `@def-x`, `@site:def-x`, or `[text](page.qmd#def-x)`,
+must appear in a link somewhere among the added lines, outside HTML comments.
+Only the ids that Quarto numbers (`def-`, `thm-`, `fig-`, and the rest)
+and `sec-` ids are asked for.
+These changes are not dropped links:
+
+- the same words linked to another target, even inside a longer link;
+- a citation such as `@eq-x` replaced by another citation;
+- a citation replaced by a link to the same kind of id;
+- a link to an id that the pull request itself removes.
+
+To drop a link on purpose, write `dropped-crossref-ok: reason`
+in the pull request body or in an added HTML comment.
+`removed-content-ok` does not cover a dropped link.
+Set `crossrefs: false` to turn the rule off.
+On 2026-12-22, the rule reported 9 links in 7 of the 134 latest commits
+that changed pages of lds, sds, or pds.
+
+Writers: when you reword a sentence, carry its links over.
+Reviewers: the check does not see a link lost
+from a sentence that was mostly rewritten,
+or one whose text holds a sentence end, such as "i.i.d. draws",
+so compare those by hand.
+
+## When it runs
 
 With no base ref the check skips.
 The pull request body is read when the check runs,
@@ -52,4 +88,5 @@ to `.github/workflows/` in your repository.
 | `min-overlap` | `0.6` | Trigram overlap that counts as moved |
 | `min-words` | `5` | Fewest alphabetic words of an examined sentence |
 | `fail` | `true` | Fail on a finding; `false` gives warnings only |
+| `crossrefs` | `true` | Also flag a sentence that stays but loses a cross-reference link |
 | `python-version` | `3.x` | Python version to set up |
