@@ -369,7 +369,7 @@ if [ "$desktop" = 1 ]; then
   image_file="${CONDOR_IMAGE_FILE:-}"
   [ -z "$image_file" ] || [ -r "$image_file" ] || { echo "CONDOR_IMAGE_FILE is not readable: $image_file" >&2; exit 70; }
 fi
-transfer_failed() { echo "copying to the cluster head failed" >&2; exit 70; }
+transfer_failed() { echo "${1:-copying to the cluster head failed}" >&2; exit 70; }
 # sweep_runs (defined on the head): a job that did not end normally keeps its
 # run directory, and a cancelled run can leave its job queued. Enough of either
 # fill the head's disk or quota, after which every copy fails ("Disk quota
@@ -523,28 +523,20 @@ echo "condor-batch: checkout tarball $(( tar_kib / 1024 )) MiB, $(( raw_kib / 10
 private=('--rsync-path=umask 077 && rsync' '--chmod=D700,F600')
 stall_secs="${CONDOR_STALL_SECONDS:-300}"
 [[ "$stall_secs" =~ ^[1-9][0-9]{0,5}$ ]] || stall_secs=300
-# copy_to_head FILE NAME [OPTION...]: send one file into the run directory.
-copy_to_head() {
-  local file="$1" name="$2"
-  shift 2
-  rsync -a "--timeout=$stall_secs" "${private[@]}" "$@" -e "ssh ${ssh_opts[*]}" "$file" "$head_host:$root/$run/$name"
-}
-head_hung() {
-  echo "$1 stalled for ${stall_secs}s; the head's disk may be hung" >&2
-  transfer_failed
-}
+send=(rsync -a "--timeout=$stall_secs" "${private[@]}" -e "ssh ${ssh_opts[*]}")
+hung="stalled for ${stall_secs}s; the head's disk may be hung"
 copied=0
 for attempt in 1 2; do
   copy_rc=0
-  copy_to_head "$pack_dir/checkout.tar.gz" checkout.tar.gz --mkpath &&
-    copy_to_head "$steps" .condor-steps --mkpath &&
-    { [ -z "$image_file" ] || copy_to_head "$image_file" "$(basename "$image_file")"; } || copy_rc=$?
+  "${send[@]}" --mkpath "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
+    "${send[@]}" --mkpath "$steps" "$head_host:$root/$run/.condor-steps" &&
+    { [ -z "$image_file" ] || "${send[@]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; } || copy_rc=$?
   if [ "$copy_rc" = 0 ]; then
     copied=1
     break
   fi
   # rsync exits 30 when its --timeout runs out.
-  [ "$copy_rc" -ne 30 ] || head_hung "copying to $head_host"
+  [ "$copy_rc" -ne 30 ] || transfer_failed "copying to $head_host $hung"
   [ "$attempt" = 1 ] || break
   echo "copy failed; removing run directories older than $stale_min minutes from $root" >&2
   sweep_rc=0 limit=()
@@ -553,7 +545,7 @@ for attempt in 1 2; do
   printf '%s\nsweep_runs "$@"\n' "$sweep_fn" |
     ${limit[@]+"${limit[@]}"} ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root" "$stale_min" "$orphan_hours" "$run" || sweep_rc=$?
   # timeout exits 124, or 137 when it had to send SIGKILL.
-  case "$sweep_rc" in 124|137) head_hung "removing old run directories on $head_host" ;; esac
+  case "$sweep_rc" in 124|137) transfer_failed "removing old run directories on $head_host $hung" ;; esac
 done
 [ "$copied" = 1 ] || transfer_failed
 
