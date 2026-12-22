@@ -181,3 +181,19 @@ def test_unparsable_frozen_result_is_dropped(pruner, monkeypatch, repo_factory):
     assert not (results / "html.json").exists()
     assert (results / "revealjs.json").exists()
     assert (work / "_freeze/chapters/b/execute-results/html.json").exists()
+
+
+def test_dropping_a_result_emits_no_annotation(pruner, monkeypatch, repo_factory, capsys):
+    """The drop is logged as plain text, not an annotation (gha#2577).
+
+    A gate that counts notices failed Morrison-Lab/vcods#33 on this message.
+    """
+    work = repo_factory(published=None)
+    source = site(work)
+    write(work, "_freeze/chapters/a/execute-results/html.json", '{"hash": "ab')
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    out = capsys.readouterr().out
+    assert "Dropping unparsable frozen result" in out
+    assert "::notice::Dropping" not in out

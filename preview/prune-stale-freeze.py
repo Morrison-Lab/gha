@@ -164,13 +164,17 @@ def drop_unparsable(freeze_dir):
     publish run that merged its freeze parts in parallel could save one
     truncated (gha#2360, gha#2444), so caches made before that fix still
     carry them. Dropping the file makes that page execute again.
+
+    The message is a plain log line, not a ``::notice::``: a caller whose
+    annotation gate counts notices (vcods) would otherwise fail on the
+    recovery itself, as Morrison-Lab/vcods#33's gate did (gha#2577).
     """
     dropped = []
     for path in sorted(freeze_dir.glob("**/execute-results/*.json")):
         try:
             json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, ValueError):
-            print(f"::notice::Dropping unparsable frozen result {path}")
+            print(f"Dropping unparsable frozen result {path}")
             path.unlink(missing_ok=True)
             dropped.append(path)
     return dropped
