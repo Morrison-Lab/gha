@@ -241,7 +241,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-    uses: Morrison-Lab/gha/.github/workflows/altdoc-multiversion-docs.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/altdoc-multiversion-docs.yml@v3
     with:
       dispatch-version: ${{ github.event.inputs.version }}
       dispatch-release-tag: ${{ github.event.inputs.release_tag }}

@@ -37,10 +37,10 @@ on:
   workflow_dispatch:
 jobs:
   check:
-    uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3
 ```
 
-Pin to the major tag that capability currently recommends (`@v2` in the example
+Pin to the major tag that capability currently recommends (`@v3` in the example
 above) - it varies per capability rather than defaulting uniformly to `@v1`; see
 [Versioning](versioning.qmd) for the full breakdown. Do not reference `@main`
 from consumers.
