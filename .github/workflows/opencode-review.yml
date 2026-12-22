@@ -18,6 +18,10 @@ on:
         description: 'Pull request number to review'
         required: true
         type: string
+      model:
+        description: 'OpenCode model, to try one before relying on it'
+        type: string
+        default: opencode/big-pickle
 
 jobs:
   review:
@@ -34,7 +38,7 @@ jobs:
       SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}
     with:
       pr-number: ${{ inputs.pr_number }}
-      # opencode-model: opencode/big-pickle   # OpenCode Zen model; free tier available
+      opencode-model: ${{ inputs.model }}
       # opencode-attempts: '3'                # total attempts; retries only the transient Zen network_error drop (gha#600)
       # opencode-stall-seconds: '300'         # kill and retry an attempt silent this long (gha#2573); '0' turns it off
-      # opencode-fallback-model: ''           # model for attempts after a hung one
+      # opencode-fallback-model: opencode-go/deepseek-v4.1-flash   # model after a hung attempt or a usage limit (gha#2642)

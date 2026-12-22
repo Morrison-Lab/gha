@@ -61,7 +61,23 @@ case "$kind" in
   # gha#2573: the session banner on stderr, then silence.
   # The real CLI (1.18.21) puts a color-reset code alone on the line before
   # and after the banner (gha#2634).
-  hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2; sleep 4; exit 1 ;;
+  hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2
+        sleep 4; exit 1 ;;
+  # gha#2642: the limit is only in the CLI's log. The title request
+  # (small=true) reaching it must not stop a review that works.
+  limit) printf '\033[0m\n> plan * model\n\033[0m\n' >&2
+         mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=ERROR message="stream error" small=false agent=plan error.error="AI_APICallError: Free usage limit reached. Details: https://example.test/wrk_1/go"' > "$XDG_DATA_HOME/opencode/log/run.log"
+         sleep 20; exit 1 ;;
+  # Reaches the limit after it has printed part of the review.
+  latelimit) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; echo '# review'; sleep 3
+         mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=ERROR message="stream error" small=false agent=plan error.error="Free usage limit reached."' > "$XDG_DATA_HOME/opencode/log/run.log"
+         sleep 20; exit 1 ;;
+  title) mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=ERROR message="stream error" small=true agent=title error.error="Free usage limit reached."' > "$XDG_DATA_HOME/opencode/log/run.log"
+         printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; sleep 3
+         printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
   # Narrates on stderr but takes longer than the stall window: must not
   # be killed.
   chatty) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; sleep 2
@@ -96,7 +112,9 @@ run_scenario() {
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
       RETRY_TEST_STATE="$state_file" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
-    cd "$(mktemp -d)"
+    work="$(mktemp -d "$tmp/work.XXXXXX")"
+    echo "$work" > "$tmp/work-$name.txt"
+    cd "$work"
     # The extracted step script exits non-zero by design in several
     # scenarios; capture that as data rather than letting it abort the
     # suite here.
@@ -176,6 +194,43 @@ if [[ "$(sort -u "$tmp/s-hangall.tsv.models")" != "m" ]]; then
   echo "FAIL [hangall]: with no fallback every attempt must use opencode-model" >&2
   exit 1
 fi
+
+# gha#2642: a usage limit stops the attempt well inside the stall window,
+# moves to the fallback model, and reports the model that ran.
+printf 'limit\nok\n' > "$tmp/s-limit.tsv"
+SECONDS=0
+STALL=60 FALLBACK=fb run_scenario limit 3 "$tmp/s-limit.tsv"
+assert_outputs limit 0 2
+if [[ "$SECONDS" -ge 15 ]] || ! grep -qx 'model=fb' "$tmp/gho-limit.txt"; then
+  echo "FAIL [limit]: took ${SECONDS}s, outputs: $(cat "$tmp/gho-limit.txt")" >&2
+  exit 1
+fi
+
+# With no other model left, a limit ends the run and names the reason,
+# without the account's link.
+printf 'limit\nlimit\nlimit\n' > "$tmp/s-limitall.tsv"
+STALL=60 FALLBACK=fb run_scenario limitall 3 "$tmp/s-limitall.tsv"
+assert_outputs limitall 124 2
+limit_error="$(cat "$(cat "$tmp/work-limitall.txt")/review-error.log")"
+if [[ "$limit_error" != *'(fb) reached a usage limit.'*'Free usage limit reached. Details: (link)'* ||
+      "$limit_error" == *wrk_1* ]]; then
+  echo "FAIL [limitall]: got review-error.log: $limit_error" >&2
+  exit 1
+fi
+
+# A limit reached after the stall window has passed is caught too.
+printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"
+SECONDS=0
+STALL=1 FALLBACK=fb run_scenario latelimit 3 "$tmp/s-latelimit.tsv"
+assert_outputs latelimit 0 2
+if [[ "$SECONDS" -ge 15 ]]; then
+  echo "FAIL [latelimit]: took ${SECONDS}s" >&2
+  exit 1
+fi
+
+printf 'title\n' > "$tmp/s-title.tsv"
+STALL=60 run_scenario title 3 "$tmp/s-title.tsv"
+assert_outputs title 0 1
 
 # A review narrating its tool calls is slow, not hung.
 printf 'chatty\n' > "$tmp/s-chatty.tsv"

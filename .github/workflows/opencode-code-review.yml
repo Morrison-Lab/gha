@@ -50,7 +50,8 @@ on:
         description: >-
           Total OpenCode run attempts per review. Retries fire only on the
           transient Zen stream-drop class (finish_reason: network_error,
-          gha#600) and on a silent hang (gha#2573); auth, quota, and other
+          gha#600), on a silent hang (gha#2573), and on a usage limit when
+          a fallback model is left to try (gha#2642); auth and other
           failures are never retried.
         type: string
         default: '3'
@@ -58,15 +59,16 @@ on:
         description: >-
           Seconds an attempt may run with no review text and nothing on
           stderr beyond the session banner before it is killed as hung and
-          retried (gha#2573). 0 turns the stall check off.
+          retried (gha#2573). 0 turns off this check and the usage-limit one.
         type: string
         default: '300'
       opencode-fallback-model:
         description: >-
-          Model for the attempts that follow a hung attempt. Empty keeps
-          opencode-model for every attempt.
+          Model for the attempts after one that hung or hit a usage limit
+          (gha#2642). The default is covered by an OpenCode Go
+          subscription. Set it to the opencode-model value to never switch.
         type: string
-        default: ''
+        default: 'opencode-go/deepseek-v4.1-flash'
     secrets:
       OPENCODE_API_KEY:
         required: false
@@ -458,6 +460,7 @@ jobs:
           # defined even when the input validation below skips the loop.
           attempt=1
           rc=0
+          model="$OPENCODE_MODEL"
           {
             # Deliberately no plain `exit` in here: {} is not a subshell,
             # so an exit would terminate the step shell outright and
@@ -475,24 +478,36 @@ jobs:
               export PATH="$HOME/.opencode/bin:$PATH"
               XDG_DATA_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-data.XXXXXX")"
               export XDG_DATA_HOME XDG_STATE_HOME="$XDG_DATA_HOME/state"
-              model="$OPENCODE_MODEL"
+              log_dir="$XDG_DATA_HOME/opencode/log"
               while :; do
               rc=0
-              rm -f stalled.flag
+              rm -rf stalled.flag "$log_dir"
               timeout 1500 opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
               watch_pid=''
               if [[ "$OPENCODE_STALL_SECONDS" -gt 0 ]]; then
-                # Kills the attempt only while it is still silent: no review
+                # At a usage limit the CLI waits for the limit to reset and
+                # says so only in its log, so stop at once (gha#2642);
+                # small=false leaves out the session-title request. Otherwise
+                # kill the attempt only while it is still silent: no review
                 # text and at most the banner line on stderr (gha#2573).
                 (
-                  sleep "$OPENCODE_STALL_SECONDS"
-                  if [[ ! -s review-output.md ]] &&
-                     [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
-                    touch stalled.flag
+                  waited=0
+                  while :; do
+                    sleep 1
+                    waited=$((waited + 1))
+                    if grep -rqsiE 'level=ERROR .*small=false .*usage ?limit' "$log_dir"; then
+                      echo limit > stalled.flag
+                    elif [[ "$waited" -eq "$OPENCODE_STALL_SECONDS" && ! -s review-output.md ]] &&
+                         [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
+                      echo hung > stalled.flag
+                    else
+                      continue
+                    fi
                     kill "$run_pid" 2>/dev/null || true
-                  fi
+                    break
+                  done
                 ) &
                 watch_pid=$!
               fi
@@ -503,7 +518,23 @@ jobs:
               fi
               if [[ -f stalled.flag ]]; then
                 rc=124
-                echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS produced no output in ${OPENCODE_STALL_SECONDS}s (hung, gha#2573)." >> review-error.log
+                stall="$(cat stalled.flag)"
+                case "$stall" in
+                  limit) why='reached a usage limit' ;;
+                  *) why="hung with no output for ${OPENCODE_STALL_SECONDS}s" ;;
+                esac
+                {
+                  echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS ($model) $why."
+                  # The CLI's own reason; its links name the account.
+                  grep -rhs 'level=ERROR .*small=false' "$log_dir" | tail -n 1 |
+                    sed -E 's/.*error\.error=//; s#https?://[^ "]*#(link)#g' | cut -c1-600 || true
+                } >> review-error.log
+                # A limit does not clear within a run, so the same model
+                # again would only repeat it.
+                if [[ "$stall" == limit ]] &&
+                   [[ -z "$OPENCODE_FALLBACK_MODEL" || "$model" == "$OPENCODE_FALLBACK_MODEL" ]]; then
+                  break
+                fi
               fi
               if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$OPENCODE_ATTEMPTS" ]]; then
                 break
@@ -513,7 +544,7 @@ jobs:
                 if [[ -n "$OPENCODE_FALLBACK_MODEL" ]]; then
                   model="$OPENCODE_FALLBACK_MODEL"
                 fi
-                echo "::warning::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS hung with no output for ${OPENCODE_STALL_SECONDS}s (gha#2573); retrying with $model."
+                echo "::warning::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS $why; retrying with $model."
                 sleep "${RETRY_SLEEP_SECONDS:-20}"
                 continue
               fi
@@ -537,6 +568,7 @@ jobs:
           } || rc=$?
           echo "exitcode=$rc" >> "$GITHUB_OUTPUT"
           echo "attempts=$attempt" >> "$GITHUB_OUTPUT"
+          echo "model=$model" >> "$GITHUB_OUTPUT"
 
       # prompt-file is set exactly when checkout, diff capture, and prompt
       # composition all succeeded, so this step runs for every real run
@@ -555,7 +587,7 @@ jobs:
           error-file: review-error.log
           names-file: ${{ steps.prep-diff.outputs.names-file }}
           diff-truncated: ${{ steps.prep-diff.outputs.diff-truncated }}
-          model: ${{ inputs.opencode-model }}
+          model: ${{ steps.run.outputs.model || inputs.opencode-model }}
           entity-number: ${{ steps.resolve-pr.outputs.pr-num }}
           run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
