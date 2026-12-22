@@ -2701,11 +2701,17 @@ jobs:
       - name: Run prep-diff workspace tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-opencode-prep-diff-tests.sh
+      - name: Run verdict support tests
+        shell: bash
+        run: |
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py -q
       - name: Prepare run fixtures
         shell: bash
         run: |
           set -euo pipefail
-          printf '## Findings\n\n- The loop bound is off by one.\n' > review-ok.md
+          printf '## Findings\n\n- The loop bound is off by one.\n\n### Verdict\n\nREQUEST_CHANGES\n' > review-ok.md
+          printf '### Verdict\n\nAPPROVE\n' > review-bare.md
           printf 'opencode: error: model "opencode/nope" not found\n' > review-error.log
       # Two real `uses:` calls, proving report-opencode-run's own
       # github.action_path resolution of classify-opencode-run.sh and
@@ -2792,6 +2798,38 @@ jobs:
             exit 1
           fi
           echo "report-opencode-run handled the success fixture correctly"
+      # A bare clean verdict exits 0 with text, and must still not be posted
+      # as a review (gha#2558).
+      - name: Exercise report-opencode-run on a bare clean verdict
+        id: opencode-bare
+        uses: ./.github/actions/report-opencode-run
+        with:
+          exit-code: '0'
+          review-file: review-bare.md
+          entity-number: '1'
+          run-url: https://example.invalid/run
+          dry-run: 'true'
+      - name: Assert the bare clean verdict was refused
+        shell: bash
+        env:
+          KIND: ${{ steps.opencode-bare.outputs.kind }}
+          BODY_FILE: ${{ steps.opencode-bare.outputs.body-file }}
+        run: |
+          set -euo pipefail
+          if [[ "$KIND" != "failed" ]]; then
+            echo "::error::a bare clean verdict classified as '$KIND', expected 'failed'"
+            exit 1
+          fi
+          for want in 'OpenCode review failed: it reads as clean' 'Refused review text' 'APPROVE'; do
+            if ! grep -qF "$want" "$BODY_FILE"; then
+              echo "::error::the refusal comment lacks '$want'"
+              exit 1
+            fi
+          done
+          if grep -qF '## OpenCode review (' "$BODY_FILE"; then
+            echo "::error::the refusal carries the heading that credits a review"
+            exit 1
+          fi
 
   # cursor-code-review's reusable workflow calls trigger-bugbot-review via
   # @v2, which does not resolve until the tag slides past this merge. Test
@@ -3212,7 +3250,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pytest
+          python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest .github/actions/generate-altdoc-version-dropdown/tests -q
       # A PR preview renders a branch whose DESCRIPTION has moved ahead of the
       # default branch's, so the navbar badge and the /dev/ menu entry name
@@ -3320,7 +3358,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pytest
+          python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest .github/actions/generate-altdoc-landing-page/tests -q
       - name: Exercise generate-altdoc-landing-page composite with legacy paths
         uses: ./.github/actions/generate-altdoc-landing-page
@@ -4652,7 +4690,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pytest
+          python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest check-code-similarity/tests/ -q
 
       - name: Generate the submission and corpus fixtures
@@ -5479,7 +5517,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pytest
+          python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest landing-page/tests/ -q
 
   student-qmd:
@@ -5574,7 +5612,7 @@ jobs:
           STUDENT_QMD_REQUIRE_QUARTO: '1'
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pytest
+          python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest student-qmd/tests/ -q
 
   # check-source-overlap is brand new, so the composite and reusable workflow

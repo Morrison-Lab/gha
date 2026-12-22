@@ -55,6 +55,8 @@ truncate_to_bytes() {
   if [[ "$(wc -c < "$tmp")" -le "$max" ]]; then
     printf '%s' "$text"
   else
-    head -c "$max" "$tmp" | iconv -f UTF-8 -t UTF-8 -c
+    # iconv exits 1 when it drops that partial character, which pipefail and
+    # set -e would turn into an aborted report. Any other status still fails.
+    head -c "$max" "$tmp" | { iconv -f UTF-8 -t UTF-8 -c || [[ $? -eq 1 ]]; }
   fi
 }

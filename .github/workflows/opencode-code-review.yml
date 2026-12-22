@@ -262,8 +262,9 @@ jobs:
           # a file removes the producer entirely.
           if [[ "$(wc -c < "$diff_file")" -gt "$MAX_DIFF_BYTES" ]]; then
             tmp="$(mktemp)"
-            head -c "$MAX_DIFF_BYTES" "$diff_file" | iconv -f UTF-8 -t UTF-8 -c > "$tmp" \
-              && printf '\n... (diff truncated at %s bytes; read the checked-out files for full context)\n' "$MAX_DIFF_BYTES" >> "$tmp"
+            # iconv exits 1 when the cut splits a character.
+            head -c "$MAX_DIFF_BYTES" "$diff_file" | { iconv -f UTF-8 -t UTF-8 -c || [[ $? -eq 1 ]]; } > "$tmp"
+            printf '\n... (diff truncated at %s bytes; read the checked-out files for full context)\n' "$MAX_DIFF_BYTES" >> "$tmp"
             mv "$tmp" "$diff_file"
             truncated=1
           else
@@ -365,8 +366,9 @@ jobs:
             When NOT_CLEAN, list each actionable finding in the findings array:
             \`{"file": "path/to/file.ext", "line": 42, "category": "bug" | "security" | "style" | "doc" | "test", "message": "Description..."}\`.
             Every schema \`1.1\` payload requires distinct \`detailed_assessment\` and \`holistic_assessment\` fields with at least six distinct words each.
-            The detailed assessment names a changed path, failure mode, or concrete defect.
+            The detailed assessment names the changed files you read, by file name, and the failure modes you traced in them.
             The holistic assessment names a requirement, integration, regression, scope, or validation concern.
+            Never copy the example assessments: a CLEAN review that repeats them, or that names none of the changed files, is posted as a failed review.
             Write the tags, comment, and code fences FLUSH LEFT at column zero, not indented.
             Keep the \`<!-- review-data:\` and \`-->\` marker lines alone with no extra text on those exact lines, and keep the JSON in the hidden comment and visible code fence identical.
           - Post findings even when you find none, so the run leaves a visible
@@ -542,6 +544,8 @@ jobs:
           exit-code: ${{ steps.run.outputs.exitcode }}
           review-file: review-output.md
           error-file: review-error.log
+          names-file: ${{ steps.prep-diff.outputs.names-file }}
+          diff-truncated: ${{ steps.prep-diff.outputs.diff-truncated }}
           model: ${{ inputs.opencode-model }}
           entity-number: ${{ steps.resolve-pr.outputs.pr-num }}
           run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -553,6 +557,7 @@ jobs:
       # quota failure reddens the check (with the CAUTION comment posted
       # above), while the missing-key case was handled gracefully at
       # preflight.
+      # A clean verdict with nothing behind it is a failure too (gha#2558).
       - name: Fail the check unless the review completed
         if: >-
           always() &&
