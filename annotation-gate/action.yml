@@ -52,7 +52,7 @@ inputs:
       for a closed, stacked or workflow-editing pull request, or was
       dispatched from the default branch for a fork: each is standing policy
       (gha#2232), and the warnings the OpenCode review emits when an attempt
-      hangs, reaches a usage limit or drops, and it tries again: a review that
+      hangs, reaches a usage limit, or drops, and it tries again: a review that
       never succeeds still fails its own job (gha#2634).
     default: |
       The ubuntu-latest label will migrate to
