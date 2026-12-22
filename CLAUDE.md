@@ -2252,8 +2252,12 @@ unchanged.
 gha#1007 adds a merge-ref case: on a merge commit built the way GitHub builds
 `refs/pull/N/merge`, `HEAD^1` scopes the check to the PR's own line, and a
 stale `base.sha` control also flags the line the base gained afterwards.
-Run it with
-`python3 -m pytest check-new-line-breaks/tests/ -q`; CI runs it as the
+`check-new-line-breaks/tests/test_block_rules_and_report.py` covers the rules for what is not prose, the command-line flags, and the GitLab report (gha#1927).
+Its near misses are the cases to keep:
+a skip that is too wide hides prose, so where Pandoc's Markdown and GitHub's disagree, the scanner aims to read the line as prose.
+Before widening a skip, compare it with `quarto pandoc -t json` on random pages.
+Run both with
+`python3 -m pytest check-new-line-breaks/tests/ -q`; CI runs them as the
 `new-line-breaks-tests` job in `_selftest.yml`, alongside a `new-line-breaks`
 job that exercises the real composite (`base-ref` diff mode) against this
 repo's own tree, the same "local composite, not yet the `@v1`-pinned

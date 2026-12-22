@@ -40,7 +40,9 @@ Design notes:
   lines prints something visibly different from a run that examined
   everything and found nothing.
 
-Configuration (all via environment variables, set by the composite action):
+Configuration, by environment variable (set by the composite action) or by the
+flag of the same name (``--base-ref`` for NLB_BASE_REF, ``--no-fail`` for
+NLB_FAIL=false; ``--help`` lists them):
   NLB_BASE_REF      Git ref/SHA to diff against. Empty => skip the check.
   NLB_GLOBS         Space-separated git pathspecs to check (default: '*.md').
   NLB_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
@@ -74,15 +76,21 @@ Configuration (all via environment variables, set by the composite action):
                     changes elsewhere. An untracked new file never widens
                     scope on its own (plain `git diff` cannot show it) and
                     is instead named in a warning.
+  NLB_CODEQUALITY_REPORT
+                    Path to write a GitLab Code Quality JSON report to,
+                    "[]" when nothing was found or the check was skipped.
 """
 
+import argparse
 import bisect
+import hashlib
+import json
 import os
 import re
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 # git calls and path unquoting come from check-common (gha#1856), which pins
 # core.quotepath=false and the a/ b/ diff prefixes, and decodes the C-quoted
@@ -918,41 +926,170 @@ _HEADING_RE = re.compile(r"^\s*#{1,6}[\s#]")
 _TABLE_RE = re.compile(r"^\s*\|")
 _HR_RE = re.compile(r"^\s*[-*_]{3,}\s*$")
 _FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+# A closing fence is the run alone; one with an info string is content.
+_FENCE_CLOSE_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*$")
 _BQ_RE = re.compile(r"^\s*>")
 _BLANK_RE = re.compile(r"^\s*$")
 _HTML_COMMENT_RE = re.compile(r"^\s*<!--")
+_BQ_MARKERS_RE = re.compile(r"^(?:\s*>)+\s*")
+_BQ_MARKER_RE = re.compile(r"^\s*> ?")
+# Quote levels read one at a time; deeper ones are read as one level, so a
+# line of thousands of markers stays fast.
+_BQ_MAX_DEPTH = 8
+_SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-{2,})\s*$")
+# A marker whose later paragraphs are indented: a list item, a definition, or
+# a footnote. Over-matching is the safe direction, because an indented line
+# under one of these stays prose.
+_CONTAINER_RE = re.compile(
+    r"^\s*(?:[-+*:~]|\(?(?:\d+|[A-Za-z]|[ivxlcdmIVXLCDM]+|#|@[\w-]*)[.)]|\[\^[^\]\s]+\]:)(?:\s|$)"
+)
+# A link reference definition, `[label]: target "title"`. A footnote
+# definition (`[^1]: ...`) holds prose, so it is not one.
+_REF_TITLE = r"""(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))"""
+_REF_DEF_RE = re.compile(
+    r"^ {0,3}\[(?!\^)(?:[^\[\]\\]|\\.)+\]:[ \t]*(?:<[^<>]*>|[^\s<]\S*)"
+    r"(?P<title>[ \t]+" + _REF_TITLE + r")?\s*$"
+)
+_REF_TITLE_RE = re.compile(r"^\s+" + _REF_TITLE + r"\s*$")
 
 
-def prose_line_numbers(text: str, tables: Optional[Set[int]] = None) -> Set[int]:
+def _indent_width(line: str) -> int:
+    """Columns of leading white space, with tab stops every four columns."""
+    body = line.lstrip(" \t")
+    return len(line[:len(line) - len(body)].expandtabs(4))
+
+
+def _unquote(line: str, nested: bool) -> str:
+    """Drop one quote marker, or all of them unless ``nested``, and the one
+    column of white space Markdown drops after it.
+
+    A tab reaches to the next tab stop of the whole line, so it is expanded
+    before the marker goes.
+    """
+    head = _BQ_MARKERS_RE.match(line).group()
+    line = head.expandtabs(4) + line[len(head):]
+    if nested:
+        return _BQ_MARKER_RE.sub("", line)
+    cut = line.rindex(">", 0, len(head.expandtabs(4))) + 1
+    return line[cut + (line[cut:cut + 1] == " "):]
+
+
+def _is_table_row(line: str) -> bool:
+    """True for a line that starts with a pipe or has a pipe between cells."""
+    return bool(_TABLE_RE.match(line)) or len(table_cells(line)) > 1
+
+
+def _starts_table(header: str, delimiter: str) -> bool:
+    """True when ``delimiter`` is a row such as ``--- | :---:`` with as many
+    cells as ``header``. GitHub reads other counts as text."""
+    if "|" not in delimiter:
+        return False
+    cells = table_cells(delimiter.strip())
+    return (
+        bool(cells)
+        and all(_TABLE_DELIM_CELL_RE.match(c) for c in cells)
+        and len(table_cells(header.strip())) == len(cells)
+    )
+
+
+def _quote_prose(
+    lines: List[str], first: int, tables: Optional[Set[int]], after_blank: bool,
+    depth: int
+) -> Tuple[Set[int], int]:
+    """Prose lines of the blockquote starting at 0-indexed ``first``, and the
+    0-indexed line after it.
+
+    The quote's content is scanned as its own document, so a heading, table,
+    comment, or code block in a quote is skipped as it is outside one, and a
+    quote inside it is scanned the same way, at ``depth`` plus one. Pandoc
+    reads ``>`` lines with no blank line before them as part of the paragraph,
+    so there only fenced code and blank lines are skipped. A bullet in a quote
+    is not checked.
+    """
+    end = first
+    while end < len(lines) and _BQ_RE.match(lines[end]):
+        end += 1
+    inner = [_unquote(line, depth < _BQ_MAX_DEPTH) for line in lines[first:end]]
+    if after_blank:
+        inner_tables: Set[int] = set()
+        prose = prose_line_numbers("\n".join(inner), inner_tables, depth=depth + 1)
+        if tables is not None:
+            tables |= {first + n for n in inner_tables}
+    else:
+        prose = set()
+        in_code = False
+        for n, line in enumerate(inner, start=1):
+            if _FENCE_RE.match(line):
+                in_code = not in_code
+            elif not in_code and line.strip():
+                prose.add(n)
+    return {first + n for n in prose if not _BULLET_RE.match(inner[n - 1])}, end
+
+
+def _closer_after(lines: List[str]) -> List[Dict[str, int]]:
+    """For each 0-indexed line, the longest closing fence of each character on
+    that line or a later one."""
+    best = {"`": 0, "~": 0}
+    after = [best] * (len(lines) + 1)
+    for k in range(len(lines) - 1, -1, -1):
+        m = _FENCE_CLOSE_RE.match(lines[k])
+        if m and len(m.group(1)) > best[m.group(1)[0]]:
+            best = {**best, m.group(1)[0]: len(m.group(1))}
+        after[k] = best
+    return after
+
+
+def prose_line_numbers(
+    text: str, tables: Optional[Set[int]] = None, depth: int = 0
+) -> Set[int]:
     """1-indexed lines eligible for a sentence-count check.
 
     When ``tables`` is a set, the pipe-table rows the scan skips (outside
     frontmatter, code and comments) are added to it, for the table-cell
     check in ``table_cell_reason``.
 
-    Excludes frontmatter, fenced code, tables, headings, and horizontal
-    rules, and HTML comments. (Ported from Morrison-Lab/ai-config's
+    Excludes frontmatter, fenced and indented code, tables, headings (``#``
+    and underlined), link reference definitions, horizontal rules, and HTML
+    comments. Where Markdown readers disagree, or the answer depends on the
+    list an indented line belongs to, the line counts as prose, so that the
+    scan never hides prose. (Ported from Morrison-Lab/ai-config's
     semantic-line-breaks.py, which also excludes ai-config's own
     ``@shared/foo.md``-style include directives -- not carried over here,
     since that convention has no equivalent in this repo's own consumers.)
-    Blockquote *prose* is included (checked), with only a bullet/blank/
-    fenced-code line nested inside a blockquote excluded -- the same as at
-    the top level.
+    Blockquote *prose* is included (checked); see ``_quote_prose``.
+
+    ``depth`` is the number of quotes the text was taken out of. A first
+    ``---`` opens front matter only at depth 0, a whole file.
     """
     lines = text.split("\n")
     prose: Set[int] = set()
     in_frontmatter = False
-    frontmatter_done = False
+    frontmatter_done = depth > 0
     in_code = False
     fence_len = 0
     fence_char: Optional[str] = None
+    # A comment or fence never closed is text in Pandoc, and must not hide the
+    # rest of the file.
+    closer_after = _closer_after(lines)
+    last_close = max((k for k, l in enumerate(lines, 1) if "-->" in l), default=0)
     in_html_comment = False
-    in_bq_code = False
+    # Indented code: a line four or more columns in, after a blank line or
+    # more such code, and not under a list item, definition or footnote.
+    after_blank = True
+    in_indented_code = False
+    in_container = False
+    quote_end = 0  # 0-indexed line after the last blockquote scanned
+    table_last = -1  # last row of a table seen through its delimiter row
+    ref_last = -1  # last line of a link reference definition
+    ref_untitled = False  # that definition may take a title on the next line
     in_display_math = False
     tex_env_end: Optional[str] = None
 
     for idx, line in enumerate(lines, start=1):
+        if idx <= quote_end:
+            continue
         stripped = line.strip()
+        was_blank, after_blank = after_blank, not stripped
 
         if not frontmatter_done and not in_frontmatter and idx == 1 and stripped == "---":
             in_frontmatter = True
@@ -963,25 +1100,56 @@ def prose_line_numbers(text: str, tables: Optional[Set[int]] = None) -> Set[int]
                 frontmatter_done = True
             continue
 
+        # Inside a fence nothing else opens, so its closer is looked for first.
+        # The closer may be indented any amount: readers disagree on how far,
+        # and a list item that ends closes a fence the item opened.
+        if in_code:
+            close_m = _FENCE_CLOSE_RE.match(line)
+            if (
+                close_m
+                and close_m.group(1)[0] == fence_char
+                and len(close_m.group(1)) >= fence_len
+            ):
+                in_code = False
+            continue
         if in_html_comment:
             if "-->" in line:
                 in_html_comment = False
             continue
-        if _HTML_COMMENT_RE.match(line):
+
+        in_block = in_display_math or tex_env_end is not None
+        if stripped and not in_block:
+            if _indent_width(line) >= 4:
+                if (was_blank or in_indented_code) and not in_container:
+                    in_indented_code = True
+                    continue
+            else:
+                in_indented_code = False
+            if _CONTAINER_RE.match(line):
+                in_container = True
+            elif was_blank and _indent_width(line) == 0:
+                in_container = False
+
+        if _HTML_COMMENT_RE.match(line) and last_close >= idx:
             if "-->" not in line:
                 in_html_comment = True
             continue
 
         fence_m = _FENCE_RE.match(stripped)
-        if fence_m:
+        # A backtick opener's info string holds no backtick, so a line that
+        # starts with an inline code span opens nothing.
+        # Outside a list, a line four or more columns in opens no fence either.
+        if fence_m and (in_container or _indent_width(line) < 4) and not (
+            fence_m.group(1)[0] == "`" and "`" in stripped[fence_m.end():]
+        ):
             fence_str = fence_m.group(1)
-            fl, fc = len(fence_str), fence_str[0]
-            if not in_code:
-                in_code, fence_len, fence_char = True, fl, fc
-            elif fc == fence_char and fl >= fence_len:
-                in_code, fence_len, fence_char = False, 0, None
+            fence_len, fence_char = len(fence_str), fence_str[0]
+            in_code = closer_after[idx][fence_char] >= fence_len
             continue
-        if in_code:
+
+        if not in_block and _BQ_RE.match(line):
+            quoted, quote_end = _quote_prose(lines, idx - 1, tables, was_blank, depth)
+            prose |= quoted
             continue
 
         # A raw TeX math environment holds until its own `\end{...}`. Pandoc
@@ -1032,16 +1200,25 @@ def prose_line_numbers(text: str, tables: Optional[Set[int]] = None) -> Set[int]
             if stripped.startswith("$$"):
                 continue
 
-        if _BQ_RE.match(line):
-            inner = re.sub(r"^\s*>\s?", "", line)
-            if _FENCE_RE.match(inner.strip()):
-                in_bq_code = not in_bq_code
-                continue
-            if in_bq_code or _BULLET_RE.match(inner) or _BLANK_RE.match(inner):
-                continue
-            prose.add(idx)
+        # A definition or a table without leading pipes starts after a blank
+        # line or another definition, never in the middle of a paragraph.
+        after_ref = ref_last == idx - 1
+        if after_ref and ref_untitled and _REF_TITLE_RE.match(line):
+            ref_last, ref_untitled = idx, False
             continue
-        in_bq_code = False
+        starts_block = was_blank or after_ref
+        ref_m = _REF_DEF_RE.match(line) if starts_block else None
+        if ref_m:
+            ref_last, ref_untitled = idx, not ref_m.group("title")
+            continue
+        next_line = lines[idx] if idx < len(lines) else ""
+        if (
+            table_last == idx - 1 or (starts_block and _starts_table(line, next_line))
+        ) and _is_table_row(line):
+            table_last = idx
+            if tables is not None:
+                tables.add(idx)
+            continue
 
         if _TABLE_RE.match(line):
             if tables is not None:
@@ -1052,6 +1229,10 @@ def prose_line_numbers(text: str, tables: Optional[Set[int]] = None) -> Set[int]
             or _HEADING_RE.match(line)
             or _HR_RE.match(stripped)
         ):
+            continue
+        # An underlined (setext) heading: one line of text between a blank
+        # line and a row of `=` or `-`.
+        if was_blank and not in_container and _SETEXT_RE.match(next_line):
             continue
 
         prose.add(idx)
@@ -1228,7 +1409,10 @@ def _merge_base(base_ref: str) -> Optional[str]:
 
 
 def _added_line_numbers(
-    base_ref: str, pathspecs: List[str], scope: str = "committed"
+    base_ref: str,
+    pathspecs: List[str],
+    scope: str = "committed",
+    ignores: Sequence["re.Pattern[str]"] = (),
 ) -> Optional[Tuple[dict, "Counter[str]"]]:
     """Return ({file: {new-file line numbers added}}, deleted-line multiset)
     vs the merge-base of base_ref and HEAD, or None if the diff could not be
@@ -1262,7 +1446,10 @@ def _added_line_numbers(
     genuinely new line that happens to duplicate untouched base content from
     being silently exempted. It is a multiset, not a set: N deletions of a
     text exempt at most N additions of it, so one deletion cannot launder
-    unlimited duplicates (gha#700 round 2).
+    unlimited duplicates (gha#700 round 2). A line deleted from a file
+    ``ignores`` covers is not collected: that file was never checked, so its
+    lines have no earlier pass for a new line elsewhere to inherit
+    (gha#1927).
     """
     merge_base = _merge_base(base_ref)
     if merge_base is None:
@@ -1283,6 +1470,7 @@ def _added_line_numbers(
     result: dict = {}
     deleted: "Counter[str]" = Counter()
     cur_path: Optional[str] = None
+    old_ignored = False
     new_lineno = 0
     # Header lines (`--- a/f`, `+++ b/f`) appear only between a `diff` line
     # and that file's first `@@` hunk header, so header-vs-body is decided by
@@ -1293,6 +1481,10 @@ def _added_line_numbers(
     for raw in diff.splitlines():
         if raw.startswith("diff "):
             in_hunk = False
+            continue
+        if not in_hunk and raw.startswith("--- "):
+            source = diffscope.unquote_git_path(raw[4:].rstrip("\t"))
+            old_ignored = diffscope.ignored(source[2:], ignores)
             continue
         if not in_hunk and raw.startswith("+++ "):
             # git ends the header with a tab when the name holds a space,
@@ -1312,7 +1504,8 @@ def _added_line_numbers(
         if not in_hunk:
             continue
         if raw.startswith("-"):
-            deleted[raw[1:]] += 1
+            if not old_ignored:
+                deleted[raw[1:]] += 1
             continue
         if raw.startswith("+"):
             if cur_path is not None:
@@ -1386,7 +1579,7 @@ def find_violations(
         scope_kind = "committed"
     else:
         scope_kind = "worktree" if _has_uncommitted_changes(globs, ignores) else "committed"
-    scoped = _added_line_numbers(base_ref, globs, scope_kind)
+    scoped = _added_line_numbers(base_ref, globs, scope_kind, ignores)
     if scoped is None:
         return [], True
     scope, deleted_contents = scoped
@@ -1472,6 +1665,35 @@ def find_violations(
     return violations, False
 
 
+# ── GitLab report ────────────────────────────────────────────────────────
+
+def write_codequality_report(
+    violations: List[Violation], report_path: str, blocks=lambda violation: True
+) -> None:
+    """Write ``violations`` as a GitLab Code Quality report (a JSON array).
+
+    GitLab tells findings apart by fingerprint, so it is built from the
+    file, the rule and the text, plus a count for repeats of the same text.
+    A finding ``blocks`` rejects gets the lower ``info`` severity.
+    """
+    seen: "Counter[str]" = Counter()
+    report = []
+    for v in violations:
+        key = "\0".join((v.path, v.reason, v.preview))
+        seen[key] += 1
+        report.append({
+            "description": f"{_REASON_MESSAGES[v.reason]}: {v.preview}",
+            "check_name": f"semantic-line-breaks/{v.reason}",
+            "fingerprint": hashlib.sha256(
+                f"{key}\0{seen[key]}".encode("utf-8", "surrogateescape")).hexdigest(),
+            "severity": "minor" if blocks(v) else "info",
+            "location": {"path": v.path, "lines": {"begin": v.line}},
+        })
+    path = Path(report_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
 # ── Main ─────────────────────────────────────────────────────────────────
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -1533,7 +1755,40 @@ def _env_choice(name: str, default: str, choices: Tuple[str, ...]) -> str:
     return raw
 
 
-def main() -> int:
+def _apply_flags(argv: Sequence[str]) -> None:
+    """Set the ``NLB_*`` variable behind each command-line flag given.
+
+    A flag wins over the variable it mirrors, and one not given leaves the
+    variable alone.
+    """
+    parser = argparse.ArgumentParser(
+        description="Flag added Markdown lines that lack a semantic line break. "
+        "Each option overrides the NLB_* variable of the same name.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--base-ref", help="git ref to diff against")
+    parser.add_argument("--globs", help="space-separated git pathspecs")
+    parser.add_argument("--paths-ignore", help="comma- or newline-separated globs to skip")
+    parser.add_argument("--clause-min-length", type=int, metavar="N")
+    parser.add_argument("--clause-marker-min-before", type=int, metavar="N")
+    parser.add_argument("--scope", choices=_SCOPE_CHOICES)
+    parser.add_argument("--codequality-report", metavar="PATH",
+                        help="write a GitLab Code Quality JSON report here")
+    for name in ("fail", "clause-breaks", "clause-markers", "table-cells"):
+        dest = name.replace("-", "_")
+        parser.add_argument(f"--{name}", dest=dest, action="store_const", const="true")
+        parser.add_argument(f"--no-{name}", dest=dest, action="store_const", const="false")
+    args = parser.parse_args(argv)
+    for name in ("clause_min_length", "clause_marker_min_before"):
+        if (getattr(args, name) or 0) < 0:
+            parser.error(f"--{name.replace('_', '-')} must not be negative")
+    for dest, value in vars(args).items():
+        if value is not None:
+            os.environ[f"NLB_{dest.upper()}"] = str(value)
+
+
+def main(argv: Sequence[str] = ()) -> int:
+    _apply_flags(argv)
     base_ref = os.environ.get("NLB_BASE_REF", "").strip()
     globs = os.environ.get("NLB_GLOBS", "*.md").split() or ["*.md"]
     ignore = diffscope.compile_ignores(diffscope.split_list(os.environ.get("NLB_PATHS_IGNORE", "")))
@@ -1553,6 +1808,13 @@ def main() -> int:
         table_cells_check, marker_min_before,
     )
 
+    def blocks(violation: Violation) -> bool:
+        return fail and violation.reason not in _WARN_ONLY_REASONS
+
+    report_path = os.environ.get("NLB_CODEQUALITY_REPORT", "").strip()
+    if report_path:
+        write_codequality_report(violations, report_path, blocks)
+
     if skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         # With no base-ref (a push run) the skip is expected, so it is not an annotation.
@@ -1570,12 +1832,10 @@ def main() -> int:
 
     blocking = 0
     for violation in violations:
-        blocks = fail and violation.reason not in _WARN_ONLY_REASONS
-        blocking += blocks
-        severity = "error" if blocks else "warning"
-        message = _REASON_MESSAGES[violation.reason]
+        blocking += blocks(violation)
+        severity = "error" if blocks(violation) else "warning"
         print(f"::{severity} file={diffscope.escape_property(violation.path)},line={violation.line}::"
-              f"{message}: {violation.preview}")
+              f"{_REASON_MESSAGES[violation.reason]}: {violation.preview}")
 
     print(
         f"\n{len(violations)} line(s) need a semantic break. "
@@ -1585,4 +1845,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
