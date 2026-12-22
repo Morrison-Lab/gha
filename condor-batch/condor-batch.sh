@@ -702,21 +702,6 @@ $out_attr
 $env_attr
 queue 1
 SUB
-# outside_hold prints the hold reason when the job's last events are a hold
-# (012) with code 1, which condor_hold sets, by a user other than this account,
-# and then the removal (009) by periodic_remove. Every other hold code (the disk
-# request, a failed transfer) is the job's own and would come back.
-outside_hold() {
-  [ -f condor.log ] || return 0
-  awk -v me="$(id -un)" '
-    /^[0-9][0-9][0-9] \(/ { ev = $1; gone = 0; if (ev != "009") { reason = ""; code = "" } }
-    ev == "009" && /PeriodicRemove/ { gone = 1 }
-    ev == "012" && /\(by user [^)]*\)[[:space:]]*$/ {
-      reason = $0; sub(/^[[:space:]]+/, "", reason)
-      who = $0; sub(/.*\(by user /, "", who); sub(/[@)].*/, "", who) }
-    ev == "012" && $1 == "Code" { code = $2 }
-    END { if (gone && reason != "" && code == "1" && who != me) print reason }' condor.log
-}
 # spent is how long the earlier submissions took, so CONDOR_WAIT_MINUTES counts
 # from the first one.
 attempt=1 spent=0 submitted_at=$SECONDS
@@ -764,8 +749,21 @@ while :; do
   fi
   # Resubmit a job the cluster's side held and periodic_remove then removed
   # (gha#2300: "NFS changes (by user condor)" turned a required check red).
+  # The reason is the hold's when the job's last events are a hold (012) with
+  # code 1, which condor_hold sets, by a user other than this account, and then
+  # the removal (009) by periodic_remove. Every other hold code (the disk
+  # request, a failed transfer) is the job's own and would come back.
   reason=
-  [ -n "$late" ] || [ "$attempt" -gt "$((10#$resubmits))" ] || reason=$(outside_hold)
+  if [ -z "$late" ] && [ "$attempt" -le "$((10#$resubmits))" ] && [ -f condor.log ]; then
+    reason=$(awk -v me="$(id -un)" '
+      /^[0-9][0-9][0-9] \(/ { ev = $1; gone = 0; if (ev != "009") { reason = ""; code = "" } }
+      ev == "009" && /PeriodicRemove/ { gone = 1 }
+      ev == "012" && /\(by user [^)]*\)[[:space:]]*$/ {
+        reason = $0; sub(/^[[:space:]]+/, "", reason)
+        who = $0; sub(/.*\(by user /, "", who); sub(/[@)].*/, "", who) }
+      ev == "012" && $1 == "Code" { code = $2 }
+      END { if (gone && reason != "" && code == "1" && who != me) print reason }' condor.log)
+  fi
   [ -n "$reason" ] || break
   spent=$((SECONDS - submitted_at + 10#$resubmit_secs))
   if [ "$wait_min" != . ]; then
