@@ -162,7 +162,7 @@ jobs:
           # shellcheck disable=SC2086
           missing=$(for p in $APT_PACKAGES; do dpkg -s "$p" > /dev/null 2>&1 || echo "$p"; done)
           if [ -z "$missing" ]; then
-            echo "::notice::All apt packages are already installed; skipping apt."
+            echo "All apt packages are already installed; skipping apt."
             exit 0
           fi
           if ! sudo -n true 2> /dev/null; then
@@ -194,10 +194,10 @@ jobs:
             if ! command -v Rscript > /dev/null 2>&1; then
               echo "::warning::No passwordless sudo and no R on the runner; setup-r will fail. Use a runner image with R (gha#1638)."
             elif Rscript -e 'quit(status = !requireNamespace("pak", quietly = TRUE))' 2> /dev/null; then
-              echo "::notice::No passwordless sudo; using the runner's own R and pak instead of setup-r."
+              echo "No passwordless sudo; using the runner's own R and pak instead of setup-r."
               pre=true
             else
-              echo "::notice::No passwordless sudo and no pak; using the runner's own R with remotes::install_deps in a per-job library."
+              echo "No passwordless sudo and no pak; using the runner's own R with remotes::install_deps in a per-job library."
               pre=true
               echo "R_LIBS_USER=$RUNNER_TEMP/r-library" >> "$GITHUB_ENV"
               mkdir -p "$RUNNER_TEMP/r-library"

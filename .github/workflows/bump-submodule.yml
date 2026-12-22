@@ -71,7 +71,7 @@ jobs:
           echo "old=${old}" >> "$GITHUB_OUTPUT"
           echo "new=${new}" >> "$GITHUB_OUTPUT"
           if [ "$old" = "$new" ]; then
-            echo "::notice::Submodule ${SUBMODULE_PATH} already at ${new}; no bump needed."
+            echo "Submodule ${SUBMODULE_PATH} already at ${new}; no bump needed."
           fi
 
       - name: Open PR if the pointer moved

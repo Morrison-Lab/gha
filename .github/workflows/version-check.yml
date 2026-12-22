@@ -113,10 +113,10 @@ jobs:
             done <<< "$labels"
           fi
           if [ "$HAS_LABEL" = "true" ]; then
-            echo "::notice::Skipping: '$INPUT_LABEL' label present."
+            echo "Skipping: '$INPUT_LABEL' label present."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           elif [ "$HEAD_REF" = "$BUMP_BRANCH" ]; then
-            echo "::notice::Skipping: this is the bump-dev-version automation's own PR."
+            echo "Skipping: this is the bump-dev-version automation's own PR."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"

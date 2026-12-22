@@ -36,7 +36,7 @@ trim_split() {
 
 base_ref="${PFC_BASE_REF:-}"
 if [ -z "$base_ref" ]; then
-  echo "::notice::check-paired-file-change: no base-ref (not a pull request run), so there is no diff to check. Skipping."
+  echo "check-paired-file-change: no base-ref (not a pull request run), so there is no diff to check. Skipping."
   exit 0
 fi
 
@@ -80,7 +80,7 @@ if [ -n "$skip_label" ] && [ -n "${PFC_PR_NUMBER:-}" ]; then
     [ -z "$label" ] && continue
     label_lc="$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]')"
     if [ "$label_lc" = "$skip_lc" ]; then
-      echo "::notice::check-paired-file-change: the PR carries the '$skip_label' label, so the pairing is not required."
+      echo "check-paired-file-change: the PR carries the '$skip_label' label, so the pairing is not required."
       exit 0
     fi
   done <<< "$labels"

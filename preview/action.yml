@@ -451,7 +451,7 @@ runs:
         # shellcheck disable=SC2086
         missing=$(for p in $APT_PACKAGES; do dpkg -s "$p" > /dev/null 2>&1 || echo "$p"; done)
         if [ -z "$missing" ]; then
-          echo "::notice::All apt packages are already installed; skipping apt."
+          echo "All apt packages are already installed; skipping apt."
           exit 0
         fi
         if ! sudo -n true 2> /dev/null; then
@@ -521,7 +521,7 @@ runs:
       run: |
         set -euo pipefail
         if [ -z "${RSPM:-}" ]; then
-          echo "::notice::RSPM is unset, so R keeps its default repositories."
+          echo "RSPM is unset, so R keeps its default repositories."
           exit 0
         fi
         printf '%s\n' 'options(repos = c(CRAN = Sys.getenv("RSPM")))' >> "$HOME/.Rprofile"

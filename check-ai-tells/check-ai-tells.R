@@ -480,7 +480,7 @@ main <- function() {
     }
     diff_map <- parse_git_diff(diff_res)
     if (length(diff_map) == 0L) {
-      cat(sprintf("::notice::No modified files found in diff against base ref '%s'.\n", base_ref))
+      cat(sprintf("No modified files found in diff against base ref '%s'.\n", base_ref))
       quit(status = 0)
     }
   }

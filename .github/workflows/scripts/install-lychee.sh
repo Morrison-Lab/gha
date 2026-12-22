@@ -24,14 +24,14 @@ arch="${INSTALL_LYCHEE_ARCH:-$(uname -m)}"
 dest="${INSTALL_LYCHEE_DIR:-${RUNNER_TEMP:?RUNNER_TEMP is required}/lychee/bin}"
 
 if [ "$os" != "Linux" ]; then
-  echo "::notice::No cached lychee install for $os; using lychee-action."
+  echo "No cached lychee install for $os; using lychee-action."
   exit 3
 fi
 
 want="$(awk -v v="$version" -v a="$arch" \
   '$1 !~ /^#/ && $1 == v && $2 == a { print $3 }' "$pins")"
 if [ -z "$want" ]; then
-  echo "::notice::lychee $version on $arch has no pinned digest; using lychee-action."
+  echo "lychee $version on $arch has no pinned digest; using lychee-action."
   exit 3
 fi
 

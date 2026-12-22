@@ -415,7 +415,7 @@ def update_extensions(
     """
     vendored = find_vendored_extensions(extensions_dir)
     if not vendored:
-        print(f"::notice::No vendored Quarto extensions found under '{extensions_dir}'.")
+        print(f"No vendored Quarto extensions found under '{extensions_dir}'.")
         return []
 
     updated_records: List[Dict[str, Any]] = []
@@ -430,7 +430,7 @@ def update_extensions(
         repo = resolve_upstream_repo(ext, repo_map)
         if not repo:
             print(
-                f"::notice::Skipping vendored extension '{ext_name}' at '{rel_path}': "
+                f"Skipping vendored extension '{ext_name}' at '{rel_path}': "
                 f"no upstream repository mapped in 'extension-repos'."
             )
             continue
@@ -444,7 +444,7 @@ def update_extensions(
             continue
 
         if not tags_data or not isinstance(tags_data, list):
-            print(f"::notice::No tags found for {repo}; skipping.")
+            print(f"No tags found for {repo}; skipping.")
             continue
 
         # Parse tags into valid semver candidates
@@ -456,7 +456,7 @@ def update_extensions(
                 semver_tags.append((t_sem, t_name))
 
         if not semver_tags:
-            print(f"::notice::No semver tags found for {repo}; skipping.")
+            print(f"No semver tags found for {repo}; skipping.")
             continue
 
         # Sort tags descending
@@ -466,7 +466,7 @@ def update_extensions(
 
         if current_semver and newest_semver <= current_semver:
             print(
-                f"::notice::Extension '{ext_name}' is already up to date "
+                f"Extension '{ext_name}' is already up to date "
                 f"({current_version_str} >= {newest_version_str})."
             )
             continue
