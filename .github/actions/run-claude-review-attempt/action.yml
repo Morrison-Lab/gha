@@ -765,6 +765,12 @@ runs:
           comment, hiding your verdict and review data inside a code block
           (gha#1021).
 
+          Put every token that starts with an at sign in a code span:
+          a cross-reference (`@mcs:thm-append-length`), a citation key
+          (`@hastie2009esl`), or a package scope (`@types/node`).
+          Outside code, GitHub reads it as a user's name and notifies that
+          person (gha#2656).
+
           Review the PR's content on its own terms, and nothing else
           (gha#2332). CI, check runs, workflow runs, PR previews,
           mergeability, and every other merge-gate state are OUT OF SCOPE:

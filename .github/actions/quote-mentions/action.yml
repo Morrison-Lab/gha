@@ -1,0 +1,27 @@
+name: Quote mentions
+description: >-
+  Puts each `@name` outside code in a file into a `<code>` element, so
+  that posting the file as a comment does not notify the GitHub user who
+  happens to have that name (gha#2656).
+  A cross-reference such as `@mcs:thm-append-length` reads as a mention of
+  the user `mcs`.
+  Rewrites the file in place.
+  A composite action, because the posting job of a reusable workflow runs
+  without this repository's scripts on disk.
+
+inputs:
+  file:
+    description: Path to the comment text to rewrite.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Put the names in code elements
+      shell: bash
+      env:
+        COMMENT_FILE: ${{ inputs.file }}
+      run: >-
+        python3
+        "$GITHUB_ACTION_PATH/../../workflows/scripts/quote-mentions.py"
+        "$COMMENT_FILE"

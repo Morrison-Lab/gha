@@ -24,6 +24,13 @@ on its own changes nothing. Without them a repo with the agent off has no
 mention path, and the phrasing people reach for silently does nothing. Leave the
 variable unset while the agent is live, or the mention is answered twice.
 
+GitHub reads `@name` in a comment as the user with that name, and notifies that person.
+A review of a notes repository is full of such names,
+because a cross-reference (`@mcs:thm-append-length`) and a citation key (`@hastie2009esl`) look the same.
+So the workflow puts each one that is outside code into a `<code>` element before it posts,
+and the prompt asks the reviewer to write them in code spans.
+`@claude`, `@codex`, and `@copilot` stay as they are.
+
 ## Inputs
 
 | Input                 | Type    | Default                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
