@@ -41,7 +41,7 @@ Configuration (environment variables, set by the composite action):
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -268,7 +268,16 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool, min_words: int = _DEFAULT_MIN_WORDS) -> Report:
+              whole_tree: bool, min_words: int = _DEFAULT_MIN_WORDS,
+              check: Optional[Callable[..., List[Finding]]] = None) -> Report:
+    """Check the tracked pages; ``check`` replaces ``check_file``.
+
+    ``check-back-references`` loads this script and passes its own ``check``,
+    called as ``check(path, lines, touched)``.
+    """
+    if check is None:
+        def check(path: str, lines: List[str], touched: Optional[Set[int]]) -> List[Finding]:
+            return check_file(path, lines, touched, min_words)
     paths = diffscope.git_paths(["ls-files", "--", *globs])
     if paths is None:
         return Report([], True)
@@ -292,8 +301,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             continue
         content = diffscope.read_lines(rel)
         if content is not None:
-            findings.extend(check_file(
-                rel, content, None if touched is None else touched[rel], min_words))
+            findings.extend(check(rel, content, None if touched is None else touched[rel]))
     return Report(sorted(findings), False)
 
 
