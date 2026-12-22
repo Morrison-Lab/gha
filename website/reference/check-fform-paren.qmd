@@ -23,6 +23,8 @@ The delimiter is read from the f form's defining line,
 following `\def` aliases;
 an f form whose delimiter cannot be read is never suggested.
 So `\log\abs{x}` passes when `\logf` builds in `\cb`.
+An f form that prints another symbol than the macro does is not suggested either:
+`\hff` prints theta-hat, so it is no replacement for `\hf\paren{x}`.
 Each finding reports the file, the line,
 and the suggestion `\name\paren{...} -> \namef{...}`,
 with the delimiter macro as written in place of `\paren`.
