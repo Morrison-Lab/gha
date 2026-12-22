@@ -14,11 +14,19 @@ is nested inside that example's or exercise's div.
 - **Uncited.**
   No `@fig-id`, and no `[text](#fig-id)` link,
   appears on the page outside the figure itself.
-  A citation on another page does not count.
+  A citation on another page, or in another figure's caption, does not count.
 - **Unnested.**
   The figure is not inside an `#exm-`, `#exr-` or `#sol-` div,
-  and the nearest non-blank line before it closes one.
-  A figure that several examples share follows prose, so it is not flagged.
+  and either the nearest non-blank line before it closes one,
+  or every citation of it is inside one such div that ended before the figure.
+  A figure that several examples share follows prose, so it is not flagged,
+  and neither is a figure shown before the example that cites it.
+
+The check reads each page with its `include` subfiles in place,
+so a citation in one subfile counts for a figure in another.
+A figure that two pages include is judged on each of them.
+An added `include` line puts the figures it brings in in scope,
+and a subfile that no page includes is read alone.
 
 A figure is a div or image labelled `{#fig-id}`,
 or a code chunk with `#| label: fig-id`.

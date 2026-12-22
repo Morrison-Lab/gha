@@ -12,8 +12,10 @@ Two findings, each reported for a figure that holds a line the diff adds:
 - **Uncited.** No ``@fig-id`` (or ``](#fig-id)`` link) appears on the page
   outside the figure itself.
 - **Unnested.** The figure is not inside an ``#exm-``, ``#exr-`` or ``#sol-``
-  div, and the nearest non-blank line before it closes one. A figure shared by
-  several examples sits outside every div and follows prose, so it is not hit.
+  div, and either the nearest non-blank line before it closes one, or every
+  citation of it sits inside one such div that ended before the figure. A
+  figure shared by several examples sits outside every div and follows prose,
+  so it is not hit, and neither is one the page shows before the example.
 
 What counts as a figure: a div or image labelled ``{#fig-id}``, or a code chunk
 with ``#| label: fig-id``. A figure inside a code fence, an HTML comment or a
@@ -29,7 +31,12 @@ helpers come from ``check-one-div-per-subfile``:
   far from the figure; a figure is reported only when its span holds an added
   line. No base ref, or an uncomputable diff, skips with a warning.
   ``FPL_WHOLE_TREE=true`` measures a corpus.
-- **Per page, not per site.** A citation on another page does not count.
+- **Per page, not per site.** A citation on another page does not count. A
+  page is read with its ``{{< include >}}`` subfiles in place (gha#2001,
+  gha#2529), through ``build-dependency-graph``'s ``expand_traced``, so a
+  figure in its own subfile is judged on each page that includes it. A subfile
+  no page includes is read alone. An added include line puts the figures it
+  brings in in scope.
 - **Fails by default** (``FPL_FAIL`` defaults to true).
 
 Configuration (environment variables, set by the composite action):
@@ -40,7 +47,8 @@ import importlib.util
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from pathlib import Path
+from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -50,10 +58,10 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 
-def _load_sibling(name: str):
-    """Import a sibling check's script, whose directory name has hyphens."""
+def _load_sibling(name: str, script: str = ""):
+    """Import a sibling directory's script, whose name may have hyphens."""
     here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(here, os.pardir, name, name + ".py")
+    path = os.path.join(here, os.pardir, name, (script or name) + ".py")
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -61,6 +69,7 @@ def _load_sibling(name: str):
 
 
 ods = _load_sibling("check-one-div-per-subfile")
+bdg = _load_sibling("build-dependency-graph", "build_dependency_graph")
 
 # The git and file helpers come from check-common (gha#1856);
 # the div and fence parsing still comes from check-one-div-per-subfile.
@@ -81,6 +90,10 @@ UNCITED = ("Figure {id} is never cited. Fix: cite it with @{id} in a sentence "
 UNNESTED = ("Figure {id} sits directly after an example or exercise div "
             "instead of inside it. Fix: move it into that div, or add "
             "<!-- figure-placement: allow --> if several examples share it")
+OTHER_DIV = ("Figure {id} is cited only inside one example or exercise div, but "
+             "sits after it. Fix: move it into that div, cite it in the prose "
+             "too, or add <!-- figure-placement: allow --> if it needs a place "
+             "of its own")
 
 
 class Figure(NamedTuple):
@@ -91,16 +104,19 @@ class Figure(NamedTuple):
     after_owner: bool     # nearest non-blank line before it closes one
 
 
-def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str]]:
-    """Figures outside comments, and the page text with figures' own lines
-    blanked, which is where a citation is looked for."""
+def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str], List[int]]:
+    """Figures outside comments, the page text with figures' own lines blanked,
+    which is where a citation is looked for, and for each line the line that
+    opens the outermost example, exercise or solution div around it (else 0)."""
     fence: Optional[Tuple[str, int, int, Optional[str]]] = None
     in_comment = False
     stack: List[Tuple[int, str, Optional[str]]] = []
     closed_owner: Dict[int, bool] = {}
     figures: List[Figure] = []
     prose = list(lines)
+    owners = [0] * len(lines)
     for idx, raw in enumerate(lines):
+        owners[idx] = next((n for n, a, _ in stack if OWNER_RE.search(a)), 0)
         if fence is None:
             raw, in_comment = ods.strip_comments(raw, in_comment)
         m = ods.FENCE_RE.match(raw)
@@ -143,7 +159,7 @@ def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str]]:
             figures.append(_make(idx + 1, idx + 1, im.group(1), stack,
                                  after_owner(idx + 1, lines, closed_owner)))
             prose[idx] = ""
-    return figures, prose
+    return figures, prose, owners
 
 
 def after_owner(start: int, lines: List[str],
@@ -161,26 +177,72 @@ def _make(start: int, end: int, ident: str,
     return Figure(start, end, ident, owned, after and not owned)
 
 
-def cited(ident: str, prose: List[str]) -> bool:
+def citations(ident: str, prose: List[str]) -> List[int]:
+    """The 0-based lines that cite the figure."""
     pat = re.compile(r"@" + re.escape(ident) + r"(?![\w:.-]*\w)|\]\(#" + re.escape(ident) + r"\)")
-    return any(pat.search(line) for line in prose)
+    return [i for i, line in enumerate(prose) if pat.search(line)]
 
 
 def scan_file(lines: List[str], keep: Optional[Set[int]]
-              ) -> Tuple[List[Tuple[Figure, str]], int]:
+              ) -> Tuple[List[Tuple[Figure, str]], List[Figure]]:
     """(figure, message) for each finding on a kept line, and figures seen."""
-    figures, prose = scan_figures(lines)
+    figures, prose, owners = scan_figures(lines)
     out: List[Tuple[Figure, str]] = []
     for fig in figures:
         if any(ALLOW_RE.search(line) for line in lines[fig.start - 1:fig.end]):
             continue
         if keep is not None and not any(fig.start <= n <= fig.end for n in keep):
             continue
-        if not cited(fig.ident, prose):
+        citing = {owners[i] for i in citations(fig.ident, prose)}
+        if not citing:
             out.append((fig, UNCITED.format(id=fig.ident)))
         if fig.after_owner:
             out.append((fig, UNNESTED.format(id=fig.ident)))
-    return out, len(figures)
+        elif not fig.owned and len(citing) == 1 and 0 < max(citing) < fig.start:
+            out.append((fig, OTHER_DIV.format(id=fig.ident)))
+    return out, figures
+
+
+class Line(NamedTuple):
+    """One line of a page with its includes in place."""
+
+    text: str
+    rel: str                     # the file that holds it
+    number: int                  # 1-based in that file
+    via: Tuple[Tuple[str, int], ...]  # the include lines that brought it in
+
+
+def expand_page(rel: str) -> List[Line]:
+    """The page's lines, included subfiles in place of their shortcodes."""
+    def name(path: Path) -> str:
+        return os.path.relpath(path, root).replace(os.sep, "/")
+
+    root = Path.cwd().resolve()
+    page = (root / rel).resolve()
+    return [Line(text, name(src), n, tuple((name(p), k) for p, k in via))
+            for text, src, n, via in bdg.expand_traced(page, (page,))]
+
+
+def pages_with(wanted: Set[str]) -> Iterator[List[Line]]:
+    """Each page holding a wanted file, then each wanted file no page holds.
+
+    A page is a tracked .qmd that Quarto renders by itself: no part of its path
+    starts with an underscore.
+    """
+    if not wanted:
+        return
+    left = set(wanted)
+    for rel in diffscope.git_paths(["ls-files", "--", "*.qmd"]) or []:
+        if any(part.startswith("_") for part in rel.split("/")) or not os.path.isfile(rel):
+            continue
+        page = expand_page(rel)
+        held = {line.rel for line in page} | {rel}
+        if held & wanted:
+            left -= held
+            yield page
+    for rel in sorted(left):
+        if os.path.isfile(rel):
+            yield expand_page(rel)
 
 
 class Report(NamedTuple):
@@ -218,19 +280,23 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             wanted[rel] = {n for n, text in numbered.items()
                            if text.strip() and text not in deleted}
 
-    findings: List[Tuple[str, int, str]] = []
-    files = lines = seen = 0
-    for rel in sorted(wanted):
-        content = diffscope.read_lines(rel)
-        if content is None:
-            continue
-        files += 1
-        keep = wanted[rel]
-        lines += len(content) if keep is None else len(keep)
-        found, n = scan_file(content, keep)
-        seen += n
-        findings.extend((rel, fig.start, msg) for fig, msg in found)
-    return Report(findings, files, lines, seen, False)
+    def added(rel: str, number: int) -> bool:
+        return rel in wanted and (wanted[rel] is None or number in wanted[rel])
+
+    findings: Set[Tuple[str, int, str]] = set()
+    seen: Set[Tuple[str, int]] = set()
+    lines: Set[Tuple[str, int]] = set()
+    for page in pages_with(set(wanted)):
+        lines |= {(ln.rel, ln.number) for ln in page if added(ln.rel, ln.number)}
+        keep = {i for i, ln in enumerate(page, start=1)
+                if added(ln.rel, ln.number) or any(added(*v) for v in ln.via)}
+        found, figures = scan_file([ln.text for ln in page], keep)
+        seen |= {(page[f.start - 1].rel, page[f.start - 1].number) for f in figures}
+        for fig, msg in found:
+            at = page[fig.start - 1]
+            if not diffscope.ignored(at.rel, ignores):
+                findings.add((at.rel, at.number, msg))
+    return Report(sorted(findings), len(wanted), len(lines), len(seen), False)
 
 
 def main() -> int:
