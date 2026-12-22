@@ -6,6 +6,7 @@ reusable workflow and the script must agree on.
 """
 
 import importlib.util
+import subprocess
 from pathlib import Path
 
 _DIR = Path(__file__).resolve().parent.parent
@@ -102,6 +103,181 @@ def test_diff_scope_only_reports_touched_figures():
     text = "::: {#fig-a}\n![](a.png)\n:::\n\n::: {#fig-b}\n![](b.png)\n:::\n"
     assert [i for i, _ in messages(text, keep={6})] == ["fig-b"]
     assert messages(text, keep={4}) == []
+
+
+EXAMPLE = "::: {#exm-a}\nSee @fig-a.\n:::\n"
+FIGURE = "::: {#fig-a}\n![](a.png)\n:::\n"
+
+
+def test_figure_cited_only_by_an_earlier_example_is_unnested():
+    found = messages(EXAMPLE + "\n{{< slidebreak >}}\n\n" + FIGURE)
+    assert [m for _, m in found] == [
+        "Figure fig-a is cited only inside one example or exercise div, but sits after it."]
+
+
+def test_figure_also_cited_elsewhere_is_clean():
+    other = EXAMPLE.replace("exm-a", "exm-b")
+    for more in (other, "Prose cites @fig-a.\n"):
+        assert messages(EXAMPLE + more + "\nProse.\n\n" + FIGURE) == []
+
+
+def test_figure_before_the_example_that_cites_it_is_clean():
+    assert messages("Prose.\n\n" + FIGURE + "\n" + EXAMPLE) == []
+
+
+def site(tmp_path, monkeypatch, files, edit=None, ignore=()):
+    """Run the check over ``files``, diffing ``edit`` against them when given."""
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       cwd=tmp_path, check=True, capture_output=True)
+
+    def write(contents):
+        for name, text in contents.items():
+            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+            if text is None:
+                (tmp_path / name).unlink()
+                continue
+            (tmp_path / name).write_bytes(text if isinstance(text, bytes) else text.encode())
+        git("add", "-A")
+        git("commit", "-qm", "x")
+
+    tmp_path.mkdir(exist_ok=True)
+    monkeypatch.chdir(tmp_path)
+    git("init", "-q")
+    write(files)
+    if edit:
+        write(edit)
+    report = fpl.run_check("HEAD~1" if edit else "", ["*.qmd"],
+                           fpl.diffscope.compile_ignores(list(ignore)), not edit)
+    assert not report.skipped
+    return [(rel, line, msg.split(" Fix")[0]) for rel, line, msg in report.findings]
+
+
+def test_citation_in_the_including_subfile_counts(tmp_path, monkeypatch):
+    """gha#2529: the example subfile cites the figure subfile it includes."""
+    assert site(tmp_path, monkeypatch, {
+        "chapters/page.qmd": "{{< include _sub/_exm-a.qmd >}}\n",
+        "chapters/_sub/_exm-a.qmd":
+            "::: {#exm-a}\nAs @fig-a shows.\n\n{{< include _sub/_fig-a.qmd >}}\n:::\n",
+        "chapters/_sub/_fig-a.qmd": FIGURE,
+    }) == []
+
+
+def test_figure_included_after_its_example_is_flagged(tmp_path, monkeypatch):
+    """gha#2001: the page includes the example, then its figure."""
+    page = ("{{< include _sub/_exm-a.qmd >}}\n\n{{< slidebreak >}}\n\n"
+            "{{< include _sub/_fig-a.qmd >}}\n")
+    found = site(tmp_path, monkeypatch, {"index.qmd": "Hello.\n"}, {
+        "page.qmd": page, "_sub/_exm-a.qmd": EXAMPLE, "_sub/_fig-a.qmd": FIGURE})
+    assert found == [("_sub/_fig-a.qmd", 1, "Figure fig-a is cited only inside one "
+                      "example or exercise div, but sits after it.")]
+
+
+def test_each_page_that_includes_a_figure_must_cite_it(tmp_path, monkeypatch):
+    include = "{{< include _fig-a.qmd >}}\n"
+    found = site(tmp_path, monkeypatch, {
+        "a.qmd": "See @fig-a.\n\n" + include, "b.qmd": include, "_fig-a.qmd": FIGURE})
+    assert found == [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
+
+
+def test_added_include_line_puts_its_figure_in_scope(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "_fig-a.qmd": FIGURE, "_fig-b.qmd": FIGURE.replace("fig-a", "fig-b")}
+    found = site(tmp_path, monkeypatch, files,
+                 {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n"})
+    assert found == [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
+
+
+def test_untouched_figure_on_a_touched_page_is_not_reported(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
+    assert site(tmp_path, monkeypatch, files,
+                {"page.qmd": "New prose.\n\n{{< include _fig-a.qmd >}}\n"}) == []
+
+
+def test_subfile_no_page_includes_is_read_alone(tmp_path, monkeypatch):
+    found = site(tmp_path, monkeypatch, {"page.qmd": "Prose.\n", "_fig-a.qmd": FIGURE})
+    assert found == [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
+
+
+def test_citation_in_code_or_a_comment_does_not_count():
+    figure = "\n::: {#fig-a}\n![](a.png)\n:::\n"
+    for hidden in ("<!-- See @fig-a. -->\n", "<!--\nSee @fig-a.\n-->\n",
+                   "```\nSee @fig-a.\n```\n", "Write `@fig-a` to cite it.\n"):
+        assert len(messages(hidden + figure)) == 1, hidden
+
+
+def test_subfile_included_only_by_an_unrendered_subfile(tmp_path, monkeypatch):
+    """The citing subfile is on no page, but it still discusses the figure."""
+    assert site(tmp_path, monkeypatch, {
+        "page.qmd": "Prose.\n", "_fig-a.qmd": FIGURE,
+        "_exm-a.qmd": "::: {#exm-a}\nSee @fig-a.\n\n{{< include _fig-a.qmd >}}\n:::\n"}) == []
+
+
+def test_subfiles_that_include_each_other_are_still_read(tmp_path, monkeypatch):
+    found = site(tmp_path, monkeypatch, {
+        "page.qmd": "Prose.\n", "_fig-a.qmd": FIGURE + "\n{{< include _b.qmd >}}\n",
+        "_b.qmd": "{{< include _fig-a.qmd >}}\n"})
+    assert found == [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
+
+
+def test_ignored_page_does_not_judge_the_figures_it_includes(tmp_path, monkeypatch):
+    include = "{{< include _fig-a.qmd >}}\n"
+    only = {"drafts/b.qmd": "{{< include /_fig-a.qmd >}}\n", "_quarto.yml": "", "_fig-a.qmd": FIGURE}
+    assert len(site(tmp_path / "x", monkeypatch, only)) == 1
+    assert site(tmp_path / "y", monkeypatch, only, ignore=["drafts/**"]) == []
+    both = {**only, "a.qmd": "See @fig-a.\n\n" + include}
+    assert site(tmp_path / "z", monkeypatch, both, ignore=["drafts/**"]) == []
+
+
+def test_unreadable_page_does_not_stop_the_check(tmp_path, monkeypatch):
+    """A page that is not UTF-8, and an include that names a directory."""
+    found = site(tmp_path, monkeypatch, {
+        "latin.qmd": b"na\xefve\n", "dir.qmd": "{{< include sub >}}\n",
+        "sub/_fig-a.qmd": FIGURE})
+    assert found == [("sub/_fig-a.qmd", 1, "Figure fig-a is never cited.")]
+
+
+def test_line_numbers_are_those_git_reports(tmp_path, monkeypatch):
+    found = site(tmp_path, monkeypatch, {"page.qmd": "a\x0cb\u2028c\n\n" + FIGURE})
+    assert [line for _, line, _ in found] == [3]
+
+
+def test_figure_through_a_subfile_of_only_include_lines(tmp_path, monkeypatch):
+    files = {"page.qmd": "See @fig-a.\n\n{{< include _wrap.qmd >}}\n",
+             "_wrap.qmd": "{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
+    assert site(tmp_path / "whole", monkeypatch, files) == []
+    assert site(tmp_path / "diff", monkeypatch, {**files, "_wrap.qmd": "Soon.\n"},
+                {"_wrap.qmd": files["_wrap.qmd"]}) == []
+
+
+def test_touched_figure_is_read_in_its_untouched_outer_subfile(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "_fig-a.qmd": FIGURE,
+             "_exm-a.qmd": "::: {#exm-a}\nSee @fig-a.\n\n{{< include _fig-a.qmd >}}\n:::\n"}
+    assert site(tmp_path, monkeypatch, files,
+                {"_fig-a.qmd": FIGURE.replace("a.png", "b.png")}) == []
+
+
+def test_renamed_subfile_does_not_sweep_in_its_figures(tmp_path, monkeypatch):
+    section = "A section.\n\nWith text.\n\n" + FIGURE
+    assert site(tmp_path, monkeypatch,
+                {"page.qmd": "{{< include _sec.qmd >}}\n", "_sec.qmd": section},
+                {"page.qmd": "{{< include _section.qmd >}}\n", "_section.qmd": section,
+                 "_sec.qmd": None}) == []
+
+
+def test_include_inside_a_code_block_is_not_expanded(tmp_path):
+    """A fence closes only on its own mark, so an inner one changes nothing."""
+    (tmp_path / "_a.qmd").write_text("A.\n")
+    include = "{{< include _a.qmd >}}\n"
+    for fence, inner in (("~~~", ""), ("````", "```\n"), ("~~~", "```\n")):
+        page = tmp_path / "page.qmd"
+        page.write_text(f"{fence}\n{inner}{include}{fence}\n{include}")
+        read = [(text, src.name) for text, src, _, _ in fpl.bdg.expand_traced(page)]
+        assert read[-3:] == [(include.strip(), "page.qmd"), (fence, "page.qmd"),
+                             ("A.", "_a.qmd")], (fence, inner)
+
+
+def test_unclosed_comment_does_not_hide_later_figures():
+    assert len(messages("Text.\n<!-- todo\n\n::: {#fig-a}\n![](a.png)\n:::\n")) == 1
 
 
 def test_no_base_ref_skips_instead_of_scanning():
