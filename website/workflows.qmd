@@ -119,6 +119,8 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   three scopes selected by `scope`: the files a pull request changed (default),
   a whole package (`lintr::lint_package()`), or a whole project
   (`lintr::lint_dir()`). lintr is installed from CRAN, not GitHub HEAD.
+  `linter-call: dir` makes the default scope read the `.qmd` pages of a Quarto
+  site that is also an R package.
 - `check-formatting.yml` runs `air format --check -- <path>` via
   [posit-dev/setup-air](https://github.com/posit-dev/setup-air).
   [Air](https://posit-dev.github.io/air/) is Posit's R formatter, a Rust

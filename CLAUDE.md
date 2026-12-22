@@ -3704,7 +3704,8 @@ is the pagination pin -- `pr_changed_paths` never calls `gh::gh`),
 dotfile exclusions (an unchanged `.lintr.R` is excluded; `.git/` is not
 listed), and -- when lintr is installed from CRAN -- the
 `changed-files` exclusion pattern plus the DESCRIPTION vs no-DESCRIPTION
-split (`lint_package` vs `lint_dir`).
+split (`lint_package` vs `lint_dir`), and the `linter-call` input that
+overrides it, so a Quarto site with a `DESCRIPTION` can lint its `.qmd` chunks (gha#2534).
 Those lintr cases `setwd()` into the fixture and pass GitHub-shaped
 repo-relative filenames (`dirty.R`, `pkg/R/bad.R`), because
 `rel_to_path()` prefix-matches against `path` and an absolute

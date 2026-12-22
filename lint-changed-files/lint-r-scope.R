@@ -1,3 +1,4 @@
+# check-one-function-per-file: allow-multiple
 # Helpers for lint-changed-files: choose a lintr scope and, for changed-files,
 # build the exclusion list from a pull request's file list.
 #
@@ -7,7 +8,10 @@
 #   project       -- lintr::lint_dir() over the whole project (qwt / qbt)
 #
 # changed-files uses lint_package() when path holds a DESCRIPTION (rpt) and
-# lint_dir() otherwise (win / qwt). The exclusion list is the r-lib pattern
+# lint_dir() otherwise (win / qwt), unless `linter_call` names one of them:
+# lint_package() reads only a package's own directories, so a Quarto site that
+# is also an R package needs lint_dir() for the chunks in its .qmd pages
+# (gha#2534). The exclusion list is the r-lib pattern
 # (lint everything except files this PR did not change), with two bugs in the
 # upstream example closed here:
 #   * gh::gh(..., .limit = Inf) so files past the first API page are not
@@ -16,6 +20,7 @@
 #     is excluded rather than linted on every PR (qwt's all.files fix).
 
 VALID_SCOPES <- c("changed-files", "package", "project")
+VALID_LINTER_CALLS <- c("auto", "package", "dir")
 
 validate_scope <- function(scope) {
   if (!scope %in% VALID_SCOPES) {
@@ -29,6 +34,32 @@ validate_scope <- function(scope) {
     )
   }
   invisible(scope)
+}
+
+# The package and project scopes each fix the lintr call, so another choice
+# there is an error rather than an input that is silently ignored.
+validate_linter_call <- function(linter_call, scope) {
+  if (!linter_call %in% VALID_LINTER_CALLS) {
+    stop(
+      sprintf(
+        "Unknown linter-call %s; must be one of: %s.",
+        encodeString(linter_call, quote = "'"),
+        paste(VALID_LINTER_CALLS, collapse = ", ")
+      ),
+      call. = FALSE
+    )
+  }
+  if (linter_call != "auto" && scope != "changed-files") {
+    stop(
+      sprintf(
+        "linter-call=%s applies only to scope=changed-files, not scope=%s.",
+        linter_call,
+        scope
+      ),
+      call. = FALSE
+    )
+  }
+  invisible(linter_call)
 }
 
 normalize_rel_path <- function(path) {
@@ -86,6 +117,20 @@ has_description <- function(path) {
   file.exists(file.path(normalize_rel_path(path), "DESCRIPTION"))
 }
 
+require_description <- function(path, setting) {
+  if (!has_description(path)) {
+    stop(
+      sprintf(
+        "%s requires a DESCRIPTION file at %s.",
+        setting,
+        encodeString(path, quote = "'")
+      ),
+      call. = FALSE
+    )
+  }
+  invisible(path)
+}
+
 apply_linter_file <- function(linter_file) {
   if (nzchar(linter_file)) {
     options(lintr.linter_file = linter_file)
@@ -102,21 +147,15 @@ empty_lints <- function() {
 lint_with_scope <- function(scope,
                             path = ".",
                             pr_files = NULL,
-                            linter_file = "") {
+                            linter_file = "",
+                            linter_call = "auto") {
   validate_scope(scope)
+  validate_linter_call(linter_call, scope)
   apply_linter_file(linter_file)
   path <- normalize_rel_path(path)
 
   if (identical(scope, "package")) {
-    if (!has_description(path)) {
-      stop(
-        sprintf(
-          "scope=package requires a DESCRIPTION file at %s.",
-          encodeString(path, quote = "'")
-        ),
-        call. = FALSE
-      )
-    }
+    require_description(path, "scope=package")
     return(lintr::lint_package(path))
   }
   if (identical(scope, "project")) {
@@ -129,12 +168,15 @@ lint_with_scope <- function(scope,
       call. = FALSE
     )
   }
+  if (identical(linter_call, "package")) {
+    require_description(path, "linter-call=package")
+  }
   changed <- rel_to_path(pr_changed_paths(pr_files), path)
   if (length(changed) == 0L) {
     return(empty_lints())
   }
   exclusions <- changed_file_exclusions(list_project_files(path), changed)
-  if (has_description(path)) {
+  if (linter_call != "dir" && has_description(path)) {
     lintr::lint_package(path, exclusions = exclusions)
   } else {
     lintr::lint_dir(path, exclusions = exclusions)

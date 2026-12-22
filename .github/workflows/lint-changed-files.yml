@@ -21,6 +21,16 @@ on:
         description: Path to the R package or project root.
         type: string
         default: '.'
+      linter-call:
+        description: >-
+          In changed-files scope, which lintr function reads the changed files:
+          'package' (lintr::lint_package(), which reads only a package's own
+          directories, such as R/, tests/, and vignettes/), 'dir'
+          (lintr::lint_dir(), which reads every directory, .qmd and .Rmd chunks
+          included), or 'auto' (package when path has a DESCRIPTION, else dir).
+          Set 'dir' for a Quarto site that is also an R package.
+        type: string
+        default: 'auto'
       linter-file:
         description: >-
           Path to a lintr config ('.lintr' or '.lintr.R'). Empty lets lintr
@@ -108,6 +118,7 @@ jobs:
         with:
           scope: ${{ inputs.scope }}
           path: ${{ inputs.path }}
+          linter-call: ${{ inputs.linter-call }}
           linter-file: ${{ inputs.linter-file }}
           install-quarto: ${{ inputs.install-quarto }}
           use-renv: ${{ inputs.use-renv }}

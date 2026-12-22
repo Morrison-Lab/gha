@@ -38,12 +38,31 @@ and runs lintr at the requested scope.
 
 `changed-files` requires a `pull_request` event. It lints with
 `lint_package()` when `path` holds a `DESCRIPTION` (the rpt form) and with
-`lint_dir()` otherwise (the win/qwt form). Unchanged files are passed as
+`lint_dir()` otherwise (the win/qwt form);
+`linter-call` picks one of them directly.
+Unchanged files are passed as
 lintr `exclusions`, including dotfiles, so an unchanged `.lintr.R` is not
 re-linted on every PR. The GitHub API call uses `.limit = Inf` so a PR that
 changes more files than one API page is not silently under-linted.
 
 `package` and `project` can run on `push` as well as `pull_request`.
+
+## Quarto sites that are also R packages {#quarto-sites}
+
+`lint_package()` reads only a package's own directories:
+`R/`, `tests/`, `inst/`, `vignettes/`, `data-raw/`, `demo/`, and `exec/`.
+A Quarto site with a `DESCRIPTION` keeps its R chunks elsewhere,
+such as in `chapters/*.qmd`,
+so the default never lints them.
+Set `linter-call: 'dir'` to lint every changed file lintr can read,
+in any directory.
+
+That setting still reports every lint in a changed page, old ones included.
+To report only the lints on lines the pull request changed,
+use [`lint-changed-lines.yml`](lint-changed-lines.qmd)
+with a `file-pattern` that matches `.qmd` files instead.
+Pick `linter-call: 'dir'` for a site whose pages are already free of lints,
+and `lint-changed-lines.yml` for one with a backlog.
 
 ## Inputs
 
@@ -51,6 +70,7 @@ changes more files than one API page is not silently under-linted.
 | -------------------- | ------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `scope`              | string  | `'changed-files'`  | What to lint: `changed-files`, `package`, or `project`.                                                                                                           |
 | `path`               | string  | `'.'`              | Path to the R package or project root (the directory holding `DESCRIPTION`, when there is one).                                                                   |
+| `linter-call`        | string  | `'auto'`           | In `changed-files` scope, `package` lints with `lint_package()`, `dir` with `lint_dir()`, and `auto` picks `package` when `path` has a `DESCRIPTION`. Any value but `auto` is an error in the other scopes. |
 | `linter-file`        | string  | `''`               | Path to a lintr config (`.lintr` or `.lintr.R`). Empty lets lintr auto-detect `.lintr` / `.lintr.R`.                                                              |
 | `install-quarto`     | boolean | `false`            | Install Quarto when setting up R dependencies.                                                                                                                    |
 | `use-renv`           | boolean | `false`            | Restore dependencies with `renv` (`setup-renv`) instead of DESCRIPTION-based `setup-r-dependencies`.                                                              |
@@ -90,6 +110,7 @@ jobs:
     # with:
     #   scope: 'changed-files'  # or 'package' / 'project'
     #   path: '.'               # R package or project root
+    #   linter-call: 'auto'     # 'dir' for a Quarto site that is also an R package
     #   linter-file: ''         # empty: lintr auto-detects .lintr / .lintr.R
     #   install-quarto: false   # true to install Quarto with R dependencies
     #   use-renv: false         # true to restore dependencies with setup-renv
@@ -106,7 +127,7 @@ See the [`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
 directory for the full caller stub (`lint-changed-files.yml`).
 
 Pin `@v3`: this capability does not exist at `@v1`,
-and `@v2` lacks its `preinstalled-toolchain` input.
+and `@v2` lacks its `preinstalled-toolchain` and `linter-call` inputs.
 
 [r-lib-lint-changed-files]: https://github.com/r-lib/actions/blob/v2/examples/lint-changed-files.yaml
 [indrajeet-lint]: https://github.com/IndrajeetPatil/workflows/blob/main/.github/workflows/lint.yaml
