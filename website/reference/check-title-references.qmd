@@ -20,10 +20,23 @@ The check flags a Markdown link on a line the pull request adds when both hold:
   A lowercase concept link such as `[logistic regression](logistic-regression.qmd)`
   is prose, not a title.
   For a bare page link, it equals the `title:` of the page.
+  The target can also be an exercise, example, solution, remark, or result div
+  (`#exr-`, `#exm-`, `#sol-`, `#rem-`, `#thm-`, and so on),
+  on this site or on another lab site,
+  linked by its Pages URL or as `@mcs:thm-x`.
+  The check reads another site's titles from its published `anchor-index.json`,
+  and warns when it cannot read one.
+  That file holds math with the macros expanded,
+  so a title that uses a macro is not matched on another site.
+  The case of a link to a div does not matter,
+  and a div title of four words or fewer never counts,
+  so `the [chain rule](#thm-chain-rule)` passes as the name of a result.
 - **No content type beside it.**
   No type word sits immediately before the link or immediately after it.
   The type words are section, subsection, chapter, page, part, appendix,
   lecture, handout, unit, and module.
+  For a div, they are the names of the kinds of div, such as exercise, example,
+  remark, theorem, and lemma, plus problem, question, note, result, and lab.
   The type word may be followed by "titled", "called", or "named", then by an
   opening quote.
 
@@ -32,12 +45,18 @@ The check does not count:
 - a link on a heading line or a table caption line (`:`), where the link is the
   title itself;
 - a `@sec-` crossref, which renders its own "Section n" label;
-- a link to a `#def-` or `#thm-` div, which targets no heading;
+- a link to a `#def-` div, since a term linked to its definition is ordinary prose;
 - a link inside a code fence, a code span, an HTML comment, or the YAML front matter;
 - a line carrying, or following, `<!-- check-title-references: allow -->`.
 
 The check cannot see a book, article, or video, whose title lives off-site.
 The reviewer instruction in psw covers books, articles, and videos.
+
+Writers: name the kind of content beside the link,
+as in `the [Solve the normal equations by hand](#exr-hand) exercise`,
+or link a phrase that is not the title.
+Reviewers: a link that paraphrases a title passes the check,
+so read whether the reader can tell what kind of content it leads to.
 
 ## Scope
 
@@ -46,7 +65,7 @@ so existing references are not swept.
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked page in full on purpose.
-The heading index always reads every tracked `.qmd` file.
+The title index always reads every tracked `.qmd` file.
 
 ## Inputs
 

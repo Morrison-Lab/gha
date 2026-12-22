@@ -15,8 +15,17 @@ Flagged, on a line the diff adds: a Markdown link to an internal target
 text equals the title of the heading that target names (or, for a bare page
 link, the page's ``title:``), when no type word sits immediately before or
 after the link. A ``@sec-`` crossref renders its own "Section n" label, so it
-passes; a link to a ``#def-`` or ``#thm-`` div does not target a heading, so a
-term link never matches.
+passes.
+
+Also flagged: a link whose text is the title of the exercise, example, remark,
+or result div it targets, here or on another lab site, when no word for that
+kind of div sits beside it (gha#2437, from sds#717). A link targets another
+site by its Pages URL or as ``@mcs:thm-x``, and the title comes from that
+site's published ``anchor-index.json``; a site whose index cannot be read is
+named in a warning. The case of the link text does not matter, and a title of
+four words or fewer never counts, because "the [chain rule](#thm-chain-rule)"
+names a result. A ``#def-`` target never counts: a term linked to its
+definition is ordinary prose.
 
 Not checkable: a book, article or video, whose title lives off-site. The psw
 reviewer instruction covers those.
@@ -36,6 +45,7 @@ Configuration (environment variables, set by the composite action):
 as for ``check-write-idiom`` (see its docstring).
 """
 
+import functools
 import importlib.util
 import os
 import re
@@ -50,6 +60,9 @@ assert _spec is not None and _spec.loader is not None
 engine = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(engine)
 diffscope = engine.diffscope
+sys.path.insert(0, str(_HERE.parent / "check-common"))
+import anchor_index  # noqa: E402
+import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = engine.DEFAULT_GLOBS
 _DEFAULT_FAIL = True
@@ -66,6 +79,22 @@ BEFORE_RE = re.compile(
 AFTER_RE = re.compile(
     r"(?i)^[\"'”’]?\s*(?:" + TYPE_WORDS + r")s?\b"
 )
+DIV_WORDS = (
+    "theorem|lemma|corollary|corollaries|proposition|conjecture|example|"
+    "exercise|problem|question|solution|remark|note|algorithm|result|lab"
+)
+DIV_BEFORE_RE = re.compile(BEFORE_RE.pattern.replace(TYPE_WORDS, DIV_WORDS))
+DIV_AFTER_RE = re.compile(AFTER_RE.pattern.replace(TYPE_WORDS, DIV_WORDS))
+DIV_ID = r"(?:thm|lem|cor|prp|cnj|exm|exr|sol|rem|alg)-[\w.-]+"
+DIV_TARGET_RE = re.compile(r"(?:#|^@(?:[\w.-]+:)?)" + DIV_ID + "$")
+DIV_OPEN_RE = re.compile(r"^ {0,3}:{3,}\s*\{(.*)\}\s*:*\s*$")
+DIV_ATTR_ID_RE = re.compile(r"(?:^|\s)#(" + DIV_ID + r")(?=\s|$)")
+DIV_TITLE_RE = re.compile(
+    r"""(?:^|\s)(?:title|name)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')""")
+SITE_TARGET_RE = re.compile(
+    r"^(?:https?://morrison-lab\.github\.io/([\w.-]+)/[^#]*#|@([\w.-]+):)("
+    + DIV_ID + r")$", re.IGNORECASE)
+MIN_DIV_TITLE_WORDS = 5
 LINK_RE = re.compile(
     r"(?<!!)\[(?P<text>[^\[\]]+)\]\((?P<target>[^)\s]+)(?:\s+\"[^\"]*\")?\)"
 )
@@ -77,6 +106,13 @@ TITLE_RE = re.compile(r"""^title:\s*(?:"(.*)"|'(.*)'|(.*?))\s*$""")
 ADVICE = (
     "name the content type and link only the title, as in 'the [Title](#id) "
     "section' (psw#660), or add <!-- check-title-references: allow -->"
+)
+
+
+DIV_ADVICE = (
+    "name the kind of content and link only the title, as in 'the "
+    "[Title](#exr-id) exercise' (psw#660), or add "
+    "<!-- check-title-references: allow -->"
 )
 
 
@@ -98,6 +134,8 @@ def normalize(text: str) -> str:
     chapter titled "Logistic regression" is ordinary prose (gha#2054).
     """
     plain = re.sub(r"[*_`]", "", text)
+    # A published index holds the curly quotes Pandoc makes.
+    plain = re.sub("[\u2018\u2019]", "'", re.sub("[\u201c\u201d]", '"', plain))
     return re.sub(r"\s+", " ", plain).strip().strip("\"'").rstrip(".:")
 
 
@@ -149,6 +187,57 @@ def file_headings(lines: List[str]) -> Tuple[List[Tuple[str, str]], Optional[str
 _INDEX: Optional[Tuple[Dict[str, Set[str]], Dict[str, str]]] = None
 
 
+def div_titles(lines: List[str]) -> List[Tuple[str, str]]:
+    """(id, normalized title) for each titled exercise, example, or result div.
+
+    The title is the ``title=`` attribute, or the heading that opens the div.
+    """
+    out: List[Tuple[str, str]] = []
+    pending: Optional[str] = None
+    fence: Optional[str] = None
+    in_comment = False
+    for raw in lines:
+        fm = re.match(r"^\s*(`{3,}|~{3,})", raw)
+        if fm:
+            marker = fm.group(1)[0]
+            fence = None if fence == marker else (fence or marker)
+            pending = None
+            continue
+        if fence:
+            continue
+        # The scan masks code spans in a link's text, so mask them here too.
+        raw, in_comment = mdmask.mask_markdown_line(raw, in_comment)
+        opened = DIV_OPEN_RE.match(raw)
+        if opened:
+            named = DIV_TITLE_RE.search(opened.group(1))
+            ident = DIV_ATTR_ID_RE.search(DIV_TITLE_RE.sub("", opened.group(1)))
+            pending = ident.group(1) if ident and not named else None
+            if ident and named:
+                title = re.sub(r"\\([\"'])", r"\1", named.group(1) or named.group(2) or "")
+                out.append((ident.group(1), normalize(title)))
+            continue
+        heading = HEADING_RE.match(raw)
+        if pending and heading:
+            out.append((pending, normalize(ATTR_RE.sub("", heading.group(1)))))
+        if raw.strip():
+            pending = None
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def site_titles(site: str) -> Dict[str, str]:
+    """Div id -> normalized title, from another lab site's published index."""
+    try:
+        data = anchor_index.fetch(site)
+    except anchor_index.IndexUnavailable as err:
+        print(f"::warning::{err}; links to site '{site}' were not checked.")
+        return {}
+    return {
+        ident: normalize(re.sub(r"\\\((.*?)\\\)", r"$\1$", info.get("title") or ""))
+        for ident, info in (data.get("xrefs") or {}).items()
+    }
+
+
 def build_index() -> Tuple[Dict[str, Set[str]], Dict[str, str]]:
     """Anchor -> titles, and file base name -> page title, over tracked qmd."""
     anchors: Dict[str, Set[str]] = {}
@@ -159,7 +248,7 @@ def build_index() -> Tuple[Dict[str, Set[str]], Dict[str, str]]:
         if lines is None:
             continue
         headings, title = file_headings(lines)
-        for anchor, text in headings:
+        for anchor, text in headings + div_titles(lines):
             anchors.setdefault(anchor, set()).add(text)
         if title:
             pages.setdefault(os.path.basename(rel), title)
@@ -176,10 +265,15 @@ def index() -> Tuple[Dict[str, Set[str]], Dict[str, str]]:
 def reset_index() -> None:
     global _INDEX
     _INDEX = None
+    site_titles.cache_clear()
 
 
 def target_titles(target: str) -> Set[str]:
-    """Titles the internal ``target`` names; empty for an external one."""
+    """Titles ``target`` names; empty for one outside the lab's sites."""
+    other = SITE_TARGET_RE.match(target)
+    if other:
+        title = site_titles(other.group(1) or other.group(2)).get(other.group(3))
+        return {title} if title else set()
     if re.match(r"^[a-z][a-z0-9+.-]*:", target, re.IGNORECASE):
         return set()
     anchors, pages = index()
@@ -200,11 +294,19 @@ def _find(masked: str) -> List[Tuple[str, str]]:
         return out
     for m in LINK_RE.finditer(masked):
         text = normalize(m.group("text"))
-        if not text or text not in target_titles(m.group("target")):
+        target = m.group("target")
+        to_div = DIV_TARGET_RE.search(target) is not None
+        if not text or (to_div and len(text.split()) < MIN_DIV_TITLE_WORDS):
             continue
-        if BEFORE_RE.search(masked[:m.start()]) or AFTER_RE.match(masked[m.end():]):
+        titles = target_titles(target)
+        if to_div:
+            text, titles = text.casefold(), {title.casefold() for title in titles}
+        if text not in titles:
             continue
-        out.append(("title-ref", m.group("text")))
+        before, after = (DIV_BEFORE_RE, DIV_AFTER_RE) if to_div else (BEFORE_RE, AFTER_RE)
+        if before.search(masked[:m.start()]) or after.match(masked[m.end():]):
+            continue
+        out.append(("div-title-ref" if to_div else "title-ref", m.group("text")))
         break
     return out
 
@@ -216,6 +318,9 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
 
 
 def format_message(finding: Finding) -> str:
+    if finding.rule == "div-title-ref":
+        return (f"Link text '{finding.phrase}' is the title of the div it links "
+                f"to, with no word for the kind of div beside it. Fix: {DIV_ADVICE}")
     return (f"Link text '{finding.phrase}' is a heading title with no content "
             f"type beside it. Fix: {ADVICE}")
 
@@ -223,7 +328,7 @@ def format_message(finding: Finding) -> str:
 def main() -> int:
     return engine.main(
         scan=scan_file, prefix="CTR_", name="title-references",
-        clean="No link names a heading title without its content type.",
+        clean="No link names a title without its content type.",
         summary="refer to a title without naming its content type.",
         format_finding=format_message, default_fail=_DEFAULT_FAIL)
 

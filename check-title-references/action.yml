@@ -3,7 +3,9 @@ description: >-
   Diff-scoped check that flags a link whose text is the title of a heading
   or page it targets, with no content type (section, chapter, page, ...)
   beside it, when the diff adds the line (Ezra, 2026-11-16, psw#660). Write
-  "the [Title](#id) section", not "[Title](#id)". Code fences, spans and
+  "the [Title](#id) section", not "[Title](#id)". Also flags the title of
+  an exercise, example, remark, or result div, here or on another lab site
+  (gha#2437). Code fences, spans and
   comments are not counted. Fails by default.
 inputs:
   python-version:
