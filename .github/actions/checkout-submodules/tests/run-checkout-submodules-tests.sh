@@ -97,7 +97,7 @@ rm -f "$tmp/home-config.lock"
 mapfile -t later < <(cat "$tmp/github-env")
 later=(env GIT_CONFIG_GLOBAL="$tmp/home-config" GIT_CONFIG_KEY_0=gha.earlier GIT_CONFIG_VALUE_0=kept
   "${later[@]}")
-want="https://x-access-token:new@github.com/o/r"
+want="https://x-access-token:new@github.com/o/r"  # phi-allow
 got=$("${later[@]}" git ls-remote --get-url https://github.com/o/r)
 nested=$("${later[@]}" git -C "$tmp/work" submodule --quiet foreach 'git ls-remote --get-url https://github.com/o/r' | sort -u)
 earlier=$("${later[@]}" git config gha.earlier)
