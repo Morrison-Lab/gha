@@ -13,7 +13,9 @@ Which words are terms: the check learns them from the corpus itself.
    bold terms, with parenthetical aliases ("also called" glosses) split out.
 2. Each link whose target ends in `#def-...` contributes its link text, so a term
    defined on another site (`[risk](https://example.com/ch.html#def-risk)`) is known once
-   anyone links it.
+   anyone links it. Only the text before a comma or a semicolon is the term, and a
+   parenthetical counts only as an acronym: "[The power set, in the course notes](...)"
+   teaches "power set" (gha#2392).
 3. `--terms-file` adds terms by hand, one per line.
 4. `--terms-dirs` names directories (space-separated) of prerequisite sites, such as
    checkouts of mds, pds and sds. Their `.qmd` files are read for the same def-div
@@ -207,6 +209,8 @@ LINK_ONLY_COMMON_WORDS = frozenset({
     "costs", "loss", "filter", "constant", "deep", "diagonal", "identity", "binary",
     "fraction", "degrees", "gates", "model", "models", "estimate", "feature", "features",
 })
+LINK_ASIDE_RE = re.compile(r"\(([^)]*)\)")
+CAPITAL_ACRONYM_RE = re.compile(r"[\w-]*[A-Z][\w-]*[A-Z][\w-]*(?:\s\w+)?")  # "MSE", "k-NN", "ROC curve"
 LEADING_ARTICLE_RE =re.compile(r"^(?:the|a|an)\s+", re.I)
 MIN_TERM_LEN = 3
 MAX_TERM_WORDS = 5
@@ -470,6 +474,29 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
     return passages
 
 
+def is_acronym(text: str, before: str) -> bool:
+    """Whether `text`, in parentheses after `before`, shortens it: "MSE", "pmf" from its words' initials, or "cov" from one of them."""
+    if CAPITAL_ACRONYM_RE.fullmatch(text):
+        return True
+    letters = re.sub(r"[.-]", "", text).lower()
+    if len(letters) < 2 or not letters.isalpha():
+        return False
+    words = [word.lower() for word in re.findall(r"[^\W\d_]+", before)]
+    if len(letters) >= MIN_TERM_LEN and any(w.startswith(letters) and w != letters for w in words):
+        return True
+    initials = iter(word[0] for word in words)
+    return all(letter in initials for letter in letters)  # in this order; words may be skipped
+
+
+def linked_term(text: str) -> str:
+    """The part of a link's text that names the term, without a trailing phrase."""
+
+    def keep_acronym(aside: "re.Match[str]") -> str:
+        return aside[0] if is_acronym(aside[1].strip(), text[:aside.start()]) else ""
+
+    return re.split(r"[,;]", LINK_ASIDE_RE.sub(keep_acronym, text))[0]
+
+
 def harvest_terms(
     masked: Sequence[str], allowed_out: Set[str]
 ) -> Dict[str, Set[str]]:
@@ -530,7 +557,7 @@ def harvest_terms(
             url = lm.group("url") or ""
             frag = re.search(r"#(def-[A-Za-z0-9_-]+)$", url)
             if frag:
-                add(lm.group("text"), frag.group(1), from_link=True)
+                add(linked_term(lm.group("text")), frag.group(1), from_link=True)
     return terms
 
 

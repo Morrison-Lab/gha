@@ -22,7 +22,9 @@ The check learns them from the files it scans, so it needs no list:
   A parenthetical gloss, and an alias after a comma, `or`, `also called`
   or `known as`, is split into its own term.
 - **Links to definitions.**
-  Each link whose target ends in `#def-...` contributes its link text.
+  Each link whose target ends in `#def-...` contributes its link text
+  up to the first comma or semicolon,
+  without a parenthetical other than an acronym such as "(MSE)".
   This is how a term defined on another site becomes known:
   `[risk](https://example.com/ch.html#def-risk)` anywhere in the corpus makes
   "risk" a term.

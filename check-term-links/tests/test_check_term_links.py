@@ -907,6 +907,40 @@ def test_partial_link_on_untouched_line_is_not_reported():
     assert rules(run_text(page, {"d.qmd": MARGINAL_DEF}, added={5})) == []
 
 
+@pytest.mark.parametrize(("text", "learned"), [
+    ("The power set, in the course notes", {"power set"}),  # Morrison-Lab/mcsg
+    ("the power set; see the course notes", {"power set"}),
+    ("power set (in the course notes)", {"power set"}),
+    ("power set (course notes, week two)", {"power set"}),
+    ("mean squared error (MSE)", {"mean squared error", "mse"}),
+    ("receiver operating characteristic (ROC curve)",
+     {"receiver operating characteristic", "roc curve"}),
+    ("probability mass function (pmf)", {"probability mass function", "pmf"}),
+    ("the cumulative distribution function (cdf), in the notes",
+     {"cumulative distribution function", "cdf"}),
+    ("k-nearest neighbors (k-NN)", {"k nearest neighbors", "k nn"}),
+    ("k-nearest neighbors (k-nn)", {"k nearest neighbors", "k nn"}),
+    ("t-distributed stochastic neighbor embedding (t-SNE)",
+     {"t distributed stochastic neighbor embedding", "t sne"}),
+    ("sample covariance (cov)", {"sample covariance", "cov"}),
+    ("test error (test)", {"test error"}),  # a word of the term, not short for one
+    ("power set (mcs)", {"power set"}),  # a course name, not its initials
+    ("power set (below)", {"power set"}),
+    ("power set or set of subsets", {"power set", "set of subsets"}),
+    (", in the course notes", set()),
+])
+def test_link_text_teaches_only_the_term(text, learned):
+    """A phrase after the term is about the link, not a second name (gha#2392)."""
+    url = "https://morrison-lab.github.io/mcs/chapters/sets.html#def-power-set"
+    masked, _ = ctl.preprocess([f"See [{text}]({url})."])
+    assert set(ctl.harvest_terms(masked, set())) == learned
+
+
+def test_a_def_div_title_still_lists_its_aliases():
+    masked, _ = ctl.preprocess(["::: {#def-power-set}", "# Power set, set of subsets", ":::"])
+    assert set(ctl.harvest_terms(masked, set())) == {"power set", "set of subsets"}
+
+
 def test_common_word_from_link_only_is_not_a_term():
     masked, _ = ctl.preprocess("See a [linear](https://x.io/m.html#def-linear-map) map.\n".splitlines())
     assert "linear" not in ctl.harvest_terms(masked, set())
