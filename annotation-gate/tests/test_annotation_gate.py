@@ -1,4 +1,5 @@
 import datetime
+import json
 import os
 import re
 import sys
@@ -744,6 +745,72 @@ def test_backfill_keeps_a_check_that_finished_after_every_run(monkeypatch):
     earlier = dict(run(1, "pull_request", 1, rid=10), updated_at="2026-01-01T00:00:30Z")
     code, posted = backfill_mode(monkeypatch, ["a1"], {"a1": "2026-01-01T00:01:00Z"}, {"a1": [earlier]})
     assert code == 0 and posted == []
+
+
+def posted_body(monkeypatch, ok=False, summary="- warning in `checks`: odd"):
+    """The JSON body post_check_run sends."""
+    sent = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b""
+
+    monkeypatch.setattr(g.urllib.request, "urlopen", lambda req, timeout: sent.append(req) or Response())
+    g.post_check_run("https://api.example.org", "o/r", "t", "a1", ok, summary)
+    return json.loads(sent[0].data)
+
+
+def test_a_copy_of_a_check_run_keeps_the_time_its_gate_wrote_it(monkeypatch):
+    """gha#2216: a re-run copies the red check run and dates it when the re-run finished."""
+    output = posted_body(monkeypatch)["output"]
+    assert output["summary"].endswith("- warning in `checks`: odd")
+    written = g.gated_at({"completed_at": "2999-01-01T00:00:00Z", "output": output})
+    now = datetime.datetime.now(datetime.timezone.utc)
+    age = now - datetime.datetime.strptime(written, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    assert datetime.timedelta(0) <= age < datetime.timedelta(minutes=1)
+
+
+def test_a_check_run_without_a_written_time_falls_back_to_completed_at():
+    for output in (None, {}, {"summary": None}, {"summary": "x\nGated at 2026-01-01T00:00:00Z."}):
+        assert g.gated_at({"completed_at": "2026-02-01T00:00:00Z", "output": output}) == "2026-02-01T00:00:00Z"
+    assert g.gated_at({"completed_at": None, "output": {"summary": "Gated at 2026-01-01T00:00:00Z."}}) == ""
+
+
+def test_a_slow_runner_clock_does_not_make_a_fresh_gate_stale(monkeypatch):
+    """The gate posted 20 s after the run finished, by a clock that is 30 s slow."""
+    finished = dict(run(1, "pull_request", 1, rid=10), updated_at="2026-11-28T10:00:00Z")
+    gate = {"completed_at": "2026-11-28T10:00:20Z", "output": {"summary": "Gated at 2026-11-28T09:59:50Z. note"}}
+    monkeypatch.setattr(g, "paged", lambda *args: iter([finished]))
+    monkeypatch.setattr(g, "api", lambda url, token: {"check_runs": [gate]})
+    assert g.gate_is_stale("b", "o/r", "t", "a1", "Annotation gate") is False
+
+
+def test_only_a_check_run_well_past_its_written_time_is_a_copy():
+    output = {"summary": "Gated at 2026-01-01T00:00:00Z. note"}
+    for completed, expected in (("2026-01-01T00:05:00Z", "2026-01-01T00:05:00Z"),
+                                ("2026-01-01T00:05:01Z", "2026-01-01T00:00:00Z"),
+                                ("2025-12-31T23:59:00Z", "2025-12-31T23:59:00Z")):
+        assert g.gated_at({"completed_at": completed, "output": output}) == expected
+    bad = {"summary": "Gated at 2026-99-01T00:00:00Z. note"}
+    assert g.gated_at({"completed_at": "2026-02-01T00:00:00Z", "output": bad}) == "2026-02-01T00:00:00Z"
+
+
+def test_a_copied_check_run_is_stale(monkeypatch):
+    """The copy carries the re-run's own finish time, so completed_at hid that no gate followed it."""
+    rerun = dict(run(1, "pull_request", 1, rid=10), updated_at="2026-11-28T10:07:57Z")
+    copy = {"completed_at": "2026-11-28T10:07:57Z", "output": {"summary": "Gated at 2026-11-28T04:53:11Z. note"}}
+    monkeypatch.setattr(g, "paged", lambda *args: iter([rerun]))
+    monkeypatch.setattr(g, "api", lambda url, token: {"check_runs": [copy]})
+    assert g.gate_is_stale("b", "o/r", "t", "a1", "Annotation gate") is True
+    fresh = {"completed_at": "2026-11-28T10:10:15Z", "output": {"summary": "Gated at 2026-11-28T10:10:14Z. note"}}
+    monkeypatch.setattr(g, "api", lambda url, token: {"check_runs": [copy, fresh]})
+    assert g.gate_is_stale("b", "o/r", "t", "a1", "Annotation gate") is False
 
 
 def test_backfill_ignores_the_gates_own_runs_when_judging_a_check_stale(monkeypatch):

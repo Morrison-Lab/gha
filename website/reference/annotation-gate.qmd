@@ -204,6 +204,20 @@ A first attempt whose event is lost, or whose gate fails,
 is left to the scheduled backfill.
 It never fails the gate that called it.
 
+A re-run can bring back an old red check for a few minutes.
+GitHub puts the gate's check run in the check suite
+of one of the commit's workflow runs,
+and copies it into the new attempt when that run is re-run,
+with the old conclusion and summary but the time the re-run finished (gha#2216).
+So each summary opens with the time its gate ran:
+if the check run completed several minutes after that, it is a copy.
+The re-run's completion normally starts a gate, which posts a newer result.
+When that gate is lost, `backfill` and `repair-workflows`
+gate the commit again if it is within the range they look at,
+since they read a check run completed more than 5 minutes
+after its written time as a copy.
+A copy made sooner than that still reads as a new result.
+
 To gate a commit again without a new commit and without re-running any other
 workflow, add a `workflow_dispatch` trigger with a `head-sha` input to the
 caller, as the example stub does, and pass

@@ -86,7 +86,44 @@ def api(url, token):
         return json.load(resp)
 
 
+GATED_AT_RE = re.compile(r"\AGated at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\.")
+COPY_NOTE = (
+    "If this check run completed several minutes later than that, it is a copy of an"
+    " older result: GitHub copies it into the new attempt when a workflow run is re-run."
+)
+# How far completed_at, GitHub's clock, must be past the summary's time, the
+# runner's clock, before the check run reads as a copy. A runner whose clock is
+# a little slow must not make every fresh gate look stale.
+COPY_MARGIN = datetime.timedelta(minutes=5)
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def gated_at(check):
+    """When a gate wrote this check run.
+
+    The gate's check run lands in the check suite of some workflow run on the
+    commit. When that run is re-run, GitHub copies the check run into the new
+    attempt, with the old conclusion and summary and the time the re-run
+    finished (gha#2216), so `completed_at` alone reads as a newer result. The
+    summary's own time survives the copy. It is used only when `completed_at` is
+    more than COPY_MARGIN later. A summary without one (an older gate) falls
+    back to `completed_at`.
+    """
+    finished = check.get("completed_at") or ""
+    stamp = GATED_AT_RE.match((check.get("output") or {}).get("summary") or "")
+    if not stamp or not finished:
+        return finished
+    parse = datetime.datetime.strptime
+    try:
+        age = parse(finished, TIME_FORMAT) - parse(stamp.group(1), TIME_FORMAT)
+    except ValueError:
+        return finished
+    return stamp.group(1) if age > COPY_MARGIN else finished
+
+
 def post_check_run(base, repo, token, sha, ok, summary):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    summary = f"Gated at {now.strftime(TIME_FORMAT)}. {COPY_NOTE}\n\n{summary}"
     body = json.dumps({
         "name": "annotation-gate",
         "head_sha": sha,
@@ -274,9 +311,9 @@ def recent_pr_heads(base, repo, token, now=None):
 
 
 def gate_posted_at(base, repo, token, sha):
-    """When the newest `annotation-gate` check run on the commit finished, or "" for none."""
+    """When a gate last wrote an `annotation-gate` check run on the commit, or "" for none."""
     data = api(f"{base}/repos/{repo}/commits/{sha}/check-runs?check_name=annotation-gate&per_page=100", token)
-    return max((c.get("completed_at") or "" for c in data.get("check_runs", [])), default="")
+    return max((gated_at(c) for c in data.get("check_runs", [])), default="")
 
 
 def gate_is_stale(base, repo, token, sha, own_workflow):
