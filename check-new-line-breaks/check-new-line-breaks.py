@@ -168,13 +168,15 @@ _ABBREV_LOWER_RE = re.compile(
 # records show ...`), so they are left out and those phrases still split.
 # Emphasis between the initialism and the word (`**U.S.** Supreme`) is not
 # matched, so such a line still splits.
+# The lookbehind starts a match only at the first letter of an initialism, so
+# a line of thousands of them is read once (gha#1942).
 # Lowercase initialisms (`a.m.`) are left to the abbreviation lists.
 # Ported from gla's copy of this script (gha#1927), narrowed: gla also
 # protected lowercase common nouns after a determiner and widened the
 # lowercase branch's lookbehind, which splits `9 a.m. sharp`.
 _INITIALISM_FOLLOWERS = ("Supreme", "Dept", "Govt", "Geological")
 _INITIALISM_FOLLOW_RE = re.compile(
-    r"\b((?:[A-Z]\.){2,})(?=\s+(?:" + "|".join(_INITIALISM_FOLLOWERS) + r")\b)"
+    r"(?<!\b[A-Z]\.)\b((?:[A-Z]\.){2,})(?=\s+(?:" + "|".join(_INITIALISM_FOLLOWERS) + r")\b)"
 )
 
 # Sentence boundary: [.!?] + optional closing chars + whitespace + uppercase/quote/digit/opener.
@@ -264,9 +266,9 @@ _NUM_LABEL_RE = re.compile(
 _PLACEHOLDER = "\x00"
 
 
-def _protect_inline_code(m: "re.Match[str]") -> str:
-    """Replace sentence-ending punctuation in a code span or HTML tag with placeholders."""
-    return m.group(0).replace(".", _PLACEHOLDER).replace("!", "\x01").replace("?", "\x02")
+def _protect(text: str) -> str:
+    """Replace sentence-ending punctuation in markup with placeholders."""
+    return text.replace(".", _PLACEHOLDER).replace("!", "\x01").replace("?", "\x02")
 
 
 def _protect_initialisms(text: str) -> str:
@@ -288,22 +290,17 @@ def split_sentences(text: str) -> List[str]:
     protected = _NUM_LABEL_RE.sub(
         lambda m: m.group(1) + m.group(2) + _PLACEHOLDER, protected
     )
-    protected = re.sub(r"`[^`]+`", _protect_inline_code, protected)
-    protected = _INLINE_HTML_TAG_RE.sub(_protect_inline_code, protected)
+    protected = re.sub(r"`[^`]+`", lambda m: _protect(m.group()), protected)
+    protected = _sub_spans(protected, _tag_spans(protected), _protect)
     # A `](` inside a code span, an HTML tag or comment, or math is not a link.
     protected = _sub_link_targets(
         protected,
-        lambda target: target.replace(".", _PLACEHOLDER)
-        .replace("!", "\x01")
-        .replace("?", "\x02"),
+        _protect,
         _LINK_SKIP,
     )
     # A comment never renders, so its punctuation ends no sentence (gha#2324).
     # This runs after the links, which read a comment's own `<!--`.
-    protected = _sub_comments(
-        protected, lambda c: c.replace(".", _PLACEHOLDER)
-        .replace("!", "\x01").replace("?", "\x02")
-    )
+    protected = _sub_comments(protected, _protect)
     protected = _SENT_BREAK_RE.sub(lambda m: m.group(1) + "\n", protected)
     # Protect lowercase abbreviation forms only now, after the uppercase branch
     # has run, so they suppress the lowercase branch below without stopping the
@@ -357,11 +354,13 @@ _ENTITY_RE = re.compile(
 # reads `n<k holds Then m>k`, with no dot, as raw HTML.
 # CommonMark's declarations and CDATA sections are left out, because Pandoc
 # renders `<!DOCTYPE x. Y>` and `<![CDATA[A. B]]>` as text.
+# The pattern finds only the opener of a processing instruction, and
+# `_tag_spans` looks for its closer. Use that function, not the pattern.
 _INLINE_HTML_TAG_RE = re.compile(
     r"<[A-Za-z][A-Za-z0-9\-]*(?:\s+[A-Za-z_:][A-Za-z0-9_:\-]*"
     r"(?:\s*=\s*(?:[^\s\"'=<>`]+|'[^']*'|\"[^\"]*\"))?)*\s*/?>"
     r"|</[A-Za-z][A-Za-z0-9\-]*\s*>"
-    r"|<\?[\s\S]*?\?>"
+    r"|(?P<pi><\?)"
 )
 # TeX math (gha#998): a `;` inside `$f(x; \theta)$` separates arguments and
 # never ends a clause, and breaking the source line inside the math to please
@@ -480,8 +479,41 @@ def _sub_comments(text: str, repl) -> str:
     return "".join(out)
 
 
-def _regex_spans(pattern):
-    return lambda text: [m.span() for m in pattern.finditer(text)]
+def _tag_spans(text: str) -> List[Tuple[int, int]]:
+    """Return inline HTML tags and processing instructions.
+
+    Once a ``<?`` finds no closer, no later one can either, so the closer is
+    not looked for again and a line of thousands of openers stays fast.
+    """
+    spans = []
+    closers_left = True
+    m = _INLINE_HTML_TAG_RE.search(text)
+    while m:
+        start, pos = m.span()
+        if not m.group("pi"):
+            spans.append((start, pos))
+        elif closers_left:
+            end = text.find("?>", pos)
+            closers_left = end != -1
+            if closers_left:
+                pos = end + 2
+                spans.append((start, pos))
+        m = _INLINE_HTML_TAG_RE.search(text, pos)
+    return spans
+
+
+def _sub_spans(text: str, spans: List[Tuple[int, int]], repl) -> str:
+    """Replace each span of ``text`` with ``repl(its text)``."""
+    out = []
+    kept = 0
+    for start, end in spans:
+        out += [text[kept:start], repl(text[start:end])]
+        kept = end
+    return "".join(out) + text[kept:]
+
+
+def _math_spans(text: str) -> List[Tuple[int, int]]:
+    return [m.span() for m in _MATH_RE.finditer(text)]
 
 
 # A `](` inside any of these is not a link. strip_inline_markup has
@@ -490,8 +522,8 @@ def _regex_spans(pattern):
 _LINK_SKIP = (
     _code_spans,
     _comment_spans,
-    _regex_spans(_INLINE_HTML_TAG_RE),
-    _regex_spans(_MATH_RE),
+    _tag_spans,
+    _math_spans,
 )
 
 
@@ -790,7 +822,7 @@ def strip_inline_markup(text: str) -> str:
     text = _sub_link_targets(
         text, lambda target: "]", _LINK_SKIP[1:]
     )
-    text = _INLINE_HTML_TAG_RE.sub("", text)
+    text = _sub_spans(text, _tag_spans(text), lambda tag: "")
     for pattern in (_AUTOLINK_RE, _BARE_URL_RE, _ENTITY_RE, _MATH_RE):
         text = pattern.sub("", text)
     return text
