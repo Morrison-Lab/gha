@@ -109,9 +109,35 @@ and name the form so it can join `forms.csv`.
 ## Scope
 
 Only lines a pull request adds are reported,
-so existing pages never block.
+so existing pages never block,
+with one exception.
 An added line whose exact text was also deleted in the same diff
 counts as moved rather than new.
+
+### Removed introductions
+
+A pull request can break notation it never touches
+by deleting the line that introduced it.
+[Morrison-Lab/mcs#448](https://github.com/Morrison-Lab/mcs/pull/448)
+deleted `\Nat \eqdef \cb{0, 1, 2, 3, \ldots}`,
+the only definition of `\Nat` in mcs,
+and an untouched note kept using `\Nat`
+([gha#2569](https://github.com/Morrison-Lab/gha/issues/2569)).
+
+So the check also reads the base version of each file the diff touches,
+and collects the forms it introduced.
+It also collects each semantic macro
+that opens the left side of a defining relation,
+such as `\Nat` in `\Nat \eqdef ...`.
+A macro on a line that introduces everything it uses counts too:
+a line in a `.notation` div or page, or a "denotes" sentence.
+When nothing introduces one of these after the diff,
+every remaining use of it is reported,
+on any line of any file, added or not.
+TeX's own commands, such as Greek letters, accents, and fonts,
+are never tracked this way.
+An introduction that was reworded, moved, or renamed with its file
+still counts, so it reports nothing.
 
 With no `base-ref`, or when the diff cannot be computed
 (a shallow clone, an unresolvable ref),

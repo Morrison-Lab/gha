@@ -31,6 +31,15 @@ What is not flagged: code fences and spans, HTML comments, YAML front matter,
 a line that defines a macro, and a line carrying, or following,
 ``<!-- check-undefined-notation: allow: <reason> -->``.
 
+A PR can also break notation it never touches, by deleting the line that
+introduced it (Morrison-Lab/mcs#448 deleted ``\Nat \eqdef \{0, 1, ...\}`` and
+left an untouched note using ``\Nat``; gha#2569). So in diff mode the check
+reads what the base introduced in the files the diff touches: the forms, and
+the semantic macros a definition opens with (``\Nat``) or a notation line
+uses. Any of those that nothing introduces after the diff is reported at every
+use, added or not. TeX's own commands (Greek letters, accents, fonts) are never
+tracked this way.
+
 The list of forms is a ratchet: when a review finds another piece of notation
 used without a definition, add its form to ``forms.csv`` so the next use is
 caught by the check rather than by a person.
@@ -57,7 +66,7 @@ import fnmatch
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -89,6 +98,31 @@ DEFINES_RE = re.compile(r"\\(?:eqdef|coloneqq|defeq|triangleq)(?![A-Za-z])|:=")
 NOTATION_PROSE_RE = re.compile(
     r"\b(?:denot(?:e|es|ed|ing)|"
     r"stands? for|shorthand for|notation for)\b", re.I)
+
+MACRO_RE = re.compile(r"\\[A-Za-z]+")
+# The macro that opens a defining relation's left side: \Nat, \E{X}, \Var(X).
+LEADING_MACRO_RE = re.compile(r"\s*(?:\\left\s*)?(\\[A-Za-z]+)")
+
+# TeX and amsmath commands a reader needs no introduction for. A macro that a
+# PR stops introducing is tracked only when it is not one of these.
+TEX_COMMANDS = frozenset("""
+alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa
+lambda mu nu xi pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi
+psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega
+hat widehat bar overline tilde widetilde dot ddot vec check breve acute grave
+underline overbrace underbrace mathbf mathrm mathit mathsf mathtt mathcal
+mathbb mathfrak mathscr boldsymbol bm text textrm textbf textit operatorname
+left right big Big bigg Bigg bigl bigr Bigl Bigr middle
+frac dfrac tfrac sqrt sum prod int iint oint lim limsup liminf sup inf max min
+log ln exp sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh det dim
+ker deg gcd arg Pr
+cdot times div pm mp ast star circ bullet le leq ge geq ne neq approx equiv sim
+simeq cong propto in notin ni subset subseteq supset supseteq cup cap setminus
+emptyset varnothing infty partial nabla forall exists neg land lor to mapsto
+rightarrow leftarrow Rightarrow Leftarrow iff implies ldots cdots vdots ddots
+dots quad qquad mid vert Vert lvert rvert lVert rVert langle rangle lfloor
+rfloor lceil rceil prime
+""".split())
 
 DIV_FENCE_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*$")
 NOTATION_CLASS_RE = re.compile(r"(?:^|[\s{])\.?notation(?:[\s}]|$)")
@@ -130,11 +164,16 @@ def _announces_display(prose: str) -> bool:
     return prose.rstrip().endswith(":") and bool(NOTATION_PROSE_RE.search(prose))
 
 
-def scan_file(lines: List[str], forms: List[Form],
-              notation_file: bool = False) -> Tuple[List[Use], int]:
-    """``([Use, ...], lines examined)``: every use of a form, and whether it introduces it."""
-    uses: List[Use] = []
-    examined = 0
+class MathLine(NamedTuple):
+    number: int
+    masked: str
+    spans: List[Tuple[int, int]]
+    context: bool   # the whole line introduces what it uses (notation div, "denotes", ...)
+    allowed: bool
+
+
+def _math_lines(lines: List[str], notation_file: bool) -> Iterator[MathLine]:
+    """Each line that holds math, outside fences, comments, front matter and macro definitions."""
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
     in_display = False
@@ -142,7 +181,6 @@ def scan_file(lines: List[str], forms: List[Form],
     divs: List[bool] = []
     in_front = bool(lines) and lines[0].strip() == "---"
     for number, raw in enumerate(lines, 1):
-        examined += 1
         if in_front:
             if number > 1 and raw.strip() in ("---", "..."):
                 in_front = False
@@ -180,19 +218,57 @@ def scan_file(lines: List[str], forms: List[Form],
             continue
         if MACRO_DEFINITION_RE.search(masked):
             continue
-        allowed = ALLOW_RE.search(raw) or (number > 1 and ALLOW_RE.search(lines[number - 2]))
+        allowed = bool(ALLOW_RE.search(raw)
+                       or (number > 1 and ALLOW_RE.search(lines[number - 2])))
         context = (notation_file or any(divs) or announced
                    or bool(NOTATION_PROSE_RE.search(prose)))
-        for start, end in spans:
-            math = masked[start:end]
+        yield MathLine(number, masked, spans, context, allowed)
+
+
+def scan_file(lines: List[str], forms: List[Form],
+              notation_file: bool = False) -> Tuple[List[Use], int]:
+    """``([Use, ...], lines examined)``: every use of a form, and whether it introduces it."""
+    uses: List[Use] = []
+    for line in _math_lines(lines, notation_file):
+        for start, end in line.spans:
+            math = line.masked[start:end]
             relation = DEFINES_RE.search(math)
             for form in forms:
                 for hit in form.pattern.finditer(math):
-                    introduces = context or bool(relation and hit.start() < relation.start())
-                    if allowed and not introduces:
+                    introduces = line.context or bool(relation and hit.start() < relation.start())
+                    if line.allowed and not introduces:
                         continue
-                    uses.append(Use(number, form.id, introduces))
-    return uses, examined
+                    uses.append(Use(line.number, form.id, introduces))
+    return uses, len(lines)
+
+
+def introduced_macros(lines: List[str], notation_file: bool = False) -> Set[str]:
+    r"""The semantic macros a file introduces, such as ``\Nat`` in ``\Nat \eqdef \{0, 1, ...\}``.
+
+    A macro counts when it opens the left side of a defining relation, or when
+    it sits in math on a line that introduces everything it uses (a notation
+    div or page, or a "denotes" sentence). TeX's own commands (Greek letters,
+    accents, fonts, operators) never count: they need no introduction.
+    """
+    found: Set[str] = set()
+    for line in _math_lines(lines, notation_file):
+        for start, end in line.spans:
+            math = line.masked[start:end]
+            if line.context:
+                found.update(MACRO_RE.findall(math))
+                continue
+            relation = DEFINES_RE.search(math)
+            if relation:
+                head = LEADING_MACRO_RE.match(math[:relation.start()])
+                if head:
+                    found.add(head.group(1))
+    return {macro for macro in found if macro[1:] not in TEX_COMMANDS}
+
+
+def macro_form(macro: str) -> Form:
+    """A form that matches one macro and no longer name that starts with it."""
+    return Form(f"macro {macro}", re.compile(re.escape(macro) + r"(?![A-Za-z])"),
+                f"the macro {macro}")
 
 
 def format_message(form: Form) -> str:
@@ -204,11 +280,26 @@ def format_message(form: Form) -> str:
             "definition and add <!-- check-undefined-notation: allow: <where> -->.")
 
 
+def format_removed_message(form: Form) -> str:
+    return (f"This line uses {form.name}, and this PR removed its last introduction "
+            "(a definition with it left of \\eqdef, a .notation div or page, or a "
+            "'denotes' sentence). Restore the introduction, introduce it where it is "
+            "still used, or rewrite this use. If a sibling site defines it, link that "
+            "definition and add <!-- check-undefined-notation: allow: <where> -->.")
+
+
+class Finding(NamedTuple):
+    path: str
+    use: Use
+    removed: bool   # the diff removed the form's last introduction
+
+
 class Report(NamedTuple):
-    findings: List[Tuple[str, Use]]
+    findings: List[Finding]
     files: int
     lines: int
     skipped: bool
+    removed: List[str] = []
 
 
 def _notation_file(rel: str, patterns: List[str]) -> bool:
@@ -245,6 +336,17 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             wanted[rel] = {n for n, text in numbered.items()
                            if not (text.strip() and text in deleted)}
 
+    # What the base introduced in the files this diff touches. Every other
+    # file is the same at both ends, so these are the only introductions the
+    # diff can have removed (gha#2569).
+    base_introduced: Set[str] = set()
+    if not whole_tree:
+        base_forms, base_macros = _base_introductions(base.strip(), globs, forms,
+                                                      notation_files)
+        extra = [macro_form(m) for m in sorted(base_macros)]
+        forms = forms + extra
+        base_introduced = base_forms | {form.id for form in extra}
+
     introduced: Set[str] = set()
     by_file: Dict[str, List[Use]] = {}
     for rel in sorted(set(tree) | set(wanted)):
@@ -253,23 +355,44 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             continue
         uses = scan_file(content, forms, _notation_file(rel, notation_files))[0]
         introduced.update(use.form for use in uses if use.introduces)
-        if rel in wanted:
-            by_file[rel] = uses
+        by_file[rel] = uses
 
-    findings: List[Tuple[str, Use]] = []
+    removed = base_introduced - introduced
+    findings: List[Finding] = []
     files = lines = 0
-    for rel in sorted(wanted):
-        if rel not in by_file:
+    for rel in sorted(by_file):
+        keep = wanted.get(rel, set())
+        if rel in wanted:
+            files += 1
+            lines += len(diffscope.read_lines(rel) or []) if keep is None else len(keep)
+        elif diffscope.ignored(rel, ignores):
             continue
-        files += 1
-        keep = wanted[rel]
-        lines += len(diffscope.read_lines(rel) or []) if keep is None else len(keep)
         for use in by_file[rel]:
-            if use.form in introduced:
-                continue
-            if keep is None or use.line in keep:
-                findings.append((rel, use))
-    return Report(findings, files, lines, False)
+            if use.form in removed:
+                # Every use left behind, on any line: the diff took away what
+                # an untouched line relied on.
+                findings.append(Finding(rel, use, True))
+            elif use.form not in introduced and (keep is None or use.line in keep):
+                findings.append(Finding(rel, use, False))
+    return Report(findings, files, lines, False, sorted(removed))
+
+
+def _base_introductions(base: str, globs: List[str], forms: List[Form],
+                        notation_files: List[str]) -> Tuple[Set[str], Set[str]]:
+    r"""``(form ids, macros)`` introduced at ``base`` in the files the diff touches."""
+    changed = diffscope.git_paths(["diff", "--name-only", "--no-renames", base, "--", *globs])
+    form_ids: Set[str] = set()
+    macros: Set[str] = set()
+    for rel in changed or []:
+        text = diffscope.run_git(["show", f"{base}:{rel}"])
+        if text is None:
+            continue  # the file is new
+        lines = text.split("\n")
+        notation_file = _notation_file(rel, notation_files)
+        form_ids.update(use.form for use in scan_file(lines, forms, notation_file)[0]
+                        if use.introduces)
+        macros.update(introduced_macros(lines, notation_file))
+    return form_ids, macros
 
 
 def main() -> int:
@@ -304,13 +427,19 @@ def main() -> int:
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.lines} line(s) across {report.files} file(s) "
           f"for {len(forms)} notation form(s) used with no introduction (scope: {scope}).")
+    if report.removed:
+        print("This diff removed the last introduction of: "
+              + ", ".join(report.removed)
+              + ". Every remaining use of these is reported, on any line.")
     if not report.findings:
         print("No undefined notation.")
         return 0
 
     severity = "error" if fail else "warning"
-    for rel, use in report.findings:
-        print(f"::{severity} file={rel},line={use.line}::{format_message(by_id[use.form])}")
+    for rel, use, removed in report.findings:
+        form = by_id.get(use.form) or macro_form(use.form.split(" ", 1)[1])
+        message = format_removed_message(form) if removed else format_message(form)
+        print(f"::{severity} file={rel},line={use.line}::{message}")
     print(f"\n{len(report.findings)} use(s) of undefined notation.")
     return 1 if fail else 0
 

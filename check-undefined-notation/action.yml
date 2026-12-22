@@ -7,7 +7,9 @@ description: >-
   expressions in the bundled `forms.csv`, plus a caller's `forms-file`.
   Skips code fences and spans, HTML comments, front matter and macro
   definitions. Scoped to lines a diff adds (an added line whose exact text was
-  also deleted in the same diff counts as moved). Blocks by default.
+  also deleted in the same diff counts as moved). When a diff removes the last
+  introduction of a form or of a semantic macro (`\Nat \eqdef ...`), every
+  remaining use of it is reported, added or not. Blocks by default.
 inputs:
   python-version:
     description: Python version to set up.
