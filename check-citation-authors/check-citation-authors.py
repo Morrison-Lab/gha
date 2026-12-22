@@ -29,6 +29,14 @@ What is not flagged:
 - a name inside link text or emphasis, where it is part of a term or a
   title: ``[Cook's distance](#def-x) [@cook1977]``,
   ``**Cox proportional hazards** [@cox1972]``;
+- a name that is part of what a method, a result, or a work is called:
+  ``Holm's step-down procedure [@holm1979simple]``,
+  ``the Stan User's Guide [@stanusersguide]``, and
+  ``ISO 80000-2:2019 [@iso80000_2_2019]`` (gha#2166). A possessive, or a name
+  after "the" or "a", counts when a noun in ``NAMED_THINGS``, or a capitalized
+  noun in ``TITLED_WORKS``, follows it with at most ``EPONYM_GAP`` words
+  between. A bare name with no article is read as a credit, since the noun
+  may be a verb there: "Cox models the hazard";
 - a crossref such as ``@fig-x`` or ``@sec-y``, and an email address;
 - a word of one letter, or a word that is not capitalized;
 - code fences and code spans, HTML comments, and YAML front matter;
@@ -72,11 +80,36 @@ WINDOW = 6
 # punctuation ":.#$%&-+?<>~/", but not end with it.
 CITE_RE = re.compile(r"(?<![\w@])(?P<minus>-?)@(?P<key>[A-Za-z_][\w:.#$%&+?<>~/-]*\w|[A-Za-z_])")
 
+# The locator after a key in brackets: "[@key, Figure 6.7]" has "Figure 6.7".
+LOCATOR_RE = re.compile(r",\s*([^\][;@]+)(?=[\];])")
+
 # Quarto crossref prefixes; a key starting "<prefix>-" is a crossref, not a citation.
 CROSSREF_PREFIXES = frozenset(
     "fig tbl lst sec eq def thm lem cor prp cnj exm exr sol rem alg nte tip "
     "wrn imp cau apx ch".split()
 )
+
+# "Holm's step-down procedure" names a procedure; it credits no source.
+EPONYM_GAP = 3
+NAMED_THINGS = frozenset(
+    "algorithm algorithms approximation bound bounds coefficient condition conditions conjecture "
+    "constant correction criterion curve decomposition diagram distance distribution "
+    "divergence entropy equation equations estimator expansion factorization forest forests formula "
+    "function functions hazards identity index inequality inequalities interval intervals "
+    "kappa kernel law laws layer lemma machine matrix method methods metric model models network networks "
+    "norm number numbers optimizer paradox plot principle prior procedure process "
+    "projection regression rule sampler score sequence series statistic test tests "
+    "theorem theorems transform transformation tree trees unit units".split()
+)
+TITLED_WORKS = frozenset("Book Documentation Guide Handbook Manual Reference Tutorial".split())
+ARTICLES = frozenset(("a", "an", "the"))
+# Words that show the name is not joined to the noun after it.
+GAP_STOPS = frozenset(
+    "a al an and at by et for from give in of on or our propose prove show that the "
+    "their to use with".split()
+)
+# The number of a standard, right after its publisher's initials.
+STANDARD_RE = re.compile(r"\s+(?:[A-Z]+\s+)?\d")
 
 WORD_RE = re.compile(r"[^\W\d_][\w'’-]*")
 PARTICLES = frozenset(
@@ -94,8 +127,8 @@ EMPH_RE = re.compile(r"(?<![\w*])([*_])(?=\S)[^*_]+?(?<=\S)\1(?![\w*])")
 
 MESSAGE = (
     'typed "{word}" next to @{key}, which already prints the author names; '
-    "let the citation name the source, as in "
-    '"@{key} [Figure 6.7]" rather than "{word} et al. [@{key}, Figure 6.7]", '
+    'let the citation name the source: drop "{word}" and write "{cite}", '
+    "without brackets, as part of the sentence, "
     "or suppress the printed name with [-@{key}] "
     '(psw "Let the citation name the source", gha#2144). '
     "Mark a deliberate use with <!-- check-citation-authors: allow: <reason> -->."
@@ -104,8 +137,9 @@ MESSAGE = (
 
 class Finding(NamedTuple):
     line: int
-    word: str
+    word: str  # the typed name as the line has it, with any "et al."
     key: str
+    locator: str = ""
 
 
 def _fold(word: str) -> str:
@@ -136,33 +170,56 @@ def _mask_terms(text: str) -> str:
     return text
 
 
+def _is_eponym(words: List[str], i: int) -> bool:
+    """Whether the name at ``words[i]`` is part of a method's or a work's name."""
+    possessive = words[i].endswith(("'s", "’s", "s'", "s’"))
+    if not possessive and not ARTICLES.intersection(w.lower() for w in words[max(0, i - 3):i]):
+        return False
+    for word in words[i + 1:i + EPONYM_GAP + 2]:
+        # "t-test" is a test.
+        if word.lower().rsplit("-", 1)[-1] in NAMED_THINGS or word in TITLED_WORKS:
+            return True
+        # After "the Holm", a word such as "showed" is a verb. After "Holm's",
+        # it can only describe the noun: "Cox's penalized likelihood method".
+        verb = word.endswith(("ed", "s")) and not word.endswith(("'s", "’s"))
+        if word in GAP_STOPS or (verb and not possessive):
+            return False
+    return False
+
+
 def _named_author(before: str, key: str) -> Optional[str]:
     """The capitalized word among the last ``WINDOW`` words of ``before`` that
-    ``key`` starts with, joined to any particles before it, or None."""
-    words = WORD_RE.findall(_mask_terms(_current_sentence(before)))[-WINDOW:]
+    ``key`` starts with, joined to any particles before it and any "et al."
+    after it, or None."""
+    text = _mask_terms(_current_sentence(before))
+    found = list(WORD_RE.finditer(text))
+    words = [m.group(0) for m in found]
     folded_key = _fold(key)
     for i, word in enumerate(words):
-        if not word[0].isupper():
+        if i < len(words) - WINDOW or not word[0].isupper():
             continue
         name = word
         j = i
-        while j > 0 and words[j - 1] in PARTICLES:
+        while j > max(0, len(words) - WINDOW) and words[j - 1] in PARTICLES:
             j -= 1
             name = words[j] + " " + name
         stem = _fold(name.replace(" ", ""))
-        if len(stem) >= 2 and folded_key.startswith(stem):
-            return name
+        if len(stem) < 2 or not folded_key.startswith(stem) or _is_eponym(words, i):
+            continue
+        if word.isupper() and STANDARD_RE.match(text, found[i].end()):
+            continue
+        return name + (" et al." if words[i + 1:i + 3] == ["et", "al"] else "")
     return None
 
 
-def make_finder() -> Callable[[str], List[Tuple[str, str]]]:
+def make_finder() -> Callable[[str], List[Tuple[str, str, str]]]:
     """A per-file line checker that remembers the previous line of the
     paragraph, so a name at the end of one line and a citation at the start
     of the next are read together."""
     previous = [""]
 
-    def find(masked: str) -> List[Tuple[str, str]]:
-        out: List[Tuple[str, str]] = []
+    def find(masked: str) -> List[Tuple[str, str, str]]:
+        out: List[Tuple[str, str, str]] = []
         start = 0
         for hit in CITE_RE.finditer(masked):
             key = hit.group("key")
@@ -176,7 +233,8 @@ def make_finder() -> Callable[[str], List[Tuple[str, str]]]:
                 before = previous[0] + " " + before
             word = _named_author(before, key)
             if word:
-                out.append((word, key))
+                locator = LOCATOR_RE.match(masked, hit.end())
+                out.append((word, key, locator.group(1).strip() if locator else ""))
             start = hit.end()
         previous[0] = masked if masked.strip() else ""
         return out
@@ -187,11 +245,12 @@ def make_finder() -> Callable[[str], List[Tuple[str, str]]]:
 def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     hits, examined = engine.scan_markdown(lines, make_finder(), ALLOW_RE)
-    return [Finding(number, word, key) for number, (word, key) in hits], examined
+    return [Finding(number, *hit) for number, hit in hits], examined
 
 
 def format_message(finding: Finding) -> str:
-    return MESSAGE.format(word=finding.word, key=finding.key)
+    cite = f"@{finding.key}" + (f" [{finding.locator}]" if finding.locator else "")
+    return MESSAGE.format(word=finding.word, key=finding.key, cite=cite)
 
 
 def main() -> int:

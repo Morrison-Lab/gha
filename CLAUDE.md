@@ -753,6 +753,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   Measured 2026-11-20 over psw, rme, and lds (whole tree): 2, 2, and 190 hits.
   The ones read by hand were nearly all true, mostly video lists in lds (`Starmer explains [x](url) [@starmer2018x]`);
   the false ones were a standard's name (`ISO 80000-2:2019 [@iso80000_2_2019]`) and an eponym outside emphasis (`the Elman recurrent layer [@elman1990time]`).
+  A name that is part of what a method, a result, or a work is called now passes (gha#2166): it is a possessive or follows an article, and one of the next four words is a noun in `NAMED_THINGS`, or a capitalized one in `TITLED_WORKS`.
+  Measured again 2026-12-22: 139 hits in lds, 15 in pds, 7 in ifp, 6 in sds, and 5 in the other twelve notes repositories, with no such name among those read.
   The allow comment needs a reason: `<!-- check-citation-authors: allow: <reason> -->`.
   Its env vars use the `CCA_` prefix.
 - `check-swallowed-citations/` (Python, stdlib only, from Morrison-Lab/lds#3239) flags an in-text crossref (`@eq-x`, `@fig-x`, and the other Quarto prefixes) followed, with only spaces or one line break between them, by a bracket holding a citation, such as `@eq-x [@key, section 3]`.

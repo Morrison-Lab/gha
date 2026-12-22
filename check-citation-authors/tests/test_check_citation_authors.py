@@ -38,13 +38,13 @@ def found(text: str):
 @pytest.mark.parametrize("text, word, key", [
     # The case that prompted the rule (gha#2144).
     ("The figure follows the layout of a figure in James et al. "
-     "[@james2021islr, Figure 6.7].", "James", "james2021islr"),
+     "[@james2021islr, Figure 6.7].", "James et al.", "james2021islr"),
     ("James, Witten, Hastie and Tibshirani [@james2021islr] give it.",
      "James", "james2021islr"),
     ("Hastie and Tibshirani [@hastie1990additive] define it.",
      "Hastie", "hastie1990additive"),
-    ("As shown by James et al. (@james2021islr).", "James", "james2021islr"),
-    ("[James et al., @james2021islr]", "James", "james2021islr"),
+    ("As shown by James et al. (@james2021islr).", "James et al.", "james2021islr"),
+    ("[James et al., @james2021islr]", "James et al.", "james2021islr"),
     ("The idea follows James [see @james2021islr, p. 3].", "James", "james2021islr"),
     ("Starmer explains [ridge regression](https://x.org/v) [@starmer2018ridge].",
      "Starmer", "starmer2018ridge"),
@@ -133,9 +133,9 @@ def test_allow_comment_without_a_reason_does_not_exempt():
 
 
 def test_message_names_the_fix_and_the_source():
-    message = cca.format_message(cca.Finding(1, "James", "james2021islr"))
-    assert '"James"' in message
-    assert "@james2021islr [Figure 6.7]" in message
+    found, _ = cca.scan_file(["As in James et al. [@james2021islr, Figure 6.7]."])
+    message = cca.format_message(found[0])
+    assert 'drop "James et al." and write "@james2021islr [Figure 6.7]"' in message
     assert "[-@james2021islr]" in message
     assert "gha#2144" in message
 
@@ -230,3 +230,47 @@ def test_action_passes_every_input_to_the_script_under_the_cca_prefix():
     action = (_DIR / "action.yml").read_text()
     for var in ("BASE_REF", "WHOLE_TREE", "GLOBS", "PATHS_IGNORE", "FAIL"):
         assert f"CCA_{var}:" in action
+
+
+def test_the_suggestion_has_no_locator_the_line_lacks():
+    found, _ = cca.scan_file(["Lange's textbook [@lange2024applied] covers it."])
+    message = cca.format_message(found[0])
+    assert 'drop "Lange\'s" and write "@lange2024applied"' in message
+    assert "et al." not in message and "[Figure" not in message
+
+
+@pytest.mark.parametrize("line", [
+    "Holm's step-down procedure [@holm1979simple] controls it.",
+    "Read the Stan User's Guide [@stanusersguide].",
+    "Then came the Elman recurrent layer [@elman1990time].",
+    "It follows ISO 80000-2:2019 [@iso80000_2_2019].",
+    "It follows ISO IEC 80000 [@iso80000_2_2019].",
+    "The Cox proportional hazards model [@cox1972] assumes so.",
+    "By Jensen's inequality [@jensen1906], it holds.",
+    "Welch's t-test [@welch1947] allows unequal variances.",
+    "Breiman's random forests [@breiman2001] average trees.",
+    "Akaike's Information Criterion [@akaike1974] penalizes them.",
+    "Gauss's least squares method [@gauss1809] came first.",
+    "Cox's penalized likelihood method [@cox1972] works too.",
+    "It is the simple or Elman recurrent layer [@elman1990time].",
+])
+def test_a_name_that_is_part_of_a_term_passes(line):
+    assert cca.scan_file([line])[0] == []
+
+
+@pytest.mark.parametrize("line, word", [
+    ("Holm [@holm1979simple] showed it.", "Holm"),
+    ("Holm's paper [@holm1979simple] showed it.", "Holm's"),
+    ("Holm proposed a test [@holm1979simple].", "Holm"),
+    ("Starmer explains neural networks [@starmer2022rnn].", "Starmer"),
+    ("Cox models the hazard directly [@cox1972].", "Cox"),
+    ("Holm tests each hypothesis in turn [@holm1979].", "Holm"),
+    ("Holm gave sharper bounds [@holm1979].", "Holm"),
+    ("Following Holm, test statistics are ordered [@holm1979].", "Holm"),
+    ("Holm shows that the test [@holm1979simple] works.", "Holm"),
+    ("Holm et al. use a method [@holm1979simple].", "Holm et al."),
+    ("Stan's guide [@stanusersguide] says so.", "Stan's"),
+    ("ISO [@iso80000_2_2019] says so.", "ISO"),
+])
+def test_a_name_that_credits_the_source_is_flagged(line, word):
+    assert [f.word for f in cca.scan_file([line])[0]] == [word]
