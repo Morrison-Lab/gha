@@ -18,7 +18,8 @@ CrossRef metadata.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -33,8 +34,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3
     # with:
     #   exclude-keys: vapnik1998   # BibTeX keys without DOIs to skip

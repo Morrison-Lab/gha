@@ -48,7 +48,8 @@ so use the override for tests and offline runs, not to answer
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 The callee is fetched anonymously from `raw.githubusercontent.com`, so the
 runner needs outbound access to it.
 
@@ -67,8 +68,12 @@ on:
       - '.github/workflows/**'
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-caller-permissions.yml@v3
     # with:
     #   workflows-dir: .github/workflows   # where the callers live

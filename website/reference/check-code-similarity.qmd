@@ -114,9 +114,10 @@ whose pipe style had been rewritten from `|>` to `%>%` also 1.0.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed ---
-unless your corpus lives in a private second repository, in which case the
-checkout of *that* repository needs a token which can read it.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+If your corpus lives in a private second repository,
+the checkout of *that* repository also needs a token which can read it.
 
 ## Example
 

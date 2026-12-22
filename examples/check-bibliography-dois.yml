@@ -8,8 +8,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3
     # with:
     #   exclude-keys: vapnik1998   # BibTeX keys without DOIs to skip

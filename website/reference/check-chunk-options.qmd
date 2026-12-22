@@ -87,7 +87,8 @@ found no hits on 2026-12-22.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -97,24 +98,26 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # block at the top of its chunk, which knitr and Quarto read as a comment, so
 # the option is dropped.
 # Fails by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check chunk options
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-chunk-options.yml@v3
-    # with:
-    #   globs: '*.qmd *.Rmd'                    # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   fail: false                             # warn only (defaults to true)
-    #   whole-tree: true                        # scan every line, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.Rmd'                    # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: false                             # warn only (defaults to true)
 ```
 
 See

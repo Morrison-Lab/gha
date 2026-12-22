@@ -3,20 +3,22 @@
 # `method` or `formula`, and a geom_histogram() or stat_bin() call with no `bins`,
 # `binwidth` or `breaks`, when a PR adds a line to it, so a render prints no
 # warning or message. Warn-only by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check code messages
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-code-messages.yml@v3
-    # with:
-    #   globs: '*.qmd *.Rmd *.R'    # pathspecs to lint (recursive)
-    #   fail: false                 # warn instead of block (defaults to true)
-    #   whole-tree: true            # lint every file, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.Rmd *.R'    # pathspecs to lint (recursive)
+      # fail: false                 # warn instead of block (defaults to true)

@@ -11,11 +11,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-def-wiktionary.yml@v3
-    # with:
-    #   globs: '*.qmd'        # pathspecs to check
-    #   bib: 'references.bib' # bib files to read (defaults to every tracked *.bib)
-    #   fail: true            # block instead of warn (defaults to false)
-    #   whole-tree: true      # scan every definition, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'        # pathspecs to check
+      # bib: 'references.bib' # bib files to read (defaults to every tracked *.bib)
+      # fail: true            # block instead of warn (defaults to false)

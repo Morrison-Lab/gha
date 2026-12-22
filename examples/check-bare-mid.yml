@@ -3,21 +3,23 @@
 # suggests `\condE`, `\condVar`, `\condCov`, `\condPr`, `\condpmf`, `\condpdf`,
 # `\condcdf`, `\given` or `\setbuild` from the macros library.
 # Blocks by default; existing pages never block, since only added lines count.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check bare mid in math
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-bare-mid.yml@v3
-    # with:
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   fail: false                             # warn instead of block (defaults to true)
-    #   whole-tree: true                        # scan every line, not just a PR's additions
-    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: false                             # warn instead of block (defaults to true)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)

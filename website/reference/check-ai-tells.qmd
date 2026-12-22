@@ -14,8 +14,12 @@ Add a tell there first, then add a pattern here when a regex can find it.
 ## Usage
 
 ```yaml
+permissions: {}
+
 jobs:
   check-ai-tells:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-ai-tells.yml@v3
     with:
       fail: false
