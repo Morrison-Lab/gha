@@ -23,6 +23,9 @@ This check flags:
 5. A `::: {#def-...}` div that defines more than one term: more than one bold
    term in its own prose that is not introduced as an alias ("also called",
    "or", "known as"). One definition per div.
+   A term it defines by the way is reported on its own line
+   (`nested-term-in-definition`): "whose elements are called *edges*", a name in
+   parentheses "(*additivity*)", or a list label "1. *Base case:*" (gha#1823).
 6. A `::: {#def-...}` div with prose and no hyperlink or cross-reference
    (`no-link-in-definition`): every technical term is linked on first use in
    each div (ai-config#4600). Warn-only like the rest; `allow` opts out.
@@ -404,6 +407,24 @@ ITEM_END_RE = re.compile(
     r"\s*(?:(?:\[[^\]]*\]|\([^)]*\))\s*)*(?:$|[,;.]|(?:and|or)\b|:::|```|~~~)"
 )
 TITLE_RE = re.compile(r"^#{1,6}\s+(?P<title>.+)$")
+# The three ways a def div defines a second term by the way (gha#1823), each
+# with the term in italics or bold:
+# "whose elements are called *edges*",
+NAMED_TERM_RE = re.compile(
+    r"(?i)\b(?:is|are)\s+called\s+(?:(?:the|an?|its|their)\s+)?"
+    r"(?P<mark>\*\*|\*)(?=\S)(?P<term>[^*\n]+)(?P=mark)"
+)
+# "$f(cx) = c f(x)$ (*homogeneity*)", which in bold is a gloss,
+PAREN_TERM_RE = re.compile(r"\(\*(?=[^\s*])(?P<term>[^*\n]+)\*\)")
+# and "1. **Base case:** ...". A label of one word, or one that opens with an
+# article, mostly names a case ("Positive", "The first interval").
+LABEL_TERM_RE = re.compile(
+    r"^\s*(?:[-*+]|\d+[.)])\s+(?P<mark>\*\*|\*)(?!(?:the|an?)\s)"
+    r"(?P<term>[^*\s]+\s+[^*\s][^*\n]*?)(?::(?P=mark)|(?P=mark)\s*:)",
+    re.IGNORECASE,
+)
+# A subject that is the div's own term: "**mean** is called", "It is called".
+OWN_SUBJECT_RE = re.compile(r"(?i)(?:\*|\b(?:it|this|these|they))\s*$")
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\s|\$)[^$\n]*?(?<![\s\\])\$(?!\d)")
 ABBREV_TERM_RE = re.compile(r"^[A-Z][A-Z0-9]{0,5}s?$")
 # A hyperlink or a Quarto cross-reference (@def-x) in a def div, including a
@@ -541,6 +562,25 @@ def _joins_alias_list(between: str, rest: str, following: Sequence[str]) -> bool
     return bool(ITEM_END_RE.match(_text_after(rest, following)))
 
 
+def _nested_terms(prose: str, prev_prose: str) -> List[str]:
+    """The terms that a line of a def div defines beside the div's own term."""
+    found = [m.group("term") for m in LABEL_TERM_RE.finditer(prose)]
+    found += [
+        m.group("term")
+        for m in PAREN_TERM_RE.finditer(prose)
+        if not prose[: m.start()].rstrip().endswith("*")
+    ]
+    # The verb may end the line before.
+    lead = prev_prose.rstrip() + " "
+    for m in NAMED_TERM_RE.finditer(lead + prose):
+        if m.start("mark") >= len(lead) and not OWN_SUBJECT_RE.search(
+            (lead + prose)[: m.start()]
+        ):
+            found.append(m.group("term"))
+    names = [re.sub(r"\]\([^)]*\)|[\[\]]", "", term).strip() for term in found]
+    return [n for n in names if _is_countable_term(n, "")]
+
+
 def scan_def_div_terms(
     path: Path, lines: Sequence[str], added_lines: Optional[Set[int]] = None
 ) -> List[Finding]:
@@ -572,6 +612,8 @@ def scan_def_div_terms(
     opted_out = False
     has_link = False
     has_prose = False
+    title = ""
+    nested: List[Tuple[int, str]] = []  # terms defined by the way, with their lines
     div_words: Set[str] = set()  # word stems in the div's prose
     own_words: Set[str] = set()  # word stems of the div's own title
 
@@ -581,6 +623,24 @@ def scan_def_div_terms(
         )
         if opted_out or not touched:
             return
+        for number, name in nested:
+            if added_lines is not None and number not in added_lines:
+                continue
+            if _is_variant(name, [*terms, title]):
+                continue
+            findings.append(
+                Finding(
+                    file=path,
+                    line=number,
+                    rule="nested-term-in-definition",
+                    term=name,
+                    message=(
+                        f"Definition div also defines '{name}': give it its own "
+                        "def div and link to it here, or drop the name."
+                    ),
+                    snippet=lines[number - 1].strip(),
+                )
+            )
         needs_link = DEFINED_STEMS is None or bool(
             div_words - own_words and (div_words - own_words) & DEFINED_STEMS
         )
@@ -650,6 +710,8 @@ def scan_def_div_terms(
                 open_line, end_line = idx, idx
                 terms, seen, prev_prose, opted_out = [], set(), "", False
                 has_link, has_prose = False, False
+                attr_title = re.search(r'title="([^"]*)"', m_open.group("attrs"))
+                title, nested = attr_title.group(1) if attr_title else "", []
                 div_words, own_words = set(), set()
             continue
         if m_close and stack:
@@ -667,6 +729,7 @@ def scan_def_div_terms(
             opted_out = True
         if TITLE_RE.match(stripped) and not terms:
             own_words |= word_stems(stripped)
+            title = title or stripped.lstrip("# ")
             continue
         prose = mdmask.CODE_SPAN_RE.sub(_blank, line)
         div_words |= word_stems(BOLD_SPAN_RE.sub(" ", INLINE_MATH_RE.sub(" ", prose)))
@@ -714,6 +777,9 @@ def scan_def_div_terms(
             terms.append(term)
         if alias_tail is not None:
             alias_tail += prose[alias_end:]
+        # Before the div's own term, a named term can be that term.
+        if terms and not stripped.startswith("|"):
+            nested += [(idx, name) for name in _nested_terms(prose, prev_prose)]
         if prose.strip():
             prev_prose = prose
     return findings

@@ -48,6 +48,18 @@ The check flags:
   or in a table row), or a variant of a counted term
   ("convergent" after "converges").
   One definition per div, so each term gets its own cross-reference ID.
+- **A term defined by the way in another term's def div.**
+  After the div's own bold term, the check flags three forms:
+  "whose elements are called \*edges\*",
+  a name in parentheses "(\*additivity\*)",
+  and a list label of two or more words, such as "1. \*\*Base case:\*\*".
+  Give the second term its own def div and link to it,
+  as psw's "Don't nest definitions" says.
+  A label of one word ("**Positive:**") and one that opens with an article
+  ("**The first interval:**") name a case and are not flagged,
+  nor is an alias ("also called") or a linked term.
+  Reviewers: a name set off in any other way, and a one-word label that is a term,
+  are left for you to catch.
 
 Sections titled "Notation", "Typographic Conventions", or "Symbols" are
 recognized as notation guides and exempt from definition requirements.
