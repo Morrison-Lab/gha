@@ -342,10 +342,20 @@ def topic_words(text: str) -> Set[str]:
     return set(re.findall(r"[^\W_]+", joined)) - FUNCTION_WORDS
 
 
+def singulars(word: str) -> Set[str]:
+    """``word`` and what it could be the plural of."""
+    forms = {word}
+    for ending, single in (("s", ""), ("es", ""), ("es", "is"), ("ies", "y"), ("ices", "ex"), ("ices", "ix")):
+        if word.endswith(ending) and len(word) - len(ending) >= 2:
+            forms.add(word[:-len(ending)] + single)
+    return forms
+
+
 def same_topic(text: str, target: str) -> bool:
-    """Whether a redirect's target shares a word with ``text``, or the first
-    five letters of one ("orthogonal" and "Orthogonality")."""
-    return any(a == b or (len(a) >= 5 and a[:5] == b[:5])
+    """Whether a redirect's target shares a word with ``text``, in the singular
+    or plural ("Trees" and "Tree (graph theory)"), or the first five letters
+    of one ("orthogonal" and "Orthogonality")."""
+    return any(singulars(a) & singulars(b) or (len(a) >= 5 and a[:5] == b[:5])
                for a in topic_words(text) for b in topic_words(target))
 
 

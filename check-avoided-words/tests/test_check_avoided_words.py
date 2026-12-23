@@ -526,6 +526,8 @@ def test_a_dataset_called_random(text, phrase):
 
 @pytest.mark.parametrize("text", [
     "A random sample of 100 patients from the clinic.",
+    "Let $X_1$ and $X_2$ be a random sample.",
+    "Take a random sample with replacement from the data.",
     "Take a random sample from the population.",
     "Take a random sample, drawn from the population.",
     "A random dataset is one sampled from a data-generating process.",

@@ -418,7 +418,9 @@ def test_a_redirect_is_settled_by_the_article_itself_or_the_wrong_sense_note():
 def test_a_redirect_that_shares_a_word_is_an_ordinary_entry():
     for text, target in (("orthogonal", "Orthogonality"), ("k-means", "K-means clustering"),
                          ("big O", "Big O notation"), ("recall", "Precision and recall#Recall"),
-                         ("precision", "Accuracy#Precision")):
+                         ("precision", "Accuracy#Precision"), ("Trees", "Tree (graph theory)"),
+                         ("means", "Mean"), ("bias", "Biases"), ("axes", "Axis (mathematics)"),
+                         ("bodies", "Body")):
         assert dwk.same_topic(text, target), (text, target)
     for text, target in (("Big-Omega", "Omega function"), ("bell curve", "Normal distribution"),
                          ("rate of the", "Law of the land")):

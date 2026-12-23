@@ -2386,6 +2386,7 @@ def test_clause_marker_found(line, marker):
     # The marker ends the line, so the clause is on the next one.
     "The estimate is biased in small samples because",
     # Phrases, not clauses.
+    "The data come from agencies such as the CDC, WHO, and NIH.",
     "The estimate is biased because of the small sample.",
     "The course has used this textbook since 2020.",
     "The rule has not changed in any release since then.",

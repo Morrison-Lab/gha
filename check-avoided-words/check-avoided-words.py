@@ -107,7 +107,8 @@ gha#1568):
   "a random sample" at the end of its phrase, with no source on the line. Say
   what it is randomly sampled from: a population or a data-generating process
   (psw's `say-where-the-randomness-comes-from`; gha#2678). "A random sample
-  of 100 patients", "a random sample from the population", and a line that
+  of 100 patients", "a random sample from the population", "let $X_1$ and
+  $X_2$ be a random sample", and a line that
   says "drawn from" or "sampled from" pass. Warn-only while in trial.
 
 - **British spellings**: "colour", "behaviour", "normalise", "analyse",
@@ -394,9 +395,9 @@ CLIPPED_RE = re.compile(
 # at phrases and "from the population" may open the next one.
 RANDOM_DATA_RE = re.compile(
     r"(?i)^(?!.*\b(?:sampled|drawn|draws?|taken|selected|chosen)\b[^.;]*\bfrom\b)"
-    r"(?:.*?[^\w-])??(?P<phrase>random (?:(?:training |test |validation )?(?:data ?)?sets?|data"
+    r"(?:.*?[^\w-])??(?<!\bbe a )(?P<phrase>random (?:(?:training |test |validation )?(?:data ?)?sets?|data"
     r"|samples?))(?![\w-])(?=\s*(?:[.,;:)]|(?:is|are|was|were|has|have|and|or|that|which"
-    r"|with|to|by|on|gives?|varies|vary)\b))"
+    r"|with|to|by|on|gives?|varies|vary)\b))(?![^.;]{0,80}\bfrom\b)"
 )
 # A quoted phrase is about the words, so "the cost is convex" in quotes passes.
 _QUOTED_RE = re.compile(r"[\"\u201c][^\"\u201c\u201d]{1,200}[\"\u201d]")
