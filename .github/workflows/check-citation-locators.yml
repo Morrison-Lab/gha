@@ -47,6 +47,14 @@ on:
           author-date style prints it inside the parentheses.
         type: boolean
         default: false
+      web-parts:
+        description: >-
+          Also warn about a web link that opens the top of a page when its
+          sentence names one part of it ("the Grading section of [the
+          syllabus](https://...)"), and about a link whose only fragment is a
+          text fragment (`#:~:text=`) (gha#2476). These never fail the run.
+        type: boolean
+        default: false
 
 jobs:
   check-citation-locators:
@@ -70,6 +78,7 @@ jobs:
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
           whole-locator: ${{ inputs.whole-locator }}
+          web-parts: ${{ inputs.web-parts }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

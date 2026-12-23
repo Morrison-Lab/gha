@@ -898,7 +898,7 @@ _CLAUSE_MARKER_RE = re.compile(
     | (?<=,\s)(?:
         so\b(?!\s+(?:far|long|much|many)\b)
       | as\b(?!\s+(?:well|long|far|in|a|an)\b)
-      | (?:which|where)\b
+      | (?:which|where|(?-i:whom?))\b
       | (?:and|but|or)\s+(?:it|they|we|you|he|she|there|then|that\s+is)\b
       )""",
     re.IGNORECASE | re.VERBOSE,

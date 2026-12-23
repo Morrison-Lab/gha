@@ -11,6 +11,8 @@ description: >-
   also deleted in the same diff counts as moved). Fails by default.
   With `whole-locator`, also flags any other locator Pandoc does not read
   whole, such as "Appendix B" or "Section 3.4, equation 3.41" (gha#2683).
+  With `web-parts`, also warns about a web link that opens the top of a page
+  when its sentence names one section of it (gha#2476).
 inputs:
   python-version:
     description: Python version to set up.
@@ -56,6 +58,13 @@ inputs:
       text outside the citation's brackets. Off by default, since an
       author-date style prints it inside the parentheses.
     default: 'false'
+  web-parts:
+    description: >-
+      Also warn about a web link that opens the top of a page when its
+      sentence names one part of it ("the Grading section of [the
+      syllabus](https://...)"), and about a link whose only fragment is a
+      text fragment (`#:~:text=`) (gha#2476). These never fail the run.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -73,4 +82,5 @@ runs:
         CCL_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CCL_FAIL: ${{ inputs.fail }}
         CCL_WHOLE_LOCATOR: ${{ inputs.whole-locator }}
+        CCL_WEB_PARTS: ${{ inputs.web-parts }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-citation-locators.py"

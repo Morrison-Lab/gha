@@ -38,6 +38,22 @@ not in braces and that Pandoc does not read whole is flagged too (gha#2683):
 numbers, ranges, and commas. It is off by default because an author-date style
 prints the same text inside the parentheses.
 
+With ``CCL_WEB_PARTS`` true (off by default), two forms of a web link that
+names one part of a page and doesn't take the reader there give a warning
+(gha#2476), whatever ``CCL_FAIL`` says:
+
+- an external link with no ``#`` fragment in a sentence that names a part of
+  the page: a quoted title or a capitalized one before "section" ("the
+  Grading section of [the syllabus](https://...)"), "the section on ...", or
+  "Section 3.2 of". The link nearest the words is reported;
+- a link whose fragment is only a text fragment (``#:~:text=``), which stops
+  working when the page's wording changes. A heading's id outlasts that.
+
+A sentence in which another link already has a fragment passes, as do links
+to a PDF or another download, a DOI, or an arXiv abstract, which have no
+headings, "the next section" and the like, which are this document's own, and
+"the lab section on Friday", which is a class meeting.
+
 What is not flagged:
 
 - a braced locator, ``[@key, {Chapter 1 and Section 2}]``;
@@ -58,7 +74,8 @@ source does not see.
 
 Configuration (environment variables, set by the composite action):
   CCL_BASE_REF, CCL_GLOBS, CCL_PATHS_IGNORE, CCL_FAIL, CCL_WHOLE_TREE
-as for ``check-write-idiom`` (see its docstring), and CCL_WHOLE_LOCATOR.
+as for ``check-write-idiom`` (see its docstring), CCL_WHOLE_LOCATOR, and
+CCL_WEB_PARTS.
 """
 
 import importlib.util
@@ -130,6 +147,47 @@ BRACED_RE = re.compile(r"\{(?:[^{}]|\{[^{}]*\})+\}")
 # The spellings of a non-breaking space, which Pandoc reads as a space.
 NBSP_RE = re.compile(r"\\ |&nbsp;")
 
+# -- Links that stop at the top of a page (CCL_WEB_PARTS) --
+
+# An inline link to a web page, "[text](https://...)", but not an image. The
+# text may hold one level of brackets, and the URL one level of parentheses.
+WEB_LINK_RE = re.compile(
+    r"(?<!!)\[(?:[^\[\]]|\[[^\[\]]*\])*\]"
+    r"\(<?(?P<url>https?://(?:[^\s()<>]|\([^\s()]*\))+)>?[^()]*\)")
+TEXT_FRAGMENT_RE = re.compile(r"https?://[^\s()<>#]+#:~:text=[^\s()<>]*")
+# Pages with no headings to link: downloads, DOIs, and arXiv abstracts.
+NO_HEADINGS_RE = re.compile(
+    r"^https?://(?:(?:dx\.)?doi\.org/|arxiv\.org/(?:abs|pdf)/)"
+    r"|\.(?:pdf|zip|docx?|pptx?|xlsx?|csv|tsv|png|jpe?g|gif|svg|mp4)(?:\?.*)?$",
+    re.IGNORECASE)
+_PART = r"(?:sub)?section"
+_TITLE = r"(?:\"[^\"]+\"|\u201c[^\u201d]+\u201d|\*[^*]+\*)"
+# "The next section on ..." is a part of this document, and "the lab section
+# on Friday" a class meeting, so neither word may come before "section".
+_OWN = (
+    r"(?:next|previous|last|first|following|preceding|current|same|earlier|later"
+    r"|this|that|each|every|any|an?|the|my|your|our|his|her|their)")
+_MEETING = (
+    r"(?i:labs?|discussion|lecture|recitation|tutorial|honors|online|zoom|hybrid|canvas|class|course|mwf|tth|tuth|\d+"
+    r"|quarter|semester|fall|winter|spring|summer|morning|afternoon|evening"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)")
+_WORD = r"[\w'\u2019-]+"
+PART_RE = re.compile(
+    # A quoted title and its part: the "How We Grade" section.
+    rf"{_TITLE}\s+(?:{_PART}|part|heading|chapter)\b"
+    # A part and its quoted title: the section "How We Grade".
+    rf"|\b(?i:{_PART}|part|heading)\s+(?:(?:titled|called|named|headed)\s+)?{_TITLE}"
+    # The section titled Grading.
+    rf"|\b(?i:{_PART})\s+(?:titled|headed)\s+[A-Z]\w*"
+    # A capitalized title: the Grading section, or a site's Grading section.
+    rf"|(?:\b[Tt]he|['\u2019]s)\s+(?=[A-Z])(?:{_WORD}\s+){{0,5}}(?!{_MEETING}\b)(?!{_OWN}\b){_WORD}\s+{_PART}\b"
+    # The section on grading, but not the section on Friday.
+    rf"|\b[Tt]he\s+(?:(?!{_OWN}\b)(?!{_MEETING}\b){_WORD}\s+)?{_PART}\s+(?:on|about)\s+(?!{_MEETING}\b)"
+    # Section 3.2 of the guide, and the guide, section 3.2.
+    rf"|\b(?i:{_PART})\s+\d[\w.]*(?=\s+(?:of|in)\s)"
+    rf"|\),?\s*\(?(?i:{_PART})\s+\d[\w.]*")
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])[\"\u201d)*]*\s+")
+
 MESSAGE = (
     'The locator in {cite} holds "{joiner}", and Pandoc ends a locator at '
     "that word, so the rest prints outside the citation, as in "
@@ -148,11 +206,27 @@ UNREAD_MESSAGE = (
 )
 
 
+WEB_PART_MESSAGE = (
+    'The sentence names "{part}", and {cite} opens the top of the page '
+    "(gha#2476). Link that part's heading id, as in "
+    '"https://example.org/syllabus#grading". '
+    "Mark a deliberate use, such as a page whose headings have no ids, with "
+    "<!-- check-citation-locators: allow: <reason> -->."
+)
+
+TEXT_FRAGMENT_MESSAGE = (
+    "{cite} points at quoted words, and stops working when the page's wording "
+    "changes (gha#2476). Link the heading's id instead, if it has one. "
+    "Mark a deliberate use with <!-- check-citation-locators: allow: <reason> -->."
+)
+
+
 class Finding(NamedTuple):
     line: int
     cite: str
     joiner: str  # "and" or "&", or "" when the whole-locator rule fired
-    locator: str = ""
+    locator: str = ""  # or, for a web link, the part the sentence names
+    rule: str = "locator"  # or "web-part", "text-fragment"
 
 
 def locators(bracket: str, whole: bool = False) -> List[str]:
@@ -204,14 +278,53 @@ def find_in_line(masked: str, whole: bool = False) -> List[Tuple[str, str, str]]
     return found
 
 
-def scan_file(lines: List[str], whole: bool = False) -> Tuple[List[Finding], int]:
+def sentences(masked: str) -> List[Tuple[int, str]]:
+    """``[(start, sentence), ...]`` for one line. A period inside a link's URL
+    ends nothing."""
+    blank = WEB_LINK_RE.sub(lambda m: "x" * len(m.group(0)), masked)
+    starts = [0] + [m.end() for m in SENTENCE_END_RE.finditer(blank)]
+    return [(a, masked[a:b]) for a, b in zip(starts, starts[1:] + [len(masked)])]
+
+
+def web_parts(masked: str) -> List[Tuple[str, str, str, str]]:
+    """``[(link, "", the part named, rule), ...]`` for one masked line: at most
+    one link to a page's top per sentence, and every text fragment."""
+    found = []
+    for _start, sentence in sentences(masked):
+        links = list(WEB_LINK_RE.finditer(sentence))
+        # The words of a link's text count, and its URL doesn't.
+        words = WEB_LINK_RE.sub(
+            lambda m: m.group(0)[:m.start("url") - m.start()]
+            + " " * (m.end() - m.start("url") - 1) + ")", sentence)
+        part = PART_RE.search(words)
+        if part and not any("#" in m.group("url") for m in links):
+            tops = [m for m in links if not NO_HEADINGS_RE.search(m.group("url"))]
+            if tops:
+                nearest = min(tops, key=lambda m: max(
+                    m.start() - part.end(), part.start() - m.end(), 0))
+                found.append((nearest.group(0), "", part.group(0).strip(" ,()"), "web-part"))
+        found.extend((m.group(0), "", "", "text-fragment")
+                     for m in TEXT_FRAGMENT_RE.finditer(sentence))
+    return found
+
+
+def judge_line(masked: str, whole: bool, web: bool) -> List[Tuple[str, ...]]:
+    """Every finding in one masked line, as ``Finding``'s fields after its line."""
+    return [*find_in_line(masked, whole), *(web_parts(masked) if web else [])]
+
+
+def scan_file(lines: List[str], whole: bool = False, web: bool = False) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     hits, examined = engine.scan_markdown(
-        lines, partial(find_in_line, whole=whole), ALLOW_RE)
+        lines, partial(judge_line, whole=whole, web=web), ALLOW_RE)
     return [Finding(number, *hit) for number, hit in hits], examined
 
 
 def format_message(finding: Finding) -> str:
+    if finding.rule == "web-part":
+        return WEB_PART_MESSAGE.format(cite=finding.cite, part=finding.locator)
+    if finding.rule == "text-fragment":
+        return TEXT_FRAGMENT_MESSAGE.format(cite=finding.cite)
     if not finding.joiner:
         return UNREAD_MESSAGE.format(cite=finding.cite, locator=finding.locator)
     return MESSAGE.format(cite=finding.cite, joiner=finding.joiner)
@@ -219,13 +332,16 @@ def format_message(finding: Finding) -> str:
 
 def main() -> int:
     whole = engine.diffscope.env_flag("CCL_WHOLE_LOCATOR", False)
+    web = engine.diffscope.env_flag("CCL_WEB_PARTS", False)
     return engine.main(
-        scan=partial(scan_file, whole=whole), prefix="CCL_", name="citation-locators",
+        scan=partial(scan_file, whole=whole, web=web), prefix="CCL_", name="citation-locators",
         clean=("Pandoc reads every citation locator whole." if whole else
                'No citation locator is cut in two by "and" or "&".'),
-        summary=("write a citation locator that Pandoc does not read whole." if whole else
+        summary=("point the reader at a source in a way that doesn't get them there." if web else
+                 "write a citation locator that Pandoc does not read whole." if whole else
                  'write a citation locator that "and" or "&" cuts in two.'),
-        format_finding=format_message, default_fail=_DEFAULT_FAIL)
+        format_finding=format_message, default_fail=_DEFAULT_FAIL,
+        warn_only=frozenset({"web-part", "text-fragment"}))
 
 
 if __name__ == "__main__":
