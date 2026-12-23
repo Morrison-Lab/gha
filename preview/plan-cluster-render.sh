@@ -13,6 +13,7 @@ cp "$GITHUB_ACTION_PATH/../quarto-publish/render-per-file.py" .gha-stubs/
 cp -r "$GITHUB_ACTION_PATH/../quarto-publish/per_file" .gha-stubs/per_file
 rm -rf .gha-stubs/per_file/__pycache__
 cp "$GITHUB_ACTION_PATH/../quarto-publish/install-cluster-r-packages.R" .gha-install-r-packages.R
+cp "$GITHUB_ACTION_PATH/../scripts/hold-knitr.R" .gha-hold-knitr.R
 assign=""
 for name in PROJECT_PATH RENDER_PROFILE OUTPUT_DIR FORMATS SKIP_DOCX \
   DOCX_TRACKED_CHANGES TINYTEX HAS_LABEL_PDF HAS_LABEL_DOCX \
@@ -21,11 +22,12 @@ for name in PROJECT_PATH RENDER_PROFILE OUTPUT_DIR FORMATS SKIP_DOCX \
   assign+=" $name=$(printf '%q' "${!name}")"
 done
 # The image has its own R library, so install the caller's `r-packages` that
-# it lacks into a library in the job's scratch directory first (gha#2007).
+# it lacks into a library in the job's scratch directory first (gha#2007),
+# and put knitr 1.52 there when the installed knitr is broken (gha#2733).
 install=""; rlib=""
 if [ -n "${R_PACKAGES:-}" ]; then
   printf '%s\n' "$R_PACKAGES" > .gha-r-packages.txt
-  install="Rscript .gha-install-r-packages.R \"\$PWD/.gha-rlib\" .gha-r-packages.txt"
+  install="Rscript .gha-install-r-packages.R \"\$PWD/.gha-rlib\" .gha-r-packages.txt && Rscript .gha-hold-knitr.R \"\$PWD/.gha-rlib\""
   rlib=" R_LIBS=\"\$PWD/.gha-rlib\""
 fi
 # A PDF render needs a writable TeX cache under the checkout.
