@@ -863,6 +863,11 @@ def test_hypothesis_for_a_model(text, phrase):
     'Some books write "hypothesis class" for it.',
     "The hypotheses set the direction of the test.",
     "`hypothesis_class` is a variable.",
+    "The null hypothesis sets the mean to zero.",
+    "The null hypothesis functions as a default.",
+    "The alternative hypothesis set the direction.",
+    "This hypothesis sets the mean to zero.",
+    "Each hypothesis functions as a guess.",
 ])
 def test_these_uses_of_hypothesis_pass(text):
     assert found(text) == {}

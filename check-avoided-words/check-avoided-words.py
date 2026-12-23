@@ -407,10 +407,13 @@ RANDOM_DATA_RE = re.compile(
     r"|with|to|by|on|gives?|varies|vary)\b))(?![^.;]{0,80}\bfrom\b)"
 )
 # "Hypothesis" in its machine-learning sense (gha#1138). An alias passes when its
-# own line says that it is one.
+# own line says that it is one. "The null hypothesis sets the mean to 0" and "the
+# hypothesis functions as a default" use a verb, so those pass.
 ML_HYPOTHESIS_RE = re.compile(
     r"(?i)^(?!.*\b(?:called|known as|named|termed)\b).*?"
+    r"(?<!\bnull )(?<!\balternative )(?<!\bresearch )(?<!\bstatistical )"
     r"(?P<phrase>\b(?:hypothesis (?:class(?:es)?|spaces?|sets?|functions?|famil(?:y|ies))|model hypothes[ie]s)\b)"
+    r"(?!(?<=set|ets|ons)\s+(?:the|an?|as|up|out|its|our|this|that|no)\b)"
 )
 # A quoted phrase is about the words, so "the cost is convex" in quotes passes.
 _QUOTED_RE = re.compile(r"[\"\u201c][^\"\u201c\u201d]{1,200}[\"\u201d]")
