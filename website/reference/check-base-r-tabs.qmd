@@ -41,14 +41,14 @@ Flagged:
 
 ## R
 
-```{r}
+```{{r}}
 set.seed(1)
 x <- rnorm(100)
 ```
 
 ## Python
 
-```{python}
+```{{python}}
 rng = np.random.default_rng(1)
 x = rng.normal(size=100)
 ```

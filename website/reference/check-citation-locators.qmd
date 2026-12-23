@@ -35,6 +35,8 @@ the lab's `numeric-author.csl`, and its `numeric-citations.lua`.
 
 ## What it flags
 
+### Locators that Pandoc cuts short
+
 In `.qmd` and `.md` files,
 a citation in a bracket, `[@key, <locator>]`,
 whose locator is not in braces and holds the word "and" or an "&".
@@ -84,7 +86,7 @@ With `web-parts: true`, it also warns about two forms of web link:
   The reader lands at the top and has to look for the part;
 - a link whose only fragment is a text fragment (`#:~:text=`).
   It stops working when the page's wording changes,
-  and a heading's id usually outlasts that.
+  and a heading's id usually lasts longer.
 
 ```markdown
 Adapted from the "How We Grade" section of [the syllabus](https://example.org/syllabus).
@@ -105,12 +107,12 @@ Links to a PDF or another download, to a DOI, and to an arXiv paper pass,
 since they have no headings to link.
 A class meeting, such as "the lab section on Friday", names no part of a page.
 
-These are warnings whatever `fail` says, since the wording is a heuristic.
-The rule is off by default because it has not been measured
+The rule only warns, whatever `fail` says, since the wording is a heuristic.
+It is off by default because it has not been measured
 on a course repository.
 
 *Writers:* open the page, copy the link of the heading you mean,
-and use that.
+and use it.
 If the headings have no ids, keep the link and add the allow comment.
 *Reviewers:* the check knows only these wordings,
 so look for a credit that describes a part in another way.

@@ -92,7 +92,7 @@ With `page-mentions: true`, the check also warns about two more forms
 - "on this page", "in this chapter", "in this section", and the like,
   such as `Everything on this page is new`.
 
-These are warnings whatever `fail` says.
+These phrases only warn, whatever `fail` says.
 They are off by default, because no notes repository has been measured,
 and "in this section" can be the plainest way
 to say how far a convention reaches.
