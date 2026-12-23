@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import decide_auto_slide as das  # noqa: E402
@@ -160,3 +161,22 @@ def test_outputs_and_summary(tmp_path, monkeypatch):
     das.write_outputs(False, "because")
     assert out.read_text() == "slide=false\n"
     assert "Holding the slide: because" in summary.read_text()
+
+
+@pytest.mark.parametrize("event, newest", [("workflow_run", True), ("schedule", True), ("workflow_dispatch", False)])
+def test_automatic_run_judges_the_newest_commit(repo, tmp_path, monkeypatch, event, newest):
+    # A run that waited while main moved: its checkout holds only the older commit.
+    old = repo[2]
+    clone = tmp_path / "clone"
+    sh(tmp_path, "clone", "-q", str(tmp_path), str(clone))
+    sh(tmp_path, "commit", "-q", "--allow-empty", "-m", "newer")
+    tip = sh(tmp_path, "rev-parse", "HEAD")
+    workflow = yaml.safe_load((Path(__file__).resolve().parents[2] / "slide-major-tag.yml").read_text())
+    step = next(s for s in workflow["jobs"]["slide"]["steps"] if s.get("id") == "target")
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_SHA", old)
+    monkeypatch.setenv("RUN_SHA", old)
+    subprocess.run(["bash", "-c", step["run"]], cwd=clone, check=True)
+    assert out.read_text() == f"sha={tip if newest else old}\nmain-sha={tip}\n"
