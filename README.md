@@ -407,7 +407,7 @@ that need to write must have the **caller** grant it on the calling job:
   [OpenCode Go](https://opencode.ai/docs/go) subscription).
   Without the secret, reviews skip gracefully with a warning comment on each
   PR.
-  The agent runs with edit/bash/webfetch denied, reads the diff as an
+  The agent runs with edit/bash/webfetch/websearch denied, reads the diff as an
   attachment and the checkout for context, and posts its review through the
   workflow -- it never touches git or `gh`.
 
