@@ -1,0 +1,112 @@
+---
+title: "check-nav-sync.yml"
+---
+
+Blocking check that flags a Quarto website
+whose navbar menus and sidebar sections list different pages.
+The lab's notes sites keep one list of modules and pages twice, by hand,
+and the lab's
+[grouping rule](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/grouping-levels.md#grouping)
+requires the two copies to agree.
+Before this check, a page added to only one list passed CI
+([gha#2398](https://github.com/Morrison-Lab/gha/issues/2398)).
+
+## What it compares
+
+The check reads the pages in the navbar's `menu:` items
+and those in the sidebar's sections:
+
+```yaml
+website:
+  navbar:
+    left:
+      - index.qmd
+      - text: "Sets"
+        menu:
+          - chapters/sets.qmd
+          - chapters/maps.qmd
+  sidebar:
+    contents:
+      - index.qmd
+      - section: "Sets"
+        contents:
+          - chapters/sets.qmd
+          - chapters/maps.qmd
+```
+
+It reports:
+
+- a page that only one of the lists has;
+- a page whose menu and section have different names;
+- the first page that the two lists put in a different place;
+- a menu, a section, or a whole sidebar whose contents are `auto` or a glob,
+  since the check cannot tell which pages it lists;
+- a key written twice in one mapping, of which Quarto reads only one.
+
+An entry outside every menu and section, such as Home, is not compared.
+Neither is a link to another site, or a menu separator.
+A nested section's pages count under the top section's name.
+The titles that the two lists give one page are not compared.
+A page that one list holds twice, such as in a menu of shortcuts,
+is left out of the comparison of order.
+
+Writers: add, move, or rename a page in both lists in the same change.
+Reviewers: read each entry in `ignore`,
+since the check cannot tell a difference by design from an old mistake.
+
+## Scope
+
+The check reads the whole config file, with no diff scope,
+because a page added to one list leaves the other list's lines untouched.
+It reads the first file in `config` that defines a `website:`,
+and fails when there is none.
+A site with neither menus nor sections passes.
+It does not fit a site with one sidebar for each module
+whose pages sit in no section:
+the check would report each page of the menus.
+
+## Inputs
+
+| Input          | Type    | Default           | Description |
+| -------------- | ------- | ----------------- | ----------- |
+| `config`       | string  | `'_quarto-website.yml _quarto.yml'` | Space-separated config files. The first one that defines a `website:` is read. |
+| `ignore`       | string  | `''`              | Comma- or newline-separated pages, menu names, or section names that only one of the two lists has by design. |
+| `fail`         | boolean | `true`            | Fail the workflow when the two lists differ. Set `false` for warning annotations only. |
+| `python-version` | string | `'3.x'`          | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-nav-sync.yml in your repo.
+# For a site whose navbar menus and sidebar sections are two copies of one list
+# of modules and pages. Flags a page that one list lacks, a page in another
+# order, and a module with two names. Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check that the navbar and sidebar agree
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-nav-sync.yml@v3
+    # with:
+    #   config: '_quarto-website.yml'          # the file that holds both lists
+    #   ignore: 'Resources, chapters/draft.qmd' # names and pages one list has by design
+    #   fail: false                            # warn only (defaults to true)
+```
+
+See
+[`examples/check-nav-sync.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-nav-sync.yml)
+for the full caller stub.

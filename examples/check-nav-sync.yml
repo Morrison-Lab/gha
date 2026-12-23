@@ -1,0 +1,22 @@
+# Copy to .github/workflows/check-nav-sync.yml in your repo.
+# For a site whose navbar menus and sidebar sections are two copies of one list
+# of modules and pages. Flags a page that one list lacks, a page in another
+# order, and a module with two names. Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check that the navbar and sidebar agree
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-nav-sync.yml@v3
+    # with:
+    #   config: '_quarto-website.yml'          # the file that holds both lists
+    #   ignore: 'Resources, chapters/draft.qmd' # names and pages one list has by design
+    #   fail: false                            # warn only (defaults to true)

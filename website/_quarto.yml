@@ -131,6 +131,8 @@ website:
           - reference/check-tree-lists.qmd
           - reference/check-outtakes-duplicates.qmd
           - reference/check-duplicate-definitions.qmd
+          - reference/check-nav-sync.qmd
+          - reference/check-errata-label.qmd
           - reference/check-search-shortcut.qmd
           - reference/check-template-identity.qmd
           - reference/check-generated-files.qmd
