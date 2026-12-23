@@ -34,7 +34,7 @@ an option line adds no line, so it is not seen.
 repository that wants only the summary rule (gha#2111).
 
 Diff-scoped like check-bare-yes-no: only an added line is reported, an
-untouched chunk keeps its option, and with no base ref the check skips rather
+untouched chunk keeps its option, as does a chunk moved whole, and with no base ref the check skips rather
 than scanning the whole tree. ``CCF_WHOLE_TREE=true`` measures a corpus.
 
 Configuration (environment variables, set by the composite action):
@@ -52,7 +52,7 @@ Configuration (environment variables, set by the composite action):
 import os
 import re
 import sys
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -176,14 +176,35 @@ def missing_summaries(lines: List[str], default_fold: bool) -> List[Tuple[int, i
     return found
 
 
-def added_lines(diff: str) -> Dict[str, Set[int]]:
-    """Added line numbers per path from ``git diff -U0`` output."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: set(numbered) for path, numbered in added.items()}
+def chunk_start(lines: List[str], number: int) -> int:
+    """The line of the fence whose option block holds line ``number``."""
+    start = number
+    while start > 1 and OPTION_RE.match(lines[start - 1]):
+        start -= 1
+    return start
+
+
+def chunk_end(lines: List[str], start: int) -> int:
+    """The last line of the code in the chunk that opens on line ``start``.
+
+    Its closing fence is left out: git may match it with a neighbor's.
+    """
+    opener = FENCE_RE.match(lines[start - 1])
+    for number in range(start + 1, len(lines) + 1):
+        fm = FENCE_RE.match(lines[number - 1])
+        if opener and fm and fm.group(1)[0] == opener.group(1)[0] and not fm.group(2).strip():
+            return number - 1
+    return len(lines)
+
+
+def is_moved_chunk(lines: List[str], number: int, keep: diffscope.AddedLines) -> bool:
+    """Whether the diff moves the whole chunk whose fence or options hold line ``number``."""
+    start = chunk_start(lines, number)
+    return keep.moved(lines, start, chunk_end(lines, start))
 
 
 def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
-                 ) -> Optional[Dict[str, Optional[Set[int]]]]:
+                 ) -> Optional[Dict[str, Optional[diffscope.AddedLines]]]:
     """Files to scan, each with its added lines (None = every line)."""
     if whole_tree:
         paths = diffscope.git_paths(["ls-files", "--", *globs])
@@ -195,7 +216,7 @@ def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
         return None
     diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
                               base.strip(), "--", *globs])
-    return None if diff is None else added_lines(diff)
+    return None if diff is None else diffscope.added_blocks(diff)
 
 
 _flag = diffscope.env_flag
@@ -230,14 +251,15 @@ def main() -> int:
             continue
         keep = wanted[rel]
         for number, text in fold_false_options(lines) if flag_false else ():
-            if keep is None or number in keep:
+            if keep is None or (number in keep and not is_moved_chunk(lines, number, keep)):
                 findings += 1
                 print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Chunk sets "
                       f"'{text[:40]}'. Fix: {ADVICE}.")
         if not require_summary:
             continue
         for number, last in missing_summaries(lines, default_fold):
-            if keep is None or any(number <= n <= last for n in keep):
+            if keep is None or (any(number <= n <= last for n in keep)
+                                and not is_moved_chunk(lines, number, keep)):
                 findings += 1
                 print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Chunk folds its "
                       f"code but sets no code-summary. Fix: {SUMMARY_ADVICE}.")

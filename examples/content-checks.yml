@@ -20,8 +20,9 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/content-checks.yml@v3
-    # with:
-    #   config: '.github/content-checks.yml'   # where the config file is
-    #   only: 'check-heading-titles'           # run only these checks
-    #   whole-tree: true                       # scan every file, not just a PR's additions
-    #   submodules: false                      # skip a private submodule
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # config: '.github/content-checks.yml'   # where the config file is
+      # only: 'check-heading-titles'           # run only these checks
+      # submodules: false                      # skip a private submodule

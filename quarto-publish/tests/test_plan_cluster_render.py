@@ -146,8 +146,10 @@ def test_r_packages_add_an_install_step_before_the_render(tmp_path):
     install, render, check = plan(tmp_path, R_PACKAGES=specs)
     assert install == (
         'Rscript .gha-render/install-cluster-r-packages.R "$PWD/.gha-rlib" '
-        ".gha-render/r-packages.txt"
+        ".gha-render/r-packages.txt && "
+        'Rscript .gha-render/hold-knitr.R "$PWD/.gha-rlib"'
     )
+    assert (tmp_path / ".gha-render" / "hold-knitr.R").is_file()
     assert (tmp_path / ".gha-render" / "r-packages.txt").read_text(encoding="utf-8") == specs + "\n"
     assert (tmp_path / ".gha-render" / "install-cluster-r-packages.R").is_file()
     assert ' R_LIBS="$PWD/.gha-rlib" ' in render

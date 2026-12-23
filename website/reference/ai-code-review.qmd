@@ -34,6 +34,19 @@ When configuring a custom `agents` list or raising `watch-timeout`,
 ensure the combined worst-case wait fits within this 60-minute bound
 so the fallback loop finishes its candidate progression cleanly.
 
+## Drafts
+
+A draft gets no review, unless you start one with `workflow_dispatch`.
+The `draft-state` job asks GitHub whether the pull request is a draft now.
+The event can't be trusted for this:
+a pull request marked ready seconds after a push can get a single run,
+whose event still says draft
+([gha#2716](https://github.com/Morrison-Lab/gha/issues/2716)).
+So leave the draft condition out of your caller workflow.
+
+The agents' own review workflows still read the event
+when they run on `pull_request` directly.
+
 ## Inputs
 
 | Input | Type | Default | Description |

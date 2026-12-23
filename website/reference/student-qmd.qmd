@@ -114,8 +114,8 @@ and outputs `output-dir` (an absolute path) and `count`.
 
 ## Permissions
 
-Needs only `contents: read`, the default,
-so the caller needs no `permissions:` block.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -130,8 +130,12 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   student-qmd:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/student-qmd.yml@v3
     with:
       sources: |

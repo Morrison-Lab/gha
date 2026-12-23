@@ -53,6 +53,16 @@ def flagged(tmp_path, body):
     "With this section's $p = 0.8$, the risk is small.",
     "These lectures' ideas recur.",
     "In this chapter’s notation, a hyperplane is a set.",
+    # The two sentences of lds#4216, with their links.
+    "as the [statistics notes](https://morrison-lab.github.io/sds/"
+    "model-validation.html#rem-noise-conditional-covariates) also say.",
+    "The [probability notes](https://morrison-lab.github.io/pds/"
+    "variance-covariance.html#rem-conditional-marginal-noise) contrast this "
+    "noise",
+    "The math notes call this set a hyperplane.",
+    "As sds shows, the estimate is unbiased.",
+    "The page of the statistics notes defines the same sets.",
+    "The pds notes separate the two cases.",
 ])
 def test_self_reference_is_flagged(tmp_path, sentence):
     assert flagged(tmp_path, sentence + "\n")
@@ -82,9 +92,112 @@ def test_self_reference_is_flagged(tmp_path, sentence):
     "In this chapter we write the hyperplane as a set.",
     "`this chapter's` appears only in a code span here.",
     "This page-turner's plot moves fast.",
+    # A pointer for reading and a credited proof.
+    "The psw notes cover [the structure of a paper](https://x.org/a.html).",
+    "The psc notes show how to pin package versions.",
+    "The statistics notes prove it as the [theorem](https://x.org/b.html).",
+    "See [overfitting](https://x.org/c.html) in the statistics notes.",
+    "([proved in the probability notes](https://x.org/d.html)).",
+    # Not a notes site.
+    "The release notes say that the function moved.",
+    "Statistics shows that the estimate is unbiased.",
+    "The file `sds shows` is a code span.",
+    "MDS shows the clusters, and LDS defines a hidden state.",
+    "The path chapters/sds shows the file.",
+    "The pds notes are online.",
 ])
 def test_content_sentences_pass(tmp_path, sentence):
     assert flagged(tmp_path, sentence + "\n") == []
+
+
+@pytest.mark.parametrize("sentence", [
+    # The motivating caption (lds#4096), and the others in lds.
+    "On the course website, the entries are flat surfaces in one plot.",
+    "On the website and in the slides, sliders change all six coefficients.",
+    "In the handout, each component is scaled by its largest magnitude.",
+    "The cars are points around it. On the website it can be rotated.",
+    "- **Static.** In the PDF, the plot has one angle.",
+    "In the PDF version, the plot has one angle.",
+    "In the HTML version, the plot turns.",
+    "In the interactive version, a slider sets the slope.",
+    "On the rendered web page, the plot turns.",
+])
+def test_a_sentence_that_opens_with_the_format_is_a_warning(tmp_path, sentence):
+    path = tmp_path / "page.qmd"
+    path.write_text(sentence + "\n")
+    assert [(f.line, f.warn_only) for f in srf.scan_file(str(path))] == [(1, True)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "An interactive explorer is on the course website's version of this page.",
+    "That content is in the slides' speaker notes instead.",
+    "On the website of the CDC, the counts are weekly.",
+    "In the slides [@hastie2020, slide 4], the axes are swapped.",
+    "In the slides from Hastie and Tibshirani, the axes are swapped.",
+    "In the pdf, the constant makes the total area 1.",
+    "On the page [Noise](noise.qmd), the noise is defined.",
+    "In the static model, nothing changes over time.",
+    "In the PDFs, the axes are swapped.",
+    "`In the slides` is a code span.",
+    "On the website, drag the surface. <!-- check-self-reference: allow: how -->",
+])
+def test_a_format_named_otherwise_passes(tmp_path, sentence):
+    assert flagged(tmp_path, sentence + "\n") == []
+
+
+def chunk_lines(tmp_path, body):
+    path = tmp_path / "page.qmd"
+    path.write_text(body)
+    return [f.line for f in srf.scan_file(str(path))]
+
+
+def test_a_caption_in_a_chunk_option_is_read(tmp_path):
+    assert chunk_lines(tmp_path, (
+        "```{r}\n"
+        "#| label: fig-a\n"
+        "#| fig-cap: \"The plane. On the website it can be rotated.\"\n"
+        "plot(x)\n"
+        "# On the website, it turns.\n"
+        "```\n\n"
+        "```{ojs}\n"
+        "//| fig-cap: |\n"
+        "//|   The plane.\n"
+        "//|   On the website, it turns.\n"
+        "//| fig-alt: On the website, a plane.\n"
+        "```\n")) == [3, 11]
+
+
+def test_only_the_format_rule_reads_a_chunk_caption(tmp_path):
+    assert chunk_lines(tmp_path, (
+        "```{r}\n#| fig-cap: This page shows a plane.\n```\n")) == []
+
+
+def test_a_marker_before_the_chunk_or_on_the_line_allows_its_caption(tmp_path):
+    cap = "#| fig-cap: \"On the website, drag it.\""
+    marker = "check-self-reference: allow: how to turn it"
+    assert chunk_lines(tmp_path, (
+        f"<!-- {marker} -->\n\n```{{r}}\n{cap}\n```\n")) == []
+    assert chunk_lines(tmp_path, f"```{{r}}\n{cap} # {marker}\n```\n") == []
+    # The marker covers one chunk, not the next.
+    assert chunk_lines(tmp_path, (
+        f"<!-- {marker} -->\n```{{r}}\n{cap}\n```\n"
+        f"\n```{{r}}\n{cap}\n```\n")) == [7]
+
+
+@pytest.mark.parametrize("extra, code, level", [
+    ("", 0, "::warning "),
+    ("\nThis page shows it.\n", 1, "::error "),
+])
+def test_the_format_rule_never_fails_the_run(
+        tmp_path, monkeypatch, capsys, extra, code, level):
+    init_repo(tmp_path, "On the website, it turns.\n" + extra)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SRF_WHOLE_TREE", "true")
+    monkeypatch.setenv("SRF_FAIL", "true")
+    assert srf.main() == code
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=5::" in out
+    assert level in out
 
 
 def test_not_counted_places(tmp_path):

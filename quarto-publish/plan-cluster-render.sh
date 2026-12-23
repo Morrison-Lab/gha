@@ -10,7 +10,8 @@ mkdir -p "$helpers"
 cp "$GITHUB_ACTION_PATH/render-site.sh" "$GITHUB_ACTION_PATH/redirect-stubs.py" \
   "$GITHUB_ACTION_PATH/render-per-file.py" "$GITHUB_ACTION_PATH/check-render-warnings.py" "$helpers/"
 cp -r "$GITHUB_ACTION_PATH/per_file" "$helpers/per_file"
-cp "$GITHUB_ACTION_PATH/install-cluster-r-packages.R" "$helpers/"
+cp "$GITHUB_ACTION_PATH/install-cluster-r-packages.R" \
+  "$GITHUB_ACTION_PATH/../scripts/hold-knitr.R" "$helpers/"
 rm -rf "$helpers/per_file/__pycache__"
 assign=""
 for name in PROJECT_PATH OUTPUT_DIR RENDER_PROFILE FORMATS PER_FILE_FORMATS \
@@ -18,11 +19,12 @@ for name in PROJECT_PATH OUTPUT_DIR RENDER_PROFILE FORMATS PER_FILE_FORMATS \
   assign+=" $name=$(printf '%q' "${!name:-}")"
 done
 # The image has its own R library, so install the caller's `r-packages` that
-# it lacks into a library in the job's scratch directory first (gha#2007).
+# it lacks into a library in the job's scratch directory first (gha#2007),
+# and put knitr 1.52 there when the installed knitr is broken (gha#2733).
 install=""; rlib=""
 if [ -n "${R_PACKAGES:-}" ]; then
   printf '%s\n' "$R_PACKAGES" > "$helpers/r-packages.txt"
-  install="Rscript $helpers/install-cluster-r-packages.R \"\$PWD/.gha-rlib\" $helpers/r-packages.txt"
+  install="Rscript $helpers/install-cluster-r-packages.R \"\$PWD/.gha-rlib\" $helpers/r-packages.txt && Rscript $helpers/hold-knitr.R \"\$PWD/.gha-rlib\""
   rlib=" R_LIBS=\"\$PWD/.gha-rlib\""
 fi
 # A PDF render needs a writable TeX cache under the checkout, since the job

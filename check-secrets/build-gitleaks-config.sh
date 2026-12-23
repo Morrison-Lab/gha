@@ -154,10 +154,18 @@ fi
 # lines for every caller here rather than in each caller's .gitleaksignore.
 # regexTarget "line" tests the whole line, and the anchor keeps the allowlist
 # to lines that ARE that YAML key, not lines merely mentioning it.
+#
+# Those inputs are only ever set in workflow and composite-action files, so
+# `paths` limits the allowlist to them (gha#2116). `condition = "AND"` is what
+# makes it a limit: gitleaks joins an allowlist's criteria with OR by default,
+# and `paths` would then suppress EVERY finding in those files, real credentials
+# included. tests/test-generated-config.sh checks this against the real binary.
 {
   echo ""
   echo "[[allowlists]]"
   echo 'description = "gha bibliography-check inputs: BibTeX citation keys, not credentials (gha#2113)"'
+  echo 'condition = "AND"'
+  echo "paths = ['''^\\.github/(workflows|actions)/''']"
   echo 'regexTarget = "line"'
   echo "regexes = ["
   echo "  '''^\\s*(bib-)?exclude-keys\\s*:''',"

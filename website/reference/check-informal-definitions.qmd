@@ -65,7 +65,7 @@ Individual lines or files can opt out using directive comments:
 | `globs`            | string  | `'*.qmd'`                                                                              | Space-separated file globs to check. |
 | `paths-ignore`     | string  | `'.git, .github, tests, test, vendor, scratch, _site, node_modules, .venv, venv'`     | Comma- or newline-separated paths or glob patterns to ignore. |
 | `fail`             | boolean | `false`                                                                                | Whether to fail the workflow if informal definitions are detected (warn-only by default). |
-| `diff-scoped`      | boolean | `false`                                                                                | Report only lines added since base-ref. |
+| `diff-scoped`      | boolean | `false`                                                                                | Report only lines added since base-ref, leaving out a line that moved or whose links or spelling alone changed. |
 | `base-ref`         | string  | `''`                                                                                   | Git ref/SHA to diff against when diff-scoped is true. |
 | `diff`             | string  | `''`                                                                                   | Path to unified diff file to scan added lines from. |
 | `output-markdown`  | string  | `''`                                                                                   | Path to write Markdown findings report. |

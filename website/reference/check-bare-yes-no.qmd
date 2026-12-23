@@ -18,6 +18,8 @@ followed by a period, an exclamation mark or nothing.
 Code fences and HTML comments are skipped.
 
 An untouched answer is never reflagged.
+An answer that the pull request moved from elsewhere, together with the line
+above it, does not count as added.
 With no base ref the check skips instead of scanning the whole tree;
 `whole-tree` measures a corpus.
 
