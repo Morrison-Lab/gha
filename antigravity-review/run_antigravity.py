@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Run automated agentic code reviews, security audits, or test-suite generation
 
 using the Google Antigravity Python SDK (google-antigravity).
@@ -13,6 +14,8 @@ import re
 import subprocess
 import sys
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from quote_mentions import quote_mentions
 
 try:
     from google.antigravity import Agent, LocalAgentConfig, CapabilitiesConfig, BuiltinTools
@@ -38,6 +41,12 @@ LOCATION_GUIDANCE = (
     "]\n"
     "```\n"
     "Alternatively, you may include location headers formatted as `**Location:** [path/to/file.ext:L12-L20]`."
+)
+
+MENTION_GUIDANCE = (
+    "\n\nWrite every name that starts with an at sign, such as a cross-reference (`@mcs:thm-append-length`) "
+    "or a citation key (`@hastie2009esl`), inside backticks. "
+    "Outside code, GitHub reads it as a user's name and notifies that person."
 )
 
 NOISE_GUIDANCE = (
@@ -92,6 +101,7 @@ MODE_PROMPTS = {
         "surface every actionable finding and recommendation immediately in this single review. "
         "Provide actionable, constructive feedback with clear code examples where applicable."
         + LOCATION_GUIDANCE
+        + MENTION_GUIDANCE
         + NOISE_GUIDANCE
         + STRUCTURED_REVIEW_GUIDANCE
     ),
@@ -102,6 +112,7 @@ MODE_PROMPTS = {
         "Do not stagger security findings across multiple review rounds; surface every finding immediately in a single audit pass. "
         "Classify findings by severity (Critical, High, Medium, Low) and provide defensive remediation guidance."
         + LOCATION_GUIDANCE
+        + MENTION_GUIDANCE
         + NOISE_GUIDANCE
         + STRUCTURED_REVIEW_GUIDANCE
     ),
@@ -581,9 +592,9 @@ def post_github_comment(pr_number: Optional[int], content: str, mode: str, diff:
                 if head_sha and resolved_pr_num:
                     payload = {
                         "commit_id": head_sha,
-                        "body": full_body,
+                        "body": quote_mentions(full_body),
                         "event": "COMMENT",
-                        "comments": valid_comments,
+                        "comments": [{**c, "body": quote_mentions(c["body"])} for c in valid_comments],
                     }
                     repo_slug = os.environ.get("GITHUB_REPOSITORY")
                     if not repo_slug:
@@ -618,7 +629,7 @@ def post_github_comment(pr_number: Optional[int], content: str, mode: str, diff:
     target_pr = resolved_pr_num or pr_number
     if target_pr:
         cmd.append(str(target_pr))
-    cmd.extend(["--body", full_body])
+    cmd.extend(["--body", quote_mentions(full_body)])
 
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:

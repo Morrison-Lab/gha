@@ -197,7 +197,7 @@ def main() -> int:
     for f in findings:
         where = ""
         if f.path:
-            where = "file=%s," % f.path
+            where = "file=%s," % diffscope.escape_property(f.path)
             if f.line:
                 where += "line=%d," % f.line
         print("::%s %stitle=Site search shortcut::%s: %s"

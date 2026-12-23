@@ -354,6 +354,123 @@ def test_funcname_passes(text):
     assert found(text) == {}
 
 
+# The first six are the lines psw#889 and psw#893 fixed by hand (gha#2693).
+@pytest.mark.parametrize("text, phrase", [
+    (r"$\est$ is a minimizer of the loss $\loss$.", "minimizer of the loss"),
+    ("because the loss has elliptical contours", "the loss has elliptical contours"),
+    ("and the penalty has circular contours centered at the origin.",
+     "the penalty has circular contours"),
+    ("The density is defined for every real $k > 0$;",
+     "the density is defined for every real"),
+    ("a definition of the ridge estimator that links to the penalty, and",
+     "links to the penalty"),
+    ("which lets a later chapter link to the penalty alone,", "link to the penalty"),
+    ("Take the derivative of the [loss](a.qmd#def-loss) with respect to $w$.",
+     "derivative of the loss"),
+    ("Integrate the density over that set.", "integrate the density"),
+    ("The objective is strictly convex.", "the objective is strictly convex"),
+    ("The cost $C(w)$ is not [convex](a.qmd#def-convex).", "the cost m is not convex"),
+    ("The **penalty** is a convex function.", "the **penalty** is a convex"),
+    ("The loss is therefore convex.", "the loss is therefore convex"),
+    ("the gradient of the loss and the domain of the function", "gradient of the loss"),
+    ("The loss is non-convex.", "the loss is non-convex"),
+    ("The cost is a quadratic form in the error.", "the cost is a quadratic"),
+    ("The Hessian of the objective of @thm-x is constant.", "hessian of the objective"),
+    ("The gradient of the loss vanishes there.", "gradient of the loss"),
+    ('The word "smooth" fits because the loss is convex.', "the loss is convex"),
+])
+def test_clipped_flags_a_function_named_by_its_noun(text, phrase):
+    assert found(text) == {1: ("clipped", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "The loss of 0.3 is small.",
+    "a minimizer of the loss function $f$",
+    "the gradient of the penalty term",
+    "The gradient of the loss of one observation is a vector.",
+    "The derivative of the loss's first term is zero.",
+    "is false for that loss",
+    "The penalty shrinks every coefficient.",
+    "The penalty for a late submission is one point.",
+    "The cost of the initial parameter vector is 4.2.",
+    "The cost is quadratic in the number of layers.",
+    "The cost is quadratic when the network has one pass per weight.",
+    "The density at $x$ is 0.2.",
+    "The minimum of the losses is 0.",
+    "The minimum of the loss over the 5 runs is 0.2.",
+    "The maximum of the penalty is 10 points.",
+    "The loss has reached its minimum.",
+    "The penalty has a maximum of 10 percent.",
+    "The cost is quadratic in $n$.",
+    "The cost is quadratic in both time and memory.",
+    "The definition of the penalty for late work is in the syllabus.",
+    "A link to the penalty for late work is in the syllabus.",
+    "The penalty is defined for each day late.",
+    "The cost is defined over a fiscal year.",
+    "We integrated the cost and benefit into one number.",
+    "The integral of the density or mass function over its support is 1.",
+    "The gradients of the loss and penalty functions are equal there.",
+    "The gradients of the loss, cost, and penalty functions are equal there.",
+    "The definition of the [loss](a.qmd#x) or [cost](a.qmd#y) function is new.",
+    "The cost is quadratic\nin the number of parameters.",
+    "The cost is quadratic as $n$ grows.",
+    "The cost is quadratic.",
+    "The cost is quadratic, so stop early.",
+    "The cost is a continuous variable.",
+    '"The cost is convex,\nand so on" is a quotation over two lines.',
+    '"The gradient of the loss is zero" clips the name.',
+    "\u201cWe found that the cost is convex\u201d clips it.",
+    "> \u274c Take one step.\n> The loss is convex.",
+    "- \u274c Take one step.\n  The loss is convex.",
+    r'"the cost is convex" names the function by one noun',
+    "`the loss is convex`",
+    "> \u274c The loss is convex.",
+    "The loss is convex. <!-- check-avoided-words: allow: quoted title -->",
+])
+def test_clipped_passes(text):
+    assert found(text) == {}
+
+
+@pytest.mark.parametrize("text, line", [
+    ("> \u274c Take one step.\n>\n> The loss is convex.", 3),
+    ("> \u274c Take one step.\n> \u2705 The loss is convex.", 2),
+    ("- \u274c Take one step.\n- The loss is convex.", 2),
+    ("The \u274c version takes one step.\nThe loss is convex.", 2),
+])
+def test_counterexample_ends_with_its_paragraph(text, line):
+    assert found(text) == {line: ("clipped", "the loss is convex")}
+
+
+def test_counterexample_paragraph_covers_only_the_wording_rules():
+    start = "> \u274c Take one step.\n> "
+    assert found(start + "The padding is not a convention, it is an identity.") == {}
+    assert found(start + "The sigmoid turns it into a probability.") == {}
+    assert found(start + "It is an easy step.") == {2: ("effort", "easy")}
+
+
+def test_counterexample_ends_at_a_code_fence():
+    text = "\u274c Take one step.\n```\ncode\n```\nThe loss is convex."
+    assert found(text) == {5: ("clipped", "the loss is convex")}
+
+
+def test_clipped_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nThe loss is convex.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 0
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=2::" in out
+    assert "the loss function" in out
+
+
+def test_clipped_stays_fast_on_a_long_line():
+    start = time.monotonic()
+    assert found("the loss has " * 5000) == {}
+    assert found("gradient of the loss " * 5000 + "function") == {}
+    assert time.monotonic() - start < 5
+
+
 def test_denial_fails_and_funcname_only_warns():
     assert "denial" not in wi.WARN_ONLY
     assert "funcname" in wi.WARN_ONLY

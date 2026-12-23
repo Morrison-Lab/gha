@@ -185,6 +185,58 @@ def test_run_check_flags_an_edited_unpaired_result(repo):
     assert [(Path(f.path).name, f.kind) for f in report.findings] == [("_lem-a.qmd", "lem")]
 
 
+@pytest.fixture
+def inline_repo(tree, monkeypatch):
+    # A chapter that writes its divs itself, as Morrison-Lab/win's do.
+    write(tree, "ch.qmd", chapter(
+        "Intro.", "", "::: {#thm-x}", "::: {.note}", "Old claim.", ":::", ":::", "",
+        "Between.", "", "::: {#prp-y}", "Other claim.", ":::", "", "End."))
+    _git(tree, "init", "-q", "-b", "main")
+    _git(tree, "add", ".")
+    _git(tree, "commit", "-q", "-m", "base")
+    monkeypatch.chdir(tree)
+    ceb._CACHE.clear()
+    return tree
+
+
+@pytest.mark.parametrize("old, new, expected", [
+    # An edit elsewhere in the chapter leaves its older results alone.
+    ("Intro.", "Intro, edited.", []),
+    ("Between.", "Between, edited.", []),
+    ("End.", "End, edited.", []),
+    # An edit inside a div, a nested one included, reports that div only.
+    ("Old claim.", "New claim.", [3]),
+    ("Other claim.", "New claim.", [11]),
+    # The fences belong to the div.
+    ("::: {#prp-y}", "::: {#prp-y .big}", [11]),
+])
+def test_an_inline_result_is_judged_by_its_own_lines(inline_repo, old, new, expected):
+    path = inline_repo / "ch.qmd"
+    path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    ceb._CACHE.clear()
+    report = ceb.run_check("HEAD", ["*.qmd"], [], False)
+    assert [f.line for f in report.findings] == expected
+
+
+def test_a_new_inline_result_in_an_old_chapter_is_flagged(inline_repo):
+    path = inline_repo / "ch.qmd"
+    path.write_text(path.read_text(encoding="utf-8")
+                    + "\n::: {#cor-z}\nNew.\n:::\n", encoding="utf-8")
+    ceb._CACHE.clear()
+    report = ceb.run_check("HEAD", ["*.qmd"], [], False)
+    assert [(f.kind, f.line) for f in report.findings] == [("cor", 17)]
+
+
+def test_an_unclosed_inline_result_runs_to_the_end_of_the_file(inline_repo):
+    path = inline_repo / "ch.qmd"
+    path.write_text("::: {#thm-x}\nClaim.\n", encoding="utf-8")
+    _git(inline_repo, "commit", "-q", "-am", "unclosed")
+    path.write_text("::: {#thm-x}\nClaim.\nMore.\n", encoding="utf-8")
+    ceb._CACHE.clear()
+    report = ceb.run_check("HEAD", ["*.qmd"], [], False)
+    assert [f.line for f in report.findings] == [1]
+
+
 def test_run_check_whole_tree_reads_every_result(repo):
     report = ceb.run_check("", ["*.qmd"], [], True)
     assert [(Path(f.path).name, f.kind) for f in report.findings] == [("_lem-a.qmd", "lem")]

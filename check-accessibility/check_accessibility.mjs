@@ -29,6 +29,14 @@ const PAGE_LOAD_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 1_000;
 const VIEWPORT = { width: 1280, height: 900 };
 
+// Markup that gha's preview adds to a pull request's preview and the published
+// site never has (preview/highlight-html-changes.py, gha#2545). The banners
+// are removed. The change highlights are unwrapped rather than removed, so the
+// page's own text inside them is still checked, in the page's own colors.
+// Without this, every violation on that markup reads as new on every PR.
+const DEFAULT_REMOVE_SELECTORS = '.preview-page-changes-banner, .preview-home-changes-banner';
+const DEFAULT_UNWRAP_SELECTORS = 'mark.preview-text-changed, mark.preview-text-added, mark.preview-element-added';
+
 function parseArgs(argv) {
   const args = {
     siteDir: '.',
@@ -39,6 +47,8 @@ function parseArgs(argv) {
     themeKey: '',
     themes: '',
     exclude: '-slides.html',
+    removeSelectors: DEFAULT_REMOVE_SELECTORS,
+    unwrapSelectors: DEFAULT_UNWRAP_SELECTORS,
     report: '',
   };
   for (let i = 0; i < argv.length; i++) {
@@ -52,6 +62,8 @@ function parseArgs(argv) {
     else if (arg === '--theme-key') args.themeKey = value;
     else if (arg === '--themes') args.themes = value;
     else if (arg === '--exclude-suffixes') args.exclude = value;
+    else if (arg === '--remove-selectors') args.removeSelectors = value;
+    else if (arg === '--unwrap-selectors') args.unwrapSelectors = value;
     else if (arg === '--report') args.report = value;
     else throw new Error(`Unrecognized argument: ${arg}`);
   }
@@ -81,6 +93,20 @@ async function findPages(dir, exclude, root = dir) {
   return files.sort();
 }
 
+// Removes the elements matching `remove` and replaces each element matching
+// `unwrap` with its children. Each is a CSS selector list; an empty one does
+// nothing. An invalid selector throws, so the page reads as not checked.
+async function stripPreviewMarkup(page, remove, unwrap) {
+  await page.evaluate(([removeList, unwrapList]) => {
+    if (removeList.trim()) {
+      for (const el of document.querySelectorAll(removeList)) el.remove();
+    }
+    if (unwrapList.trim()) {
+      for (const el of document.querySelectorAll(unwrapList)) el.replaceWith(...el.childNodes);
+    }
+  }, [remove, unwrap]);
+}
+
 // Runs axe on one page in one theme. Returns { violations } or { error }.
 async function checkPage(browser, baseUrl, relPath, theme, args) {
   const context = await browser.newContext({ viewport: VIEWPORT });
@@ -91,6 +117,7 @@ async function checkPage(browser, baseUrl, relPath, theme, args) {
   try {
     await page.goto(`${baseUrl}/${relPath}`, { waitUntil: 'load', timeout: PAGE_LOAD_TIMEOUT_MS });
     await page.waitForTimeout(SETTLE_MS);
+    await stripPreviewMarkup(page, args.removeSelectors, args.unwrapSelectors);
     let builder = new AxeBuilder({ page }).withTags(list(args.tags));
     const disabled = list(args.disableRules);
     if (disabled.length > 0) builder = builder.disableRules(disabled);

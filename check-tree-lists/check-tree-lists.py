@@ -259,7 +259,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, attrs in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(attrs)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(attrs)}")
     if not report.findings:
         print("No examined div writes a tree only as a nested list.")
         return 0

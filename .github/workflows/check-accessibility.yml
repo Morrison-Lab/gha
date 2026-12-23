@@ -64,6 +64,20 @@ on:
           reveal.js decks are skipped by default.
         type: string
         default: '-slides.html'
+      remove-selectors:
+        description: >-
+          CSS selector list of elements to remove before axe runs. The default
+          removes the banners gha's preview adds, which the published site
+          never has. Empty removes nothing.
+        type: string
+        default: '.preview-page-changes-banner, .preview-home-changes-banner'
+      unwrap-selectors:
+        description: >-
+          CSS selector list of elements to replace with their children before
+          axe runs. The default unwraps the change highlights gha's preview
+          adds, so their text is still checked. Empty unwraps nothing.
+        type: string
+        default: 'mark.preview-text-changed, mark.preview-text-added, mark.preview-element-added'
 
 jobs:
   # Same gate as check-slide-overflow.yml: a build whose jobs were all
@@ -154,6 +168,8 @@ jobs:
           theme-key: ${{ inputs.theme-key }}
           themes: ${{ inputs.themes }}
           exclude-suffixes: ${{ inputs.exclude-suffixes }}
+          remove-selectors: ${{ inputs.remove-selectors }}
+          unwrap-selectors: ${{ inputs.unwrap-selectors }}
 
       - name: Comment on the pull request
         if: >-

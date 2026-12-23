@@ -9,8 +9,12 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-dependency-graph.yml@v3
     # with:
     #   # Pages at the repository root instead of chapters/.

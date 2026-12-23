@@ -261,7 +261,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message()}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message()}")
     if not report.findings:
         print("No touched rubric is missing its checklist.")
         return 0

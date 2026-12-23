@@ -16,6 +16,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { compileIgnores, splitList, trackedFiles } from './_pathspec.mjs';
+import { escapeProperty } from "../check-common/annotations.mjs";
 
 function getAddedLines(baseRef, pathspecs) {
   try {
@@ -165,7 +166,7 @@ function report(findings, fail = true) {
   console.log(`Found ${findings.length} list-item merge splice(s):\n`);
   const level = fail ? 'error' : 'warning';
   for (const f of findings) {
-    console.log(`::${level} file=${f.path},line=${f.line}::List-item merged directly onto preceding paragraph text without intervening blank line: ${f.lineText}`);
+    console.log(`::${level} file=${escapeProperty(f.path)},line=${f.line}::List-item merged directly onto preceding paragraph text without intervening blank line: ${f.lineText}`);
   }
 }
 

@@ -536,7 +536,7 @@ def main() -> int:
 
     severity = "error" if fail else "warning"
     for rel, finding in report.findings:
-        print(f"::{severity} file={rel},line={finding.line}::"
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
               f"{format_message(finding)}")
     print(f"\n{len(report.findings)} expression(s) spell out a shared "
           f"macro's expansion.")

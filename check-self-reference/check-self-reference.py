@@ -88,6 +88,7 @@ hl = _load_sibling("check-heading-levels")
 ods = hl.ods
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
+import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
@@ -287,7 +288,7 @@ def main() -> int:
     print(f"Examined {report.files} file(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
-        print(f"::{severity} file={f.path},line={f.line}::{f.message}")
+        print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("No added sentence describes the notes instead of the subject.")
         return 0
