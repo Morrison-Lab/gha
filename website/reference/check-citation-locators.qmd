@@ -55,7 +55,8 @@ that is not in braces and that Pandoc does not read whole:
   `[@key appendix B]` prints as `[2] appendix B`,
   and `[@key , p. 3]` as `[2] , p. 3`.
 
-Braces fix each one, as in `[@key, {Appendix B}]`.
+Put the comma right after the key,
+and put the unread text in braces, as in `[@key, {Appendix B}]`.
 Keep `;` out of the braces, because Pandoc ends the citation there.
 
 The labels Pandoc reads are book, chapter, column, figure, folio, issue, line,
