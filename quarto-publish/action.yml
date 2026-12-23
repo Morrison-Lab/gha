@@ -255,7 +255,7 @@ runs:
         APT_PACKAGES: ${{ inputs.apt-packages }}
         CLUSTER_RENDER: ${{ inputs.cluster-render }}
       # Fail now, naming the runner, rather than mid-render (gha#1758).
-      run: bash "${{ github.action_path }}/../scripts/check-preinstalled-apt-packages.sh"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/check-preinstalled-apt-packages.sh"
 
     - name: Install apt packages
       if: inputs.apt-packages != '' && inputs.preinstalled-toolchain != 'true'
@@ -323,6 +323,13 @@ runs:
       with:
         tinytex: ${{ inputs.tinytex }}
 
+    # setup-r installs system packages, which stall when the
+    # runner's default Ubuntu mirror is slow (gha#2626).
+    - name: Pick a fast apt mirror
+      if: inputs.setup-r == 'true' && inputs.preinstalled-toolchain != 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
+
     - name: Set up R
       if: inputs.setup-r == 'true' && inputs.preinstalled-toolchain != 'true'
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -349,7 +356,7 @@ runs:
       env:
         PROJECT_PATH: ${{ inputs.path }}
         R_PACKAGES: ${{ inputs.r-packages }}
-      run: bash "${{ github.action_path }}/../scripts/add-code-link-packages.sh"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/add-code-link-packages.sh"
 
     - name: Install R dependencies
       if: inputs.setup-r == 'true' && inputs.use-renv != 'true' && inputs.preinstalled-toolchain != 'true'
@@ -371,7 +378,7 @@ runs:
         R_PACKAGES: ${{ steps.r-packages.outputs.packages }}
       run: |
         set -euo pipefail
-        bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
 
     # knitr 1.53 stops the render on a Python chunk that shows nothing
     # (gha#2733). This tries such a chunk, and installs knitr 1.52 only when it
