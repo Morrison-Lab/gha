@@ -83,6 +83,25 @@ and none in dsc, mcs, mds, pds, or rme.
   and look for a format named later in a sentence,
   which the check does not see.
 
+With `page-mentions: true`, the check also warns about two more forms
+([#2707](https://github.com/Morrison-Lab/gha/issues/2707)):
+
+- a sentence that opens with "The page", "The chapter", "The section",
+  "The handout", or "The lecture" and a verb that reports what it does,
+  such as `The page also follows the notes' order`;
+- "on this page", "in this chapter", "in this section", and the like,
+  such as `Everything on this page is new`.
+
+These phrases only warn, whatever `fail` says.
+They are off by default, because no notes repository has been measured,
+and "in this section" can be the plainest way
+to say how far a convention reaches.
+Before you turn it on, count them with `whole-tree: true`.
+
+- Writers: name the content, as in "The sections follow the order of those notes".
+- Reviewers: the verbs are a closed list,
+  so look for a sentence about the page with another verb.
+
 The check does not count:
 
 - a line inside a code fence, an HTML comment, or the YAML front matter,
@@ -111,6 +130,7 @@ which measures how many sentences a corpus carries that break the rule.
 | `globs`        | string  | `'*.qmd'`  | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`       | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`         | boolean | `true`     | Fail the workflow when an added sentence is self-referential. Set `false` for warning annotations only. |
+| `page-mentions` | boolean | `false`   | Also warn about a sentence that opens with "The page" and a reporting verb, and about "on this page". |
 | `whole-tree`   | boolean | `false`    | Scan every tracked page in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`   | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
@@ -146,6 +166,7 @@ jobs:
       # globs: '*.qmd'                         # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
       # fail: false                            # warn instead of block (defaults to true)
+      # page-mentions: true                    # also warn on "The page ..." and "on this page"
 ```
 
 See

@@ -55,6 +55,16 @@ such as Wikipedia's "Inner function" (a topic in complex analysis),
 takes `<!-- wiktionary-link: wrong-sense: <phrase>, ... -->`,
 and the check then splits it into shorter spans.
 
+A Wikipedia title may be a redirect.
+When the article it leads to shares no word with the phrase,
+the check asks which of two cases it is.
+"Bell curve" leads to "Normal distribution", which is the same topic:
+cite that article by its own URL.
+"Big-Omega" leads to "Omega function", a function in number theory:
+add the `wrong-sense` comment.
+The fix mode leaves such a phrase alone.
+A redirect to a disambiguation page does not count as an article.
+
 Wiktionary page titles are case-sensitive,
 so the lower-cased text is tried first,
 then the text with its first letter lowered,
