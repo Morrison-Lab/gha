@@ -26,7 +26,7 @@ Ezra asked for this check on 2026-12-23
 The check reads the lines a pull request adds to `.qmd` files.
 It flags the target of a Markdown link,
 or of a reference definition (`[key]: https://...`),
-when all of these hold:
+when all of these conditions hold:
 
 - The page's Quarto project loads the filter.
   The check reads the `filters:` keys
