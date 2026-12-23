@@ -4,6 +4,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -115,3 +116,10 @@ def test_the_allow_comment_needs_a_reason(repo):
 def test_an_ignored_path_is_not_reported(repo):
     commit(repo, {"_subfiles/_x.qmd": "X.\n"})
     assert run(repo, CSI_PATHS_IGNORE="_subfiles/**") == []
+
+
+def test_a_long_unbroken_run_in_a_script_takes_linear_time(repo):
+    commit(repo, {"_subfiles/_x.qmd": "X.\n", "a.js": "const icon = 'data:image/png;base64," + "A" * 400_000 + "'\n"})
+    start = time.monotonic()
+    assert len(run(repo)) == 1
+    assert time.monotonic() - start < 20

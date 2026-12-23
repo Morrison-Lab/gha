@@ -24,7 +24,8 @@ CODE_GLOBS = ["*.yml", "*.yaml", "*.R", "*.r", "*.py", "*.jl", "*.lua", "*.js", 
 # No escaped-shortcode case: `{{</* include */>}}` has no space after `{{<`.
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\"[^\"]+\"|'[^']+'|[^\s>]+)\s*>\}\}")
 QUOTED_RE = re.compile(r"[\"']([^\"'\n]+\.qmd)\\?[\"']")
-NAMED_RE = re.compile(r"[^\s\"'()\[\]{},:;=]+\.qmd\b")
+# The lookbehind starts one match per word, so a long data URI costs linear time.
+NAMED_RE = re.compile(r"(?<![^\s\"'()\[\]{},:;=])[^\s\"'()\[\]{},:;=]+\.qmd\b")
 ALLOW_RE = re.compile(r"<!--\s*check-submodule-includes:\s*allow-orphan:\s*(\S[^>]*?)\s*-->")
 
 
