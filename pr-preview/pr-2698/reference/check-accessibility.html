@@ -1740,6 +1740,18 @@ cookieconsent.run({
 <td><code>'-slides.html'</code></td>
 <td>File-name endings of pages to skip.</td>
 </tr>
+<tr class="even">
+<td><code>remove-selectors</code></td>
+<td>string</td>
+<td><code>'.preview-page-changes-banner, .preview-home-changes-banner'</code></td>
+<td>CSS selector list of elements removed before axe runs: by default the banners gha’s preview adds, which the published site never has.</td>
+</tr>
+<tr class="odd">
+<td><code>unwrap-selectors</code></td>
+<td>string</td>
+<td><code>'mark.preview-text-changed, mark.preview-text-added, mark.preview-element-added'</code></td>
+<td>CSS selector list of elements replaced with their children before axe runs: by default the preview’s change highlights, so the text inside them is still checked.</td>
+</tr>
 </tbody>
 </table>
 </section>
