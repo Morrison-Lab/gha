@@ -38,6 +38,7 @@ updates:
       - "/.github/actions/inject-canonical-urls"
       - "/.github/actions/pack-review-payload"
       - "/.github/actions/resolve-altdoc-base-url"
+      - "/.github/actions/rewrite-legacy-base-urls"
       - "/.github/actions/run-claude-review-attempt"
       - "/.github/actions/upload-review-execution"
     schedule:
