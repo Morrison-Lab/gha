@@ -20,9 +20,9 @@ fine: only the last pair is looked at.
 What is checked: only a result a diff adds a line to. For an include that is
 any line of the included file, and for an inline div any line from its opening
 to its closing fence, so an edit elsewhere in a chapter leaves its older results
-alone. The escape hatch is ``<!-- check-exercise-before-result: allow -->`` on the first
-line of the result's file or div, for a result that no exercise can precede
-(a restated textbook theorem, say).
+alone. The escape hatch is ``<!-- check-exercise-before-result: allow -->`` on
+the first line of the result's file or div, for a result that no exercise can
+precede (a restated textbook theorem, say).
 
 Design notes, in the model of ``check-solution-citations``:
 
