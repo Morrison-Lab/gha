@@ -39,12 +39,14 @@ Flagged, in a heading the diff adds:
   breaks the PDF build, which runs only after the merge (gha#1997). A
   ``name="..."`` attribute is a title too.
 - **A link in a div's title.** The title of a theorem-type div, a proof, a
-  remark, a solution, or a callout holds no Markdown link, bare URL in angle
-  brackets, or crossref (Ezra, 2026-12-23: "let's stop hyperlinking in div
+  remark, a solution, or a callout (``.videos``, ``.reading``, ``.objectives``,
+  ``.recall``, and ``.notation`` included) holds no inline Markdown link, URL in
+  angle brackets, or crossref (Ezra, 2026-12-23: "let's stop hyperlinking in div
   titles"). The link goes on the same words in the body. Such a link to an
   anchor on the page also breaks the PDF, since Pandoc writes ``[x](#def-y)``
   as ``\hyperref[def-y]{x}``. A section heading, a tab's label, and a
-  citation are not counted.
+  citation are not counted. Neither are a reference-style link, raw HTML, or a
+  title inside a further div nested in the titled one.
 
 Also flagged, by the same rules: the title of a fenced div or callout,
 which is a heading written inside the div (the ``####`` line that opens a
@@ -194,12 +196,14 @@ THEOREM_DIV_RE = re.compile(r"#(?:thm|lem|cor|prp|cnj|def|exm|exr|rem|sol|alg)-"
 # no digit after the closing one, so "$5 or $6" is not math.
 MATH_SPAN_RE = re.compile(r"(?<!\\)\$(?!\s)([^$]+)(?<![\s\\])\$(?!\d)|\\\((.+?)\\\)")
 # The divs whose title takes no link: the ones above, data divs, and callouts,
-# with the types that the notes sites' custom-callout settings add.
-TITLED_DIV_RE = re.compile(THEOREM_DIV_RE.pattern + r"|#dat-|(?<![\w-])\.callout-\w"
-                           r"|(?<![\w-])\.(?:videos|reading|objectives|recall|notation)(?![\w-])")
+# with the types that the notes sites' custom-callout settings add. A callout's
+# class may stand alone without braces, as in "::: callout-note".
+_CALLOUTS = r"(?:callout-[\w-]+|videos|reading|objectives|recall|notation)"
+TITLED_DIV_RE = re.compile(THEOREM_DIV_RE.pattern + rf"|#dat-|(?<![\w-])\.{_CALLOUTS}(?![\w-])"
+                           rf"|^\s*{_CALLOUTS}\s*$")
 AUTOLINK_RE = re.compile(r"<https?://[^>\s]+>")
 CROSSREF_RE = re.compile(r"(?<![\w\\/])@(?:\w+:)?(?:thm|lem|cor|prp|cnj|def|exm|exr|rem|sol"
-                         r"|alg|dat|fig|tbl|lst|eq|sec)-[\w-]*\w")
+                         r"|alg|dat|fig|tbl|lst|eq|sec|nte|tip|wrn|imp|cau)-[\w-]*\w", re.IGNORECASE)
 
 
 def has_open_bracket(title: str) -> bool:
@@ -224,8 +228,8 @@ def bracket_finding(path: str, line: int, title: str) -> Finding:
 
 
 def link_count(text: str) -> int:
-    """How many links ``text`` renders: inline links, bare URLs, and crossrefs."""
-    text = SPAN_RE.sub("x", text)
+    """How many links ``text`` renders: inline links, ``<https://...>``, and crossrefs."""
+    text = MATH_SPAN_RE.sub("x", re.sub(r"`[^`]*`", "x", text))
     bare = diffscope.strip_links(text)
     # Each stripped inline link drops one "](" that is not an image's.
     inline = text.count("](") - bare.count("](")

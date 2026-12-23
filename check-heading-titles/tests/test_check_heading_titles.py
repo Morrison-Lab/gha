@@ -276,10 +276,18 @@ def test_a_name_attribute_and_a_proof_title_are_flagged(tmp_path, body):
     "The rule in @thm-chain-rule",
     "The rule in @mcs:thm-chain-rule",
     "The page <https://x.org/a>",
+    "Costs $5 at [a shop](#def-y) or $6",
+    "The warning in @wrn-x",
+    "@Thm-chain-rule applied twice",
 ])
 @pytest.mark.parametrize("attrs", ["#def-x", "#exr-x", "#dat-x", ".proof", ".callout-note", ".videos"])
 def test_a_link_in_a_div_title_is_flagged(tmp_path, attrs, title):
     assert kinds(tmp_path, f"::: {{{attrs}}}\n#### {title}\n\nText.\n:::\n") == [("link", 6)]
+
+
+@pytest.mark.parametrize("name", ["callout-note", "videos", "proof"])
+def test_a_class_without_braces_is_a_titled_div(tmp_path, name):
+    assert kinds(tmp_path, f"::: {name}\n#### A [linked](a.qmd) title\n:::\n") == [("link", 6)]
 
 
 @pytest.mark.parametrize("body", [
@@ -293,6 +301,7 @@ def test_a_link_in_a_title_attribute_is_flagged(tmp_path, body):
 @pytest.mark.parametrize("body", [
     "::: {#def-x}\n#### `lambda`\n\nA [linked](https://x.org/a) body.\n:::\n",
     "::: {#def-x}\n#### The code `[a](b)` runs\n:::\n",
+    "::: {#def-x}\n#### The value ${f[x](y)}$ of a map\n:::\n",
     "::: {#exm-x}\n#### Wage data [@james2021islr, Figure 7.1]\n:::\n",
     "::: {#def-x}\n#### A [linked](https://x.org) title <!-- check-heading-titles: allow -->\n:::\n",
     "::: {.panel-tabset}\n#### [R](https://x.org/a)\n:::\n",

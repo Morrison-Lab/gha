@@ -3,7 +3,7 @@
 # heading (or a phrase after a colon) that starts with who, whom, whose, what, when,
 # where, why, how or which; or a heading that is only a prepositional phrase.
 # Also flags a theorem-type div's title that breaks the PDF build,
-# and a link in the title of a theorem-type div or callout.
+# and a link in the title of a theorem-type div, data div, proof or callout.
 # Fails by default.
 # It needs only contents: read, granted on the job.
 name: Check heading titles
