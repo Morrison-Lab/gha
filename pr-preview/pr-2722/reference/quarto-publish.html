@@ -1383,6 +1383,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1747,7 +1753,7 @@ cookieconsent.run({
 <td><code>formats</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Whitespace- or newline-separated Quarto output formats to render individually in order to prevent V8 out-of-memory errors on large sites.</td>
+<td>Whitespace- or newline-separated Quarto output formats to render individually in order to prevent V8 out-of-memory errors on large sites. With an empty value, a page that lists <code>revealjs</code> before <code>html</code> gets a warning when the project sets <code>freeze</code>, because its html page then reuses the slides’ result, which hides the code (gha#2621).</td>
 </tr>
 <tr class="even">
 <td><code>per-file-formats</code></td>
@@ -1771,7 +1777,7 @@ cookieconsent.run({
 <td><code>freeze-cache</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Restore and save Quarto <code>_freeze</code> directory via <code>actions/cache</code> keyed on <code>renv.lock</code> and commit SHA. After the restore, frozen results of pages whose file, included subfiles, or named files changed since the cached commit are removed. A page that names a script also depends on the files that script names. The saved cache also seeds PR previews.</td>
+<td>Restore and save Quarto <code>_freeze</code> directory via <code>actions/cache</code> keyed on <code>renv.lock</code> and commit SHA. After the restore, frozen results of pages whose file, included subfiles, or named files changed since the cached commit are removed, and so are those of pages that embed a changed page or read one in code. A page that names a script also depends on the files that script names or reads. The saved cache also seeds PR previews.</td>
 </tr>
 <tr class="even">
 <td><code>page-dependencies</code></td>
@@ -1922,7 +1928,7 @@ cookieconsent.run({
 </section>
 <section id="render-only-the-changed-pages" class="level2">
 <h2 class="anchored" data-anchor-id="render-only-the-changed-pages">Render only the changed pages</h2>
-<p>With <code>incremental: true</code>, a publish starts from the last publish’s site, renders the pages that changed since then, and deploys the whole site. A page counts as changed when its own file, a file it includes, a data file it names, or a file in <code>page-dependencies</code> changed. So does a page that shows another file that changed: one it embeds, reads in code, or reads through a script it names. A plain link to a changed page doesn’t count. A page with a <code>listing:</code> renders too when any page changed.</p>
+<p>With <code>incremental: true</code>, a publish starts from the last publish’s site, renders the pages that changed since then, and deploys the whole site. A page counts as changed when its own file, a file it includes, a data file it names, or a file in <code>page-dependencies</code> changed. So does a page that shows another file that changed: one it embeds, reads in code, or reads through a script it names. A plain link to a changed page doesn’t count, and neither does its name in prose. A page with a <code>listing:</code> renders too when any page changed.</p>
 <p>The whole site renders instead in these cases:</p>
 <ul>
 <li>The run was started by a <code>schedule</code> or by hand (<code>workflow_dispatch</code>).</li>
@@ -1931,7 +1937,7 @@ cookieconsent.run({
 <li>A page is new or deleted, or its title or front matter changed, because other pages show those in their navigation.</li>
 <li>The project is a book, whose numbering runs across its pages.</li>
 <li>A changed file is one that no page is known to read.</li>
-<li>A script changed, or a file other than a page that is named by a script no page is known to use. A page can load a script without its file name, as <code>import utils</code> does. A pair in <code>page-dependencies</code> avoids this full render for the files it covers.</li>
+<li>A script changed, or a file other than a page that is named by a script no page is known to use. A page can load a script without its file name, as <code>library(pkg)</code> does. A pair in <code>page-dependencies</code> avoids this full render for the files it covers.</li>
 <li>More than 15 pages changed.</li>
 </ul>
 <p>Two kinds of page need a pair in <code>page-dependencies</code>, or they can stay old until the next full render: one that builds the name of the file it reads, such as <code>paste0(name, ".md")</code>, and one that reads another page through a script it loads without the script’s file name.</p>
