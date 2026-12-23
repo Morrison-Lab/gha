@@ -112,8 +112,12 @@ Set `whole-tree: true` to measure every tracked page in full.
 ## Usage
 
 ```yaml
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-heading-siblings.yml@v3
 ```
 

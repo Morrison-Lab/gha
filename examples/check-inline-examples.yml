@@ -3,15 +3,19 @@
 # ("for example", "for instance", "e.g.") in a definition, result, or remark
 # div, where it belongs in its own #exm- div.
 # <!-- check-inline-examples: allow: reason --> exempts a line.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check inline examples
 
 on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-inline-examples.yml@v3
     with:
       # A manual run has no PR to diff against; make it report the whole tree.

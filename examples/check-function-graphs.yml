@@ -4,21 +4,23 @@
 # Add a 2D graph (one input) or 3D graph (two inputs) inside the div, after
 # the defining equation, or <!-- no-graph: reason --> in the div.
 # Warn-only by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check function graphs
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-function-graphs.yml@v3
-    # with:
-    #   globs: '*.qmd'                        # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # block on a finding (defaults to false)
-    #   whole-tree: true                       # scan every file, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                        # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block on a finding (defaults to false)

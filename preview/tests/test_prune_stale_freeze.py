@@ -10,6 +10,7 @@ script that simply wipes everything cannot pass.
 import os
 import subprocess
 
+import pytest
 from conftest import git, write
 
 
@@ -260,3 +261,69 @@ def test_dropping_a_result_emits_no_annotation(pruner, monkeypatch, repo_factory
     out = capsys.readouterr().out
     assert "Dropping unparsable frozen result" in out
     assert "::notice::Dropping" not in out
+
+
+GLOSSARY = "chapters/_subfiles/glossary/_fig-*.qmd chapters/glossary.qmd\n"
+
+
+def glossary_site(work):
+    """The two-page site plus a page that reads its figures by a computed path."""
+    write(work, "chapters/glossary.qmd", "# Glossary\n\n```{r}\nknit_all()\n```\n")
+    write(work, "chapters/_subfiles/glossary/_fig-x.qmd", "Figure.\n")
+    write(work, "references.bib", "@book{a}\n")
+    source = site(work)
+    write(work, "_freeze/chapters/glossary/execute-results/html.json", "{}")
+    return source
+
+
+def test_declared_dependency_unfreezes_its_page(pruner, monkeypatch, repo_factory):
+    """gha#2541: a glossary figure and references.bib change together."""
+    work = repo_factory(published=None)
+    source = glossary_site(work)
+    write(work, "chapters/_subfiles/glossary/_fig-x.qmd", "Figure, redrawn.\n")
+    write(work, "references.bib", "@book{b}\n")
+    commit(work, "edit figure and bibliography")
+    monkeypatch.setenv("PAGE_DEPENDENCIES", GLOSSARY)
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    assert frozen(work) == {"a", "b", "c"}
+
+
+def test_undeclared_or_unmatched_change_keeps_the_page(pruner, monkeypatch, repo_factory):
+    work = repo_factory(published=None)
+    source = glossary_site(work)
+    write(work, "chapters/_subfiles/glossary/_other.qmd", "Not a figure.\n")
+    commit(work, "add a file the glob does not match")
+    monkeypatch.setenv("PAGE_DEPENDENCIES", GLOSSARY)
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    assert frozen(work) == {"a", "b", "c", "glossary"}
+
+
+def test_declared_page_is_relative_to_the_project(pruner, monkeypatch, repo_factory):
+    """The glob reads the repository path; the page is inside `path`."""
+    work = repo_factory(published=None)
+    write(work, "site/glossary.qmd", "# Glossary\n")
+    write(work, "site/other.qmd", "# Other\n")
+    write(work, "figures/x.qmd", "Figure.\n")
+    source = commit(work, "site in a subdirectory")
+    for page in ("glossary", "other"):
+        write(work, f"site/_freeze/{page}/execute-results/html.json", "{}")
+    write(work, "figures/x.qmd", "Figure, redrawn.\n")
+    commit(work, "edit figure")
+    monkeypatch.setenv("PAGE_DEPENDENCIES", "figures/ glossary.qmd")
+
+    run(pruner, monkeypatch, work / "site", key_for(source))
+
+    assert {p.name for p in (work / "site/_freeze").iterdir()} == {"other"}
+
+
+def test_malformed_pair_fails(pruner, monkeypatch, repo_factory):
+    work = repo_factory(published=None)
+    source = glossary_site(work)
+    monkeypatch.setenv("PAGE_DEPENDENCIES", "only-one-field")
+
+    with pytest.raises(ValueError, match="only-one-field"):
+        run(pruner, monkeypatch, work, key_for(source))

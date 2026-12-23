@@ -77,7 +77,8 @@ since an empty file would make every line either side added there look dropped.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -87,7 +88,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # since the merge base that appear nowhere in the merge's tree -- what
 # resolving a conflict by keeping one side of a whole file looks like.
 # Warn-only by default; the report goes to the job summary.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check merge commits for dropped content
 
 on:
@@ -97,8 +98,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-merge-drops.yml@v3
     # with:
     #   globs: '*.md *.qmd *.R'               # pathspecs whose added lines are checked

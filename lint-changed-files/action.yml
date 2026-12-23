@@ -156,18 +156,7 @@ runs:
       shell: bash
       env:
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
-      run: |
-        Rscript -e '
-          req <- c("gh", "lintr")
-          extra_str <- Sys.getenv("EXTRA_PACKAGES")
-          extra <- strsplit(extra_str, "[[:space:],]+")[[1]]
-          extra <- extra[nzchar(extra)]
-          pkgs <- unique(c(req, sub("^.*::", "", extra)))
-          needed <- setdiff(pkgs, rownames(installed.packages()))
-          if (length(needed) > 0) {
-            install.packages(needed, repos = "https://cloud.r-project.org")
-          }
-        '
+      run: bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript "${{ github.action_path }}/../scripts/install-lint-packages.R"
 
     - name: Install package
       if: ${{ inputs.install-package == 'true' && steps.desc.outputs.present == 'true' }}
