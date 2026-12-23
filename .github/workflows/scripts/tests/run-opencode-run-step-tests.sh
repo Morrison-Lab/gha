@@ -97,6 +97,14 @@ case "$kind" in
          mkdir -p "$XDG_DATA_HOME/opencode/log"
          echo 'level=ERROR message="stream error" small=false agent=plan error.error="AI_APICallError: Free usage limit reached. Details: https://example.test/wrk_1/go"' > "$XDG_DATA_HOME/opencode/log/run.log"
          sleep 20; exit 1 ;;
+  # gha#2804: a rate limit, also only in the log. `ratelimit` never
+  # recovers; `rateclears` answers once the limit clears.
+  ratelimit|rateclears)
+         printf '\033[0m\n> plan * model\n\033[0m\n' >&2
+         mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=ERROR message="stream error" small=false agent=plan error.error="AI_APICallError: Rate limit exceeded. Please try again later."' > "$XDG_DATA_HOME/opencode/log/run.log"
+         if [ "$kind" = ratelimit ]; then sleep 20; exit 1; fi
+         sleep 4; printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
   # Reaches the limit after it has printed part of the review.
   latelimit) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; echo '# review'; sleep 3
          mkdir -p "$XDG_DATA_HOME/opencode/log"
@@ -139,6 +147,7 @@ run_scenario() {
     export PATH="$tmp/bin:$PATH"
     export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL="${MODEL:-m}" \
       OPENCODE_ATTEMPTS="$attempts" RETRY_SLEEP_SECONDS=0 \
+      RATE_LIMIT_SECONDS="${RATE:-60}" \
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
       REPO_IS_PUBLIC="${PUBLIC:-false}" \
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
@@ -370,6 +379,44 @@ printf 'limit\nok\n' > "$tmp/s-limitsame.tsv"
 STALL=60 FALLBACK=m run_scenario limitsame 3 "$tmp/s-limitsame.tsv"
 assert_outputs limitsame 124 1
 
+# gha#2804: a rate limit that keeps the attempt silent moves to the next
+# model well inside the stall window, with a notice that names the cause.
+printf 'ratelimit\nok\n' > "$tmp/s-ratelimit.tsv"
+SECONDS=0
+STALL=60 RATE=1 FALLBACK=fb run_scenario ratelimit 3 "$tmp/s-ratelimit.tsv"
+assert_outputs ratelimit 0 2
+if [[ "$SECONDS" -ge 15 ]] || ! grep -qx 'model=fb' "$tmp/gho-ratelimit.txt" ||
+   ! grep -q '^::notice::OpenCode attempt 1/3 was rate-limited; retrying with fb\.$' "$tmp/out-ratelimit.txt"; then
+  echo "FAIL [ratelimit]: took ${SECONDS}s, outputs: $(cat "$tmp/gho-ratelimit.txt")" >&2
+  sed 's/^/    /' "$tmp/out-ratelimit.txt" >&2
+  exit 1
+fi
+
+# One that clears in time is left to finish.
+printf 'rateclears\n' > "$tmp/s-rateclears.tsv"
+STALL=60 RATE=10 FALLBACK=fb run_scenario rateclears 3 "$tmp/s-rateclears.tsv"
+assert_outputs rateclears 0 1
+
+# It never lengthens the stall window, and a run that ends on one fails
+# rather than being waived, since a rate limit clears.
+printf 'ratelimit\nlimit\n' > "$tmp/s-ratelast.tsv"
+STALL=2 RATE=60 FALLBACK=fb run_scenario ratelast 3 "$tmp/s-ratelast.tsv"
+assert_outputs ratelast 124 2
+printf 'ratelimit\n' > "$tmp/s-rateonly.tsv"
+STALL=60 RATE=1 run_scenario rateonly 1 "$tmp/s-rateonly.tsv"
+assert_outputs rateonly 124 1
+for name in ratelast rateonly; do
+  if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+if ! grep -q '(m) was rate-limited\.' "$(cat "$tmp/work-rateonly.txt")/review-error.log"; then
+  echo "FAIL [rateonly]: the failure comment's log does not name the rate limit" >&2
+  exit 1
+fi
+echo "pass [rate-not-waived]"
+
 # Hangs move along the list too, and stay on its last model.
 printf 'hang\nhang\nhang\nok\n' > "$tmp/s-hanglist.tsv"
 STALL=1 FALLBACK='fb1 fb2' run_scenario hanglist 4 "$tmp/s-hanglist.tsv"
@@ -405,6 +452,12 @@ fi
 printf 'slow\n' > "$tmp/s-slow.tsv"
 PUBLIC=true MODEL="$savant" STALL=2 run_scenario slow 1 "$tmp/s-slow.tsv"
 assert_outputs slow 0 1
+
+# Its rate-limit window is three times as long too (gha#2804): the answer
+# comes after the plain window and inside the longer one.
+printf 'rateclears\n' > "$tmp/s-slowrate.tsv"
+PUBLIC=true MODEL="$savant" STALL=60 RATE=2 run_scenario slowrate 1 "$tmp/s-slowrate.tsv"
+assert_outputs slowrate 0 1
 
 # A limit reached after the stall window has passed is caught too.
 printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"
