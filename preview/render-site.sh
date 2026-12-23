@@ -131,6 +131,10 @@ elif [ "$FORMATS" = "default" ]; then
     # by-design condition (gha#1062).
     echo "skip-docx does not apply to formats: default; rendering every declared format."
   fi
+  if [ "$target" = "$PROJECT_PATH" ]; then # a one-page render reuses no frozen result
+    QUARTO_PROFILE="${RENDER_PROFILE:-${QUARTO_PROFILE:-}}" \
+      python3 "$(dirname "$REDIRECT_STUBS_SCRIPT")/per_file/warn_slides_first.py" "$PROJECT_PATH"
+  fi
   quarto render "$target" "${PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
 else
   # User-specified format list (first format clean, subsequent --no-clean)

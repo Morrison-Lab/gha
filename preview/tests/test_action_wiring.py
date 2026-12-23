@@ -385,7 +385,7 @@ def test_r_package_consumers_read_the_code_link_step(steps):
     producer = step_named(steps, "Add code-link R packages")
     assert producer["id"] == "r-packages"
     assert "add-code-link-packages.sh" in producer["run"]
-    held = producer["run"].index('R_PACKAGES="$(bash "${{ github.action_path }}/../scripts/hold-back-packages.sh")"')
+    held = producer["run"].index('R_PACKAGES="$(bash "$GITHUB_ACTION_PATH/../scripts/hold-back-packages.sh")"')
     assert held < producer["run"].index("add-code-link-packages.sh")
     assert producer["env"]["R_PACKAGES"] == "${{ inputs.r-packages }}"
     output = "steps.r-packages.outputs.packages"

@@ -175,7 +175,7 @@ def test_use_renv_sends_no_r_packages_to_the_cluster():
     assert producer["id"] == "r-packages"
     assert "inputs.use-renv != 'true'" in producer["if"]
     assert "inputs.cluster-render == 'true'" in producer["if"]
-    held = producer["run"].index('R_PACKAGES="$(bash "${{ github.action_path }}/../scripts/hold-back-packages.sh")"')
+    held = producer["run"].index('R_PACKAGES="$(bash "$GITHUB_ACTION_PATH/../scripts/hold-back-packages.sh")"')
     assert held < producer["run"].index("add-code-link-packages.sh")
 
 
