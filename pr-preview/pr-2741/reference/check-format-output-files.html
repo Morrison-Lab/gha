@@ -922,6 +922,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-sources-record.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-sources-record.yml</span></a>
   </div>
@@ -1603,7 +1615,7 @@ cookieconsent.run({
 
 
 <p>Fails when a Quarto page lacks an <code>output-file</code> for a format that the repository’s publish renders with <code>quarto render --to FORMAT</code>. <code>--to FORMAT</code> renders every page, including one whose <code>format:</code> omits FORMAT, and names the output after the page. A page with no <code>revealjs</code> entry therefore writes its slide deck to <code>&lt;stem&gt;.html</code>, replacing the notes page. This happened to <code>linear-algebra.html</code>, <code>algebra.html</code> and <code>calculus.html</code> in <a href="https://github.com/Morrison-Lab/mds/pull/508">mds</a>.</p>
-<p>For each page with front matter, and each format in <code>formats</code>, the page must list the format under <code>format:</code> and give it an <code>output-file</code>. Subfiles (names starting with <code>_</code>) and <code>_extensions/**</code> are skipped. A page whose front matter sets <code>redirect-stub: true</code> is skipped too: it is an html-only redirect stub, and the per-format publish does not render it in other formats. <code>html-only: true</code> does the same for any other page built only as html, such as an index page whose other formats would repeat its sub-pages. It fails by default; <code>fail: false</code> gives warning annotations only.</p>
+<p>For each page, and each format in <code>formats</code>, the page must list the format under <code>format:</code> and give it an <code>output-file</code>. Quarto reads <code>output-file</code> only directly under the format, so one nested below another key does not count. A page with no front matter fails, since <code>--to</code> renders it too. So does a page that starts with a byte order mark: Quarto 1.8 does not read the front matter after one. The check skips what a Quarto project leaves out: a file or directory whose name starts with <code>_</code> or <code>.</code>, such as a subfile or <code>_extensions/</code>, and <code>README.qmd</code>. A page whose front matter sets <code>redirect-stub: true</code> is skipped too, when that front matter starts on the first line: it is an html-only redirect stub, and the per-format publish does not render it in other formats. <code>html-only: true</code> does the same for any other page built only as html, such as an index page whose other formats would repeat its sub-pages. Name a page that the project’s <code>render:</code> list leaves out in <code>paths-ignore</code>, since the check does not read that list. It fails by default; <code>fail: false</code> gives warning annotations only.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
