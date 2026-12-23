@@ -209,6 +209,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     ``keep`` the set of added line numbers (``None`` for a whole-tree scan),
     and its findings are reported as returned, not filtered to ``keep``. One
     with a true ``wants_path`` too is called as ``scan(content, keep, path)``.
+    For one with a true ``judges_links``, a line whose only change is to its
+    links counts as new.
 
     With ``paragraphs``, a finding on an unchanged line of a paragraph that
     holds an added line goes into the report's ``nearby``. A scanner with
@@ -234,6 +236,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], 0, 0, True)
         added, deleted = parse_diff(diff)
+        if getattr(scan, "judges_links", False):
+            deleted = set(deleted)  # a plain set does not look past a line's links
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
                 continue

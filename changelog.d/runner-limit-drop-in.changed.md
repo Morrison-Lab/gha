@@ -1,0 +1,1 @@
+- The header of `scripts/wait-runner-capacity.sh` says how to set a limit such as `WAIT_MAX_WORKERS` on a runner that systemd supervises, check it, and undo it (gha#2329).

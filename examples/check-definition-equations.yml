@@ -3,6 +3,8 @@
 # edits and that shows more than the equation linking the defined symbol to its
 # definitional expression (a chain of equalities, several display equations, or an
 # equivalence in prose). <!-- def-equiv-ok: reason --> exempts one.
+# It also warns about a definition that displays no equation;
+# <!-- def-prose-ok: reason --> exempts a term with no mathematical form.
 # It needs only contents: read, granted on the job.
 name: Check definition equations
 
@@ -23,3 +25,4 @@ jobs:
       # globs: '*.qmd'                         # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
       # fail: false                            # warn instead of block (defaults to true)
+      # prose-only: fail                       # block a definition with no display equation, or off
