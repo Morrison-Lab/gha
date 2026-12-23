@@ -1,0 +1,74 @@
+---
+title: "check-orphaned-submodules.yml"
+---
+
+Fail when the repository tracks a submodule that `.gitmodules` does not describe.
+
+Git records a submodule as an entry of mode 160000 in the tree,
+and keeps its address in `.gitmodules`.
+When the address is missing, a checkout with submodules stops with
+"No url found for submodule path",
+and a plain clone holds an empty folder.
+The usual cause is `git add` of a folder that is itself a clone.
+
+## What it flags
+
+- A submodule whose path has no entry in `.gitmodules`.
+- A submodule whose entry there has no `url`.
+
+An entry in `.gitmodules` for a path the repository does not track
+is not flagged, since a checkout ignores it.
+
+The check reads every tracked submodule, not only those a pull request adds,
+because an old orphan stops a checkout as much as a new one.
+It needs no submodule checked out, and no token.
+
+## How to fix a finding
+
+If the folder should be a submodule, add its path and address:
+
+```ini
+[submodule "latex-macros"]
+    path = latex-macros
+    url = https://github.com/Morrison-Lab/macros
+```
+
+If it should not, take the entry out of the index.
+The folder stays on your disk:
+
+```sh
+git rm --cached path/to/folder
+```
+
+## Inputs
+
+| Input | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `fail` | boolean | `true` | Fail the job on a finding (else warn only). |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example.
+
+## Example
+
+```yaml
+name: Check orphaned submodules
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-orphaned-submodules.yml@v3
+    # with:
+    #   fail: false
+```
+
+See `check-orphaned-submodules.yml` in
+[`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
+for the full caller stub.

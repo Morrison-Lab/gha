@@ -63,6 +63,9 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   `.Rhistory` or `.RData`. It reports each file, the `git rm --cached` line
   that clears it, and the per-machine fix that stops it recurring in every
   other repository too.
+- `check-orphaned-submodules.yml` fails when the repository tracks a submodule
+  that `.gitmodules` gives no address for,
+  which stops every checkout with submodules.
 - `check-math-definitions.yml` scans Quarto and Markdown sources for duplicate,
   divergent, or colliding math definitions and theorems across files and
   sibling repositories.
