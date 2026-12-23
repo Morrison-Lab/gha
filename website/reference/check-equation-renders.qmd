@@ -47,6 +47,11 @@ It reads each page's `span.math` formulas,
 in document order,
 and parses them with MathJax's TeX input in Node,
 so a `\newcommand` earlier on the page defines its macro for the later formulas.
+It also knows the macros that a page's own scripts set in `MathJax.tex.macros`.
+It reads those scripts without running them,
+so it knows a macro only when the script writes its definition out:
+a macro that a script fetches or computes when the page loads is reported as undefined
+([#2706](https://github.com/Morrison-Lab/gha/issues/2706)).
 It reports a parse error and an undefined macro,
 which covers the first three failures above.
 It cannot see the fourth, since it loads no MathJax from the CDN,
