@@ -1383,6 +1383,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1649,7 +1655,7 @@ cookieconsent.run({
 <p>A tabset is checked only when the pull request adds a line inside it, so an untouched tabset is never reflagged. A line that the pull request moved from elsewhere, or whose only change is to its links or its spelling, does not count as added. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus.</p>
 <section id="random-numbers-that-differ-between-languages" class="level2">
 <h2 class="anchored" data-anchor-id="random-numbers-that-differ-between-languages">Random numbers that differ between languages</h2>
-<p>The check also warns about a tabset in which two languages draw random numbers and at least one of them uses its own generator. R’s and Python’s generators differ, so the tabs show different numbers for the same analysis, whatever their seeds. The lab’s rule (Morrison-Lab/psw#646) is to synchronize them, with SyncRNG or a similar method.</p>
+<p>With <code>random-numbers: true</code>, the check also warns about a tabset in which two languages draw random numbers and at least one of them uses its own generator. R’s and Python’s generators differ, so the tabs show different numbers for the same analysis, whatever their seeds. The lab’s rule (Morrison-Lab/psw#646) is to synchronize them, with SyncRNG or a similar method.</p>
 <p>Flagged:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>::: {.panel-tabset group="language"}</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -1676,7 +1682,7 @@ cookieconsent.run({
 <li>a draw in a comment, a string, or a code block that is not a chunk;</li>
 <li>a tab that draws in two languages itself. A language tabset nested in it is judged on its own.</li>
 </ul>
-<p>An old tabset gives a warning only when the pull request adds a line that draws. For tabs that agree in another way, write <code>&lt;!-- synced-rng: none: reason --&gt;</code> inside the tabset; the reason is required. This rule never fails the run, and <code>random-numbers: false</code> turns it off.</p>
+<p>An old tabset gives a warning only when the pull request adds a line that draws. For tabs that agree in another way, write <code>&lt;!-- synced-rng: none: reason --&gt;</code> inside the tabset; the reason is required. This rule never fails the run. It is off by default because no notes repository has been measured, and <code>annotation-gate</code> turns a warning into a failure.</p>
 <p><em>Writers:</em> draw once and share the values, or use SyncRNG in every tab. <em>Reviewers:</em> the check knows common functions by name. Look for a model that draws inside its fit, such as a random forest, and for parallel chunks that are not in a tabset.</p>
 </section>
 <section id="usage" class="level2">
@@ -1716,8 +1722,8 @@ cookieconsent.run({
 </tr>
 <tr class="even">
 <td><code>random-numbers</code></td>
-<td><code>true</code></td>
-<td>Warn about a tabset whose languages draw random numbers that are not synchronized</td>
+<td><code>false</code></td>
+<td>Also warn about a tabset whose languages draw random numbers that are not synchronized</td>
 </tr>
 <tr class="odd">
 <td><code>whole-tree</code></td>

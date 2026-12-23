@@ -1383,6 +1383,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1759,7 +1765,7 @@ cookieconsent.run({
 <td><code>formats</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Space-separated list of formats to render (e.g.&nbsp;<code>'html docx pdf revealjs'</code>). When empty (default), renders HTML plus any formats requested via PR labels (<code>preview:docx</code>, <code>preview:pdf</code>, <code>preview:revealjs</code>). Set to <code>'default'</code> to run a single bare <code>quarto render</code> letting <code>_quarto.yml</code> decide formats (unlike <code>quarto-publish</code> where empty string defaults to bare render).</td>
+<td>Space-separated list of formats to render (e.g.&nbsp;<code>'html docx pdf revealjs'</code>). When empty (default), renders HTML plus any formats requested via PR labels (<code>preview:docx</code>, <code>preview:pdf</code>, <code>preview:revealjs</code>). Set to <code>'default'</code> to run a single bare <code>quarto render</code> letting <code>_quarto.yml</code> decide formats (unlike <code>quarto-publish</code> where empty string defaults to bare render). Under <code>'default'</code>, a page that lists <code>revealjs</code> before <code>html</code> gets a warning when the project sets <code>freeze</code>, because its html page then reuses the slides’ result, which hides the code (gha#2621).</td>
 </tr>
 <tr class="odd">
 <td><code>skip-docx</code></td>
@@ -1783,7 +1789,7 @@ cookieconsent.run({
 <td><code>incremental</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Render only the pages a PR can affect, from a cached <code>_site</code>, <code>.quarto</code>, and <code>_freeze</code>, and fall back to the full render when there is no cache, a path that can affect every page changed, a page was deleted, or too many pages are stale. Unchanged pages keep their old navigation and cross-reference numbers. The composite also takes <code>incremental-full-render-paths</code>, <code>incremental-ignore-paths</code>, and <code>incremental-max-pages</code>; the reusable workflow does not forward them.</td>
+<td>Render only the pages a PR can affect, from a cached <code>_site</code>, <code>.quarto</code>, and <code>_freeze</code>, and fall back to the full render when there is no cache, a path that can affect every page changed, a page was deleted, or too many pages are stale. A page is affected when its own file, a file it includes, embeds, or reads in code, a data file it names, or a file that a script it names reads changed. Unchanged pages keep their old navigation and cross-reference numbers. The composite also takes <code>incremental-full-render-paths</code>, <code>incremental-ignore-paths</code>, and <code>incremental-max-pages</code>; the reusable workflow does not forward them.</td>
 </tr>
 <tr class="odd">
 <td><code>incremental-page-dependencies</code></td>
