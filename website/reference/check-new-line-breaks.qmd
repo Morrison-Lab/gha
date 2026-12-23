@@ -50,7 +50,7 @@ The words are a closed list:
 - anywhere in the line: `when`, `if`, `because`, `since`, `although`, `though`,
   `unless`, `whenever`, `whereas`, `while`, `whose`, `so that`,
   and a preposition before `which`
-- after a comma: `so`, `as`, `which`, `where`,
+- after a comma: `so`, `as`, `which`, `where`, `who`, `whom`,
   and a coordinator (`and`, `but`, or `or`) before a pronoun, `there`, or `then`
 
 `because of`, `since 2020`, `as well`, and `, and the last item` do not count.

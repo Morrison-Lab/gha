@@ -2368,6 +2368,10 @@ def test_table_cells_default_agrees_across_yaml():
     ("The matrix is symmetric, as @thm-hat says.", "as"),
     ("The first vector is the mean, which is known.", "which"),
     ("The marked point is the minimum, where the slope is zero.", "where"),
+    ("The rule is due to Bayes, who never published it.", "who"),
+    ("The rule is due to Bayes, whom Price edited.", "whom"),
+    # The line in gha#2320.
+    ("and they disadvantage that group, whose members are misclassified far more often.", "whose"),
     ("The denominator is small, and it does not grow.", "and it"),
     ("The first claim is a theorem, but it needs a proof.", "but it"),
 ])
@@ -2382,6 +2386,7 @@ def test_clause_marker_found(line, marker):
     # The marker ends the line, so the clause is on the next one.
     "The estimate is biased in small samples because",
     # Phrases, not clauses.
+    "The data come from agencies such as the CDC, WHO, and NIH.",
     "The estimate is biased because of the small sample.",
     "The course has used this textbook since 2020.",
     "The rule has not changed in any release since then.",
@@ -2391,6 +2396,7 @@ def test_clause_marker_found(line, marker):
     "The page covers the mean, the median, and the mode.",
     # A comma-only marker with no comma.
     "Use the same scale for each one so the plots line up.",
+    "Ask the students who missed the second exam.",
     # Markup is not prose: a div fence, a code span, math and a comment.
     '::: {.content-visible .only-here when-format="html"}',
     "Run the whole example with `x if y else z` instead.",

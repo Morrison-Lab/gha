@@ -25,4 +25,5 @@ jobs:
       # fail: true                             # block instead of warn (defaults to false)
       # macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)
       # operators: 'H'                         # flag H(p, q) where a macro names the operator
+      # roles: true                            # warn about Latin parameters and mislabeled predictions
       # submodules: 'true'                     # check out latex-macros

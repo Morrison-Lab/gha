@@ -25,3 +25,4 @@ jobs:
       # paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths
       # allow-submodules: 'latex-macros'         # submodules an include may reach into
       # fail: true                               # set false to warn only (defaults to true)
+      # orphans: true                            # warn about subfiles that no page includes
