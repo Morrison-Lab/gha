@@ -1627,8 +1627,18 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#scope" id="toc-scope" class="nav-link active" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#context-rules" id="toc-context-rules" class="nav-link active" data-scroll-target="#context-rules">Context rules</a>
+  <ul class="collapse">
+  <li><a href="#log-odds" id="toc-log-odds" class="nav-link" data-scroll-target="#log-odds">Log-odds</a></li>
+  <li><a href="#plot-labels" id="toc-plot-labels" class="nav-link" data-scroll-target="#plot-labels">Plot labels</a></li>
+  <li><a href="#classification-rule" id="toc-classification-rule" class="nav-link" data-scroll-target="#classification-rule">Classification rule</a></li>
+  <li><a href="#with-letters-set" id="toc-with-letters-set" class="nav-link" data-scroll-target="#with-letters-set">With <code>letters</code> set</a></li>
+  </ul></li>
+  <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a>
+  <ul class="collapse">
+  <li><a href="#lines-the-check-reads" id="toc-lines-the-check-reads" class="nav-link" data-scroll-target="#lines-the-check-reads">Lines the check reads</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  </ul></li>
   <li><a href="#rules-a-caller-turns-on" id="toc-rules-a-caller-turns-on" class="nav-link" data-scroll-target="#rules-a-caller-turns-on">Rules a caller turns on</a>
   <ul class="collapse">
   <li><a href="#suggestions-from-the-macros-file" id="toc-suggestions-from-the-macros-file" class="nav-link" data-scroll-target="#suggestions-from-the-macros-file">Suggestions from the macros file</a></li>
@@ -1672,32 +1682,72 @@ cookieconsent.run({
 <li><strong>Any Greek command or character.</strong> <code>\alpha</code> through <code>\omega</code>, <code>\varepsilon</code>, <code>\varphi</code>, the capitals, and a literal Greek character such as the Greek small theta.</li>
 </ul>
 <p>Each finding names the letters on the line. Where the macro library has a macro for the letter, the message suggests it: <code>y</code> for <code>\outvar</code>, <code>Y</code> for <code>\Outvar</code>, <code>x</code> for <code>\predvar</code>, <code>X</code> for <code>\Predvar</code>, <code>n</code> for <code>\nobs</code>, <code>L</code> for <code>\loss</code>, <code>\theta</code> for <code>\param</code>, <code>\beta</code> for <code>\regcoef</code>, <code>\varepsilon</code> for <code>\eps</code> and <code>\mu</code> for <code>\mean</code>. These suggestions are conditional (“if this is the outcome variable”), since a letter alone does not say what it names.</p>
+<p>Two rules also read the words on the line, because the letter alone does not show the mistake (<a href="#context-rules">Context rules</a>).</p>
 <p>The check does not flag:</p>
 <ul>
 <li>the argument of a text-like command: <code>\text{}</code>, <code>\textrm{}</code>, <code>\mathrm{}</code>, <code>\operatorname{}</code>, <code>\mbox{}</code>, and reference-like commands such as <code>\label{}</code>, <code>\tag{}</code>, <code>\eqref{}</code>, <code>\begin{}</code> and <code>\end{}</code>;</li>
 <li><code>\mathbb{...}</code>, whose letters name standard sets and operators (<code>ai-config</code>’s <code>check-raw-math.py</code> covers those);</li>
 <li>a run of two or more letters, such as <code>df</code>;</li>
-<li>code fences, inline code spans, HTML comments and YAML front matter;</li>
+<li>code fences, inline code spans, HTML comments, and YAML front matter, except <a href="#plot-labels">plot labels</a>;</li>
 <li>any <code>::: {.notation}</code> div (also written <code>::: notation</code>), a passage that discusses the notation itself, including a div nested inside it;</li>
 <li>a blockquote paragraph that opens with a cross mark (❌), a counter-example, or a cross-mark line that follows a check-mark (✅) paragraph, up to the next empty <code>&gt;</code> line, a line that opens with a check mark, a change of quote nesting depth, or a line outside the quote;</li>
 <li>a math span that defines a macro (<code>\newcommand</code>, <code>\renewcommand</code>, <code>\providecommand</code>, <code>\def</code>, <code>\DeclareMathOperator</code>), which is check 2 of the issue;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-literal-math-letters: allow --&gt;</code> (the comment may sit alone on a blockquote line), or a file carrying <code>&lt;!-- check-literal-math-letters: ignore-file --&gt;</code>.</li>
 </ul>
 <p>The check is strict: there is no allow-list for indices or dummy variables. The rule says to find the category first, so the check starts strict and the false-positive rate is measured (see below) before anyone decides to relax it.</p>
+<section id="context-rules" class="level2">
+<h2 class="anchored" data-anchor-id="context-rules">Context rules</h2>
+<p>In math, each rule applies when the words and the letter are on the same source line. A finding takes the place of the general one for that letter, and the exemptions listed before this section apply to math here too. <a href="#plot-labels">Plot labels</a> are read differently.</p>
+<section id="log-odds" class="level3">
+<h3 class="anchored" data-anchor-id="log-odds">Log-odds</h3>
+<p>A bare <code>z</code> or <code>F</code> in math is reported when its line says “log-odds”, “log odds”, or “logit”. The message suggests <code>\logodds</code>. For example, <code>The log-odds $z$ is linear</code> is flagged.</p>
+<p>The rule skips:</p>
+<ul>
+<li>a line that also says “Wald”, “quantile”, “statistic”, “test”, or “z-score”, where <code>z</code> and <code>F</code> are the usual symbols;</li>
+<li>a letter with a subscript or superscript (<code>z_i</code>, <code>F^{-1}</code>), a letter that is itself one (<code>x_z</code>), and an applied letter (<code>F(x)</code>).</li>
+</ul>
+<p>The words must name the log-odds in text: the macro <code>\logodds</code> does not turn the rule on.</p>
+</section>
+<section id="plot-labels" class="level3">
+<h3 class="anchored" data-anchor-id="plot-labels">Plot labels</h3>
+<p>The log-odds rule also reads the label text of a plot in a code chunk, such as <code>labs(x = "Log-odds z")</code> in ggplot2 or <code>ax.set_xlabel("logit z")</code> in matplotlib. It reads each label by itself, not the whole line:</p>
+<ul>
+<li>the words and the letter must be in the same label, so <code>labs(x = "Log-odds", y = "z")</code> is not flagged;</li>
+<li>“Wald” or “test” exempts only the label that holds it, so <code>labs(x = "Log-odds z", y = "test error")</code> is flagged.</li>
+</ul>
+<p>A <code>.notation</code> div does not exempt a plot label. A comment <code># check-literal-math-letters: allow</code> exempts its own line of the chunk and the next.</p>
+</section>
+<section id="classification-rule" class="level3">
+<h3 class="anchored" data-anchor-id="classification-rule">Classification rule</h3>
+<p>A bare <code>c</code> in math is reported when its line says “classification rule”, “classifier”, or “decision rule”. The message suggests <code>\classrule</code>, or <code>\classrulef{x}</code> for the class that the rule predicts at <code>x</code>. An applied letter counts, since <code>c(x)</code> is the usual way to write the rule. For example, <code>The classifier $c(x)$ predicts a class</code> is flagged.</p>
+<p>The rule skips:</p>
+<ul>
+<li>a letter with a subscript or superscript (<code>c_k</code>, <code>c^2</code>);</li>
+<li>a letter that is itself one (<code>x_c</code>).</li>
+</ul>
+</section>
+<section id="with-letters-set" class="level3">
+<h3 class="anchored" data-anchor-id="with-letters-set">With <code>letters</code> set</h3>
+<p>When a caller sets <a href="#inputs"><code>letters</code></a>, the classification rule still reports its findings, even though <code>letters</code> does not name <code>c</code>. Log-odds findings are dropped, whatever <code>letters</code> names. Both rules run in both values of <code>mode</code>.</p>
+</section>
+</section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
+<section id="lines-the-check-reads" class="level3">
+<h3 class="anchored" data-anchor-id="lines-the-check-reads">Lines the check reads</h3>
 <p>Only lines a pull request adds are reported, so a corpus that already carries literal letters is not reflagged on every unrelated edit. The whole file is parsed, because a display block opens on one line and its letters sit on a later one, and only findings on added lines are kept. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan, which would reflag every existing letter. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose.</p>
 <p>Every run prints how many lines, files and math spans it examined, so a run that examined nothing reads differently from one that examined everything and found nothing.</p>
 </section>
-<section id="limitations" class="level2">
-<h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
+<section id="limitations" class="level3">
+<h3 class="anchored" data-anchor-id="limitations">Limitations</h3>
 <ul>
 <li>Inline math that spans a line break is not recognized. A <code>$...$</code> pair must open and close on one source line, which semantic line breaks normally preserve.</li>
 <li>A brand new untracked file is invisible to <code>git diff</code>. Stage it to have a local run examine it.</li>
 <li>A run of two or more letters (<code>xy</code>) is not a single letter and is not flagged.</li>
 <li>A passage about the notation must be in a <code>.notation</code> div to be exempt. A heading titled “Notation” is not enough.</li>
 </ul>
+</section>
 </section>
 <section id="rules-a-caller-turns-on" class="level2">
 <h2 class="anchored" data-anchor-id="rules-a-caller-turns-on">Rules a caller turns on</h2>
