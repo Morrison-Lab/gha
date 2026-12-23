@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -1628,6 +1634,7 @@ cookieconsent.run({
   <li><a href="#the-require-review-gate" id="toc-the-require-review-gate" class="nav-link" data-scroll-target="#the-require-review-gate">The <code>require-review</code> gate</a></li>
   <li><a href="#the-require-clean-verdict-gate" id="toc-the-require-clean-verdict-gate" class="nav-link" data-scroll-target="#the-require-clean-verdict-gate">The <code>require-clean-verdict</code> gate</a>
   <ul class="collapse">
+  <li><a href="#get-a-review-after-a-quota-skip" id="toc-get-a-review-after-a-quota-skip" class="nav-link" data-scroll-target="#get-a-review-after-a-quota-skip">Get a review after a quota skip</a></li>
   <li><a href="#fallback-review-on-a-quota-skip" id="toc-fallback-review-on-a-quota-skip" class="nav-link" data-scroll-target="#fallback-review-on-a-quota-skip">Fallback review on a quota skip</a></li>
   <li><a href="#a-newer-clean-review-of-the-same-head" id="toc-a-newer-clean-review-of-the-same-head" class="nav-link" data-scroll-target="#a-newer-clean-review-of-the-same-head">A newer clean review of the same head</a></li>
   </ul></li>
@@ -1954,6 +1961,10 @@ cookieconsent.run({
 </tr>
 </tbody>
 </table>
+<section id="get-a-review-after-a-quota-skip" class="level3">
+<h3 class="anchored" data-anchor-id="get-a-review-after-a-quota-skip">Get a review after a quota skip</h3>
+<p>Once the quota resets, choose “Re-run all jobs” on the skipped run, or push a new commit. “Re-run failed jobs” does not start a new review. The skipped review job counts as a success, so GitHub repeats only <code>require-clean-verdict</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2268">gha#2268</a>). That gate then passes only if a clean review of the same head, of either kind described in the next two sections, has been recorded.</p>
+</section>
 <section id="fallback-review-on-a-quota-skip" class="level3">
 <h3 class="anchored" data-anchor-id="fallback-review-on-a-quota-skip">Fallback review on a quota skip</h3>
 <p>When the API quota is exhausted, <code>require-clean-verdict</code> goes green only if a clean separate-agent review of the current head is recorded as a PR comment. A comment counts when all of these hold:</p>
