@@ -54,8 +54,12 @@ Set `definitions: all` to check every `#def-` div this way.
 The default, `geometric`, keeps the narrower set above.
 
 ```yaml
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-geometric-figures.yml@v3
     # with:
     #   definitions: all    # every definition needs a figured example

@@ -79,7 +79,8 @@ so most of those legends are below the plot.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -88,25 +89,27 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Diff-scoped check: flags a legend placed beside or above its plot in the
 # lines a PR adds.
 # Fails by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check legend position
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-legend-position.yml@v3
-    # with:
-    #   globs: '*.qmd *.Rmd *.R *.py'           # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   implicit: true                          # also flag a legend with no place given
-    #   fail: false                             # warn only (defaults to true)
-    #   whole-tree: true                        # scan every line, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.Rmd *.R *.py'           # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # implicit: true                          # also flag a legend with no place given
+      # fail: false                             # warn only (defaults to true)
 ```
 
 See
