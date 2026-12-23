@@ -31,7 +31,12 @@ A definition is flagged when
 - the first bolded instance of a name links to Wiktionary or Wikipedia,
 - the definition cites no key whose URL is a subphrase's entry,
 - a content word of that instance has neither entry and the definition does
-  not say so with ``<!-- wiktionary-link: no-entry: <word>, ... -->``, or
+  not say so with ``<!-- wiktionary-link: no-entry: <word>, ... -->``,
+- the Wikipedia title of a subphrase redirects to an article whose title
+  shares no word with it, and the definition does not cite that article's own
+  URL (gha#2389). "Big-Omega" redirects to "Omega function", a function in
+  number theory, while "Bell curve" redirects to "Normal distribution", which
+  is right, so a person has to look; the fix cites neither, or
 - it cites a Wiktionary page, or a Wikipedia article, that does not exist.
 
 ``<!-- wiktionary-link: wrong-sense: <phrase>, ... -->`` names a subphrase
@@ -59,7 +64,8 @@ Configuration (environment variables, set by the composite action):
   DWK_WHOLE_TREE  "true" => scan every tracked matching file in full.
   DWK_OFFLINE     "true" => skip the lookups (used by tests and offline runs).
   DWK_CACHE       Path of a JSON object {title: true|false} consulted before
-                  the network, for runs where Wiktionary is unreachable.
+                  the network, for runs where Wiktionary is unreachable. For
+                  a Wikipedia redirect, give the target's title as a string.
   DWK_LIST_TITLES "true" => print every title the run would look up, one per
                   line, and exit; feed the answers back through DWK_CACHE.
   DWK_FIX         "true" => in place, drop the wiki links from each flagged
@@ -79,7 +85,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple, Union
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -126,7 +132,10 @@ SENTENCE_END_RE = re.compile(r"[.!?](?=\s|$)")
 RULE_URL = ("https://morrison-lab.github.io/psw/chapters/defining-terms.html"
             "#cite-defined-name-entries")
 
-Lookup = Callable[[str], Optional[bool]]
+# Whether a page exists. For a Wikipedia redirect, the title it leads to,
+# with "#section" when it names one. None when the lookup failed.
+Answer = Union[bool, str]
+Lookup = Callable[[str], Optional[Answer]]
 Link = Tuple[str, str]
 
 
@@ -233,7 +242,7 @@ def entry_url(text: str, lookup: Lookup) -> Optional[str]:
         if result is None:
             raise RuntimeError("lookup unavailable")
         if result:
-            return WP_PREFIX + urllib.parse.quote(cand.replace(" ", "_"))
+            return wp_url(cand)
     return None
 
 
@@ -307,7 +316,7 @@ def skipping(lookup: Lookup, phrases: Set[str]) -> Lookup:
     (Wikipedia's "Inner function" is about Hardy spaces) is then split into
     shorter spans, as if it had no entry.
     """
-    def inner(key: str) -> Optional[bool]:
+    def inner(key: str) -> Optional[Answer]:
         bare = key[len(WP_KEY):] if key.startswith(WP_KEY) else key
         if bare.lower() in phrases:
             return False
@@ -325,6 +334,31 @@ def is_wp(url: str) -> bool:
 
 def wikipedia_title(url: str) -> str:
     return urllib.parse.unquote(url[len(WP_PREFIX):].split("#")[0]).replace("_", " ")
+
+
+def topic_words(text: str) -> Set[str]:
+    """The words of a title, lower-cased, hyphens dropped, function words out."""
+    joined = re.sub(r"[-\u2010-\u2015'\u2019]", "", text.lower())
+    return set(re.findall(r"[^\W_]+", joined)) - FUNCTION_WORDS
+
+
+def same_topic(text: str, target: str) -> bool:
+    """Whether a redirect's target shares a word with ``text``, or the first
+    five letters of one ("orthogonal" and "Orthogonality")."""
+    return any(a == b or (len(a) >= 5 and a[:5] == b[:5])
+               for a in topic_words(text) for b in topic_words(target))
+
+
+def redirect_target(url: str, lookup: Lookup) -> str:
+    """The title a Wikipedia URL redirects to, or "" when it doesn't."""
+    if not is_wp(url):
+        return ""
+    answer = lookup_quiet(lookup, WP_KEY + wikipedia_title(url))
+    return answer if isinstance(answer, str) else ""
+
+
+def wp_url(title: str) -> str:
+    return WP_PREFIX + urllib.parse.quote(title.split("#")[0].replace(" ", "_"))
 
 
 def norm_url(url: str) -> str:
@@ -472,8 +506,19 @@ def check_block(title: str, body: str, lookup: Lookup,
             messages.append(f"::NOTE::could not reach Wiktionary or Wikipedia to look up "
                             f"'{name}' ({reason}); skipped.")
             continue
-        missing = [(text[s:e], p) for s, e, p in segs
-                   if p and norm_url(p) not in cited_urls]
+        missing = []
+        for s, e, p in segs:
+            target = redirect_target(p, lookup) if p else ""
+            if not p or (target and norm_url(wp_url(target)) in cited_urls):
+                continue
+            if target and not same_topic(text[s:e], target):
+                messages.append(
+                    f"Wikipedia's '{entry_title(p)}' redirects to '{target}', which shares no "
+                    f"word with it and may be another topic. Fix: if the article is about "
+                    f"'{text[s:e]}', cite it by its own URL ({wp_url(target)}); otherwise add "
+                    f"<!-- wiktionary-link: wrong-sense: {text[s:e]} --> ({RULE_URL}).")
+            elif norm_url(p) not in cited_urls:
+                missing.append((text[s:e], p))
         if missing:
             # Propose an entry only where the fix can insert its citation,
             # so the fix never leaves an unused entry in the bibliography.
@@ -518,7 +563,7 @@ def check_block(title: str, body: str, lookup: Lookup,
     return messages
 
 
-def lookup_quiet(lookup: Lookup, key: str) -> Optional[bool]:
+def lookup_quiet(lookup: Lookup, key: str) -> Optional[Answer]:
     """``lookup(key)``, or None when the lookup raises."""
     try:
         return lookup(key)
@@ -550,15 +595,16 @@ def titles_to_look_up(title: str, body: str,
     return out
 
 
-def api_query(titles: List[str]) -> Optional[Dict[str, bool]]:
+def api_query(titles: List[str]) -> Optional[Dict[str, Answer]]:
     """Existence of each key, in one API call per site; None on a network error.
 
-    A ``wikipedia:`` key asks Wikipedia, where a disambiguation page counts as
-    no article; any other key asks Wiktionary.
+    A ``wikipedia:`` key asks Wikipedia, where a disambiguation page, or a
+    redirect to one, counts as no article, and any other redirect gives the
+    title it leads to; any other key asks Wiktionary.
     """
     wp = [t for t in titles if t.startswith(WP_KEY)]
     wikt = [t for t in titles if not t.startswith(WP_KEY)]
-    result: Dict[str, bool] = {}
+    result: Dict[str, Answer] = {}
     if wikt:
         got = _site_query(API, wikt, {})
         if got is None:
@@ -566,7 +612,8 @@ def api_query(titles: List[str]) -> Optional[Dict[str, bool]]:
         result.update(got)
     if wp:
         got = _site_query(WP_API, [t[len(WP_KEY):] for t in wp],
-                          {"prop": "pageprops", "ppprop": "disambiguation"})
+                          {"prop": "pageprops", "ppprop": "disambiguation",
+                           "redirects": "1"})
         if got is None:
             return None
         result.update({WP_KEY + t: v for t, v in got.items()})
@@ -574,7 +621,7 @@ def api_query(titles: List[str]) -> Optional[Dict[str, bool]]:
 
 
 def _site_query(api: str, titles: List[str], extra: Dict[str, str]
-                ) -> Optional[Dict[str, bool]]:
+                ) -> Optional[Dict[str, Answer]]:
     """Existence of each title on one wiki, in one API call."""
     query = urllib.parse.urlencode({"action": "query", "format": "json",
                                     "titles": "|".join(titles), **extra})
@@ -598,12 +645,20 @@ def _site_query(api: str, titles: List[str], extra: Dict[str, str]
     if data is None:
         return None
     q = data.get("query", {})
-    alias = {n["to"]: n["from"] for n in q.get("normalized", [])}
-    result = {t: False for t in titles}
-    for page in q.get("pages", {}).values():
-        name = alias.get(page.get("title", ""), page.get("title", ""))
-        result[name] = ("missing" not in page and "invalid" not in page
-                        and "disambiguation" not in page.get("pageprops", {}))
+    normalized = {n["from"]: n["to"] for n in q.get("normalized", [])}
+    redirects = {r["from"]: r for r in q.get("redirects", [])}
+    exists = {page.get("title", ""): ("missing" not in page and "invalid" not in page
+                                      and "disambiguation" not in page.get("pageprops", {}))
+              for page in q.get("pages", {}).values()}
+    result: Dict[str, Answer] = {}
+    for title in titles:
+        name, section, seen = normalized.get(title, title), "", set()
+        while name in redirects and name not in seen:
+            seen.add(name)
+            section = redirects[name].get("tofragment", "")
+            name = redirects[name]["to"]
+        found = exists.get(name, False)
+        result[title] = f"{name}#{section}".rstrip("#") if found and seen else found
     return result
 
 
@@ -616,9 +671,9 @@ def _retry_after(err: urllib.error.HTTPError, attempt: int) -> float:
         return 5.0 * (attempt + 1)
 
 
-def api_lookup(title: str) -> Optional[bool]:
+def api_lookup(title: str) -> Optional[Answer]:
     """True/False for whether the page exists (``wikipedia:`` keys ask
-    Wikipedia); None on a network error."""
+    Wikipedia, and give a redirect's target); None on a network error."""
     result = api_query([title])
     return None if result is None else result.get(title, False)
 
@@ -626,8 +681,8 @@ def api_lookup(title: str) -> Optional[bool]:
 class CachedLookup:
     """Answers from a cache first, then from the API in batches."""
 
-    def __init__(self, cache: Optional[Dict[str, bool]] = None, online: bool = True):
-        self.cache: Dict[str, bool] = dict(cache or {})
+    def __init__(self, cache: Optional[Dict[str, Answer]] = None, online: bool = True):
+        self.cache: Dict[str, Answer] = dict(cache or {})
         self.online = online
 
     def prefetch(self, titles: Iterable[str]) -> None:
@@ -640,7 +695,7 @@ class CachedLookup:
                 return
             self.cache.update(got)
 
-    def __call__(self, title: str) -> Optional[bool]:
+    def __call__(self, title: str) -> Optional[Answer]:
         if title in self.cache:
             return self.cache[title]
         if not self.online:
@@ -678,11 +733,12 @@ def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
     return None if diff is None else added_lines(diff)
 
 
-def load_cache(path: str) -> Dict[str, bool]:
+def load_cache(path: str) -> Dict[str, Answer]:
     if not path:
         return {}
     with open(path, encoding="utf-8") as handle:
-        return {str(k): bool(v) for k, v in json.load(handle).items()}
+        return {str(k): v if isinstance(v, str) else bool(v)
+                for k, v in json.load(handle).items()}
 
 
 def scan(wanted: Dict[str, Optional[Set[int]]]):
