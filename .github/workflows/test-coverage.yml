@@ -45,7 +45,7 @@ on:
         description: >-
           Set NOT_CRAN=true for the coverage runs, so tests guarded by
           testthat::skip_on_cran() run. Off by default, which leaves NOT_CRAN
-          empty. The cluster job (cluster-coverage) does not read this input.
+          empty. The cluster job (`cluster-check`) does not read this input.
         type: boolean
         default: false
       examples-coverage:
