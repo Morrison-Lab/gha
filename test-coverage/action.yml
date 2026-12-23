@@ -90,7 +90,7 @@ inputs:
     description: >-
       Set NOT_CRAN=true for the coverage run and the JUnit report run, so tests
       guarded by testthat::skip_on_cran() run. Off by default, which leaves
-      NOT_CRAN unset.
+      NOT_CRAN empty.
     default: 'false'
 runs:
   using: composite

@@ -126,7 +126,7 @@ on:
         description: >-
           Set NOT_CRAN=true for the check, so tests guarded by
           testthat::skip_on_cran() run. Off by default, which leaves
-          NOT_CRAN unset.
+          NOT_CRAN empty.
         type: boolean
         default: false
       apt-packages:
