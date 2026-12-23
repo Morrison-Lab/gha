@@ -6,7 +6,7 @@
       "content": [
         {
           "type": "text",
-          "text": "## Code review\n\nNo blocking issues found — the diff is small and self-contained.\n\n### Verdict\n\n**Ready for merge.**"
+          "text": "## Code review\n\nNo blocking issues found — the diff is small and self-contained.\n\n### Findings\n\nI read the changed script and its tests in full. The new branch is reached only when the input is empty, the existing cases still cover the old path, and the added case fails when the branch is removed. The documentation matches the code, and no caller input changes. I also checked that the change adds no permission and renames no job, input or output, so no consumer needs to change its caller before this ships.\n\n### Verdict\n\n**Ready for merge.**"
         }
       ]
     }

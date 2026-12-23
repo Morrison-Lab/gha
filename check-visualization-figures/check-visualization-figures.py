@@ -351,7 +351,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, attrs in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(attrs)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(attrs)}")
     if not report.findings:
         print("Every examined visualization div has a figure or a stated exemption.")
         return 0

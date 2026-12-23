@@ -507,6 +507,28 @@ def test_deleting_the_subfile_that_held_the_notice_is_reported(repo):
     assert "cannot be read" in report.findings[0].message
 
 
+def test_an_include_in_an_unchecked_out_submodule_is_skipped(repo):
+    _commit(repo, ".gitmodules",
+            '[submodule "latex-macros"]\n'
+            "\tpath = latex-macros\n"
+            "\turl = https://example.invalid/macros.git\n")
+    _commit(repo, "chapters/sets.qmd",
+            "{{< include ../latex-macros/macros.qmd >}}\n" + NOTICE)
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    assert _run("HEAD").findings == []
+
+
+def test_a_submodule_include_does_not_supply_a_missing_notice(repo):
+    _commit(repo, ".gitmodules",
+            '[submodule "latex-macros"]\n'
+            "\tpath = latex-macros\n"
+            "\turl = https://example.invalid/macros.git\n")
+    _commit(repo, "chapters/sets.qmd",
+            "Sets.\n{{< include ../latex-macros/macros.qmd >}}\n")
+    _write(repo, "data/sources.csv", HEADER + NC_ROW)
+    assert _paths(_run("HEAD")) == ["chapters/sets.qmd"]
+
+
 def test_a_covered_page_that_does_not_exist_is_reported(repo):
     _write(repo, "data/sources.csv", HEADER + NC_ROW)
     report = _run("HEAD")

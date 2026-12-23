@@ -231,7 +231,7 @@ def main() -> int:
           f"classes: {' '.join(classes)}).")
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
-        print(f"::{severity} file={rel},line={found.start}::{format_message(found)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.start}::{format_message(found)}")
     if not report.findings:
         print("No examined callout is nested inside a labeled div.")
         return 0

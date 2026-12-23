@@ -112,7 +112,8 @@ The reason is required.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -122,25 +123,27 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # example placed after the wrong definition, and an example left behind when
 # its definition moves.
 # Warns by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check example placement
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-example-placement.yml@v3
-    # with:
-    #   globs: '*.qmd'                          # pages to read (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   rules: 'missing-example'                # run some rules (defaults to all three)
-    #   fail: true                              # block the merge (defaults to false)
-    #   whole-tree: true                        # report old findings too
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                          # pages to read (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # rules: 'missing-example'                # run some rules (defaults to all three)
+      # fail: true                              # block the merge (defaults to false)
 ```
 
 See

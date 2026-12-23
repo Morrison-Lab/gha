@@ -43,7 +43,9 @@ adapted item keeps its source's terms (Ezra's choice of 2026-12-17). The
 comparison ignores case and runs of whitespace. Notices are checked when the
 PR edits the sources file or a covered page or one of its includes, and on a
 whole-tree run. A covered page that does not exist, or an include that
-cannot be read, is reported, since the notice may have been in it.
+cannot be read, is reported, since the notice may have been in it. An
+include inside a git submodule that ``.gitmodules`` names is left out of the
+search, since it is another repository's text and CI often leaves it empty.
 
 ``<!-- check-sources-record: allow: <reason> -->`` anywhere in a page exempts
 it from needing a row, for a page that teaches no subject matter (a syllabus
@@ -222,13 +224,33 @@ def included_files(pages: List[str]) -> Set[str]:
     return found
 
 
+def submodule_paths() -> List[str]:
+    """Submodule paths that ``.gitmodules`` names, with no trailing slash."""
+    config = diffscope.run_git(["config", "-f", ".gitmodules",
+                                "--get-regexp", r"^submodule\..*\.path$"])
+    paths = []
+    for line in (config or "").splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2:
+            paths.append(parts[1].strip().strip("/"))
+    return paths
+
+
+def in_submodule(rel: str, submodules: List[str]) -> bool:
+    return any(rel == sub or rel.startswith(sub + "/") for sub in submodules)
+
+
 def notice_findings(sources: str, notices: List[Notice],
                     changed: Optional[Set[str]]) -> List[Finding]:
     """Covered pages of adapted NC or SA works that lack the license text.
 
     With ``changed`` given (a diff run), a row is checked only when the PR
-    touched the sources file or one of the row's page files.
+    touched the sources file or one of the row's page files. An include that
+    lies in a git submodule is not this repository's text, and CI often does
+    not check the submodule out, so it is left out of the notice search
+    rather than reported as unreadable.
     """
+    submodules = submodule_paths()
     findings: List[Finding] = []
     for notice in notices:
         files_by_page = {page: with_includes(page) for page in notice.pages}
@@ -238,7 +260,8 @@ def notice_findings(sources: str, notices: List[Notice],
             continue
         want = _squash(notice.license)
         for page, files in files_by_page.items():
-            texts = {rel: _read(rel) for rel in files}
+            texts = {rel: _read(rel) for rel in files
+                     if rel == page or not in_submodule(rel, submodules)}
             missing = [rel for rel, text in texts.items() if text is None]
             if page in missing:
                 findings.append(Finding(sources, notice.line, (
@@ -516,7 +539,7 @@ def main() -> int:
           f"(scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
-        location = f"file={f.path}" + (f",line={f.line}" if f.line else "")
+        location = f"file={diffscope.escape_property(f.path)}" + (f",line={f.line}" if f.line else "")
         print(f"::{severity} {location}::{f.message}")
     if not report.findings:
         print("Every examined page has a row in the sources record or needs none.")

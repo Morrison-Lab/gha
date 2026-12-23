@@ -8,6 +8,7 @@ incremental is paired with one that must not, so a planner that always answers
 import json
 import subprocess
 
+import pytest
 from conftest import git, write
 
 FULL = "_quarto*.yml\n_extensions/\nfilters/\n*.scss\n*.bib\ntools/\n"
@@ -17,6 +18,10 @@ IGNORE = ".github/\nREADME.md\n"
 def commit(work, message):
     git(work, "add", "-A")
     git(work, "commit", "-m", message)
+    return git_head(work)
+
+
+def git_head(work):
     return subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=work, check=True,
         capture_output=True, text=True,
@@ -35,7 +40,7 @@ def site(work):
     return commit(work, "site")
 
 
-def plan(planner, work, sha, max_pages=15, key=None, page_deps=()):
+def plan(planner, work, sha, max_pages=15, key=None, page_deps=(), **xref):
     # As `quarto inspect` does on HEAD: a deleted page is not listed.
     inputs = [str(work / f"chapters/{n}.qmd") for n in "abc"
               if (work / f"chapters/{n}.qmd").exists()]
@@ -45,7 +50,7 @@ def plan(planner, work, sha, max_pages=15, key=None, page_deps=()):
     mode, reason, pages = planner.decide(
         work, key if key is not None else f"quarto-incremental-v2-Linux--{sha}-1",
         inspect, planner.patterns(FULL), planner.patterns(IGNORE),
-        max_pages, pruner, page_deps=page_deps,
+        max_pages, pruner, page_deps=page_deps, **xref,
     )
     return mode, reason, pages
 
@@ -272,3 +277,156 @@ def test_page_dependencies_parse(planner):
         pass
     else:
         raise AssertionError("a malformed line was accepted")
+
+
+def index_text(ids):
+    return json.dumps({"ids": {name: [{"page": f"chapters/{page}.qmd"} for page in pages]
+                               for name, pages in ids.items()}})
+
+
+def linked_site(work, c_text, cached):
+    """The `site` whose page c refers to other pages' ids, with a cached index."""
+    site(work)
+    write(work, "chapters/c.qmd", c_text)
+    sha = commit(work, "refer to an id")
+    if cached is not None:
+        write(work, ".quarto/site-xrefs.json", index_text(cached))
+    return sha
+
+
+def plan_after_move(planner, work, sha, fresh, **kwargs):
+    """Edit page a, then plan with a command that writes the index `fresh`."""
+    write(work, "chapters/a.qmd", "# A, edited\n")
+    git(work, "add", "chapters")
+    git(work, "commit", "-m", "edit a")
+    fresh_file = work.parent / f"{work.name}-fresh.json"
+    fresh_file.write_text(index_text(fresh), encoding="utf-8")
+    return plan(planner, work, sha,
+                xref_command=f'cp "{fresh_file}" "$XREF_INDEX_OUT"', **kwargs)
+
+
+ONLY_A = ("incremental", ["chapters/a.qmd"])
+A_AND_C = ("incremental", ["chapters/a.qmd", "chapters/c.qmd"])
+
+
+@pytest.mark.parametrize("reference", [
+    "See @def-foo.", "See @{def-foo}.", "See [-@def-foo].", "@Def-foo says so.", "[@def-foo; @thm-x]",
+    "[a term](#def-foo)", "[a term](a.qmd#def-foo)", "[a term](/chapters/a.html#def-foo)",
+])
+def test_moved_id_renders_the_page_that_refers_to_it(planner, repo_factory, reference):
+    work = repo_factory(published=None)
+    sha = linked_site(work, f"# C\n\n{reference}\n", {"def-foo": ["a"]})
+    assert plan_after_move(planner, work, sha, {"def-foo": ["b"]})[::2] == A_AND_C
+
+
+@pytest.mark.parametrize("text", [
+    "See @def-foo-bar.", "See @def-other.", "The word def-foo alone.", "[x](a.qmd)",
+])
+def test_moved_id_leaves_other_pages_alone(planner, repo_factory, text):
+    work = repo_factory(published=None)
+    sha = linked_site(work, f"# C\n\n{text}\n", {"def-foo": ["a"], "def-other": ["b"]})
+    assert plan_after_move(planner, work, sha,
+                           {"def-foo": ["b"], "def-other": ["b"]})[::2] == ONLY_A
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ({}, {"def-foo": ["a"]}),
+    ({"def-foo": ["a"]}, {}),
+])
+def test_new_or_removed_id_renders_the_page_that_refers_to_it(planner, repo_factory,
+                                                             before, after):
+    work = repo_factory(published=None)
+    sha = linked_site(work, "# C\n\nSee @def-foo.\n", before)
+    assert plan_after_move(planner, work, sha, after)[::2] == A_AND_C
+
+
+def test_id_that_stays_renders_no_other_page(planner, repo_factory):
+    work = repo_factory(published=None)
+    sha = linked_site(work, "# C\n\nSee @def-foo.\n", {"def-foo": ["a"]})
+    assert plan_after_move(planner, work, sha, {"def-foo": ["a"]})[::2] == ONLY_A
+
+
+def test_link_naming_a_page_that_lost_a_shared_id(planner, repo_factory):
+    """Pages a and b both hold the id and links go to b, so only a link naming a changes."""
+    for text, expected in (("[x](a.qmd#def-foo)", A_AND_C), ("[x](/chapters/a.html#def-foo)", A_AND_C),
+                           ("See @def-foo.", ONLY_A),
+                           ("[x](b.qmd#def-foo)", ONLY_A)):
+        work = repo_factory(published=None)
+        sha = linked_site(work, f"# C\n\n{text}\n", {"def-foo": ["b", "a"]})
+        assert plan_after_move(planner, work, sha, {"def-foo": ["b"]})[::2] == expected
+
+
+def test_reference_in_a_subfile_renders_its_page(planner, repo_factory):
+    work = repo_factory(published=None)
+    sha = linked_site(work, "# C\n\n{{< include _subfiles/c/_part.qmd >}}\n",
+                      {"def-foo": ["a"]})
+    write(work, "chapters/_subfiles/c/_part.qmd", "See @def-foo.\n")
+    git(work, "add", "chapters")
+    git(work, "commit", "--amend", "-m", "refer from a subfile")
+    sha = git_head(work)
+    assert plan_after_move(planner, work, sha, {"def-foo": ["b"]})[::2] == A_AND_C
+
+
+def test_moved_id_counts_toward_max_pages(planner, repo_factory):
+    work = repo_factory(published=None)
+    sha = linked_site(work, "# C\n\nSee @def-foo.\n", {"def-foo": ["a"]})
+    assert plan_after_move(planner, work, sha, {"def-foo": ["b"]}, max_pages=1)[0] == "full"
+
+
+def test_index_command_without_a_usable_index_forces_full(planner, repo_factory):
+    work = repo_factory(published=None)
+    sha = linked_site(work, "# C\n\nSee @def-foo.\n", None)
+    assert plan_after_move(planner, work, sha, {"def-foo": ["b"]})[0] == "full"
+    write(work, ".quarto/site-xrefs.json", index_text({"def-foo": ["a"]}))
+    assert plan(planner, work, sha, xref_command="exit 1")[0] == "full"
+    assert plan(planner, work, sha, xref_command="true")[0] == "full"
+    same = 'cp .quarto/site-xrefs.json "$XREF_INDEX_OUT"'
+    assert plan(planner, work, sha, xref_command=same)[::2] == ONLY_A
+    assert plan(planner, work, sha, xref_command=f"{same}; exit 1")[0] == "full"
+    assert plan(planner, work, sha,
+                xref_command='echo "{}" > "$XREF_INDEX_OUT"')[0] == "full"
+    assert plan(planner, work, sha, xref_command=f"false\n{same}")[0] == "full"
+    assert plan(planner, work, sha, xref_command=f"false | true\n{same}")[0] == "full"
+    null_page = '{"ids": {"def-foo": [{"page": null}]}}'
+    assert plan(planner, work, sha,
+                xref_command=f"echo '{null_page}' > \"$XREF_INDEX_OUT\"")[0] == "full"
+    assert plan(planner, work, sha)[::2] == ONLY_A
+
+
+def test_index_command_does_not_run_when_no_page_changed(planner, repo_factory):
+    work = repo_factory(published=None)
+    sha = linked_site(work, "# C\n\nSee @def-foo.\n", None)
+    assert plan(planner, work, sha, xref_command="exit 1")[::2] == ("incremental", [])
+
+
+def test_reference_in_a_declared_dependency_renders_its_page(planner, repo_factory):
+    """Page c knits files the include walker cannot see, one of which includes another."""
+    for name, text in (("_part", "See @def-foo.\n"),
+                       ("_outer", "{{< include _inner.qmd >}}\n")):
+        work = repo_factory(published=None)
+        linked_site(work, "# C, which knits its parts\n", {"def-foo": ["a"]})
+        write(work, f"chapters/knit/{name}.qmd", text)
+        write(work, "chapters/knit/_inner.qmd",
+              "See @def-foo.\n" if name == "_outer" else "Nothing.\n")
+        git(work, "add", "chapters")
+        git(work, "commit", "-m", "add the knitted parts")
+        sha = git_head(work)
+        moved = {"def-foo": ["b"]}
+        pairs = [(f"chapters/knit/{name}.qmd", "chapters/c.qmd"),
+                 ("chapters/knit/*", "chapters/unrendered.qmd")]
+        assert plan_after_move(planner, work, sha, moved, page_deps=pairs)[::2] == A_AND_C
+
+
+def test_plan_stores_the_fresh_index(planner, repo_factory):
+    """An id that moves and then moves back is a change both times."""
+    work = repo_factory(published=None)
+    sha = linked_site(work, "# C\n\nSee @def-foo.\n", {"def-foo": ["a"]})
+    cached = work / ".quarto/site-xrefs.json"
+    moved, back = {"def-foo": ["b"]}, {"def-foo": ["a"]}
+    assert plan_after_move(planner, work, sha, moved, max_pages=1)[0] == "full"
+    assert cached.read_text(encoding="utf-8") == index_text(back)
+    assert plan(planner, work, sha,
+                xref_command=f"echo '{index_text(moved)}' > \"$XREF_INDEX_OUT\"")[::2] == A_AND_C
+    assert json.loads(cached.read_text(encoding="utf-8")) == json.loads(index_text(moved))
+    assert plan(planner, work, sha,
+                xref_command=f"echo '{index_text(back)}' > \"$XREF_INDEX_OUT\"")[::2] == A_AND_C

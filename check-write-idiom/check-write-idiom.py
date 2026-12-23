@@ -263,7 +263,7 @@ def main(scan=None, prefix: str = "CWI_", name: str = "write-idiom",
         errors = hard or (fail and rule not in warn_only)
         blocking = blocking or errors
         severity = "error" if errors else "warning"
-        print(f"::{severity} file={rel},line={finding.line}::"
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
               f"{describe(finding)}")
     print(f"\n{len(report.findings)} line(s) {summary}")
     return 1 if blocking else 0

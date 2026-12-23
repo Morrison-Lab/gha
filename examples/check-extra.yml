@@ -3,8 +3,7 @@
 # on examples/tests/vignettes, tests in random order, and a README.Rmd
 # render that also fails when the knitted README.md is stale.
 # Each check is its own job so every failure surfaces at once.
-# Only contents:read is needed (the default), so no permissions block
-# is required.
+# It needs only contents: read, granted on the job.
 name: Extra R-package checks
 
 on:
@@ -14,8 +13,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   extra:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v3
     # with:
     #   path: '.'                         # package root, if not the repo root

@@ -257,7 +257,7 @@ def main() -> int:
     print(f"Examined {report.files} file(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
-        print(f"::{severity} file={rel},line={found.line}::{format_message(found.ref)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.ref)}")
     if not report.findings:
         print("No proof or result div cites a solution.")
         return 0

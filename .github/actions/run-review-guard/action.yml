@@ -115,6 +115,9 @@ runs:
       shell: bash
       env:
         EXECUTION_FILE: ${{ inputs.execution-file }}
+        # ai-config#1736: the script's own default is 0 (off) so its small
+        # fixtures stay valid; the workflow path turns the floor on here.
+        MIN_REVIEW_CHARS: '400'
       # check-review-execution.sh lives in ../../workflows/scripts/ relative
       # to this action's own directory — two levels up (out of
       # run-review-guard/, out of actions/) lands at .github/, then down into

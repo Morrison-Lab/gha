@@ -1276,6 +1276,9 @@ jobs:
       - name: Run sum-costs arithmetic tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-sum-costs-tests.sh
+      - name: Run Stopping Point strip and length floor tests (ai-config#1736)
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-review-floor-tests.sh
       - name: Run prior-verdict link rewrite tests (gha#1766)
         shell: bash
         run: bash .github/workflows/scripts/tests/run-placeholder-link-tests.sh
@@ -3925,16 +3928,32 @@ jobs:
           theme-key: mln-theme
           themes: 'light dark'
           fail: 'true'
+      # With nothing stripped, the preview page's banner and highlight fail
+      # too, which proves the fixture can see them and the inputs arrive.
+      - name: Check accessibility without stripping preview markup (expect more findings)
+        id: check-unstripped
+        continue-on-error: true
+        uses: ./check-accessibility
+        with:
+          site-dir: _ci-a11y-fixture
+          remove-selectors: ''
+          unwrap-selectors: ''
+          fail: 'true'
       - name: Assert only the run without a baseline failed
         shell: bash
         env:
           OUTCOME: ${{ steps.check.outcome }}
           COUNT: ${{ steps.check.outputs.count }}
           BASELINE: ${{ steps.check-baseline.outcome }}
+          UNSTRIPPED: ${{ steps.check-unstripped.outputs.count }}
         run: |
           set -euo pipefail
           if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "1" ]; then
             echo "::error::check-accessibility should have reported the one missing alt text (outcome=$OUTCOME, count=$COUNT)"
+            exit 1
+          fi
+          if [ "${UNSTRIPPED:-0}" -le "$COUNT" ]; then
+            echo "::error::with no preview markup stripped, the preview page should have added findings (count=$UNSTRIPPED)"
             exit 1
           fi
           if [ "$BASELINE" != "success" ]; then
@@ -3974,6 +3993,41 @@ jobs:
             exit 1
           fi
           echo "open-sync-pr correctly no-opped on a clean tree."
+      - name: Run the leftover-repository tests
+        run: python3 .github/workflows/scripts/tests/run-stray-repositories-tests.py
+      - name: Leave a repository in the working tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q _ci-leftover-repo
+          git -C _ci-leftover-repo -c user.name=ci -c user.email=ci@example.com commit -q --allow-empty -m leftover  # phi-allow
+      - name: open-sync-pr leaves out a leftover repository
+        id: leftover
+        uses: ./open-sync-pr
+        with:
+          branch: ci-selftest-open-sync-pr
+          commit-message: 'selftest: must not be committed'
+          token: ${{ github.token }}
+      - name: Assert the leftover repository was not committed
+        shell: bash
+        env:
+          CHANGED: ${{ steps.leftover.outputs.changed }}
+        run: |
+          set -euo pipefail
+          if [ "$CHANGED" != "false" ]; then
+            echo "::error::open-sync-pr should leave out a leftover repository (changed=${CHANGED})."
+            exit 1
+          fi
+      - name: Remove the leftover repository through the purge action
+        uses: ./.github/actions/purge-session-scratch
+      - name: Assert the purge removed it
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e _ci-leftover-repo ]; then
+            echo "::error::purge-session-scratch left the leftover repository in place."
+            exit 1
+          fi
   # bump-dev-version / version-check are brand new. Their reusable workflows'
   # own internal `uses: Morrison-Lab/gha/.github/actions/...@v3` steps can't
   # resolve until `@v2` is slid past this merge (the lint-yaml/lint-markdown
@@ -5691,6 +5745,15 @@ jobs:
         run: python3 build-dependency-graph/tests/test_build_dependency_graph.py
       - name: Run the dependency-graph link check tests
         run: python3 build-dependency-graph/tests/test_check_dependency_links.py
+      # The runner image has Chrome, so only the driver is installed.
+      - name: Run the click and highlight tests in a browser
+        shell: bash
+        env:
+          DG_BROWSER_CHANNEL: chrome
+        run: |
+          set -euo pipefail
+          npm install --silent --no-audit --no-fund --prefix "${RUNNER_TEMP}/pw" playwright-core@1.66.0
+          NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_highlight_clicks.mjs
       - name: Generate a fixture site
         shell: bash
         run: |

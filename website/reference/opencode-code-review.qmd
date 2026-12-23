@@ -44,7 +44,27 @@ and the prompt asks the reviewer to write them in code spans.
 | `opencode-version` | string | `'1.18.21'` | opencode CLI release installed at run time. |
 | `opencode-attempts` | string | `'3'` | Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried. |
 | `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns off this check and the usage-limit one. |
-| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash'` | Model for the attempts after one that hung or reached a usage limit ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642)). The default is covered by an [OpenCode Go](https://opencode.ai/docs/go) subscription. Set it to the `opencode-model` value to never switch. |
+| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'` | Models to move to, in order and separated by spaces, after an attempt that hung or reached a usage limit ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642), [gha#2699](https://github.com/Morrison-Lab/gha/issues/2699)). The last one is kept once reached, and `opencode-attempts` counts every attempt, so allow at least one more attempt than there are models here. A run where every model is at its limit fails and names each one. An [OpenCode Go](https://opencode.ai/docs/go) subscription covers the first default, and the second is free and does not count against that subscription's limits, but runs only in a public repository. Set it to the `opencode-model` value to never switch. |
+
+### Data terms of the fallback models
+
+The fallback models receive the diff and the files the reviewer opens.
+The [OpenCode Go documentation](https://opencode.ai/docs/go) says
+that neither default model's provider trains on what it is sent
+(checked 2026-12-23).
+The free one, `opencode-go/subq-savant-1.4-free`, does keep requests,
+and its provider may review them to detect misuse.
+Some free models, such as the "contributor" ones, do train on requests,
+so do not list one for a private repository.
+
+### Limits on the free model
+
+The workflow runs `opencode-go/subq-savant-1.4-free` only where
+`github.event.repository.visibility` is `public`,
+because its provider keeps requests.
+Anywhere else it is dropped from `opencode-fallback-model`,
+and naming it as `opencode-model` is an error.
+It is slow, so its stall window is three times `opencode-stall-seconds`.
 
 ## Secrets
 
@@ -170,7 +190,7 @@ jobs:
     #   opencode-model: opencode/big-pickle
     #   opencode-attempts: '3'
     #   opencode-stall-seconds: '300'
-    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash   # model after a hung attempt or a usage limit
+    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free   # models to move to, in order, after a hung attempt or a usage limit
     #   prompt-addendum: |
     #     Repo-specific review guidance.
 ```

@@ -1015,6 +1015,33 @@ if grep -qiE 'deferred.{0,40}hold off|honoring that request and stopping here wi
   echo "::error::Claude review deferred because of a session-lock claim comment — claim comments block parallel pushes, not automated review (gha#527)."
   exit 1
 fi
+# ai-config#1736: the reviewer's session rules can make it close with a
+# "**Stopping Point**" declaration, and a review whose analysis was replaced by
+# that declaration plus a verdict line is posted as if complete (518 chars on
+# Morrison-Lab/ai-config#1724 round 4, against 5876-6685 for rounds 1-3). The
+# declaration is for a person reading a session, not for a PR comment, so drop
+# its paragraph here, then refuse a body too short to hold an analysis.
+stripped_file="$(mktemp)"
+# Line-based so a declaration with no blank line before the verdict heading
+# takes only its own lines: it ends at a blank line or at a heading.
+awk '
+  /^[[:space:]>*_-]*\*\*Stopping Point\*\*/ { skip = 1; next }
+  skip && /^[[:space:]]*$/ { skip = 0 }
+  skip && /^ ? ? ?#/ { skip = 0 }
+  !skip { print }
+' "$review_text_file" > "$stripped_file"
+if grep -qE '^[[:space:]>*_-]*\*\*Stopping Point\*\*' "$review_text_file"; then
+  echo "Removed a Stopping Point declaration from the review text before posting (ai-config#1736)."
+  cp "$stripped_file" "$review_text_file"
+fi
+rm -f "$stripped_file"
+min_review_chars="${MIN_REVIEW_CHARS:-0}"
+review_chars="$(tr -d '[:space:]' < "$review_text_file" | wc -c | tr -d '[:space:]')"
+if (( review_chars < min_review_chars )); then
+  echo "failure_kind=too-short" >> "$GITHUB_OUTPUT"
+  echo "::error::Claude review text is only $review_chars non-space characters (minimum $min_review_chars, MIN_REVIEW_CHARS) after dropping any Stopping Point declaration -- a verdict with no analysis behind it is not a review (ai-config#1736)."
+  exit 1
+fi
 append_structured_payload "$review_text_file"
 echo "review_text_file=$review_text_file" >> "$GITHUB_OUTPUT"
 echo "Claude review completed cleanly (subtype=$subtype)."

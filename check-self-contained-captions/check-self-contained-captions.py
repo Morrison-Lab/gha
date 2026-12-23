@@ -372,7 +372,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, attrs, reason in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(attrs, reason)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(attrs, reason)}")
     if not report.findings:
         print("Every examined caption states what its float shows.")
         return 0

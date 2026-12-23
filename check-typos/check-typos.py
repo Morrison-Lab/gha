@@ -566,7 +566,7 @@ def main() -> int:
 
     level = "error" if fail else "warning"
     for finding in findings:
-        loc = f"file={finding.path}"
+        loc = f"file={diffscope.escape_property(finding.path)}"
         if finding.line is not None:
             loc += f",line={finding.line}"
         print(f"::{level} {loc}::{_annotation_message(finding)}")

@@ -190,6 +190,30 @@ class TestRunAntigravity(unittest.TestCase):
         run_antigravity.post_github_comment(10, report, "code-review", diff=sample_diff)
         self.assertEqual(mock_run.call_count, 2)
 
+    @patch("run_antigravity.subprocess.run")
+    def test_post_github_comment_quotes_names_outside_code(self, mock_run):
+        mock_run.side_effect = [
+            MagicMock(returncode=0, stdout=json.dumps({"number": 10, "headRefOid": "abc123"})),
+            MagicMock(returncode=0, stdout=""),
+        ]
+        finding = [{"path": "a.py", "start_line": 1, "title": "Cite", "body": "Use @mcs:thm-a, not `@mcs:thm-b`."}]
+        report = "See @mcs:thm-a.\n\n```json\n" + json.dumps(finding) + "\n```\n"
+        diff = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -0,0 +1 @@\n+x = 1\n"
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "Morrison-Lab/gha"}):
+            run_antigravity.post_github_comment(10, report, "code-review", diff=diff)
+        payload = json.loads(mock_run.call_args.kwargs["input"])
+        self.assertIn("See <code>@mcs:thm-a</code>.", payload["body"])
+        self.assertIn("Use <code>@mcs:thm-a</code>, not `@mcs:thm-b`.", payload["comments"][0]["body"])
+
+    @patch("run_antigravity.subprocess.run", return_value=MagicMock(returncode=0))
+    def test_post_github_comment_quotes_names_in_plain_comment(self, mock_run):
+        run_antigravity.post_github_comment(10, "See @mcs:thm-a.", "code-review")
+        self.assertIn("See <code>@mcs:thm-a</code>.", mock_run.call_args.args[0][-1])
+
+    def test_quote_mentions_failure_keeps_the_review(self):
+        with patch("quote_mentions.QUOTE_MENTIONS", "/nonexistent/quote-mentions.py"):
+            self.assertEqual(run_antigravity.quote_mentions("See @mcs:thm-a."), "See @mcs:thm-a.")
+
     @patch.dict("os.environ", {"GITHUB_REPOSITORY": "owner/repo"})
     @patch("subprocess.run")
     def test_post_github_comment_inline_review_fallback_on_api_error(self, mock_run):
