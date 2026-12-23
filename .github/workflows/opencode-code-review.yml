@@ -300,11 +300,36 @@ jobs:
           gh pr diff "$PR_NUMBER" --repo "$REPO" --patch > "$diff_file"
           gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only > "$names_file"
 
+          # A long diff loses its repetition before it loses any change: first
+          # the per-commit patches give way to the net diff, then each run of
+          # unchanged context lines becomes one `~` line. Every line of the net
+          # change stays, so a clean verdict on the result still counts. Only a
+          # diff still over the cap is cut.
+          trimmed=0
+          over_cap() { [[ "$(wc -c < "$diff_file")" -gt "$MAX_DIFF_BYTES" ]]; }
+          if over_cap; then
+            net="$(mktemp)"
+            if gh pr diff "$PR_NUMBER" --repo "$REPO" > "$net" && [[ -s "$net" ]]; then
+              mv "$net" "$diff_file"
+              if over_cap; then
+                # In a net diff only a context line starts with a space. The
+                # `~` keeps a moved line from reading as a no-op.
+                LC_ALL=C awk '/^ / { if (!gap) print "~"; gap = 1; next } { gap = 0; print }' \
+                  "$diff_file" > "$net"
+                mv "$net" "$diff_file"
+                trimmed=1
+              fi
+            else
+              echo "::warning::Could not read the net diff of PR #$PR_NUMBER; keeping the per-commit patches."
+              rm -f "$net"
+            fi
+          fi
+
           # File-based truncation, not `printf | head -c`: past the pipe
           # buffer the producer hits SIGPIPE, which pipefail promotes to the
           # pipeline's status (the report-push-failure lesson). Going through
           # a file removes the producer entirely.
-          if [[ "$(wc -c < "$diff_file")" -gt "$MAX_DIFF_BYTES" ]]; then
+          if over_cap; then
             tmp="$(mktemp)"
             # iconv exits 1 when the cut splits a character.
             head -c "$MAX_DIFF_BYTES" "$diff_file" | { iconv -f UTF-8 -t UTF-8 -c || [[ $? -eq 1 ]]; } > "$tmp"
@@ -318,6 +343,7 @@ jobs:
           echo "diff-file=$diff_file" >> "$GITHUB_OUTPUT"
           echo "names-file=$names_file" >> "$GITHUB_OUTPUT"
           echo "diff-truncated=$truncated" >> "$GITHUB_OUTPUT"
+          echo "diff-trimmed=$trimmed" >> "$GITHUB_OUTPUT"
 
       - name: Compose prompt file
         id: prep-prompt
@@ -331,6 +357,7 @@ jobs:
           DIFF_FILE: ${{ steps.prep-diff.outputs.diff-file }}
           NAMES_FILE: ${{ steps.prep-diff.outputs.names-file }}
           DIFF_TRUNCATED: ${{ steps.prep-diff.outputs.diff-truncated }}
+          DIFF_TRIMMED: ${{ steps.prep-diff.outputs.diff-trimmed }}
           PROMPT_ADDENDUM: ${{ inputs.prompt-addendum }}
           # ai-config's check-pr-fully-clean.py matches the review-data
           # commit_sha against the PR head, so the model copies this value
@@ -424,6 +451,10 @@ jobs:
           EOF
             if [[ "$DIFF_TRUNCATED" == "1" ]]; then
               echo "- NOTE: the attached diff was truncated; rely on the checkout for full context."
+              echo
+            fi
+            if [[ "$DIFF_TRIMMED" == "1" ]]; then
+              echo "- NOTE: the attached diff is long, so each run of unchanged context lines was replaced by one line holding a tilde (~). The same line removed on one side of a tilde and added on the other is a move, not a no-op. Read each changed file for the lines around a change."
               echo
             fi
             if [[ -n "$PROMPT_ADDENDUM" ]]; then
