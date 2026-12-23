@@ -3,7 +3,7 @@
 r"""
 Flag a clickbait heading: a question, or a phrase that starts with an
 interrogative word; or a heading that is only a prepositional phrase. Also flag
-a theorem-type div's title that breaks the PDF build.
+a theorem-type div's title that breaks the PDF build, and a link in a div's title.
 
 The lab's rule (Ezra, 2026-11-03, after lds headings such as "What the
 coefficients mean", "Fitting: where the cost comes from" and "How sure are the
@@ -36,9 +36,15 @@ Flagged, in a heading the diff adds:
   ``#def-``, ``#thm-``, ``#exm-`` or other theorem-type div becomes the
   optional argument of a LaTeX environment, which ends at the first ``]``
   outside braces, even in math. So "The uniform distribution on $[0, \beta]$"
-  breaks the PDF build, which runs only after the merge (gha#1997). A link to
-  an anchor on the page does the same, since Pandoc writes ``[x](#def-y)`` as
-  ``\hyperref[def-y]{x}``. A ``name="..."`` attribute is a title too.
+  breaks the PDF build, which runs only after the merge (gha#1997). A
+  ``name="..."`` attribute is a title too.
+- **A link in a div's title.** The title of a theorem-type div, a proof, a
+  remark, a solution, or a callout holds no Markdown link, bare URL in angle
+  brackets, or crossref (Ezra, 2026-12-23: "let's stop hyperlinking in div
+  titles"). The link goes on the same words in the body. Such a link to an
+  anchor on the page also breaks the PDF, since Pandoc writes ``[x](#def-y)``
+  as ``\hyperref[def-y]{x}``. A section heading, a tab's label, and a
+  citation are not counted.
 
 Also flagged, by the same rules: the title of a fenced div or callout,
 which is a heading written inside the div (the ``####`` line that opens a
@@ -52,7 +58,9 @@ Design notes, in the model of ``check-heading-levels`` (whose heading scanner
 this reuses):
 
 - **Diff-scoped by default.** A finding is reported only when the heading line
-  was added, so existing headings are not swept (Ezra, 2026-11-03).
+  was added, so existing headings are not swept (Ezra, 2026-11-03). A line
+  whose only change is to its links is not an added line for the other rules,
+  but it is for the link rule when it gained a link.
 - **Skip, not fall back.** With no base ref, or when the diff cannot be
   computed, the check skips with a warning. ``HTT_WHOLE_TREE=true`` scans the
   whole tree, which measures how many headings the corpus carries.
@@ -185,14 +193,18 @@ THEOREM_DIV_RE = re.compile(r"#(?:thm|lem|cor|prp|cnj|def|exm|exr|rem|sol|alg)-"
 # Pandoc's rule for dollar math: no space just inside either dollar sign, and
 # no digit after the closing one, so "$5 or $6" is not math.
 MATH_SPAN_RE = re.compile(r"(?<!\\)\$(?!\s)([^$]+)(?<![\s\\])\$(?!\d)|\\\((.+?)\\\)")
-ANCHOR_LINK_RE = re.compile(r"\]\(#[^)]*\)")
+# The divs whose title takes no link: the ones above, data divs, and callouts,
+# with the types that the notes sites' custom-callout settings add.
+TITLED_DIV_RE = re.compile(THEOREM_DIV_RE.pattern + r"|#dat-|(?<![\w-])\.callout-\w"
+                           r"|(?<![\w-])\.(?:videos|reading|objectives|recall|notation)(?![\w-])")
+AUTOLINK_RE = re.compile(r"<https?://[^>\s]+>")
+CROSSREF_RE = re.compile(r"(?<![\w\\/])@(?:\w+:)?(?:thm|lem|cor|prp|cnj|def|exm|exr|rem|sol"
+                         r"|alg|dat|fig|tbl|lst|eq|sec)-[\w-]*\w")
 
 
 def has_open_bracket(title: str) -> bool:
     """Whether ``title`` puts a ``]`` that no brace group encloses in LaTeX."""
     title = re.sub(r"`[^`]*`", "", title)
-    if ANCHOR_LINK_RE.search(title):
-        return True
     for span in MATH_SPAN_RE.finditer(title):
         depth = 0
         for ch in re.sub(r"\\[{}]", "", span.group(1) or span.group(2)):
@@ -208,8 +220,41 @@ def bracket_finding(path: str, line: int, title: str) -> Finding:
         path, line, "bracket",
         f"The title '{title}' puts a ']' outside braces in the LaTeX, which ends the "
         "title early in the PDF and breaks its build. Fix: put a math bracket in "
-        "braces, as in $[0, 1{]}$, or use a macro that does; move a link to an anchor "
-        "on this page into the body; or reword the title (gha#1997)")
+        "braces, as in $[0, 1{]}$, use a macro that does, or reword the title (gha#1997)")
+
+
+def link_count(text: str) -> int:
+    """How many links ``text`` renders: inline links, bare URLs, and crossrefs."""
+    text = SPAN_RE.sub("x", text)
+    bare = diffscope.strip_links(text)
+    # Each stripped inline link drops one "](" that is not an image's.
+    inline = text.count("](") - bare.count("](")
+    return inline + len(AUTOLINK_RE.findall(bare)) + len(CROSSREF_RE.findall(bare))
+
+
+def link_finding(path: str, line: int, title: str) -> Finding:
+    """The finding for a div title that holds a link."""
+    return Finding(
+        path, line, "link",
+        f"The div title '{title}' holds a link. Fix: leave the title's words plain and "
+        "link them where the div's body uses them (psw, Subsection headings), or add "
+        "<!-- check-heading-titles: allow -->")
+
+
+def linked_lines(diff: str) -> Dict[str, Set[int]]:
+    """Added lines that hold more links than any deleted copy of their text.
+
+    ``diffscope.new_lines`` passes a line whose only change is to its links, so
+    it alone would miss a link added to a title that was already there.
+    """
+    added, deleted = diffscope.parse_diff(diff)
+    before: Dict[str, int] = {}
+    for text in deleted:
+        bare = diffscope.strip_links(text)
+        before[bare] = max(link_count(text), before.get(bare, 0))
+    return {path: {n for n, text in lines.items()
+                   if link_count(text) > before.get(diffscope.strip_links(text), 0)}
+            for path, lines in added.items()}
 
 
 def div_names(path: str) -> List[Tuple[int, str]]:
@@ -315,12 +360,18 @@ def scan_file(path: str, root: str) -> List[Finding]:
             continue
         if THEOREM_DIV_RE.search(attrs) and has_open_bracket(text):
             found.append(bracket_finding(path, line, text))
+        if TITLED_DIV_RE.search(attrs) and link_count(text):
+            found.append(link_finding(path, line, text))
         for kind, message in heading_findings(text):
             if keep(line, kind):
                 found.append(Finding(path, line, kind, message))
     for line, text in div_names(path):
-        if ALLOW_MARKER not in lines[line - 1] and has_open_bracket(text):
+        if ALLOW_MARKER in lines[line - 1]:
+            continue
+        if has_open_bracket(text):
             found.append(bracket_finding(path, line, text))
+        if link_count(text):
+            found.append(link_finding(path, line, text))
     return found
 
 
@@ -340,6 +391,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     files = [f for f in listing
              if f and not ods._ignored(f, ignores)]
     keep: Dict[str, Set[int]] = {}
+    linked: Dict[str, Set[int]] = {}
     if not whole_tree:
         if not base_ref:
             return Report([], 0, True)
@@ -351,6 +403,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], 0, True)
         keep = diffscope.new_lines(diff)
+        linked = linked_lines(diff)
     kept: List[Finding] = []
     seen: Set[Tuple[str, int, str]] = set()
     for rel in sorted(files):
@@ -358,7 +411,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             key = (rel, f.line, f.kind)
             if key in seen:
                 continue
-            if not whole_tree and f.line not in keep.get(rel, set()):
+            scope = linked if f.kind == "link" else keep
+            if not whole_tree and f.line not in scope.get(rel, set()):
                 continue
             seen.add(key)
             kept.append(Finding(rel, f.line, f.kind, f.message))
@@ -389,7 +443,8 @@ def main() -> int:
         print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("No heading is a question, starts with an interrogative, "
-              "is a bare prepositional phrase, or breaks the PDF title.")
+              "is a bare prepositional phrase, or breaks the PDF title, "
+              "and no div title holds a link.")
         return 0
     print(f"\n{len(report.findings)} heading(s) to fix.")
     return 1 if fail else 0

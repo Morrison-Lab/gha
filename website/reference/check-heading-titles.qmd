@@ -3,7 +3,8 @@ title: "check-heading-titles.yml"
 ---
 
 Diff-scoped check that flags a clickbait heading,
-and a theorem-type div's title that breaks the PDF build.
+a theorem-type div's title that breaks the PDF build,
+and a link in a div's title.
 It fails by default, since agents ignore warnings (Ezra, 2026-11-02).
 A heading names its content (Ezra, 2026-11-03),
 as a verb phrase that names what the section does
@@ -13,7 +14,7 @@ begins with who, whom, whose, what, when, where, why, how or which.
 Nor is it only a prepositional phrase (Ezra, 2026-12-09).
 The rule text is in psw, "Subsection headings".
 
-The check reports four mistakes:
+The check reports five mistakes:
 
 - **Question.**
   The heading text ends with `?`.
@@ -45,13 +46,18 @@ The check reports four mistakes:
   so a title such as `The uniform distribution on $[0, 1]$`
   breaks the PDF build, which runs only after the merge
   ([#1997](https://github.com/Morrison-Lab/gha/issues/1997)).
-  A link to an anchor on the page, `[x](#def-y)`, does the same,
+  Put a math bracket in braces, `$[0, 1{]}$`, or reword the title.
+  Renders with Quarto 1.11 on 2026-12-22 confirmed this.
+- **Link in a div's title.**
+  The title of a theorem-type div, a data div, a proof, a remark, a solution,
+  or a callout holds no Markdown link, bare URL, or crossref (Ezra, 2026-12-23).
+  Leave the title's words plain, and link them where the body uses them.
+  A link to an anchor on the page, `[x](#def-y)`, also breaks the PDF build,
   because Pandoc writes it as `\hyperref[def-y]{x}`.
-  Put a math bracket in braces, `$[0, 1{]}$`,
-  move the link into the body, or reword the title.
-  Renders with Quarto 1.11 on 2026-12-22 confirmed each of these forms.
-  Runs with `whole-tree: true` that day found six such titles in lds,
-  all links, and none in 17 other notes repositories.
+  A section heading, a tab's label, and a citation in a title pass.
+  This rule also reports an old title that gains a link.
+  An extension can still add a link to a title when the page renders:
+  racket-doc-links leaves titles alone since v0.2.2.
 
 The check also reads the title of a fenced div or callout:
 the `####` heading inside a definition, example or exercise div,
@@ -96,7 +102,8 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Diff-scoped check: flags a clickbait heading when a PR adds it: a question, or a
 # heading (or a phrase after a colon) that starts with who, whom, whose, what, when,
 # where, why, how or which; or a heading that is only a prepositional phrase.
-# Also flags a theorem-type div's title that breaks the PDF build.
+# Also flags a theorem-type div's title that breaks the PDF build,
+# and a link in the title of a theorem-type div or callout.
 # Fails by default.
 # It needs only contents: read, granted on the job.
 name: Check heading titles

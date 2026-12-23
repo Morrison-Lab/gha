@@ -4,7 +4,8 @@ description: >-
   question, or a heading (or a phrase after a colon) that starts with who,
   whom, whose, what, when, where, why, how or which (Ezra, 2026-11-03); or a
   heading that is only a prepositional phrase (Ezra, 2026-12-09).
-  Also flags a theorem-type div's title that breaks the PDF build (gha#1997).
+  Also flags a theorem-type div's title that breaks the PDF build (gha#1997),
+  and a link in the title of a theorem-type div or callout (Ezra, 2026-12-23).
   The title of a fenced div or callout (a heading inside it, or its title
   attribute) is checked too. Code fences and comments are not counted.
   Fails by default.

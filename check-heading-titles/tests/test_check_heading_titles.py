@@ -2,7 +2,7 @@
 
 Covers the three rules (a question, an interrogative start including after
 a colon, a bare prepositional phrase), div and callout titles (checked), what is not counted (code fences,
-comments, the allow marker, plain headings that merely contain an interrogative later), diff
+comments, the allow marker, a link in a div's title, plain headings that merely contain an interrogative later), diff
 scoping (an untouched heading is not reflagged, an added one is), the
 skip-not-fallback guard, and the defaults the action and script must agree on.
 """
@@ -239,7 +239,6 @@ def test_hyphenated_title_attribute_is_not_a_title(tmp_path):
     r"The set $\frac{a}{b}]$ is odd",
     r"The interval \([0, 1]\) is closed",
     r"Its value is $\left[x\right]$",
-    "A [linked](#def-y) title",
 ])
 @pytest.mark.parametrize("prefix", ["def", "thm", "exm", "exr", "rem"])
 def test_a_bracket_in_a_theorem_title_is_flagged(tmp_path, prefix, title):
@@ -249,7 +248,6 @@ def test_a_bracket_in_a_theorem_title_is_flagged(tmp_path, prefix, title):
 @pytest.mark.parametrize("body", [
     "::: {#def-x}\n#### The uniform distribution on $[0, 1{]}$\n:::\n",
     "::: {#def-x}\n#### The set $\\{x\\} \\sb{0, 1}$\n:::\n",
-    "::: {#def-x}\n#### A [linked](https://x.org/a) title\n:::\n",
     "::: {#def-x}\n#### Costs $5 and [x] or $6\n:::\n",
     "::: {#def-x}\n#### The code `$a[1]$` runs\n:::\n",
     "::: {#def-x name=\"The range $x$\"}\nText.\n:::\n",
@@ -269,3 +267,52 @@ def test_these_brackets_pass(tmp_path, body):
 ])
 def test_a_name_attribute_and_a_proof_title_are_flagged(tmp_path, body):
     assert [kind for kind, _ in kinds(tmp_path, body)] == ["bracket"]
+
+
+@pytest.mark.parametrize("title", [
+    "A [linked](https://x.org/a) title",
+    "A [linked](#def-y) title",
+    "[`lambda`](https://docs.racket-lang.org/reference/lambda.html)",
+    "The rule in @thm-chain-rule",
+    "The rule in @mcs:thm-chain-rule",
+    "The page <https://x.org/a>",
+])
+@pytest.mark.parametrize("attrs", ["#def-x", "#exr-x", "#dat-x", ".proof", ".callout-note", ".videos"])
+def test_a_link_in_a_div_title_is_flagged(tmp_path, attrs, title):
+    assert kinds(tmp_path, f"::: {{{attrs}}}\n#### {title}\n\nText.\n:::\n") == [("link", 6)]
+
+
+@pytest.mark.parametrize("body", [
+    '::: {.callout-note title="A [linked](https://x.org/a) title"}\nText.\n:::\n',
+    '::: {#def-x name="A [linked](https://x.org/a) title"}\nText.\n:::\n',
+])
+def test_a_link_in_a_title_attribute_is_flagged(tmp_path, body):
+    assert kinds(tmp_path, body) == [("link", 5)]
+
+
+@pytest.mark.parametrize("body", [
+    "::: {#def-x}\n#### `lambda`\n\nA [linked](https://x.org/a) body.\n:::\n",
+    "::: {#def-x}\n#### The code `[a](b)` runs\n:::\n",
+    "::: {#exm-x}\n#### Wage data [@james2021islr, Figure 7.1]\n:::\n",
+    "::: {#def-x}\n#### A [linked](https://x.org) title <!-- check-heading-titles: allow -->\n:::\n",
+    "::: {.panel-tabset}\n#### [R](https://x.org/a)\n:::\n",
+    "## A [linked](https://x.org/a) section\n",
+])
+def test_these_links_pass(tmp_path, body):
+    assert kinds(tmp_path, body) == []
+
+
+@pytest.mark.parametrize("before, after, found", [
+    ("A plain title", "A [plain](a.qmd#x) title", ["link"]),
+    ("A [plain](a.qmd#x) title", "A [plain](b.qmd#x) title", []),
+    ("A [plain](a.qmd#x) title", "A plain title", []),
+    ("A [plain](a.qmd#x) title", "A [plain](a.qmd#x) [title](a.qmd#y)", ["link"]),
+])
+def test_only_a_gained_link_is_reported(tmp_path, monkeypatch, before, after, found):
+    init_repo(tmp_path, f"::: {{#def-x}}\n#### {before}\n:::\n")
+    page = tmp_path / "page.qmd"
+    page.write_text(page.read_text().replace(before, after))
+    git(tmp_path, "commit", "-q", "-am", "edit")
+    monkeypatch.chdir(tmp_path)
+    report = htt.run_check("HEAD^1", ["*.qmd"], [], False)
+    assert [f.kind for f in report.findings] == found
