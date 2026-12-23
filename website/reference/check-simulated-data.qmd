@@ -1,0 +1,117 @@
+---
+title: "check-simulated-data.yml"
+---
+
+Diff-scoped check that flags an example or exercise
+whose code builds its dataset from random draws.
+The lab's rule (Ezra, 2026-11-15) is to prefer real data over simulated data
+in data analysis examples and exercises, unless they are about simulation
+([gha#2025](https://github.com/Morrison-Lab/gha/issues/2025)).
+
+## What it flags
+
+A `#exm-` or `#exr-` div, with any solution or proof div right after it,
+whose R, Python, or Julia chunks do one of these:
+
+- build a data frame from a random draw,
+  as in `data.frame(x = rnorm(100))` or `DataFrame(x = randn(100))`;
+- draw a variable first and put it in a data frame,
+  as in `x <- rnorm(100)`, then `tibble(x, y)`;
+- add a drawn column to a data frame that the div builds,
+  as in `d$y <- rnorm(100)` or `mutate(y = rnorm(100))`.
+
+scikit-learn's `make_regression()` and its kin count as random draws.
+
+## What it does not flag
+
+- a random draw that goes into no data frame,
+  such as a jittered point;
+- a draw compared with a cutoff, as in `runif(n) < 0.8`,
+  since it marks a random split;
+- a draw inside a loop, a function body, `replicate()`, or `map()`,
+  since those repeat a simulation;
+- a div that reads a dataset,
+  as in `read_csv()`, `data()`, `load_iris()`, or `palmerpenguins::penguins`,
+  or that uses a dataset shipped with R, such as `mtcars`;
+- a div whose text or code names a simulation topic:
+  "simulation study", "Monte Carlo", "bootstrap", "resampling",
+  "permutation test", "sampling distribution", "coverage probability",
+  "law of large numbers", "central limit theorem", "random walk",
+  "type I error", "random number", or "draws from";
+- code outside an example or exercise, or in a file that the page includes;
+- a div with a comment `<!-- check-simulated-data: allow: <reason> -->`
+  inside it or on the line before it.
+  The reason is required.
+
+Writers: use a dataset that someone collected, and cite its source.
+Where the example needs a known truth to compare with,
+say so in the text and in the allow comment.
+Reviewers: check that the reason in an allow comment
+is about what the example teaches, not about the work of finding a dataset.
+
+## Scope
+
+An example is reported when a pull request adds any of its lines,
+so an edit to an old example is a chance to replace its data.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose.
+
+It warns by default,
+because no notes repository has been measured with it yet.
+For the same reason [`content-checks.yml`](content-checks.qmd)
+runs it without reporting anything, since `annotation-gate`
+turns a warning into a failure.
+To use it, add the caller in the example.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `false` | Fail the workflow when an example or exercise builds its dataset from random draws. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-simulated-data.yml in your repo.
+# Diff-scoped check: flags an example or exercise a PR edits whose code
+# builds its dataset from random draws.
+# Warns by default.
+# It needs only contents: read, granted on the job.
+name: Check simulated data
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-simulated-data.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.Rmd'                    # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: true                              # block (defaults to false, which warns)
+```
+
+See
+[`examples/check-simulated-data.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-simulated-data.yml)
+for the full caller stub.
