@@ -961,6 +961,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It reads the site at HEAD and at the merge base (the base tree read by `check-common/basetree.py` with `git ls-tree` and `git cat-file`, since `git archive` drops `export-ignore` paths, with each submodule linked to the checkout's copy, so a submodule bump is not seen) and reports the HEAD findings the base lacks, matched by kind, use-line text, and label or term rather than by line number or path.
   So a moved or deleted line or include, a term renamed inside its definition, and a sidebar reorder are reported when they create a forward reference the base lacked, and renaming a file alone is not.
   With no base a diff-scoped run skips rather than falling back.
+  The bundle runs it (gha#2473); there a repository with no sidebar gets a log line, not a warning.
+  Its script clones `prior-repos` itself, through `check-common/priorsites.py`.
   Measured 2026-12-14 with `whole-tree: true`: 822 findings in lds, 117 in mds, 43 in pds, 159 in sds, and 17 in psw, many of them deliberate previews, so it is warn-only by default (`fail: false`).
   The allow comment needs a reason, on the use's line: `<!-- check-forward-crossrefs: allow: <reason> -->`.
   Its reference page holds the writer and reviewer instructions.
@@ -1039,7 +1041,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `.github/actions/student-copy-render` runs a grading repository's student-copy check as one such job, with its lines from `student-copy-render/`.
 - `content-checks/` (Python, gha#1848) is not a check either: it runs every bundled content check from one caller,
   so merging a check here is all of its wiring.
-  It bundles a check whose `action.yml` has the uniform shape: a `base-ref` input, at most a setup-python step and one `python3` step on a script beside it, and env values that are all `${{ inputs.X }}`.
+  It bundles a check whose `action.yml` has the uniform shape: a `base-ref` input, at most a setup-python step, a step that installs the bundle's own `requirements.txt` (exactly the command in `INSTALL`), and one `python3` step on a script beside it, and env values that are all `${{ inputs.X }}`.
+  A check that needs another site's files clones them in its own script (`check-common/priorsites.py`), not in its workflow, or the bundle cannot give them (gha#2473).
+  Each check runs with `CONTENT_CHECKS_BUNDLE=true`, so one that needs what many callers lack, such as a sidebar, can skip there with a log line instead of a warning.
   A check of another shape is not bundled and keeps its own caller.
   A bundled check with an `exempt` input (`check-pr-concerns`, `check-pr-size`) is lifted by its label (`mixed-ok`, `size-exempt`), the labels the standalone workflows use (gha#2456).
   The reusable workflow passes the labels from the event payload as `pr-labels`, a JSON array (`toJSON`), so a label name holding a comma or a bracket stays whole and cannot lift a check by one of its parts; it needs no `pull-requests` permission, because widening permissions breaks callers.
