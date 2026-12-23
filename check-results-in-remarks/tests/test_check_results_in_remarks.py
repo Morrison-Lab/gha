@@ -97,6 +97,72 @@ def test_only_touched_remarks_are_checked():
     assert len(run(RESULT, touched={3})) == 1
 
 
+def remark(body: str, ident: str = "rem-a") -> str:
+    return f"::: {{#{ident}}}\n\n#### A title\n\n{body}\n:::\n"
+
+
+ONE_POINT = [
+    "One paragraph,\non two lines.",
+    "The loss is\n\n$$\nx\n\ny\n$$ {#eq-loss}\n\nwhere $x$ is the error.",
+    "The loss is\n\n\\begin{align}\nx\n\\end{align}\n\nand it is convex.",
+    "It has two parts:\n\n- One.\n\n- Two.\n\n1. Three.\n\n(@lst) Four.",
+    "Points:\n\n- a\n\n  More about a.\n\n- b\n\n  More about b.\n\n  And more.",
+    "Steps:\n\n1. a\n\n   More about a.\n\n(b) c\n\n\tMore about c.",
+    "One:\n\n    code\n\n    more code",
+    "One:\n\n+---+\n| a |\n+---+",
+    "See the code.\n\n```{r}\nx\n\n# Comment\ny\n```",
+    "Text.\n\n<!-- A note.\n\nAnother note. -->",
+    "Text.\n\n::: {.notes}\nSay this.\n\nThen this.\n:::",
+    "Text.\n\n| a |\n|---|\n| 1 |\n\n: Words {#tbl-a}",
+    "Text.\n\n![A plot](a.png){#fig-a}\n\n> Quoted.\n\n{{< include _more.qmd >}}\n\n[^1]: A footnote.\n\n---",
+    "One.\n\nTwo.\n\n<!-- one-point-remark-ok: both are the same warning -->",
+]
+
+
+@pytest.mark.parametrize("body", ONE_POINT)
+def test_a_remark_with_one_paragraph_passes(body):
+    assert run(remark(body)) == []
+
+
+@pytest.mark.parametrize("body, count", [
+    ("One.\n\nTwo.", 2),
+    ("One.\n\n**Two** is bold.\n\n`three()` is code.", 3),
+    ("One.\n\n[Two](a.qmd) is a link.", 2),
+    ("The loss is\n\n$$x$$\n\nThis is a second point.", 2),
+    ("One.\n\n$$x$$\nThis follows its display.", 2),
+    ("One.\n\n- A list.\n\nTwo.", 2),
+    ("One.\n\n- A list.\n\n  Its text.\n\nTwo.\n\n  Three.", 3),
+    ("One.\n\nA. Smith showed it.", 2),
+    ("One.\n\nTwo.\n\n<!-- one-point-remark-ok: -->", 2),
+    ("One.\n\nTwo.\n\n<!-- check-results-in-remarks: allow -->", 2),
+])
+def test_a_remark_with_more_paragraphs_warns(body, count):
+    findings = run(remark(body))
+    assert [f.warn_only for f in findings] == [True]
+    assert f"{count} paragraphs" in findings[0].message
+
+
+def test_a_source_credit_is_not_counted():
+    assert run(remark("One.\n\nTwo.", "rem-source-a")) == []
+
+
+def test_the_paragraph_rule_never_fails_the_run(tmp_path, monkeypatch, capsys):
+    page = tmp_path / "a.qmd"
+    page.write_text(remark("One.\n\nTwo."), encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RIR_WHOLE_TREE", "true")
+    monkeypatch.setenv("RIR_FAIL", "true")
+    assert rr.main() == 0
+    out = capsys.readouterr().out
+    assert "::warning file=a.qmd,line=1::" in out and "::error" not in out
+    page.write_text(page.read_text() + "\n" + RESULT, encoding="utf-8")
+    assert rr.main() == 1
+    out = capsys.readouterr().out
+    assert "::warning" in out and "::error" in out
+
+
 def test_default_is_warn_only():
     assert rr._DEFAULT_FAIL is False
 
@@ -143,7 +209,7 @@ def test_main_passes_commentary(tmp_path, monkeypatch, capsys):
     git("add", "-A")
     _env(monkeypatch, repo, RIR_FAIL="true")
     assert rr.main() == 0
-    assert "No touched remark states a result." in capsys.readouterr().out
+    assert "No touched remark states a result or has" in capsys.readouterr().out
 
 
 def test_main_skips_without_a_base(tmp_path, monkeypatch, capsys):

@@ -11,14 +11,24 @@ replacing the notes page.
 This happened to `linear-algebra.html`, `algebra.html` and `calculus.html` in
 [mds](https://github.com/Morrison-Lab/mds/pull/508).
 
-For each page with front matter, and each format in `formats`,
+For each page, and each format in `formats`,
 the page must list the format under `format:` and give it an `output-file`.
-Subfiles (names starting with `_`) and `_extensions/**` are skipped.
-A page whose front matter sets `redirect-stub: true` is skipped too:
+Quarto reads `output-file` only directly under the format,
+so one nested below another key does not count.
+A page with no front matter fails, since `--to` renders it too.
+So does a page that starts with a byte order mark:
+Quarto 1.8 does not read the front matter after one.
+The check skips what a Quarto project leaves out:
+a file or directory whose name starts with `_` or `.`,
+such as a subfile or `_extensions/`, and `README.qmd`.
+A page whose front matter sets `redirect-stub: true` is skipped too,
+when that front matter starts on the first line:
 it is an html-only redirect stub,
 and the per-format publish does not render it in other formats.
 `html-only: true` does the same for any other page built only as html,
 such as an index page whose other formats would repeat its sub-pages.
+Name a page that the project's `render:` list leaves out in `paths-ignore`,
+since the check does not read that list.
 It fails by default; `fail: false` gives warning annotations only.
 
 ## Inputs

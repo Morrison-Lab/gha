@@ -33,7 +33,8 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow on a finding. Defaults to false (warning annotations
+          Fail the workflow on a remark that states a result (one with more than one
+          paragraph only warns). Defaults to false (warning annotations
           only), because the check is a heuristic.
         type: boolean
         default: false
