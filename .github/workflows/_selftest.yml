@@ -5777,6 +5777,8 @@ jobs:
         run: python3 build-dependency-graph/tests/test_build_dependency_graph.py
       - name: Run the dependency-graph link check tests
         run: python3 build-dependency-graph/tests/test_check_dependency_links.py
+      - name: Run the layout tests
+        run: node --test build-dependency-graph/tests/test_layouts.mjs
       # The runner image has Chrome, so only the driver is installed.
       - name: Run the click and highlight tests in a browser
         shell: bash
