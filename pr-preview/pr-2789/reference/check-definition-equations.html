@@ -1593,6 +1593,7 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#writer-and-reviewer-instructions-for-a-left-hand-side" id="toc-writer-and-reviewer-instructions-for-a-left-hand-side" class="nav-link active" data-scroll-target="#writer-and-reviewer-instructions-for-a-left-hand-side">Writer and reviewer instructions for a left-hand side</a></li>
+  <li><a href="#writer-and-reviewer-instructions-for-a-definition-with-no-equation" id="toc-writer-and-reviewer-instructions-for-a-definition-with-no-equation" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions-for-a-definition-with-no-equation">Writer and reviewer instructions for a definition with no equation</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   </ul>
@@ -1642,7 +1643,13 @@ cookieconsent.run({
 <li>arrows, such as <code>\to</code>;</li>
 <li>a colon label, such as <code>H_0:</code>.</li>
 </ul>
-<p>A relation anywhere in the display counts, even inside brackets, so the test errs toward passing. <code>&lt;!-- def-lhs-ok: reason --&gt;</code> exempts this reason alone. Measured 2026-12-19 with <code>whole-tree: true</code>: 8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw, all bare expressions. The check cannot tell which side of a single <code>a = b</code> is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds <code>&lt;!-- def-equiv-ok: reason --&gt;</code> is exempt.</p>
+<p>A relation anywhere in the display counts, even inside brackets, so the test errs toward passing. <code>&lt;!-- def-lhs-ok: reason --&gt;</code> exempts this reason alone. Measured 2026-12-19 with <code>whole-tree: true</code>: 8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw, all bare expressions. The check cannot tell which side of a single <code>a = b</code> is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds <code>&lt;!-- def-equiv-ok: reason --&gt;</code> is exempt from the other reasons.</p>
+</section>
+<section id="writer-and-reviewer-instructions-for-a-definition-with-no-equation" class="level2">
+<h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions-for-a-definition-with-no-equation">Writer and reviewer instructions for a definition with no equation</h2>
+<p>The check also points out a <code>#def-</code> div that displays no equation at all (Ezra, 2026-12-08, gha#2346). The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/defining-terms.html#guidelines-for-defining-terms">“State technical definitions and results in both prose and a display equation”</a>.</p>
+<p>Writers: state the definition in a sentence, then as a display equation with the defined symbol on its left. If the term has no mathematical form, as for “privacy” or “epoch”, add <code>&lt;!-- def-prose-ok: reason --&gt;</code> inside the div. The comment needs a reason. Reviewers: read the reason, and ask for the equation when the term has one. A definition whose math sits only inside its sentences nearly always does.</p>
+<p>This rule only warns by default, whatever <code>fail</code> says. <code>prose-only: fail</code> lets the <code>fail</code> input decide, and <code>prose-only: off</code> skips the rule, as a site whose terms are mostly not mathematical may want. Where the <a href="../reference/annotation-gate.html">annotation gate</a> runs, a warning blocks the merge too, so such a site chooses between <code>off</code> and an exemption for each term. A line that is only moved, respelled, or relinked does not bring its definition into this rule. A definition with an <code>include</code> shortcode is passed over, because the equation may be in the included file. Measured 2026-12-22 with <code>whole-tree: true</code>: 200 of 409 definitions in lds, 130 with math only inside their sentences and 70 in words only.</p>
 <p>A definition is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); <code>fail: false</code> only warns.</p>
 </section>
 <section id="inputs" class="level2">
@@ -1677,16 +1684,21 @@ cookieconsent.run({
 <td>Fail on a finding; <code>false</code> warns</td>
 </tr>
 <tr class="even">
+<td><code>prose-only</code></td>
+<td><code>warn</code></td>
+<td>What a definition with no display equation gets: <code>warn</code>, <code>fail</code> (the <code>fail</code> input decides), or <code>off</code></td>
+</tr>
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Check every definition, to measure a corpus</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
 <td>Runner label; a self-hosted label only for a private repository</td>
