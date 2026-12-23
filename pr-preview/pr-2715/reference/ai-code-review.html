@@ -1604,6 +1604,7 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#what-the-fallback-covers" id="toc-what-the-fallback-covers" class="nav-link active" data-scroll-target="#what-the-fallback-covers">What the fallback covers</a></li>
+  <li><a href="#drafts" id="toc-drafts" class="nav-link" data-scroll-target="#drafts">Drafts</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1641,6 +1642,11 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="what-the-fallback-covers">What the fallback covers</h2>
 <p>The fallback covers an agent that is unavailable <strong>at dispatch time</strong> (no API key or token secret configured for it, or its review workflow file missing or disabled in the caller repo) as well as an agent run that <strong>fails or is cancelled during execution</strong> (<a href="https://github.com/Morrison-Lab/gha/issues/362">gha#362</a>, <a href="https://github.com/Morrison-Lab/gha/issues/444">gha#444</a>).</p>
 <p>When a dispatched agent run fails, <code>ai-code-review.yml</code> detects the failure and falls through to try the next candidate agent in the list. The overall job has a <code>timeout-minutes: 60</code> budget covering all candidate attempts. When configuring a custom <code>agents</code> list or raising <code>watch-timeout</code>, ensure the combined worst-case wait fits within this 60-minute bound so the fallback loop finishes its candidate progression cleanly.</p>
+</section>
+<section id="drafts" class="level2">
+<h2 class="anchored" data-anchor-id="drafts">Drafts</h2>
+<p>A draft gets no review, unless you start one with <code>workflow_dispatch</code>. The <code>draft-state</code> job asks GitHub whether the pull request is a draft now. The event can’t be trusted for this: a pull request marked ready seconds after a push can get a single run, whose event still says draft (<a href="https://github.com/Morrison-Lab/gha/issues/2716">gha#2716</a>). So leave the draft condition out of your caller workflow.</p>
+<p>The agents’ own review workflows still read the event when they run on <code>pull_request</code> directly.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
