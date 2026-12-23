@@ -868,6 +868,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="./reference/check-nav-sync.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-nav-sync.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./reference/check-errata-label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-errata-label.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="./reference/check-search-shortcut.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-search-shortcut.yml</span></a>
   </div>
@@ -1915,224 +1927,234 @@ cookieconsent.run({
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>min-equations</code>, <code>fail</code></td>
 </tr>
 <tr class="odd">
+<td><a href="./reference/check-errata-label.html"><code>check-errata-label.yml</code></a></td>
+<td>Blocking check that fails a pull request which edits a published page and does not say whether it corrects an error.</td>
+<td><code>label</code>, <code>content-paths</code>, <code>paths-ignore</code>, <code>fail</code></td>
+</tr>
+<tr class="even">
 <td><a href="./reference/check-example-placement.html"><code>check-example-placement.yml</code></a></td>
 <td>Check that each definition and each result has an example, and that each example sits with what it illustrates.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>rules</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-exercise-background.html"><code>check-exercise-background.yml</code></a></td>
 <td>Diff-scoped check, blocking by default, that flags an exercise whose title names a defined term that its body never mentions.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-exercise-before-result.html"><code>check-exercise-before-result.yml</code></a></td>
 <td>Diff-scoped, blocking check that flags a result div added or edited without an exercise and its solution just before it, and an exercise that asks for a result the chapter has already stated.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-exercise-ends-with-task.html"><code>check-exercise-ends-with-task.yml</code></a></td>
 <td>Diff-scoped check that fails a pull request which adds or edits an exercise that does not end with a question or an instruction.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-exercise-question-paragraph.html"><code>check-exercise-question-paragraph.yml</code></a></td>
 <td>Diff-scoped check that fails a pull request which adds a paragraph of an exercise that mixes scenario information with the instruction or question.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-exm-figures.html"><code>check-exm-figures.yml</code></a></td>
 <td>Diff-scoped, blocking check that flags an example div (<code>#exm-</code>) with no figure.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-extra.html"><code>check-extra.yml</code></a></td>
 <td>Extra R-package checks that <code>R CMD check</code> passes over.</td>
 <td><code>path</code>, <code>extra-packages</code>, <code>install-quarto</code>, <code>check-warnings</code>, <code>check-random-order</code>, <code>check-readme</code>, <code>check-readme-freshness</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-extracted-lemmas.html"><code>check-extracted-lemmas.yml</code></a></td>
 <td>Diff-scoped heuristic check for the lab’s rule (Ezra, 2026-10-29) to extract a lemma wherever feasible: a general fact that does not depend on its setting goes in its own <code>#lem-</code> div, on the site that owns the topic, and the proof or solution that uses it links to the lemma.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-fform-paren.html"><code>check-fform-paren.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags <code>\name\paren{...}</code> where an f form <code>\namef{...}</code> exists.</td>
 <td><code>whole-tree</code>, <code>macros-file</code>, <code>globs</code>, <code>paths-ignore</code>, <code>submodules</code>, <code>submodule-paths</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-figure-alt-text.html"><code>check-figure-alt-text.yml</code></a></td>
 <td>Diff-scoped, blocking check that flags a figure or image with no text alternative.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-figure-keys.html"><code>check-figure-keys.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags a Mermaid diagram whose visual styles carry meaning that no key explains.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-figure-placement.html"><code>check-figure-placement.yml</code></a></td>
 <td>Diff-scoped, failing-by-default check that flags a figure a pull request adds when the page does not discuss it or places it away from its example.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-format-output-files.html"><code>check-format-output-files.yml</code></a></td>
 <td>Fails when a Quarto page lacks an <code>output-file</code> for a format that the repository’s publish renders with <code>quarto render --to FORMAT</code>.</td>
 <td><code>formats</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-formatting.html"><code>check-formatting.yml</code></a></td>
 <td>Fail when any R file in the caller would be rewritten by <a href="https://posit-dev.github.io/air/">Air</a>, Posit’s R formatter.</td>
 <td><code>version</code>, <code>path</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-forward-crossrefs.html"><code>check-forward-crossrefs.yml</code></a></td>
 <td>Diff-scoped check, warn-only by default, that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (<a href="https://github.com/Morrison-Lab/gha/issues/2453">gha#2453</a>).</td>
 <td><code>whole-tree</code>, <code>config</code>, <code>div-prefixes</code>, <code>mentions</code>, <code>mention-min-words</code>, <code>prior-repos</code>, <code>later-sites</code>, <code>paths-ignore</code>, <code>submodules</code>, <code>submodule-paths</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-function-graphs.html"><code>check-function-graphs.yml</code></a></td>
 <td>Diff-scoped check that flags a definition of a function of one or two inputs when no example after it graphs a specific instance of that function.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-generated-files.html"><code>check-generated-files.yml</code></a></td>
 <td>Blocking check for a repository that commits generated files.</td>
 <td><code>command</code>, <code>setup</code>, <code>paths</code>, <code>submodules</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-geometric-figures.html"><code>check-geometric-figures.yml</code></a></td>
 <td>Diff-scoped, blocking check that flags a geometric claim in prose with no figure nearby.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>window</code>, <code>definitions</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-gradient-lhs.html"><code>check-gradient-lhs.yml</code></a></td>
 <td>Diff-scoped, warn-by-default check for the lab’s gradient rule (<a href="https://github.com/Morrison-Lab/psw/issues/488">psw#488</a>, <a href="https://github.com/Morrison-Lab/gha/issues/1538">gha#1538</a>): when a page states a gradient, it writes the symbol as the left-hand side of an equation, not “its gradient is …”.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-hardcoded-values.html"><code>check-hardcoded-values.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags a number typed into the prose of a page whose code could compute it (<a href="https://github.com/Morrison-Lab/gha/issues/2334">gha#2334</a>).</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>rules</code>, <code>min-significant-digits</code>, <code>min-integer</code>, <code>allow-values</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-heading-levels.html"><code>check-heading-levels.yml</code></a></td>
 <td>Diff-scoped check that flags a heading that breaks its page’s outline.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-heading-siblings.html"><code>check-heading-siblings.yml</code></a></td>
 <td>Diff-scoped, failing-by-default check that flags a heading a pull request adds to a group of too many sibling headings, and a heading or a site navigation group with no sibling.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>max</code>, <code>min</code>, <code>lone</code>, <code>sidebar</code>, <code>sidebar-globs</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-heading-titles.html"><code>check-heading-titles.yml</code></a></td>
 <td>Diff-scoped check that flags a clickbait heading, and a theorem-type div’s title that breaks the PDF build.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-hybrid-sentences.html"><code>check-hybrid-sentences.yml</code></a></td>
 <td>Diff-scoped, failing-by-default heuristic check for the lab’s rule (Ezra, 2026-10-29) that a sentence is entirely in words or entirely in math.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-index-parens.html"><code>check-index-parens.yml</code></a></td>
 <td>Diff-scoped check that flags an observation index written in parentheses in math, such as <code>y_{(i)}</code>, <code>y(i)</code>, <code>\hat{y}(i)</code>, or <code>\modmemf{i}</code>.</td>
 <td><code>whole-tree</code>, <code>indices</code>, <code>symbols</code>, <code>functions</code>, <code>macros-file</code>, <code>globs</code>, <code>paths-ignore</code>, <code>submodules</code>, <code>submodule-paths</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-informal-definitions.html"><code>check-informal-definitions.yml</code></a></td>
 <td>Flags technical concepts defined in running prose rather than inside formal Quarto definition divs (<code>::: {#def-...}</code>).</td>
 <td><code>path</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code>, <code>diff-scoped</code>, <code>base-ref</code>, <code>diff</code>, <code>output-markdown</code>, <code>output-json</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-inline-examples.html"><code>check-inline-examples.yml</code></a></td>
 <td>Diff-scoped, warn-only heuristic check for the lab’s rule (Ezra, 2026-12-11) that an example is a unit of its own.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>prefixes</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-iterate-subscripts.html"><code>check-iterate-subscripts.yml</code></a></td>
 <td>Diff-scoped check that flags an iterate written with a subscript, such as <code>\vcoef_t</code> or <code>\vcoef_{t+1}</code>.</td>
 <td><code>whole-tree</code>, <code>symbols</code>, <code>indices</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-joined-clauses.html"><code>check-joined-clauses.yml</code></a></td>
 <td>Diff-scoped, warn-only heuristic check for the lab’s rule (Ezra, 2026-12-11) that a sentence states one fact.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>min-words</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-junk-files.html"><code>check-junk-files.yml</code></a></td>
 <td>Fail when the repository <strong>tracks</strong> operating-system or editor detritus – a <code>.DS_Store</code> written by Finder, an AppleDouble <code>._*</code> sidecar, an <code>.Rhistory</code> or <code>.RData</code> an IDE left in the project root.</td>
 <td><code>patterns</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-key-equations-displayed.html"><code>check-key-equations-displayed.yml</code></a></td>
 <td>Diff-scoped check that fails when a pull request adds an inline equation in a proof that should be in display math.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-lab-exposition.html"><code>check-lab-exposition.yml</code></a></td>
 <td>Diff-scoped, blocking check that flags expository content added to a lab page.</td>
 <td><code>whole-tree</code>, <code>pages</code>, <code>prefixes</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-language-suffix-names.html"><code>check-language-suffix-names.yml</code></a></td>
 <td>Diff-scoped check that flags a name ending in a language suffix, such as <code>fit_py = model.fit(X, y)</code> or <code>fit_r &lt;- lm(y ~ x)</code>, bound in a code chunk.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>suffixes</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-legend-position.html"><code>check-legend-position.yml</code></a></td>
 <td>Diff-scoped check that flags a legend placed beside or above its plot.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code>, <code>implicit</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-links.html"><code>check-links.yml</code></a></td>
 <td>Run a lychee link check with a bundled config, a PR skip-label, and an auto-filed issue when links break on <code>main</code>.</td>
 <td><code>lychee-config</code>, <code>lychee-args</code>, <code>fail</code>, <code>fail-if-empty</code>, <code>create-issue-on-main</code>, <code>skip-label</code>, <code>fail-on-any-5xx</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-list-markers.html"><code>check-list-markers.yml</code></a></td>
 <td>Diff-scoped check that flags a wrapped line of a list item that opens with a lettered or roman list marker.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-literal-math-letters.html"><code>check-literal-math-letters.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags literal Latin and Greek letters in math where a semantic macro from <a href="https://github.com/Morrison-Lab/macros"><code>Morrison-Lab/macros</code></a> belongs.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code>, <code>mode</code>, <code>deprecated-files</code>, <code>letters</code>, <code>wrappers</code>, <code>macros-file</code>, <code>operators</code>, <code>roles</code>, <code>submodules</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-local-macros.html"><code>check-local-macros.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags LaTeX macros defined outside <a href="https://github.com/Morrison-Lab/macros"><code>Morrison-Lab/macros</code></a>.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>override-files</code>, <code>library</code>, <code>submodules</code>, <code>submodule-paths</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-lone-subfloats.html"><code>check-lone-subfloats.yml</code></a></td>
 <td>Diff-scoped, blocking check that flags a figure (<code>#fig-</code>) or table (<code>#tbl-</code>) whose reader sees only one subfigure or subtable.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-macro-expansions.html"><code>check-macro-expansions.yml</code></a></td>
 <td>Diff-scoped, warn-only check that flags math which writes out by hand what a shared macro already says.</td>
 <td><code>whole-tree</code>, <code>macros-file</code>, <code>exclude</code>, <code>globs</code>, <code>paths-ignore</code>, <code>submodules</code>, <code>submodule-paths</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-math-definitions.html"><code>check-math-definitions.yml</code></a></td>
 <td>Check for duplicate, divergent, or colliding mathematical definitions and theorems across Quarto (<code>.qmd</code>) and Markdown (<code>.md</code>) files and sibling repositories.</td>
 <td><code>path</code>, <code>paths</code>, <code>repos</code>, <code>paths-ignore</code>, <code>extensions</code>, <code>prefixes</code>, <code>check-titles</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-merge-drops.html"><code>check-merge-drops.yml</code></a></td>
 <td>Reports content that a merge commit silently dropped.</td>
 <td><code>globs</code>, <code>paths-ignore</code>, <code>min-length</code>, <code>similarity</code>, <code>fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-mixed-macro-forms.html"><code>check-mixed-macro-forms.yml</code></a></td>
 <td>Diff-scoped check that flags a div or passage whose math writes one quantity in two forms.</td>
 <td><code>whole-tree</code>, <code>forms-file</code>, <code>globs</code>, <code>paths-ignore</code>, <code>submodules</code>, <code>submodule-paths</code>, <code>fail</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/check-multipart-exercises.html"><code>check-multipart-exercises.yml</code></a></td>
 <td>Diff-scoped check that fails a pull request which adds or revises an exercise holding more than one part.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
+</tr>
+<tr class="even">
+<td><a href="./reference/check-nav-sync.html"><code>check-nav-sync.yml</code></a></td>
+<td>Blocking check that flags a Quarto website whose navbar menus and sidebar sections list different pages.</td>
+<td><code>config</code>, <code>ignore</code>, <code>fail</code></td>
 </tr>
 <tr class="odd">
 <td><a href="./reference/check-nested-python-calls.html"><code>check-nested-python-calls.yml</code></a></td>
