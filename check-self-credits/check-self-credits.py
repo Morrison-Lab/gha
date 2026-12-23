@@ -158,14 +158,14 @@ def load_config(path: str) -> Optional[Config]:
         return None
     for key in lists:
         if key not in LIST_KEYS:
-            print(f"::warning file={path}::Unknown key '{key}' in the "
+            print(f"::warning file={diffscope.escape_property(path)}::Unknown key '{key}' in the "
                   f"own-works config; known keys are {', '.join(LIST_KEYS)}.")
     patterns = []
     for pat in lists.get("allow-patterns", []):
         try:
             patterns.append(re.compile(pat))
         except re.error:
-            print(f"::warning file={path}::Ignoring invalid allow-pattern "
+            print(f"::warning file={diffscope.escape_property(path)}::Ignoring invalid allow-pattern "
                   f"'{pat}'.")
     return Config(
         urls=[u.lower() for u in lists.get("urls", []) if u],
@@ -552,7 +552,7 @@ def main() -> int:
 
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
-        print(f"::{severity} file={rel},line={f.line}::{format_message(f)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")
     print(f"\n{len(report.findings)} credit(s) to the group's own work.")
     return 1 if fail else 0
 

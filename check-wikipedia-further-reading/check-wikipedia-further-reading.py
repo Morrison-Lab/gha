@@ -312,7 +312,7 @@ def main() -> int:
 
     severity = "error" if fail else "warning"
     for rel, line, text in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(text)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(text)}")
     print(f"\n{len(report.findings)} list item(s) put Wikipedia in Further reading.")
     return 1 if fail else 0
 

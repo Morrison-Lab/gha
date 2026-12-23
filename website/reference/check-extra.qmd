@@ -73,7 +73,8 @@ and the capability does not exist at `@v1`.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -88,8 +89,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   extra:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v3
     # with:
     #   path: '.'

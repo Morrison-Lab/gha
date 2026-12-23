@@ -83,7 +83,8 @@ Every run prints how many lines and files it examined.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -93,25 +94,27 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # such as `a < x < b` or `0 \le p \le 1`, where interval membership
 # (`x \in (a, b)`, `p \in [0, 1]`) says it once.
 # Blocks by default; existing pages never block, since only added lines count.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check math for double inequalities
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-double-inequalities.yml@v3
-    # with:
-    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
-    #   paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths
-    #   fail: false                             # warn instead of block (defaults to true)
-    #   whole-tree: true                        # scan every line, not just a PR's additions
-    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+      # paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths
+      # fail: false                             # warn instead of block (defaults to true)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
 See

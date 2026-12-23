@@ -353,10 +353,10 @@ def main() -> int:
     dropped = dropped_crossrefs(removed, added, gone, *limits) if crossrefs_on else []
     severity = "error" if fail else "warning"
     for path, line, snippet in found:
-        print(f"::{severity} file={path},line={line}::Removed text appears nowhere "
+        print(f"::{severity} file={diffscope.escape_property(path)},line={line}::Removed text appears nowhere "
               f"in this PR: '{shorten(snippet)}'. Fix: {ADVICE}")
     for path, line, snippet, ident in dropped:
-        print(f"::{severity} file={path},line={line}::The link to '{ident}' was dropped from a "
+        print(f"::{severity} file={diffscope.escape_property(path)},line={line}::The link to '{ident}' was dropped from a "
               f"sentence that stays: '{shorten(snippet)}'. Fix: {XREF_ADVICE}")
     print(f"Examined {len(removed)} removed line(s); {len(found)} sentence(s) "
           f"not found among the added lines; {len(dropped)} cross-reference(s) dropped.")

@@ -16,7 +16,8 @@ inputs:
     description: >-
       Space-separated pathspec(s) to stage and commit. Defaults to '.', which
       commits every change in the working tree; scope it to the caller's output
-      so unrelated working-tree changes aren't swept into the PR.
+      so unrelated working-tree changes aren't swept into the PR. An untracked
+      repository that .gitmodules does not name is never staged (gha#2618).
     default: '.'
   base:
     description: Base branch to open the PR against.
@@ -70,6 +71,7 @@ runs:
         BRANCH: ${{ inputs.branch }}
         COMMIT_MESSAGE: ${{ inputs.commit-message }}
         PATHS: ${{ inputs.paths }}
+        STRAY_SCRIPT: ${{ github.action_path }}/../.github/workflows/scripts/list-stray-repositories.sh
       run: |
         set -euo pipefail
         git config user.name "github-actions[bot]"
@@ -81,6 +83,12 @@ runs:
           echo "::error::The 'paths' input is empty; refusing to stage the entire working tree."
           exit 1
         fi
+        # Leave out a repository that an earlier branch's submodule left
+        # behind: it would be committed as a gitlink nothing describes.
+        while IFS= read -r -d '' stray; do
+          echo "Not committing the leftover repository '${stray}', which .gitmodules does not name."
+          add_paths+=(":(top,exclude,literal)${stray}")
+        done < <(bash "$STRAY_SCRIPT")
         git add -A -- "${add_paths[@]}"
         if git diff --cached --quiet; then
           # Plain log line, not a ::notice:: annotation (annotation-gate fails on notices).

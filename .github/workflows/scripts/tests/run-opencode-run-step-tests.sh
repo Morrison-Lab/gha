@@ -44,6 +44,12 @@ for perm in edit webfetch bash external_directory; do
     exit 1
   fi
 done
+# gha#2692: doom_loop must be `allow`: both its `ask` default and a `deny`
+# end the run when the agent repeats a tool call.
+if [[ "$(jq -r '.permission.doom_loop' <<< "$config")" != allow ]]; then
+  echo "FAIL [permissions]: doom_loop is not allowed in OPENCODE_CONFIG_CONTENT: '$config'" >&2
+  exit 1
+fi
 echo "pass [permissions]"
 
 # --- stubs --------------------------------------------------------------
@@ -96,6 +102,9 @@ case "$kind" in
   # be killed.
   chatty) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; sleep 2
           printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
+  # Silent past the plain stall window, then answers.
+  slow) printf '> plan * model\n' >&2; sleep 3
+        printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
   ok)   printf '# review\n\n### Verdict\nAPPROVE\n' ; exit 0 ;;
   *)    echo "unknown kind '$kind'" >&2; exit 70 ;;
 esac
@@ -120,9 +129,10 @@ run_scenario() {
   (
     export HOME="$tmp/home-$name"
     export PATH="$tmp/bin:$PATH"
-    export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL=m \
+    export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL="${MODEL:-m}" \
       OPENCODE_ATTEMPTS="$attempts" RETRY_SLEEP_SECONDS=0 \
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
+      REPO_IS_PUBLIC="${PUBLIC:-false}" \
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
       RETRY_TEST_STATE="$state_file" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
@@ -283,6 +293,69 @@ if ! grep -q '^::warning::OpenCode attempt 1/3 hung' "$tmp/out-hangall.txt"; the
   exit 1
 fi
 echo "pass [limited-false]"
+
+# gha#2699: the fallback is a list, tried in order. A model at its limit is
+# not tried again, even when the list names it twice.
+printf 'limit\nlimit\nok\n' > "$tmp/s-limitlist.tsv"
+STALL=60 FALLBACK='fb1  m fb1 fb2' run_scenario limitlist 3 "$tmp/s-limitlist.tsv"
+assert_outputs limitlist 0 3
+got_models=$(tr '\n' ' ' < "$tmp/s-limitlist.tsv.models")
+if [[ "$got_models" != "m fb1 fb2 " ]]; then
+  echo "FAIL [limitlist]: expected models 'm fb1 fb2 ', got '$got_models'" >&2
+  exit 1
+fi
+
+# Every model at its limit: the run ends and names each one.
+printf 'limit\nlimit\nlimit\nlimit\n' > "$tmp/s-limitlistall.tsv"
+STALL=60 FALLBACK=$'fb1\nfb2' run_scenario limitlistall 5 "$tmp/s-limitlistall.tsv"
+assert_outputs limitlistall 124 3
+limit_error="$(cat "$(cat "$tmp/work-limitlistall.txt")/review-error.log")"
+if [[ "$limit_error" != *'(m) reached a usage limit.'*'(fb1) reached a usage limit.'*'(fb2) reached a usage limit.'*'No fallback model is left to try.'*'> plan'* ||
+      "$(grep -c '(link)' <<< "$limit_error")" -ne 3 ]]; then
+  echo "FAIL [limitlistall]: got review-error.log: $limit_error" >&2
+  exit 1
+fi
+
+# A fallback equal to opencode-model means never switch.
+printf 'limit\nok\n' > "$tmp/s-limitsame.tsv"
+STALL=60 FALLBACK=m run_scenario limitsame 3 "$tmp/s-limitsame.tsv"
+assert_outputs limitsame 124 1
+
+# Hangs move along the list too, and stay on its last model.
+printf 'hang\nhang\nhang\nok\n' > "$tmp/s-hanglist.tsv"
+STALL=1 FALLBACK='fb1 fb2' run_scenario hanglist 4 "$tmp/s-hanglist.tsv"
+assert_outputs hanglist 0 4
+got_models=$(tr '\n' ' ' < "$tmp/s-hanglist.tsv.models")
+if [[ "$got_models" != "m fb1 fb2 fb2 " ]]; then
+  echo "FAIL [hanglist]: expected models 'm fb1 fb2 fb2 ', got '$got_models'" >&2
+  exit 1
+fi
+
+# The free fallback runs only in a public repository.
+savant=opencode-go/subq-savant-1.4-free
+printf 'limit\nlimit\nok\n' > "$tmp/s-public.tsv"
+PUBLIC=true STALL=60 FALLBACK="fb1 $savant" run_scenario public 3 "$tmp/s-public.tsv"
+assert_outputs public 0 3
+printf 'limit\nlimit\nok\n' > "$tmp/s-private.tsv"
+STALL=60 FALLBACK="fb1 $savant" run_scenario private 3 "$tmp/s-private.tsv"
+assert_outputs private 124 2
+if grep -q savant "$tmp/s-private.tsv.models"; then
+  echo "FAIL [private]: the public-only model ran in a private repository" >&2
+  exit 1
+fi
+printf 'ok\n' > "$tmp/s-privatefirst.tsv"
+MODEL="$savant" run_scenario privatefirst 3 "$tmp/s-privatefirst.tsv"
+assert_outputs privatefirst 2 1
+if ! grep -q 'visibility == .public.' "$workflow"; then
+  echo "FAIL [visibility]: REPO_IS_PUBLIC must test visibility == 'public'" >&2
+  exit 1
+fi
+
+# It is slow, so it gets three times the stall window: a pause
+# longer than the plain window must not kill it.
+printf 'slow\n' > "$tmp/s-slow.tsv"
+PUBLIC=true MODEL="$savant" STALL=2 run_scenario slow 1 "$tmp/s-slow.tsv"
+assert_outputs slow 0 1
 
 # A limit reached after the stall window has passed is caught too.
 printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"

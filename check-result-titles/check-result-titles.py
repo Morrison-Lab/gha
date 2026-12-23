@@ -113,6 +113,10 @@ import re
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -600,7 +604,7 @@ def main() -> int:
     print(f"Examined {report.files} file(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for f in report.findings:
-        print(f"::{severity} file={f.path},line={f.line}::{f.message}")
+        print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("Every result-div title is a declarative sentence, and every "
               "statement says it in words and in a display formula, "

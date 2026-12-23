@@ -520,7 +520,7 @@ def main() -> int:
     for rel, f in result.findings:
         per_file[rel] += 1
         preview = f.match if len(f.match) <= 100 else f.match[:97] + "..."
-        print(f"::{severity} file={rel},line={f.line}::{_MESSAGES[f.kind]}: {preview}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{_MESSAGES[f.kind]}: {preview}")
 
     print("\nFindings per file:")
     for rel, count in sorted(per_file.items()):
