@@ -44,6 +44,12 @@ for perm in edit webfetch bash external_directory; do
     exit 1
   fi
 done
+# gha#2692: doom_loop must be `allow`: both its `ask` default and a `deny`
+# end the run when the agent repeats a tool call.
+if [[ "$(jq -r '.permission.doom_loop' <<< "$config")" != allow ]]; then
+  echo "FAIL [permissions]: doom_loop is not allowed in OPENCODE_CONFIG_CONTENT: '$config'" >&2
+  exit 1
+fi
 echo "pass [permissions]"
 
 # --- stubs --------------------------------------------------------------
