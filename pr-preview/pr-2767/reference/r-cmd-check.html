@@ -1263,6 +1263,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-cross-site-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-cross-site-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-bare-mid.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bare-mid.yml</span></a>
   </div>
@@ -1767,84 +1773,102 @@ cookieconsent.run({
 <td>Path to the Julia project to instantiate when <code>setup-julia</code> is true. Pass empty string to skip.</td>
 </tr>
 <tr class="even">
+<td><code>setup-python</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Install Python before the check, for packages that use <code>reticulate</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>python-version</code></td>
+<td>string</td>
+<td><code>'3.12'</code></td>
+<td>Python version to install when <code>setup-python</code> is true.</td>
+</tr>
+<tr class="even">
+<td><code>not-cran</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Set <code>NOT_CRAN=true</code> for the check, so tests guarded by <code>testthat::skip_on_cran()</code> run.</td>
+</tr>
+<tr class="odd">
 <td><code>apt-packages</code></td>
 <td>string</td>
 <td>(common build deps)</td>
 <td>Space-separated apt packages to install before R setup on <code>ubuntu-latest</code> runner cells without a container, and on the hard job. Pass empty string to skip.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>brew-packages</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Space-separated Homebrew packages to install on <code>macos-*</code> runner cells before R setup. When <code>gettext</code> is included, it is force-linked and added to <code>~/.R/Makevars</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>brew-casks</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Space-separated Homebrew casks to install on <code>macos-*</code> runner cells before R setup (e.g.&nbsp;<code>xquartz</code>).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>linux-container</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Container image for <code>ubuntu-latest</code> cells of the full matrix (e.g.&nbsp;<code>rocker/verse:latest</code>). Ignored on the hard job. Quarto install is skipped on ubuntu only when this image name contains <code>verse</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>checkout-submodules</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Initialize the caller’s git submodules before the check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>timeout-minutes</code></td>
 <td>number</td>
 <td><code>90</code></td>
 <td>Job timeout. rpt’s bespoke workflow used 50.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>build-args</code></td>
 <td>string</td>
 <td><code>'c("--no-manual","--compact-vignettes=gs+qpdf")'</code></td>
 <td>R expression forwarded to <code>check-r-package</code> <code>build_args</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>upload-snapshots</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Upload all testthat snapshots as an artifact (r-lib’s wording). Default uploads on success too.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>upload-results</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Upload the check results directory as a workflow artifact.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cluster-check</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Also run the check on a WWU CS cluster node through <code>condor-batch</code> in <code>cluster-image</code> (gha#1640). Linux only; installs dependencies with <code>remotes::install_deps</code> into a library inside the job. Needs a lab runner with the cluster ssh key. When this job runs, the <code>ubuntu-*</code> cells of <code>config</code> are dropped, so only the macOS and Windows cells run on hosted machines. A branch protection rule that requires an <code>ubuntu-*</code> cell’s check, such as <code>ubuntu-latest (release)</code>, then waits forever, so require the <code>Cluster (...)</code> check instead. The cluster check runs the one R version in the image, so the Linux R-devel and oldrel cells are not replaced. Ignored when <code>hard</code> is true. On a private repository the job also runs when the <code>CI_CLUSTER_CHECK</code> variable is <code>true</code>. The image inputs fall back to their variables on a public repository too.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cluster-runs-on</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Runner label for the cluster job. Empty uses <code>vars.CI_RUNNER_CLUSTER</code>, then <code>vars.CI_RUNNER</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cluster-head</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Cluster head (or space-separated list of heads) for the cluster job. Empty spreads jobs over cse-head and csci-head, plus the csci-lab desktop pool (port 922) when an image file is set (gha#1518).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cluster-image</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Apptainer image on the cluster home that the cluster job runs in. Empty uses <code>vars.CI_CLUSTER_RPKG_IMAGE</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cluster-image-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
@@ -2040,19 +2064,22 @@ cookieconsent.run({
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   force-suggests: false         # matches r-lib/check-r-package when unset</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-julia: true</span></span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   julia-project: inst/julia</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   apt-packages: ''              # empty to skip; default installs build deps</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   brew-packages: gettext        # bcs macOS deps</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   brew-casks: xquartz</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-quarto: true</span></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="co">    #   linux-container: rocker/verse:latest</span></span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="co">    #   checkout-submodules: true</span></span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 50</span></span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">R-CMD-check-hard</span><span class="kw">:</span></span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3</span></span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">hard</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-python: true</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   python-version: '3.12'</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   not-cran: true</span></span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">    #   apt-packages: ''              # empty to skip; default installs build deps</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="co">    #   brew-packages: gettext        # bcs macOS deps</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="co">    #   brew-casks: xquartz</span></span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-quarto: true</span></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="co">    #   linux-container: rocker/verse:latest</span></span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="co">    #   checkout-submodules: true</span></span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 50</span></span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">R-CMD-check-hard</span><span class="kw">:</span></span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3</span></span>
+<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">hard</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub.</p>
 <p>A brand-new capability is not usable at <code>@v3</code> until that tag slides past this merge; pin the example as-is and wait for the slide, or point a template repo at this branch to try it.</p>
 
