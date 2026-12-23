@@ -33,6 +33,21 @@ on:
           Cobertura line-coverage upload. On by default.
         type: boolean
         default: true
+      setup-python:
+        description: Install Python before the coverage run (for reticulate packages).
+        type: boolean
+        default: false
+      python-version:
+        description: Python version to install. Only used when setup-python is true.
+        type: string
+        default: '3.12'
+      not-cran:
+        description: >-
+          Set NOT_CRAN=true for the coverage runs, so tests guarded by
+          testthat::skip_on_cran() run. Off by default, which leaves NOT_CRAN
+          unset.
+        type: boolean
+        default: false
       examples-coverage:
         description: >-
           Run a second job that measures coverage from examples and vignettes
@@ -126,6 +141,9 @@ jobs:
           fail-ci-if-error: ${{ inputs.fail-ci-if-error != 'auto' && inputs.fail-ci-if-error || (github.event_name != 'pull_request' || secrets.CODECOV_TOKEN != '') }}
           upload-test-results: ${{ inputs.upload-test-results }}
           min-coverage: ${{ inputs.min-coverage }}
+          setup-python: ${{ inputs.setup-python }}
+          python-version: ${{ inputs.python-version }}
+          not-cran: ${{ inputs.not-cran }}
 
   examples-coverage:
     if: ${{ inputs.examples-coverage }}
@@ -154,6 +172,9 @@ jobs:
           coverage-type: 'examples,vignettes'
           comment-donttest: 'false'
           comment-dontrun: 'false'
+          setup-python: ${{ inputs.setup-python }}
+          python-version: ${{ inputs.python-version }}
+          not-cran: ${{ inputs.not-cran }}
 
   test-coverage-cluster:
     name: Coverage on the cluster (${{ inputs.cluster-head || 'CI heads' }})
