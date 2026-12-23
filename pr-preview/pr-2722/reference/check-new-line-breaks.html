@@ -1257,6 +1257,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-cross-site-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-cross-site-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-bare-mid.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bare-mid.yml</span></a>
   </div>
@@ -1663,7 +1669,7 @@ cookieconsent.run({
 <p>An optional third check, <code>clause-markers: true</code>, warns on a line that carries on past a word that opens a clause. The words are a closed list:</p>
 <ul>
 <li>anywhere in the line: <code>when</code>, <code>if</code>, <code>because</code>, <code>since</code>, <code>although</code>, <code>though</code>, <code>unless</code>, <code>whenever</code>, <code>whereas</code>, <code>while</code>, <code>whose</code>, <code>so that</code>, and a preposition before <code>which</code></li>
-<li>after a comma: <code>so</code>, <code>as</code>, <code>which</code>, <code>where</code>, and a coordinator (<code>and</code>, <code>but</code>, or <code>or</code>) before a pronoun, <code>there</code>, or <code>then</code></li>
+<li>after a comma: <code>so</code>, <code>as</code>, <code>which</code>, <code>where</code>, <code>who</code>, <code>whom</code>, and a coordinator (<code>and</code>, <code>but</code>, or <code>or</code>) before a pronoun, <code>there</code>, or <code>then</code></li>
 </ul>
 <p><code>because of</code>, <code>since 2020</code>, <code>as well</code>, and <code>, and the last item</code> do not count. A word list cannot tell every clause from a phrase, so this check always warns and never fails the run, whatever <code>fail</code> is. It does not read table cells, and it misses a line that opens with the clause (<code>Since x is even, y is odd</code>), because finding where that clause ends needs a parser.</p>
 <p>Measured on 2026-12-22 over every prose line of six notes sites, it flags from 1.4% (sds) to 5.5% (dsc) of the lines, and 2.9% in lds. In a random sample of 50 lds hits, 3 were phrases rather than clauses (<code>as here</code>); see <a href="https://github.com/Morrison-Lab/gha/issues/2203">gha#2203</a>.</p>
