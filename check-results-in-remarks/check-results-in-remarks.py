@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a remark div that states a result.
+Flag a remark div that states a result, or that may make more than one point.
 
 The lab's rule (Ezra, 2026-11-07; psw ``chapters/teaching.qmd``, psw#512): a
 remark (``#rem-``) holds commentary. A statement of what is true, such as an
@@ -21,6 +21,14 @@ without asserting it, and the check cannot tell. ``<!-- check-results-in-remarks
 allow -->`` in the div exempts it. The check promotes to failing (``fail:
 true``) after several pull requests show no false positive (gha#1571).
 
+A second rule warns about a remark with two or more paragraphs of prose
+(gha#2020), since a remark makes one point (psw#614, from Ezra's question on
+sds#606: "are these two separate remarks or one atomic remark?"). A count of
+paragraphs cannot tell two points from one, so this rule only ever warns, also
+with ``fail: true``, and ``<!-- one-point-remark-ok: reason -->`` in the remark
+exempts it. ``paragraphs`` says what counts. A ``#rem-source-`` remark, which
+credits a source, is not counted.
+
 A div is checked when the diff adds a line inside it, or always with
 ``RIR_WHOLE_TREE=true``. No base-ref means the run is skipped.
 
@@ -28,7 +36,7 @@ Configuration (environment variables, set by the composite action):
   RIR_BASE_REF      Git ref/SHA to diff against; empty and not whole-tree => skip.
   RIR_GLOBS         Space-separated git pathspecs (default: '*.qmd').
   RIR_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
-  RIR_FAIL          "true" => blocking; default "false" (warning annotations).
+  RIR_FAIL          "true" => a result in a remark blocks; default "false".
   RIR_WHOLE_TREE    "true" => check every remark in the tree.
 """
 
@@ -73,6 +81,16 @@ ADVICE = (
     "<!-- check-results-in-remarks: allow --> to the remark"
 )
 
+ONE_POINT_OK_RE = re.compile(r"<!--\s*one-point-remark-ok:\s*(?!-->)\S.*?-->", re.IGNORECASE)
+# The openings of blocks that are not prose: a heading, list item, quotation,
+# table row, caption, footnote, include or other shortcode, image, or HTML tag.
+# Pandoc wants two spaces after a capital and a period, so "A. Smith" is prose.
+LIST_ITEM_RE = re.compile(r"[-*+]\s|\(?(?:\d+|[a-z])[.)]\s|\(?[A-Z](?:\)\s|\.\s\s)|\(@")
+NOT_PROSE_RE = re.compile(
+    r"\#|@|>|\||\+[-=]|:\s|\[\^[^]]+\]:|\{\{<|!\[|<|[-*_ ]{3,}$")
+BLOCK_MATH_RE = re.compile(r"\$\$.+?\$\$(?:[ \t]*\{[^{}\n]*\})?|\\begin\{(\w+\*?)\}.+?\\end\{\1\}|\\ba\b.+?\\ea\b",
+                           re.DOTALL)
+
 ID_RE = re.compile(r"#(rem-[A-Za-z0-9_-]+)")
 ALLOW_RE = re.compile(r"<!--\s*check-results-in-remarks:\s*allow(?:\s*:.*?)?\s*-->", re.IGNORECASE)
 CLAIM_RE = re.compile(
@@ -85,6 +103,7 @@ class Finding(NamedTuple):
     path: str
     line: int
     message: str
+    warn_only: bool = False
 
 
 def find_divs(lines: List[str]):
@@ -111,6 +130,51 @@ def reasons(div) -> List[str]:
     return [f'it displays an equation and says "{claim.group(0).lower()}"']
 
 
+def paragraphs(div) -> int:
+    """How many paragraphs of prose stand directly in a remark.
+
+    Fenced code, comments, nested divs, and the blocks of ``NOT_PROSE_RE`` do
+    not count, nor does a block indented as a list item's next paragraph or as
+    code. A block after a display or a list that goes on in lowercase ("where
+    $x$ is ...") continues the paragraph before it.
+    """
+    depth = 0
+    kept: List[str] = []
+    for line in base.strip_fences(div.body).split("\n"):
+        mark = base.DIV_RE.match(line)
+        if mark:
+            depth = depth + 1 if mark.group(2) else max(0, depth - 1)
+        kept.append("" if mark or depth else line)
+    # A display can hold blank lines, so make each one a single mark.
+    text = BLOCK_MATH_RE.sub("\0", "\n".join(kept))
+    count = 0
+    in_list = False
+    for block in re.split(r"\n[ \t]*\n", text.expandtabs(4)):
+        block = block.strip("\n")
+        indent = len(block) - len(block.lstrip())
+        block = block.strip()
+        if not block or indent >= (2 if in_list else 4):
+            continue
+        in_list = bool(LIST_ITEM_RE.match(block))
+        if in_list or NOT_PROSE_RE.match(block):
+            continue
+        if block.startswith("\0"):
+            block = block.strip("\0 \n")
+            if not re.match(r"\W*[A-Z]", block):
+                continue
+        if count and re.match(r"[a-z]", block):
+            continue
+        count += 1
+    return count
+
+
+def makes_one_point(div) -> bool:
+    """Whether a remark has at most one paragraph, or is exempt from the count."""
+    return (div.ident.startswith("rem-source-")
+            or any(ONE_POINT_OK_RE.search(line) for line in div.body)
+            or paragraphs(div) <= 1)
+
+
 def check_file(path: str, lines: List[str],
                touched: Optional[Set[int]]) -> List[Finding]:
     findings: List[Finding] = []
@@ -123,6 +187,12 @@ def check_file(path: str, lines: List[str],
                 f"#{d.ident}: {'; '.join(why)} (heuristic). A remark holds "
                 f"commentary; a statement of what is true belongs in a "
                 f"theorem-type div. Fix: {ADVICE}"))
+        if not makes_one_point(d):
+            findings.append(Finding(path, d.start + 1,
+                f"#{d.ident}: {paragraphs(d)} paragraphs (heuristic). A remark makes "
+                f"one point; if this one makes two, split it into two remarks. If its "
+                f"paragraphs make one point, add <!-- one-point-remark-ok: reason --> "
+                f"to the remark", True))
     return findings
 
 
@@ -173,12 +243,15 @@ def main() -> int:
               f"check for this run ({reason}; not falling back to a whole-tree scan).")
         return 0
     for f in report.findings:
-        print(f"::{'error' if fail else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
+        level = "error" if fail and not f.warn_only else "warning"
+        print(f"::{level} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
-        print("No touched remark states a result.")
+        print("No touched remark states a result or has more than one paragraph.")
         return 0
-    print(f"\n{len(report.findings)} remark(s) that state a result.")
-    return 1 if fail else 0
+    results = sum(not f.warn_only for f in report.findings)
+    print(f"\n{results} remark(s) that state a result, "
+          f"{len(report.findings) - results} with more than one paragraph.")
+    return 1 if fail and results else 0
 
 
 if __name__ == "__main__":

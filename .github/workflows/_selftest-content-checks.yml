@@ -11226,16 +11226,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p _ci-format-output-files
-          printf '%s\n' '---' 'title: T' 'format:' '  html: default' '---' > _ci-format-output-files/page.qmd
-          git add -f _ci-format-output-files/page.qmd
+          mkdir -p ci-format-output-files
+          printf '%s\n' '---' 'title: T' 'format:' '  html: default' '---' > ci-format-output-files/page.qmd
+          git add -f ci-format-output-files/page.qmd
       - name: Check the staged page, expecting a failure
         id: format-output-files-expected-failure
         continue-on-error: true
         uses: ./check-format-output-files
         with:
           formats: revealjs
-          globs: '_ci-format-output-files/*.qmd'
+          globs: 'ci-format-output-files/*.qmd'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -11250,20 +11250,20 @@ jobs:
         uses: ./check-format-output-files
         with:
           formats: revealjs
-          globs: '_ci-format-output-files/*.qmd'
+          globs: 'ci-format-output-files/*.qmd'
           fail: 'false'
       - name: Check again with the page exempted through paths-ignore
         uses: ./check-format-output-files
         with:
           formats: revealjs
-          globs: '_ci-format-output-files/*.qmd'
-          paths-ignore: '_ci-format-output-files/**'
+          globs: 'ci-format-output-files/*.qmd'
+          paths-ignore: 'ci-format-output-files/**'
       - name: Remove the staged page
         if: always()
         shell: bash
         run: |
-          git rm -q -r --cached --ignore-unmatch _ci-format-output-files || true
-          rm -rf _ci-format-output-files
+          git rm -q -r --cached --ignore-unmatch ci-format-output-files || true
+          rm -rf ci-format-output-files
 
   # check-python-qmd-chunks is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-python-qmd-chunks@v3` does not resolve until

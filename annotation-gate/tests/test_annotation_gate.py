@@ -42,6 +42,7 @@ DEFAULT = [
     r"^(accessibility|slide-overflow) check skipped on a self-hosted runner \(gha#2108\)$",
     r"^PR #\d+ (is closed or merged|edits workflow files|targets base .+); skipping review dispatch\b",
     r"^PR #\d+ is from a fork \(.+\); dispatching\b",
+    r"^Due to capacity constraints, jobs targeting macOS \S+ runners may experience longer queue times\.$",
 ]
 
 
@@ -291,6 +292,20 @@ def test_action_default_allow_matches_the_test_mirror():
     text = open(os.path.join(os.path.dirname(__file__), "..", "action.yml")).read()
     for pattern in DEFAULT:
         assert "\n      " + pattern + "\n" in text, pattern
+
+
+def test_macos_runner_capacity_notice_is_allowed():
+    # GitHub adds it to every job on a hosted macOS runner (gha#2695).
+    msg = "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."
+    assert not g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_macos_runner_capacity_pattern_leaves_other_text_gated():
+    for msg in (
+        "Error: Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+        "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times. The job failed.",
+    ):
+        assert g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_codeql_cache_download_timeout_is_allowed():

@@ -19,6 +19,29 @@ The check flags a `#rem-` div when both conditions hold:
 A remark that holds `<!-- check-results-in-remarks: allow -->` is exempt.
 A claim word inside a display, or inside a code fence, does not count.
 
+The check also warns about a remark
+with two or more paragraphs of prose
+([gha#2020](https://github.com/Morrison-Lab/gha/issues/2020)).
+A remark makes one point
+([psw#614](https://github.com/Morrison-Lab/psw/issues/614)),
+and a second paragraph often makes a second one.
+Paragraphs are counted directly in the remark.
+Lists, quotations, tables, code, comments, headings, images, display equations,
+and nested divs do not count,
+and neither does text after a display that goes on in lowercase,
+such as one that starts with "where".
+A `#rem-source-` remark, which credits a source, is not counted.
+This rule never fails the run, even with `fail: true`.
+`<!-- one-point-remark-ok: reason -->` in the remark exempts it,
+and the reason is required.
+
+- Writers:
+  when two paragraphs make two points, write two remarks.
+  When they make one, join them, or say so in the comment.
+- Reviewers:
+  read each remark a pull request edits and name its point.
+  Flag one that makes more than one point, however many paragraphs it has.
+
 A remark is checked when the pull request adds a line inside it.
 One that the pull request moves whole is not checked,
 nor is one where only a line's links or spelling changed.
@@ -34,7 +57,7 @@ set `fail: true` after several pull requests show no false positive.
 | --- | --- | --- |
 | `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
 | `paths-ignore` | none | Comma or newline separated globs to skip |
-| `fail` | `false` | Fail on a finding; `false` warns |
+| `fail` | `false` | Fail on a remark that states a result; `false` warns |
 | `whole-tree` | `false` | Check every remark, to measure a corpus |
 | `python-version` | `3.x` | Python version |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
