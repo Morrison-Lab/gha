@@ -5,6 +5,7 @@
 # Environment:
 #   LINT_SCOPE         changed-files (default), package, or project
 #   LINT_PATH          directory to lint (package root or project root)
+#   LINT_LINTER_CALL   auto (default), package, or dir (changed-files only)
 #   LINT_LINTER_FILE   optional path passed to options(lintr.linter_file)
 #   LINT_FAIL          "false" to warn instead of failing (default: fail)
 #   GITHUB_REPOSITORY  owner/repo (changed-files only)
@@ -23,9 +24,11 @@ main <- function() {
   scope <- Sys.getenv("LINT_SCOPE", "changed-files")
   path <- Sys.getenv("LINT_PATH", ".")
   linter_file <- Sys.getenv("LINT_LINTER_FILE", "")
+  linter_call <- Sys.getenv("LINT_LINTER_CALL", "auto")
   fail <- !identical(tolower(Sys.getenv("LINT_FAIL", "true")), "false")
 
   validate_scope(scope)
+  validate_linter_call(linter_call, scope)
 
   pr_files <- NULL
   if (identical(scope, "changed-files")) {
@@ -50,7 +53,8 @@ main <- function() {
     scope,
     path,
     pr_files = pr_files,
-    linter_file = linter_file
+    linter_file = linter_file,
+    linter_call = linter_call
   )
 
   if (length(lints) == 0) {
