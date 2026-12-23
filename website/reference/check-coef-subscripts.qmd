@@ -1,0 +1,120 @@
+---
+title: "check-coef-subscripts.yml"
+---
+
+Diff-scoped check that flags a coefficient with a number for its subscript
+when its covariate has a letter for a name.
+The lab's rule (Ezra, 2026-12-03, in the "Covariate symbols" part of psw)
+gives each coefficient its covariate's letter,
+so a reader need not remember which number goes with which covariate
+([gha#2322](https://github.com/Morrison-Lab/gha/issues/2322)):
+
+- ❌ `\hcoef{1} w + \hcoef{2} a + \hcoef{3} w a`
+- ✅ `\hcoef{w} w + \hcoef{a} a + \hcoef{wa} w a`
+
+The check reads math on the lines a pull request adds
+to `.qmd`, `.Rmd`, and `.md` files.
+It flags a macro from `macros` with a number other than 0 as its argument
+when the rest of the term is one or more covariate names:
+single letters, or words in `\text{...}`,
+with or without `\cdot` or `\times` between them.
+Each finding names the coefficient to write instead.
+
+## What passes
+
+The check does not flag:
+
+- the intercept, `\coef{0}`;
+- an indexed covariate, as in `\coef{1} x_1` or `\coef{1} \predvar_{i1}`,
+  since numbers belong to numbered covariates;
+- a power, a function's value, or another macro as the factor,
+  as in `\coef{2} w^2`, `\coef{1} f(w)`, or `\coef{1} \log w`;
+- a coefficient alone, as in `\coef{1} = 0`;
+- `\coef{1} x` when `x` is the only covariate
+  beside a numbered coefficient in the same math,
+  as in a regression on one generic predictor;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-coef-subscripts: allow: <reason> -->`.
+  The reason is required.
+  Before a display equation, the comment covers the whole equation.
+
+## Why it warns
+
+The rule is new, and the notes repositories have not been measured yet.
+Run the caller by hand to count the uses a repository has
+(a manual run scans the whole tree),
+then set `fail: true` where the findings are all real.
+
+## Scope
+
+Only lines a pull request adds are reported.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- A display equation is read one line at a time,
+  so a covariate on the line after its coefficient is not seen.
+- A coefficient written without a macro, such as `\hat\beta_1 w`, is not seen.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `macros`         | string  | `'\coef \hcoef \Coef'` | Space- or comma-separated coefficient macros whose numbered uses are read. |
+| `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `false` | Fail the workflow on a finding. The default is warning annotations only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-coef-subscripts.yml in your repo.
+# Diff-scoped check: flags a numbered coefficient of a covariate named with a
+# letter, such as `\hcoef{1} w`, on lines a PR adds, and asks for the letter as
+# the subscript, `\hcoef{w} w`. Warns by default; only added lines count.
+# It needs only contents: read, granted on the job.
+name: Check numbered coefficients of letter-named covariates
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-coef-subscripts.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # macros: '\coef \hcoef \Coef'         # the coefficient macros to read
+      # fail: true                             # block on a finding (defaults to false)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-coef-subscripts.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-coef-subscripts.yml)
+for the full caller stub.
