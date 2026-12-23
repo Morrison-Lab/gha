@@ -55,6 +55,6 @@ jobs:
       # opencode-model: opencode/big-pickle   # the default in a public repository; may be trained on what it is sent, so a private one defaults to opencode-go/deepseek-v4.1-flash (gha#2709)
       # opencode-attempts: '3'                # total attempts; retries only the transient Zen network_error drop (gha#600)
       # opencode-stall-seconds: '300'         # kill and retry an attempt silent this long (gha#2573); '0' turns it off
-      # opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free   # models to move to, in order, after a hung attempt or a usage limit (gha#2699)
+      # opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free   # models to move to, in order, after a hung attempt or a limit (gha#2699)
       # prompt-addendum: |
       #   Repo-specific review guidance (e.g. Quarto/R conventions to enforce).

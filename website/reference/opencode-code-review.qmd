@@ -45,9 +45,9 @@ and the prompt asks the reviewer to write them in code spans.
 | `checkout-submodules` | boolean | `false` | Check out git submodules. |
 | `opencode-model` | string | `''` | Model passed to `opencode run -m`. Empty means `opencode/big-pickle` in a public repository and `opencode-go/deepseek-v4.1-flash` in any other; the text after this table gives their data terms. |
 | `opencode-version` | string | `'1.18.21'` | opencode CLI release installed at run time. |
-| `opencode-attempts` | string | `'3'` | Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried. |
-| `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns off this check and the usage-limit one. |
-| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'` | Models to move to, in order and separated by spaces, after an attempt that hung or reached a usage limit ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642), [gha#2699](https://github.com/Morrison-Lab/gha/issues/2699)). The last one is kept once reached, and `opencode-attempts` counts every attempt, so allow at least one more attempt than there are models here. A run where every model is at its limit fails and names each one. An [OpenCode Go](https://opencode.ai/docs/go) subscription covers the first default, and the second is free and does not count against that subscription's limits, but runs only in a public repository. Set it to the `opencode-model` value to never switch. |
+| `opencode-attempts` | string | `'3'` | Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), when a rate limit keeps it silent for a minute, or three minutes for the slower free fallback ([gha#2804](https://github.com/Morrison-Lab/gha/issues/2804)), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried. |
+| `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns off this check and both limit checks. |
+| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'` | Models to move to, in order and separated by spaces, after an attempt that hung, was rate-limited, or reached a usage limit ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642), [gha#2699](https://github.com/Morrison-Lab/gha/issues/2699)). The last one is kept once reached, and `opencode-attempts` counts every attempt, so allow at least one more attempt than there are models here. A run where every model is at its limit fails and names each one. An [OpenCode Go](https://opencode.ai/docs/go) subscription covers the first default, and the second is free and does not count against that subscription's limits, but runs only in a public repository. Set it to the `opencode-model` value to never switch. |
 
 ### Data terms of the models
 
@@ -195,7 +195,7 @@ as the Claude review does when its quota is exhausted.
 The run emits notices rather than warnings,
 so a caller's annotation gate stays green.
 Any other failure still fails both checks:
-a hang, an authorization error,
+a hang, a rate limit, an authorization error,
 or running out of attempts with a fallback model untried.
 `ai-code-review.yml` reads a waived run as not delivered
 and falls back to another reviewer.
@@ -242,7 +242,7 @@ jobs:
     #   opencode-model: opencode/big-pickle   # the default in a public repository only
     #   opencode-attempts: '3'
     #   opencode-stall-seconds: '300'
-    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free   # models to move to, in order, after a hung attempt or a usage limit
+    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free   # models to move to, in order, after a hung attempt or a limit
     #   prompt-addendum: |
     #     Repo-specific review guidance.
 ```

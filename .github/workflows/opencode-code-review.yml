@@ -55,7 +55,8 @@ on:
         description: >-
           Total OpenCode run attempts per review. Retries fire only on the
           transient Zen stream-drop class (finish_reason: network_error,
-          gha#600), on a silent hang (gha#2573), and on a usage limit when
+          gha#600), on a silent hang (gha#2573), on a rate limit that keeps
+          the attempt silent for a minute (gha#2804), and on a usage limit when
           a fallback model is left to try (gha#2642); auth and other
           failures are never retried.
         type: string
@@ -64,13 +65,13 @@ on:
         description: >-
           Seconds an attempt may run with no review text and nothing on
           stderr beyond the session banner before it is killed as hung and
-          retried (gha#2573). 0 turns off this check and the usage-limit one.
+          retried (gha#2573). 0 turns off this check and both limit checks.
         type: string
         default: '300'
       opencode-fallback-model:
         description: >-
           Models to move to, in order and separated by spaces, after an
-          attempt that hung or hit a usage limit (gha#2642, gha#2699); the
+          attempt that hung or hit a limit (gha#2642, gha#2699, gha#2804); the
           last one is kept once reached, and opencode-attempts
           counts every attempt. An OpenCode Go subscription covers
           the first default, and the second is free and does not count
@@ -611,9 +612,11 @@ jobs:
               run_pid=$!
               watch_pid=''
               stall_seconds="$OPENCODE_STALL_SECONDS"
+              rate_seconds="${RATE_LIMIT_SECONDS:-60}"
               if [[ "$model" == "$public_only" ]]; then
                 # Slow: no review text after 420 s on a 7.6 KB diff.
                 stall_seconds=$((10#$stall_seconds * 3))
+                rate_seconds=$((rate_seconds * 3))
               fi
               if [[ "$stall_seconds" -gt 0 ]]; then
                 # At a usage limit the CLI waits for the limit to reset and
@@ -621,16 +624,28 @@ jobs:
                 # small=false leaves out the session-title request. Otherwise
                 # kill the attempt only while it is still silent: no review
                 # text and at most the banner line on stderr (gha#2573).
+                # A rate limit can clear while the CLI retries, so it only
+                # shortens the wait for that silence (gha#2804).
                 (
                   waited=0
+                  deadline="$((10#$stall_seconds))"
+                  silent=hung
                   while :; do
                     sleep 1
                     waited=$((waited + 1))
+                    if [[ "$silent" == hung ]] &&
+                       grep -rqsiE 'level=ERROR .*small=false .*rate ?limit' "$log_dir"; then
+                      silent=rate
+                      rate_deadline=$((waited + rate_seconds))
+                      if [[ "$rate_deadline" -lt "$deadline" ]]; then
+                        deadline="$rate_deadline"
+                      fi
+                    fi
                     if grep -rqsiE 'level=ERROR .*small=false .*usage ?limit' "$log_dir"; then
                       echo limit > stalled.flag
-                    elif [[ "$waited" -eq "$stall_seconds" && ! -s review-output.md ]] &&
+                    elif [[ "$waited" -eq "$deadline" && ! -s review-output.md ]] &&
                          [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
-                      echo hung > stalled.flag
+                      echo "$silent" > stalled.flag
                     else
                       continue
                     fi
@@ -650,6 +665,7 @@ jobs:
                 stall="$(cat stalled.flag)"
                 case "$stall" in
                   limit) why='reached a usage limit' ;;
+                  rate) why='was rate-limited' ;;
                   *) why="hung with no output for ${stall_seconds}s" ;;
                 esac
                 # Each attempt overwrites review-error.log, so the notes of
@@ -696,10 +712,10 @@ jobs:
                   model="${fallbacks[0]}"
                   fallbacks=("${fallbacks[@]:1}")
                 fi
-                # A usage limit is the account's state, not a fault, so it
-                # is a notice: a warning reddens a caller's annotation-gate.
+                # A limit is the account's state, not a fault, so it is a
+                # notice: a warning reddens a caller's annotation-gate.
                 level=warning
-                if [[ "$stall" == limit ]]; then
+                if [[ "$stall" == limit || "$stall" == rate ]]; then
                   level=notice
                 fi
                 echo "::$level::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS $why; retrying with $model."
