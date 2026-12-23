@@ -52,7 +52,7 @@ import fnmatch
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Container, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -162,8 +162,8 @@ def code_only(text: str) -> str:
     return "\n".join(out)
 
 
-def code_run(lines: List[str], first: int, last: int) -> Tuple[int, int]:
-    """Lines ``first`` to ``last`` with the non-blank lines around them.
+def code_run(lines: List[str], first: int, last: int) -> str:
+    """The text of lines ``first`` to ``last`` and the non-blank lines around them.
 
     ``geom_smooth() +`` reads the same in every plot, so the lines around a
     call tell which plot it belongs to.
@@ -172,18 +172,12 @@ def code_run(lines: List[str], first: int, last: int) -> Tuple[int, int]:
         first -= 1
     while last < len(lines) and lines[last].strip():
         last += 1
-    return first, last
+    return diffscope.block_text(lines[first - 1:last])
 
 
-def lint_text(text: str, added: Optional[diffscope.AddedLines] = None
-              ) -> List[Tuple[int, str]]:
-    """Findings (line, message); only calls that ``added`` brings in if given."""
-    findings = []
-    lines = text.split("\n")
+def faults(text: str) -> Iterator[Tuple[int, int, str]]:
+    """The first line, last line, and message of each finding."""
     for first, last, fn, args in call_spans(text):
-        if added is not None and (not any(first <= n <= last for n in added)
-                                  or added.moved(lines, *code_run(lines, first, last))):
-            continue
         bare = strip_literals(args)
         for rule in RULES:
             if fn not in rule.functions:
@@ -191,8 +185,20 @@ def lint_text(text: str, added: Optional[diffscope.AddedLines] = None
             named = [re.search(rf"(?<![\w.]){a}\s*=(?!=)", bare) is not None
                      for a in rule.required]
             if not (all(named) if rule.all_of else any(named)):
-                findings.append((first, rule.message.format(fn=fn)))
-    return findings
+                yield first, last, rule.message.format(fn=fn)
+
+
+def lint_text(text: str, added: Optional[Set[int]] = None,
+              carried: Container[Tuple[str, str]] = ()) -> List[Tuple[int, str]]:
+    """Findings (line, message); only calls touching ``added`` if given.
+
+    A call in ``carried``, with the code around it, moved here as it was.
+    """
+    lines = text.split("\n")
+    return [(first, msg) for first, last, msg in faults(text)
+            if added is None
+            or (any(first <= n <= last for n in added)
+                and (code_run(lines, first, last), msg) not in carried)]
 
 
 def strip_literals(args: str) -> str:
@@ -255,6 +261,21 @@ def scan_html(html: str) -> List[Tuple[int, str]]:
 
 # -- Git plumbing ----------------------------------------------------------------
 
+def added_lines(diff: str) -> Dict[str, Set[int]]:
+    """The added line numbers of each file in a ``-U0`` diff."""
+    added, _deleted = diffscope.parse_diff(diff)
+    return {path: set(numbered) for path, numbered in added.items()}
+
+
+def keys(path: str, lines: List[str]) -> List[Tuple[str, str]]:
+    """Each finding of a file by its code and message, for ``CarriedOver``."""
+    text = "\n".join(lines)
+    if not path.endswith(".R"):
+        text = code_only(text)
+    lines = text.split("\n")
+    return [(code_run(lines, first, last), msg) for first, last, msg in faults(text)]
+
+
 def _read(path: str) -> Optional[str]:
     try:
         with open(path, encoding="utf-8", errors="replace") as h:
@@ -266,7 +287,8 @@ def _read(path: str) -> Optional[str]:
 def source_findings(base_ref: str, globs: List[str], whole_tree: bool
                     ) -> Optional[Tuple[List[Tuple[str, int, str]], int]]:
     """Findings and files read, or None when the diff cannot be computed."""
-    wanted: Dict[str, Optional[diffscope.AddedLines]] = {}
+    wanted: Dict[str, Optional[Set[int]]] = {}
+    carried: Container[Tuple[str, str]] = ()
     if whole_tree:
         paths = diffscope.git_paths(["ls-files", "--", *globs])
         if paths is None:
@@ -282,7 +304,8 @@ def source_findings(base_ref: str, globs: List[str], whole_tree: bool
                                   base.strip(), "--", *globs])
         if diff is None:
             return None
-        wanted = dict(diffscope.added_blocks(diff))
+        wanted = dict(added_lines(diff))
+        carried = diffscope.CarriedOver(base.strip(), globs, keys)
     wanted = diffscope.drop_ignored(wanted, "CCM_PATHS_IGNORE")
     findings, files = [], 0
     for rel in sorted(wanted):
@@ -292,7 +315,7 @@ def source_findings(base_ref: str, globs: List[str], whole_tree: bool
         files += 1
         if not rel.endswith(".R"):
             text = code_only(text)
-        findings += [(rel, n, msg) for n, msg in lint_text(text, wanted[rel])]
+        findings += [(rel, n, msg) for n, msg in lint_text(text, wanted[rel], carried)]
     return findings, files
 
 

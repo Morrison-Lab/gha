@@ -130,7 +130,13 @@ def test_a_line_that_lost_its_link_is_new(tmp_path: Path, check: str, linked: st
 
 
 DEFINITION = "::: {#def-a}\nThe mean is:\n\n$$\n\\mu = a = b\n$$\n:::\n"
+OTHER = "::: {#def-b}\nThe scale is:\n\n$$\n\\sd = c = d\n$$\n:::\n"
 SHORT = "::: {#def-a}\nThe mean is:\n\n$$\n\\mu = a\n$$\n:::\n"
+THEOREM = "::: {#thm-a}\nThe mean is one.\nSee @def-mean.\n:::\n"
+LINK = "See @def-mean.\n"
+COROLLARY = "::: {#cor-a}\nThe mean is one.\n:::\n"
+PROOF = "\n::: proof\nBy @thm-b.\n:::\n"
+OK = "<!-- def-equiv-ok: both forms are standard -->\n"
 SECOND = "\n$$\n\\mu = c\n$$\n"
 
 
@@ -141,11 +147,33 @@ SECOND = "\n$$\n\\mu = c\n$$\n"
     # A definition moves and changes, or takes in an equation that stood outside it.
     ("check-definition-equations", {OLD: DEFINITION, NEW: PLAIN}, {OLD: PLAIN, NEW: DEFINITION.replace("= b", "= c")}),
     ("check-definition-equations", {OLD: SHORT + SECOND}, {OLD: SHORT.removesuffix(":::\n") + SECOND + ":::\n"}),
+    # A theorem moves and loses its last line, or a line in its middle stays behind.
+    ("check-result-definition-links", {OLD: THEOREM, NEW: PLAIN}, {OLD: PLAIN, NEW: THEOREM.replace(LINK, "")}),
+    ("check-result-definition-links", {OLD: "::: {#thm-a}\nSee @def-mean.\nThe mean is one.\n:::\n", NEW: PLAIN},
+     {OLD: LINK, NEW: THEOREM.replace(LINK, "")}),
+    # A corollary moves without the proof that names its source.
+    ("check-corollary-sources", {OLD: COROLLARY + PROOF, NEW: PLAIN}, {OLD: PROOF, NEW: COROLLARY}),
+    # A remark or a definition moves without its allow comment.
+    ("check-definition-equations", {OLD: DEFINITION.removesuffix(":::\n") + OK + ":::\n", NEW: PLAIN}, {OLD: PLAIN, NEW: DEFINITION}),
+    # One block goes, and two copies of it come.
+    ("check-result-definition-links", {OLD: THEOREM.replace(LINK, ""), NEW: PLAIN},
+     {OLD: PLAIN, NEW: THEOREM.replace(LINK, ""), "third.qmd": THEOREM.replace(LINK, "")}),
+    ("check-code-messages", {OLD: SMOOTH, NEW: PLAIN}, {OLD: PLAIN, NEW: SMOOTH, "third.qmd": SMOOTH}),
     # A copy is new, though the original stays.
     ("check-definition-equations", {OLD: DEFINITION, NEW: PLAIN}, {OLD: DEFINITION, NEW: DEFINITION.replace("def-a", "def-b")}),
 ])
 def test_a_move_that_brings_in_a_fault_is_flagged(tmp_path: Path, check: str, before, after) -> None:
     assert flags(tmp_path, check, before, after)
+
+
+@pytest.mark.parametrize("before, after", [
+    # Two definitions trade places; git keeps the lines they share as context.
+    ({OLD: DEFINITION + "\n" + OTHER}, {OLD: OTHER + "\n" + DEFINITION}),
+    # A definition moves, and a recall of its equation stays.
+    ({OLD: DEFINITION, NEW: PLAIN}, {OLD: "Recall:\n\n$$\n\\mu = a = b\n$$\n", NEW: DEFINITION}),
+])
+def test_a_moved_definition_passes_when_git_keeps_some_of_its_lines(tmp_path: Path, before, after) -> None:
+    assert not flags(tmp_path, "check-definition-equations", before, after)
 
 
 @pytest.mark.parametrize("check, linked, bare", [

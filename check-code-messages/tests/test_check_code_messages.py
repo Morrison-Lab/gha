@@ -50,8 +50,8 @@ def test_histogram_bins():
 
 def test_diff_scope():
     text = "geom_smooth()\nx\ngeom_smooth()\n"
-    assert lines(text, ccm.diffscope.AddedLines({3}, [])) == [3]
-    assert lines(text, ccm.diffscope.AddedLines({2}, [])) == []
+    assert lines(text, {3}) == [3]
+    assert lines(text, {2}) == []
 
 
 def test_other_functions_ignored():
@@ -78,9 +78,14 @@ def test_rendered_prose_warning_message_not_flagged():
     assert ccm.scan_html("<p>R prints Warning message: in the console.</p>") == []
 
 
+def test_added_lines():
+    diff = "+++ b/a.qmd\n@@ -1,0 +5,2 @@\n+a\n+b\n"
+    assert ccm.added_lines(diff) == {"a.qmd": {5, 6}}
+
+
 def test_code_run_stops_at_a_blank_line_or_fence():
     text = ccm.code_only("```{r}\na\n\nb\ngeom_smooth()\nc\n```\n").split("\n")
-    assert ccm.code_run(text, 5, 5) == (4, 6)
+    assert ccm.code_run(text, 5, 5) == "b\ngeom_smooth()\nc"
 
 
 def test_scan_html_stderr_block():

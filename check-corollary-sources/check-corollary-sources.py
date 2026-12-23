@@ -42,7 +42,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Container, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -150,9 +150,8 @@ def cites_result(text: str, own: str) -> bool:
     return False
 
 
-def check_file(path: str, lines: List[str],
-               touched: Optional[Set[int]]) -> List[Finding]:
-    findings: List[Finding] = []
+def faults(path: str, lines: List[str]) -> Iterator[Tuple[int, int, Finding]]:
+    """Each faulty corollary, with its proof, of the file, as ``base.new_faults`` takes it."""
     for d in find_divs(lines):
         last = d.end
         body = list(d.body)
@@ -160,17 +159,19 @@ def check_file(path: str, lines: List[str],
         if proof is not None:
             body.extend(lines[proof[0]:proof[1] + 1])
             last = proof[1]
-        if not base.in_scope(touched, lines, d.start, last, relinked=False):
-            continue
         if any(ALLOW_RE.search(line) for line in body):
             continue
         text = base.mdmask.replace_comments(base.strip_fences(tuple(body)), " ", bang=True)
         if cites_result(text, d.ident):
             continue
-        findings.append(Finding(path, d.start + 1,
+        yield d.start, last, Finding(path, d.start + 1,
             f"#{d.ident}: the corollary names no earlier result. A corollary "
-            f"follows directly from an earlier result and names it. Fix: {ADVICE}"))
-    return findings
+            f"follows directly from an earlier result and names it. Fix: {ADVICE}")
+
+
+def check_file(path: str, lines: List[str], touched: Optional[Set[int]],
+               carried: Container[str] = ()) -> List[Finding]:
+    return base.new_faults(faults(path, lines), lines, touched, carried)
 
 
 class Report(NamedTuple):
@@ -186,6 +187,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     names = [r for r in out.splitlines()
              if r and not any(g.match(r) for g in ignores)]
     touched: Optional[Dict[str, Set[int]]] = None
+    carried: Container[str] = ()
     if not whole_tree:
         if not base_ref:
             return Report([], True)
@@ -195,7 +197,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         diff = base._run_git([*engine.GIT_DIFF_ARGS, merge_base.strip(), "--", *globs])
         if diff is None:
             return Report([], True)
-        touched = base.parse_diff(diff, relinked=False)
+        touched = base.parse_diff(diff)
+        carried = base.carried_over(merge_base.strip(), globs, faults)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):
@@ -203,7 +206,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         content = base._read_lines(rel)
         if content is not None:
             findings.extend(check_file(rel, content,
-                                       None if touched is None else touched[rel]))
+                                       None if touched is None else touched[rel], carried))
     return Report(sorted(findings), False)
 
 

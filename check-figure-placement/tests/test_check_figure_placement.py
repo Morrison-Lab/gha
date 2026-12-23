@@ -215,6 +215,30 @@ def test_uncited_figure_that_a_second_page_takes_in_is_flagged(tmp_path, monkeyp
     assert site(tmp_path, monkeypatch, files, {"page.qmd": SPLIT["page.qmd"]}) == UNCITED
 
 
+def test_inline_figure_moved_away_from_its_citation_is_flagged(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "old.qmd": "See @fig-a.\n\n" + FIGURE}
+    after = {"page.qmd": "Prose.\n\n" + FIGURE, "old.qmd": "See it.\n"}
+    assert site(tmp_path, monkeypatch, files, after) == [("page.qmd", 3, "Figure fig-a is never cited.")]
+
+
+def test_another_figure_with_the_same_id_does_not_hide_a_finding(tmp_path, monkeypatch):
+    other = FIGURE.replace("a.png", "b.png")
+    files = {"page.qmd": "See @fig-a.\n\n" + FIGURE, "old.qmd": "Prose.\n\n" + other}
+    assert site(tmp_path, monkeypatch, files, {**SPLIT, "old.qmd": "See @fig-a.\n\n" + other}) == UNCITED
+
+
+def test_uncited_figure_split_from_a_subfile_no_page_includes_passes(tmp_path, monkeypatch):
+    files = {"_page.qmd": "Prose.\n\n" + FIGURE}
+    after = {"_page.qmd": SPLIT["page.qmd"], "_fig-a.qmd": FIGURE}
+    assert site(tmp_path, monkeypatch, files, after) == []
+
+
+def test_two_uncited_uses_on_a_page_count_as_one_page(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n\n" + FIGURE + "\nText.\n\n" + FIGURE, "old.qmd": "Prose.\n"}
+    after = {**SPLIT, "old.qmd": SPLIT["page.qmd"]}
+    assert site(tmp_path, monkeypatch, files, after) == UNCITED
+
+
 def test_untouched_figure_on_a_touched_page_is_not_reported(tmp_path, monkeypatch):
     files = {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
     assert site(tmp_path, monkeypatch, files,

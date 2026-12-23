@@ -31,10 +31,10 @@ not the pages that may include them.
 A page is any tracked `.qmd` file whose path has no part starting with `_`,
 so a subfile without that prefix is also judged alone, as Quarto renders it.
 An added `include` line puts the figures it brings in in scope.
-Such a figure passes when its own lines are not new
-and no more pages have the same finding than before the pull request,
-so moving an uncited figure to a subfile or another page is not reported.
-Parting a figure from the prose that cites it still is.
+A figure that only moved, or that such a line brings in, passes
+when no more pages have the same finding for it than before the pull request.
+So moving an uncited figure to a subfile or another page is not reported,
+and moving a figure to a page that never cites it is.
 A subfile that no page includes is read as part of the subfile that includes it,
 or alone when there is none.
 

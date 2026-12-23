@@ -42,7 +42,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set
+from typing import Container, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -147,18 +147,19 @@ def reasons(lines: List[str], div) -> List[str]:
     return []
 
 
-def check_file(path: str, lines: List[str],
-               touched: Optional[Set[int]]) -> List[Finding]:
-    findings: List[Finding] = []
+def faults(path: str, lines: List[str]) -> Iterator[Tuple[int, int, Finding]]:
+    """Each faulty div of the file, as ``base.new_faults`` takes it."""
     for d in base.find_divs(lines):
-        if not base.in_scope(touched, lines, d.start, d.end):
-            continue
         why = reasons(lines, d)
         if why:
-            findings.append(Finding(path, d.start + 1,
+            yield d.start, d.end, Finding(path, d.start + 1,
                 f"#{d.ident}: {'; '.join(why)} (heuristic). Define a quantity "
-                f"as an expectation where one fits. Fix: {ADVICE}"))
-    return findings
+                f"as an expectation where one fits. Fix: {ADVICE}")
+
+
+def check_file(path: str, lines: List[str], touched: Optional[Set[int]],
+               carried: Container[str] = ()) -> List[Finding]:
+    return base.new_faults(faults(path, lines), lines, touched, carried)
 
 
 class Report(NamedTuple):
@@ -174,6 +175,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     names = [r for r in out.splitlines()
              if r and not any(g.match(r) for g in ignores)]
     touched: Optional[Dict[str, Set[int]]] = None
+    carried: Container[str] = ()
     if not whole_tree:
         if not base_ref:
             return Report([], True)
@@ -184,6 +186,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], True)
         touched = base.parse_diff(diff)
+        carried = base.carried_over(merge_base.strip(), globs, faults)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):
@@ -191,7 +194,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         content = base._read_lines(rel)
         if content is not None:
             findings.extend(check_file(rel, content,
-                                       None if touched is None else touched[rel]))
+                                       None if touched is None else touched[rel], carried))
     return Report(sorted(findings), False)
 
 

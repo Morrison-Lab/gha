@@ -1074,8 +1074,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `diffscope.added_blocks` is for a line too plain to identify itself, such as "Yes." or a chunk option: its `moved` asks that the lines around it moved too.
   `check-common/tests/test_moved_lines.py` runs these checks over a moved, a relinked, and a new sample; add a new diff-scoped check to its `SAYS` or `STANDS` table.
   `check-definition-equations` and the four checks that load it (`check-definition-expectation`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`) judge a line moved into another div,
-  and pass over a div that moved whole, through its `in_scope`.
-  The last two look for a missing link, so they pass `relinked=False`, and a changed link still counts.
+  and pass over a faulty div that moved whole, through `diffscope.CarriedOver`.
+  It counts each faulty block's text in the changed files at the merge base and now, so a copy, a trimmed block, and a block that was not faulty before are still reported.
+  Prefer it to `AddedLines.moved` in a new check of whole blocks: git keeps some lines of a moved block as context, and `moved` then reads the block as new.
   An annotation's `file=` value goes through `diffscope.escape_property`, or `escapeProperty` of `annotations.mjs` beside it in JavaScript,
   because a comma or a colon in a file name otherwise breaks the annotation (gha#1931).
   `check-common/tests/test_annotations.py` fails a script that writes the name unescaped.

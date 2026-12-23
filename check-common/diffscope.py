@@ -17,14 +17,15 @@ import os
 import re
 import subprocess
 import sys
-from typing import Dict, List, Optional, Set, Tuple, TypeVar
+from collections import Counter
+from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set, Tuple, TypeVar
 
 # A check may load this file by path rather than through sys.path, so put this
 # directory on the path before importing its sibling.
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-from spelling import american_variants  # noqa: E402
+from spelling import american_variants, americanize_line  # noqa: E402
 
 
 # Settings a caller's git config could hold that change what ``parse_diff``
@@ -247,30 +248,19 @@ class AddedLines(Set[int]):
 
     def __init__(self, numbers, deleted: List[List[DeletedTexts]]):
         super().__init__(numbers)
-        self._added = frozenset(self)
         self._deleted = deleted
 
-    def without(self, numbers: Set[int]) -> "AddedLines":
-        """The same lines less ``numbers``, which ``moved`` still takes as added."""
-        rest = AddedLines(self - numbers, self._deleted)
-        rest._added = self._added
-        return rest
-
-    def moved(self, lines: List[str], first: int, last: int, relinked: bool = True) -> bool:
+    def moved(self, lines: List[str], first: int, last: int) -> bool:
         """Whether lines ``first`` to ``last`` are all added, and the diff
         deletes the same lines, one after another, from one file.
 
         Blank lines don't count, and a change to links or spelling alone
-        doesn't either.  With ``relinked`` false, a change to a link does count,
-        for a check whose fault is a missing link.
+        doesn't either.
         """
-        def same(text: str, texts: DeletedTexts) -> bool:
-            return text in texts if relinked else set.__contains__(texts, text)
-
         block = [(n, lines[n - 1]) for n in range(first, last + 1) if lines[n - 1].strip()]
-        if not all(n in self._added for n, _ in block):
+        if not all(n in self for n, _ in block):
             return False
-        return any(all(same(text, run[start + i]) for i, (_, text) in enumerate(block))
+        return any(all(text in run[start + i] for i, (_, text) in enumerate(block))
                    for run in self._deleted for start in range(len(run) - len(block) + 1))
 
 
@@ -294,6 +284,44 @@ def placed_lines(diff: str) -> Dict[str, Set[int]]:
     return {path: {n for n, text in lines.items()
                    if text.strip() and (text in raw or text not in deleted)}
             for path, lines in added.items()}
+
+
+def block_text(lines: List[str]) -> str:
+    """The lines as one text, without blank lines, link targets, or British spelling."""
+    return "\n".join(strip_links(americanize_line(line.rstrip())) for line in lines if line.strip())
+
+
+class CarriedOver:
+    """The faulty blocks that a diff moved without making any new one.
+
+    ``faults(path, lines)`` gives a key for each faulty block of a file, such as
+    its ``block_text``.  A key is in this collection when the changed files hold
+    it no more often now than they did at the commit ``base``.  A fault that
+    moved is then passed over, while a copy of one, one that changed on the way,
+    and a block that was not faulty before are not.
+    The files are read at the first ``in``, so a run with no finding reads none.
+    """
+
+    def __init__(self, base: str, globs: List[str],
+                 faults: Callable[[str, List[str]], Iterable[Hashable]]):
+        self._base, self._globs, self._faults = base, globs, faults
+        self._before: "Counter[Hashable]" = Counter()
+        self._extra: Optional["Counter[Hashable]"] = None
+
+    def _count(self) -> "Counter[Hashable]":
+        """How many more of each key there are now; fills ``_before`` too."""
+        now: "Counter[Hashable]" = Counter()
+        for path in git_paths(["diff", "--name-only", "--no-renames", self._base,
+                               "--", *self._globs]) or []:
+            old = run_git(["show", f"{self._base}:{path}"])
+            self._before.update(self._faults(path, old.split("\n")) if old is not None else ())
+            now.update(self._faults(path, read_lines(path) or []))
+        return now - self._before
+
+    def __contains__(self, key: Hashable) -> bool:
+        if self._extra is None:
+            self._extra = self._count()
+        return self._before[key] > 0 and not self._extra[key]
 
 
 def _deleted_texts(diff: str) -> List[str]:

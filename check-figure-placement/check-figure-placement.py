@@ -37,9 +37,10 @@ helpers come from ``check-one-div-per-subfile``:
   figure in its own subfile is judged on each page that includes it, except a
   page ``FPL_PATHS_IGNORE`` names. A subfile no page includes is read through
   the outermost subfile that includes it, or alone. An added include line puts
-  the figures it brings in in scope, except a figure that no more pages have
-  the same finding for than at the merge base: splitting a page into subfiles
-  moves its uncited figures and does not make them.
+  the figures it brings in in scope. A figure whose own lines only moved, or
+  that an include line brings in, is reported when more pages have the same
+  finding for the same figure than at the merge base: splitting a page into
+  subfiles moves its uncited figures and does not make them.
 - **Fails by default** (``FPL_FAIL`` defaults to true).
 
 Configuration (environment variables, set by the composite action):
@@ -254,12 +255,27 @@ def is_page(rel: str) -> bool:
     return not any(p.startswith("_") for p in rel.split("/"))
 
 
-def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
-    """Each page holding a wanted file, then the wanted files no page holds.
+def outermost(alone: Dict[str, List[Line]], left: Set[str]) -> Iterator[str]:
+    """The files to read alone so that each file in ``left`` is read.
+
+    The outermost subfiles come first, then what two that include each other hold.
+    """
+    left = set(left)
+    inner = {held for rel, page in alone.items() for held in files_held(rel, page) - {rel}}
+    for rel in sorted(alone, key=lambda r: (r in inner, r)):
+        held = files_held(rel, alone[rel])
+        if held & left and (rel not in inner or rel in left):
+            left -= held
+            yield rel
+
+
+def pages_with(wanted: Set[str], ignores: list) -> Iterator[Tuple[str, List[Line]]]:
+    """Each page holding a wanted file, by name, then the wanted files no page holds.
 
     A page is a tracked .qmd for which ``is_page`` holds. A wanted file that no
-    page holds is read through the outermost subfile that includes it, or alone. An ignored page is not
-    judged, and a file only it holds is not read alone either.
+    page holds is read through the outermost subfile that includes it, or
+    alone. An ignored page is not judged, and a file only it holds is not read
+    alone either.
     """
     if not wanted:
         return
@@ -274,48 +290,70 @@ def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
         held = files_held(rel, page)
         left -= held
         if held & wanted and not diffscope.ignored(rel, ignores):
-            yield page
+            yield rel, page
     if not left:
         return
     # Quarto never renders these files, so a broken include in one is not news.
     with contextlib.redirect_stderr(io.StringIO()):
         alone = {rel: expand_page(rel) for rel in sorted(unread | left)}
-    inner = {held for rel, page in alone.items() for held in files_held(rel, page) - {rel}}
-    # The outermost subfiles first, then what two that include each other hold.
-    for rel in sorted(alone, key=lambda r: (r in inner, r)):
-        held = files_held(rel, alone[rel])
-        if held & left and (rel not in inner or rel in left):
-            left -= held
-            if not diffscope.ignored(rel, ignores):
-                yield alone[rel]
+    for rel in outermost(alone, left):
+        if not diffscope.ignored(rel, ignores):
+            yield rel, alone[rel]
 
 
-def pages_per_finding(root: Path, tracked: List[str], ignores: list) -> "collections.Counter[str]":
-    """How many of the pages under ``root`` have each finding, by its message."""
-    count: "collections.Counter[str]" = collections.Counter()
-    for rel in tracked:
-        if (rel.endswith(".qmd") and is_page(rel) and (root / rel).is_file()
-                and not diffscope.ignored(rel, ignores)):
-            found, _ = scan_file([ln.text for ln in expand_page(rel, root)], None)
-            count.update({msg for _, msg in found})
+Key = Tuple[bool, str, str]
+
+
+def finding_key(rel: str, page: List[Line], fig: Figure, msg: str) -> Key:
+    """A finding by whether ``rel`` is a page, its message, and its figure's text.
+
+    A figure in a subfile that no page includes is not on the site yet, so the
+    page that takes it in makes a new finding.
+    """
+    return is_page(rel), msg, diffscope.block_text([ln.text for ln in page[fig.start - 1:fig.end]])
+
+
+def pages_per_finding(root: Path, tracked: List[str],
+                      ignores: list) -> "collections.Counter[Key]":
+    """How many of the pages under ``root`` have each finding.
+
+    A subfile that no page includes is read as ``pages_with`` reads it.
+    """
+    count: "collections.Counter[Key]" = collections.Counter()
+
+    def judge(rel: str, page: List[Line]) -> None:
+        found, _ = scan_file([ln.text for ln in page], None)
+        count.update({finding_key(rel, page, fig, msg) for fig, msg in found})
+
+    files = [rel for rel in tracked if rel.endswith(".qmd") and (root / rel).is_file()]
+    left = {rel for rel in files if not is_page(rel)}
+    for rel in filter(is_page, files):
+        page = expand_page(rel, root)
+        left -= files_held(rel, page)
+        if not diffscope.ignored(rel, ignores):
+            judge(rel, page)
+    alone = {rel: expand_page(rel, root) for rel in left}
+    for rel in outermost(alone, left):
+        if not diffscope.ignored(rel, ignores):
+            judge(rel, alone[rel])
     return count
 
 
-def not_at_base(findings: Set[Tuple[str, int, str]], base_ref: str,
+def not_at_base(findings: Dict[Tuple[str, int, str], Key], base_ref: str,
                 ignores: list) -> Set[Tuple[str, int, str]]:
-    """The findings that more pages have now than at the merge base.
+    """The findings, given with their keys, that more pages have now than at the merge base.
 
     All of them when the tree at the merge base cannot be read.
     """
     if not findings:
-        return findings
+        return set()
     with tempfile.TemporaryDirectory() as tmp:
         root = basetree.base_snapshot(base_ref, Path(tmp))
         if root is None:
-            return findings
+            return set(findings)
         before = pages_per_finding(root, basetree.base_paths(base_ref) or [], ignores)
     now = pages_per_finding(Path(), diffscope.git_paths(["ls-files", "--", "*.qmd"]) or [], ignores)
-    return {f for f in findings if not before[f[2]] or now[f[2]] > before[f[2]]}
+    return {f for f, key in findings.items() if not before[key] or now[key] > before[key]}
 
 
 class Report(NamedTuple):
@@ -329,6 +367,7 @@ class Report(NamedTuple):
 def run_check(base_ref: str, globs: List[str], ignores: list,
               whole_tree: bool) -> Report:
     wanted: Dict[str, Optional[Set[int]]] = {}
+    moved: Dict[str, Set[int]] = {}
     if whole_tree:
         out = diffscope.git_paths(["ls-files", "--", *globs])
         if out is None:
@@ -349,6 +388,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             return Report([], 0, 0, 0, True)
         renames = diffscope.parse_renames(status)
         added, deleted = diffscope.parse_diff(diff)
+        moved = diffscope.placed_lines(diff)
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
                 continue
@@ -356,26 +396,32 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
                            if text.strip() and text not in deleted
                            and not diffscope.is_repointed_include(text, deleted, renames)}
 
+    def placed(rel: str, number: int) -> bool:
+        return added(rel, number) or number in moved.get(rel, ())
+
     def added(rel: str, number: int) -> bool:
         return rel in wanted and (wanted[rel] is None or number in wanted[rel])
 
     findings: Set[Tuple[str, int, str]] = set()
-    # Findings on a figure in scope only through an include line.
-    carried: Set[Tuple[str, int, str]] = set()
+    # Findings on a figure none of whose own lines is new, with their keys.
+    carried: Dict[Tuple[str, int, str], Key] = {}
     seen: Set[Tuple[str, int]] = set()
     lines: Set[Tuple[str, int]] = set()
-    for page in pages_with(set(wanted), ignores):
+    for name, page in pages_with(set(wanted), ignores):
         lines |= {(ln.rel, ln.number) for ln in page if added(ln.rel, ln.number)}
         keep = {i for i, ln in enumerate(page, start=1)
-                if added(ln.rel, ln.number) or any(added(*v) for v in ln.via)}
+                if placed(ln.rel, ln.number) or any(placed(*v) for v in ln.via)}
         found, figures = scan_file([ln.text for ln in page], keep)
         seen |= {(page[f.start - 1].rel, page[f.start - 1].number) for f in figures}
         for fig, msg in found:
             at = page[fig.start - 1]
             if not diffscope.ignored(at.rel, ignores):
-                own = any(added(ln.rel, ln.number) for ln in page[fig.start - 1:fig.end])
-                (findings if own else carried).add((at.rel, at.number, msg))
-    findings |= not_at_base(carried - findings, base_ref, ignores)
+                finding = (at.rel, at.number, msg)
+                if any(added(ln.rel, ln.number) for ln in page[fig.start - 1:fig.end]):
+                    findings.add(finding)
+                else:
+                    carried[finding] = finding_key(name, page, fig, msg)
+    findings |= not_at_base(carried, base_ref, ignores)
     return Report(sorted(findings), len(wanted), len(lines), len(seen), False)
 
 

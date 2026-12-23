@@ -23,8 +23,9 @@ such as an identity between numbers,
 is exempt with `<!-- check-result-definition-links: allow: reason -->`.
 
 A div is checked when the pull request adds a line inside it.
-One that the pull request moves whole, with its links as they were,
-is not checked.
+One that had the same finding before the pull request passes,
+if it moved whole or changed only in its links or its spelling.
+One that changed on the way is reported, and so are copies of one.
 With no base to diff against,
 the check skips instead of scanning the whole tree,
 so existing results are fixed when someone edits them anyway.

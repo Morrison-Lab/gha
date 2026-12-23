@@ -40,8 +40,10 @@ so the rest of the rule is a review item.
 
 A corollary is checked when the pull request adds a line
 inside it or its proof.
-One that the pull request moves whole, with its links as they were,
-is not checked.
+A corollary that had the same finding before the pull request passes,
+if it moved whole, proof included,
+or changed only in its links or its spelling.
+One that changed on the way is reported, and so are copies of one.
 With no base to diff against,
 the check skips instead of scanning the whole tree.
 It only warns by default;
