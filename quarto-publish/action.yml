@@ -373,6 +373,26 @@ runs:
         set -euo pipefail
         bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
 
+    # knitr 1.53 stops the render on a Python chunk that shows nothing
+    # (gha#2733). This tries such a chunk, and installs knitr 1.52 only when it
+    # fails, so it does nothing once CRAN has a fixed knitr.
+    - name: Check that knitr can render a silent chunk
+      if: >-
+        inputs.setup-r == 'true' && inputs.use-renv != 'true' &&
+        inputs.r-packages != ''
+      shell: bash
+      env:
+        PREINSTALLED: ${{ inputs.preinstalled-toolchain }}
+        SCRIPTS: ${{ github.action_path }}/../scripts
+      run: |
+        set -euo pipefail
+        check=(Rscript "$SCRIPTS/hold-knitr.R")
+        # Jobs on a self-hosted runner share one library.
+        if [ "$PREINSTALLED" = "true" ]; then
+          check=(bash "$SCRIPTS/with-r-install-lock.sh" "${check[@]}")
+        fi
+        "${check[@]}"
+
     - name: Install local package
       if: inputs.setup-r == 'true' && inputs.install-package == 'true'
       shell: bash

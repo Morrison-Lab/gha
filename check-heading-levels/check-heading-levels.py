@@ -36,6 +36,8 @@ Design notes, in the model of ``check-one-div-per-subfile``:
 - **Diff-scoped by default.** A finding is reported only when the heading
   line that causes it was added. The whole page and its includes are parsed,
   since the first heading may sit in a file the diff did not touch.
+  A moved heading counts as added, since its place decides its level; one
+  whose only change is to its spelling or its links does not.
 - **Skip, not fall back.** With no base ref, or when the diff cannot be
   computed, the check skips with a warning. ``HLV_WHOLE_TREE=true`` scans the
   whole tree, which measures how many headings the corpus carries.
@@ -373,9 +375,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                              base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, True)
-        added, _deleted = diffscope.parse_diff(diff)
-        for rel, numbered in added.items():
-            keep[rel] = {n for n, text in numbered.items() if text.strip()}
+        keep = diffscope.placed_lines(diff)
     found: List[Finding] = []
     for rel in sorted(files):
         if is_page(rel):

@@ -281,10 +281,8 @@ def check_page(stream: Stream, touched: Optional[Dict[str, Set[int]]]) -> List[F
 
 
 def parse_diff(diff: str) -> Dict[str, Set[int]]:
-    """Added, non-blank line numbers per path (the shared engine's parser)."""
-    added, _deleted = engine.parse_diff(diff)
-    return {path: {n for n, text in numbered.items() if text.strip()}
-            for path, numbered in added.items()}
+    """Added line numbers per path: a moved solution can lose its theorem, so it counts."""
+    return diffscope.placed_lines(diff)
 
 
 class Report(NamedTuple):

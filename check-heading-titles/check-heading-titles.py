@@ -350,9 +350,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                              base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, True)
-        added, _deleted = ods.parse_diff(diff)
-        for rel, numbered in added.items():
-            keep[rel] = {n for n, text in numbered.items() if text.strip()}
+        keep = diffscope.new_lines(diff)
     kept: List[Finding] = []
     seen: Set[Tuple[str, int, str]] = set()
     for rel in sorted(files):

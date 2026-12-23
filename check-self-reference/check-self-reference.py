@@ -34,6 +34,20 @@ as "In this chapter's notation" or "this section's $p$" (Ezra, 2026-12-14,
 content. Rule text: psw, ``chapters/conciseness.qmd``, "Write about the
 subject, not about the text".
 
+Also flagged: a sentence that credits a claim to one of the lab's notes sites,
+such as "as the statistics notes also say" or "The probability notes contrast
+this noise with" (Ezra, 2026-12-20, on lds#4216). State the claim and link its
+definition or result. A pointer for further reading ("The psw notes cover")
+and a credited proof ("The statistics notes prove it as") pass.
+
+Warned about, whatever ``SRF_FAIL`` says: a sentence that opens with the format
+the reader has open, such as "On the course website, the entries are flat
+surfaces" or "In the handout, each component is scaled" (gha#2506, from
+lds#4096). It describes how the page is drawn, not the mathematics. Some of
+these sentences help the reader ("drag the surface to rotate it"), so this rule
+never fails the run. It also reads the captions in a chunk's option lines
+(``#| fig-cap:``), which the other rules skip with the rest of the chunk.
+
 What is not counted: code fences, HTML comments, YAML front matter; a
 sentence that names a figure or table placed beside it ("Table 2 shows the
 estimates" and "This figure shows" are fine, so figure, table and example are
@@ -146,10 +160,68 @@ SOURCE_ADVICE = ("quote the source as a block quote followed by its "
                  "<!-- check-self-reference: allow -->")
 
 
+# "as the statistics notes also say", "The probability notes contrast", "as sds
+# shows": a claim credited to a sibling notes site (gha#2560). A site's subject
+# or short name must come first, so "the release notes say" passes.
+SITE_CODES = ("acc", "afl", "csci201", "dsa", "dsc", "gla", "ifp", "lads",
+              "lds", "mcs", "mcsg", "mds", "pds", "pdv", "psc", "psw", "rme",
+              "sds")
+SITE_SUBJECTS = ("computing", "data science", "linear algebra",
+                 "machine learning", "math", "mathematics", "maths",
+                 "probability", "programming", "regression", "statistics",
+                 "visualization", "writing")
+_CLAIM_VERBS = ("say", "call", "contrast", "define", "distinguish", "note",
+                "separate", "show", "state")
+_CLAIM_ADVERBS = r"(?:(?:also|already|both|instead|likewise|similarly|then)\s+)?"
+SITE_PATTERN = re.compile(
+    r"(?:\bthe\s+(?:" + "|".join(SITE_SUBJECTS + SITE_CODES) + r")\s+notes\s+"
+    + _CLAIM_ADVERBS + r"(?:" + "|".join(_CLAIM_VERBS) + r")s?\b"
+    # A bare short name takes a singular verb: "sds shows", not "pds notes".
+    # In capitals it is an acronym: "MDS shows the clusters" (scaling).
+    r"|(?<![\w./#:@-])(?-i:" + "|".join(SITE_CODES) + r")\s+"
+    + _CLAIM_ADVERBS + r"(?:" + "|".join(
+        v + "s" for v in _CLAIM_VERBS if v != "note") + r")\b"
+    # "show how to" points the reader to a page.
+    r")(?!\s+how\b)",
+    re.IGNORECASE)
+_LINK_PATTERN = re.compile(r"\[([^\[\]]*)\]\([^()\s]*\)")
+SITE_ADVICE = ("state the claim itself and link its definition or result, as "
+               "in \"The [noise](...) is defined only once the inputs are "
+               "chosen\" (psw, Put the content first), or add "
+               "<!-- check-self-reference: allow -->")
+
+
+# "On the course website, the entries are flat surfaces": the sentence opens
+# with the format, so it describes the rendering (gha#2506). "On the website of
+# the CDC" and "In the slides [@key]" name somebody else's. "PDF" is matched in
+# capitals only, since "pdf" is also a probability density.
+_FORMAT_ADJECTIVES = (r"(?:(?:course|rendered|online|interactive|printed|static"
+                      r"|web|live)\s+)*")
+_FORMAT_KINDS = (r"(?:HTML|PDF|web|website|print|printed|online|interactive"
+                 r"|static|slide|handout)")
+FORMAT_PATTERN = re.compile(
+    r"(?:^|[.!?][\"'*_)]*\s)\W*((?:On|In)\s+the\s+(?:"
+    + _FORMAT_ADJECTIVES
+    + r"(?:website|web\s?site|web\s?page|slides|slide\s+deck|handouts?|PDF)"
+    + r"(?:\s+(?:version|format|output))?"
+    + r"|(?:course\s+)?" + _FORMAT_KINDS + r"\s+(?:version|format|output)))"
+    r"(?![\w'’-]|\s+(?:of|by|from|for)\b|\s*\[)")
+FORMAT_ADVICE = ("state the mathematics, or what the figure shows, without "
+                 "naming the format (psw, Write about the subject, not about "
+                 "the text). If the sentence tells the reader something they "
+                 "need, add <!-- check-self-reference: allow: <reason> -->, or "
+                 "put it on the line before a chunk")
+# A caption option of a chunk: "#| fig-cap: ...", "//| tbl-cap: ...".
+_OPTION = re.compile(r"^\s*(?:#|//|%%|--)\|\s?(.*)$")
+_OPTION_KEY = re.compile(r"^([A-Za-z][\w.-]*):(?:\s+|$)")
+_CAPTION_KEY = re.compile(r"^(?:fig|tbl|lst)-(?:sub)?cap$")
+
+
 class Finding(NamedTuple):
     path: str
     line: int
     message: str
+    warn_only: bool = False
 
 
 def prose_lines(lines: List[str]) -> List[Tuple[int, str]]:
@@ -194,6 +266,49 @@ def prose_lines(lines: List[str]) -> List[Tuple[int, str]]:
     return out
 
 
+def caption_lines(lines: List[str]) -> List[Tuple[int, str]]:
+    """The (line number, text) pairs of the captions in chunk option lines.
+
+    A caption runs on over the option lines after its key, up to the next key.
+    A chunk is skipped when the line before its fence holds the allow marker.
+    """
+    out: List[Tuple[int, str]] = []
+    in_code = allowed = in_caption = False
+    before = ""
+    for number, raw in enumerate(lines, start=1):
+        text = raw.rstrip("\n")
+        if text.lstrip().startswith(("```", "~~~")):
+            in_code = not in_code
+            allowed = ALLOW_MARKER in before
+            in_caption = False
+            before = ""
+            continue
+        if not in_code:
+            before = text if text.strip() else before
+            continue
+        option = _OPTION.match(text)
+        if not option:
+            in_caption = False
+            continue
+        value = option.group(1)
+        key = _OPTION_KEY.match(value)
+        if key:
+            in_caption = bool(_CAPTION_KEY.match(key.group(1)))
+            value = value[key.end():]
+        if in_caption and not allowed and ALLOW_MARKER not in text:
+            out.append((number, value))
+    return out
+
+
+def format_finding(text: str) -> Optional[str]:
+    """The message for a sentence that opens with the output format, or None."""
+    m = FORMAT_PATTERN.search(mdmask.mask_code_spans(text))
+    if not m:
+        return None
+    return (f"'{m.group(1)}...' describes how the page is drawn, not its "
+            f"subject. Fix: {FORMAT_ADVICE}")
+
+
 def line_findings(text: str) -> Optional[str]:
     """The message for one line of prose, or None."""
     pos = POSITION_PATTERN.search(text)
@@ -206,6 +321,11 @@ def line_findings(text: str) -> Optional[str]:
         phrase = text[src.start():src.end()]
         return (f"'{phrase}' narrates a source's materials. "
                 f"Fix: {SOURCE_ADVICE}")
+    site = SITE_PATTERN.search(
+        _LINK_PATTERN.sub(r"\1", mdmask.mask_code_spans(text)))
+    if site:
+        return (f"'{site.group(0)}' credits a claim to another notes site. "
+                f"Fix: {SITE_ADVICE}")
     own = POSSESSIVE_PATTERN.search(mdmask.mask_code_spans(text))
     if own:
         phrase = text[own.start():own.end()]
@@ -223,11 +343,16 @@ def scan_file(path: str) -> List[Finding]:
     """Findings for the prose lines of ``path``."""
     lines = hl.read_lines(path) or []
     found: List[Finding] = []
-    for number, text in prose_lines(lines):
+    prose = prose_lines(lines)
+    for number, text in prose:
         message = line_findings(text)
         if message:
             found.append(Finding(path, number, message))
-    return found
+    for number, text in prose + caption_lines(lines):
+        message = format_finding(text)
+        if message:
+            found.append(Finding(path, number, message, warn_only=True))
+    return sorted(found, key=lambda f: f.line)
 
 
 class Report(NamedTuple):
@@ -286,14 +411,14 @@ def main() -> int:
 
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.files} file(s) (scope: {scope}).")
-    severity = "error" if fail else "warning"
     for f in report.findings:
+        severity = "error" if fail and not f.warn_only else "warning"
         print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("No added sentence describes the notes instead of the subject.")
         return 0
     print(f"\n{len(report.findings)} self-referential sentence(s).")
-    return 1 if fail else 0
+    return 1 if fail and any(not f.warn_only for f in report.findings) else 0
 
 
 if __name__ == "__main__":

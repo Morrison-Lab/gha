@@ -39,6 +39,8 @@ every other citation of a solution in a proof.
 Whether the statement uses only defined symbols stays a review item.
 
 A solution is checked when the pull request adds a line inside it or its exercise.
+A line whose only change is to its links or its spelling does not count.
+A moved line does, since a move can part a solution from its theorem.
 With no base to diff against, the check skips instead of scanning the whole tree,
 so existing solutions are fixed when someone edits them anyway.
 It warns by default; `fail: true` blocks.

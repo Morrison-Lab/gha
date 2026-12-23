@@ -32,6 +32,8 @@ Only a result that a diff adds a line to is reported:
 any line of the included file for an include,
 and any line from the opening to the closing fence for an inline div.
 An edit elsewhere in a chapter does not report the older results in it.
+A line whose only change is to its links or its spelling does not count.
+A moved line does, since a move can part a result from its exercise.
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning.
 Set `whole-tree: true` to check every result,

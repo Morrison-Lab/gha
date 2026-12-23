@@ -74,8 +74,12 @@ name: Check for unexplained contrasts
 on:
   pull_request:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-unexplained-contrasts.yml@v3
     with:
       paths-ignore: 'chapters/outtakes/**'

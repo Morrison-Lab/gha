@@ -28,6 +28,8 @@ so it reads a page in the order a reader sees it.
 A body that holds `<!-- lemma-ok: reason -->` is exempt.
 
 A body is checked when the pull request adds a line inside it.
+A line that the pull request moved from elsewhere, or whose only change is
+to its links or its spelling, does not count as added.
 With no base to diff against,
 the check skips instead of scanning the whole tree,
 so existing content is fixed when someone edits it anyway.
