@@ -245,6 +245,43 @@ if [[ "$limit_error" != *'(fb) reached a usage limit.'*'Free usage limit reached
   exit 1
 fi
 
+# gha#2699: the fallback is a list, tried in order. A model at its limit is
+# not tried again, even when the list names it twice.
+printf 'limit\nlimit\nok\n' > "$tmp/s-limitlist.tsv"
+STALL=60 FALLBACK='fb1  m fb1 fb2' run_scenario limitlist 3 "$tmp/s-limitlist.tsv"
+assert_outputs limitlist 0 3
+got_models=$(tr '\n' ' ' < "$tmp/s-limitlist.tsv.models")
+if [[ "$got_models" != "m fb1 fb2 " ]]; then
+  echo "FAIL [limitlist]: expected models 'm fb1 fb2 ', got '$got_models'" >&2
+  exit 1
+fi
+
+# Every model at its limit: the run ends and names each one.
+printf 'limit\nlimit\nlimit\nlimit\n' > "$tmp/s-limitlistall.tsv"
+STALL=60 FALLBACK=$'fb1\nfb2' run_scenario limitlistall 5 "$tmp/s-limitlistall.tsv"
+assert_outputs limitlistall 124 3
+limit_error="$(cat "$(cat "$tmp/work-limitlistall.txt")/review-error.log")"
+if [[ "$limit_error" != *'(m) reached a usage limit.'*'(fb1) reached a usage limit.'*'(fb2) reached a usage limit.'*'No fallback model is left to try.'*'> plan'* ||
+      "$(grep -c '(link)' <<< "$limit_error")" -ne 3 ]]; then
+  echo "FAIL [limitlistall]: got review-error.log: $limit_error" >&2
+  exit 1
+fi
+
+# A fallback equal to opencode-model means never switch.
+printf 'limit\nok\n' > "$tmp/s-limitsame.tsv"
+STALL=60 FALLBACK=m run_scenario limitsame 3 "$tmp/s-limitsame.tsv"
+assert_outputs limitsame 124 1
+
+# Hangs move along the list too, and stay on its last model.
+printf 'hang\nhang\nhang\nok\n' > "$tmp/s-hanglist.tsv"
+STALL=1 FALLBACK='fb1 fb2' run_scenario hanglist 4 "$tmp/s-hanglist.tsv"
+assert_outputs hanglist 0 4
+got_models=$(tr '\n' ' ' < "$tmp/s-hanglist.tsv.models")
+if [[ "$got_models" != "m fb1 fb2 fb2 " ]]; then
+  echo "FAIL [hanglist]: expected models 'm fb1 fb2 fb2 ', got '$got_models'" >&2
+  exit 1
+fi
+
 # A limit reached after the stall window has passed is caught too.
 printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"
 SECONDS=0

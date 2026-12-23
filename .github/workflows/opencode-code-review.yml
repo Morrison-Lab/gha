@@ -65,11 +65,17 @@ on:
         default: '300'
       opencode-fallback-model:
         description: >-
-          Model for the attempts after one that hung or hit a usage limit
-          (gha#2642). The default is covered by an OpenCode Go
-          subscription. Set it to the opencode-model value to never switch.
+          Models to move to, in order and separated by spaces, after an
+          attempt that hung or hit a usage limit (gha#2642, gha#2699); the
+          last one is kept once reached, and opencode-attempts
+          counts every attempt. An OpenCode Go subscription covers
+          the first default, and the second is free and does not count
+          against that subscription's limits. Private repositories use this
+          default, so list only models whose provider does not train on
+          what it is sent (https://opencode.ai/docs/go). Set it to the
+          opencode-model value to never switch.
         type: string
-        default: 'opencode-go/deepseek-v4.1-flash'
+        default: 'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'
     secrets:
       OPENCODE_API_KEY:
         required: false
@@ -476,6 +482,9 @@ jobs:
           attempt=1
           rc=0
           model="$OPENCODE_MODEL"
+          # Fallback models not yet used, in order.
+          read -ra fallbacks <<< "${OPENCODE_FALLBACK_MODEL//$'\n'/ }"
+          stall_notes=''
           {
             # Deliberately no plain `exit` in here: {} is not a subshell,
             # so an exit would terminate the step shell outright and
@@ -545,16 +554,31 @@ jobs:
                   limit) why='reached a usage limit' ;;
                   *) why="hung with no output for ${OPENCODE_STALL_SECONDS}s" ;;
                 esac
-                {
+                # Each attempt overwrites review-error.log, so the notes of
+                # earlier attempts are kept here: a run whose models are all
+                # at a limit names every one, with its reset time (gha#2699).
+                stall_notes+="$(
                   echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS ($model) $why."
                   # The CLI's own reason; its links name the account.
                   grep -rhs 'level=ERROR .*small=false' "$log_dir" | tail -n 1 |
                     sed -E 's/.*error\.error=//; s#https?://[^ "]*#(link)#g' | cut -c1-600 || true
-                } >> review-error.log
-                # A limit does not clear within a run, so the same model
-                # again would only repeat it.
-                if [[ "$stall" == limit ]] &&
-                   [[ -z "$OPENCODE_FALLBACK_MODEL" || "$model" == "$OPENCODE_FALLBACK_MODEL" ]]; then
+                )"$'\n'
+                if [[ "$stall" == limit ]]; then
+                  # A limit does not clear within a run, so the same model
+                  # again would only repeat it.
+                  untried=()
+                  for candidate in "${fallbacks[@]}"; do
+                    [[ "$candidate" == "$model" ]] || untried+=("$candidate")
+                  done
+                  fallbacks=("${untried[@]}")
+                  if [[ "${#fallbacks[@]}" -eq 0 ]]; then
+                    stall_notes+=$'No fallback model is left to try.\n'
+                  fi
+                fi
+                # First, because the failure comment cuts a long log's end.
+                { printf '%s' "$stall_notes"; cat review-error.log; } > review-error.tmp
+                mv review-error.tmp review-error.log
+                if [[ "$stall" == limit && "${#fallbacks[@]}" -eq 0 ]]; then
                   break
                 fi
               fi
@@ -563,8 +587,9 @@ jobs:
               fi
               if [[ -f stalled.flag ]]; then
                 attempt=$((attempt + 1))
-                if [[ -n "$OPENCODE_FALLBACK_MODEL" ]]; then
-                  model="$OPENCODE_FALLBACK_MODEL"
+                if [[ "${#fallbacks[@]}" -gt 0 ]]; then
+                  model="${fallbacks[0]}"
+                  fallbacks=("${fallbacks[@]:1}")
                 fi
                 echo "::warning::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS $why; retrying with $model."
                 sleep "${RETRY_SLEEP_SECONDS:-20}"
