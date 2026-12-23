@@ -64,6 +64,18 @@ or `exm-`/`exr-` opener, where the test is checkable; elsewhere
 report it as a suggestion. Do not flag a generic or unique
 referent ("the mean", "the normal distribution"), a term linked
 to its definition, or a phrase the same sentence introduces.
+A personal pronoun ("it", "its", "they", "them", "their") is held
+to a stricter test: its antecedent is in the same div, because a
+div can be linked to and read without the ones before it (gha#1957;
+psw's "Do not presuppose what the reader has not encountered"). So
+"James et al. writes the relationship between them as" in a
+solution whose "them" is named only in the exercise is a finding:
+name the noun. It is blocking in the div's first sentence and a
+suggestion elsewhere. Do not flag a pronoun whose antecedent comes
+earlier in the same sentence or in the div's title, a pronoun that
+points ahead within its sentence ("When it converges, the sequence
+..."), or "it" with no referent ("it follows that", "it is
+enough to").
 (10) Report as a suggestion, never as blocking, wording that
 asserts a result the page has not computed, proved or cited,
 such as "the important features" before any importance is
@@ -174,6 +186,18 @@ only a common idea) with no credit anywhere, and a credit the PR description giv
 for a page that the page itself omits when the check did not
 run. Name the source when you can identify it. Do not ask for a
 credit to the group's own work, which is never credited.
+(16) A definition states only the conditions it uses (gha#2021;
+psw's "State only the conditions a definition uses"). For each
+condition in a `#def-` div that the diff adds or edits, ask what
+fails without it: an expression that has no meaning, or an object
+the term should not cover. When nothing fails, report the condition
+as a suggestion, never as blocking, and say which result on the
+page uses it, so that it can move to that result's hypotheses. For
+example, the bias of an estimator needs an expectation that exists,
+and not a new outcome that is independent of the training set. Do
+not flag a condition that only fixes the setting or the type of a
+symbol ("Let $\vx$ be a vector"), or one that the cited source
+makes part of the definition.
 
 **Watch for AI hallucinations.** This diff may be partly
 machine-authored, so scrutinize it for confident-but-fabricated
