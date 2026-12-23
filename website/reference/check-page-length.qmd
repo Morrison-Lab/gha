@@ -51,6 +51,10 @@ A page the diff did not touch is not reflagged, so nothing is swept.
 An include line whose only change is the folder of a file that moved
 does not count as an added line,
 because the page includes the same file as before.
+Neither does one that only writes the path another way,
+such as `/_subfiles/_x.qmd` for `_subfiles/_x.qmd`,
+when both paths name the same file.
+Including a file a second time still counts.
 `<!-- check-page-length: allow -->` anywhere in the page's own file exempts it.
 
 With no `base-ref`, or when the diff cannot be computed,

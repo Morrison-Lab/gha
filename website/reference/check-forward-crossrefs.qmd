@@ -116,6 +116,9 @@ When the config is missing or its sidebar lists no pages,
 it also skips:
 with a warning when `base-ref` is non-empty or `whole-tree` is `'true'`,
 and with a plain log line otherwise.
+[`content-checks.yml`](content-checks.qmd) runs this check too,
+in repositories that may have no sidebar,
+so there a missing `_quarto-website.yml` or sidebar gets the log line.
 When the merge base cannot be read,
 or its sidebar config lists no pages,
 it skips with a warning,
@@ -143,7 +146,7 @@ so the check warns rather than fails by default.
 | `div-prefixes` | string  | `'exr exm sol def thm lem cor prp'` | Id prefixes of the divs whose citations of a label further down the same page are checked. A prefix that is not a standard Quarto one is also matched as a label and as a citation. |
 | `mentions`     | boolean | `true`        | Also report plain mentions of terms defined later. |
 | `mention-min-words` | string | `'2'`    | The fewest words a term needs for its mentions to be reported. |
-| `prior-repos`  | string  | `''`          | Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. |
+| `prior-repos`  | string  | `''`          | Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. The check clones each one, and fails when it cannot. |
 | `later-sites`  | string  | `''`          | Space-separated sites later in the course sequence, each a lab site's name (`sds`) or a base URL. A link to one is reported. |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) whose findings are not reported; their files are still read for definitions. |
 | `submodules`   | string  | `'true'`      | Passed to `actions/checkout`, so a page that includes a subfile from a submodule is read with it. |

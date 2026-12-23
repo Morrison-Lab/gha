@@ -9,9 +9,6 @@
 name: Check sources record
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
@@ -22,9 +19,10 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-sources-record.yml@v3
-    # with:
-    #   pages: 'chapters/*.qmd'              # pages that need a sources row
-    #   sources-file: 'data/sources.csv'     # the sources record
-    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
-    #   fail: true                           # set false to warn only (defaults to true)
-    #   whole-tree: true                     # check every page, not only a PR's new ones
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # pages: 'chapters/*.qmd'              # pages that need a sources row
+      # sources-file: 'data/sources.csv'     # the sources record
+      # paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+      # fail: true                           # set false to warn only (defaults to true)

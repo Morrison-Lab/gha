@@ -5,22 +5,24 @@
 # Each part asks for one thing.
 # <!-- single-ask-ok: reason --> exempts a part.
 # On an exercise it goes on the opening fence or on the line before the fence.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check single-ask parts
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-single-ask-parts.yml@v3
-    # with:
-    #   globs: '*.qmd'                         # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   python-version: '3.x'                  # Python used to run the check
-    #   fail: true                             # block instead of warn (defaults to false)
-    #   whole-tree: true                       # scan every part, not just those a PR touches
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # python-version: '3.x'                  # Python used to run the check
+      # fail: true                             # block instead of warn (defaults to false)
