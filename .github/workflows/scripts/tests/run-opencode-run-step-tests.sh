@@ -33,6 +33,19 @@ if [[ ! -s "$tmp/run-step.sh" ]]; then
 fi
 bash -n "$tmp/run-step.sh" || { echo "FAIL: extracted script does not parse" >&2; exit 1; }
 
+# --- permissions --------------------------------------------------------
+# gha#2673: every permission the reviewer must not have is an explicit
+# `deny`. One left at its `ask` default ends a headless run with exit 0 and
+# no review as soon as the agent needs it.
+config=$(sed -n "s/^          OPENCODE_CONFIG_CONTENT: '\(.*\)'\$/\1/p" "$workflow")
+for perm in edit webfetch bash external_directory; do
+  if [[ "$(jq -r --arg p "$perm" '.permission[$p]' <<< "$config")" != deny ]]; then
+    echo "FAIL [permissions]: $perm is not denied in OPENCODE_CONFIG_CONTENT: '$config'" >&2
+    exit 1
+  fi
+done
+echo "pass [permissions]"
+
 # --- stubs --------------------------------------------------------------
 # Stub curl: emits an "installer" that writes a fake opencode CLI which
 # fails per its state file: one line per attempt naming the failure kind to

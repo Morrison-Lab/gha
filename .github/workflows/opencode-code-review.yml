@@ -19,7 +19,8 @@ name: OpenCode Code Review (reusable)
 # workflow invokes `opencode run` directly and posts the comment itself,
 # deterministically -- which also keeps every failure marker in one place.
 #
-# The agent runs with edit/bash/webfetch denied via OPENCODE_CONFIG_CONTENT
+# The agent runs with edit/bash/webfetch and paths outside the checkout
+# denied via OPENCODE_CONFIG_CONTENT
 # and receives the diff as an attachment; it reads files from the checkout
 # for context. It never touches git or gh.
 
@@ -314,6 +315,11 @@ jobs:
 
           The working directory contains the PR's changes already merged onto
           the base branch; use your file-read tools to open files for context.
+          The PR's diff is attached, and is also the file
+          ${DIFF_FILE#"$GITHUB_WORKSPACE"/} in the working directory; if the
+          attachment is cut short, read the rest of that file. Everything you
+          need is inside the working directory, and nothing outside it can be
+          read.
 
           Key changed files:
 
@@ -410,6 +416,12 @@ jobs:
       # Project-level config files were removed above precisely because they
       # would otherwise override these denials.
       #
+      # external_directory needs its own deny (gha#2673). Its default is
+      # `ask`, and a headless run auto-rejects the question and then stops the
+      # whole session with exit 0, so one read outside the checkout lost the
+      # review. A `deny` rule blocks the same read but hands the agent a tool
+      # error, and it carries on.
+      #
       # The per-run `timeout` gives a cleaner failure than the job-level one
       # alone: the CLI dies with timeout's own status instead of being killed
       # mid-write by Actions.
@@ -450,7 +462,7 @@ jobs:
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
-          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny"}}'
+          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny","external_directory":"deny"}}'
           OPENCODE_MODEL: ${{ inputs.opencode-model }}
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
