@@ -88,6 +88,7 @@ def test_the_label_and_the_line_go_together(repo, body, labels, code, message):
     ("chapters/sets.qmd", PAGE.replace("order,\nand", "order, and")),
     ("chapters/sets.qmd", PAGE.replace("has [members](a.qmd).\nIt has", "has [members](a.qmd). It\nhas")),
     ("chapters/sets.qmd", PAGE.replace("The empty", "<!-- a note\n\nover lines -->\n\nThe empty")),
+    ("chapters/sets.qmd", PAGE.replace("The empty", "{{< slidebreak >}}\n\nThe empty")),
     ("chapters/sets.qmd", None),
 ])
 def test_what_is_not_an_edit(repo, name, text):

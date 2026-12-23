@@ -60,6 +60,8 @@ _DEFAULT_FAIL = True
 ERRATA_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Errata(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$", re.I | re.M)
 CORRECTION_RE = re.compile(r"\[.+?\]\(https?://[^)\s<>]+\):\s*\S")
 NONE_RE = re.compile(r"none\b[\s:;,.()–—-]*(.*)", re.I)
+# A slide or page break changes the layout, not what the page says.
+BREAK_RE = re.compile(r"\{\{<\s*(?:slide|page)break\s*>\}\}")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s>\"']+)[^>]*>\}\}")
 FORM = "Errata: [Page title](https://<site>/<page>.html): what changed."
 
@@ -122,6 +124,7 @@ def words(lines: List[str], dropped: Set[int], settled: Set[str]) -> List[str]:
 
     def flush() -> None:
         text = mdmask.replace_comments("\n".join(prose))
+        text = BREAK_RE.sub("", text)
         text = INCLUDE_RE.sub(lambda m: "" if Path(m.group(1)).name in settled else m.group(0), text)
         # In one line, so that a link whose text wraps is still a link.
         out.extend(diffscope.strip_links(" ".join(text.split())).split())
