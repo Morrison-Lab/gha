@@ -1,0 +1,138 @@
+name: pkgdown site (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: >-
+          Path to the R package root (the directory holding DESCRIPTION).
+          Defaults to the repository root.
+        type: string
+        default: '.'
+      extra-packages:
+        description: >-
+          Extra R packages for the build, separated by commas or line breaks.
+          pkgdown and the packages DESCRIPTION's `Config/Needs/website` names
+          are always installed. On the cluster, each is a CRAN name or
+          `owner/repo`.
+        type: string
+        default: ''
+      deploy:
+        description: >-
+          Push the built site to the `gh-pages` branch. It is pushed only from
+          the default branch or a tag, never from a pull request. Set `false`
+          to build without deploying.
+        type: boolean
+        default: true
+      cluster-check:
+        description: >-
+          Build the site on a WWU CS cluster node through `condor-batch`
+          instead of on the runner (gha#2018). Default off. Needs a lab runner
+          with the cluster ssh key (`cluster-runs-on`, or `vars.CI_RUNNER`) and
+          an image. The dependencies are installed into a library inside the
+          job, with no GitHub token, so a package from a private repository
+          cannot be installed there. On a private repository the build also
+          goes to the cluster when the `CI_CLUSTER_CHECK` variable is `true`,
+          and the image inputs fall back to `CI_CLUSTER_RPKG_IMAGE` and
+          `CI_CLUSTER_RPKG_IMAGE_FILE`.
+        type: boolean
+        default: false
+      cluster-runs-on:
+        description: >-
+          Runner label for a cluster build. Empty uses `vars.CI_RUNNER_CLUSTER`,
+          then `vars.CI_RUNNER`, on a private repository only.
+        type: string
+        default: ''
+      cluster-head:
+        description: >-
+          Cluster head (or space-separated list of heads) for a cluster build.
+          Empty spreads jobs over cse-head and csci-head, plus the csci-lab
+          desktop pool (port 922) when an image file is set.
+        type: string
+        default: ''
+      cluster-image:
+        description: Apptainer image on the cluster home that a cluster build runs in. Empty uses `vars.CI_CLUSTER_RPKG_IMAGE`.
+        type: string
+        default: ''
+      cluster-image-file:
+        description: The same image on the runner, for heads without the cluster home. Empty uses `vars.CI_CLUSTER_RPKG_IMAGE_FILE`.
+        type: string
+        default: ''
+
+jobs:
+  build:
+    # A build off the cluster always runs on a GitHub-hosted runner, because
+    # CI rendering on the self-hosted ones is banned (gha#2108).
+    runs-on: ${{ (inputs.cluster-check || (github.event.repository.private && vars.CI_CLUSTER_CHECK == 'true')) && (inputs.cluster-runs-on || (github.event.repository.private && vars.CI_RUNNER_CLUSTER) || (github.event.repository.private && vars.CI_RUNNER)) || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the pkgdown site
+        id: pkgdown
+        uses: Morrison-Lab/gha/pkgdown@v3
+        with:
+          path: ${{ inputs.path }}
+          extra-packages: ${{ inputs.extra-packages }}
+          cluster-build: ${{ inputs.cluster-check || (github.event.repository.private && vars.CI_CLUSTER_CHECK == 'true') }}
+          cluster-head: ${{ inputs.cluster-head || ((inputs.cluster-image-file || vars.CI_CLUSTER_RPKG_IMAGE_FILE) != '' && 'cse-head.cluster.cs.wwu.edu csci-head.cluster.cs.wwu.edu csci-lab-head.cs.wwu.edu:922' || 'cse-head.cluster.cs.wwu.edu csci-head.cluster.cs.wwu.edu') }}
+          cluster-image: ${{ inputs.cluster-image || vars.CI_CLUSTER_RPKG_IMAGE }}
+          cluster-image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_RPKG_IMAGE_FILE }}
+
+      - name: Upload the site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pkgdown-site
+          path: ${{ steps.pkgdown.outputs.site }}
+          # .nojekyll keeps GitHub Pages from running Jekyll on the site.
+          include-hidden-files: true
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    # A pull_request_target run has the default branch as its ref, so it is
+    # excluded by name.
+    if: ${{ inputs.deploy && !startsWith(github.event_name, 'pull_request') && (github.ref_name == github.event.repository.default_branch || github.ref_type == 'tag') }}
+    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    # The group quarto-publish deploys in, so two main-site pushes to one
+    # gh-pages branch never run at once.
+    concurrency:
+      group: gh-pages-main
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    # Turn off any credential helper the runner's own git config sets: a stale
+    # cache daemon's socket fails the push (see quarto-publish.yml).
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: credential.helper
+      GIT_CONFIG_VALUE_0: ""
+    steps:
+      # The deploy action pushes from a git working copy, so check out first.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Download the site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: pkgdown-site
+          path: _pkgdown_site
+
+      - name: Deploy to gh-pages
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
+        with:
+          folder: _pkgdown_site
+          branch: gh-pages
+          # Keep the files this build did not make, as r-lib's example does:
+          # the release site and the development site under dev/ come from
+          # different runs, and pull request previews live beside them.
+          clean: false
+          # Rebase and retry on a rejected push rather than overwrite a
+          # preview committed in between.
+          force: false

@@ -12,6 +12,8 @@ script diffs that commit against `HEAD` (as `prune-stale-freeze.py` does) and
 lists the pages to re-render: each page that changed, plus each page that
 includes a changed file or names a changed non-page file (itself or through a
 script, see `stale_names` in the pruner), plus each page that
+embeds or reads in code a changed page or notebook, itself or through a script
+it names (`_named_files.py`, gha#2629), plus each page that
 `PAGE_DEPENDENCIES` declares for a changed path. That covers a page that loads
 files the include walker cannot see, such as subfiles read with
 `knitr::knit_child()` from a path built at render time (lds#3825).
@@ -42,13 +44,11 @@ preview may leave old on an unchanged page must be right there. The script then
 also chooses `full` when the project is a book, whose numbering runs across
 pages, when the caller's own workflow file changed, when a page is new, and when a page's front matter or title changed,
 since other pages' navigation and listings show those. It renders each page
-with a `listing:` too when any page changed, after the pages it lists. A page
-that embeds another page, or names one or a script other than in a link, counts
-as reading that file (`_named_files.py`), and a changed page-type file that no
-page is known to read chooses `full`. So does a changed script, and a file other
-than a page that is named by a script no page is known to use, because a page can load
-a script without its file name (`import utils`). A pair in `PAGE_DEPENDENCIES`
-answers for its files instead.
+with a `listing:` too when any page changed, after the pages it lists. A changed
+page-type file that no page is known to read chooses `full`. So does a changed
+script, and a file other than a page that is named by a script no page is known to
+use, because a page can load a script without its file name (`library(pkg)`). A
+pair in `PAGE_DEPENDENCIES` answers for its files instead.
 
 The planned pages' frozen results are removed, so none from before the change
 can outlive the render.
@@ -338,11 +338,10 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
         if reason is not None:
             return "full", reason, []
 
-    deps = {page: pruner.dependencies(page, project_dir) for page in inputs}
-    if whole_site:
-        candidates = list_named_candidates(repo_root, pruner)
-        deps = {page: with_named_files(page, files, candidates, project_dir, repo_root, pruner)
-                for page, files in deps.items()}
+    candidates = list_named_candidates(repo_root, pruner)
+    deps = {page: with_named_files(page, pruner.dependencies(page, project_dir), candidates,
+                                   project_dir, repo_root, pruner)
+            for page in inputs}
     reachable = set().union(*deps.values()) if deps else set()
     texts = []
     for dep in reachable:
@@ -414,9 +413,10 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
             print(f"{len(linked)} more page(s) refer to an id that moved.")
         stale += linked
     listings = []
-    if whole_site and stale:
+    if stale:
         listings = [page for page in inputs
-                    if LISTING_RE.search(front_matter(read_text(page) or ""))]
+                    if (whole_site or page in stale)
+                    and LISTING_RE.search(front_matter(read_text(page) or ""))]
     stale = [page for page in stale if page not in listings]
     if len(stale) + len(listings) > max_pages:
         return "full", f"{len(stale) + len(listings)} pages are stale (more than {max_pages})", []

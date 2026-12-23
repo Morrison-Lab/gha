@@ -85,6 +85,8 @@ elif [ ${#FORMAT_LIST[@]} -eq 0 ] && [ "$DROPPED_FORMATS" -gt 0 ]; then
   echo "Every format in formats is also in per-file-formats; rendering one file at a time only."
 elif [ ${#FORMAT_LIST[@]} -eq 0 ]; then
   # Single render invocation
+  QUARTO_PROFILE="${RENDER_PROFILE:-${QUARTO_PROFILE:-}}" \
+    python3 "$(dirname "$REDIRECT_STUBS_SCRIPT")/per_file/warn_slides_first.py" "$PROJECT_PATH"
   quarto render "$PROJECT_PATH" "${PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" 2>&1 | tee "$LOG_FILE"
 else
   # Per-format split render. Each later render deletes the `site_libs`

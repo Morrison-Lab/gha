@@ -52,6 +52,13 @@ runs:
       shell: bash
       run: echo 'APT::Install-Recommends "false";' | sudo tee /etc/apt/apt.conf.d/99-no-install-recommends
 
+    # setup-r installs system packages, which stall when the
+    # runner's default Ubuntu mirror is slow (gha#2626).
+    - name: Pick a fast apt mirror
+      if: steps.toolchain.outputs.sudo == 'true' || steps.toolchain.outputs.r != 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
+
     - name: Set up R
       if: steps.toolchain.outputs.sudo == 'true' || steps.toolchain.outputs.r != 'true'
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0

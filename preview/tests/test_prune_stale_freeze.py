@@ -7,6 +7,7 @@ read. Each is paired with a control that keeps an unrelated page frozen, so a
 script that simply wipes everything cannot pass.
 """
 
+import json
 import os
 import subprocess
 
@@ -327,3 +328,107 @@ def test_malformed_pair_fails(pruner, monkeypatch, repo_factory):
 
     with pytest.raises(ValueError, match="only-one-field"):
         run(pruner, monkeypatch, work, key_for(source))
+
+
+def frozen_after(pruner, monkeypatch, work, pages, change):
+    """Commit `pages`, freeze them, apply `change`, prune; the pages still frozen."""
+    source = commit(work, "site")
+    for page in pages:
+        write(work, f"_freeze/chapters/{page}/execute-results/html.json", "{}")
+    change()
+    commit(work, "edit")
+    run(pruner, monkeypatch, work, key_for(source))
+    return frozen(work)
+
+
+@pytest.mark.parametrize("use", [
+    '```{python}\nprint(open("NEWS.md").read())\n```',
+    '```{r}\nreadLines("NEWS.md")\n```',
+    "{{< embed NEWS.md >}}",
+    '```{r}\nsource("show-news.R")\n```',
+])
+@pytest.mark.parametrize("deleted", [False, True])
+def test_changed_page_file_unfreezes_the_page_that_shows_it(
+    pruner, monkeypatch, repo_factory, use, deleted
+):
+    """gha#2629: `NEWS.md` could be a page, so its name alone counted for nothing."""
+    work = repo_factory(published=None)
+    write(work, "chapters/NEWS.md", "Old news.\n")
+    write(work, "chapters/show-news.R", 'cat(readLines("NEWS.md"))\n')
+    write(work, "chapters/shows.qmd", f"# Shows\n\n{use}\n")
+    write(work, "chapters/links.qmd", "# Links\n\nSee [the news](NEWS.md).\n")
+
+    def change():
+        if deleted:
+            (work / "chapters/NEWS.md").unlink()
+        else:
+            write(work, "chapters/NEWS.md", "New news.\n")
+
+    assert frozen_after(pruner, monkeypatch, work, ("shows", "links"), change) == {"links"}
+
+
+@pytest.mark.parametrize("statement", [
+    "import utils", "import os, tools.utils as u", "from tools import utils", "  from tools.utils import load",
+    "from tools import (  # both (of them)\n    other,\n    utils,\n)", "import os, \\\n    utils",
+    "import os; import utils", 'importlib.import_module("tools.utils")',
+])
+@pytest.mark.parametrize("changed", ["tools/utils.py", "data/x.csv"])
+def test_changed_module_unfreezes_the_page_that_imports_it(
+    pruner, monkeypatch, repo_factory, statement, changed
+):
+    """The page never writes the module's file name."""
+    work = repo_factory(published=None)
+    write(work, "tools/utils.py", 'def load():\n    return open("data/x.csv").read()\n')
+    write(work, "data/x.csv", "1\n")
+    write(work, "chapters/shows.qmd", f"# Shows\n\n```{{python}}\n{statement}\n```\n")
+    write(work, "chapters/other.qmd", "# Other\n\nThe utils import nothing.\n")
+
+    def change():
+        write(work, changed, "# 2\n")
+
+    assert frozen_after(pruner, monkeypatch, work, ("shows", "other"), change) == {"other"}
+
+
+@pytest.mark.parametrize("cell", [
+    'u <- reticulate::import("utils")', 'reticulate::py_run_string("import utils")',
+])
+def test_changed_module_unfreezes_the_r_page_that_imports_it(
+    pruner, monkeypatch, repo_factory, cell
+):
+    work = repo_factory(published=None)
+    write(work, "utils.py", "x = 1\n")
+    write(work, "chapters/shows.qmd", f"# Shows\n\n```{{r}}\n{cell}\n```\n")
+
+    def change():
+        write(work, "utils.py", "x = 2\n")
+
+    assert frozen_after(pruner, monkeypatch, work, ("shows",), change) == set()
+
+
+@pytest.mark.parametrize(("kind", "kept"), [("code", set()), ("markdown", {"shows"})])
+def test_a_notebook_counts_by_its_code_cells(pruner, monkeypatch, repo_factory, kind, kept):
+    work = repo_factory(published=None)
+    write(work, "utils.py", "x = 1\n")
+    cell = {"cell_type": kind, "source": ["import os\n", "import utils\n"]}
+    write(work, "chapters/shows.ipynb", json.dumps({"cells": [cell]}))
+
+    def change():
+        write(work, "utils.py", "x = 2\n")
+
+    assert frozen_after(pruner, monkeypatch, work, ("shows",), change) == kept
+
+
+def test_changed_data_behind_a_sourced_script_unfreezes_the_page(
+    pruner, monkeypatch, repo_factory
+):
+    """The page names only the script, and the script names the data."""
+    work = repo_factory(published=None)
+    write(work, "R/load.R", 'x <- read.csv("data/x.csv")\n')
+    write(work, "data/x.csv", "1\n")
+    write(work, "chapters/shows.qmd", '# Shows\n\n```{r}\nsource("../R/load.R")\n```\n')
+    write(work, "chapters/other.qmd", "# Other\n")
+
+    def change():
+        write(work, "data/x.csv", "2\n")
+
+    assert frozen_after(pruner, monkeypatch, work, ("shows", "other"), change) == {"other"}
