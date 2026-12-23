@@ -1,0 +1,109 @@
+---
+title: "check-back-references.yml"
+---
+
+Diff-scoped, warn-only heuristic check for psw's rule
+[Link liberally](https://morrison-lab.github.io/psw/chapters/citations-evidence.html#link-liberally):
+a sentence that says the notes already did something
+links to the place that did it.
+A reader who skipped that place can then go there,
+and a writer who looks for it finds out whether any place did the work.
+The motivating sentence was in Morrison-Lab/lds:
+
+> Everything in this lecture is built on a linear (strictly, affine) classifier
+> these notes have already fit.
+
+No page of those notes held that fit.
+
+## What it flags
+
+In the prose of `.qmd` files,
+a sentence with no link, citation, or cross-reference that holds one of these:
+
+- "we have shown", "we already know", "we showed earlier",
+  or "you fit this model earlier",
+  except after a word such as "if", "once", or "suppose"
+  with no comma between them;
+- "these notes have already fit",
+  and the same with this chapter, page, section, lecture, lesson, course, or book;
+- "as we saw", "as shown earlier", "the previously defined loss",
+  or "the rule derived earlier";
+- "the previous exercise", "both earlier examples", or "the last lecture";
+- "as before", except in a comparison such as "as close as before".
+
+The words "already" and "earlier" are not flagged alone.
+Of 194 lds lines that hold one of the words in the issue,
+nearly all say nothing about the notes,
+as in "the curve is already close to 0".
+
+It skips code, math, comments, front matter, headings, tables,
+blockquotes, quotations in double quotes,
+and a paragraph with a counter-example mark (the cross emoji).
+
+## Writer instruction
+
+Find the place that did the work, and read it.
+
+- If it did what the sentence says,
+  link the words that name the work to it,
+  as in `the Auto data from @exr-plots`.
+- If no place did it, the claim is false.
+  State the fact or the assumption instead.
+- If a link would not help, as when the sentence is not about the notes,
+  add `<!-- back-reference-ok: reason -->` to the paragraph, on one line.
+  The reason is required.
+
+## Reviewer instruction
+
+The check sees that a link is missing.
+It cannot see that a link goes to the right place,
+or that the place did the work,
+so follow the link and confirm both.
+It also passes a sentence whose only link is to something else,
+such as "we showed earlier that
+the `[estimator](...)` is unbiased",
+and a claim in other words, such as "recall the fit".
+Accept a `back-reference-ok` comment only when
+its reason says why no link would help.
+
+## Measurements
+
+Measured 2026-12-22 with `whole-tree: true`:
+
+| Repository | Findings |
+| --- | --- |
+| Morrison-Lab/lds | 13 |
+| Morrison-Lab/rme | 6 |
+| Morrison-Lab/psw | 3 |
+| Morrison-Lab/mds, pds, mcs, dsc | 0 |
+
+Read by hand, 8 of the 13 in lds name earlier work that a link would help find,
+such as "Use the Auto data frame from the previous exercises."
+In psw, a guide about writing, one of the 3 does.
+So the check warns by default.
+In a repository whose annotation gate fails on warnings,
+a finding still blocks the pull request that adds it.
+
+## Scope
+
+A paragraph or list item is checked when the pull request adds a line in it.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+With no base to diff against,
+the check skips instead of scanning the whole tree.
+
+## Inputs
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
+| `paths-ignore` | none | Comma or newline separated globs to skip |
+| `fail` | `false` | Fail on a finding; `false` warns |
+| `whole-tree` | `false` | Check every paragraph, to measure a corpus |
+| `python-version` | `3.x` | Python version |
+| `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
+
+## Usage
+
+Copy `examples/check-back-references.yml` to
+`.github/workflows/check-back-references.yml`.
