@@ -6,7 +6,10 @@ description: >-
   run link; a failed or empty run posts a "> [!CAUTION] **OpenCode review
   failed:**" comment carrying the classifier's advice and the raw CLI
   output. A completed run whose text states no verdict, or a clean verdict
-  with nothing behind it, is a failed run too (gha#2558). The failure marker phrase is load-bearing --
+  with nothing behind it, is a failed run too (gha#2558). A run that stopped
+  at the account's usage limit (`limited: 'true'`) is waived instead: it
+  posts a "> [!NOTE] **OpenCode review waived:**" comment quoting the CLI's
+  reason, with no error annotation (psw#908). The failure marker phrase is load-bearing --
   classify-review-delivery.sh keys on it -- so it is composed here, in one
   place. Meant to be called from opencode-code-review.yml right after the
   headless `opencode run` step. Requires `issues: write` on the calling job
@@ -45,6 +48,19 @@ inputs:
     description: Model label shown in the review footer.
     required: false
     default: 'opencode/big-pickle'
+  limited:
+    description: >-
+      'true' when the run's last attempt reached the account's usage limit
+      with no other model to try. A failed run is then `waived`, not
+      `failed`.
+    required: false
+    default: 'false'
+  limit-reason:
+    description: >-
+      The CLI's one-line reason for the usage limit, links removed, quoted
+      in the waiver comment. May be empty.
+    required: false
+    default: ''
   entity-number:
     description: >-
       PR number to comment on (`gh issue comment` accepts PR numbers).
@@ -71,7 +87,9 @@ inputs:
 
 outputs:
   kind:
-    description: '`review` when the run delivered a supported review, else `failed`.'
+    description: >-
+      `review` when the run delivered a supported review, `waived` when it
+      stopped at the account's usage limit, else `failed`.
     value: ${{ steps.report.outputs.kind }}
   body-file:
     description: Path to the composed comment body.
@@ -98,6 +116,10 @@ runs:
         NAMES_FILE: ${{ inputs.names-file }}
         DIFF_TRUNCATED: ${{ inputs.diff-truncated }}
         MODEL: ${{ inputs.model }}
+        LIMITED: ${{ inputs.limited }}
+        # Provider text, so it reaches the script through env and is fenced
+        # in the comment, never interpolated into the script body.
+        LIMIT_REASON: ${{ inputs.limit-reason }}
         ENTITY_NUMBER: ${{ inputs.entity-number }}
         RUN_URL: ${{ inputs.run-url }}
         DRY_RUN: ${{ inputs.dry-run }}
@@ -142,7 +164,11 @@ runs:
           ERROR_OUTPUT=''
         fi
 
-        classified="$(bash "$CLASSIFY_SCRIPT" "$EXIT_CODE" "$review_bytes")"
+        limited=false
+        if [[ "$LIMITED" == true ]]; then
+          limited=true
+        fi
+        classified="$(bash "$CLASSIFY_SCRIPT" "$EXIT_CODE" "$review_bytes" "$limited")"
         kind="$(sed -n '1s/^kind=//p' <<<"$classified")"
         headline="$(sed -n '2s/^headline=//p' <<<"$classified")"
         advice="$(tail -n +4 <<<"$classified")"
@@ -166,10 +192,18 @@ runs:
         fi
         echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
-        if [[ "$kind" != "review" && "$DRY_RUN" != "true" ]]; then
+        if [[ "$DRY_RUN" != "true" ]]; then
           # headline is composed from fixed strings plus the numeric exit
           # code, never the model's text, so it is safe in an annotation.
-          echo "::error::$headline"
+          # A waiver is a notice: a warning or error would redden a
+          # caller's annotation-gate over the account's state (psw#908).
+          # The waiver notice is spelled out, not taken from $headline, so the
+          # annotation-gate tests can match it against default-allow.
+          if [[ "$kind" == "waived" ]]; then
+            echo "::notice::OpenCode review waived: the account's usage limit was reached."
+          elif [[ "$kind" != "review" ]]; then
+            echo "::error::$headline"
+          fi
         fi
 
         body_file="$(mktemp)"
@@ -195,6 +229,18 @@ runs:
               printf ' | names %s changed files' "$coverage"
             fi
             printf '\n'
+          elif [[ "$kind" == "waived" ]]; then
+            printf '> [!NOTE]\n> **%s**\n\n' "$headline"
+            printf '%s\n\n' "$advice"
+            if [[ -n "$LIMIT_REASON" ]]; then
+              reason_body="$(truncate_to_bytes "$LIMIT_REASON" "$MAX_ERROR_BYTES")"
+              reason_fence="$(fence_for "$reason_body")"
+              printf 'For the last model, the CLI reported:\n\n%stext\n%s\n%s\n\n' \
+                "$reason_fence" "$reason_body" "$reason_fence"
+            fi
+            if [[ -n "$RUN_URL" ]]; then
+              printf '[View run](%s)\n' "$RUN_URL"
+            fi
           else
             printf '> [!CAUTION]\n> **%s**\n\n' "$headline"
             printf '%s\n\n' "$advice"

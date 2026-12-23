@@ -91,6 +91,7 @@ inputs:
       ^PR #\d+ (is closed or merged|edits workflow files|targets base .+); skipping review dispatch\b
       ^PR #\d+ is from a fork \(.+\); dispatching\b
       ^OpenCode attempt \d+/\d+ .+; retrying( with \S+)?\.$
+      ^OpenCode review waived: the account's usage limit was reached\.$
       ^Due to capacity constraints, jobs targeting macOS \S+ runners may experience longer queue times\.$
   job-name:
     description: >-

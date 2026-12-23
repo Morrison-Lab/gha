@@ -35,6 +35,12 @@ inputs:
       Fail the action when an unexplained analysis choice is found (else
       non-blocking). Defaults to 'true'.
     default: 'true'
+  model-settings:
+    description: >-
+      Also warn about a number given to a model setting, as in
+      `LogisticRegression(C=1e6)` or `max_depth=4`, that the prose never
+      explains. It only warns, whatever `fail` says.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -51,4 +57,5 @@ runs:
         UAC_GLOBS: ${{ inputs.globs }}
         UAC_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         UAC_FAIL: ${{ inputs.fail }}
+        UAC_MODEL_SETTINGS: ${{ inputs.model-settings }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-unexplained-choices.py"

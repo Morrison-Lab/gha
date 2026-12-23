@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-cross-site-links.yml in your repo.
+# Diff-scoped check: flags a link to a label on another lab site that uses the
+# full address, on lines a PR adds, and suggests the short form that the
+# cross-site-xrefs.lua filter reads, such as `[function](@mcs:def-function)`.
+# Quiet in a project that does not load that filter. Warns by default.
+# It needs only contents: read, granted on the job.
+name: Check cross-site links
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-cross-site-links.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: true                              # block instead of warn (defaults to false)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)

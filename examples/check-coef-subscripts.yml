@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-coef-subscripts.yml in your repo.
+# Diff-scoped check: flags a numbered coefficient of a covariate named with a
+# letter, such as `\hcoef{1} w`, on lines a PR adds, and asks for the letter as
+# the subscript, `\hcoef{w} w`. Warns by default; only added lines count.
+# It needs only contents: read, granted on the job.
+name: Check numbered coefficients of letter-named covariates
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-coef-subscripts.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # macros: '\coef \hcoef \Coef'         # the coefficient macros to read
+      # fail: true                             # block on a finding (defaults to false)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)

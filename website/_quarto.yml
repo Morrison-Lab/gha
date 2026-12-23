@@ -191,6 +191,8 @@ website:
           - reference/check-index-parens.qmd
           - reference/check-number-sets.qmd
           - reference/check-raw-operatorname.qmd
+          - reference/check-coef-subscripts.qmd
+          - reference/check-cross-site-links.qmd
           - reference/check-bare-mid.qmd
           - reference/check-recall-links.qmd
           - reference/check-undefined-notation.qmd
