@@ -759,6 +759,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-simulated-data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-simulated-data.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-nested-python-calls.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-nested-python-calls.yml</span></a>
   </div>
@@ -1133,6 +1139,12 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-joined-clauses.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-joined-clauses.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-back-references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-back-references.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1640,6 +1652,7 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#how-it-works" id="toc-how-it-works" class="nav-link active" data-scroll-target="#how-it-works">How it works</a></li>
+  <li><a href="#quarto-sites" id="toc-quarto-sites" class="nav-link" data-scroll-target="#quarto-sites">Quarto sites that are also R packages</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1680,8 +1693,13 @@ cookieconsent.run({
 <section id="how-it-works" class="level2">
 <h2 class="anchored" data-anchor-id="how-it-works">How it works</h2>
 <p>The reusable workflow checks out the <strong>PR head</strong> when <code>scope</code> is <code>changed-files</code> (the changed-file set comes from the GitHub “list PR files” API, whose paths are relative to the head commit) and <code>github.sha</code> otherwise (the merge commit on a <code>pull_request</code> event, matching the r-lib example and the qwt/qbt whole-project workflows). It then sets up R, installs lintr from CRAN, optionally installs the package (so <code>object_usage_linter</code> can resolve the package’s own functions; skipped when <code>path</code> has no <code>DESCRIPTION</code>), and runs lintr at the requested scope.</p>
-<p><code>changed-files</code> requires a <code>pull_request</code> event. It lints with <code>lint_package()</code> when <code>path</code> holds a <code>DESCRIPTION</code> (the rpt form) and with <code>lint_dir()</code> otherwise (the win/qwt form). Unchanged files are passed as lintr <code>exclusions</code>, including dotfiles, so an unchanged <code>.lintr.R</code> is not re-linted on every PR. The GitHub API call uses <code>.limit = Inf</code> so a PR that changes more files than one API page is not silently under-linted.</p>
+<p><code>changed-files</code> requires a <code>pull_request</code> event. It lints with <code>lint_package()</code> when <code>path</code> holds a <code>DESCRIPTION</code> (the rpt form) and with <code>lint_dir()</code> otherwise (the win/qwt form); <code>linter-call</code> picks one of them directly. Unchanged files are passed as lintr <code>exclusions</code>, including dotfiles, so an unchanged <code>.lintr.R</code> is not re-linted on every PR. The GitHub API call uses <code>.limit = Inf</code> so a PR that changes more files than one API page is not silently under-linted.</p>
 <p><code>package</code> and <code>project</code> can run on <code>push</code> as well as <code>pull_request</code>.</p>
+</section>
+<section id="quarto-sites" class="level2">
+<h2 class="anchored" data-anchor-id="quarto-sites">Quarto sites that are also R packages</h2>
+<p><code>lint_package()</code> reads only a package’s own directories: <code>R/</code>, <code>tests/</code>, <code>inst/</code>, <code>vignettes/</code>, <code>data-raw/</code>, <code>demo/</code>, and <code>exec/</code>. A Quarto site with a <code>DESCRIPTION</code> keeps its R chunks elsewhere, such as in <code>chapters/*.qmd</code>, so the default never lints them. Set <code>linter-call: 'dir'</code> to lint every changed file lintr can read, in any directory.</p>
+<p>That setting still reports every lint in a changed page, old ones included. To report only the lints on lines the pull request changed, use <a href="../reference/lint-changed-lines.html"><code>lint-changed-lines.yml</code></a> with a <code>file-pattern</code> that matches <code>.qmd</code> files instead. Pick <code>linter-call: 'dir'</code> for a site whose pages are already free of lints, and <code>lint-changed-lines.yml</code> for one with a backlog.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1708,60 +1726,66 @@ cookieconsent.run({
 <td>Path to the R package or project root (the directory holding <code>DESCRIPTION</code>, when there is one).</td>
 </tr>
 <tr class="odd">
+<td><code>linter-call</code></td>
+<td>string</td>
+<td><code>'auto'</code></td>
+<td>In <code>changed-files</code> scope, <code>package</code> lints with <code>lint_package()</code>, <code>dir</code> with <code>lint_dir()</code>, and <code>auto</code> picks <code>package</code> when <code>path</code> has a <code>DESCRIPTION</code>. Any value but <code>auto</code> is an error in the other scopes.</td>
+</tr>
+<tr class="even">
 <td><code>linter-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Path to a lintr config (<code>.lintr</code> or <code>.lintr.R</code>). Empty lets lintr auto-detect <code>.lintr</code> / <code>.lintr.R</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>install-quarto</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Install Quarto when setting up R dependencies.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>use-renv</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Restore dependencies with <code>renv</code> (<code>setup-renv</code>) instead of DESCRIPTION-based <code>setup-r-dependencies</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>renv-cache-version</code></td>
 <td>string</td>
 <td><code>'1'</code></td>
 <td>Cache version suffix passed to <code>setup-renv</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>apt-packages</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Extra apt packages to install before setting up dependencies (space-separated).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>extra-packages</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Extra R packages to install (space- or comma-separated). <code>gh</code> and <code>lintr</code> are always installed from CRAN.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>install-package</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Run <code>R CMD INSTALL</code> before linting so <code>object_usage_linter</code> can resolve the package’s own functions. Skipped when <code>path</code> has no <code>DESCRIPTION</code>. Set <code>false</code> to skip even when <code>DESCRIPTION</code> is present.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Fail the workflow when lintr reports a lint (rather than warn only).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>preinstalled-toolchain</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>The runner already provides R with pak and has no sudo, as a self-hosted runner does. Skips <code>setup-r</code> and <code>setup-r-dependencies</code> and installs the package’s dependencies (Suggests included), <code>gh</code>, <code>lintr</code> and <code>extra-packages</code> with pak. <code>install-quarto</code> then has no effect, and <code>apt-packages</code> must already be installed. Implied on a self-hosted runner, including one the <code>CI_RUNNER</code> variable picks, so a caller rarely sets it.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1794,18 +1818,19 @@ cookieconsent.run({
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
 <span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="co">    #   scope: 'changed-files'  # or 'package' / 'project'</span></span>
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="co">    #   path: '.'               # R package or project root</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">    #   linter-file: ''         # empty: lintr auto-detects .lintr / .lintr.R</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-quarto: false   # true to install Quarto with R dependencies</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   use-renv: false         # true to restore dependencies with setup-renv</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   renv-cache-version: '1' # bump to invalidate renv cache</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   apt-packages: ''        # system packages required for compilation</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   extra-packages: ''      # extra R deps (gh + lintr always installed from CRAN)</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-package: false  # skip R CMD INSTALL even when DESCRIPTION is present</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false             # warn instead of failing on lints</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   preinstalled-toolchain: true            # runner has R with pak and no sudo</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">    #   linter-call: 'auto'     # 'dir' for a Quarto site that is also an R package</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   linter-file: ''         # empty: lintr auto-detects .lintr / .lintr.R</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-quarto: false   # true to install Quarto with R dependencies</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   use-renv: false         # true to restore dependencies with setup-renv</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   renv-cache-version: '1' # bump to invalidate renv cache</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   apt-packages: ''        # system packages required for compilation</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   extra-packages: ''      # extra R deps (gh + lintr always installed from CRAN)</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-package: false  # skip R CMD INSTALL even when DESCRIPTION is present</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false             # warn instead of failing on lints</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   preinstalled-toolchain: true            # runner has R with pak and no sudo</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub (<code>lint-changed-files.yml</code>).</p>
-<p>Pin <code>@v3</code>: this capability does not exist at <code>@v1</code>, and <code>@v2</code> lacks its <code>preinstalled-toolchain</code> input.</p>
+<p>Pin <code>@v3</code>: this capability does not exist at <code>@v1</code>, and <code>@v2</code> lacks its <code>preinstalled-toolchain</code> and <code>linter-call</code> inputs.</p>
 
 
 </section>
