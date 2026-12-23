@@ -107,7 +107,10 @@ A finished run is refused as failed in these cases
 - its text states no verdict;
 - it reads as clean but carries no review-data block, or an unreadable one;
 - it reads as clean, but the diff was cut at 400,000 bytes
-  before the model saw it;
+  before the model saw it
+  (a diff over that size is first replaced by the net diff,
+  then each run of unchanged context lines becomes one `~` line,
+  and it is cut only if still over);
 - it reads as clean, but an assessment is empty, repeats the prompt's example,
   has fewer than six distinct words, or matches the other assessment;
 - it reads as clean, but names none of the changed files.
