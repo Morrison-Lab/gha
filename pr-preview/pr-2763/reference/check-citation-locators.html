@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -1627,7 +1633,11 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link active" data-scroll-target="#what-it-flags">What it flags</a></li>
+  <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link active" data-scroll-target="#what-it-flags">What it flags</a>
+  <ul class="collapse">
+  <li><a href="#locators-that-pandoc-cuts-short" id="toc-locators-that-pandoc-cuts-short" class="nav-link" data-scroll-target="#locators-that-pandoc-cuts-short">Locators that Pandoc cuts short</a></li>
+  <li><a href="#web-parts" id="toc-web-parts" class="nav-link" data-scroll-target="#web-parts">Web links that stop at the top of a page</a></li>
+  </ul></li>
   <li><a href="#what-it-does-not-flag" id="toc-what-it-does-not-flag" class="nav-link" data-scroll-target="#what-it-does-not-flag">What it does not flag</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
@@ -1670,6 +1680,8 @@ cookieconsent.run({
 <p>which print as <code>[4, Secs. 1.1, 4.1]</code> and <code>[5, Lectures 3 and 4]</code>. A list lets the style pluralize the label. Braces keep the locator inside the citation as written, which suits a label the style does not know, such as “Lectures” or “entries”. Checked with Quarto’s Pandoc 3.10, the lab’s <code>numeric-author.csl</code>, and its <code>numeric-citations.lua</code>.</p>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
+<section id="locators-that-pandoc-cuts-short" class="level3">
+<h3 class="anchored" data-anchor-id="locators-that-pandoc-cuts-short">Locators that Pandoc cuts short</h3>
 <p>In <code>.qmd</code> and <code>.md</code> files, a citation in a bracket, <code>[@key, &lt;locator&gt;]</code>, whose locator is not in braces and holds the word “and” or an “&amp;”. Each citation of a bracket that holds several, separated by <code>;</code>, is judged on its own.</p>
 <p>With <code>whole-locator: true</code>, it also flags any other locator that is not in braces and that Pandoc does not read whole:</p>
 <ul>
@@ -1681,6 +1693,21 @@ cookieconsent.run({
 <p>The labels Pandoc reads are book, chapter, column, figure, folio, issue, line, note, opus, page, paragraph, part, section, sub verbo, verse, and volume, their plurals, and their abbreviations with a period (“sec.”, “pp.”, “Fig.”). “Sec 3”, with no period, is not one. A number is a word that holds a digit (“3”, “A.2”) or a Roman numeral (“iv”), so “Section A” is flagged and “Section A.2” is not.</p>
 <p>This rule is off by default, because an author-date style prints the same text inside the parentheses. Turn it on where the citation style is numeric.</p>
 <p><em>Writers:</em> put any locator other than a known label and its numbers in braces. <em>Reviewers:</em> the check reads only added lines, so look at the rendered page for a locator that an older line leaves outside its brackets.</p>
+</section>
+<section id="web-parts" class="level3">
+<h3 class="anchored" data-anchor-id="web-parts">Web links that stop at the top of a page</h3>
+<p>With <code>web-parts: true</code>, it also warns about two forms of web link:</p>
+<ul>
+<li>an external link with no <code>#</code> fragment, in a sentence that names one section of the page. The reader lands at the top and has to look for the part;</li>
+<li>a link whose only fragment is a text fragment (<code>#:~:text=</code>). It stops working when the page’s wording changes, and a heading’s id usually lasts longer.</li>
+</ul>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>Adapted from the "How We Grade" section of <span class="co">[</span><span class="ot">the syllabus</span><span class="co">](https://example.org/syllabus)</span>.</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Preferred:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>Adapted from the <span class="co">[</span><span class="ot">"How We Grade" section of the syllabus</span><span class="co">](https://example.org/syllabus#how-we-grade)</span>.</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>A sentence names a section with a title in quotation marks, in emphasis, or in capitals (“the Grading section”), with “the section on grading”, or with a number (“Section 3.2 of”). When it holds several links, the one nearest those words is reported. It passes when one of its links already has a fragment. Links to a PDF or another download, to a DOI, and to an arXiv paper pass, since they have no headings to link. A class meeting, such as “the lab section on Friday”, names no part of a page.</p>
+<p>The rule only warns, whatever <code>fail</code> says, since the wording is a heuristic. It is off by default because it has not been measured on a course repository.</p>
+<p><em>Writers:</em> open the page, copy the link of the heading you mean, and use it. If the headings have no ids, keep the link and add the allow comment. <em>Reviewers:</em> the check knows only these wordings, so look for a credit that describes a part in another way.</p>
+</section>
 </section>
 <section id="what-it-does-not-flag" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
@@ -1746,18 +1773,24 @@ cookieconsent.run({
 <td>Also flag any other unbraced locator Pandoc does not read whole, such as “Appendix B”.</td>
 </tr>
 <tr class="odd">
+<td><code>web-parts</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Also warn about a web link that opens the top of a page when its sentence names one section of it, and about text fragments.</td>
+</tr>
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Scan every tracked file in full instead of only a PR’s added lines.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1772,34 +1805,35 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-citation-locators.yml in your repo.</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags a line a PR adds where "and" or "&amp;" cuts a</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># citation locator in two, such as "[@key, Sections 1.1 and 4.1]", which</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># prints "[4, Sec. 1.1] and 4.1", with the tail outside the citation.</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Fails by default.</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co"># With `whole-locator: true`, it also flags any other locator Pandoc does not</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co"># read whole, such as "[@key, Appendix B]", which prints "[4], Appendix B".</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check citation locators</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-citation-locators.yml@v3</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
-<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)</span></span>
-<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn only (defaults to true)</span></span>
-<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # whole-locator: true                     # also flag "Appendix B" and other text Pandoc drops from a locator</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-citation-locators.yml in your repo.</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags a line a PR adds where "and" or "&amp;" cuts a</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># citation locator in two, such as "[@key, Sections 1.1 and 4.1]", which</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co"># prints "[4, Sec. 1.1] and 4.1", with the tail outside the citation.</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Fails by default.</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co"># With `whole-locator: true`, it also flags any other locator Pandoc does not</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="co"># read whole, such as "[@key, Appendix B]", which prints "[4], Appendix B".</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check citation locators</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-citation-locators.yml@v3</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)</span></span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn only (defaults to true)</span></span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # whole-locator: true                     # also flag "Appendix B" and other text Pandoc drops from a locator</span></span>
+<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # web-parts: true                         # also warn about a link to a page's top when the prose names one section</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-citation-locators.yml"><code>examples/check-citation-locators.yml</code></a> for the full caller stub.</p>
 
 

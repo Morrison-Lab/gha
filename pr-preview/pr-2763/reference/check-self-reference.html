@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -1668,6 +1674,16 @@ cookieconsent.run({
 <li>Writers: say what the figure shows. If the reader needs the instruction, keep it and give the reason: <code>&lt;!-- check-self-reference: allow: tells the reader to drag the plot --&gt;</code>, on the sentence’s line or on the line before the chunk.</li>
 <li>Reviewers: read each allowed sentence, and look for a format named later in a sentence, which the check does not see.</li>
 </ul>
+<p>With <code>page-mentions: true</code>, the check also warns about two more forms (<a href="https://github.com/Morrison-Lab/gha/issues/2707">#2707</a>):</p>
+<ul>
+<li>a sentence that opens with “The page”, “The chapter”, “The section”, “The handout”, or “The lecture” and a verb that reports what it does, such as <code>The page also follows the notes' order</code>;</li>
+<li>“on this page”, “in this chapter”, “in this section”, and the like, such as <code>Everything on this page is new</code>.</li>
+</ul>
+<p>These phrases only warn, whatever <code>fail</code> says. They are off by default, because no notes repository has been measured, and “in this section” can be the plainest way to say how far a convention reaches. Before you turn it on, count them with <code>whole-tree: true</code>.</p>
+<ul>
+<li>Writers: name the content, as in “The sections follow the order of those notes”.</li>
+<li>Reviewers: the verbs are a closed list, so look for a sentence about the page with another verb.</li>
+</ul>
 <p>The check does not count:</p>
 <ul>
 <li>a line inside a code fence, an HTML comment, or the YAML front matter, apart from the captions described above;</li>
@@ -1710,18 +1726,24 @@ cookieconsent.run({
 <td>Fail the workflow when an added sentence is self-referential. Set <code>false</code> for warning annotations only.</td>
 </tr>
 <tr class="even">
+<td><code>page-mentions</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Also warn about a sentence that opens with “The page” and a reporting verb, and about “on this page”.</td>
+</tr>
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Scan every tracked page in full instead of only a PR’s added lines.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1758,7 +1780,8 @@ cookieconsent.run({
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd'                         # pathspecs to check (recursive)</span></span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                            # warn instead of block (defaults to true)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                            # warn instead of block (defaults to true)</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # page-mentions: true                    # also warn on "The page ..." and "on this page"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-self-reference.yml"><code>examples/check-self-reference.yml</code></a> for the full caller stub.</p>
 
 
