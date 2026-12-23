@@ -1022,8 +1022,14 @@ fi
 # declaration is for a person reading a session, not for a PR comment, so drop
 # its paragraph here, then refuse a body too short to hold an analysis.
 stripped_file="$(mktemp)"
-awk 'BEGIN{RS=""; ORS="\n\n"} $0 !~ /^[[:space:]>*_-]*\*\*Stopping Point\*\*/' \
-  "$review_text_file" > "$stripped_file"
+# Line-based so a declaration with no blank line before the verdict heading
+# takes only its own lines: it ends at a blank line or at a heading.
+awk '
+  /^[[:space:]>*_-]*\*\*Stopping Point\*\*/ { skip = 1; next }
+  skip && /^[[:space:]]*$/ { skip = 0 }
+  skip && /^ ? ? ?#/ { skip = 0 }
+  !skip { print }
+' "$review_text_file" > "$stripped_file"
 if grep -qE '^[[:space:]>*_-]*\*\*Stopping Point\*\*' "$review_text_file"; then
   echo "Removed a Stopping Point declaration from the review text before posting (ai-config#1736)."
   cp "$stripped_file" "$review_text_file"

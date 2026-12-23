@@ -41,6 +41,9 @@ run_case() {
       if [[ -n "$posted" ]] && grep -q -- "${needle#!}" "$posted"; then
         echo "FAIL $name: posted text still holds '${needle#!}'"; fails=$((fails + 1)); return
       fi
+    elif [[ "$needle" == "+"* ]]; then
+      grep -q -- "${needle#+}" "$posted" \
+        || { echo "FAIL $name: posted text lost '${needle#+}'"; fails=$((fails + 1)); return; }
     elif [[ "$needle" == "kind="* ]]; then
       grep -q "failure_kind=${needle#kind=}" "$gh_out" \
         || { echo "FAIL $name: no failure_kind=${needle#kind=}"; fails=$((fails + 1)); return; }
@@ -53,6 +56,10 @@ analysis="$(printf 'The change adds a check and its tests. %.0s' {1..20})"
 bare=$'**Stopping Point**: Not a clean stopping point.\n\n### Verdict\n\n**Ready for merge.**'
 full=$'## Review\n\n'"$analysis"$'\n\n**Stopping Point**: Clean stopping point reached.\n\n### Verdict\n\n**Ready for merge.**'
 
+adjacent=$'## Review\n\n'"$analysis"$'\n\n**Stopping Point**: Clean stopping point reached.\n### Verdict\n\n**Ready for merge.**'
+
+run_case adjacent-heading-kept 400 0 "$adjacent" '!Clean stopping point reached'
+run_case adjacent-verdict-survives 400 0 "$adjacent" '+Ready for merge'
 run_case verdict-only-fails-floor 400 1 "$bare" kind=too-short
 run_case floor-off-by-default 0 0 "$bare"
 run_case unset-floor-is-off "" 0 "$bare"
