@@ -957,6 +957,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-sources-record.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-sources-record.yml</span></a>
   </div>
@@ -1651,6 +1663,10 @@ An example after a run of definitions that links to exactly one of them, and not
 <dd>
 An example that followed a definition or result at the merge base, under the same heading, and that no longer has it anywhere before it on the page. Moving a theorem to another page, or commenting out its include, leaves its examples in that state (<a href="https://github.com/Morrison-Lab/gha/issues/2411">gha#2411</a>). An example passes when the change adds a link to a definition or result, when it already links to the one that moved and that link still leads somewhere, or when a definition or result with a new id took its place.
 </dd>
+<dt><code>stray-example</code></dt>
+<dd>
+A new example with no definition or result before it in its section, or with an exercise after the last of them (<a href="https://github.com/Morrison-Lab/gha/issues/2153">gha#2153</a>). It is probably a worked question, which should stay an exercise. A subsection belongs to the section around it, so an example there may follow that section’s definition. An example that links to a definition, a result, or another example passes. This rule warns even with <code>fail: true</code>, because what an example illustrates needs judgment.
+</dd>
 </dl>
 <p>To fix an orphan, move the example with its definition, or open it with a sentence that says what it applies, with a link:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>::: {#exm-hyperplane-affine}</span>
@@ -1659,12 +1675,12 @@ An example that followed a definition or result at the merge base, under the sam
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>:::</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Between a definition and its example the check skips supporting content: proofs, speaker notes, remarks, figures, callouts, reading boxes, video boxes, slide breaks, page breaks, and HTML comments. A paragraph, a heading, or any other block ends the search.</p>
-<p>Writers: put the example in the same change as the definition, and when you move a definition or result, look at the block that followed it. Reviewers: the check cannot tell whether an example illustrates the definition before it, so read that yourself.</p>
+<p>Writers: put the example in the same change as the definition, and when you move a definition or result, look at the block that followed it. For a stray example, make a worked question an exercise with a solution, or link to the definition or result that the example illustrates. Reviewers: the check cannot tell whether an example illustrates the definition before it or the one it links to, so read that yourself.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>The check reads every page the globs match, with its includes expanded, at the pull request’s head and at its merge base. It reports the findings that the merge base does not have. Two findings are the same when their rule and div id agree. So it reports an example that a deleted include leaves behind, though no line of the example changed, and it reports nothing for a file that was only renamed. A file whose name starts with <code>_</code> is read only as part of the pages that include it.</p>
-<p>With no <code>base-ref</code>, or when the merge base cannot be read (a shallow clone, an unresolvable ref), the check skips. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to report every missing and misplaced example on purpose. That run has no base, so it reports no orphans. That scan found no missing example in lds on 2026-12-22, since lds has enforced the rule with its own script, and between 23 and 169 in acc, dsc, lads, mcs, mds, pds, rme, and sds. So the check warns by default; set <code>fail: true</code> in a repository that has caught up.</p>
+<p>With no <code>base-ref</code>, or when the merge base cannot be read (a shallow clone, an unresolvable ref), the check skips. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to report every missing, misplaced, and stray example on purpose. That run has no base, so it reports no orphans. That scan found no missing example in lds on 2026-12-22, since lds has enforced the rule with its own script, and between 23 and 169 in acc, dsc, lads, mcs, mds, pds, rme, and sds. So the check warns by default; set <code>fail: true</code> in a repository that has caught up.</p>
 <p>To exempt a div, put <code>&lt;!-- check-example-placement: allow: &lt;reason&gt; --&gt;</code> inside it or on the line before it. The reason is required.</p>
 </section>
 <section id="limitations" class="level2">
@@ -1703,13 +1719,13 @@ An example that followed a definition or result at the merge base, under the sam
 <td><code>rules</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Comma- or space-separated rules to run. Empty runs all three.</td>
+<td>Comma- or space-separated rules to run. Empty runs all four.</td>
 </tr>
 <tr class="even">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Fail the workflow when a definition, result, or example lacks its partner.</td>
+<td>Fail the workflow when a definition, result, or example lacks its partner. <code>stray-example</code> never fails it.</td>
 </tr>
 <tr class="odd">
 <td><code>whole-tree</code></td>
@@ -1762,7 +1778,7 @@ An example that followed a definition or result at the merge base, under the sam
 <span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd'                          # pages to read (recursive)</span></span>
 <span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # rules: 'missing-example'                # run some rules (defaults to all three)</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # rules: 'missing-example'                # run some rules (defaults to all four)</span></span>
 <span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                              # block the merge (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-example-placement.yml"><code>examples/check-example-placement.yml</code></a> for the full caller stub.</p>
 
