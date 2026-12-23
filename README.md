@@ -221,7 +221,7 @@ not reference `@main` from consumers.
 | `ai-code-review.yml` | Multi-agent PR review: picks one configured AI agent at random and dispatches its review workflow, falling through when one can't be dispatched or fails during execution | `agents`, `pr-number`, `claude-review-workflow-file`, `gemini-review-workflow-file`, `antigravity-review-workflow-file`, `cursor-review-workflow-file`, `opencode-review-workflow-file`, `watch-timeout` |
 | `small-model-agent.yml` | Small or self-hosted model PR agent: runs a small-model agent against a PR diff with bounded verification gates (`wai#39`, `ai-config#1292`) | `pr-number`, `endpoint-url`, `model`, `max-iterations`, `setup-r`, `install-quarto`, `apt-packages`, `pip-packages`, `checkout-submodules`, `run-gates`, `dry-run`, `extra-secret-names` |
 | `request-dependabot-review.yml` | Request review from configured reviewers when a PR's author matches a bot actor (Dependabot by default) | `reviewers`, `bot-actor` |
-| `quarto-publish.yml` | Render a Quarto site and deploy it to GitHub Pages | `path`, `setup-r`, `r-packages`, `use-renv`, `install-package`, `setup-chrome`, `tinytex`, `setup-julia`, `julia-version`, `preinstalled-toolchain`, `apt-packages`, `output-dir`, `render-profile`, `formats`, `per-file-formats`, `parallel-formats`, `per-file-shards`, `freeze-cache`, `incremental-cache`, `freeze-cache-save-on-failure`, `deno-v8-options`, `checkout-submodules`, `pre-render-artifact`, `pre-render-artifact-path`, `fail-on-render-warning`, `allow-render-warnings`, `forbid-log-patterns`, `timezone`, `timeout-minutes`, `deploy` |
+| `quarto-publish.yml` | Render a Quarto site and deploy it to GitHub Pages | `path`, `setup-r`, `r-packages`, `use-renv`, `install-package`, `setup-chrome`, `tinytex`, `setup-julia`, `julia-version`, `preinstalled-toolchain`, `apt-packages`, `output-dir`, `render-profile`, `formats`, `per-file-formats`, `parallel-formats`, `per-file-shards`, `freeze-cache`, `page-dependencies`, `incremental-cache`, `freeze-cache-save-on-failure`, `deno-v8-options`, `checkout-submodules`, `pre-render-artifact`, `pre-render-artifact-path`, `fail-on-render-warning`, `allow-render-warnings`, `forbid-log-patterns`, `timezone`, `timeout-minutes`, `deploy` |
 | `report-failure.yml` | File an issue when a watched job fails, or comment on the issue already open for that failure | `title`, `body`, `labels` |
 | `report-main-failure.yml` | Follow up on a default-branch failure: ignore cancels, re-run infrastructure failures once, otherwise file one issue per workflow | `labels` |
 | `pr-ci-watchdog.yml` | Start the PR CI that never started: dispatch each named workflow with no started run on an open PR's head, on its branch with the PR's number as `pr_number`, and comment once per head | `workflows`, `min-age-minutes`, `dry-run` |
@@ -774,6 +774,9 @@ by a script it names) changed since the
 cached render (`preview/prune-stale-freeze.py`), so `clear freezer` is no
 longer needed when only a subfile changed; `quarto-publish.yml` does the same
 when `freeze-cache` is on.
+A file that a page reads without naming it, such as one passed to
+`knitr::knit_child()` by a computed path, needs a `<glob> <page>` pair in
+`incremental-page-dependencies` (previews) and `page-dependencies` (publishes).
 By default (`freeze-cache-save-on-failure: true`), a failed render still saves
 the cache, so a re-run resumes from the pages that already executed;
 pass `false` to skip that.

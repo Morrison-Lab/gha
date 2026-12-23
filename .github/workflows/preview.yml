@@ -141,7 +141,8 @@ on:
           Newline-separated `<glob> <page>` pairs for files a page reads in a
           way the include walker cannot follow, such as `knitr::knit_child()`
           on a path built at render time. With `incremental`, a change to a
-          path matching the glob re-renders that page too (lds#3825).
+          path matching the glob re-renders that page too (lds#3825). A preview
+          that restores the freeze also drops that page's frozen results.
         type: string
         default: ''
       incremental-xref-index-command:

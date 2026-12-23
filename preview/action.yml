@@ -255,7 +255,8 @@ inputs:
       the include walker cannot follow, such as `knitr::knit_child()` on a
       path built at render time. When an incremental preview sees a path
       matching the glob change, it re-renders the page (a project-relative
-      path) too (lds#3825).
+      path) too (lds#3825). Any preview that restores the freeze also drops
+      that page's frozen results, so a full render runs it again (gha#2541).
     default: ''
   incremental-xref-index-command:
     description: >-
@@ -739,6 +740,7 @@ runs:
       env:
         PROJECT_DIR: ${{ inputs.path }}
         MATCHED_KEY: ${{ steps.restore-freeze.outputs.cache-matched-key || steps.restore-incremental.outputs.cache-matched-key || steps.restore-freeze-fallback.outputs.cache-matched-key }}
+        PAGE_DEPENDENCIES: ${{ inputs.incremental-page-dependencies }}
         SCRIPT: ${{ github.action_path }}/prune-stale-freeze.py
       run: python3 "$SCRIPT"
 
