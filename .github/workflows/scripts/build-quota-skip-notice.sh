@@ -41,8 +41,18 @@ esac
 # Single-line, so a message or account string carrying a newline cannot
 # escape the blockquote and render as an unquoted paragraph the collapse step
 # would not fold.
-message="$(printf '%s' "${QUOTA_MESSAGE:-}" | tr '\n\r' '  ')"
-account="$(printf '%s' "${CLAUDE_ACCOUNT:-}" | tr '\n\r' '  ')"
+#
+# The notice is posted on the PR, which may be public, so an email address in
+# either value is masked to its first letter and its domain
+# (user@example.com becomes u***@example.com, gha#2759). The account line  # phi-allow
+# still says which account ran out, without publishing the address.
+mask_emails() {
+  sed -E 's/([A-Za-z0-9_%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)/\1***@\2/g'
+}
+message="$(printf '%s' "${QUOTA_MESSAGE:-}" | tr '\n\r' '  ' | mask_emails)"
+# An account name holds no line break, so one is dropped rather than turned
+# into a space, which would split an address and hide it from the mask.
+account="$(printf '%s' "${CLAUDE_ACCOUNT:-}" | tr -d '\n\r' | mask_emails)"
 
 printf '> [!WARNING]\n'
 case "$reason" in

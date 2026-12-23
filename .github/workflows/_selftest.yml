@@ -1667,8 +1667,12 @@ jobs:
             echo "::error::build-quota-skip-notice did not render the midrun-429 wording"
             exit 1
           fi
-          if ! grep -qF 'Account: `user@example.com`' "$BODY_FILE"; then # phi-allow
+          if ! grep -qF 'Account: `u***@example.com`' "$BODY_FILE"; then
             echo "::error::build-quota-skip-notice dropped the claude-account input"
+            exit 1
+          fi
+          if grep -qF 'user@example.com' "$BODY_FILE"; then # phi-allow
+            echo "::error::build-quota-skip-notice published the account email unmasked (gha#2759)"
             exit 1
           fi
           if ! grep -qF 'API message: You'"'"'ve hit your session limit' "$BODY_FILE"; then

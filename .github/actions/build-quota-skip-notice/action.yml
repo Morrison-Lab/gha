@@ -25,6 +25,8 @@ inputs:
     description: >-
       The Claude account email or identifier associated with the token,
       if known (e.g. from vars.CLAUDE_CODE_ACCOUNT_EMAIL).
+      An email address is shown masked to its first letter and its domain,
+      because the notice may be posted on a public PR (gha#2759).
     required: false
     default: ''
   run-url:
