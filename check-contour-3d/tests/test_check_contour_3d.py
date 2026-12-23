@@ -208,6 +208,73 @@ def test_run_check_accepts_a_pair_made_by_the_including_page(tmp_path):
     assert [f[:2] for f in report.findings] == [("_d.qmd", 2)]
 
 
+def shown_in(condition, body):
+    return f"::: {{{condition}}}\n{body}\n:::\n"
+
+
+HTML = '.content-visible when-format="html"'
+NOT_HTML = '.content-visible unless-format="html"'
+PDF = '.content-visible when-format="pdf"'
+
+
+def is_split(files, paired=True):
+    """Whether the contour in ``page.qmd`` is shown without its 3D plot somewhere."""
+    corpus = c3d.Corpus({rel: c3d.scan_page(text.split("\n")) for rel, text in files.items()})
+    return bool(c3d.split(files["page.qmd"].split("\n"), None, "page.qmd", corpus, paired))
+
+
+@pytest.mark.parametrize("contour, surface, found", [
+    (CONTOUR, SURFACE, False),
+    (shown_in(PDF, CONTOUR), shown_in(HTML, SURFACE), True),
+    (shown_in(PDF, CONTOUR), SURFACE, False),
+    (CONTOUR, shown_in(HTML, SURFACE), True),
+    (shown_in(HTML, CONTOUR), shown_in(HTML, SURFACE), False),
+    (shown_in(HTML, CONTOUR), shown_in('.content-hidden when-format="pdf"', SURFACE), False),
+    (shown_in(PDF, CONTOUR), shown_in('.content-hidden when-format="pdf"', SURFACE), True),
+    (shown_in(PDF, CONTOUR), shown_in('.content-hidden unless-format="pdf"', SURFACE), False),
+    (CONTOUR, shown_in(HTML, SURFACE) + "\n" + shown_in(NOT_HTML, SURFACE), False),
+    (shown_in('.content-visible when-format="revealjs"', CONTOUR), shown_in(HTML, SURFACE), False),
+    (CONTOUR, shown_in(".hidden", SURFACE), True),
+    (shown_in(".hidden", CONTOUR), SURFACE, False),
+    (CONTOUR, shown_in('.content-visible when-profile="solutions"', SURFACE), False),
+    (CONTOUR, shown_in('.content-hidden when-meta="draft"', SURFACE), False),
+    (CONTOUR, shown_in('.panel title=".hidden"', SURFACE), False),
+])
+def test_the_3d_plot_must_be_shown_wherever_the_contour_is(contour, surface, found):
+    page = fig("a", contour + "\n" + surface)
+    assert is_split({"page.qmd": page}) is found
+    # The same two plots with no figure div, where the pairing rule is off.
+    assert is_split({"page.qmd": contour + "\n" + surface}, paired=False) is found
+
+
+def test_a_condition_around_the_whole_figure_hides_both():
+    assert not is_split({"page.qmd": shown_in(PDF, fig("a", CONTOUR + "\n" + SURFACE))})
+
+
+@pytest.mark.parametrize("contour, surface, found", [
+    (PDF, HTML, True), (PDF, PDF, False), (HTML, ".panel", False), (".panel", HTML, True)])
+def test_a_condition_around_an_include_counts(contour, surface, found):
+    files = {"page.qmd": CONTOUR, "_s.qmd": SURFACE,
+             "chapter.qmd": fig("a", shown_in(contour, includes("page.qmd")) + "\n"
+                                + shown_in(surface, includes("_s.qmd")))}
+    assert is_split(files) is found
+
+
+def test_the_exemption_covers_formats():
+    page = fig("a", CONTOUR + "\n" + shown_in(HTML, SURFACE))
+    assert not is_split({"page.qmd": "<!-- no-3d: shown on the site only -->\n" + page})
+
+
+@pytest.mark.parametrize("paired", [True, False])
+def test_run_check_reports_a_split_once(tmp_path, paired):
+    separate({"page.qmd": fig("a", shown_in(PDF, CONTOUR) + shown_in(HTML, SURFACE))})
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    report = c3d.run_check("", ["*.qmd"], [], True, paired)
+    assert [(rel, line) for rel, line, _ in report.findings] == [("page.qmd", 4)]
+    assert "Some output format shows" in report.findings[0][2]
+
+
 def test_a_div_that_is_not_a_figure_does_not_pair():
     body = "::: {#exm-a}\n" + CONTOUR + SURFACE + ":::\n"
     assert separate({"a.qmd": body}) == [("a.qmd", 3)]
