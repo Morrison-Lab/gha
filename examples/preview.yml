@@ -32,38 +32,38 @@ jobs:
       # renders html only, and skips slide decks unless the pull request has the
       # `preview:revealjs` label. If _quarto.yml lists pdf, also set `tinytex: true`.
       formats: default                   # or a list, such as 'html docx pdf'
-    #   path: website                      # Quarto project lives in a subdir (default: repo root)
-    #   r-version: '4.6.0'
-    #   apt-packages: 'jags libglpk-dev'   # override the default system-deps list
-    #   use-renv: true                     # set false for non-renv repos
-    #   r-packages: 'rmarkdown knitr'      # packages to install when use-renv: false
-    #   install-package: true              # `R CMD INSTALL <path>` before rendering
-    #   setup-chrome: true                 # needed for revealjs / screenshots
-    #   tinytex: false                     # install TinyTeX unconditionally (default: label-gated)
-    #   setup-julia: true                  # run {julia} chunks (add any::JuliaCall to r-packages; needs @v3)
-    #   preinstalled-toolchain: true       # self-hosted runner with R, Quarto, TinyTeX, Julia installed
-    #   julia-version: '1'
-    #   submodules: recursive
-    #   render-profile: website
-    #   output-dir: docs                   # render to a dir other than _site
-    #   extra-preview-labels: '["preview:tracked-changes"]' # JSON array string of additional labels that trigger preview rebuilds
-    #   fail-on-render-warning: false      # annotate render warnings without failing (default true fails)
-    #   allow-render-warnings: |           # regexes for known-benign render warnings
-    #     downlit and xml2 packages
-    #   forbid-log-patterns: |             # fail on specific forbidden substrings in render log
-    #     doesn't match any files or folders
-    #   timezone: America/Los_Angeles     # export TZ for the render (e.g. for date: last-modified)
-    #   detect-changed-chapters: true      # expose which chapters differ from the deployed render
-    #   changed-chapters-banner: true      # and list them on the preview home page
-    #   highlight-changes: true            # and highlight modified/added text in rendered chapters
-    #   changed-chapters-glob: 'chapters/*.html'
-    #   deployed-branch: gh-pages
-    #   deployed-subdir: ''                # set when gh-pages nests the site under a prefix
-    #   banner-index: index.html
-    #   changed-chapters-normalize-patterns: |   # blank anything else that changes every render
-    #     build-[0-9a-f]+
-    #   max-elements-for-pairwise: '500'   # cap candidate elements to avoid quadratic diffing
-    #   prune-unchanged-pages: true        # upload only the pages that differ from the published site
-    #   prune-keep-pages: chapters/dependency-tree.html   # keep a page whose data file changed but whose HTML did not
-    #   docx-tracked-changes: true        # generate Word DOCX with tracked changes against published render
-    #   docx-tracked-changes-glob: 'chapters/*.docx'
+      # path: website                      # Quarto project lives in a subdir (default: repo root)
+      # r-version: '4.6.0'
+      # apt-packages: 'jags libglpk-dev'   # override the default system-deps list
+      # use-renv: true                     # set false for non-renv repos
+      # r-packages: 'rmarkdown knitr'      # packages to install when use-renv: false
+      # install-package: true              # `R CMD INSTALL <path>` before rendering
+      # setup-chrome: true                 # needed for revealjs / screenshots
+      # tinytex: false                     # install TinyTeX unconditionally (default: label-gated)
+      # setup-julia: true                  # run {julia} chunks (add any::JuliaCall to r-packages; needs @v3)
+      # preinstalled-toolchain: true       # self-hosted runner with R, Quarto, TinyTeX, Julia installed
+      # julia-version: '1'
+      # submodules: recursive
+      # render-profile: website
+      # output-dir: docs                   # render to a dir other than _site
+      # extra-preview-labels: '["preview:tracked-changes"]' # JSON array string of additional labels that trigger preview rebuilds
+      # fail-on-render-warning: false      # annotate render warnings without failing (default true fails)
+      # allow-render-warnings: |           # regexes for known-benign render warnings
+      #   downlit and xml2 packages
+      # forbid-log-patterns: |             # fail on specific forbidden substrings in render log
+      #   doesn't match any files or folders
+      # timezone: America/Los_Angeles     # export TZ for the render (e.g. for date: last-modified)
+      # detect-changed-chapters: true      # expose which chapters differ from the deployed render
+      # changed-chapters-banner: true      # and list them on the preview home page
+      # highlight-changes: true            # and highlight modified/added text in rendered chapters
+      # changed-chapters-glob: 'chapters/*.html'
+      # deployed-branch: gh-pages
+      # deployed-subdir: ''                # set when gh-pages nests the site under a prefix
+      # banner-index: index.html
+      # changed-chapters-normalize-patterns: |   # blank anything else that changes every render
+      #   build-[0-9a-f]+
+      # max-elements-for-pairwise: '500'   # cap candidate elements to avoid quadratic diffing
+      # prune-unchanged-pages: true        # upload only the pages that differ from the published site
+      # prune-keep-pages: chapters/dependency-tree.html   # keep a page whose data file changed but whose HTML did not
+      # docx-tracked-changes: true        # generate Word DOCX with tracked changes against published render
+      # docx-tracked-changes-glob: 'chapters/*.docx'
