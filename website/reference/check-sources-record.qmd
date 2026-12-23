@@ -100,6 +100,10 @@ In a diff-scoped run, a row is checked only when the pull request
 changes the record, a page the row covers, or a file that page includes.
 A covered page that does not exist, or an include that cannot be read,
 is reported too, since the notice may have been in it.
+An include inside a git submodule that `.gitmodules` names,
+such as `latex-macros/macros.qmd`, is left out of the search instead:
+it is another repository's text,
+and the caller's checkout often leaves the submodule empty.
 Neither the allow comment nor `paths-ignore` lifts a notice,
 because an adapted item keeps its source's terms wherever it sits.
 
