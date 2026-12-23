@@ -1,7 +1,8 @@
 r"""Unit tests for check-citation-locators.
 
 Covers what counts as a finding (a citation locator, not in braces, that
-holds "and" or "&"), what is not (a braced locator, "and" in a prefix or
+holds "and" or "&", and with whole=True any locator Pandoc does not read
+whole), what is not (a braced locator, "and" in a prefix or
 between citations, a word holding "and", a link or span, a bracket that
 spans a line break), what is skipped (code fences and spans, comments,
 front matter, the allow comment), main()'s exit codes under the CCL_
@@ -28,9 +29,9 @@ ccl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ccl)
 
 
-def found(text: str):
+def found(text: str, whole: bool = False):
     """{line: (cite, joiner)} for a document given as one string."""
-    hits, _ = ccl.scan_file(text.split("\n"))
+    hits, _ = ccl.scan_file(text.split("\n"), whole)
     return {h.line: (h.cite, h.joiner) for h in hits}
 
 
@@ -88,6 +89,95 @@ def test_each_bracket_on_a_line_is_judged_once():
 ])
 def test_unflagged_forms(text):
     assert found(text) == {}
+
+
+# -- whole-locator: what Pandoc 3.10 leaves outside the citation --------------
+
+@pytest.mark.parametrize("locator", [
+    # Labels Pandoc does not know (dds#29 and the notes repositories).
+    "appendix B", "Appendix A.2", "equation 4", "Theorem 7.5.2, p. 501",
+    "Lecture 1", "Lectures 9 to 11", "table 4", "entry 2.15", "Def. 1.2.1",
+    "abstract", '"Introduction"', "Use Literal Language", "ISBN 0387848576",
+    "Sec 3", "sect. 3", "number 3", "article 3",
+    # A known label with no number, or a number Pandoc does not read.
+    "Section A", 'chap. "Matrix Cross-Products"', "part IC", "section mild",
+    "iv", "Ch02", "section {A.2}",
+    # Text after the numbers.
+    "Section 3.4, equation 3.41", "Section 3.4, Figure 3.11", "p. 3, p. 4",
+    "sections 3 to 5", "Chapter 7, Section 2", "p. 14, footnote 3",
+    "section 3, for a proof", "section 3.", "section 6.1.1 -- 6.1.3",
+    "section 3,", "chapter 3 exercises", "{Lecture 1}, p. 3",
+    # Braces Pandoc does not read whole: a second group, or a third level.
+    "{Lecture 1} {p. 3}", "{A {B {C}}}",
+    # Parentheses that do not close, and an underscore.
+    "p. 3)", "p. (3", "p. 3(b", "p. 3((b))", "p. 3_1", "p. 3.(b)",
+])
+def test_whole_locator_flags_what_pandoc_does_not_read_whole(locator):
+    text = f"See [@key, {locator}]."
+    assert found(text) == {}
+    assert found(text, whole=True) == {1: (f"[@key, {locator}]", "")}
+
+
+@pytest.mark.parametrize("locator", [
+    "section 2.1", "Sections 1.1, 4.1", "SECTION 3", "sec. 2.4", "secs. 2,3",
+    "chapter 4", "Ch. 1", "chaps. 1, 2", "p. 3", "p.3", "pp. 95, 294",
+    "pp. 202--203", "pp. 4-5", "sections 3\u20135", "pp. 95, 294--296",
+    "\u00a76.3.3", "\u00a7\u00a7 6.3, 7", "\u00b6 3", "figure 8.5", "Figs. 3, 4",
+    "part 45", "Part III", "p. iv", "pp. ii--iv", "Section A.3",
+    "section 2.4(b), 3", "Section II.B", "Section II-B", "chapter IV",
+    "3", "33-35, 38", "12a", "vol. 2", "no. 3", "note 3", "line 5",
+    "sub verbo 3", "s.v. 3", "opus 3",
+    "(3)", "p. (3)a", "p. 3(b)(c)", "section (b)3", "p. (3)-4", "p. II(b)",
+    # A non-breaking space, in each spelling.
+    "p.\\ 3", "p.&nbsp;3", "p.\u00a03", "Sections&nbsp;1.1, 4.1",
+    "{Lecture 1}", "{Section 3.4, equation 3.41}", '{"A" and {B}}',
+])
+def test_whole_locator_passes_what_pandoc_reads_whole(locator):
+    assert found(f"See [@key, {locator}].", whole=True) == {}
+
+
+@pytest.mark.parametrize("cite", [
+    "[@key appendix B]", "[@key , p. 3]", "[@key p. 3, appendix B]",
+    "[@key for a review]", '[@key "R@H"]',
+])
+def test_whole_locator_judges_text_with_no_comma_after_the_key(cite):
+    assert found(cite) == {}
+    assert found(cite, whole=True) == {1: (cite, "")}
+
+
+def test_whole_locator_passes_a_known_locator_with_no_comma():
+    assert found("[@key p. 3], [@key 3], and [see @a and @b]", whole=True) == {}
+
+
+def test_whole_locator_passes_a_citation_with_no_locator():
+    assert found("[@key], [@key, ], and [see @a; @b, p. 2]", whole=True) == {}
+
+
+def test_whole_locator_judges_each_citation_of_a_bracket():
+    text = "[@a, p. 3; @b, appendix B]"
+    assert found(text, whole=True) == {1: (text, "")}
+
+
+def test_whole_locator_flags_a_semicolon_in_braces():
+    # Pandoc ends the citation there: "[2], {Lectures 3; 4}".
+    text = "[@key, {Lectures 3; 4}]"
+    assert found(text, whole=True) == {1: (text, "")}
+
+
+def test_whole_locator_still_names_the_word_that_cuts():
+    text = "[@key, Sections 1.1 and 4.1]"
+    assert found(text, whole=True) == {1: (text, "and")}
+
+
+def test_whole_locator_message_quotes_the_locator_and_names_the_fix():
+    (hit,), _ = ccl.scan_file(["[@a, p. 3; @b, appendix B]"], whole=True)
+    message = ccl.format_message(hit)
+    assert '"appendix B"' in message and '"[@key, {Appendix B}]"' in message
+
+
+def test_whole_locator_is_linear_on_a_long_locator():
+    for piece in ("1.", "1, ", "a(1", "(1)", "a.", "a", "(", "iv ", "1-", "m"):
+        found(f"[@key, p. {piece * 20000}!]", whole=True)
 
 
 def test_a_bracket_spanning_a_line_break_is_not_judged():
@@ -149,7 +239,7 @@ def _repo(tmp_path):
 def _main_env(monkeypatch, repo, **extra):
     monkeypatch.chdir(repo)
     for key in ("CCL_BASE_REF", "CCL_GLOBS", "CCL_PATHS_IGNORE", "CCL_FAIL",
-                "CCL_WHOLE_TREE"):
+                "CCL_WHOLE_TREE", "CCL_WHOLE_LOCATOR"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("CCL_BASE_REF", "HEAD")
     for key, value in extra.items():
@@ -166,6 +256,19 @@ def test_main_fails_by_default_and_warns_when_fail_is_off(tmp_path, monkeypatch,
     monkeypatch.setenv("CCL_FAIL", "false")
     assert ccl.main() == 0
     assert "::warning file=page.qmd,line=2::" in capsys.readouterr().out
+
+
+def test_main_judges_the_whole_locator_only_when_asked(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("See [@key, appendix B].\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo)
+    assert ccl.main() == 0
+    assert "No citation locator is cut in two" in capsys.readouterr().out
+    monkeypatch.setenv("CCL_WHOLE_LOCATOR", "true")
+    assert ccl.main() == 1
+    out = capsys.readouterr().out
+    assert "::error file=page.qmd,line=1::" in out and '"appendix B"' in out
 
 
 def test_main_reports_only_added_lines(tmp_path, monkeypatch, capsys):
@@ -204,9 +307,14 @@ def test_defaults_agree_across_action_workflow_and_script():
     assert ccl._DEFAULT_FAIL is True
     assert re.search(r"fail:\n(?:.*\n)*?\s+default: 'true'", action)
     assert re.search(r"fail:\n(?:.*\n)*?\s+default: true", workflow)
+    assert re.search(r"whole-locator:\n(?:.*\n)*?\s+default: 'false'", action)
+    assert re.search(r"whole-locator:\n(?:.*\n)*?\s+default: false", workflow)
+    # An input the workflow declares and does not pass on does nothing.
+    assert "whole-locator: ${{ inputs.whole-locator }}" in workflow
 
 
 def test_action_passes_every_input_to_the_script_under_the_ccl_prefix():
     action = (_DIR / "action.yml").read_text()
-    for var in ("BASE_REF", "WHOLE_TREE", "GLOBS", "PATHS_IGNORE", "FAIL"):
+    for var in ("BASE_REF", "WHOLE_TREE", "GLOBS", "PATHS_IGNORE", "FAIL",
+                "WHOLE_LOCATOR"):
         assert f"CCL_{var}:" in action

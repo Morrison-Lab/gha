@@ -3,6 +3,8 @@
 # citation locator in two, such as "[@key, Sections 1.1 and 4.1]", which
 # prints "[4, Sec. 1.1] and 4.1", with the tail outside the citation.
 # Fails by default.
+# With `whole-locator: true`, it also flags any other locator Pandoc does not
+# read whole, such as "[@key, Appendix B]", which prints "[4], Appendix B".
 # It needs only contents: read, granted on the job.
 name: Check citation locators
 
@@ -23,3 +25,4 @@ jobs:
       # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn only (defaults to true)
+      # whole-locator: true                     # also flag "Appendix B" and other text Pandoc drops from a locator
