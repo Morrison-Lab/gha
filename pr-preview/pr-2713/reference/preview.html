@@ -1765,7 +1765,7 @@ cookieconsent.run({
 <td><code>per-file-formats</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Space-separated formats (for example <code>pdf</code>) to render one file at a time, each in its own Quarto process, after the whole-project render, as <code>quarto-publish</code> does (gha#2241). Leave them out of the whole-project render with an explicit <code>formats</code> list. <code>pdf</code> and <code>revealjs</code> render only when the PR carries their <code>preview:</code> label, and <code>docx</code> only with <code>preview:docx</code> or <code>skip-docx: false</code>. An incremental preview renders each changed page in these formats. Empty renders none.</td>
+<td>Space-separated formats (for example <code>pdf</code>) to render one file at a time, each in its own Quarto process, after the whole-project render, as <code>quarto-publish</code> does (gha#2241). Leave them out of the whole-project render with an explicit <code>formats</code> list. <code>pdf</code> and <code>revealjs</code> render only when the PR carries their <code>preview:</code> label, and <code>docx</code> only with <code>preview:docx</code> or <code>skip-docx: false</code>. An incremental preview renders each changed page in these formats. Empty renders none. A page’s frozen results are put back after its <code>revealjs</code> render, so these slides, which hide code by default, do not supply the html page’s result.</td>
 </tr>
 <tr class="even">
 <td><code>incremental</code></td>
