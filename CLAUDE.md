@@ -313,6 +313,14 @@ A new check also has to appear in these lists, or CI fails (gha#1264):
   which stopped every run of it (gha#1863).
   Keep each file under the limit, and split again rather than grow one past it.
 
+Give the example stub `permissions: {}` for the workflow and the called workflow's own grant on the job, usually `contents: read`.
+A stub that states none fails zizmor in every repository that copies it (gha#2005),
+and `audit_example_stubs.py` fails it here.
+A diff-scoped check's stub has no `push` trigger, because a push has no base and the run only skips,
+and it sets `whole-tree: ${{ github.event_name == 'workflow_dispatch' }}`, so a manual run scans everything.
+Show the same block on the reference page.
+`audit_example_stubs.py` fails either trigger when it would only skip (gha#2583).
+
 Put the job's fixture in a `_ci-<name>/` directory, and give each step that sets `whole-tree: 'true'`
 `globs: '_ci-<name>/**'` (or `paths`, where that is the input).
 Without the limit the check also reads this repository's own files and annotates them on every pull request (gha#2567).

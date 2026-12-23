@@ -4809,6 +4809,8 @@ jobs:
   # gha#839: an example stub carrying both an active with: and a commented
   # # with: uncomments into duplicate mapping keys, silently dropping real
   # inputs like pr-number or model under GitHub Actions / PyYAML.
+  # gha#2005: a stub whose job states no permissions fails zizmor and CodeQL
+  # in every repository that copies it.
   example-stubs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -4822,9 +4824,16 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/tests/run-audit-example-stubs-tests.py
 
-      - name: Assert no caller stub uncomments into duplicate keys
+      - name: Assert no caller stub uncomments into duplicate keys or lacks a permissions block
         shell: bash
         run: python3 .github/workflows/scripts/audit_example_stubs.py
+
+      - name: Assert each stub grants what the workflow it calls needs
+        shell: bash
+        env:
+          CCP_WORKFLOWS_DIR: examples
+          CCP_GHA_DIR: .
+        run: python3 check-caller-permissions/check-caller-permissions.py
 
   # check-code-similarity wraps JPlag against a caller-supplied corpus
   # (gha#296). The unit tests run first and use a stub `java`, so they cover

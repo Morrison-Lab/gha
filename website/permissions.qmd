@@ -11,7 +11,9 @@ already include the right `permissions:` blocks; copy them as-is.
 ## Per-workflow grants
 
 - {{< capability-list readonly >}} need only
-  `contents: read` (the default), so no `permissions:` block is needed.
+  `contents: read`.
+  Grant it on the calling job all the same, as the stubs do:
+  zizmor and CodeQL flag a caller with no `permissions:` block.
   This list is generated from the workflows' own `permissions:` blocks
   when the site renders.
 - `check-links` opens an issue on `main` failures, so grant `issues: write`,

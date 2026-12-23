@@ -29,8 +29,12 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3
 ```
 
@@ -301,7 +305,9 @@ that need to write must have the **caller** grant it on the calling job:
   `cursor-code-review`, `lint-changed-files`, `lint-changed-lines`, `lint-markdown`, `lint-qmd`,
   `lint-workflows`, `lint-yaml`, `preview`, `r-cmd-check`, `spellcheck`, `student-qmd`,
   `test-coverage`, `version-check`<!--readonly-workflows:end--> → only
-  `contents: read` (the default), so no `permissions:` block is needed.
+  `contents: read`.
+  Grant it on the calling job all the same, as the stubs do:
+  zizmor and CodeQL flag a caller with no `permissions:` block.
   This list is checked against the workflows' own `permissions:` blocks by
   `.github/workflows/scripts/tests/run-permissions-docs-tests.py`; keep the
   markers around it.
