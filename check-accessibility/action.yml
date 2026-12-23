@@ -48,6 +48,19 @@ inputs:
       reveal.js decks are skipped by default, since axe reads a deck's hidden
       slides as one long page.
     default: '-slides.html'
+  remove-selectors:
+    description: >-
+      CSS selector list of elements to remove from each page before axe runs.
+      The default removes the banners that gha's preview adds to a pull
+      request's preview, which the published site never has (gha#2545).
+      Empty removes nothing.
+    default: '.preview-page-changes-banner, .preview-home-changes-banner'
+  unwrap-selectors:
+    description: >-
+      CSS selector list of elements to replace with their children before axe
+      runs, so the text inside them is still checked. The default unwraps the
+      change highlights that gha's preview adds. Empty unwraps nothing.
+    default: 'mark.preview-text-changed, mark.preview-text-added, mark.preview-element-added'
 outputs:
   count:
     description: Number of violations reported.
@@ -82,10 +95,13 @@ runs:
         THEME_KEY: ${{ inputs.theme-key }}
         THEMES: ${{ inputs.themes }}
         EXCLUDE: ${{ inputs.exclude-suffixes }}
+        REMOVE_SELECTORS: ${{ inputs.remove-selectors }}
+        UNWRAP_SELECTORS: ${{ inputs.unwrap-selectors }}
       run: |
         set -euo pipefail
         node "$GITHUB_ACTION_PATH/check_accessibility.mjs" \
           --site-dir "$SITE_DIR" --baseline-dir "$BASELINE_DIR" --fail "$FAIL" \
           --tags "$TAGS" --disable-rules "$DISABLE_RULES" \
           --theme-key "$THEME_KEY" --themes "$THEMES" --exclude-suffixes "$EXCLUDE" \
+          --remove-selectors "$REMOVE_SELECTORS" --unwrap-selectors "$UNWRAP_SELECTORS" \
           --report "$RUNNER_TEMP/accessibility.json"
