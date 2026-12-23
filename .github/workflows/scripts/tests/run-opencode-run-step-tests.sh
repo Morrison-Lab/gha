@@ -245,6 +245,15 @@ if [[ "$limit_error" != *'(fb) reached a usage limit.'*'Free usage limit reached
   exit 1
 fi
 
+# gha#2709: big-pickle may be trained on what it is sent, so only a
+# repository known to be public starts on it. The stubs cannot evaluate a
+# GitHub expression, so pin its text.
+want="OPENCODE_MODEL: \${{ inputs.opencode-model || (github.event.repository.visibility == 'public' && 'opencode/big-pickle' || 'opencode-go/deepseek-v4.1-flash') }}"
+if ! grep -qF -- "$want" "$workflow"; then
+  echo "FAIL [private-model]: the run step does not set: $want" >&2
+  exit 1
+fi
+
 # A limit reached after the stall window has passed is caught too.
 printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"
 SECONDS=0

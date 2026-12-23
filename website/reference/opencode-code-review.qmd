@@ -40,11 +40,24 @@ and the prompt asks the reviewer to write them in code spans.
 | `pr-number` | string | `''` | Pull request number to review. Required on `workflow_dispatch`; taken from the event on `pull_request`. |
 | `prompt-addendum` | string | `''` | Extra prompt instructions appended to the review prompt. |
 | `checkout-submodules` | boolean | `false` | Check out git submodules. |
-| `opencode-model` | string | `'opencode/big-pickle'` | Model passed to `opencode run -m`. |
+| `opencode-model` | string | `''` | Model passed to `opencode run -m`. Empty means `opencode/big-pickle` in a public repository and `opencode-go/deepseek-v4.1-flash` in any other; see [Data terms of the first model](#data-terms-of-the-first-model). |
 | `opencode-version` | string | `'1.18.21'` | opencode CLI release installed at run time. |
 | `opencode-attempts` | string | `'3'` | Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried. |
 | `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns off this check and the usage-limit one. |
 | `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash'` | Model for the attempts after one that hung or reached a usage limit ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642)). The default is covered by an [OpenCode Go](https://opencode.ai/docs/go) subscription. Set it to the `opencode-model` value to never switch. |
+
+### Data terms of the first model
+
+The first model receives the diff and the files the reviewer opens.
+The free `opencode/big-pickle` may use what it is sent to improve the model
+([OpenCode Zen documentation](https://opencode.ai/docs/zen), checked 2026-12-23),
+so only a public repository starts on it by default.
+Any other repository starts on `opencode-go/deepseek-v4.1-flash`,
+whose provider does not train on requests and does not keep them
+([OpenCode Go documentation](https://opencode.ai/docs/go), checked 2026-12-23).
+Its use counts against the OpenCode Go limits.
+A caller that names a model in `opencode-model` gets that model,
+whether its repository is public or private.
 
 ## Secrets
 
@@ -164,7 +177,7 @@ jobs:
     with:
       pr-number: ${{ inputs.pr_number }}
     #   checkout-submodules: true
-    #   opencode-model: opencode/big-pickle
+    #   opencode-model: opencode/big-pickle   # the default in a public repository only
     #   opencode-attempts: '3'
     #   opencode-stall-seconds: '300'
     #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash   # model after a hung attempt or a usage limit
