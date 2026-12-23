@@ -296,10 +296,10 @@ def step_run(steps: list, name: str) -> str:
     return next((str(s.get("run", "")) for s in steps if s.get("name") == name), "")
 
 
-def run_freeze_merge(freeze_run: str, matrix: list, parts: dict) -> tuple[int, dict]:
+def run_freeze_merge(freeze_run: str, matrix: list, parts: dict) -> tuple[int, dict, str]:
     """Run the freeze merge over `parts` ({shard name: {path: text}}).
 
-    Return (exit code, {path: text} of the merged _freeze).
+    Return (exit code, {path: text} of the merged _freeze, step output).
     """
     import json
     import os
@@ -312,13 +312,16 @@ def run_freeze_merge(freeze_run: str, matrix: list, parts: dict) -> tuple[int, d
                 path = root / "_quarto_publish_freeze" / f"quarto-publish-freeze-{name}" / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(text, encoding="utf-8")
-        env = {**os.environ, "MATRIX": json.dumps(matrix), "FREEZE_DIR": "site/_freeze"}
+        env = {**os.environ, "MATRIX": json.dumps(matrix), "FREEZE_DIR": "site/_freeze",
+               "GITHUB_OUTPUT": str(root / "output")}
         result = subprocess.run(["bash", "-c", freeze_run], cwd=root, env=env,
                                 capture_output=True, text=True, check=False)
         freeze = root / "site" / "_freeze"
         merged = {p.relative_to(freeze).as_posix(): p.read_text(encoding="utf-8")
                   for p in freeze.rglob("*") if p.is_file()} if freeze.is_dir() else {}
-        return result.returncode, merged
+        output = root / "output"
+        written = output.read_text(encoding="utf-8").strip() if output.is_file() else ""
+        return result.returncode, merged, written
 
 
 def check_freeze_merge(freeze_run: str, matrix: list) -> list[str]:
@@ -335,13 +338,48 @@ def check_freeze_merge(freeze_run: str, matrix: list) -> list[str]:
         slides: {shared: '{"from": "slides"}', broken: '{"from": "sli'},
         pf1: {shared: '{"from": "pdf"}', "page/execute-results/tex.json": '{"from": "pdf"}'},
     }
-    code, freeze = run_freeze_merge(freeze_run, matrix, parts)
+    code, freeze, output = run_freeze_merge(freeze_run, matrix, parts)
     want = {shared: '{"from": "html"}', "page/figure-html/a.png": "a",
             "page/execute-results/tex.json": '{"from": "pdf"}'}
     if code != 0 or freeze != want:
         return [f"freeze merge must keep the first job's copy, every part's files and no unparsable "
                 f"result (an idle part allowed): exit {code}, {freeze}"]
+    if output != "files=3":
+        return [f"freeze merge must report how many files it holds: {output!r}"]
+    # No job staged anything: nothing to save, and no error of its own.
+    code, freeze, output = run_freeze_merge(freeze_run, matrix, {})
+    if (code, freeze, output) != (0, {}, "files=0"):
+        return [f"freeze merge of no parts must report files=0: exit {code}, {freeze}, {output!r}"]
     return []
+
+
+def check_save_after_failure(jobs: dict) -> list[str]:
+    """Pin that a failed render job's results are saved, and its site is not (gha#2331)."""
+    errors: list[str] = []
+    stage = next((s for s in jobs.get("build", {}).get("steps", [])
+                  if s.get("name") == "Stage the freeze results"), {})
+    condition = str(stage.get("if", ""))
+    if "!cancelled()" not in condition \
+            or "(success() || inputs.freeze-cache-save-on-failure)" not in condition:
+        errors.append("a failed build job must stage its freeze results under freeze-cache-save-on-failure")
+    if (stage.get("with") or {}).get("overwrite") is not True:
+        errors.append("a re-run build job must be able to stage its freeze results again (overwrite: true)")
+    merge = jobs.get("merge", {})
+    condition = " ".join(str(merge.get("if", "")).split())
+    if "!cancelled()" not in condition or "needs.plan.result == 'success'" not in condition or (
+            "(needs.build.result == 'failure' && inputs.freeze-cache && "
+            "inputs.freeze-cache-save-on-failure)") not in condition:
+        errors.append("merge job must also run after a failed build job, for the freeze results only")
+    for step in merge.get("steps", []):
+        if step.get("name") in ("Download the parts", "Merge the parts into one site", "Stage merged site") \
+                and step.get("if") != "needs.build.result == 'success'":
+            errors.append(f"merge job must not stage a site after a failed build job: {step.get('name')}")
+        if step.get("name") == "Save Quarto freeze" \
+                and "steps.merge-freeze.outputs.files > 0" not in str(step.get("if", "")):
+            errors.append("merge job must not save an empty freeze over the last good one")
+    if "needs.build.result == 'success'" not in str(jobs.get("deploy", {}).get("if", "")):
+        errors.append("deploy job must stay skipped after a failed build job")
+    return errors
 
 
 FREEZE_KEY = ("quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}"
@@ -413,6 +451,7 @@ def check_parallel_jobs(jobs: dict) -> list[str]:
         errors.append("merge job must download each freeze part on its own, not with merge-multiple (gha#2360)")
     errors.extend(check_merge(merge_run, matrix))
     errors.extend(check_freeze_merge(freeze_run, matrix))
+    errors.extend(check_save_after_failure(jobs))
     deploy = jobs.get("deploy", {})
     if sorted(deploy.get("needs") or []) != ["build", "merge"] \
             or "needs.merge.result != 'failure'" not in str(deploy.get("if", "")):
@@ -575,6 +614,43 @@ def run_self_test() -> int:
             baseline_composite,
             DEFAULT_WORKFLOW,
             baseline_workflow.replace('if [ "$per_file_only" = "true" ]; then', "if false; then"),
+        ),
+        (
+            "skip a failed job's freeze results",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("(success() || inputs.freeze-cache-save-on-failure)", "success()"),
+        ),
+        (
+            "skip the merge job after a failed build job",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("(needs.build.result == 'success' || (needs.build.result == 'failure' &&",
+                                      "(needs.build.result == 'success' || (false &&"),
+        ),
+        (
+            "save an empty freeze",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(" && steps.merge-freeze.outputs.files > 0", ""),
+        ),
+        (
+            "leave the merged freeze's file count out",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace('echo "files=$count"', 'echo "count=$count"'),
+        ),
+        (
+            "stage a site after a failed build job",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("      - name: Stage merged site\n        if: needs.build.result == 'success'\n",
+                                      "      - name: Stage merged site\n"),
         ),
         (
             "deploy without waiting for the merge",

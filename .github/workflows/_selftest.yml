@@ -276,6 +276,9 @@ jobs:
           python3 .github/workflows/scripts/tests/run-preview-workflow-tests.py --self-test
           python3 .github/workflows/scripts/tests/run-preview-workflow-tests.py
           python3 .github/workflows/scripts/tests/run-preview-deploy-metadata-tests.py
+          python3 .github/workflows/scripts/tests/run-check-pages-size-tests.py
+      - name: Measure this repository's own gh-pages branch
+        uses: ./.github/actions/check-pages-size
 
   update-snapshots-toolchain-tests:
     runs-on: ubuntu-latest
@@ -2849,6 +2852,42 @@ jobs:
             exit 1
           fi
           echo "report-opencode-run handled the failed fixture correctly"
+      # psw#908: a run that stopped at the usage limit is waived, with a NOTE
+      # comment quoting the CLI's reason and no failure marker.
+      - name: Exercise report-opencode-run on a usage-limited run
+        id: opencode-waived
+        uses: ./.github/actions/report-opencode-run
+        with:
+          exit-code: '124'
+          review-file: review-missing.md
+          error-file: review-error.log
+          limited: 'true'
+          limit-reason: 'OpenCode Go usage limit reached (weekly). Resets in 2 days.'
+          entity-number: '1'
+          run-url: https://example.invalid/run
+          dry-run: 'true'
+      - name: Assert the usage-limited run was waived
+        shell: bash
+        env:
+          KIND: ${{ steps.opencode-waived.outputs.kind }}
+          BODY_FILE: ${{ steps.opencode-waived.outputs.body-file }}
+        run: |
+          set -euo pipefail
+          if [[ "$KIND" != "waived" ]]; then
+            echo "::error::a usage-limited run classified as '$KIND', expected 'waived'"
+            exit 1
+          fi
+          if ! grep -qF '> [!NOTE]' "$BODY_FILE" ||
+             ! grep -qF 'OpenCode review waived:' "$BODY_FILE" ||
+             ! grep -qF 'Resets in 2 days.' "$BODY_FILE"; then
+            echo "::error::the waiver comment lacks the NOTE, the waived marker or the CLI's reason"
+            exit 1
+          fi
+          if grep -qF 'OpenCode review failed:' "$BODY_FILE"; then
+            echo "::error::a waived run was reported as a failure"
+            exit 1
+          fi
+          echo "report-opencode-run handled the usage-limited fixture correctly"
       - name: Exercise report-opencode-run on a completed review
         id: opencode-review
         uses: ./.github/actions/report-opencode-run
@@ -4819,7 +4858,7 @@ jobs:
       - name: Run automatic slide decision tests
         shell: bash
         run: |
-          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pip install --quiet pytest==9.1.1 pyyaml
           python3 -m pytest .github/workflows/scripts/tests/test_decide_auto_slide.py -q
 
       # claude-code-review.yml is exempt from the v2 comparison because it

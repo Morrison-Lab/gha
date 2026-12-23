@@ -69,6 +69,44 @@ assert_case 127 0 'failed' 'exited 127'
 # stdout is unreliable and is surfaced in the comment body, not trusted.
 assert_case 1 9999 'failed' 'exited 1'
 
+# --- usage limit on every model: waived, not failed (psw#908) ------------
+limited_case() {
+  local exit_code=$1 bytes=$2 limited=$3 want_kind=$4 headline_re=$5
+  local out got_kind headline
+  if ! out=$(bash "$CLASSIFY" "$exit_code" "$bytes" "$limited" 2>&1); then
+    echo "FAIL: ($exit_code, $bytes, $limited): classifier exited non-zero: $out" >&2
+    fail=$((fail + 1))
+    return
+  fi
+  got_kind=$(sed -n '1s/^kind=//p' <<<"$out")
+  headline=$(sed -n '2s/^headline=//p' <<<"$out")
+  if [[ "$got_kind" != "$want_kind" || ! "$headline" =~ $headline_re ]]; then
+    echo "FAIL: ($exit_code, $bytes, $limited): got kind '$got_kind' headline '$headline', want '$want_kind' /$headline_re/" >&2
+    fail=$((fail + 1))
+    return
+  fi
+  # A waiver must not carry the failure marker, or it would read as a
+  # failed run in the comment; classify-review-delivery.sh has a marker of
+  # its own for it.
+  if [[ "$want_kind" == waived && "$headline" == *"OpenCode review failed:"* ]]; then
+    echo "FAIL: ($exit_code, $bytes, $limited): waived headline carries the failure marker" >&2
+    fail=$((fail + 1))
+    return
+  fi
+  pass=$((pass + 1))
+}
+limited_case 124 0 true 'waived' '^OpenCode review waived: '
+limited_case 124 300 true 'waived' '^OpenCode review waived: '
+limited_case 124 0 false 'failed' '^OpenCode review failed: the CLI exited 124'
+# A run that completed is a review whatever the flag says.
+limited_case 0 5000 true 'review' 'completed\.'
+if bash "$CLASSIFY" 124 0 yes >/dev/null 2>&1; then
+  echo "FAIL: a <limited> value other than true/false should be rejected" >&2
+  fail=$((fail + 1))
+else
+  pass=$((pass + 1))
+fi
+
 # --- bad arguments are refused, not classified ---------------------------
 if bash "$CLASSIFY" >/dev/null 2>&1; then
   echo "FAIL: missing arguments should be rejected with a non-zero exit" >&2

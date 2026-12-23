@@ -17,6 +17,7 @@ code never holds write permissions. The deploy stub's
 | `pages-base-url` | string | `''` | Custom Pages base URL (e.g. `'org.github.io'` or a custom domain) to override automatic URL guessing by `pr-preview-action`. |
 | `pages-base-path` | string | `''` | Custom Pages base path prefix to override automatic path guessing by `pr-preview-action`. |
 | `pages-build-wait-minutes` | number | `15` | Before pushing to `gh-pages`, wait up to this many minutes for a running GitHub Pages build to finish, so the push does not cancel it (gha#2192). `0` turns the wait off. |
+| `max-site-mb` | number | `6500` | Fail when the whole `gh-pages` branch, previews included, would grow over this many megabytes (gha#2240). `0` turns the check off. See [When the site grows too large](#when-the-site-grows-too-large). |
 
 ## Partial adoption and artifact contract
 
@@ -43,6 +44,30 @@ from the triggering `workflow_run` event,
 reads `meta/pr-number.txt` and `meta/action.txt`,
 and publishes `site/` to `gh-pages`
 in the base repository context without running untrusted code.
+
+## When the site grows too large
+
+GitHub's own "pages build and deployment" run uploads the whole `gh-pages` branch,
+with every open pull request's preview in it.
+When the branch is too large for that machine, the run stops with
+`No space left on device`, and no page of the site updates.
+The deploy that pushed the branch still reports success.
+
+On 2026-11-28 this happened to one site:
+the last build that worked had 7,219 MB, and the first that failed had 7,526 MB.
+So the deploy measures the branch before it pushes,
+and fails when the branch would be larger than `max-site-mb`.
+The message names the largest previews.
+The previews that are already online stay online.
+
+To make room, run [`cleanup-pr-previews.yml`](cleanup-pr-previews.qmd),
+which removes the previews of closed pull requests, then re-run the deploy.
+Previews also get much smaller with `prune-unchanged-pages` in
+[`preview.yml`](preview.qmd).
+A preview that removes itself, because its pull request closed, is never held back.
+
+[`quarto-publish.yml`](quarto-publish.qmd) makes the same check after its push,
+so the new pages go live once there is room, without another render.
 
 ## Permissions
 
@@ -104,6 +129,7 @@ jobs:
     #   pages-base-url: 'example.org' # custom Pages base URL or custom domain
     #   pages-base-path: 'docs'       # custom Pages base path prefix
     #   pages-build-wait-minutes: 15  # wait for a running Pages build; 0 = off
+    #   max-site-mb: 6500  # fail when gh-pages would grow past this; 0 = off
 ```
 
 See

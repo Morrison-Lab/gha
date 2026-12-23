@@ -21,7 +21,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../download-cache/cached-download.sh"
 : "${TYPOS_CHECKSUMS_SHA256:?TYPOS_CHECKSUMS_SHA256 is required}"
 : "${TYPOS_BIN_DIR:?TYPOS_BIN_DIR is required}"
 
-# Strip a leading v so either '1.49.0' or 'v1.49.0' works; the release
+# Strip a leading v so either '1.52.2' or 'v1.52.2' works; the release
 # asset names always include the v.
 ver="${TYPOS_VERSION#v}"
 

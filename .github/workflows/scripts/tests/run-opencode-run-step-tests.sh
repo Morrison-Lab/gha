@@ -262,6 +262,45 @@ if [[ "$limit_error" != *'(fb) reached a usage limit.'*'Free usage limit reached
   echo "FAIL [limitall]: got review-error.log: $limit_error" >&2
   exit 1
 fi
+# psw#908: the run reports the limit so the review is waived, with the
+# CLI's reason and no link; the retry onto the fallback model is a notice,
+# since a warning reddens a caller's annotation-gate.
+if ! grep -qx 'limited=true' "$tmp/gho-limitall.txt" ||
+   ! grep -qx 'limit-reason="AI_APICallError: Free usage limit reached. Details: (link)"' "$tmp/gho-limitall.txt"; then
+  echo "FAIL [limitall]: want limited=true and the reason, got: $(cat "$tmp/gho-limitall.txt")" >&2
+  exit 1
+fi
+if ! grep -q '^::notice::OpenCode attempt 1/3 reached a usage limit; retrying with fb\.$' "$tmp/out-limitall.txt" ||
+   grep -q '^::warning::.*usage limit' "$tmp/out-limitall.txt"; then
+  echo "FAIL [limitall]: the usage-limit retry must be a notice:" >&2
+  sed 's/^/    /' "$tmp/out-limitall.txt" >&2
+  exit 1
+fi
+echo "pass [limitall-waiver]"
+
+# With no fallback model the first limit ends the run, and is waived too.
+printf 'limit\n' > "$tmp/s-limitnofb.tsv"
+STALL=60 run_scenario limitnofb 3 "$tmp/s-limitnofb.tsv"
+assert_outputs limitnofb 124 1
+if ! grep -qx 'limited=true' "$tmp/gho-limitnofb.txt"; then
+  echo "FAIL [limitnofb]: want limited=true, got: $(cat "$tmp/gho-limitnofb.txt")" >&2
+  exit 1
+fi
+
+# A limit on the first model that the fallback recovers from is a review,
+# not a waiver; neither is a hang or an ordinary failure.
+for name in limit hangall auth clean; do
+  if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+# A hang keeps its warning.
+if ! grep -q '^::warning::OpenCode attempt 1/3 hung' "$tmp/out-hangall.txt"; then
+  echo "FAIL [hangall]: the hang retry must stay a warning" >&2
+  exit 1
+fi
+echo "pass [limited-false]"
 
 # gha#2709: big-pickle may be trained on what it is sent, so only a
 # repository known to be public starts on it. The stubs cannot evaluate a
@@ -301,6 +340,30 @@ if [[ "$limit_error" != *'(m) reached a usage limit.'*'(fb1) reached a usage lim
   echo "FAIL [limitlistall]: got review-error.log: $limit_error" >&2
   exit 1
 fi
+if ! grep -qx 'limited=true' "$tmp/gho-limitlistall.txt"; then
+  echo "FAIL [limitlistall]: want limited=true, got: $(cat "$tmp/gho-limitlistall.txt")" >&2
+  exit 1
+fi
+
+# Only a run whose every attempt ended at a limit is waived. A hang or a
+# network drop before the limit is another failure, and so is running out of
+# attempts with a fallback model untried.
+printf 'hang\nlimit\n' > "$tmp/s-hanglimit.tsv"
+STALL=2 FALLBACK=fb run_scenario hanglimit 3 "$tmp/s-hanglimit.tsv"
+assert_outputs hanglimit 124 2
+printf 'net\nlimit\n' > "$tmp/s-netlimit.tsv"
+STALL=60 run_scenario netlimit 3 "$tmp/s-netlimit.tsv"
+assert_outputs netlimit 124 2
+printf 'limit\nlimit\n' > "$tmp/s-limituntried.tsv"
+STALL=60 FALLBACK='fb1 fb2' run_scenario limituntried 2 "$tmp/s-limituntried.tsv"
+assert_outputs limituntried 124 2
+for name in hanglimit netlimit limituntried; do
+  if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+echo "pass [limited-only-by-limits]"
 
 # A fallback equal to opencode-model means never switch.
 printf 'limit\nok\n' > "$tmp/s-limitsame.tsv"
