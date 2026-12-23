@@ -205,8 +205,12 @@ Then run the check on the diff, which reports what is still unlinked.
 ## Usage
 
 ```yaml
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-term-links.yml@v3
     # with:
     #   terms-file: .github/terms.txt
