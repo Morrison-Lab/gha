@@ -1653,7 +1653,7 @@ cookieconsent.run({
 <li>text after the numbers. <code>[@key, Section 3.4, equation 3.41]</code> prints as <code>[2, Sec. 3.4], equation 3.41</code>, and <code>[@key, sections 3 to 5]</code> as <code>[2, Sec. 3] to 5</code>;</li>
 <li>text after the key that is not a locator, or a space before the comma. <code>[@key appendix B]</code> prints as <code>[2] appendix B</code>, and <code>[@key , p. 3]</code> as <code>[2] , p. 3</code>.</li>
 </ul>
-<p>Braces fix each one, as in <code>[@key, {Appendix B}]</code>.</p>
+<p>Put the comma right after the key, and put the unread text in braces, as in <code>[@key, {Appendix B}]</code>. Keep <code>;</code> out of the braces, because Pandoc ends the citation there.</p>
 <p>The labels Pandoc reads are book, chapter, column, figure, folio, issue, line, note, opus, page, paragraph, part, section, sub verbo, verse, and volume, their plurals, and their abbreviations with a period (“sec.”, “pp.”, “Fig.”). “Sec 3”, with no period, is not one. A number is a word that holds a digit (“3”, “A.2”) or a Roman numeral (“iv”), so “Section A” is flagged and “Section A.2” is not.</p>
 <p>This rule is off by default, because an author-date style prints the same text inside the parentheses. Turn it on where the citation style is numeric.</p>
 <p><em>Writers:</em> put any locator other than a known label and its numbers in braces. <em>Reviewers:</em> the check reads only added lines, so look at the rendered page for a locator that an older line leaves outside its brackets.</p>
