@@ -117,6 +117,7 @@ jobs:
     outputs:
       secret_skip: ${{ steps.preflight-secret.outputs.secret_skip == 'true' }}
       dispatch_guard_blocked: ${{ steps.dispatch-guard.outputs.blocked == 'true' }}
+      quota_skip: ${{ steps.classify.outputs.kind == 'waived' }}
     steps:
       # Passed via env rather than interpolated into the script body: an
       # `${{ }}` expression is substituted before bash parses the line, so a
@@ -538,6 +539,10 @@ jobs:
           attempt=1
           rc=0
           model="$OPENCODE_MODEL"
+          stall=''
+          limit_reason=''
+          # False once any attempt fails for a reason other than a limit.
+          only_limits=true
           # Its provider keeps requests, so it runs only in public
           # repositories (Ezra, 2026-12-23, gha#2699).
           public_only='opencode-go/subq-savant-1.4-free'
@@ -580,6 +585,7 @@ jobs:
               log_dir="$XDG_DATA_HOME/opencode/log"
               while :; do
               rc=0
+              stall=''
               rm -rf stalled.flag "$log_dir"
               timeout 1500 opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
@@ -630,13 +636,17 @@ jobs:
                 # Each attempt overwrites review-error.log, so the notes of
                 # earlier attempts are kept here: a run whose models are all
                 # at a limit names every one, with its reset time (gha#2699).
+                # The CLI's own reason; its links name the account.
+                reason="$(grep -rhs 'level=ERROR .*small=false' "$log_dir" | tail -n 1 |
+                  sed -E 's/.*error\.error=//; s#https?://[^ "]*#(link)#g' | cut -c1-600 || true)"
                 stall_notes+="$(
                   echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS ($model) $why."
-                  # The CLI's own reason; its links name the account.
-                  grep -rhs 'level=ERROR .*small=false' "$log_dir" | tail -n 1 |
-                    sed -E 's/.*error\.error=//; s#https?://[^ "]*#(link)#g' | cut -c1-600 || true
+                  if [[ -n "$reason" ]]; then
+                    echo "$reason"
+                  fi
                 )"$'\n'
                 if [[ "$stall" == limit ]]; then
+                  limit_reason="$reason"
                   # A limit does not clear within a run, so the same model
                   # again would only repeat it.
                   untried=()
@@ -655,6 +665,9 @@ jobs:
                   break
                 fi
               fi
+              if [[ "$stall" != limit ]]; then
+                only_limits=false
+              fi
               if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$OPENCODE_ATTEMPTS" ]]; then
                 break
               fi
@@ -664,7 +677,13 @@ jobs:
                   model="${fallbacks[0]}"
                   fallbacks=("${fallbacks[@]:1}")
                 fi
-                echo "::warning::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS $why; retrying with $model."
+                # A usage limit is the account's state, not a fault, so it
+                # is a notice: a warning reddens a caller's annotation-gate.
+                level=warning
+                if [[ "$stall" == limit ]]; then
+                  level=notice
+                fi
+                echo "::$level::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS $why; retrying with $model."
                 sleep "${RETRY_SLEEP_SECONDS:-20}"
                 continue
               fi
@@ -689,6 +708,18 @@ jobs:
           echo "exitcode=$rc" >> "$GITHUB_OUTPUT"
           echo "attempts=$attempt" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
+          # Every attempt ended at a usage limit, with no model left to try:
+          # the review is waived rather than failed (psw#908). A run that
+          # also hung or failed another way, or that ran out of attempts
+          # before it tried every fallback, still fails. The reason is one
+          # log line, cut to 600 characters above.
+          if [[ "$rc" -eq 124 && "$stall" == limit && "$only_limits" == true &&
+                "${#fallbacks[@]}" -eq 0 ]]; then
+            echo "limited=true" >> "$GITHUB_OUTPUT"
+            echo "limit-reason=$limit_reason" >> "$GITHUB_OUTPUT"
+          else
+            echo "limited=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # prompt-file is set exactly when checkout, diff capture, and prompt
       # composition all succeeded, so this step runs for every real run
@@ -707,6 +738,8 @@ jobs:
           error-file: review-error.log
           names-file: ${{ steps.prep-diff.outputs.names-file }}
           diff-truncated: ${{ steps.prep-diff.outputs.diff-truncated }}
+          limited: ${{ steps.run.outputs.limited || 'false' }}
+          limit-reason: ${{ steps.run.outputs.limit-reason }}
           model: ${{ steps.run.outputs.model || inputs.opencode-model || 'unknown' }}
           entity-number: ${{ steps.resolve-pr.outputs.pr-num }}
           run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -714,22 +747,26 @@ jobs:
       # Only a completed review passes through green. An empty `kind` means
       # the classify step was skipped (setup never reached a run attempt),
       # in which case the failing setup step has already reddened the job.
-      # Unlike gemini there is no graceful runtime-skip kind yet: an auth or
-      # quota failure reddens the check (with the CAUTION comment posted
-      # above), while the missing-key case was handled gracefully at
+      # One runtime case is graceful: `waived`, when every model the run
+      # could try reached the account's usage limit (psw#908). The job then
+      # succeeds, require-review skips gray (as the Claude review does on an
+      # exhausted quota), and a NOTE comment says why. Any other failure, an
+      # auth rejection included, reddens the check with the CAUTION comment
+      # posted above; the missing-key case was handled gracefully at
       # preflight.
       # A clean verdict with nothing behind it is a failure too (gha#2558).
       - name: Fail the check unless the review completed
         if: >-
           always() &&
           steps.classify.outputs.kind != '' &&
-          steps.classify.outputs.kind != 'review'
+          steps.classify.outputs.kind != 'review' &&
+          steps.classify.outputs.kind != 'waived'
         run: exit 1
 
   # Gate job: skipped (gray) when the review job was itself skipped (fork /
   # Dependabot / draft, via the job `if:` above) or blocked before it could
   # run for a reason not reflected in the job's own result (missing API key,
-  # dispatch-guard block). Passes on a clean review, fails when the review
+  # dispatch-guard block, or the review waived at a usage limit). Passes on a clean review, fails when the review
   # job failed for a real reason. Mirrors gemini-code-review.yml's own
   # require-review job -- see its comment for why a second job is the only
   # way to produce a "skipped" (rather than misleadingly green) conclusion.
@@ -742,7 +779,8 @@ jobs:
       always() &&
       needs.review.result != 'skipped' &&
       !fromJSON(needs.review.outputs.secret_skip || 'false') &&
-      !fromJSON(needs.review.outputs.dispatch_guard_blocked || 'false')
+      !fromJSON(needs.review.outputs.dispatch_guard_blocked || 'false') &&
+      !fromJSON(needs.review.outputs.quota_skip || 'false')
     runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions: {}
