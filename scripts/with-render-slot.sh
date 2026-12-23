@@ -72,27 +72,43 @@ acquire_render_slot() {
     return 0
   fi
 
-  local start=$SECONDS waited=0 i
+  local start=$SECONDS waited=0 closed unopened i
   while :; do
+    closed='' unopened=0
     for ((i = 1; i <= slots; i++)); do
-      exec 9>> "$dir/slot-$i"
+      # Another user can own a slot file in the shared folder (gha#2066).
+      # Opening it to read is enough to lock it, so its slot still counts.
+      if ! { exec 9>> "$dir/slot-$i"; } 2> /dev/null \
+        && ! { exec 9< "$dir/slot-$i"; } 2> /dev/null; then
+        closed="$closed $dir/slot-$i" unopened=$((unopened + 1))
+        continue
+      fi
       if flock -n 9; then
         echo "with-render-slot: rendering in slot $i of $slots on $(hostname)$([ "$waited" = 1 ] && echo " after $(((SECONDS - start) / 60)) min $(((SECONDS - start) % 60)) s")."
         return 0
       fi
       exec 9>&-
     done
+    if [ "$unopened" -ge "$slots" ]; then
+      echo "::warning::with-render-slot: cannot open any slot file in $dir; rendering without a slot."
+      return 0
+    fi
     if [ "$max_minutes" -gt 0 ] && [ $((SECONDS - start)) -ge $((max_minutes * 60)) ]; then
       echo "::notice::with-render-slot: all $slots render slots on $(hostname) still busy after $max_minutes minutes; rendering anyway."
       return 0
     fi
     if [ "$waited" = 0 ]; then
       echo "with-render-slot: all $slots render slots on $(hostname) are busy; waiting for one to free (checking every 15 s)."
+      if [ -n "$closed" ]; then
+        echo "::warning::with-render-slot: skipping slot files that cannot be opened:$closed"
+      fi
       waited=1
     fi
     # A foreground sleep would delay a cancel's signal until it ended.
     sleep 15 &
-    wait $!
+    render_slot_sleep=$!
+    wait "$render_slot_sleep"
+    render_slot_sleep=''
   done
 }
 
@@ -103,8 +119,10 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     echo "usage: $0 COMMAND [ARGS...]" >&2
     exit 2
   fi
-  trap 'exit 143' TERM
-  trap 'exit 130' INT
+  # The sleep would outlive a cancel and hold the caller's output pipe open.
+  render_slot_sleep=''
+  trap '[ -z "$render_slot_sleep" ] || kill "$render_slot_sleep" 2> /dev/null; exit 143' TERM
+  trap '[ -z "$render_slot_sleep" ] || kill "$render_slot_sleep" 2> /dev/null; exit 130' INT
   acquire_render_slot
   trap - TERM INT
   exec "$@"
