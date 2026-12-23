@@ -18,7 +18,8 @@ inputs:
   paths-ignore:
     description: >-
       Comma/newline-separated glob patterns (relative paths) to skip.
-      `_extensions/**` is always skipped.
+      The files a Quarto project leaves out (names starting with `_` or `.`, and
+      `README.qmd`) are always skipped.
     default: ''
   fail:
     description: Fail the action on a finding (else non-blocking).

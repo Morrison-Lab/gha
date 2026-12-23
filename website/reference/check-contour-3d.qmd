@@ -61,6 +61,41 @@ and `require-paired: false` turns the rule off.
 On 2026-12-22, 19 of the 44 contour plots in lds
 and 1 in sds had their 3D plot in a separate figure.
 
+## The same output formats
+
+The 3D plot must be shown in every output format that shows the contour plot
+([gha#1824](https://github.com/Morrison-Lab/gha/issues/1824)).
+A contour plot in a `when-format="pdf"` div
+and a surface in a `when-format="html"` div give no reader both,
+so the check flags them.
+
+The check reads the `.content-visible`, `.content-hidden`, and `.hidden` divs
+around each plot, and around the includes that bring it into a figure.
+Several 3D plots add up,
+so an interactive surface for HTML beside a static one for the rest passes:
+
+```markdown
+::: {#fig-loss layout-ncol=2}
+{{</* include _fig-loss-contour.qmd */>}}
+
+::: {.content-visible when-format="html"}
+{{</* include _fig-loss-3d.qmd */>}}
+:::
+
+::: {.content-visible unless-format="html"}
+{{</* include _fig-loss-static-3d.qmd */>}}
+:::
+
+The loss as level curves and as a surface.
+:::
+```
+
+A condition in a chunk's own code, such as `knitr::is_html_output()`,
+is not read,
+and neither is one on a profile or on metadata.
+The `no-3d` comment exempts a plot from this rule too,
+and `require-paired: false` leaves it on.
+
 ## Aspect ratio of 3D scenes
 
 The check also reads each `{r}`, `{python}`, or `{julia}` chunk

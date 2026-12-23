@@ -33,7 +33,9 @@ added (``diffscope.DeletedTexts``), so repointing links on a long page is not
 flagged. Nor does an include line whose only change is to the folder of a file
 that moved, since the page includes the same file as before (gha#2624). Nor
 does an include line whose path is only written differently, such as with a
-leading ``/``, and still names the same file (gha#2685).
+leading ``/``, and still names the same file (gha#2685). Nor does a line that
+holds only an HTML comment, or one whose only change is a comment at its end,
+since a comment shows nothing (gha#2746).
 
 What is not flagged: a page the diff did not touch, and a page carrying
 ``<!-- check-page-length: allow -->`` anywhere in its own file.
@@ -61,7 +63,7 @@ import os
 import re
 import sys
 from collections import Counter
-from typing import Collection, Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Callable, Collection, Dict, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -84,6 +86,8 @@ INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DISPLAY_RE = re.compile(r"\$\$.+?\$\$", re.DOTALL)
 INLINE_RE = re.compile(r"(?<![\\$])\$(?!\$)[^$\n]+?(?<!\\)\$")
+# A line of a block quote, or the first line of a definition.
+QUOTED_RE = re.compile(r"^\s*(?:[-*+]\s+)*(?:>|[:~]\s)")
 TITLE_RE = re.compile(r"^title:", re.MULTILINE)
 
 
@@ -153,22 +157,71 @@ def expand(path: str, root: str, seen: Tuple[str, ...] = ()) -> Tuple[str, Set[s
     return "".join(out), files
 
 
+Fence = Optional[Tuple[str, int]]
+
+
+def read_fence(line: str, fence: Fence) -> Tuple[bool, Fence]:
+    """Whether ``line`` belongs to a fenced block, and the fence open after it."""
+    m = FENCE_RE.match(line)
+    if fence is not None:
+        closes = (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
+                  and not m.group(2).strip())
+        return True, None if closes else fence
+    if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+        return True, (m.group(1)[0], len(m.group(1)))
+    return False, None
+
+
 def strip_code(text: str) -> str:
     """Drop fenced code blocks and HTML comments, which hold no math."""
     kept: List[str] = []
-    fence: Optional[Tuple[str, int]] = None
+    fence: Fence = None
     for line in text.split("\n"):
-        m = FENCE_RE.match(line)
-        if fence is not None:
-            if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
-                    and not m.group(2).strip()):
-                fence = None
-            continue
-        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            fence = (m.group(1)[0], len(m.group(1)))
-            continue
-        kept.append(line)
+        in_code, fence = read_fence(line, fence)
+        if not in_code:
+            kept.append(line)
     return mdmask.replace_comments("\n".join(kept))
+
+
+def comment_closes(lines: List[str], start: int) -> bool:
+    """Whether the comment left open at the end of ``lines[start]`` closes.
+
+    Pandoc prints an opener that never closes as text. It reads a block quote
+    and a definition on their own, so there a blank line comes too late as well.
+    """
+    first = start
+    while first and lines[first - 1].strip():
+        first -= 1
+    own_text = any(QUOTED_RE.match(line) for line in lines[first:start + 1])
+    for line in lines[start + 1:]:
+        if "-->" in line:
+            return True
+        if own_text and not line.strip():
+            return False
+    return False
+
+
+def shown_lines(text: str) -> List[str]:
+    """The lines of ``text`` with HTML comments blanked, and code kept as it is."""
+    lines = text.split("\n")
+    shown: List[str] = []
+    fence: Fence = None
+    in_comment = False
+    for i, line in enumerate(lines):
+        if not in_comment:
+            in_code, fence = read_fence(line, fence)
+            if in_code:
+                shown.append(line)
+                continue
+        masked, still_open = mdmask.mask_markdown_line(line, in_comment, "\0")
+        if still_open and (not in_comment or "-->" in line):
+            if not comment_closes(lines, i):
+                masked, still_open = line, False
+        in_comment = still_open
+        # mask_markdown_line filled the code spans; put their text back.
+        shown.append("".join(old if new == "\0" else new
+                             for old, new in zip(line, masked)))
+    return shown
 
 
 def count_math(text: str) -> int:
@@ -282,7 +335,31 @@ def respelled_includes(lines: Dict[int, str], old_path: str, new_path: str,
     return found
 
 
-def parse_diff(diff: str, root: str = ".", gone: Collection[str] = ()
+def comment_only_changes(lines: Dict[int, str], path: str, deleted: Set[str],
+                         root: str, before: str) -> Set[int]:
+    """The added lines of one file that add only an HTML comment.
+
+    Such a line shows nothing, or shows what a deleted line held. ``before`` is
+    the file's text at the base. When a line that the diff did not add shows
+    now and did not then, a changed comment delimiter uncovered it, so no line
+    of the file is excused.
+    """
+    shown = shown_lines(read_text(os.path.join(root, path)) or "")
+    found: Set[int] = set()
+    for n, text in lines.items():
+        left = shown[n - 1] if n <= len(shown) else text
+        if not left.strip() or left.rstrip() in deleted:
+            found.add(n)
+    if not found:
+        return found
+    kept = Counter(text.strip() for n, text in enumerate(shown, 1)
+                   if n not in lines and text.strip())
+    uncovered = kept - Counter(text.strip() for text in shown_lines(before))
+    return set() if uncovered else found
+
+
+def parse_diff(diff: str, root: str = ".", gone: Collection[str] = (),
+               read_base: Callable[[str], Optional[str]] = lambda path: None
                ) -> Dict[str, List[int]]:
     """``{path: [added line numbers]}`` of non-blank added lines.
 
@@ -290,16 +367,22 @@ def parse_diff(diff: str, root: str = ".", gone: Collection[str] = ()
     fix, or a line whose only change is to its inline links) adds nothing to
     the page, so it is left out: a link repoint does not lengthen a page. An
     include line that only follows a moved file is left out too (gha#2624), and
-    so is one that names the same file by another path (gha#2685). ``gone``
-    lists the files the diff deleted.
+    so is one that names the same file by another path (gha#2685). So is a line
+    that adds only an HTML comment (gha#2746). ``gone`` lists the files the diff
+    deleted, and ``read_base`` gives a file's text at the base.
     """
     added, deleted = diffscope.parse_diff(diff)
-    respelled = {new: respelled_includes(added[new], old, new, texts, root, gone)
-                 for old, new, texts in diffscope.deleted_by_file(diff)
-                 if old is not None and new is not None}
+    excused: Dict[str, Set[int]] = {}
+    for old, new, texts in diffscope.deleted_by_file(diff):
+        if new is None:
+            continue
+        before = (read_base(old) or "") if old is not None else ""
+        excused[new] = comment_only_changes(added[new], new, deleted, root, before)
+        if old is not None:
+            excused[new] |= respelled_includes(added[new], old, new, texts, root, gone)
     return {path: [n for n, text in sorted(lines.items())
                    if text.strip() and text not in deleted
-                   and n not in respelled.get(path, ())
+                   and n not in excused.get(path, ())
                    and not follows_moved_file(text, deleted, path, root)]
             for path, lines in added.items()}
 
@@ -372,8 +455,9 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             return Report([], 0, True)
         gone = set(diffscope.git_paths(["diff", "--name-only", "--no-renames",
                                         "--diff-filter=D", base.strip()]) or [])
-        touched = {os.path.normpath(k): v
-                   for k, v in parse_diff(diff, gone=gone).items()}
+        added = parse_diff(diff, gone=gone, read_base=lambda path: diffscope.run_git(
+            ["show", f"{base.strip()}:{path}"]))
+        touched = {os.path.normpath(k): v for k, v in added.items()}
         candidates = diffscope.git_paths(["ls-files", "--", *globs]) or []
     findings: List[Tuple[str, Finding]] = []
     pages = 0

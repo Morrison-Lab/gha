@@ -3763,6 +3763,87 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-csi || true
           rm -rf _ci-csi .gitmodules
 
+  # check-csv-width is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-csv-width@v3` does not resolve until the tag
+  # slides past the merge. Exercise the local composite directly (gha#1801).
+  csv-width:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-csv-width unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-csv-width/tests/ -v
+      - name: Check every CSV file of this repository
+        # whole-tree-ok: this repository holds two small CSV files, and both must stay readable
+        uses: ./check-csv-width
+        with:
+          whole-tree: 'true'
+      - name: Stage a file with an unquoted comma
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-csv-width
+          printf 'name,note\nx,one, two\n' > _ci-csv-width/rows.csv
+          git add -f _ci-csv-width/rows.csv
+      - name: Check the staged file, expecting a failure
+        id: csv-expected-failure
+        continue-on-error: true
+        uses: ./check-csv-width
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csv-width/**'
+      # The staged file is an uncommitted change, so a diff against HEAD holds it.
+      # Were base-ref dropped, the call would skip and pass.
+      - name: Check diff-scoped against HEAD, expecting a failure
+        id: csv-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-csv-width
+        with:
+          base-ref: HEAD
+      - name: Assert that both calls failed
+        shell: bash
+        env:
+          WHOLE: ${{ steps.csv-expected-failure.outcome }}
+          DIFF: ${{ steps.csv-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$WHOLE" = failure ] || { echo "::error::the whole-tree call gave outcome=$WHOLE"; exit 1; }
+          [ "$DIFF" = failure ] || { echo "::error::the diff-scoped call gave outcome=$DIFF"; exit 1; }
+      # Each of these must pass over the same file, so each proves that its
+      # input reached the script.
+      - name: Check again with a warning only
+        uses: ./check-csv-width
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csv-width/**'
+          fail: 'false'
+      - name: Check again with the file exempted
+        uses: ./check-csv-width
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csv-width/**'
+          paths-ignore: '_ci-csv-width/**'
+      - name: Check again with no base, expecting a skip
+        uses: ./check-csv-width
+      - name: Remove the staged file
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-csv-width || true
+          rm -rf _ci-csv-width
   # check-sources-record is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-sources-record@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The
@@ -11226,16 +11307,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p _ci-format-output-files
-          printf '%s\n' '---' 'title: T' 'format:' '  html: default' '---' > _ci-format-output-files/page.qmd
-          git add -f _ci-format-output-files/page.qmd
+          mkdir -p ci-format-output-files
+          printf '%s\n' '---' 'title: T' 'format:' '  html: default' '---' > ci-format-output-files/page.qmd
+          git add -f ci-format-output-files/page.qmd
       - name: Check the staged page, expecting a failure
         id: format-output-files-expected-failure
         continue-on-error: true
         uses: ./check-format-output-files
         with:
           formats: revealjs
-          globs: '_ci-format-output-files/*.qmd'
+          globs: 'ci-format-output-files/*.qmd'
       - name: Assert the failing call actually failed
         shell: bash
         env:
@@ -11250,20 +11331,20 @@ jobs:
         uses: ./check-format-output-files
         with:
           formats: revealjs
-          globs: '_ci-format-output-files/*.qmd'
+          globs: 'ci-format-output-files/*.qmd'
           fail: 'false'
       - name: Check again with the page exempted through paths-ignore
         uses: ./check-format-output-files
         with:
           formats: revealjs
-          globs: '_ci-format-output-files/*.qmd'
-          paths-ignore: '_ci-format-output-files/**'
+          globs: 'ci-format-output-files/*.qmd'
+          paths-ignore: 'ci-format-output-files/**'
       - name: Remove the staged page
         if: always()
         shell: bash
         run: |
-          git rm -q -r --cached --ignore-unmatch _ci-format-output-files || true
-          rm -rf _ci-format-output-files
+          git rm -q -r --cached --ignore-unmatch ci-format-output-files || true
+          rm -rf ci-format-output-files
 
   # check-python-qmd-chunks is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-python-qmd-chunks@v3` does not resolve until

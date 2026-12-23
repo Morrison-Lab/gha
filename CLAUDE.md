@@ -290,7 +290,7 @@ while `opposition-research`, `pr-ci-watchdog`, `report-main-failure`, `triage-ba
 `check-source-overlap`,
 `check-quarto-prose`, `check-orphaned-images`, `check-r-package`,
 `check-python-package`, `check-typed-output`,
-`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-citation-locators`, `check-chunk-options`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-forward-crossrefs`, `check-submodule-includes`, `check-sources-record`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
+`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-citation-locators`, `check-chunk-options`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-forward-crossrefs`, `check-submodule-includes`, `check-orphaned-submodules`, `check-sources-record`, `check-csv-width`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
 `update-quarto-extensions`, `update-snapshots`, and the action-only `landing-page`
 only ever shipped at `@v3` (or moved to `@v3` for `altdoc-multiversion-docs`, `check-ai-tells`, `check-bibliography-dois`, `check-extra`, `check-formatting`, `check-junk-files`, `check-links`, `check-new-line-breaks`, `check-news`, `check-non-standard-chars`, `check-one-function-per-file`, `check-phi`, `check-secrets`, `check-typos`, `claude`, `claude-code-review`, `lint-changed-files`, `lint-changed-lines`, `lint-markdown`, `lint-qmd`, `lint-workflows`, `lint-yaml`, `opencode-code-review`, `preview`, `preview-deploy`, `quarto-publish`, `r-cmd-check`, `spellcheck`, `test-coverage`, `version-check`,
 `check-equation-renders`, `cleanup-pr-previews`, `summary`, `sync-shared-fragments`, and `update-snapshots`).
@@ -312,6 +312,14 @@ A new check also has to appear in these lists, or CI fails (gha#1264):
   split out of `.github/workflows/_selftest.yml` when that file passed GitHub's 500 KB workflow file limit,
   which stopped every run of it (gha#1863).
   Keep each file under the limit, and split again rather than grow one past it.
+
+Give the example stub `permissions: {}` for the workflow and the called workflow's own grant on the job, usually `contents: read`.
+A stub that states none fails zizmor in every repository that copies it (gha#2005),
+and `audit_example_stubs.py` fails it here.
+A diff-scoped check's stub has no `push` trigger, because a push has no base and the run only skips,
+and it sets `whole-tree: ${{ github.event_name == 'workflow_dispatch' }}`, so a manual run scans everything.
+Show the same block on the reference page.
+`audit_example_stubs.py` fails either trigger when it would only skip (gha#2583).
 
 Put the job's fixture in a `_ci-<name>/` directory, and give each step that sets `whole-tree: 'true'`
 `globs: '_ci-<name>/**'` (or `paths`, where that is the input).
@@ -803,10 +811,12 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The allow comment needs a reason: `<!-- check-list-markers: allow: <reason> -->`.
   Its reference page holds the writer and reviewer instructions.
   Its env vars use the `CLM_` prefix.
-- `check-example-placement/` (Python, stdlib only, gha#2500, partly moved from Morrison-Lab/lds, lds#279) keeps definitions, results, and examples together with three rules.
+- `check-example-placement/` (Python, stdlib only, gha#2500, partly moved from Morrison-Lab/lds, lds#279) keeps definitions, results, and examples together with four rules.
   `missing-example` flags a definition or result div with no `#exm-` or `#exr-` after it.
   `misplaced-example` flags an example after a run of definitions that links only to an earlier one (lds#3972).
   `orphan-example` flags an example whose definition or result moved away (gha#2411).
+  `stray-example` flags a new example with no link whose section has no definition or result before it, or an exercise after the last one (gha#2153).
+  It warns even with `fail: true`, because what an example illustrates needs judgment.
   A run of adjacent definitions shares the example after the run.
   Between a div and its example it skips supporting content, such as a proof, a remark, a figure, a callout, or a comment.
   It reads the pages at HEAD and at the merge base.
@@ -980,6 +990,18 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It takes its git and file helpers from `check-common/diffscope.py`, so keep `check-common` beside it.
   The allow comment needs a reason, on the shortcode's line or the line before: `<!-- check-submodule-includes: allow: <reason> -->`.
   Its env vars use the `CSI_` prefix.
+- `check-orphaned-submodules/` (Python, stdlib only, gha#2671) fails when the index holds a submodule (mode 160000) whose path has no entry with a `url` in `.gitmodules`.
+  It reads the index, both for the submodules and for `.gitmodules`, so it needs no submodule checked out.
+  It is whole-tree like `check-junk-files`, since an old orphan stops a checkout as much as a new one.
+  It takes its annotation escaping from `check-common/diffscope.py`, so keep `check-common` beside it.
+  Its env vars use the `ORPHSUB_` prefix.
+- `check-csv-width/` (Python, stdlib only, gha#1801, from a five-field row under a four-column header in Morrison-Lab/lds#2220) flags a CSV row whose field count differs from the header's.
+  It reads each CSV file a PR changes in full, not only the added lines, because an edit to the header changes what every row should hold.
+  A CSV file cannot hold a comment, so `paths-ignore` is the only exemption.
+  It reads only names ending in `.csv`, whatever `globs` says, because `content-checks` can pass one shared `globs` to every check.
+  It takes its git helpers from `check-common/diffscope.py`, so keep `check-common` beside it.
+  Its reference page holds the writer and reviewer instructions.
+  Its env vars use the `CSVW_` prefix.
 - `check-sources-record/` (Python, stdlib only, gha#2509) fails a PR that adds a new page (a file matching `pages`, default `chapters/*.qmd`, whose base name does not start with `_`) when the sources record (`sources-file`, default `data/sources.csv`) has no row whose `;`-separated `covers` field names it.
   The record is the open-materials survey that Morrison-Lab/ai-config's `shared/workflow/survey-open-materials.md` asks for before new course content (ai-config#6891).
   It also validates the record: the ten-column header, the field count, and the `kind` and `outcome` values, which a `none found` row may leave empty.
@@ -1069,7 +1091,11 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   A page split repoints `old.qmd#id` links across many lines of old prose,
   and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
   Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
-  A check that judges moved lines too drops spelling-only lines with `diffscope.spelling_only_lines`, as `check-definition-equations` does.
+  `diffscope.new_lines` gives a check of what a line says its added lines, moved ones left out,
+  and `diffscope.placed_lines` gives a check of where a line stands (a heading's level, the order of two divs) the moved ones too, without those whose links or spelling alone changed (gha#2469).
+  `diffscope.added_blocks` is for a line too plain to identify itself, such as "Yes." or a chunk option: its `moved` asks that the lines around it moved too.
+  `check-common/tests/test_moved_lines.py` runs twelve checks over a moved, a relinked, and a new sample; add a new diff-scoped check to its `SAYS` or `STANDS` table.
+  `check-definition-equations` judges moved lines too, and drops spelling-only lines with `diffscope.spelling_only_lines`.
   An annotation's `file=` value goes through `diffscope.escape_property`, or `escapeProperty` of `annotations.mjs` beside it in JavaScript,
   because a comma or a colon in a file name otherwise breaks the annotation (gha#1931).
   `check-common/tests/test_annotations.py` fails a script that writes the name unescaped.
@@ -1219,6 +1245,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It builds the table from the single-line definitions in the macros file whose body has at least four tokens and is not an alias, turns `#1` into a wildcard (a repeated `#1` must match itself), and reports one finding per expression with every macro that has it.
   A transpose product (`\tp` and two placeholders, such as `\soprod`, `\oprod`, `\tprod`) is kept at any size, takes braced arguments, and is not reported mid-product,
   and a body that is one call of a product (`\stprod`) is also read as that product's body (Ezra, 2026-11-20, pds#478).
+  So is a body of two or more macros that the file itself defines, such as `\diffvpredvar`'s `\diff\vpredvar` (gha#2000).
   A lone font wrapper (`\mathcal{H}`) is never flagged, and `exclude` (default `hist`) drops a macro whose body is also ordinary notation.
   It takes its diff model and Markdown masking from `check-common`, takes its math spans from `check-common/mdmask.py` (`math_spans`, shared with `check-precedence-parens`), and its env vars use the `CME_` prefix.
   It takes its git, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside `check-write-idiom`.
@@ -2855,7 +2882,7 @@ the supporting content that may sit between a definition and its example and the
 nested divs, code blocks, the line reported in an included subfile,
 the allow comment, whose reason is required,
 and throwaway git repositories for the scope:
-a commented-out include that strands an example, the changes that do not strand one, a removed example, a renamed page, and the skip with no base.
+a new example that follows an exercise, a commented-out include that strands an example, the changes that do not strand one, a removed example, a renamed page, and the skip with no base.
 CI runs it in the `example-placement` job in `_selftest-content-checks.yml`, followed by real
 `uses: ./check-example-placement` calls over a staged page.
 
@@ -2985,6 +3012,17 @@ and the defaults that the script, `action.yml`, and the reusable workflow must a
 CI runs it in the `submodule-includes` job in `_selftest-content-checks.yml`,
 which writes a `.gitmodules` naming a submodule, since this repository has none,
 then makes real `uses: ./check-submodule-includes` calls over this repository and a staged page.
+
+`check-orphaned-submodules/tests/test_check_orphaned_submodules.py` is a pytest suite over
+throwaway git repositories whose submodules are recorded with `git update-index --cacheinfo`, so nothing is cloned.
+CI runs it in the `orphaned-submodules` job in `_selftest.yml`,
+which then makes real `uses: ./check-orphaned-submodules` calls before and after recording an orphan.
+
+`check-csv-width/tests/test_check_csv_width.py` is a pytest suite over
+rows of the wrong width, quoted commas, line ends inside a field, blank rows, an unclosed quote, a byte order mark,
+the scope in throwaway git repos, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `csv-width` job in `_selftest-content-checks.yml`, followed by real
+`uses: ./check-csv-width` calls over a staged file.
 
 `check-sources-record/tests/test_check_sources_record.py` is a pytest suite over
 what a new page is (an added file matching `pages`, not a subfile, not a rename, not split off from existing pages),
@@ -3369,6 +3407,11 @@ stubbed out.
 And a named-but-missing `config`/`allowlist-file` is an error rather than a
 silent fall back to the default ruleset -- a typo'd path must not read as "no
 allowlist".
+
+`check-secrets/tests/test-generated-config.sh` runs the real gitleaks under
+the generated config, as a step of the `secrets` job, since the text of the TOML
+does not show what gitleaks makes of it: an allowlist's `paths` and `regexes`
+are alternatives unless the table sets `condition = "AND"` (gha#2116).
 
 `check-secrets/tests/test-scan-secrets.sh` covers the other half, and exists
 because the `secrets` job structurally cannot.

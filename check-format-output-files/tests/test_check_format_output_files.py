@@ -4,6 +4,8 @@ import importlib.util
 import os
 import subprocess
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, os.pardir, "check-format-output-files.py")
 spec = importlib.util.spec_from_file_location("check_format_output_files", SCRIPT)
@@ -53,13 +55,99 @@ def test_no_format_key_fails():
     assert len(check('---\ntitle: "A"\n---\nbody\n')) == 1
 
 
-def test_no_front_matter_is_skipped():
-    assert check("just text\n") == []
+@pytest.mark.parametrize("text", ["just text\n", "", "text\n\n---\n\nmore\n\n---\n",
+                                  "---\ntitle: never closed\n",
+                                  "```yaml\n\n" + FULL + "```\n",
+                                  "<!--\n\n" + FULL + "-->\n", "<!-- a --> <!-- b\n" + FULL + "-->\n"])
+def test_a_page_with_no_front_matter_fails(text):
+    findings = check(text)
+    assert len(findings) == 1 and findings[0].message.startswith("no front matter")
+
+
+@pytest.mark.parametrize("before", ["\n\n", "<!-- note -->\n\n", "```r\nx\n```\n\n", "<!-- note -->\n",
+                                    "<!--\nnote\n-->\n", "text\n", "```\n<!--\n```\n"])
+def test_front_matter_below_other_text_is_read(before):
+    assert check(before + FULL) == []
+    findings = check(before + FULL.replace(REVEAL, "  revealjs: default\n"))
+    assert [f.line for f in findings] == [5 + before.count("\n")]
+
+
+def test_a_byte_order_mark_fails():
+    # Quarto 1.8.25 wrote bom.html for such a page, not its output-file.
+    findings = check("\ufeff" + FULL)
+    assert len(findings) == 1 and "byte order mark" in findings[0].message
+
+
+def test_an_output_file_below_another_key_is_not_credited():
+    # Quarto 1.8.25 wrote nested.html, not nested-slides.html.
+    nested = "  revealjs:\n    metadata:\n      output-file: a-slides.html\n"
+    assert [f.line for f in check(FULL.replace(REVEAL, nested))] == [5]
+    flow = "  revealjs: {metadata: {output-file: a-slides.html}}\n"
+    assert [f.line for f in check(FULL.replace(REVEAL, flow))] == [5]
+    after = "  revealjs:\n    metadata:\n      x: 1\n    output-file: a-slides.html\n"
+    assert check(FULL.replace(REVEAL, after)) == []
+
+
+@pytest.mark.parametrize("entry", [
+    "  revealjs:\n    output-file: # none\n",
+    "  revealjs:\n    output-file: null\n",
+    "  revealjs:\n    # output-file: a-slides.html\n    theme: moon\n",
+    "  revealjs: {theme: moon, output-file: }\n",
+    "  revealjs: # output-file: a-slides.html\n    theme: moon\n",
+    "  revealjs:\n    footer: |\n      output-file: a-slides.html\n",
+])
+def test_an_output_file_with_no_value_is_not_credited(entry):
+    assert [f.message[:8] for f in check(FULL.replace(REVEAL, entry))] == ["revealjs"]
+
+
+@pytest.mark.parametrize("entry", [
+    '  "revealjs" :\n    "output-file" : a-slides.html\n',
+    "  revealjs: # the deck\n    output-file: a-slides.html # its name\n",
+    "  revealjs: {theme: [moon, a.scss],\n    output-file: 'a, b.html'} # note\n",
+    "  revealjs:\n    {output-file: a-slides.html}\n",
+    "  revealjs: &deck\n    output-file: a-slides.html\n",
+    "  revealjs: &deck # shared\n    output-file: &name a-slides.html\n",
+    "  revealjs: &deck {output-file: a-slides.html}\n",
+])
+def test_other_ways_to_write_an_entry_pass(entry):
+    # Quarto 1.8.25 used the output-file in each kind.
+    assert check(FULL.replace(REVEAL, entry)) == []
+
+
+def test_an_anchor_on_format_is_not_its_value():
+    assert check(FULL.replace("format:\n", "format: &all\n")) == []
+    text = FULL.replace("format:\n", "format: &all\n").replace(REVEAL, "")
+    assert [f.message[:9] for f in check(text)] == ["`format:`"]
+
+
+def test_flow_style_format_over_several_lines_passes():
+    text = ("---\nformat: {html: default, revealjs: {output-file: a.html}, # note\n"
+            "  pdf: {output-file: a.pdf},\n  docx: {output-file: a.docx}}\n---\n")
+    assert check(text) == []
+
+
+@pytest.mark.parametrize("value", ["html", '"html"', "html # only"])
+def test_a_scalar_format_is_named(value):
+    findings = check('---\ntitle: "A"\nformat: %s\n---\nbody\n' % value)
+    assert len(findings) == 1 and findings[0].line == 3
+    assert "`format: html` names one format and no options" in findings[0].message
 
 
 def test_required_formats_are_configurable():
     text = FULL.replace("  docx:\n    output-file: a.docx\n", "")
     assert check(text) and check(text, ["revealjs", "pdf"]) == []
+
+
+@pytest.mark.parametrize("name", ["_extensions/x/a.qmd", "sub/_extensions/x/a.qmd", "sub/_drafts/a.qmd",
+                                  ".hidden/a.qmd", "README.qmd", "sub/README.qmd"])
+def test_files_quarto_leaves_out_of_a_project_are_skipped(tmp_path, monkeypatch, name):
+    monkeypatch.chdir(tmp_path)
+    for path in (tmp_path / name, tmp_path / "sub" / "my_page.qmd"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("---\ntitle: x\n---\n")
+    subprocess.run(["git", "init", "-q", "."], check=True)
+    subprocess.run(["git", "add", "."], check=True)
+    assert [f.path for f in cfo.run(["*.qmd"], [], REQ)] == ["sub/my_page.qmd"]
 
 
 def test_subfiles_are_skipped(tmp_path, monkeypatch):
@@ -148,6 +236,11 @@ body
 
 def test_redirect_stub_html_only_passes():
     assert check(STUB) == []
+
+
+def test_redirect_stub_below_other_text_still_fails():
+    # quarto-publish/redirect-stubs.py reads the first line only, so it renders this page.
+    assert len(check("\n" + STUB)) == 3
 
 
 def test_redirect_stub_false_still_fails():

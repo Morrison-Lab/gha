@@ -46,6 +46,15 @@ draws both. Every tracked ``.qmd``, ``.Rmd`` and ``.md`` file is read for the
 div, whatever the globs and the ignored paths say. The ``no-3d``
 comment exempts this too, and ``C3D_REQUIRE_PAIRED=false`` turns the rule off.
 
+The 3D plot must also be shown in every output format that shows the contour
+plot (gha#1824): a contour in a ``when-format="pdf"`` div and a surface in a
+``when-format="html"`` one leave no format with both. The formats come from the
+``.content-visible``, ``.content-hidden`` and ``.hidden`` divs around each plot
+and around the includes that bring it in, and 3D plots add up, so an
+interactive surface for HTML with a static one for the rest passes. A condition
+in the code, or on a profile or metadata, is not read. The ``no-3d`` comment
+exempts this rule too.
+
 Design notes, in the model of ``check-exm-figures``, whose parsing and git
 helpers this script imports through ``check-one-div-per-subfile``:
 
@@ -125,6 +134,11 @@ PAIR_ADVICE = (
     "or add <!-- no-3d: reason --> to the file"
 )
 
+FORMAT_ADVICE = (
+    "show a 3D surface plot in each format that shows the contour, such as a static "
+    "one beside an interactive one, or add <!-- no-3d: reason --> to the file (gha#1824)"
+)
+
 CONTOUR_RES = [re.compile(p) for p in (
     r"\b(?:geom|stat)_contour(?:_filled)?\s*\(",
     r"\badd_contour\s*\(",
@@ -144,6 +158,15 @@ SURFACE_RES = [re.compile(p) for p in (
 INCLUDE_3D_RE = re.compile(r"\{\{<\s*include\s+\S*[-_]3d\.qmd")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s\"'>]+)")
 FIG_ID_RE = re.compile(r"(?:^|[\s{])#fig-")
+VISIBILITY_RE = re.compile(r"\.(content-visible|content-hidden|hidden)(?![\w-])")
+FORMAT_RE = re.compile(r"""\b(when|unless)-format\s*=\s*["']?([^\s"'}]+)""")
+OTHER_CONDITION_RE = re.compile(r"\b(?:when|unless)-(?!format\b)[\w-]+\s*=")
+FORMATS = frozenset(("html", "revealjs", "epub", "pdf", "beamer", "typst", "docx", "pptx", "markdown"))
+# The formats that a name in when-format stands for besides itself.
+FORMAT_GROUPS = {
+    "html": {"html", "revealjs", "epub"}, "html:js": {"html", "revealjs"},
+    "latex": {"pdf", "beamer"}, "pdf": {"pdf", "beamer"},
+}
 EXEMPT_RE = re.compile(r"<!--\s*no-3d:\s*(?!-->)\S")
 
 SCENE_RE = re.compile(
@@ -175,6 +198,32 @@ class Page(NamedTuple):
     surfaces: List[int]              # lines of 3D calls inside code fences
     includes: List[Tuple[int, str]]  # (line, path) of each include shortcode
     fig_divs: List[Tuple[int, int]]  # first and last line of each #fig- div
+    shown: List[Tuple[int, int, frozenset]]  # lines of each conditional div, and its formats
+
+    def formats_at(self, line: int) -> frozenset:
+        """The output formats that show a line."""
+        found = FORMATS
+        for first, last, formats in self.shown:
+            if first <= line <= last:
+                found &= formats
+        return found
+
+
+def shown_formats(attributes: str) -> frozenset:
+    """The output formats that show a div with these attributes."""
+    kind = VISIBILITY_RE.search(ods.QUOTED_RE.sub("", attributes))
+    if not kind:
+        return FORMATS
+    if kind.group(1) == "hidden":
+        return frozenset()
+    named = FORMATS
+    for word, name in FORMAT_RE.findall(attributes):
+        group = frozenset(FORMAT_GROUPS.get(name, {name}))
+        named &= group if word == "when" else FORMATS - group
+    if kind.group(1) == "content-visible":
+        return named
+    # A condition on a profile or metadata can't be judged here, so count the div as shown.
+    return FORMATS if OTHER_CONDITION_RE.search(attributes) else FORMATS - named
 
 
 def scan_page(lines: List[str]) -> Page:
@@ -183,8 +232,8 @@ def scan_page(lines: List[str]) -> Page:
     in_comment = False
     start = 0
     call = 0
-    page = Page([], [], [], [])
-    divs: List[Tuple[int, bool]] = []
+    page = Page([], [], [], [], [])
+    divs: List[Tuple[int, bool, frozenset]] = []
     for idx, raw in enumerate(lines):
         if fence is None:
             raw, in_comment = ods.strip_comments(raw, in_comment)
@@ -198,11 +247,14 @@ def scan_page(lines: List[str]) -> Page:
             page.includes.extend((idx + 1, i.group(1)) for i in INCLUDE_RE.finditer(raw))
             dm = ods.DIV_RE.match(raw)
             if dm and dm.group(2):
-                divs.append((idx + 1, bool(FIG_ID_RE.search(ods.QUOTED_RE.sub("", dm.group(2))))))
+                divs.append((idx + 1, bool(FIG_ID_RE.search(ods.QUOTED_RE.sub("", dm.group(2)))),
+                             shown_formats(dm.group(2))))
             elif dm and divs:
-                opened, is_fig = divs.pop()
+                opened, is_fig, formats = divs.pop()
                 if is_fig:
                     page.fig_divs.append((opened, idx + 1))
+                if formats != FORMATS:
+                    page.shown.append((opened, idx + 1, formats))
             continue
         if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
                 and not m.group(2).strip()):
@@ -230,41 +282,61 @@ class Corpus:
             for n, _, target in self.targets[rel]:
                 self.includers.setdefault(target, []).append((rel, n))
 
-    def has_surface(self, rel: str, seen: frozenset = frozenset()) -> bool:
-        """Whether a file, or a file it includes, draws a 3D plot."""
+    def surface_formats(self, rel: str, first: int = 1, last: float = float("inf"),
+                        seen: frozenset = frozenset()) -> List[frozenset]:
+        """The formats of each 3D plot that lines of a file, or its includes, draw."""
         if rel not in self.pages or rel in seen:
-            return False
-        return bool(self.pages[rel].surfaces) or any(
-            self.has_surface(target, seen | {rel}) for _, _, target in self.targets[rel])
-
-    def shares_figure(self, rel: str, line: int) -> bool:
-        """Whether a #fig- div around the line also holds a 3D plot."""
+            return []
         page = self.pages[rel]
-        for first, last in page.fig_divs:
-            if not first <= line <= last:
+        found = [page.formats_at(n) for n in page.surfaces if first <= n <= last]
+        for n, path, target in self.targets[rel]:
+            if not first <= n <= last:
                 continue
-            if any(first <= n <= last for n in page.surfaces):
-                return True
-            for n, path, target in self.targets[rel]:
-                if first <= n <= last and (INCLUDE_3D_RE.search("{{< include " + path)
-                                           or self.has_surface(target)):
+            drawn = self.surface_formats(target, seen=seen | {rel})
+            if not drawn and INCLUDE_3D_RE.search("{{< include " + path):
+                drawn = [FORMATS]
+            found += [formats & page.formats_at(n) for formats in drawn]
+        return found
+
+    def shares_figure(self, rel: str, line: int, needed: frozenset) -> bool:
+        """Whether a #fig- div around the line also holds a 3D plot, in each needed format."""
+        for first, last in self.pages[rel].fig_divs:
+            if first <= line <= last:
+                drawn = self.surface_formats(rel, first, last)
+                if drawn and needed <= frozenset().union(*drawn):
                     return True
         return False
 
-    def is_paired(self, rel: str, figure: Figure) -> bool:
+    def is_paired(self, rel: str, figure: Figure, by_format: bool = False) -> bool:
+        """Whether a contour figure shares a #fig- div or a chunk with a 3D plot.
+
+        With ``by_format``, the 3D plots there must also be shown in every
+        format that shows the contour.
+        """
         if any(figure.start <= n <= figure.end for n in self.pages[rel].surfaces):
             return True
-        queue = [(rel, figure.start)]
+        queue = [(rel, figure.start, FORMATS)]
         seen = set()
         while queue:
             here = queue.pop()
             if here in seen:
                 continue
             seen.add(here)
-            if self.shares_figure(*here):
+            name, line, shown = here
+            shown &= self.pages[name].formats_at(line)
+            if self.shares_figure(name, line, shown if by_format else frozenset()):
                 return True
-            queue.extend(self.includers.get(here[0], []))
+            queue.extend((parent, n, shown) for parent, n in self.includers.get(name, []))
         return False
+
+    def is_split(self, rel: str, figure: Figure, require_paired: bool) -> bool:
+        """Whether some format shows a contour figure without the 3D plot it has."""
+        if self.is_paired(rel, figure, by_format=True):
+            return False
+        if require_paired or self.is_paired(rel, figure):
+            return True
+        drawn = self.surface_formats(rel) + ([FORMATS] if has_3d_sibling(rel) else [])
+        return not self.pages[rel].formats_at(figure.start) <= frozenset().union(*drawn)
 
 
 def has_3d_sibling(rel: str) -> bool:
@@ -300,6 +372,17 @@ def unpaired(lines: List[str], keep: Optional[Set[int]], rel: str,
     return [f for f in corpus.pages[rel].figures
             if (keep is None or any(f.start <= n <= f.end for n in keep))
             and not corpus.is_paired(rel, f)]
+
+
+def split(lines: List[str], keep: Optional[Set[int]], rel: str,
+          corpus: Corpus, require_paired: bool) -> List[Figure]:
+    """Kept contour figures that some output format shows without their 3D plot."""
+    if any(EXEMPT_RE.search(line) for line in lines):
+        return []
+    return [f for f in corpus.pages[rel].figures
+            if (keep is None or any(f.start <= n <= f.end for n in keep))
+            and (corpus.is_paired(rel, f) or not require_paired)
+            and corpus.is_split(rel, f, require_paired)]
 
 
 def load_corpus(globs: List[str]) -> Corpus:
@@ -394,19 +477,22 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         missing, seen = scan_file(content, keep, rel)
         figures += seen
         scenes.extend((rel, line) for line in scan_scenes(content, keep))
-        if seen and (missing or require_paired):
+        if seen:
             corpus = corpus or load_corpus(globs)
         if missing and corpus and rel in corpus.pages:
             missing = [f for f in missing if not corpus.is_paired(rel, f)]
         findings.extend((rel, f.first_call, "Contour plot has no 3D surface plot. "
                          f"Fix: {ADVICE}") for f in missing)
-        if missing or not seen or not require_paired:
+        if missing or not seen:
             continue
         if corpus is None or rel not in corpus.pages:
             continue
         findings.extend((rel, f.first_call, "Contour plot and its 3D surface plot are "
                          f"separate figures. Fix: {PAIR_ADVICE}")
-                        for f in unpaired(content, keep, rel, corpus))
+                        for f in (unpaired(content, keep, rel, corpus) if require_paired else ()))
+        findings.extend((rel, f.first_call, "Some output format shows the contour plot without "
+                         f"its 3D surface plot. Fix: {FORMAT_ADVICE}")
+                        for f in split(content, keep, rel, corpus, require_paired))
     return Report(findings, files, lines, figures, False, tuple(scenes))
 
 

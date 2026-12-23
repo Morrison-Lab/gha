@@ -62,6 +62,7 @@ jobs:
     #   per-file-formats: pdf   # render these formats one file at a time (list the others in formats)
     #   freeze-cache: true      # cache Quarto _freeze across runs
     #   page-dependencies: 'chapters/_figures/*.qmd chapters/gallery.qmd'  # files a page reads that no include names
+    #   incremental: true       # render only the pages changed since the last publish (needs @v3); add a weekly `schedule:` above
     #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'
     #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)
     #   allow-render-warnings: |  # regexes for known-benign render warnings
