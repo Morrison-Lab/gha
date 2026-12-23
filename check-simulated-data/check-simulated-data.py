@@ -88,8 +88,9 @@ DRAW_RE = re.compile(
     r"|\.rvs\(")
 FRAME_RE = re.compile(r"(?<![\w.])(?:data\.frame|tibble|data\.table|(?:pd\.|pl\.|pandas\.|polars\.)?DataFrame)\(")
 ADD_RE = re.compile(r"(?<![\w.])(?:mutate|transform|cbind|bind_cols)\(|\.(?:assign|with_columns)\(")
-COLUMN_RE = re.compile(r"^[ \t]*[\w.]+(?:\$[\w.]+|\.[!\w]+|\[[^\]\n]{1,60}\])[ \t]*(?:<-|\.?=(?!=))", re.M)
+COLUMN_RE = re.compile(r"^[ \t]*([A-Za-z_]\w*(?:\.\w+)*?)(?:\$[\w.]+|\.[!\w]+|(?:\.i?loc)?\[{1,2}[^\]\n]{1,60}\]{1,2})[ \t]*(?:<-|\.?=(?!=))", re.M)
 ASSIGN_RE = re.compile(r"^[ \t]*([A-Za-z_][\w.]*)[ \t]*(?:<-|\.?=(?!=))", re.M)
+SPLIT_RE = re.compile(r"\s*[<>]")  # `runif(n) < 0.8` marks a random split, not data
 CONTINUED_RE = re.compile(r"(?:[-+*/,~=|&<]|%[^%\s]*%|\|>)[ \t]*$")
 
 REPEAT_CALL_RE = re.compile(
@@ -110,7 +111,7 @@ READ_RE = re.compile(
 STUDY_RE = re.compile(
     r"\bsimulation[- ]stud|\bmonte[- ]carlo|\bbootstrap|\bresampl|\bpermutation[- ]test|\bsampling[- ]distribution"
     r"|\bcentral[- ]limit|\blaw[- ]of[- ]large|\bcoverage[- ]prob|\brandom[- ]walk|\btype[- ]i{1,2}[- ]error"
-    r"|\brandom[- ]number", re.I)
+    r"|\brandom[- ]number|\bdraws from\b", re.I)
 
 MESSAGE = ("This {kind} builds its dataset from random draws (`{draw}`). Unless it is about simulation, "
            "use a real dataset, so the reader analyzes data that someone collected. "
@@ -268,7 +269,8 @@ def simulated(source: str) -> Optional[Tuple[int, str]]:
     """``(offset, draw)`` of the first draw that a data frame is built from."""
     code = without_repeats(read_code(source))
     frames = [m.end() for m in FRAME_RE.finditer(code.text)]
-    draws = [(m.start(), m.group()) for m in DRAW_RE.finditer(code.text)]
+    draws = [(m.start(), m.group()) for m in DRAW_RE.finditer(code.text)
+             if not SPLIT_RE.match(code.text, code.end(m.end()) + 1)]
     if not frames or not draws:
         return None
 
@@ -276,18 +278,21 @@ def simulated(source: str) -> Optional[Tuple[int, str]]:
         at = bisect.bisect_left(draws, (start, ""))
         return draws[at] if at < len(draws) and draws[at][0] < end else None
 
-    drawn = {}
+    drawn, built = {}, set()
     for m in ASSIGN_RE.finditer(code.text):
         end = statement_end(code, m.end())
         draw = first_draw(m.end(), end)
-        if draw and bisect.bisect(frames, end) == bisect.bisect(frames, m.end()):
+        if bisect.bisect(frames, end) > bisect.bisect(frames, m.end()):
+            built.add(m.group(1))
+        elif draw:
             drawn[m.group(1)] = (m.start(1), draw[1])
     hits = []
     for start in frames + [m.end() for m in ADD_RE.finditer(code.text)]:
         end = code.end(start)
         hits.append(first_draw(start, end))
         hits += [drawn[name] for name in own_names(code, start, end) if name in drawn]
-    hits += [first_draw(m.start(), statement_end(code, m.end())) for m in COLUMN_RE.finditer(code.text)]
+    hits += [first_draw(m.start(), statement_end(code, m.end())) for m in COLUMN_RE.finditer(code.text)
+             if m.group(1) in built]
     return min((hit for hit in hits if hit), default=None)
 
 

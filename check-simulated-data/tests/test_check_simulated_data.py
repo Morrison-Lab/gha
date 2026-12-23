@@ -30,6 +30,9 @@ def found(text):
     ("r", "x <- runif(9)\nd <- data.frame(x = x)"),
     ("r", "d <- tibble(id = 1:100) |>\n  mutate(y = rnorm(100))"),
     ("r", "d <- data.frame(id = 1:9)\nd$y <- rnorm(9)"),
+    ("r", "d <- data.frame(id = 1:9)\nd[[\"y\"]] <- rnorm(9)"),
+    ("r", "my.data <- data.frame(id = 1:9)\nmy.data$y <- rnorm(9)"),
+    ("python", "d = pd.DataFrame({'i': i})\nd.loc[:, 'y'] = rng.normal(size=9)"),
     ("r", "d <- data.table::data.table(x = rnorm(9))"),
     ("r", "X <- MASS::mvrnorm(9, mu, sigma)\nd <- as.data.frame(X)\nd <- data.frame(X)"),
     ("r", "x <-\n  rnorm(100)\nd <- tibble(x)"),
@@ -63,6 +66,11 @@ def test_a_simulated_dataset_is_flagged(lang, code):
     ("r", "d <- data.frame(x = 1, label = 'rnorm(9)')"),
     ("r", "x <- rnorm(9)\nd <- data.frame(x = 1:9)"),
     ("r", "x <- rnorm(9)\nd <- data.frame(m = mean(x))"),
+    ("r", "res <- data.frame(a = 1)\nw <- numeric(2)\nw[1] <- runif(1)"),
+    ("r", "res <- data.frame(a = 1)\ninit <- list()\ninit$beta <- rnorm(2)"),
+    ("r", "d <- data.frame(a)\nd$train <- runif(nrow(d)) < 0.8"),
+    ("r", "x <- rnorm(9)\nx <- data.frame(a = 1)\ny$b <- rnorm(9)"),
+    ("python", "d = pd.DataFrame({'a': a})\nparams['w'] = rng.normal()\nmodel.coef_ = rng.normal(size=1)"),
     ("r", "d <- data.frame(p = pnorm(x), q = my_rnorm(9))"),
     ("python", "iris = load_iris()\nd = pd.DataFrame(rng.normal(size=9))"),
     ("python", "def f(n):\n    x = rng.normal(size=n)\n    return pd.DataFrame({'x': x})\n"),
@@ -83,6 +91,7 @@ def test_these_pass(lang, code):
     "Plot the sampling distribution of the mean.",
     "The coverage probability is close to 0.95.",
     "Simulate a random walk.",
+    "Simulate 1000 draws from a binomial distribution.",
 ])
 def test_an_example_about_simulation_passes(text):
     assert found(page(FRAME_R, text=text)) == []
