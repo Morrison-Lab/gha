@@ -1,0 +1,68 @@
+name: Check numbered coefficients of letter-named covariates
+description: >-
+  Diff-scoped check that flags a coefficient with a number for its subscript
+  when its covariate has a letter for a name, such as `\hcoef{1} w`, in math
+  in `.qmd`, `.Rmd` and `.md` files, and asks for the covariate's letter,
+  `\hcoef{w} w`. The intercept, an indexed covariate (`\coef{1} x_1`), a power,
+  code fences and spans, HTML comments and front matter pass. Scoped to lines
+  a diff adds (an added line whose exact text was also deleted in the same
+  diff counts as moved). Warn-only by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every numbered coefficient the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  macros:
+    description: >-
+      Space- or comma-separated coefficient macros whose numbered uses are
+      read.
+    default: '\coef \hcoef \Coef'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd *.Rmd *.md'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a numbered coefficient of a letter-named covariate
+      is found. Defaults to 'false' (warning annotations only).
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check numbered coefficients of letter-named covariates
+      shell: bash
+      env:
+        CNC_BASE_REF: ${{ inputs.base-ref }}
+        CNC_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CNC_MACROS: ${{ inputs.macros }}
+        CNC_GLOBS: ${{ inputs.globs }}
+        CNC_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CNC_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-coef-subscripts.py"
