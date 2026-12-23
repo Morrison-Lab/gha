@@ -55,6 +55,8 @@ def flagged(text: str):
     # The ")" of an item's label closes no list.
     "We need a) apples, b) pears and c) plums.",
     "It drops function words, nouns and verbs (all of them) and names.",
+    # An "of" inside an item changes nothing.
+    "Report the mean, sum of squares and range.",
     # The inch mark opens no quotation.
     'Cut a 5" pipe, a rod and a "tee" fitting.',
 ])
@@ -91,6 +93,9 @@ def test_missing_serial_comma_is_flagged(text):
     "| a, b and c | d |",
     "It now cancels a PR's older preview deploy, queued or running, first.",
     "It cancels the same PR's older deploy, queued or running.",
+    # A phrase that opens with "of" is no item (gha#2024, from psw#624 and lds).
+    "the birthweights, in grams, and estimated gestational ages, in weeks, of male and female infants",
+    "Compare a network with two hidden layers, of widths $a$ and $b$, with one of width $c$.",
     "We fit linear models, trees and forests. <!-- check-serial-comma: allow -->",
 ])
 def test_other_prose_is_not_flagged(text):

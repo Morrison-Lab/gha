@@ -16,6 +16,15 @@ inputs:
       Path to the R package or project root. For 'package', the directory
       holding DESCRIPTION. Defaults to the repository root.
     default: '.'
+  linter-call:
+    description: >-
+      In changed-files scope, which lintr function reads the changed files:
+      'package' (lintr::lint_package(), which reads only a package's own
+      directories, such as R/, tests/, and vignettes/), 'dir'
+      (lintr::lint_dir(), which reads every directory, .qmd and .Rmd chunks
+      included), or 'auto' (package when path has a DESCRIPTION, else dir).
+      Set 'dir' for a Quarto site that is also an R package.
+    default: 'auto'
   linter-file:
     description: >-
       Path to a lintr config ('.lintr' or '.lintr.R'). Empty (default) lets
@@ -180,5 +189,6 @@ runs:
         LINT_FAIL: ${{ inputs.fail }}
         LINT_SCOPE: ${{ inputs.scope }}
         LINT_PATH: ${{ inputs.path }}
+        LINT_LINTER_CALL: ${{ inputs.linter-call }}
         LINT_LINTER_FILE: ${{ inputs.linter-file }}
       run: Rscript "$GITHUB_ACTION_PATH/lint-changed-files.R"

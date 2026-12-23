@@ -235,8 +235,9 @@ def missing_serial(sentence: str) -> Optional[int]:
         if i == 0 and re.sub(r"\W", "", first.split()[0]).lower() in INTRO_WORDS:
             continue
         # "A, such as B or C", "A, which uses B or C": the second part opens a
-        # phrase or clause, not a list item.
-        if re.sub(r"\W", "", item2.split()[0]).lower() in INTRO_WORDS | CLAUSE_WORDS:
+        # phrase or clause, not a list item. So does "of" in "weights, in grams,
+        # and ages, in weeks, of male and female infants" (gha#2024).
+        if re.sub(r"\W", "", item2.split()[0]).lower() in INTRO_WORDS | CLAUSE_WORDS | {"of"}:
             continue
         # "the older deploy, queued or running, is cancelled": a pair of
         # participles set off after a word of another form is an appositive

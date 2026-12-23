@@ -1,0 +1,1 @@
+- `preview-deploy` and `altdoc-multiversion-docs` post the preview comment with `marocchino/sticky-pull-request-comment` v4.0.2, up from v3.0.5 (gha#2467).

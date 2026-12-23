@@ -188,7 +188,9 @@ def front_matter_end(lines: list[str]) -> int:
     return 0
 
 
-def strip_front_matter(lines: list[str], source: Path | None = None) -> list[str]:
+def strip_front_matter(
+    lines: list[str], source: Path | None = None, dropped_keys: frozenset[str] = frozenset()
+) -> list[str]:
     """Drop an included file's leading YAML front matter block.
 
     Quarto does not drop it: it merges an included file's front matter into
@@ -197,18 +199,22 @@ def strip_front_matter(lines: list[str], source: Path | None = None) -> list[str
     that filter is not there when a student renders the file on its own.
     Anything else in it would be lost, so a key other than `filters` is
     warned about (for `source`, when given) rather than dropped silently.
+    A key in `dropped_keys`, which the caller asked to have removed from the
+    student file, needs no warning either.
     """
     end = front_matter_end(lines)
     if not end:
         return lines
     if source is not None:
+        expected = dropped_keys | {"filters"}
         extra = [
-            line.split(":", 1)[0]
+            key
             for line in lines[1:end]
             if line.strip()
             and not line.lstrip().startswith("#")
-            and not line[0].isspace()
-            and not line.startswith("filters:")
+            # An indented line or a `- ` list item belongs to the key before it.
+            and not line.startswith((" ", "\t", "-"))
+            and (key := line.split(":", 1)[0].rstrip()) not in expected
         ]
         if extra:
             print(
@@ -244,7 +250,10 @@ def resolve_include(target: str, doc: Path) -> Path:
 
 
 def expand_includes(
-    doc: Path, warn: bool = True, visit: Callable[[Path, list[str]], None] | None = None
+    doc: Path,
+    warn: bool = True,
+    visit: Callable[[Path, list[str]], None] | None = None,
+    dropped_keys: frozenset[str] = frozenset(),
 ) -> list[str]:
     """Return `doc`'s lines with every include shortcode expanded, recursively.
 
@@ -252,7 +261,8 @@ def expand_includes(
     block or an HTML comment too. Unlike Quarto, it drops an included file's
     front matter rather than merging it (see `strip_front_matter`). `visit`,
     when given, is called with each file read and its own lines, so a
-    problem can be reported against the file and line it is on.
+    problem can be reported against the file and line it is on. An included
+    file that sets one of `dropped_keys` is not warned about for it.
     """
 
     def expand(path: Path, seen: tuple[Path, ...]) -> list[str]:
@@ -264,7 +274,7 @@ def expand_includes(
         if visit is not None:
             visit(path, lines)
         if seen:
-            lines = strip_front_matter(lines, path if warn else None)
+            lines = strip_front_matter(lines, path if warn else None, dropped_keys)
         out: list[str] = []
         for line in lines:
             m = INCLUDE.match(line)

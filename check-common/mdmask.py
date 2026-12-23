@@ -78,6 +78,40 @@ def replace_comments(
     return "".join(out)
 
 
+def strip_comments(raw: str, in_comment: bool) -> Tuple[str, bool]:
+    """Remove HTML comment text from one line; say whether one stays open.
+
+    A ``<!--`` inside an inline code span is prose, not a comment, a backtick
+    inside a comment opens no code span, and text after a closing ``-->`` stays
+    on the line.
+    """
+    out: List[str] = []
+    pos = 0
+    if in_comment:
+        end = raw.find("-->")
+        if end < 0:
+            return "", True
+        pos = end + 3
+    span = CODE_SPAN_RE.search(raw, pos)
+    while True:
+        start = raw.find("<!--", pos)
+        if start < 0:
+            return "".join(out) + raw[pos:], False
+        while span and span.end() <= start:
+            span = CODE_SPAN_RE.search(raw, span.end())
+        if span and span.start() < start:
+            out.append(raw[pos:span.end()])
+            pos = span.end()
+            continue
+        out.append(raw[pos:start])
+        end = raw.find("-->", start + 4)
+        if end < 0:
+            return "".join(out), True
+        pos = end + 3
+        if span and span.start() < pos:
+            span = CODE_SPAN_RE.search(raw, pos)
+
+
 def blank_closed_comments(line: str) -> str:
     """Blank each ``<!-- ... -->`` that opens and closes on this line.
 

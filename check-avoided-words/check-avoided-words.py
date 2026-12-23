@@ -111,6 +111,13 @@ gha#1568):
   $X_2$ be a random sample", and a line that
   says "drawn from" or "sampled from" pass. Warn-only while in trial.
 
+- **"hypothesis" for a model**: "hypothesis class", "hypothesis space",
+  "hypothesis set", "hypothesis function", or "model hypothesis". The notes
+  keep "hypothesis" for a statistical hypothesis, and call the set of models a
+  learner chooses from the prediction function family (psw's "Give a technical
+  word one meaning"; gha#1138). A line that gives the phrase as another name
+  ("also called") passes. Warn-only while in trial.
+
 - **British spellings**: "colour", "behaviour", "normalise", "analyse",
   "centre", "modelling", "labelled" and the rest of an explicit list. The
   notes use American spelling (Ezra, 2026-11-17; gha#2095). Quoted and
@@ -399,6 +406,15 @@ RANDOM_DATA_RE = re.compile(
     r"|samples?))(?![\w-])(?=\s*(?:[.,;:)]|(?:is|are|was|were|has|have|and|or|that|which"
     r"|with|to|by|on|gives?|varies|vary)\b))(?![^.;]{0,80}\bfrom\b)"
 )
+# "Hypothesis" in its machine-learning sense (gha#1138). An alias passes when its
+# own line says that it is one. "The null hypothesis sets the mean to 0" and "the
+# hypothesis functions as a default" use a verb, so those pass.
+ML_HYPOTHESIS_RE = re.compile(
+    r"(?i)^(?!.*\b(?:called|known as|named|termed)\b).*?"
+    r"(?<!\bnull )(?<!\balternative )(?<!\bresearch )(?<!\bstatistical )"
+    r"(?P<phrase>\b(?:hypothesis (?:class(?:es)?|spaces?|sets?|functions?|famil(?:y|ies))|model hypothes[ie]s)\b)"
+    r"(?!(?<=set|ets|ons)\s+(?:the|an?|as|up|out|its|our|this|that|no)\b)"
+)
 # A quoted phrase is about the words, so "the cost is convex" in quotes passes.
 _QUOTED_RE = re.compile(r"[\"\u201c][^\"\u201c\u201d]{1,200}[\"\u201d]")
 
@@ -424,7 +440,7 @@ ALWAYS_FAIL = frozenset({"parenref", "thing", "vague"})
 # Rules in their trial period: a finding is a warning and never fails the run
 # (gha#1570: warn-only first; promote after several PRs with no false positive).
 WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract", "funcname", "clipped",
-                       "random-data"})
+                       "random-data", "ml-hypothesis"})
 RULES = (
     ("position", POSITION_RE,
      'Refer to a place in the document by its label, not "above" or "below"; '
@@ -512,6 +528,12 @@ RULES = (
      'sampled from the population" (psw, "Say where the randomness comes '
      'from"; gha#2678). A line whose source is stated nearby takes the '
      "check-avoided-words allow comment."),
+    ("ml-hypothesis", ML_HYPOTHESIS_RE,
+     'Keep "hypothesis" for a statistical hypothesis: write "the prediction '
+     'function family" for the set of models a learner chooses from, and "the '
+     'prediction function" for one of them (psw, "Give a technical word one '
+     'meaning"; gha#1138). A deliberate use takes the check-avoided-words '
+     "allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
      'trailing "(@def-x)" crossref, a "([why](url))" link, or a '
@@ -530,7 +552,8 @@ RULES = (
 # Rule-specific masking applied before a rule's pattern runs.
 _PREMASK = {"british": _mask_british, "intercept": _mask_intercept,
             "denial": _plain_sentence, "funcname": _mask_counterexample,
-            "clipped": _mask_quoted, "random-data": _mask_quoted}
+            "clipped": _mask_quoted, "random-data": _mask_quoted,
+            "ml-hypothesis": _mask_quoted}
 
 
 class Finding(NamedTuple):
