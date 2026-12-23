@@ -43,6 +43,9 @@ seconds, and a missed one publishes stale output.
 Every failure degrades toward re-executing more, never less. When the key
 names no commit, or that commit cannot be fetched, the whole `_freeze`
 directory is removed and the render starts clean, as it would with no cache.
+The same happens when the script itself fails: a later step may save
+`_freeze` under the new commit's key even though the run failed, and an unpruned
+copy saved that way would look up to date from then on (gha#2331).
 
 Environment variables
 ---------------------
@@ -54,7 +57,8 @@ MATCHED_KEY : the key `actions/cache/restore` actually restored
 PAGE_DEPENDENCIES : newline-separated `<glob> <page>` pairs, as
               `plan-incremental-render.py` reads them: the glob is matched
               against the repo-relative path, and the page is relative to
-              PROJECT_DIR. A malformed line fails the script.
+              PROJECT_DIR. A malformed line fails the script, which then
+              removes the whole freeze.
 """
 
 import json
@@ -262,8 +266,18 @@ def wipe(freeze_dir, reason):
 
 
 def main():
+    """Prune, and leave no half-pruned freeze behind when that fails."""
     project_dir = Path(os.getenv("PROJECT_DIR") or ".").resolve()
     freeze_dir = Path(os.getenv("FREEZE_DIR") or project_dir / "_freeze").resolve()
+    try:
+        return prune(project_dir, freeze_dir)
+    except BaseException:
+        if freeze_dir.is_dir():
+            wipe(freeze_dir, "it could not be pruned.")
+        raise
+
+
+def prune(project_dir, freeze_dir):
     matched_key = os.getenv("MATCHED_KEY", "").strip()
     page_deps = page_dependencies(os.getenv("PAGE_DEPENDENCIES"))
 
