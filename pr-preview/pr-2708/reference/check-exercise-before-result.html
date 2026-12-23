@@ -1606,7 +1606,7 @@ cookieconsent.run({
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only a result whose source file has a line that a diff adds is reported: the included file for an include, the chapter itself for an inline div. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning. Set <code>whole-tree: true</code> to check every result, which measures how many existing results lack a pair. <code>&lt;!-- check-exercise-before-result: allow --&gt;</code> on the first line of a result exempts it, for a result that no exercise can precede. Includes are resolved against the including file’s directory and then the chapter’s directory, so an include written from a different root (such as a submodule’s path) is not followed.</p>
+<p>Only a result that a diff adds a line to is reported: any line of the included file for an include, and any line from the opening to the closing fence for an inline div. An edit elsewhere in a chapter does not report the older results in it. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning. Set <code>whole-tree: true</code> to check every result, which measures how many existing results lack a pair. <code>&lt;!-- check-exercise-before-result: allow --&gt;</code> on the first line of a result exempts it, for a result that no exercise can precede. Includes are resolved against the including file’s directory and then the chapter’s directory, so an include written from a different root (such as a submodule’s path) is not followed.</p>
 </section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
@@ -1646,7 +1646,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
-<td>Check every result, not only changed ones</td>
+<td>Check every result, not only those with an added line</td>
 </tr>
 <tr class="odd">
 <td><code>runs-on</code></td>

@@ -1606,6 +1606,7 @@ cookieconsent.run({
   <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a>
   <ul class="collapse">
   <li><a href="#data-terms-of-the-fallback-models" id="toc-data-terms-of-the-fallback-models" class="nav-link" data-scroll-target="#data-terms-of-the-fallback-models">Data terms of the fallback models</a></li>
+  <li><a href="#limits-on-the-free-model" id="toc-limits-on-the-free-model" class="nav-link" data-scroll-target="#limits-on-the-free-model">Limits on the free model</a></li>
   </ul></li>
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1702,13 +1703,17 @@ cookieconsent.run({
 <td><code>opencode-fallback-model</code></td>
 <td>string</td>
 <td><code>'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'</code></td>
-<td>Models to move to, in order and separated by spaces, after an attempt that hung or reached a usage limit (<a href="https://github.com/Morrison-Lab/gha/issues/2642">gha#2642</a>, <a href="https://github.com/Morrison-Lab/gha/issues/2699">gha#2699</a>). The last one is kept once reached, and <code>opencode-attempts</code> counts every attempt, so allow at least one more attempt than there are models here. A run where every model is at its limit fails and names each one. An <a href="https://opencode.ai/docs/go">OpenCode Go</a> subscription covers the first default, and the second is free and does not count against that subscription’s limits. Set it to the <code>opencode-model</code> value to never switch.</td>
+<td>Models to move to, in order and separated by spaces, after an attempt that hung or reached a usage limit (<a href="https://github.com/Morrison-Lab/gha/issues/2642">gha#2642</a>, <a href="https://github.com/Morrison-Lab/gha/issues/2699">gha#2699</a>). The last one is kept once reached, and <code>opencode-attempts</code> counts every attempt, so allow at least one more attempt than there are models here. A run where every model is at its limit fails and names each one. An <a href="https://opencode.ai/docs/go">OpenCode Go</a> subscription covers the first default, and the second is free and does not count against that subscription’s limits, but runs only in a public repository. Set it to the <code>opencode-model</code> value to never switch.</td>
 </tr>
 </tbody>
 </table>
 <section id="data-terms-of-the-fallback-models" class="level3">
 <h3 class="anchored" data-anchor-id="data-terms-of-the-fallback-models">Data terms of the fallback models</h3>
-<p>The fallback models receive the diff and the files the reviewer opens, in private repositories too. The <a href="https://opencode.ai/docs/go">OpenCode Go documentation</a> says that neither default model’s provider trains on what it is sent (checked 2026-12-23). The free one, <code>opencode-go/subq-savant-1.4-free</code>, does keep requests, and its provider may review them to detect misuse. A private repository that should not send its content there sets <code>opencode-fallback-model: opencode-go/deepseek-v4.1-flash</code>. Some free models, such as the “contributor” ones, do train on requests, so do not list one for a private repository.</p>
+<p>The fallback models receive the diff and the files the reviewer opens. The <a href="https://opencode.ai/docs/go">OpenCode Go documentation</a> says that neither default model’s provider trains on what it is sent (checked 2026-12-23). The free one, <code>opencode-go/subq-savant-1.4-free</code>, does keep requests, and its provider may review them to detect misuse. Some free models, such as the “contributor” ones, do train on requests, so do not list one for a private repository.</p>
+</section>
+<section id="limits-on-the-free-model" class="level3">
+<h3 class="anchored" data-anchor-id="limits-on-the-free-model">Limits on the free model</h3>
+<p>The workflow runs <code>opencode-go/subq-savant-1.4-free</code> only where <code>github.event.repository.visibility</code> is <code>public</code>, because its provider keeps requests. Anywhere else it is dropped from <code>opencode-fallback-model</code>, and naming it as <code>opencode-model</code> is an error. It is slow, so its stall window is three times <code>opencode-stall-seconds</code>.</p>
 </section>
 </section>
 <section id="secrets" class="level2">
