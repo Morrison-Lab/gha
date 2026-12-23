@@ -103,6 +103,13 @@ gha#1568):
   `\predval`" (typing a macro, in a code span) pass. Fails by default, like
   the other rules: only added lines are read, so legacy uses do not trip it.
 
+- **a dataset called random**: "a random dataset", "random training sets", or
+  "a random sample" at the end of its phrase, with no source on the line. Say
+  what it is randomly sampled from: a population or a data-generating process
+  (psw's `say-where-the-randomness-comes-from`; gha#2678). "A random sample
+  of 100 patients", "a random sample from the population", and a line that
+  says "drawn from" or "sampled from" pass. Warn-only while in trial.
+
 - **British spellings**: "colour", "behaviour", "normalise", "analyse",
   "centre", "modelling", "labelled" and the rest of an explicit list. The
   notes use American spelling (Ezra, 2026-11-17; gha#2095). Quoted and
@@ -381,6 +388,16 @@ CLIPPED_RE = re.compile(
     r"|both|strictly|strongly|a|an) )*" + _FUNCTION_TRAIT +
     r"|has (?:[\w-]+ ){0,3}" + _FUNCTION_PART + r")\b)"
 )
+# A dataset called random with no source (gha#2678). What follows must end the
+# noun phrase, so "random data point" and "a random sample of 100 patients"
+# pass. So does a line that ends right after it, since the notes break lines
+# at phrases and "from the population" may open the next one.
+RANDOM_DATA_RE = re.compile(
+    r"(?i)^(?!.*\b(?:sampled|drawn|draws?|taken|selected|chosen)\b[^.;]*\bfrom\b)"
+    r"(?:.*?[^\w-])??(?P<phrase>random (?:(?:training |test |validation )?(?:data ?)?sets?|data"
+    r"|samples?))(?![\w-])(?=\s*(?:[.,;:)]|(?:is|are|was|were|has|have|and|or|that|which"
+    r"|with|to|by|on|gives?|varies|vary)\b))"
+)
 # A quoted phrase is about the words, so "the cost is convex" in quotes passes.
 _QUOTED_RE = re.compile(r"[\"\u201c][^\"\u201c\u201d]{1,200}[\"\u201d]")
 
@@ -405,7 +422,8 @@ def _mask_quoted(masked: str) -> str:
 ALWAYS_FAIL = frozenset({"parenref", "thing", "vague"})
 # Rules in their trial period: a finding is a warning and never fails the run
 # (gha#1570: warn-only first; promote after several PRs with no false positive).
-WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract", "funcname", "clipped"})
+WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract", "funcname", "clipped",
+                       "random-data"})
 RULES = (
     ("position", POSITION_RE,
      'Refer to a place in the document by its label, not "above" or "below"; '
@@ -488,6 +506,11 @@ RULES = (
      'function", when the sentence is about the function and not its value at '
      'one input (psw, "Write the full phrase"; gha#2693). A line that names a '
      "value takes the check-avoided-words allow comment."),
+    ("random-data", RANDOM_DATA_RE,
+     'Say where the randomness comes from, as in "a training set randomly '
+     'sampled from the population" (psw, "Say where the randomness comes '
+     'from"; gha#2678). A line whose source is stated nearby takes the '
+     "check-avoided-words allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
      'trailing "(@def-x)" crossref, a "([why](url))" link, or a '
@@ -506,7 +529,7 @@ RULES = (
 # Rule-specific masking applied before a rule's pattern runs.
 _PREMASK = {"british": _mask_british, "intercept": _mask_intercept,
             "denial": _plain_sentence, "funcname": _mask_counterexample,
-            "clipped": _mask_quoted}
+            "clipped": _mask_quoted, "random-data": _mask_quoted}
 
 
 class Finding(NamedTuple):
@@ -527,7 +550,7 @@ def _find(masked: str) -> List[Tuple[str, str]]:
 
 
 # Rules that a counterexample may break on purpose.
-_COUNTEREXAMPLE_RULES = frozenset({"denial", "funcname", "clipped"})
+_COUNTEREXAMPLE_RULES = frozenset({"denial", "funcname", "clipped", "random-data"})
 _COUNTEREXAMPLE_START_RE = re.compile(r"^[\s>]*(?:[-*+]\s+)?\u274c")
 _QUOTE_PREFIX_RE = re.compile(r"^[\s>]*")
 
