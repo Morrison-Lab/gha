@@ -957,6 +957,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-sources-record.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-sources-record.yml</span></a>
   </div>
@@ -1639,7 +1651,7 @@ cookieconsent.run({
 <li><strong>Uncited.</strong> No <code>@fig-id</code>, and no <code>[text](#fig-id)</code> link, appears on the page outside the figure itself. A citation on another page, or in another figure’s caption, does not count.</li>
 <li><strong>Unnested.</strong> The figure is not inside an <code>#exm-</code>, <code>#exr-</code> or <code>#sol-</code> div, and either the nearest non-blank line before it closes one, or every citation of it is inside one such div that ended before the figure. A figure that several examples share follows prose, so it is not flagged, and neither is a figure shown before the example that cites it.</li>
 </ul>
-<p>The check reads each page with its <code>include</code> subfiles in place, so a citation in one subfile counts for a figure in another. A figure that two pages include is judged on each of them, except a page that <code>paths-ignore</code> names. <code>globs</code> chooses the files whose figures are checked, not the pages that may include them. A page is any tracked <code>.qmd</code> file whose path has no part starting with <code>_</code>, so a subfile without that prefix is also judged alone, as Quarto renders it. An added <code>include</code> line puts the figures it brings in in scope. A figure that only moved, or that such a line brings in, passes when no more pages have the same finding for it than before the pull request. So moving an uncited figure to a subfile or another page is not reported, and moving a figure to a page that never cites it is. A subfile that no page includes is read as part of the subfile that includes it, or alone when there is none.</p>
+<p>The check reads each page with its <code>include</code> subfiles in place, so a citation in one subfile counts for a figure in another. A figure that two pages include is judged on each of them, except a page that <code>paths-ignore</code> names. <code>globs</code> chooses the files whose figures are checked, not the pages that may include them. A page is any tracked <code>.qmd</code> file whose path has no part starting with <code>_</code>, so a subfile without that prefix is also judged alone, as Quarto renders it. An added <code>include</code> line puts the figures it brings in in scope. A figure that only moved, or that such a line brings in, passes when no more pages have the same finding for it than before the pull request. A page that now cites the figure does not make up for another that does not. So moving an uncited figure to a subfile or another page is not reported, and moving a figure to a page that never cites it is. A subfile that no page includes is read as part of the subfile that includes it, or alone when there is none.</p>
 <p>A figure is a div or image labelled <code>{#fig-id}</code>, or a code chunk with <code>#| label: fig-id</code>. A figure inside a code fence or HTML comment is not counted, and neither is a citation inside a code block, a code span, or a comment. Only a figure whose lines include one the pull request adds is reported, so nothing existing is swept. <code>&lt;!-- figure-placement: allow --&gt;</code> on the figure or inside its div exempts it.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to measure every tracked file in full.</p>
 </section>

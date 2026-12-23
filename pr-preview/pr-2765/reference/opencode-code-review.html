@@ -957,6 +957,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-sources-record.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-sources-record.yml</span></a>
   </div>
@@ -1641,7 +1653,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Read-only OpenCode PR code review, run through the <a href="https://opencode.ai">opencode</a> CLI headless. The agent receives the PR diff as an attachment and may read the checked-out repository for context; it runs with file edits, shell commands, web fetches, and paths outside the checkout denied, so the workflow itself posts whatever review the model produces.</p>
+<p>Read-only OpenCode PR code review, run through the <a href="https://opencode.ai">opencode</a> CLI headless. The agent receives the PR diff as an attachment and may read the checked-out repository for context; it runs with file edits, shell commands, web fetches, web searches, <code>.env</code> files, and paths outside the checkout denied, so the workflow itself posts whatever review the model produces.</p>
 <p>The default caller stub is <code>workflow_dispatch</code>-triggered. Add a <code>pull_request</code> trigger in the caller if you want automatic reviews on PR updates. GitHub suppresses <code>pull_request</code> workflow runs when a pull request has merge conflicts with the target branch (gha#859). There is no <code>opencode.yml</code> mention bot yet, so unlike <a href="../reference/gemini-code-review.html"><code>gemini-code-review.yml</code></a> there is no comment-triggered re-dispatch path to keep names in sync with.</p>
 <p>Requires an <code>OPENCODE_API_KEY</code> secret (<a href="https://opencode.ai/zen">OpenCode Zen</a>; free-tier models are available). In a private repository the default models also need an <a href="https://opencode.ai/docs/go">OpenCode Go</a> subscription on that key’s account. Without the secret, each run posts a skip notice on the PR instead of a review.</p>
 <p>GitHub reads <code>@name</code> in a comment as the user with that name, and notifies that person. A review of a notes repository is full of such names, because a cross-reference (<code>@mcs:thm-append-length</code>) and a citation key (<code>@hastie2009esl</code>) look the same. So the workflow puts each one that is outside code into a <code>&lt;code&gt;</code> element before it posts, and the prompt asks the reviewer to write them in code spans. <code>@claude</code>, <code>@codex</code>, and <code>@copilot</code> stay as they are.</p>
@@ -1771,9 +1783,11 @@ cookieconsent.run({
 <li>it reads as clean but carries no review-data block, or an unreadable one;</li>
 <li>it reads as clean, but the diff was cut at 400,000 bytes before the model saw it;</li>
 <li>it reads as clean, but an assessment is empty, repeats the prompt’s example, has fewer than six distinct words, or matches the other assessment;</li>
+<li>it reads as clean, but the model’s own summary after it says work was left (see below);</li>
 <li>it reads as clean, but names none of the changed files.</li>
 </ul>
 <p>The refused text stays in the comment, folded and fenced, so nothing reads it as a verdict. A review passes without these tests when each review-data block asks for changes, as <code>NOT_CLEAN</code> does. With no readable block, the verdict section must open with a request for changes, such as <code>REQUEST_CHANGES</code> or “Needs more work”. Any other verdict is held to the clean rules. A posted review’s last line says how many of the changed files it names, such as <code>names 3 of 11 changed files</code>: read a clean review of a large pull request with a low count as a partial read.</p>
+<p>When a run fills the model’s context, OpenCode has the model summarize its work so far and prints that summary with the review. The workflow leaves such a summary out of the comment, with any closing words after it, and writes both to the run log (<a href="https://github.com/Morrison-Lab/gha/issues/2689">gha#2689</a>). A clean review stands only if a summary printed after it gives “(none)” as its active and blocked work.</p>
 <p>A missing API key skips with an <code>OpenCode review skipped</code> notice instead.</p>
 </section>
 <section id="concurrency" class="level2">
