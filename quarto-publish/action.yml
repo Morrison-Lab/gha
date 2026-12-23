@@ -412,6 +412,8 @@ runs:
     # A site that sets `code-link: true` needs downlit and xml2, or every
     # knitr render warns, and renders fail on warnings (gha#2372). Add them
     # to a non-empty r-packages list; later steps read this step's output.
+    # hold-back-packages.sh first holds back the R packages whose newest
+    # version puts warnings in the pages; it lists them and why.
     - name: Add code-link R packages
       id: r-packages
       if: inputs.use-renv != 'true' && (inputs.setup-r == 'true' || inputs.cluster-render == 'true')
@@ -419,7 +421,10 @@ runs:
       env:
         PROJECT_PATH: ${{ inputs.path }}
         R_PACKAGES: ${{ inputs.r-packages }}
-      run: bash "$GITHUB_ACTION_PATH/../scripts/add-code-link-packages.sh"
+      run: |
+        set -euo pipefail
+        R_PACKAGES="$(bash "$GITHUB_ACTION_PATH/../scripts/hold-back-packages.sh")"
+        bash "$GITHUB_ACTION_PATH/../scripts/add-code-link-packages.sh"
 
     - name: Install R dependencies
       if: inputs.setup-r == 'true' && inputs.use-renv != 'true' && inputs.preinstalled-toolchain != 'true'
