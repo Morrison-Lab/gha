@@ -89,6 +89,7 @@ inputs:
       ^PR #\d+ (is closed or merged|edits workflow files|targets base .+); skipping review dispatch\b
       ^PR #\d+ is from a fork \(.+\); dispatching\b
       ^OpenCode attempt \d+/\d+ .+; retrying( with \S+)?\.$
+      ^OpenCode review waived: the account's usage limit was reached\.$
   job-name:
     description: >-
       Optional extra name prefix of a job to skip. The gate's own job is always

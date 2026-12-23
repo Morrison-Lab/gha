@@ -190,8 +190,10 @@ runs:
           # code, never the model's text, so it is safe in an annotation.
           # A waiver is a notice: a warning or error would redden a
           # caller's annotation-gate over the account's state (psw#908).
+          # The waiver notice is spelled out, not taken from $headline, so the
+          # annotation-gate tests can match it against default-allow.
           if [[ "$kind" == "waived" ]]; then
-            echo "::notice::$headline"
+            echo "::notice::OpenCode review waived: the account's usage limit was reached."
           elif [[ "$kind" != "review" ]]; then
             echo "::error::$headline"
           fi

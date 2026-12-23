@@ -90,7 +90,9 @@ def test_notice_is_allowed_or_declared(name, number, line, message):
 
 def test_opencode_retry_warnings_are_allowed():
     text = (ROOT / ".github/workflows/opencode-code-review.yml").read_text(encoding="utf-8")
-    retries = [VALUE.sub("1", m) for m in re.findall(r'::warning::(OpenCode attempt .*)"', text)]
+    # The usage-limit retry prints at `::$level::` (a notice, gha#2715) and the
+    # network_error retry at `::warning::`; both must pass default-allow.
+    retries = [VALUE.sub("1", m) for m in re.findall(r'::(?:warning|\$level)::(OpenCode attempt .*)"', text)]
     assert len(retries) == 2
     assert all(any(p.search(m) for p in allowed()) for m in retries), retries
     assert not any(p.search("OpenCode review failed after 3 attempts.") for p in allowed())
