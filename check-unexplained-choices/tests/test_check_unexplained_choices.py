@@ -195,6 +195,10 @@ def settings(code: str, prose: str = "The model fits well.", lang: str = "python
     ("learning_rate", "opt = Adam(learning_rate=.01)"),
     ("eta", "fit <- xgboost(data = d, eta = 0.3)"),
     ("epochs", "model.fit(x, y, epochs=20)"),
+    ("eta", "fit <- xgb.train(params = list(eta = 0.3), data = d)"),
+    ("eta", "fit = xgb.train(params=dict(eta=0.3), dtrain=d)"),
+    ("degree", "x2 = PolynomialFeatures(degree=15).fit_transform(x)"),
+    ("num.trees", "fit <- ranger(y ~ x, data = d, num.trees = 500)"),
     ("C", "fit = LogisticRegression(\n    solver='lbfgs',\n    C=1e6,\n)"),
     ("trees", "spec <- rand_forest(\n  trees = 500\n)"),
 ])
@@ -218,6 +222,10 @@ def test_an_unexplained_model_setting_is_flagged(name, code):
     "print('Ridge(alpha=1)')",
     "plot(LogisticRegression().fit(x, y), alpha=0.2)",
     "z_test(x, alpha = 0.05)",
+    "plot_knn_boundary(X, y, alpha=0.3)",
+    "plot_kmeans(X, labels, alpha=0.5)",
+    "d <- list(k = 5)",
+    'doc = """\nRidge(alpha=0.5)\n"""',
     "fit = LogisticRegression(C=1e6)  # check-unexplained-choices: allow",
 ])
 def test_these_are_not_unexplained_model_settings(code):
@@ -240,7 +248,8 @@ def test_an_unclosed_call_does_not_reach_the_next_chunk():
 
 def test_a_long_line_is_read_in_linear_time():
     start = time.monotonic()
-    for text in ("a" * 200_000, "a.b" * 60_000, "f(" * 60_000, "alpha " * 40_000, "alpha=" * 40_000):
+    for text in ("a" * 200_000, "a.b" * 60_000, "f(" * 60_000, "alpha " * 40_000, "alpha=" * 40_000,
+                 "img = \"" + "A" * 200_000 + "\"", "x" + " " * 200_000 + "y", "Ridge(" + "[" * 100_000 + "alpha=1"):
         settings(text)
     assert time.monotonic() - start < 20
 

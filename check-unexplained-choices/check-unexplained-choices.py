@@ -168,7 +168,7 @@ def scan_choices(lines: List[str], settings: bool = False) -> List[Finding]:
                 hit = CHOICE_RE.search(code)
                 if hit:
                     unit.hits.append(Finding(idx + 1, hit.group(1).strip("( =")))
-                unit.hits += [Finding(idx + 1, name, True) for name in dict.fromkeys(n for _, n in named)]
+                unit.hits += [Finding(idx + 1, name, True) for name in dict.fromkeys(named)]
             continue
         if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence = (m.group(1)[0], len(m.group(1)))
