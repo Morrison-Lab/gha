@@ -1,3 +1,4 @@
-- `opencode-code-review.yml`: a review no longer ends without a verdict when the agent
-  repeats one tool call three times, such as a call to a shell it does not have (gha#2692).
+- `opencode-code-review.yml`: repeating one tool call three times in a message,
+  such as a call to a shell the agent does not have,
+  no longer ends the review at once with no verdict (gha#2692).
   The prompt now also tells the agent that it has no shell.

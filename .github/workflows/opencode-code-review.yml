@@ -430,8 +430,9 @@ jobs:
       # three times (gha#2692). It is `allow`, because OpenCode raises it
       # outside any tool call: a `deny` ends the run with exit 1, as `ask`
       # does (measured with 1.18.21). With `allow` the agent gets each call's
-      # own result or error and carries on, and the per-run timeout still
-      # bounds it.
+      # own result or error and carries on. An agent that never stops
+      # repeating runs until the per-run timeout, and that attempt is not
+      # retried.
       #
       # The per-run `timeout` gives a cleaner failure than the job-level one
       # alone: the CLI dies with timeout's own status instead of being killed
