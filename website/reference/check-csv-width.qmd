@@ -8,7 +8,7 @@ whose number of fields differs from the header's.
 A comma inside a field splits it in two unless the field is quoted,
 so a row can hold five fields under a header of four.
 Readers then drop or shift the extra field.
-[One such row in lds](https://github.com/Morrison-Lab/lds/pull/2220) passed CI,
+One such row in lds (Morrison-Lab/lds#2220) passed CI,
 because the only warning came from a chunk whose output was hidden
 ([gha#1801](https://github.com/Morrison-Lab/gha/issues/1801)).
 

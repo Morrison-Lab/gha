@@ -19,6 +19,10 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 GITLINK_MODE = "160000"
 
 
@@ -61,13 +65,6 @@ def configured_urls(target):
     return {path: name in urls for name, path in paths.items()}
 
 
-def escape(text):
-    """Escape `text` for a property of a workflow command (gha#1931)."""
-    for char, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A"), (",", "%2C")):
-        text = text.replace(char, code)
-    return text
-
-
 def main():
     target = os.environ.get("ORPHSUB_TARGET") or "."
     fail = os.environ.get("ORPHSUB_FAIL", "true").strip().lower() != "false"
@@ -81,7 +78,7 @@ def main():
         found += 1
         lack = "has no url" if path in urls else "is not listed"
         print(
-            f"::{level} file={escape(path)}::Submodule {escape(path)} {lack} in .gitmodules, "
+            f"::{level} file={diffscope.escape_property(path)}::Submodule {diffscope.escape_property(path)} {lack} in .gitmodules, "
             "so a checkout with submodules stops there. Add its path and url to .gitmodules, "
             "or, if it should not be a submodule, take it out with git rm --cached."
         )

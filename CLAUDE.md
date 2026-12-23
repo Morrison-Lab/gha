@@ -983,6 +983,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - `check-orphaned-submodules/` (Python, stdlib only, gha#2671) fails when the index holds a submodule (mode 160000) whose path has no entry with a `url` in `.gitmodules`.
   It reads the index, both for the submodules and for `.gitmodules`, so it needs no submodule checked out.
   It is whole-tree like `check-junk-files`, since an old orphan stops a checkout as much as a new one.
+  It takes its annotation escaping from `check-common/diffscope.py`, so keep `check-common` beside it.
   Its env vars use the `ORPHSUB_` prefix.
 - `check-csv-width/` (Python, stdlib only, gha#1801, from a five-field row under a four-column header in Morrison-Lab/lds#2220) flags a CSV row whose field count differs from the header's.
   It reads each CSV file a PR changes in full, not only the added lines, because an edit to the header changes what every row should hold.
