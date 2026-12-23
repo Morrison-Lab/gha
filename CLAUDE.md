@@ -999,6 +999,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It blocks by default (`fail: true`).
   It takes its git and file helpers from `check-common/diffscope.py`, so keep `check-common` beside it.
   The allow comment needs a reason, on the shortcode's line or the line before: `<!-- check-submodule-includes: allow: <reason> -->`.
+  With `orphans: true` (`orphan_subfiles.py`), it also warns about a `_subfiles` file that no page includes when the PR edits it or removes its include.
   Its env vars use the `CSI_` prefix.
 - `check-orphaned-submodules/` (Python, stdlib only, gha#2671) fails when the index holds a submodule (mode 160000) whose path has no entry with a `url` in `.gitmodules`.
   It reads the index, both for the submodules and for `.gitmodules`, so it needs no submodule checked out.
