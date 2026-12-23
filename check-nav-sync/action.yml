@@ -1,0 +1,46 @@
+name: Check that the navbar and sidebar agree
+description: >-
+  Fails when a Quarto website's navbar menus and sidebar sections list
+  different pages, put them in a different order, or give a module two names.
+  Notes sites keep both lists by hand, and a page added to one list only
+  passed CI (gha#2398). Also flags a key written twice in one mapping. Reads
+  the config file whole, with no diff scope. Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  config:
+    description: >-
+      Space-separated config files. The first one that defines a `website:` is
+      read.
+    default: '_quarto-website.yml _quarto.yml'
+  ignore:
+    description: >-
+      Comma/newline-separated pages, menu names, or section names that only
+      one of the two lists has by design. An entry outside every menu and
+      section, such as Home, is never compared.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when the two lists differ (else non-blocking). Defaults
+      to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install PyYAML, to read the lists
+      shell: bash
+      run: python3 -m pip install --quiet -r "$GITHUB_ACTION_PATH/../content-checks/requirements.txt"
+
+    - name: Check that the navbar and sidebar agree
+      shell: bash
+      env:
+        NAVS_CONFIG: ${{ inputs.config }}
+        NAVS_IGNORE: ${{ inputs.ignore }}
+        NAVS_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-nav-sync.py"
