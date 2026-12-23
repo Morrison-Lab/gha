@@ -33,6 +33,10 @@ the message suggests it:
 These suggestions are conditional ("if this is the outcome variable"),
 since a letter alone does not say what it names.
 
+Two rules also read the words on the line,
+because the letter alone does not show the mistake
+([Context rules](#context-rules)).
+
 The check does not flag:
 
 - the argument of a text-like command:
@@ -42,7 +46,8 @@ The check does not flag:
 - `\mathbb{...}`, whose letters name standard sets and operators
   (`ai-config`'s `check-raw-math.py` covers those);
 - a run of two or more letters, such as `df`;
-- code fences, inline code spans, HTML comments and YAML front matter;
+- code fences, inline code spans, HTML comments, and YAML front matter,
+  except [plot labels](#plot-labels);
 - any `::: {.notation}` div (also written `::: notation`),
   a passage that discusses the notation itself,
   including a div nested inside it;
@@ -64,7 +69,73 @@ The rule says to find the category first,
 so the check starts strict and the false-positive rate is measured
 (see below) before anyone decides to relax it.
 
+## Context rules
+
+In math, each rule applies
+when the words and the letter are on the same source line.
+A finding takes the place of the general one for that letter,
+and the exemptions listed before this section apply to math here too.
+[Plot labels](#plot-labels) are read differently.
+
+### Log-odds
+
+A bare `z` or `F` in math is reported
+when its line says "log-odds", "log odds", or "logit".
+The message suggests `\logodds`.
+For example, `The log-odds $z$ is linear` is flagged.
+
+The rule skips:
+
+- a line that also says "Wald", "quantile", "statistic", "test", or "z-score",
+  where `z` and `F` are the usual symbols;
+- a letter with a subscript or superscript (`z_i`, `F^{-1}`),
+  a letter that is itself one (`x_z`),
+  and an applied letter (`F(x)`).
+
+The words must name the log-odds in text:
+the macro `\logodds` does not turn the rule on.
+
+### Plot labels
+
+The log-odds rule also reads the label text of a plot in a code chunk,
+such as `labs(x = "Log-odds z")` in ggplot2
+or `ax.set_xlabel("logit z")` in matplotlib.
+It reads each label by itself, not the whole line:
+
+- the words and the letter must be in the same label,
+  so `labs(x = "Log-odds", y = "z")` is not flagged;
+- "Wald" or "test" exempts only the label that holds it,
+  so `labs(x = "Log-odds z", y = "test error")` is flagged.
+
+A `.notation` div does not exempt a plot label.
+A comment `# check-literal-math-letters: allow` exempts
+its own line of the chunk and the next.
+
+### Classification rule
+
+A bare `c` in math is reported
+when its line says "classification rule", "classifier", or "decision rule".
+The message suggests `\classrule`,
+or `\classrulef{x}` for the class that the rule predicts at `x`.
+An applied letter counts, since `c(x)` is the usual way to write the rule.
+For example, `The classifier $c(x)$ predicts a class` is flagged.
+
+The rule skips:
+
+- a letter with a subscript or superscript (`c_k`, `c^2`);
+- a letter that is itself one (`x_c`).
+
+### With `letters` set
+
+When a caller sets [`letters`](#inputs),
+the classification rule still reports its findings,
+even though `letters` does not name `c`.
+Log-odds findings are dropped, whatever `letters` names.
+Both rules run in both values of `mode`.
+
 ## Scope
+
+### Lines the check reads
 
 Only lines a pull request adds are reported,
 so a corpus that already carries literal letters is not reflagged
@@ -86,7 +157,7 @@ Every run prints how many lines, files and math spans it examined,
 so a run that examined nothing reads differently
 from one that examined everything and found nothing.
 
-## Limitations
+### Limitations
 
 - Inline math that spans a line break is not recognized.
   A `$...$` pair must open and close on one source line,
@@ -99,7 +170,8 @@ from one that examined everything and found nothing.
 
 ## Rules a caller turns on
 
-The inputs `macros-file` and `operators` are empty by default.
+The inputs `macros-file` and `operators` are empty by default,
+and `roles` is `false`.
 Each adds nothing until a caller sets it.
 
 ### Suggestions from the macros file
@@ -136,6 +208,32 @@ In a whole-tree run over lds on 2026-12-22,
 some of the lines found with `H` wrote the hidden state of a neural network,
 and in mcs every line found with `E` wrote a predicate such as `E(n)`.
 
+### Symbols whose role the prose states
+
+With `roles: true`,
+the check also warns where the prose says what a symbol is
+and the symbol is of the wrong kind:
+
+- **A parameter written with a Latin letter**
+  ([#2336](https://github.com/Morrison-Lab/gha/issues/2336)),
+  as in "the parameter `$w$`" or "coefficients `$a$` and `$b$`".
+  In a `#def-` div that speaks of a family, parameters, or coefficients,
+  a letter introduced by "for some" counts too,
+  as in "for some vector `$\vec{w}$` and number `$b$`".
+  Letters that usually count or index something pass
+  (`i`, `j`, `k`, `n`, `p`, and the like).
+- **A prediction written with a model macro**
+  ([#2328](https://github.com/Morrison-Lab/gha/issues/2328)):
+  `\hfx{\Predvar}`, `\epredfnf{\Predvar}`, `\modmemf{\Predvar}`,
+  or `\fhatf{\Predvar}`
+  in a paragraph that says "predict" or "prediction",
+  or in the display equation after it.
+  Write `\predvalf{\Predvar}`, or `\candpredvalf{\Predvar}` for a candidate model.
+
+Both run in every mode and whatever `letters` says.
+They are on trial, so they warn even with `fail: true`.
+The skips and the `allow` comment described before apply to them too.
+
 ## False-positive rate
 
 Measured on 2026-10-16 in whole-tree mode over `chapters/*.qmd`:
@@ -169,6 +267,7 @@ so an allow-list for indices would remove little of the volume.
 | `wrappers` | string | `''` | Space-separated generic wrapper macros (for example `\vecf \vec`) that only mark a symbol's type. A direct use of one on an added line is flagged in either mode, whatever `letters` says, because a semantic macro should name the quantity (Morrison-Lab/lds#2881, a private repository, wrote `\vecf{z}`). |
 | `macros-file` | string | `''` | A macros file (for example `latex-macros/macros.qmd`). The message then lists the macros in it that print the flagged letter, with their meanings. |
 | `operators` | string | `''` | Space-separated capital letters (for example `H E`). A use as an operator, such as `H(p, q)`, is flagged in every mode. Needs `macros-file`. |
+| `roles` | boolean | `false` | Also warn about a parameter written with a Latin letter and a prediction written with a model macro. Never fails. |
 | `submodules` | string | `'false'` | Passed to `actions/checkout`, so a macros submodule is available for `deprecated-files` and `macros-file`. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
@@ -209,6 +308,7 @@ jobs:
       # wrappers: '\vecf \vec'                 # flag generic wrappers used in place of a semantic macro
       # macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)
       # operators: 'H'                         # flag H(p, q) where a macro names the operator
+      # roles: true                            # warn about Latin parameters and mislabeled predictions
       # submodules: 'true'                     # check out latex-macros
       # runs-on: private-runner               # self-hosted runner label (private repositories only)
 ```

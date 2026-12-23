@@ -48,6 +48,14 @@ these sentences help the reader ("drag the surface to rotate it"), so this rule
 never fails the run. It also reads the captions in a chunk's option lines
 (``#| fig-cap:``), which the other rules skip with the rest of the chunk.
 
+With ``SRF_PAGE_MENTIONS`` true (off by default), two more forms give a
+warning, whatever ``SRF_FAIL`` says (gha#2707, from mcs#489): a sentence that
+opens with "The" and page, chapter, section, handout or lecture and a verb
+that reports what it does ("The page also follows the notes' order"), and
+"on this page", "in this chapter" and the like ("Everything on this page is
+new"). They are off by default because no notes repository was measured, and
+"in this section" can be the plainest way to give a convention's reach.
+
 What is not counted: code fences, HTML comments, YAML front matter; a
 sentence that names a figure or table placed beside it ("Table 2 shows the
 estimates" and "This figure shows" are fine, so figure, table and example are
@@ -72,6 +80,7 @@ Configuration (environment variables, set by the composite action):
   SRF_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
   SRF_FAIL          "false" => warn only; default "true".
   SRF_WHOLE_TREE    "true" => scan every tracked matching file in full.
+  SRF_PAGE_MENTIONS "true" => also warn on "The page ..." and "on this page".
 """
 
 import importlib.util
@@ -125,6 +134,26 @@ PATTERN = re.compile(
 ADVICE = ("state the content directly, and put an overview of a group of "
           "items in its own paragraph before the first item (psw, Avoid "
           "forward references), or add <!-- check-self-reference: allow -->")
+
+# "The page also follows ...", "The chapter adapts ...": the definite article
+# (gha#2707). "The solution shows" and "The exercise asks" are left out: they
+# name one item and not the page.
+_PAGE_NOUNS = r"(?:page|chapter|section|handout|lecture)"
+_PAGE_VERBS = VERBS + (
+    "adapts?", "adds?", "applies", "apply", "assumes?", "begins?", "builds?",
+    "closes?", "compares?", "contains?", "continues?", "defines?", "ends?",
+    "follows?", "gives?", "includes?", "keeps?", "leaves?", "lists?",
+    "omits?", "opens?", "quotes?", "repeats?", "restates?", "reviews?",
+    "skips?", "starts?", "states?", "summarizes?", "teach(?:es)?", "uses?",
+    "walks?", "works?")
+PAGE_PATTERN = re.compile(
+    r"(?:^|[.!?]\s+)[\"'(\[*_\s]*(?:[-+]\s+)?(?P<phrase>The\s+" + _PAGE_NOUNS
+    + r"s?\s+(?:(?:also|then|only|first|now|mostly|closely)\s+)?(?:"
+    + "|".join(_PAGE_VERBS) + r"))\b"
+    r"|\b(?P<place>(?:on|in|throughout|within)\s+this\s+" + _PAGE_NOUNS
+    + r")\b(?!['\u2019])", re.IGNORECASE)
+PAGE_ADVICE = ("state the content directly (psw, Write about the subject, not "
+               "about the text), or add <!-- check-self-reference: allow -->")
 
 # "The next exercises establish ...", "The previous section defined ...", at
 # the start of a sentence: an item named by position instead of by label.
@@ -309,6 +338,15 @@ def format_finding(text: str) -> Optional[str]:
             f"subject. Fix: {FORMAT_ADVICE}")
 
 
+def page_finding(text: str) -> Optional[str]:
+    """The message for "The page follows ..." or "on this page", or None."""
+    m = PAGE_PATTERN.search(mdmask.mask_code_spans(text))
+    if not m:
+        return None
+    return (f"'{m.group('phrase') or m.group('place')}' describes the page instead of "
+            f"its subject. Fix: {PAGE_ADVICE}")
+
+
 def line_findings(text: str) -> Optional[str]:
     """The message for one line of prose, or None."""
     pos = POSITION_PATTERN.search(text)
@@ -339,8 +377,9 @@ def line_findings(text: str) -> Optional[str]:
             f"Fix: {ADVICE}")
 
 
-def scan_file(path: str) -> List[Finding]:
-    """Findings for the prose lines of ``path``."""
+def scan_file(path: str, page_mentions: bool = False) -> List[Finding]:
+    """Findings for the prose lines of ``path``. ``page_mentions`` adds the
+    warnings of ``page_finding`` on lines with no other finding."""
     lines = hl.read_lines(path) or []
     found: List[Finding] = []
     prose = prose_lines(lines)
@@ -348,6 +387,10 @@ def scan_file(path: str) -> List[Finding]:
         message = line_findings(text)
         if message:
             found.append(Finding(path, number, message))
+            continue
+        message = page_finding(text) if page_mentions else None
+        if message:
+            found.append(Finding(path, number, message, warn_only=True))
     for number, text in prose + caption_lines(lines):
         message = format_finding(text)
         if message:
@@ -362,7 +405,7 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool) -> Report:
+              whole_tree: bool, page_mentions: bool = False) -> Report:
     """Report findings whose line was added since ``base_ref``."""
     listing = ods._git_paths(["ls-files", "--", *globs])
     if listing is None:
@@ -385,7 +428,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             keep[rel] = {n for n, text in numbered.items() if text.strip()}
     kept: List[Finding] = []
     for rel in sorted(files):
-        for f in scan_file(rel):
+        for f in scan_file(rel, page_mentions):
             if not whole_tree and f.line not in keep.get(rel, set()):
                 continue
             kept.append(f)
@@ -399,7 +442,9 @@ def main() -> int:
     fail = ods._env_flag("SRF_FAIL", _DEFAULT_FAIL)
     whole_tree = ods._env_flag("SRF_WHOLE_TREE", False)
 
-    report = run_check(base_ref, globs, ignores, whole_tree)
+    page_mentions = ods._env_flag("SRF_PAGE_MENTIONS", False)
+
+    report = run_check(base_ref, globs, ignores, whole_tree, page_mentions)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"

@@ -35,6 +35,8 @@ the lab's `numeric-author.csl`, and its `numeric-citations.lua`.
 
 ## What it flags
 
+### Locators that Pandoc cuts short
+
 In `.qmd` and `.md` files,
 a citation in a bracket, `[@key, <locator>]`,
 whose locator is not in braces and holds the word "and" or an "&".
@@ -74,6 +76,46 @@ Turn it on where the citation style is numeric.
 *Reviewers:* the check reads only added lines,
 so look at the rendered page
 for a locator that an older line leaves outside its brackets.
+
+### Web links that stop at the top of a page {#web-parts}
+
+With `web-parts: true`, it also warns about two forms of web link:
+
+- an external link with no `#` fragment,
+  in a sentence that names one section of the page.
+  The reader lands at the top and has to look for the part;
+- a link whose only fragment is a text fragment (`#:~:text=`).
+  It stops working when the page's wording changes,
+  and a heading's id usually lasts longer.
+
+```markdown
+Adapted from the "How We Grade" section of [the syllabus](https://example.org/syllabus).
+```
+
+Preferred:
+
+```markdown
+Adapted from the ["How We Grade" section of the syllabus](https://example.org/syllabus#how-we-grade).
+```
+
+A sentence names a section with a title in quotation marks, in emphasis,
+or in capitals ("the Grading section"),
+with "the section on grading", or with a number ("Section 3.2 of").
+When it holds several links, the one nearest those words is reported.
+It passes when one of its links already has a fragment.
+Links to a PDF or another download, to a DOI, and to an arXiv paper pass,
+since they have no headings to link.
+A class meeting, such as "the lab section on Friday", names no part of a page.
+
+The rule only warns, whatever `fail` says, since the wording is a heuristic.
+It is off by default because it has not been measured
+on a course repository.
+
+*Writers:* open the page, copy the link of the heading you mean,
+and use it.
+If the headings have no ids, keep the link and add the allow comment.
+*Reviewers:* the check knows only these wordings,
+so look for a credit that describes a part in another way.
 
 ## What it does not flag
 
@@ -129,6 +171,7 @@ and the check missed none that Pandoc did.
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`           | boolean | `true`  | Fail the workflow when a locator cut in two is found. |
 | `whole-locator`  | boolean | `false` | Also flag any other unbraced locator Pandoc does not read whole, such as "Appendix B". |
+| `web-parts`      | boolean | `false` | Also warn about a web link that opens the top of a page when its sentence names one section of it, and about text fragments. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -169,6 +212,7 @@ jobs:
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn only (defaults to true)
       # whole-locator: true                     # also flag "Appendix B" and other text Pandoc drops from a locator
+      # web-parts: true                         # also warn about a link to a page's top when the prose names one section
 ```
 
 See

@@ -31,6 +31,13 @@ on:
           Comma/newline-separated glob patterns (relative paths) to skip.
         type: string
         default: ''
+      prose-only:
+        description: >-
+          What a definition with no display equation gets. `warn` annotates it
+          without failing, `fail` lets the `fail` input decide, and `off` skips
+          the rule.
+        type: string
+        default: 'warn'
       fail:
         description: >-
           Fail the workflow on a finding.
@@ -60,6 +67,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          prose-only: ${{ inputs.prose-only }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

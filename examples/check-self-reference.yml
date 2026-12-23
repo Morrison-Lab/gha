@@ -21,3 +21,4 @@ jobs:
       # globs: '*.qmd'                         # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
       # fail: false                            # warn instead of block (defaults to true)
+      # page-mentions: true                    # also warn on "The page ..." and "on this page"

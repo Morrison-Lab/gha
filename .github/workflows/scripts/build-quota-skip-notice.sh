@@ -67,5 +67,9 @@ if [[ -n "$message" ]]; then
   printf '>\n'
   printf '> API message: %s\n' "$message"
 fi
+# The skipped review job itself succeeded, so "Re-run failed jobs" repeats
+# only the verdict gate and starts no new review (gha#2268).
+printf '>\n'
+printf '> When you re-run, choose **Re-run all jobs**. **Re-run failed jobs** does not start a new review.\n'
 printf '>\n'
 printf '> [View run](%s)\n' "$RUN_URL"

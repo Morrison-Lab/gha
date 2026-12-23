@@ -2,9 +2,10 @@ name: Check result divs for a preceding exercise
 description: >-
   Diff-scoped check that flags a `#thm-`, `#lem-`, `#cor-` or `#prp-` div that
   is added or edited without an exercise and its solution just before it, read
-  from the include order of the chapter. Blocking by default. Escape hatch: an
-  HTML comment reading `check-exercise-before-result: allow` on the first line
-  of the result.
+  from the include order of the chapter, and an exercise that asks for a result
+  stated above it. Blocking by default. Escape hatch: an HTML comment reading
+  `check-exercise-before-result: allow` on the first line of the result or the
+  exercise.
 inputs:
   python-version:
     description: Python version to set up.

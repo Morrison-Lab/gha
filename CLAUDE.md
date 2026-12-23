@@ -290,7 +290,7 @@ while `opposition-research`, `pr-ci-watchdog`, `report-main-failure`, `triage-ba
 `check-source-overlap`,
 `check-quarto-prose`, `check-orphaned-images`, `check-r-package`,
 `check-python-package`, `check-typed-output`,
-`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-citation-locators`, `check-chunk-options`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-forward-crossrefs`, `check-submodule-includes`, `check-orphaned-submodules`, `check-sources-record`, `check-csv-width`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
+`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-citation-locators`, `check-chunk-options`, `check-ojs-blocks`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-forward-crossrefs`, `check-submodule-includes`, `check-orphaned-submodules`, `check-sources-record`, `check-csv-width`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
 `update-quarto-extensions`, `update-snapshots`, and the action-only `landing-page`
 only ever shipped at `@v3` (or moved to `@v3` for `altdoc-multiversion-docs`, `check-ai-tells`, `check-bibliography-dois`, `check-extra`, `check-formatting`, `check-junk-files`, `check-links`, `check-new-line-breaks`, `check-news`, `check-non-standard-chars`, `check-one-function-per-file`, `check-phi`, `check-secrets`, `check-typos`, `claude`, `claude-code-review`, `lint-changed-files`, `lint-changed-lines`, `lint-markdown`, `lint-qmd`, `lint-workflows`, `lint-yaml`, `opencode-code-review`, `preview`, `preview-deploy`, `quarto-publish`, `r-cmd-check`, `spellcheck`, `test-coverage`, `version-check`,
 `check-equation-renders`, `cleanup-pr-previews`, `summary`, `sync-shared-fragments`, and `update-snapshots`).
@@ -788,6 +788,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `WHOLE_RE` lists what Pandoc does read, so extend it when Pandoc reads a form it lacks, and check the form with `quarto pandoc --citeproc` first.
   It is off by default because an author-date style prints the same text inside the parentheses.
   Measured 2026-12-22 with both `true`: 402 hits among 1,093 locators in ten notes repositories, each one printed outside its citation by Pandoc.
+  With `web-parts` (off by default, gha#2476) it warns, whatever `fail` says, about an external link with no fragment in a sentence that names a section of that page, and about a link whose only fragment is `#:~:text=`.
+  It is off by default because no course repository was measured, and `annotation-gate` turns a warning into a failure.
+  `PART_RE` lists the wordings that name a part.
   The allow comment needs a reason: `<!-- check-citation-locators: allow: <reason> -->`.
   Its env vars use the `CCL_` prefix.
 - `check-chunk-options/` (Python, stdlib only, gha#2498, moved from Morrison-Lab/lds, lds#2956) flags an option line (`#|`, or the engine's own comment mark, such as `//|` in `{ojs}` and `--|` in `{sql}`) below the unbroken option block at the top of an executable chunk, which knitr and Quarto read as a comment, so the option is dropped with no warning.
@@ -799,6 +802,16 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The allow comment needs a reason: `# check-chunk-options: allow: <reason>`.
   Its reference page holds the writer and reviewer instructions.
   Its env vars use the `CCO_` prefix.
+- `check-ojs-blocks/` (Python, stdlib only, gha#2591, from Morrison-Lab/lds#2467) flags an unnamed block cell (`{ ... }` at the top level of an `{ojs}` chunk) that never returns or yields a value itself, since Quarto then prints `undefined` on the page.
+  A `return` inside a nested function does not count, and neither does a bare `return`.
+  A named cell and a chunk with `output`, `include`, or `eval` false pass.
+  It reads the code with a small JavaScript tokenizer (strings, templates, regexes, and comments).
+  Compared 2026-12-22 with `@observablehq/parser` 4.5 on 134 real chunks and about 3,500 generated ones: no difference.
+  It loads `check-write-idiom`'s engine like `check-chunk-options`, with `wants_scope` set, so keep `check-write-idiom` and `check-common` beside it.
+  It blocks by default (`fail: true`).
+  The allow comment needs a reason: `// check-ojs-blocks: allow: <reason>`.
+  Its reference page holds the writer and reviewer instructions.
+  Its env vars use the `COJ_` prefix.
 - `check-list-markers/` (Python, stdlib only, gha#2499, moved from Morrison-Lab/lds, lds#370) flags a wrapped line of a list item that opens with a lettered or roman marker (`(C)`, `b.`, `iv)`), which Pandoc's `fancy_lists` reads as the start of a new list and renumbers.
   lds writes no lettered lists and flagged every such line.
   Here a deliberate list passes.
@@ -989,6 +1002,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It blocks by default (`fail: true`).
   It takes its git and file helpers from `check-common/diffscope.py`, so keep `check-common` beside it.
   The allow comment needs a reason, on the shortcode's line or the line before: `<!-- check-submodule-includes: allow: <reason> -->`.
+  With `orphans: true` (`orphan_subfiles.py`), it also warns about a `_subfiles` file that no page includes when the PR edits it or removes its include.
   Its env vars use the `CSI_` prefix.
 - `check-orphaned-submodules/` (Python, stdlib only, gha#2671) fails when the index holds a submodule (mode 160000) whose path has no entry with a `url` in `.gitmodules`.
   It reads the index, both for the submodules and for `.gitmodules`, so it needs no submodule checked out.
@@ -1128,11 +1142,16 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - `check-bare-yes-no/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-code-fold/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-base-r-tabs/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  It also warns, whatever `fail` says, about a tabset in which two languages draw random numbers and at least one uses its own generator (`random-numbers`, off by default until a repository is measured, gha#2026, rule Morrison-Lab/psw#646).
+  `DRAW_RES` lists the calls that draw, per language, and in diff mode one of them must be on an added line.
+  The opt-out is `<!-- synced-rng: none: reason -->`.
 - `check-def-title-synonyms/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-def-wiktionary/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  Its Wikipedia query follows redirects, so a lookup answers with the target's title for a redirect, and `same_topic` decides whether to flag it (gha#2389).
 - `check-def-commentary/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-definite-antecedents/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` and its code-span pattern from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
 - `check-definition-equations/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856) and its diff arguments from `check-write-idiom`'s engine, so keep both directories beside it.
+  Its `prose-only` rule (gha#2346) warns about a definition with no display equation, and never blocks unless a caller sets `prose-only: fail`.
   It re-exports `_run_git`, `_read_lines`, `_split_list`, and `_env_flag` for `check-definition-expectation`, `check-results-in-remarks`, and `check-result-definition-links`, which load it as their base, until each moves onto the module directly.
 - `check-div-ids/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-exercise-background/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
@@ -2855,6 +2874,7 @@ CI runs it in the `swallowed-citations` job in `_selftest-content-checks.yml`, f
 the flagged forms (the lds#3923 cases, "&", `[-@key]`, a prefix, and one citation of several),
 the unflagged ones (a braced locator, a list, "and" in a prefix or between citations, a word holding "and", a link, a span, and a bracket spanning a line break),
 the locators Pandoc does and does not read whole under `whole-locator`, and that they pass without it,
+the web links that `web-parts` warns about and the ones it passes,
 the skips (fences, spans, comments, front matter, and the allow comment, whose reason is required),
 `main()`'s exit code with `fail` on (the default) or off, the diff scoping, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
 CI runs it in the `citation-locators` job in `_selftest-content-checks.yml`, followed by a whole-tree call over this repository and real
@@ -2867,6 +2887,14 @@ the scope (a comment added over an old option counts, and an untouched chunk doe
 `main()`'s exit code with `fail` on (the default) or off, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
 CI runs it in the `chunk-options` job in `_selftest-content-checks.yml`, followed by real
 `uses: ./check-chunk-options` calls over a staged page.
+
+`check-ojs-blocks/tests/test_check_ojs_blocks.py` is a pytest suite over
+the silent blocks (the lds#2467 cell, a `return` that belongs to a nested function, a bare `return`, and the word in a string, a comment, or a regex),
+the cells that pass (named, returning, or yielding, and a function or class whose brace is on its own line),
+the chunks that are not shown, the allow comment, whose reason is required,
+the scope, `main()`'s exit code with `fail` on (the default) or off, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `ojs-blocks` job in `_selftest-content-checks.yml`, followed by real
+`uses: ./check-ojs-blocks` calls over a staged page.
 
 `check-list-markers/tests/test_check_list_markers.py` is a pytest suite over
 the misread lines (the lds#370 poll, and each marker form in a bullet, a numbered item, an item's second paragraph, and a definition list),
@@ -3487,7 +3515,7 @@ added line starting `++` plus a space is not parsed as a diff file
 header, and a checksum mismatch refuses to install the binary.
 CI runs it as the `typos-tests` job in `_selftest.yml`, alongside a
 `typos` job that exercises the real composite (real installer, real
-`typos` 1.49.0): a no-`base-ref` call against this repo's own tree (which
+`typos` 1.52.2): a no-`base-ref` call against this repo's own tree (which
 carried a handful of pre-existing hits as of 2026-08-26, so a broken skip
 would fail it), a fixture whose only typo is pre-existing (diff-scoped
 pass, `base-ref: all` fail), and a newly-added `.qmd` typo that
@@ -5947,6 +5975,16 @@ GitHub counts a skipped required check as passing, so a gray
 (measured on Morrison-Lab/lds#454, run 37671849851).
 `require-review` keeps the gray skip because it attests delivery, and the
 skip notice was delivered.
+
+To get a review after a quota skip, re-run **all** jobs of the run
+(`POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun`) or push a new commit.
+"Re-run failed jobs" repeats only `require-clean-verdict`,
+because the skipped `claude-review` job concluded `success`
+(gha#2268, measured on run 46797415969).
+It starts no new review, so the gate passes only if a fallback review
+or a newer clean review of the head has been recorded since.
+A `/review` comment also works,
+except on a PR that edits a top-level workflow file, where it is skipped (gha#921).
 
 Consumers requiring server-side merge blocking can add
 `review / require-clean-verdict` to branch protection / repository ruleset

@@ -348,6 +348,94 @@ def test_disambiguation_page_is_not_an_article():
         assert dwk.api_lookup(dwk.WP_KEY + "Mercury") is False
 
 
+# -- Wikipedia redirects (gha#2389) --
+
+def wp_answer(titles, **query):
+    """What the API lookup says for ``titles``, given the response's query."""
+    with mock.patch.object(dwk.urllib.request, "urlopen", return_value=fake_response({"query": query})):
+        return dwk.api_query([dwk.WP_KEY + t for t in titles])
+
+
+def test_a_redirect_gives_its_target():
+    pages = {"7": {"pageid": 7, "title": "Omega function"}, "8": {"pageid": 8, "title": "Variance"}}
+    got = wp_answer(["Big-Omega", "Variance", "Nothing"], pages=pages,
+                    redirects=[{"from": "Big-Omega", "to": "Omega function"}])
+    assert got == {"wikipedia:Big-Omega": "Omega function", "wikipedia:Variance": True,
+                   "wikipedia:Nothing": False}
+
+
+def test_a_normalized_title_a_chain_and_a_section():
+    got = wp_answer(["big_Omega"], normalized=[{"from": "big_Omega", "to": "Big Omega"}],
+                    redirects=[{"from": "Big Omega", "to": "Omega notation"},
+                               {"from": "Omega notation", "to": "Big O notation", "tofragment": "Omega"}],
+                    pages={"9": {"pageid": 9, "title": "Big O notation"}})
+    assert got == {"wikipedia:big_Omega": "Big O notation#Omega"}
+
+
+def test_a_redirect_loop_or_one_to_a_disambiguation_page_is_no_article():
+    loop = [{"from": "A", "to": "B"}, {"from": "B", "to": "A"}]
+    assert wp_answer(["A"], redirects=loop, pages={}) == {"wikipedia:A": False}
+    page = {"pageid": 5, "title": "Mercury", "pageprops": {"disambiguation": ""}}
+    assert wp_answer(["Hg"], redirects=[{"from": "Hg", "to": "Mercury"}], pages={"5": page}) \
+        == {"wikipedia:Hg": False}
+
+
+def test_the_wikipedia_query_follows_redirects():
+    seen = []
+
+    def capture(req, timeout):
+        seen.append(req.full_url)
+        return fake_response(FOUND)
+    with mock.patch.object(dwk.urllib.request, "urlopen", side_effect=capture):
+        dwk.api_query(["variance", dwk.WP_KEY + "Variance"])
+    assert ["redirects=1" in url for url in seen] == [False, True]
+
+
+OMEGA = {"wikipedia:Big-Omega": "Omega function"}
+
+
+def test_a_redirect_to_another_topic_is_flagged_and_not_fixed():
+    look = lambda title: OMEGA.get(title, False)  # noqa: E731
+    msgs = run("Big-Omega", "The **Big-Omega** class.", look=look)
+    assert len(msgs) == 1 and "redirects to 'Omega function'" in msgs[0]
+    assert "wrong-sense: Big-Omega" in msgs[0]
+    lines, entries = fixed("Big-Omega", "The **Big-Omega** class.", look=look)
+    assert "The **Big-Omega** class." in lines and entries == {}
+    # Citing the redirect itself does not settle which topic it is.
+    bib = {"o": "https://en.wikipedia.org/wiki/Big-Omega"}
+    assert "redirects to" in run("Big-Omega", "The **Big-Omega** class [@o].", look=look, bib=bib)[0]
+
+
+def test_a_redirect_is_settled_by_the_article_itself_or_the_wrong_sense_note():
+    pages = {"wikipedia:Bell curve": "Normal distribution", "wikipedia:Normal distribution": True}
+    look = lambda title: pages.get(title, False)  # noqa: E731
+    bib = {"n": "https://en.wikipedia.org/wiki/Normal_distribution"}
+    assert run("Bell curve", "The **bell curve** [@n].", look=look, bib=bib) == []
+    msgs = run("Bell curve", "The **bell curve**. <!-- wiktionary-link: wrong-sense: bell curve -->", look=look)
+    assert msgs and "redirects to" not in msgs[0]
+
+
+def test_a_redirect_that_shares_a_word_is_an_ordinary_entry():
+    for text, target in (("orthogonal", "Orthogonality"), ("k-means", "K-means clustering"),
+                         ("big O", "Big O notation"), ("recall", "Precision and recall#Recall"),
+                         ("precision", "Accuracy#Precision"), ("Trees", "Tree (graph theory)"),
+                         ("means", "Mean"), ("bias", "Biases"), ("axes", "Axis (mathematics)"),
+                         ("bodies", "Body")):
+        assert dwk.same_topic(text, target), (text, target)
+    for text, target in (("Big-Omega", "Omega function"), ("bell curve", "Normal distribution"),
+                         ("rate of the", "Law of the land")):
+        assert not dwk.same_topic(text, target), (text, target)
+    look = lambda title: {"wikipedia:Orthogonal": "Orthogonality"}.get(title, False)  # noqa: E731
+    msgs = run("Orthogonal", "The **orthogonal** set.", look=look)
+    assert len(msgs) == 1 and "does not cite the entry" in msgs[0]
+
+
+def test_the_cache_keeps_a_redirects_target(tmp_path):
+    cache = tmp_path / "cache.json"
+    cache.write_text(json.dumps({**OMEGA, "variance": True, "x": 0}))
+    assert dwk.load_cache(str(cache)) == {**OMEGA, "variance": True, "x": False}
+
+
 def test_titles_to_look_up_includes_wikipedia_and_cited_keys():
     t, b = block("Direct proof", "A **direct proof** is one [@wikipedia_direct_proof].")
     titles = dwk.titles_to_look_up(t, b, BIB)
