@@ -3,21 +3,23 @@
 # a lab page (or to a file a lab page includes). Move it to the exposition page
 # and link it from the lab, or add <!-- lab-exposition-ok: reason -->.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check lab exposition
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-lab-exposition.yml@v3
-    # with:
-    #   pages: 'chapters/*-lab.qmd'            # pathspecs of the lab pages
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # set false to warn only (defaults to true)
-    #   whole-tree: true                       # list every lab that breaks the rule
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # pages: 'chapters/*-lab.qmd'            # pathspecs of the lab pages
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set false to warn only (defaults to true)

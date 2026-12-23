@@ -155,25 +155,31 @@ The composite action takes the same inputs, with `fail` as a string.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
 ```yaml
 name: Check Quarto prose
 on:
-  push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-quarto-prose.yml@v3
-    # with:
-    #   globs: '*.qmd'
-    #   idioms-file: '.github/idioms.txt'
-    #   allow-file: '.github/prose-allow.txt'
-    #   fail: false
-    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      base-ref: ${{ github.event_name == 'workflow_dispatch' && 'all' || '' }}
+      # globs: '*.qmd'
+      # idioms-file: '.github/idioms.txt'
+      # allow-file: '.github/prose-allow.txt'
+      # fail: false
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
 See `check-quarto-prose.yml` in

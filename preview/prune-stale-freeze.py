@@ -23,7 +23,10 @@ results of each page that changed, along with every page that:
   counts as changed too, however long the chain: a page that names
   `use-torch.R` is stale when only the `import_torch.py` that script runs
   has changed (Morrison-Lab/dds#76). `SCRIPT_SUFFIXES` lists what counts as a
-  script.
+  script; or
+- is declared in `PAGE_DEPENDENCIES` as reading a changed file, for a file
+  neither rule can see, such as one read with `knitr::knit_child()` from a
+  path built at render time (gha#2541).
 
 A mention needs the file name. Code that loads a module without its extension,
 such as `import helper` for `helper.py`, is not followed.
@@ -42,6 +45,10 @@ FREEZE_DIR  : the freezer to prune (default: `<PROJECT_DIR>/_freeze`).
 MATCHED_KEY : the key `actions/cache/restore` actually restored
               (its `cache-matched-key` output). Empty means nothing was
               restored, and the script does nothing.
+PAGE_DEPENDENCIES : newline-separated `<glob> <page>` pairs, as
+              `plan-incremental-render.py` reads them: the glob is matched
+              against the repo-relative path, and the page is relative to
+              PROJECT_DIR. A malformed line fails the script.
 """
 
 import json
@@ -51,6 +58,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from _page_dependencies import declared_pages, page_dependencies
 
 KEY_SHA_RE = re.compile(r"-([0-9a-f]{40})-\d+$")
 
@@ -248,6 +257,7 @@ def main():
     project_dir = Path(os.getenv("PROJECT_DIR") or ".").resolve()
     freeze_dir = Path(os.getenv("FREEZE_DIR") or project_dir / "_freeze").resolve()
     matched_key = os.getenv("MATCHED_KEY", "").strip()
+    page_deps = page_dependencies(os.getenv("PAGE_DEPENDENCIES"))
 
     if not matched_key or not freeze_dir.is_dir():
         print("No Quarto freeze was restored; nothing to prune.")
@@ -279,9 +289,14 @@ def main():
     changed_abs = {(repo_root / path).resolve() for path in changed}
     changed_names = stale_names(changed, repo_root)
 
+    declared = set()
+    for path in changed:
+        declared |= declared_pages(path, page_deps, project_dir)
+
     stale = []
     for page, frozen in sorted(frozen_pages(freeze_dir, project_dir).items()):
-        if is_stale(dependencies(page, project_dir), changed_abs, changed_names):
+        if page in declared or is_stale(
+                dependencies(page, project_dir), changed_abs, changed_names):
             shutil.rmtree(frozen)
             stale.append(page.relative_to(project_dir))
 
