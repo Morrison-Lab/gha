@@ -77,12 +77,24 @@ check "rejected-at-door: quotes a captured message" true "$(contains "$got" '> A
 
 # --- account parameter rendering --------------------------------------------
 got="$(CLAUDE_ACCOUNT="user@example.com" build midrun-429 "$api_msg")"  # phi-allow
-check "account: renders account line" true "$(contains "$got" '> Account: `user@example.com`')"  # phi-allow
-check "account: comes before API message" true "$(contains "$got" $'Account: `user@example.com`\n>\n> API message:')"  # phi-allow
+check "account: renders a masked account line" true "$(contains "$got" '> Account: `u***@example.com`')"  # phi-allow
+check "account: does not publish the address" false "$(contains "$got" 'user@example.com')"  # phi-allow
+check "account: comes before API message" true "$(contains "$got" $'Account: `u***@example.com`\n>\n> API message:')"  # phi-allow
+
+got="$(CLAUDE_ACCOUNT='first.last+ci@mail.example.org' build midrun-429 "$api_msg")"  # phi-allow
+check "dotted account: keeps only the first letter and the domain" true "$(contains "$got" 'Account: `f***@mail.example.org`')"  # phi-allow
+check "dotted account: drops the rest of the local part" false "$(contains "$got" 'last+ci')"
+
+got="$(CLAUDE_ACCOUNT='review-bot' build midrun-429 "$api_msg")"
+check "nickname account: shown unchanged" true "$(contains "$got" '> Account: `review-bot`')"
 
 got="$(CLAUDE_ACCOUNT=$'user\n@example.com\r' build midrun-429 "$api_msg")"  # phi-allow
-check "multiline account: collapsed into single line" true "$(contains "$got" 'Account: `user @example.com `')"  # phi-allow
+check "multiline account: line breaks dropped, then masked" true "$(contains "$got" 'Account: `u***@example.com`')"  # phi-allow
 check "multiline account: no line escapes blockquote" "0" "$(grep -cv '^>' <<<"$got")"
+
+got="$(build rejected-at-door 'Credential for user@example.com was refused')"  # phi-allow
+check "message: an address in the API message is masked" true "$(contains "$got" 'Credential for u***@example.com was refused')"  # phi-allow
+check "message: the address is not published" false "$(contains "$got" 'user@example.com')"  # phi-allow
 
 # --- unknown / empty reason: the pre-gha#804 wording, unchanged --------------
 got="$(build '' '')"
