@@ -113,7 +113,7 @@ A site that publishes no index gets a line in the log and no warning.
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `index-url`      | string  | `'https://morrison-lab.github.io/{site}/anchor-index.json'` | URL template for a site's anchor index, with `{site}`. |
+| `index-url`      | string  | each site's `anchor-index.json` under `morrison-lab.github.io` | URL template of each site's anchor index, with `{site}` for its name. |
 | `fail`           | boolean | `false` | Fail the workflow when a full address is found. By default it warns only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
