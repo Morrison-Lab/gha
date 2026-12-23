@@ -5639,6 +5639,31 @@ jobs:
           # ran and the check is what stopped it.
           grep -q 'FIXTURE-ANSWER-B' _ci-student-qmd/misnamed/_student/hw1.qmd
 
+      # One Quarto call renders every student file (gha#2702), so a file that
+      # cannot be rendered must fail the action even when an earlier one can.
+      - name: A student file that cannot be rendered must fail the action
+        id: unrenderable
+        continue-on-error: true
+        uses: ./student-qmd
+        with:
+          working-directory: _ci-student-qmd/unrenderable
+          sources: hw/*.qmd
+          output-dir: _student
+          install-quarto: 'false'
+
+      - name: Assert the render failed, not the generator or the check
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unrenderable.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != 'failure' ]; then
+            echo "::error::expected a student file that cannot be rendered to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          cd _ci-student-qmd/unrenderable
+          python3 "$GITHUB_WORKSPACE/student-qmd/check_student_qmd.py" 'hw/*.qmd' --output-dir _student
+
       - name: Run the student-qmd unit tests, including the mlg#22 negative controls
         shell: bash
         env:
