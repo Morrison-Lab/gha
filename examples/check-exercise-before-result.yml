@@ -5,17 +5,19 @@
 name: Check result divs for a preceding exercise
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-exercise-before-result.yml@v3
-    # with:
-    #   globs: '*.qmd'                          # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   fail: false                             # warn instead of block (defaults to true)
-    #   whole-tree: true                        # check every result, not just changed ones
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                          # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: false                             # warn instead of block (defaults to true)

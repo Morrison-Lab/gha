@@ -36,7 +36,8 @@ Forward references are printed and never fail the job.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -45,8 +46,12 @@ name: Check dependency graph
 on:
   push: { branches: [main] }
   pull_request:
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-dependency-graph.yml@v3
     # with:
     #   pages-dir: .

@@ -3,21 +3,23 @@
 # such as `a < x < b` or `0 \le p \le 1`, where interval membership
 # (`x \in (a, b)`, `p \in [0, 1]`) says it once.
 # Blocks by default; existing pages never block, since only added lines count.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check math for double inequalities
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-double-inequalities.yml@v3
-    # with:
-    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
-    #   paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths
-    #   fail: false                             # warn instead of block (defaults to true)
-    #   whole-tree: true                        # scan every line, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+      # paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths
+      # fail: false                             # warn instead of block (defaults to true)

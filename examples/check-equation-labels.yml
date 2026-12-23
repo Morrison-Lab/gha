@@ -5,21 +5,23 @@
 # $$ ... $$ {#eq-entropy}, or add
 # <!-- check-equation-labels: allow: reason --> on the line before it.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check equation labels
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-equation-labels.yml@v3
-    # with:
-    #   globs: '*.qmd'                        # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # set false to warn only (defaults to true)
-    #   whole-tree: true                       # scan every file; use once every equation is labeled
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                        # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set false to warn only (defaults to true)
