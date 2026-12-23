@@ -186,7 +186,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], True)
         touched = base.parse_diff(diff)
-        carried = base.carried_over(merge_base.strip(), globs, faults)
+        carried = base.carried_over(merge_base.strip(), globs, ignores, faults)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):

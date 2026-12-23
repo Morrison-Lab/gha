@@ -268,11 +268,11 @@ def new_faults(faults: Iterable[Tuple[int, int, Finding]], lines: List[str],
                 and diffscope.block_text(lines[start:last + 1]) not in carried)]
 
 
-def carried_over(base: str, globs: List[str],
+def carried_over(base: str, globs: List[str], ignores: List["re.Pattern[str]"],
                  faults: Callable[[str, List[str]], Iterable[Tuple[int, int, Finding]]]
                  ) -> diffscope.CarriedOver:
     """The texts of the faulty blocks that the diff from ``base`` only moves."""
-    return diffscope.CarriedOver(base, globs, lambda path, lines: [
+    return diffscope.CarriedOver(base, globs, ignores, lambda path, lines: [
         diffscope.block_text(lines[start:last + 1]) for start, last, _ in faults(path, lines)])
 
 
@@ -342,7 +342,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], True)
         touched = parse_diff(diff)
-        carried = carried_over(base.strip(), globs, faults)
+        carried = carried_over(base.strip(), globs, ignores, faults)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):

@@ -305,7 +305,9 @@ def source_findings(base_ref: str, globs: List[str], whole_tree: bool
         if diff is None:
             return None
         wanted = dict(added_lines(diff))
-        carried = diffscope.CarriedOver(base.strip(), globs, keys)
+        ignores = diffscope.compile_ignores(
+            diffscope.split_list(os.environ.get("CCM_PATHS_IGNORE", "")))
+        carried = diffscope.CarriedOver(base.strip(), globs, ignores, keys)
     wanted = diffscope.drop_ignored(wanted, "CCM_PATHS_IGNORE")
     findings, files = [], 0
     for rel in sorted(wanted):

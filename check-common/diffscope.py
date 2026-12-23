@@ -299,12 +299,14 @@ class CarriedOver:
     it no more often now than they did at the commit ``base``.  A fault that
     moved is then passed over, while a copy of one, one that changed on the way,
     and a block that was not faulty before are not.
+    A path that ``ignores`` matches is not read, since its faults were never
+    reported: a block that moves out of one is new.
     The files are read at the first ``in``, so a run with no finding reads none.
     """
 
-    def __init__(self, base: str, globs: List[str],
+    def __init__(self, base: str, globs: List[str], ignores: List["re.Pattern[str]"],
                  faults: Callable[[str, List[str]], Iterable[Hashable]]):
-        self._base, self._globs, self._faults = base, globs, faults
+        self._base, self._globs, self._ignores, self._faults = base, globs, ignores, faults
         self._before: "Counter[Hashable]" = Counter()
         self._extra: Optional["Counter[Hashable]"] = None
 
@@ -313,6 +315,8 @@ class CarriedOver:
         now: "Counter[Hashable]" = Counter()
         for path in git_paths(["diff", "--name-only", "--no-renames", self._base,
                                "--", *self._globs]) or []:
+            if ignored(path, self._ignores):
+                continue
             old = run_git(["show", f"{self._base}:{path}"])
             self._before.update(self._faults(path, old.split("\n")) if old is not None else ())
             now.update(self._faults(path, read_lines(path) or []))

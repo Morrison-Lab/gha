@@ -47,7 +47,6 @@ Configuration (environment variables, set by the composite action):
   FPL_BASE_REF, FPL_GLOBS, FPL_PATHS_IGNORE, FPL_FAIL, FPL_WHOLE_TREE.
 """
 
-import collections
 import contextlib
 import importlib.util
 import io
@@ -301,48 +300,56 @@ def pages_with(wanted: Set[str], ignores: list) -> Iterator[Tuple[str, List[Line
             yield rel, alone[rel]
 
 
-Key = Tuple[bool, str, str]
+# A finding by its message and its figure's text.
+Key = Tuple[str, str]
 
 
-def finding_key(rel: str, page: List[Line], fig: Figure, msg: str) -> Key:
-    """A finding by whether ``rel`` is a page, its message, and its figure's text.
-
-    A figure in a subfile that no page includes is not on the site yet, so the
-    page that takes it in makes a new finding.
-    """
-    return is_page(rel), msg, diffscope.block_text([ln.text for ln in page[fig.start - 1:fig.end]])
+def figure_text(page: List[Line], fig: Figure) -> str:
+    return diffscope.block_text([ln.text for ln in page[fig.start - 1:fig.end]])
 
 
-def pages_per_finding(root: Path, tracked: List[str],
-                      ignores: list) -> "collections.Counter[Key]":
-    """How many of the pages under ``root`` have each finding.
+class Judged(NamedTuple):
+    """What a page holds: its figures' texts, and its findings."""
+
+    figures: Set[str]
+    findings: Set[Key]
+
+
+def judge_all(root: Path, tracked: List[str], ignores: list) -> Dict[str, Judged]:
+    """Each page under ``root``, judged in full.
 
     A subfile that no page includes is read as ``pages_with`` reads it.
     """
-    count: "collections.Counter[Key]" = collections.Counter()
+    judged: Dict[str, Judged] = {}
 
     def judge(rel: str, page: List[Line]) -> None:
-        found, _ = scan_file([ln.text for ln in page], None)
-        count.update({finding_key(rel, page, fig, msg) for fig, msg in found})
+        if not diffscope.ignored(rel, ignores):
+            found, figures = scan_file([ln.text for ln in page], None)
+            judged[rel] = Judged({figure_text(page, fig) for fig in figures},
+                                 {(msg, figure_text(page, fig)) for fig, msg in found})
 
     files = [rel for rel in tracked if rel.endswith(".qmd") and (root / rel).is_file()]
     left = {rel for rel in files if not is_page(rel)}
     for rel in filter(is_page, files):
         page = expand_page(rel, root)
         left -= files_held(rel, page)
-        if not diffscope.ignored(rel, ignores):
-            judge(rel, page)
+        judge(rel, page)
     alone = {rel: expand_page(rel, root) for rel in left}
     for rel in outermost(alone, left):
-        if not diffscope.ignored(rel, ignores):
-            judge(rel, alone[rel])
-    return count
+        judge(rel, alone[rel])
+    return judged
 
 
-def not_at_base(findings: Dict[Tuple[str, int, str], Key], base_ref: str,
+def not_at_base(findings: Dict[Tuple[str, int, str], Set[Tuple[bool, Key]]], base_ref: str,
                 ignores: list) -> Set[Tuple[str, int, str]]:
-    """The findings, given with their keys, that more pages have now than at the merge base.
+    """The findings that more pages have now than could have passed them on.
 
+    Each finding comes with its key and whether a page has it, once for each
+    page and subfile that was judged. A page passes its finding on when it had
+    the finding at the merge base and still has it or no longer holds the
+    figure; a page that now cites the figure was fixed, which excuses no other
+    page. A subfile that no page includes is not on the site, so its finding
+    does not excuse a page's, while a page's excuses its own.
     All of them when the tree at the merge base cannot be read.
     """
     if not findings:
@@ -351,9 +358,18 @@ def not_at_base(findings: Dict[Tuple[str, int, str], Key], base_ref: str,
         root = basetree.base_snapshot(base_ref, Path(tmp))
         if root is None:
             return set(findings)
-        before = pages_per_finding(root, basetree.base_paths(base_ref) or [], ignores)
-    now = pages_per_finding(Path(), diffscope.git_paths(["ls-files", "--", "*.qmd"]) or [], ignores)
-    return {f for f, key in findings.items() if not before[key] or now[key] > before[key]}
+        before = judge_all(root, basetree.base_paths(base_ref) or [], ignores)
+    now = judge_all(Path(), diffscope.git_paths(["ls-files", "--", "*.qmd"]) or [], ignores)
+
+    def new(on_page: bool, key: Key) -> bool:
+        def counted(rel: str) -> bool:
+            return is_page(rel) or not on_page
+        had = sum(counted(rel) and key in was.findings
+                  and (rel not in now or key in now[rel].findings or key[1] not in now[rel].figures)
+                  for rel, was in before.items())
+        return sum(counted(rel) and key in it.findings for rel, it in now.items()) > had
+
+    return {f for f, keys in findings.items() if any(new(*key) for key in keys)}
 
 
 class Report(NamedTuple):
@@ -403,8 +419,8 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         return rel in wanted and (wanted[rel] is None or number in wanted[rel])
 
     findings: Set[Tuple[str, int, str]] = set()
-    # Findings on a figure none of whose own lines is new, with their keys.
-    carried: Dict[Tuple[str, int, str], Key] = {}
+    # Findings on a figure none of whose own lines is new, for not_at_base.
+    carried: Dict[Tuple[str, int, str], Set[Tuple[bool, Key]]] = {}
     seen: Set[Tuple[str, int]] = set()
     lines: Set[Tuple[str, int]] = set()
     for name, page in pages_with(set(wanted), ignores):
@@ -417,10 +433,11 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
             at = page[fig.start - 1]
             if not diffscope.ignored(at.rel, ignores):
                 finding = (at.rel, at.number, msg)
-                if any(added(ln.rel, ln.number) for ln in page[fig.start - 1:fig.end]):
+                if whole_tree or any(added(ln.rel, ln.number) for ln in page[fig.start - 1:fig.end]):
                     findings.add(finding)
                 else:
-                    carried[finding] = finding_key(name, page, fig, msg)
+                    carried.setdefault(finding, set()).add(
+                        (is_page(name), (msg, figure_text(page, fig))))
     findings |= not_at_base(carried, base_ref, ignores)
     return Report(sorted(findings), len(wanted), len(lines), len(seen), False)
 

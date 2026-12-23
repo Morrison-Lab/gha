@@ -239,6 +239,29 @@ def test_two_uncited_uses_on_a_page_count_as_one_page(tmp_path, monkeypatch):
     assert site(tmp_path, monkeypatch, files, after) == UNCITED
 
 
+def test_citing_a_figure_on_one_page_does_not_hide_it_on_another(tmp_path, monkeypatch):
+    files = {**SPLIT, "other.qmd": "Prose.\n"}
+    after = {"page.qmd": "See @fig-a.\n\n{{< include _fig-a.qmd >}}\n", "other.qmd": SPLIT["page.qmd"]}
+    assert site(tmp_path, monkeypatch, files, after) == UNCITED
+
+
+def test_a_whole_tree_run_with_a_base_reports_old_findings(tmp_path, monkeypatch):
+    assert site(tmp_path, monkeypatch, SPLIT, {"other.qmd": "Prose.\n"}) == []
+    report = fpl.run_check("HEAD~1", ["page.qmd"], [], True)
+    assert [(rel, line) for rel, line, _ in report.findings] == [UNCITED[0][:2]]
+
+
+def test_a_draft_that_had_the_finding_does_not_hide_it_on_a_page(tmp_path, monkeypatch):
+    files = {"_draft.qmd": "Prose.\n\n" + FIGURE, "page.qmd": "Prose.\n"}
+    after = {**SPLIT, "_draft.qmd": SPLIT["page.qmd"]}
+    assert site(tmp_path, monkeypatch, files, after) == UNCITED
+
+
+def test_uncited_figure_moved_off_the_site_passes(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n\n" + FIGURE}
+    assert site(tmp_path, monkeypatch, files, {"page.qmd": "Prose.\n", "_out.qmd": FIGURE}) == []
+
+
 def test_untouched_figure_on_a_touched_page_is_not_reported(tmp_path, monkeypatch):
     files = {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
     assert site(tmp_path, monkeypatch, files,

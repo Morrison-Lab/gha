@@ -33,6 +33,7 @@ so a subfile without that prefix is also judged alone, as Quarto renders it.
 An added `include` line puts the figures it brings in in scope.
 A figure that only moved, or that such a line brings in, passes
 when no more pages have the same finding for it than before the pull request.
+A page that now cites the figure does not make up for another that does not.
 So moving an uncited figure to a subfile or another page is not reported,
 and moving a figure to a page that never cites it is.
 A subfile that no page includes is read as part of the subfile that includes it,

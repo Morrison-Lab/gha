@@ -54,7 +54,8 @@ def git(repo: Path, *args: str) -> None:
                    cwd=repo, check=True, capture_output=True)
 
 
-def flags(repo: Path, check: str, before: dict[str, str], after: dict[str, str]) -> bool:
+def flags(repo: Path, check: str, before: dict[str, str], after: dict[str, str],
+          settings: dict[str, str] | None = None) -> bool:
     """Whether `check` flags the change from the pages `before` to the pages `after`."""
     git(repo, "init", "-q", "-b", "main")
     for pages in (before, after):
@@ -64,7 +65,7 @@ def flags(repo: Path, check: str, before: dict[str, str], after: dict[str, str])
         git(repo, "commit", "-q", "-m", "x")
     prefix = EVERY[check][0]
     env = {"PATH": os.environ["PATH"], f"{prefix}_BASE_REF": "HEAD^1", f"{prefix}_FAIL": "true",
-           "INFORMAL_DEFS_DIFF_SCOPED": "true"}
+           "INFORMAL_DEFS_DIFF_SCOPED": "true", **(settings or {})}
     result = subprocess.run([sys.executable, str(ROOT / check / f"{check}.py")], cwd=repo, env=env,
                             capture_output=True, text=True, check=False)
     assert "Skipping" not in result.stdout and "Traceback" not in result.stderr, result.stdout + result.stderr
@@ -164,6 +165,14 @@ SECOND = "\n$$\n\\mu = c\n$$\n"
 ])
 def test_a_move_that_brings_in_a_fault_is_flagged(tmp_path: Path, check: str, before, after) -> None:
     assert flags(tmp_path, check, before, after)
+
+
+@pytest.mark.parametrize("check, sample", [("check-code-messages", SMOOTH), ("check-definition-equations", DEFINITION),
+                                           ("check-results-in-remarks", SAYS["check-results-in-remarks"][1])])
+def test_a_block_moved_out_of_an_ignored_page_is_flagged(tmp_path: Path, check: str, sample: str) -> None:
+    (tmp_path / "drafts").mkdir()
+    assert flags(tmp_path, check, {"drafts/x.qmd": sample, NEW: PLAIN}, {"drafts/x.qmd": PLAIN, NEW: sample},
+                 {f"{SAYS[check][0]}_PATHS_IGNORE": "drafts/"})
 
 
 @pytest.mark.parametrize("before, after", [
