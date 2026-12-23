@@ -40,7 +40,7 @@ It reports:
 - a page whose menu and section have different names;
 - the first page that the two lists put in a different place;
 - a menu, a section, or a whole sidebar whose contents are `auto` or a glob,
-  since the check cannot tell which pages those are;
+  since the check cannot tell which pages it lists;
 - a key written twice in one mapping, of which Quarto reads only one.
 
 An entry outside every menu and section, such as Home, is not compared.
