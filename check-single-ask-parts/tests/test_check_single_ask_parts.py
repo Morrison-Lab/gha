@@ -62,7 +62,6 @@ def test_second_list_item_only_is_flagged():
 
 @pytest.mark.parametrize("body", [
     "1. Compute the slope exactly.",
-    "Find the mean and the variance.",
     "Show that the estimator is unbiased.",
     "Consider the data. Compute the mean.",
     "1. Plot the data.\n2. Compare the two fits.",
@@ -273,3 +272,39 @@ def test_a_comment_line_ends_the_part_like_a_blank_line():
 def test_an_exemption_comment_before_a_part_is_not_its_first_line():
     body = "<!-- single-ask-ok: one task -->\nCompute x, and compare it with y.\n\nPlot z. Then explain w."
     assert flagged(body) == [5]
+
+
+# -- one verb or one question asking for several things (mlg#382) ------------
+
+@pytest.mark.parametrize("text, asks", [
+    ("Compute its precision, recall and accuracy.", 3),
+    ("Give the new point and its cost.", 2),
+    ("Find the mean and the variance.", 2),
+    ("Report the slope and the residual standard error.", 2),
+    ("How many fits does that take, and how many training points does each fit use?", 2),
+    ("What is the base case, and what is its cost there?", 2),
+    ("What does the penalty achieve, and at what cost?", 2),
+])
+def test_listed_objects_and_questions_are_asks(text, asks):
+    assert sap.count_asks(text) == asks
+
+
+@pytest.mark.parametrize("text", [
+    "Compute the training and validation errors.",
+    "Compute the distance between the point and its projection.",
+    "Give the threshold range, or say why no threshold works.",
+    "Give both exactly, each as an expression.",
+    "Give a percentage, without the percent sign.",
+    "Find a point and a nonzero vector with this property.",
+    "Find the numbers  ,   and   with this property.",
+    "Which model fits better, and why?",
+    "Which entries depend on the sample size, and which do not?",
+    "Which statements hold, that is, that r is small and   when the loop stops?",
+])
+def test_one_thing_asked_is_not_flagged(text):
+    assert sap.count_asks(text) <= 1
+
+
+def test_heading_is_not_an_object_list():
+    assert sap.count_asks("#### Find the flat point, and check it") <= 1
+
