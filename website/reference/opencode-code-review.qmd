@@ -145,7 +145,7 @@ read a clean review of a large pull request with a low count as a partial read.
 
 A missing API key skips with an `OpenCode review skipped` notice instead.
 
-A run whose last attempt reaches the account's usage limit,
+A run whose every attempt reaches the account's usage limit,
 with no fallback model left to try,
 is waived rather than failed
 ([psw#908](https://github.com/Morrison-Lab/psw/pull/908)).
@@ -155,6 +155,9 @@ such as when the limit resets.
 as the Claude review does when its quota is exhausted.
 The run emits notices rather than warnings,
 so a caller's annotation gate stays green.
+Any other failure still fails both checks:
+a hang, an authorization error,
+or running out of attempts with a fallback model untried.
 `ai-code-review.yml` reads a waived run as not delivered
 and falls back to another reviewer.
 

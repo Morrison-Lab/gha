@@ -500,6 +500,8 @@ jobs:
           model="$OPENCODE_MODEL"
           stall=''
           limit_reason=''
+          # False once any attempt fails for a reason other than a limit.
+          only_limits=true
           # Its provider keeps requests, so it runs only in public
           # repositories (Ezra, 2026-12-23, gha#2699).
           public_only='opencode-go/subq-savant-1.4-free'
@@ -622,6 +624,9 @@ jobs:
                   break
                 fi
               fi
+              if [[ "$stall" != limit ]]; then
+                only_limits=false
+              fi
               if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$OPENCODE_ATTEMPTS" ]]; then
                 break
               fi
@@ -662,10 +667,13 @@ jobs:
           echo "exitcode=$rc" >> "$GITHUB_OUTPUT"
           echo "attempts=$attempt" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
-          # The last attempt ended at a usage limit, with no model left to
-          # try: the review is waived rather than failed (psw#908). The
-          # reason is one log line, cut to 600 characters above.
-          if [[ "$rc" -eq 124 && "$stall" == limit ]]; then
+          # Every attempt ended at a usage limit, with no model left to try:
+          # the review is waived rather than failed (psw#908). A run that
+          # also hung or failed another way, or that ran out of attempts
+          # before it tried every fallback, still fails. The reason is one
+          # log line, cut to 600 characters above.
+          if [[ "$rc" -eq 124 && "$stall" == limit && "$only_limits" == true &&
+                "${#fallbacks[@]}" -eq 0 ]]; then
             echo "limited=true" >> "$GITHUB_OUTPUT"
             echo "limit-reason=$limit_reason" >> "$GITHUB_OUTPUT"
           else

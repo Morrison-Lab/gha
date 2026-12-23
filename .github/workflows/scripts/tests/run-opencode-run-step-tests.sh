@@ -315,6 +315,30 @@ if [[ "$limit_error" != *'(m) reached a usage limit.'*'(fb1) reached a usage lim
   echo "FAIL [limitlistall]: got review-error.log: $limit_error" >&2
   exit 1
 fi
+if ! grep -qx 'limited=true' "$tmp/gho-limitlistall.txt"; then
+  echo "FAIL [limitlistall]: want limited=true, got: $(cat "$tmp/gho-limitlistall.txt")" >&2
+  exit 1
+fi
+
+# Only a run whose every attempt ended at a limit is waived. A hang or a
+# network drop before the limit is another failure, and so is running out of
+# attempts with a fallback model untried.
+printf 'hang\nlimit\n' > "$tmp/s-hanglimit.tsv"
+STALL=2 FALLBACK=fb run_scenario hanglimit 3 "$tmp/s-hanglimit.tsv"
+assert_outputs hanglimit 124 2
+printf 'net\nlimit\n' > "$tmp/s-netlimit.tsv"
+STALL=60 run_scenario netlimit 3 "$tmp/s-netlimit.tsv"
+assert_outputs netlimit 124 2
+printf 'limit\nlimit\n' > "$tmp/s-limituntried.tsv"
+STALL=60 FALLBACK='fb1 fb2' run_scenario limituntried 2 "$tmp/s-limituntried.tsv"
+assert_outputs limituntried 124 2
+for name in hanglimit netlimit limituntried; do
+  if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+echo "pass [limited-only-by-limits]"
 
 # A fallback equal to opencode-model means never switch.
 printf 'limit\nok\n' > "$tmp/s-limitsame.tsv"
