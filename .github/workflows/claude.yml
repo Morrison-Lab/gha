@@ -769,7 +769,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --allow-empty -m "Start @claude work on #${ISSUE_NUMBER}"
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH"
+          git -c credential.helper= push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH"
           PR_BODY=$(printf 'PR opened by `@claude` to address #%s.\n\nTriggered by [workflow run](%s).\n\nAddresses #%s.\n' \
             "$ISSUE_NUMBER" "$RUN_URL" "$ISSUE_NUMBER")
           PR_TITLE="${ISSUE_TITLE:-Claude response to issue #${ISSUE_NUMBER}}"
@@ -1151,7 +1151,7 @@ jobs:
           # the log could be echoed. A command in an `||` list is exempt.
           PUSH_LOG="$RUNNER_TEMP/push-pr-branch.log"
           push_status=0
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH" >"$PUSH_LOG" 2>&1 \
+          git -c credential.helper= push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH" >"$PUSH_LOG" 2>&1 \
             || push_status=$?
           cat "$PUSH_LOG"
           exit "$push_status"
@@ -1595,7 +1595,7 @@ jobs:
           # outcome is an exact signal for the report step below.
           PUSH_LOG="$RUNNER_TEMP/push-issue-branch.log"
           push_status=0
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH" >"$PUSH_LOG" 2>&1 \
+          git -c credential.helper= push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH" >"$PUSH_LOG" 2>&1 \
             || push_status=$?
           cat "$PUSH_LOG"
           [ "$push_status" -eq 0 ] || exit "$push_status"
