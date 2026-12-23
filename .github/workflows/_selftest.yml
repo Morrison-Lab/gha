@@ -2780,12 +2780,14 @@ jobs:
         shell: bash
         run: |
           python3 -m pip install --quiet pytest==9.1.1
-          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py .github/workflows/scripts/tests/test_drop_opencode_summary.py -q
       - name: Prepare run fixtures
         shell: bash
         run: |
           set -euo pipefail
           printf '## Findings\n\n- The loop bound is off by one.\n- See @mcs:thm-a.\n\n### Verdict\n\nREQUEST_CHANGES\n' > review-ok.md
+          # The model's summary of its own work, which must not be posted (gha#2689).
+          printf '## %s\n- (none)\n\n' 'Objective' 'Important Details' 'Work State' 'Next Move' >> review-ok.md
           printf '### Verdict\n\nAPPROVE\n' > review-bare.md
           printf 'opencode: error: model "opencode/nope" not found\n' > review-error.log
       # Two real `uses:` calls, proving report-opencode-run's own
@@ -2871,6 +2873,10 @@ jobs:
           # Outside code the reference would notify the GitHub user "mcs".
           if ! grep -qF 'See <code>@mcs:thm-a</code>.' "$BODY_FILE"; then
             echo "::error::the review body leaves '@mcs:thm-a' outside code (gha#2656)"
+            exit 1
+          fi
+          if grep -qF '## Work State' "$BODY_FILE"; then
+            echo "::error::the review body holds the model's summary of its own work (gha#2689)"
             exit 1
           fi
           if grep -qE 'OpenCode review (failed|skipped)' "$BODY_FILE"; then
