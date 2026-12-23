@@ -142,7 +142,7 @@ GITHUB_WORKSPACE="$tmp/ws-long" GITHUB_OUTPUT="$tmp/gho-prompt.txt" \
   DIFF_FILE="$tmp/ws-long/.opencode-review-input/pr.diff" \
   NAMES_FILE="$tmp/ws-long/.opencode-review-input/changed-files.txt" \
   REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 DIFF_TRIMMED=1 PROMPT_ADDENDUM='' \
-  EVENT_HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
+  HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
   bash "$tmp/prompt-step.sh"
 prompt=$(sed -n 's/^prompt-file=//p' "$tmp/gho-prompt.txt")
 grep -q '^\.opencode-review-input/pr\.diff in the working directory' "$prompt" \

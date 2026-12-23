@@ -240,6 +240,67 @@ check("Currency is not read as math that hides a verb",
 check("A link target holding a tell word is not prose",
       finding_count("See [the notes](robust-leverage-notes.md) for more.") == 0L)
 
+# Test: "intersection of" names a set operation or is a metaphor (gha#2565)
+for (text in c(
+  "Compare the complement of a union with the intersection of the complements", # mcs#447
+  "## Intersection of two events",
+  "The intersection of $A$ and $B$ is empty.",
+  "The intersection of the $A_i$ is empty.",
+  "The intersection of all $n$ sets is empty.",
+  "The intersection of `a` and `b` is a set.",
+  "The intersection of the `a` and $B$ is a set.",
+  "The intersection of the $A_i$ is at the intersection of $C$ and $D$.",
+  "The intersection of finitely many open sets is open.",
+  "The intersection of the two [half-spaces](x.qmd#def-half-space) is a wedge.",
+  "The intersection of **sets** is commutative.",
+  "The solution is the intersection of the two lines."
+)) {
+  check(paste("Set intersection is not flagged:", text), finding_count(text) == 0L)
+}
+for (text in c(
+  "She works at the intersection of art and technology.",
+  "She works at the intersection of <em>art</em> and technology.",
+  "She works at the intersection of the arts and $n$ sciences.",
+  "This sits at the intersection of two worlds.",
+  "This sits at the intersection of statistics and sets of rules.",
+  "This sits at the intersection of event-driven design and testing.",
+  "This sits at the intersection of all the disciplines.",
+  "This sits at the intersection of  art and science.",
+  "This sits at the intersection of `R` and public health.",
+  "This sits at the intersection of the events that shaped history.",
+  "This sits at the intersection of"
+)) {
+  check(paste("Metaphorical intersection is flagged:", text), finding_count(text) == 1L)
+}
+check("A wrapped set intersection is not flagged",
+      finding_count(c("Find the intersection of", "the complements.")) == 0L &&
+        finding_count(c("Find the intersection of", "$A$ and $B$.")) == 0L)
+check("One metaphor beside a set intersection is flagged",
+      finding_count("At the intersection of art and math, the intersection of $A$ and $B$.") == 1L)
+for (wrapped in list(
+  c("- A lab at the intersection of", "  art and science."),
+  c("A lab at the intersection of  ", "art and science.")
+)) {
+  check(paste("A wrapped metaphor is flagged:", wrapped[2]), finding_count(wrapped) == 1L)
+}
+check("A wrapped metaphor is flagged",
+      finding_count(c("It sits at the intersection of", "art and technology.")) == 1L)
+
+# Test: an allow comment with a reason exempts its own line, or the next line
+# when it stands alone.
+allow <- "<!-- check-ai-tells: allow: quoted title -->"
+check("An allow comment on the line exempts it",
+      finding_count(paste("The robust fit.", allow)) == 0L)
+check("An allow comment alone exempts the next line only",
+      finding_count(c(allow, "The robust fit.", "A robust fit.")) == 1L)
+check("An allow comment after prose does not exempt the next line",
+      finding_count(c(paste("A fit.", allow), "The robust fit.")) == 1L)
+check("An allow comment with no reason exempts nothing",
+      finding_count("The robust fit. <!-- check-ai-tells: allow: -->") == 1L &&
+        finding_count("The robust fit. <!-- check-ai-tells: allow -->") == 1L)
+check("An allow comment in a code span exempts nothing",
+      finding_count(paste0("The robust fit takes `", allow, "`.")) == 1L)
+
 # Test: a directory holding no Markdown or Quarto file exits 0 with a notice.
 # unlist(list()) is NULL, and file.exists(NULL) used to stop the script with
 # "invalid 'file' argument" before the empty-list notice could run.

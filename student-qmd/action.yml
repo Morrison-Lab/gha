@@ -58,6 +58,8 @@ inputs:
       student file, for instructor-only settings such as a `canvas:` block that
       syncs the assignment to a course site.
       The check removes the same keys from the source before comparing.
+      An included file that sets one of these keys gets no warning for it,
+      so also name here a key that only your own tools read.
     default: ''
   require-answers:
     description: >-

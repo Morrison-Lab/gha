@@ -123,9 +123,11 @@ def norm_title(title: str) -> str:
 
 def classify_one(title: str, labels: list[str]) -> tuple[str, str]:
     """Return (disposition, reason) for a single issue, ignoring duplicates."""
-    for p in PRIORITY_LABELS:
-        if p in labels:
-            return p, f"already labelled {p}"
+    held = [p for p in PRIORITY_LABELS if p in labels]
+    if len(held) > 1:
+        return held[0], f"labelled {' and '.join(held)}: keep one with --override N=P"
+    if held:
+        return held[0], f"already labelled {held[0]}"
     t = norm_title(title)
     if t in JUNK_TITLES:
         return "not-planned", "junk title"
@@ -202,8 +204,11 @@ def check_not_truncated(count: int, limit: int) -> None:
 
 def gh_api(path: str, *args: str) -> object:
     """`gh api`, since a cloud session refuses `gh issue` and GraphQL (ai-config#6700)."""
-    proc = subprocess.run(["gh", "api", path, *args], stdout=subprocess.PIPE, text=True)
-    proc.check_returncode()  # gh's own message went to stderr
+    proc = subprocess.run(["gh", "api", path, *args], capture_output=True, text=True)
+    if proc.returncode and "DELETE" in args and "HTTP 404" in proc.stderr:
+        return None  # what it would delete is already gone
+    print(proc.stderr, end="", file=sys.stderr)
+    proc.check_returncode()
     return json.loads(proc.stdout) if proc.stdout.strip() else None
 
 
@@ -212,13 +217,18 @@ def repo_path(repo: str | None) -> str:
     return f"repos/{repo}" if repo else "repos/{owner}/{repo}"
 
 
+def without_pull_requests(rows: list[dict]) -> list[dict]:
+    """The issues among *rows*: REST's issues endpoint lists pull requests too."""
+    return [row for row in rows if "pull_request" not in row]
+
+
 def fetch_open_issues(repo: str | None, limit: int = DEFAULT_FETCH_LIMIT, api=gh_api) -> list[dict]:
-    """Every open issue, paged until a short page; the endpoint also lists pull requests."""
+    """Every open issue, paged until a short page."""
     issues: list[dict] = []
     page = 1
     while True:
         batch = api(f"{repo_path(repo)}/issues?state=open&per_page=100&page={page}")
-        issues += [i for i in batch if "pull_request" not in i]
+        issues += without_pull_requests(batch)
         check_not_truncated(len(issues), limit)
         if len(batch) < 100:
             return issues
@@ -259,11 +269,12 @@ def apply_plan(
         if labels_only and disp in CLOSE_DISPOSITIONS:
             continue
         if disp in PRIORITY_LABELS:
-            if disp in row["labels"]:
-                continue
-            calls = [(f"{issue}/labels", "-X", "POST", "-f", f"labels[]={disp}")]
-            calls += [(f"{issue}/labels/{old}", "-X", "DELETE")
-                      for old in PRIORITY_LABELS if old in row["labels"]]
+            others = [old for old in PRIORITY_LABELS if old in row["labels"] and old != disp]
+            if disp in row["labels"] and row["reason"] != "override":
+                continue  # with two labels, only a reader can say which one stays
+            calls = [(f"{issue}/labels/{old}", "-X", "DELETE") for old in others]
+            if disp not in row["labels"]:
+                calls.insert(0, (f"{issue}/labels", "-X", "POST", "-f", f"labels[]={disp}"))
         elif disp in CLOSE_DISPOSITIONS:
             why = (f"Duplicate of #{row['duplicate_of']}." if disp == "duplicate"
                    else f"Closed by the triage pass: {row['reason']}.")
@@ -314,7 +325,7 @@ def main(argv=None) -> int:
 
     if args.input:
         with open(args.input, encoding="utf-8") as fh:
-            issues = json.load(fh)
+            issues = without_pull_requests(json.load(fh))
     else:
         try:
             issues = fetch_open_issues(args.repo, args.limit)

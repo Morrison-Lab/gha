@@ -97,6 +97,52 @@ is_noun_leverage <- function(line, start, val) {
        grepl(LEVERAGE_NOUN_AFTER, substr(line, end, nchar(line)), perl = TRUE))
 }
 
+# "intersection of" is a tell as a metaphor ("the intersection of art and
+# technology") but the ordinary name of a set operation (gha#2565). It is exempt
+# only when what follows names sets: math, code joined to more code or math, or
+# one of the set nouns, after words from a closed list. Anything else stays
+# flagged.
+SET_WORDS <- paste0(
+  "the|a|an|any|all|both|each|every|these|those|its|their|some|two|three|four|",
+  "many|several|finitely|countably|infinitely|arbitrary|open|closed|convex|",
+  "finite|infinite|nested|empty|nonempty|disjoint|independent"
+)
+SET_NOUNS <- paste0(
+  "sets?|subsets?|supersets?|complements?|unions?|events?|intervals?|",
+  "subspaces?|half-?spaces?|hyperplanes?|planes?|lines?|curves?|circles?|",
+  "spheres?|balls?|neighborhoods?|sigma-algebras?"
+)
+# Stand-ins for the math and code that strip_non_prose removes.
+MATH_MARK <- "\001"
+CODE_MARK <- "\002"
+SET_WORD_RUN <- paste0("(?:[\\[*_]*(?:", SET_WORDS, ")[\\]*_]*\\s+)*")
+SET_INTERSECTION_AFTER <- paste0(
+  "(?i)^\\s+", SET_WORD_RUN, "[\\[*_]*(?:",
+  MATH_MARK,
+  "|", CODE_MARK, "[\\s\\]*_]*(?:,|\\b(?:and|or|with)\\b)\\s*", SET_WORD_RUN,
+  "[\\[*_]*[", MATH_MARK, CODE_MARK, "]",
+  "|(?:", CODE_MARK, "\\s+)?(?:", SET_NOUNS, ")\\b(?!-|\\s+that\\b))"
+)
+
+# Which uses of "intersection of" on `line` name a set operation, in order.
+# Both lines come from strip_non_prose with the marks; `next_line` lets a
+# phrase that wraps after "of" be read whole.
+set_intersections <- function(line, next_line = "") {
+  pieces <- strsplit(paste(line, next_line, ""), "(?i)\\bintersection of\\b", perl = TRUE)[[1]]
+  grepl(SET_INTERSECTION_AFTER, pieces[-1], perl = TRUE)
+}
+
+# A reviewed line: `<!-- check-ai-tells: allow: <reason> -->` on the line, or
+# alone on the line before it. The reason is required.
+ALLOW_RE <- "<!--\\s*check-ai-tells:\\s*allow:\\s*(?!-->)\\S.*?-->"
+
+allowed_lines <- function(raw_lines) {
+  text <- gsub("`[^`]+`", " ", raw_lines)
+  has_comment <- grepl(ALLOW_RE, text, perl = TRUE)
+  alone <- has_comment & !nzchar(trimws(gsub(ALLOW_RE, "", text, perl = TRUE)))
+  has_comment | c(FALSE, alone)[seq_along(alone)]
+}
+
 # ── Diff Line Extraction ─────────────────────────────────────────────────────
 
 extract_added_lines <- function(patch) {
@@ -166,7 +212,8 @@ parse_git_diff <- function(diff_lines) {
 DISPLAY_MATH_RE <- "(?<!\\\\)\\$\\$.*?(?<!\\\\)\\$\\$"
 INLINE_MATH_RE <- "(?<![\\\\$])\\$(?=\\S)[^$]+?(?<=\\S)\\$(?!\\d)"
 
-strip_non_prose <- function(lines) {
+# `math` and `code` replace each inline span of math or code.
+strip_non_prose <- function(lines, math = " ", code = " ") {
   # Strips YAML header, code chunks, math blocks, div blocks, and inline code/math
   in_yaml <- FALSE
   in_code_block <- FALSE
@@ -214,8 +261,8 @@ strip_non_prose <- function(lines) {
       cleaned[i] <- ""
       next
     }
-    line <- gsub("`[^`]+`", " ", line)
-    line <- gsub(DISPLAY_MATH_RE, " ", line, perl = TRUE)
+    line <- gsub("`[^`]+`", code, line)
+    line <- gsub(DISPLAY_MATH_RE, math, line, perl = TRUE)
     if (grepl("$$", line, fixed = TRUE)) {
       in_math_block <- TRUE
       cleaned[i] <- sub("\\$\\$.*$", " ", line, perl = TRUE)
@@ -229,14 +276,15 @@ strip_non_prose <- function(lines) {
     }
 
     # Strip inline code `...`
-    line_clean <- gsub("`[^`]+`", " ", line)
+    line_clean <- gsub("`[^`]+`", code, line)
     # Strip link targets and attribute blocks: only the link text is prose
     line_clean <- gsub("\\]\\([^)]*\\)", "]", line_clean, perl = TRUE)
     line_clean <- gsub("\\{[#.][^}]*\\}", " ", line_clean, perl = TRUE)
     # Strip inline math $...$ (Pandoc rule: no space inside the dollar signs,
     # and no digit right after the closing one, so currency is left alone)
-    line_clean <- gsub(INLINE_MATH_RE, " ", line_clean, perl = TRUE)
-    # Strip HTML tags
+    line_clean <- gsub(INLINE_MATH_RE, math, line_clean, perl = TRUE)
+    # Strip allow comments whole, then HTML tags
+    line_clean <- gsub(ALLOW_RE, " ", line_clean, perl = TRUE)
     line_clean <- gsub("<[^>]+>", " ", line_clean)
 
     cleaned[i] <- line_clean
@@ -257,6 +305,8 @@ scan_file_prose <- function(file_path, added_lines_only = NULL) {
   if (!file.exists(file_path)) return(NULL)
   raw_lines <- readLines(file_path, warn = FALSE)
   prose_lines <- strip_non_prose(raw_lines)
+  marked_lines <- c(strip_non_prose(raw_lines, MATH_MARK, CODE_MARK), "")
+  allowed <- allowed_lines(raw_lines)
 
   lines_to_check <- if (!is.null(added_lines_only)) {
     intersect(seq_along(prose_lines), added_lines_only)
@@ -276,17 +326,23 @@ scan_file_prose <- function(file_path, added_lines_only = NULL) {
 
   for (line_idx in lines_to_check) {
     line <- prose_lines[line_idx]
-    if (nchar(trimws(line)) == 0L) next
+    if (nchar(trimws(line)) == 0L || allowed[line_idx]) next
 
     # Check lexical tells
     matches <- gregexpr(lex_pattern, line, perl = TRUE)[[1]]
     if (matches[1] != -1) {
       match_lens <- attr(matches, "match.length")
+      are_sets <- set_intersections(marked_lines[line_idx], marked_lines[line_idx + 1L])
+      n_intersections <- 0L
       for (k in seq_along(matches)) {
         start <- matches[k]
         len <- match_lens[k]
         val <- substr(line, start, start + len - 1L)
         if (is_noun_leverage(line, start, val)) next
+        if (tolower(val) == "intersection of") {
+          n_intersections <- n_intersections + 1L
+          if (isTRUE(are_sets[n_intersections])) next
+        }
         findings[[length(findings) + 1L]] <- list(
           file = file_path,
           line = line_idx,

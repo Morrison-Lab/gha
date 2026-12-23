@@ -10,7 +10,7 @@ each source that students can open and render themselves:
 - every {{< include >}} is inlined, recursively, resolved the way Quarto
   resolves it, and an included fragment's own front matter is dropped
   (Quarto merges it instead, so a key other than `filters` is warned
-  about);
+  about, unless --drop-front-matter-keys names it);
 - every answer-key-only div is removed with everything inside it: a div
   with a hidden class (braced, or Pandoc's `::: sol` shorthand), and every
   div Quarto shows only under an answer profile;
@@ -445,7 +445,11 @@ def drop_front_matter_keys(lines: list[str], keys: frozenset[str]) -> list[str]:
 
 def student_qmd(src: Path, cfg: Config) -> str:
     raw: list[str] = []
-    expanded = expand_includes(src, visit=lambda path, ls: raw.extend(raw_answer_divs(path, ls, cfg)))
+    expanded = expand_includes(
+        src,
+        visit=lambda path, ls: raw.extend(raw_answer_divs(path, ls, cfg)),
+        dropped_keys=cfg.drop_front_matter_keys,
+    )
     if raw:
         raise StudentQmdError("; ".join(raw))
     lines = drop_html_comments(drop_yaml_comments(expanded))

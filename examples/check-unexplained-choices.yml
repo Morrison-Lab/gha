@@ -22,3 +22,4 @@ jobs:
       # globs: '*.qmd'                          # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn instead of block (defaults to true)
+      # model-settings: true                    # also warn about C=, max_depth=, and the like
