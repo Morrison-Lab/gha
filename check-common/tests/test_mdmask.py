@@ -1,7 +1,10 @@
 """Unit tests for check-common/mdmask.py (gha#1856)."""
 
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mdmask  # noqa: E402
@@ -111,3 +114,27 @@ def test_a_backtick_in_a_comment_opens_no_span():
 def test_many_comments_and_spans_on_one_line_mask_quickly():
     line = "`a` <!-- b ` c --> " * 5000
     assert mdmask.mask_markdown_line(line, False)[0].strip() == ""
+
+
+@pytest.mark.parametrize("line, open_, want", [
+    ("a <!-- b --> c", False, ("a  c", False)),
+    ("a <!-- b", False, ("a ", True)),
+    ("b --> c", True, (" c", False)),
+    ("b", True, ("", True)),
+    ("type `<!--` to open", False, ("type `<!--` to open", False)),
+    ("type ``a ` <!--`` here", False, ("type ``a ` <!--`` here", False)),
+    ("a <!-- `x` --> c `y`", False, ("a  c `y`", False)),
+    ("a <!-- one ` tick --> c ` d", False, ("a  c ` d", False)),
+    ("a <!-- ` --> `<!--` <!-- b --> d", False, ("a  `<!--`  d", False)),
+    ("a ` b <!-- c", False, ("a ` b ", True)),
+    ("--> <!-- x", True, (" ", True)),
+])
+def test_strip_comments(line, open_, want):
+    assert mdmask.strip_comments(line, open_) == want
+
+
+def test_strip_comments_reads_a_long_line_quickly():
+    start = time.monotonic()
+    for text in ("<!-- a -->" * 20_000, "`a` " * 40_000, "`a` <!-- `b` --> " * 10_000, "<!-- " * 40_000):
+        mdmask.strip_comments(text, False)
+    assert time.monotonic() - start < 10

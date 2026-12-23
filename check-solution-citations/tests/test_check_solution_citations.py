@@ -264,3 +264,11 @@ def test_run_check_skips_an_unresolvable_base(repo):
 
 def test_run_check_skips_an_empty_base(repo):
     assert csc.run_check("", ["*.qmd"], [], False).skipped
+
+
+def test_a_comment_opener_in_a_code_span_hides_nothing():
+    assert hits("::: proof\nType `<!--` first.\nIt follows.\nBy @sol-x, we are done.\n:::") != []
+
+
+def test_an_escaped_quote_does_not_end_an_attribute():
+    assert hits('::: {.note title="a \\" #thm-x b"}\nSee @sol-x.\n:::') == []

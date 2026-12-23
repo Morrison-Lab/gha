@@ -1250,6 +1250,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - `check-quarto-prose/` (Python, stdlib only) takes its path-ignore helpers from `check-common/diffscope.py` and its code-span pattern from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
   It keeps its own git and diff helpers, because they run in a target directory, raise on a git error, and split git's output on newlines alone so a lone carriage return does not shift line numbers.
 - `check-unexplained-choices/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+  With `model-settings` (off by default, gha#1428) it also warns, whatever `fail` says, about a number given to a model setting, such as `C=1e6`.
+  `model_settings.py` lists the names: `CLEAR` ones count in any call, `SHARED` ones only in a call that `MODEL_CALL_RE` matches.
 - `check-solution-citations/` (Python, stdlib only) takes its git, diff, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-search-shortcut/` (Python, stdlib only) takes its file listing and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-format-output-files/` (Python, stdlib only) takes its file listing and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
