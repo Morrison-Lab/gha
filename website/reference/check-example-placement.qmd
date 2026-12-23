@@ -37,6 +37,17 @@ of following every definition and result with an example
   and that link still leads somewhere,
   or when a definition or result with a new id took its place.
 
+`stray-example`
+: A new example with no definition or result before it in its section,
+  or with an exercise after the last of them
+  ([gha#2153](https://github.com/Morrison-Lab/gha/issues/2153)).
+  It is probably a worked question, which should stay an exercise.
+  A subsection belongs to the section around it,
+  so an example there may follow that section's definition.
+  An example that links to a definition, a result, or another example passes.
+  This rule warns even with `fail: true`,
+  because what an example illustrates needs judgment.
+
 To fix an orphan, move the example with its definition,
 or open it with a sentence that says what it applies, with a link:
 
@@ -56,8 +67,10 @@ A paragraph, a heading, or any other block ends the search.
 Writers: put the example in the same change as the definition,
 and when you move a definition or result,
 look at the block that followed it.
+For a stray example, make a worked question an exercise with a solution,
+or link to the definition or result that the example illustrates.
 Reviewers: the check cannot tell whether an example illustrates
-the definition before it, so read that yourself.
+the definition before it or the one it links to, so read that yourself.
 
 ## Scope
 
@@ -75,8 +88,8 @@ With no `base-ref`, or when the merge base cannot be read
 (a shallow clone, an unresolvable ref),
 the check skips.
 It never falls back to a whole-tree scan.
-Set `whole-tree: true` to report every missing
-and misplaced example on purpose.
+Set `whole-tree: true` to report every missing, misplaced,
+and stray example on purpose.
 That run has no base, so it reports no orphans.
 That scan found no missing example in lds on 2026-12-22,
 since lds has enforced the rule with its own script,
@@ -104,8 +117,8 @@ The reason is required.
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `'*.qmd'` | Space-separated patterns of the pages to read (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths). A finding in a matching file is not reported. Supports `*`, `?`, and recursive `**`. |
-| `rules`          | string  | `''`    | Comma- or space-separated rules to run. Empty runs all three. |
-| `fail`           | boolean | `false` | Fail the workflow when a definition, result, or example lacks its partner. |
+| `rules`          | string  | `''`    | Comma- or space-separated rules to run. Empty runs all four. |
+| `fail`           | boolean | `false` | Fail the workflow when a definition, result, or example lacks its partner. `stray-example` never fails it. |
 | `whole-tree`     | boolean | `false` | Report every finding, old ones included. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -142,7 +155,7 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd'                          # pages to read (recursive)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-      # rules: 'missing-example'                # run some rules (defaults to all three)
+      # rules: 'missing-example'                # run some rules (defaults to all four)
       # fail: true                              # block the merge (defaults to false)
 ```
 
