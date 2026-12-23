@@ -1662,7 +1662,7 @@ cookieconsent.run({
 <li><code>geom_smooth()</code> or <code>stat_smooth()</code> missing <code>method</code> or <code>formula</code>;</li>
 <li><code>geom_histogram()</code> or <code>stat_bin()</code> with none of <code>bins</code>, <code>binwidth</code> and <code>breaks</code>.</li>
 </ul>
-<p>It reads a call across lines up to its closing parenthesis, and reports a call only when the pull request adds a line inside it. Prose, inline code and non-R chunks are not read.</p>
+<p>It reads a call across lines up to its closing parenthesis, and reports a call only when the pull request adds a line inside it. A call that the pull request moves together with the code around it, up to the nearest blank line or chunk fence, is not reported. Copies of one are. Prose, inline code and non-R chunks are not read.</p>
 <section id="scanning-a-rendered-site" class="level2">
 <h2 class="anchored" data-anchor-id="scanning-a-rendered-site">Scanning a rendered site</h2>
 <p>The <code>check-code-messages</code> composite action also takes <code>site-dir</code>, a directory of rendered HTML such as <code>_site</code>. It flags every Quarto <code>cell-output-stderr</code> block, where knitr, reticulate and Jupyter put all warnings and messages, and the text of the two messages above. The scan always covers the whole directory, so run it after a render, and set <code>site-ignore</code> to skip pages. The reusable workflow does not render, so a repository that wants the scan calls the action in its own render job.</p>

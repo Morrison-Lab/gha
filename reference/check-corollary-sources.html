@@ -1670,7 +1670,7 @@ cookieconsent.run({
 </ul>
 <p>The corollary’s own id does not count, and neither does a citation inside a comment or a code fence. A corollary that follows from a definition or an axiom alone is exempt with <code>&lt;!-- check-corollary-sources: allow: reason --&gt;</code> in the div or its proof; a pragma with no reason does not exempt it.</p>
 <p>Whether a result is central, smaller, or a proof step is a judgment that no pattern can make, so the rest of the rule is a review item.</p>
-<p>A corollary is checked when the pull request adds a line inside it or its proof. With no base to diff against, the check skips instead of scanning the whole tree. It only warns by default; set <code>fail: true</code> after a measured corpus shows no false positive.</p>
+<p>A corollary is checked when the pull request adds a line inside it or its proof. A corollary that had the same finding before the pull request passes, if it moved whole, proof included, or changed only in its links or its spelling. One that changed on the way is reported, and so are copies of one. With no base to diff against, the check skips instead of scanning the whole tree. It only warns by default; set <code>fail: true</code> after a measured corpus shows no false positive.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">

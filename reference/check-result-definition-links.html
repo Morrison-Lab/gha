@@ -1663,7 +1663,7 @@ cookieconsent.run({
 <li>a Markdown link whose target ends in <code>#def-id</code>, on this site or on a prerequisite site.</li>
 </ul>
 <p>A link inside a comment or a code fence does not count. A link in a nested proof does count. A result with no defined term to link, such as an identity between numbers, is exempt with <code>&lt;!-- check-result-definition-links: allow: reason --&gt;</code>.</p>
-<p>A div is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing results are fixed when someone edits them anyway. It only warns by default; set <code>fail: true</code> after a measured corpus shows no false positive.</p>
+<p>A div is checked when the pull request adds a line inside it. One that had the same finding before the pull request passes, if it moved whole or changed only in its links or its spelling. One that changed on the way is reported, and so are copies of one. With no base to diff against, the check skips instead of scanning the whole tree, so existing results are fixed when someone edits them anyway. It only warns by default; set <code>fail: true</code> after a measured corpus shows no false positive.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">

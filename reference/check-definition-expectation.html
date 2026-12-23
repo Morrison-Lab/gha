@@ -1669,7 +1669,7 @@ cookieconsent.run({
 <li>a div titled “Expectation” or “Expected value”, which defines the operator itself.</li>
 </ul>
 <p>A definition that holds <code>&lt;!-- check-definition-expectation: allow --&gt;</code> is exempt.</p>
-<p>A definition is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree. It only warns by default, because whether an expectation expresses the quantity needs judgement.</p>
+<p>A definition is checked when the pull request adds a line inside it. One that had the same finding before the pull request passes, if it moved whole or changed only in its links or its spelling. One that changed on the way is reported, and so are copies of one. With no base to diff against, the check skips instead of scanning the whole tree. It only warns by default, because whether an expectation expresses the quantity needs judgement.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
