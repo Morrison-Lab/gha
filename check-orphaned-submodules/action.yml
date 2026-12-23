@@ -1,0 +1,22 @@
+name: Check for orphaned submodules
+description: >-
+  Fail when the repository tracks a submodule (a tree entry of mode 160000)
+  whose path has no entry with a URL in `.gitmodules` (gha#2671). Such an
+  entry is left by `git add` of a folder that is itself a clone, and it stops
+  every checkout with submodules. It reads the index, not the diff, and needs
+  no submodule checked out.
+inputs:
+  fail:
+    description: >-
+      Fail the action on a finding (else warn only). Only an explicit `false`
+      opts out.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Check for orphaned submodules
+      shell: bash
+      env:
+        ORPHSUB_TARGET: ${{ github.workspace }}
+        ORPHSUB_FAIL: ${{ inputs.fail }}
+      run: python3 "$GITHUB_ACTION_PATH/check-orphaned-submodules.py"

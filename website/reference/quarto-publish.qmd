@@ -27,11 +27,14 @@ skip the deploy.
 | `render-profile`           | string  | `''`                                              | Quarto `--profile` to render with (e.g. `'website'`). Empty to omit.                                                                              |
 | `formats`                  | string  | `''`                                              | Whitespace- or newline-separated Quarto output formats to render individually in order to prevent V8 out-of-memory errors on large sites.         |
 | `per-file-formats`         | string  | `''`                                              | Whitespace- or newline-separated formats (e.g. `pdf`) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in `formats`. A format listed in both renders only one file at a time, and under `parallel-formats` keeps its own unsharded job in `formats`'s order (mds#964). A page's frozen results are put back after its `revealjs` render, so these slides, which hide code by default, do not supply the html page's result. |
-| `parallel-formats` | boolean | `false` | Render each entry of `formats`, and `per-file-shards` shares of the `per-file-formats` pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job's rather than the sum. Where two jobs write the same file, the format listed first in `formats` wins, so `html` must come first (the plan job refuses otherwise). With `freeze-cache`, every job restores the cache and the `merge` job saves the union of their `_freeze` directories. Cannot be combined with `incremental-cache`. |
+| `parallel-formats` | boolean | `false` | Render each entry of `formats`, and `per-file-shards` shares of the `per-file-formats` pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job's rather than the sum. Where two jobs write the same file, the format listed first in `formats` wins, so `html` must come first (the plan job refuses otherwise). With `freeze-cache`, every job restores the cache and the `merge` job saves the union of their `_freeze` directories. Cannot be combined with `incremental` or `incremental-cache`. |
 | `per-file-shards` | number | `4` | Number of parallel jobs that share the `per-file-formats` pass when `parallel-formats` is true. Each takes every Nth file. |
-| `freeze-cache`             | boolean | `false`                                         | Restore and save Quarto `_freeze` directory via `actions/cache` keyed on `renv.lock` and commit SHA. After the restore, frozen results of pages whose file, included subfiles, or named files changed since the cached commit are removed. A page that names a script also depends on the files that script names. The saved cache also seeds PR previews. |
+| `freeze-cache`             | boolean | `false`                                         | Restore and save Quarto `_freeze` directory via `actions/cache` keyed on `renv.lock` and commit SHA. After the restore, frozen results of pages whose file, included subfiles, or named files changed since the cached commit are removed, and so are those of pages that embed a changed page or read one in code. A page that names a script also depends on the files that script names or reads. The saved cache also seeds PR previews. |
 | `page-dependencies` | string | `''` | Newline-separated `<glob> <page>` pairs for files a page reads in a way the include walker cannot follow, such as `knitr::knit_child()` on a path built at render time. With `freeze-cache`, a change to a path matching the glob drops the frozen results of that page, so it runs again. Give the same pairs as the preview's `incremental-page-dependencies`. |
 | `incremental-cache`        | boolean | `false`                                           | After a successful render, also save `_freeze`, the output directory, and `.quarto` under the `quarto-incremental-` key that an incremental preview restores, so a pull request's first preview renders only what it changed. Use the same `render-profile` as the preview. |
+| `incremental` | boolean | `false` | Render only the pages that changed since the last publish, onto that publish's output, and save the result as `incremental-cache` does. See [Render only the changed pages](#render-only-the-changed-pages) for what renders the whole site instead. Cannot be combined with `parallel-formats`. |
+| `incremental-xref-index-command` | string | `''` | Shell command that writes an index of the page each id lives on to the path in `$XREF_INDEX_OUT`. With `incremental`, a page that refers to an id that moved renders too. Give the same command as the preview's. |
+| `incremental-xref-index` | string | `'.quarto/site-xrefs.json'` | Path, relative to `path`, of the index that the site's own render writes, used with `incremental-xref-index-command`. |
 | `freeze-cache-save-on-failure` | boolean | `true`                                      | Also save `_freeze` when the render fails, so a re-run resumes from the pages already executed. Only used when `freeze-cache` is true. A run killed outright, by a timeout or a lost runner, may not get to save. |
 | `deno-v8-options`          | string  | `'--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'` | Options passed to Deno V8 via `QUARTO_DENO_V8_OPTIONS` to raise the heap limit and the stack size (4 MB, under the runner's 8 MB `ulimit -s`) for large site renders. A value you pass replaces the whole default, so include `--stack-size=4000` in it to keep the stack raise. |
 | `fail-on-render-warning` | boolean | `false` | Fail the build if the render log holds a warning that `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's `[WARNING]`, or R's `Warning message:`. Each such warning becomes an annotation either way; `false` makes them warnings instead of errors. Off by default, so a warning never stops a deploy; `preview` fails on them by default. |
@@ -53,6 +56,58 @@ skip the deploy.
 | Secret             | Required | Description                                                                                    |
 | ------------------ | -------- | ---------------------------------------------------------------------------------------------- |
 | `SUBMODULES_TOKEN` | no       | Token with read access to private submodules (only needed when `checkout-submodules` is true). |
+
+## Render only the changed pages
+
+With `incremental: true`, a publish starts from the last publish's site,
+renders the pages that changed since then, and deploys the whole site.
+A page counts as changed when its own file, a file it includes,
+a data file it names, or a file in `page-dependencies` changed.
+So does a page that shows another file that changed:
+one it embeds, reads in code, or reads through a script it names.
+A plain link to a changed page doesn't count, and neither does its name in prose.
+A page with a `listing:` renders too when any page changed.
+
+The whole site renders instead in these cases:
+
+- The run was started by a `schedule` or by hand (`workflow_dispatch`).
+- No saved site was found, as on the first run or after `renv.lock` changed.
+- Configuration, an extension, a filter, a style, a bibliography,
+  or the caller's own workflow file changed.
+- A page is new or deleted, or its title or front matter changed,
+  because other pages show those in their navigation.
+- The project is a book, whose numbering runs across its pages.
+- A changed file is one that no page is known to read.
+- A script changed,
+  or a file other than a page that is named by a script no page is known to use.
+  A page can load a script without its file name, as `library(pkg)` does.
+  A pair in `page-dependencies` avoids this full render for the files it covers.
+- More than 15 pages changed.
+
+Two kinds of page need a pair in `page-dependencies`,
+or they can stay old until the next full render:
+one that builds the name of the file it reads, such as `paste0(name, ".md")`,
+and one that reads another page through a script
+it loads without the script's file name.
+
+An unchanged page can show an old number in a link to another page,
+such as "Figure 3" after a figure was added before it.
+Add a weekly full render to the caller to clear those:
+
+```yaml
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 0'
+```
+
+The project's `pre-render` and `post-render` scripts run once for each page,
+so a slow one can cost more than the render it saves.
+The composite also takes `incremental-full-render-paths`,
+`incremental-ignore-paths`, and `incremental-max-pages`;
+the reusable workflow does not forward them.
 
 ## Permissions
 
@@ -132,6 +187,7 @@ jobs:
     #   freeze-cache: true      # cache Quarto _freeze across runs
     #   page-dependencies: 'chapters/_figures/*.qmd chapters/gallery.qmd'  # files a page reads that no include names
     #   incremental-cache: true  # also save the bundle an incremental preview restores
+    #   incremental: true       # render only the pages changed since the last publish; add a weekly schedule
     #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails
     #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'
     #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)

@@ -123,7 +123,7 @@ jobs:
           for repo in $TERMS_FROM; do
             dest="$RUNNER_TEMP/terms-from/${repo//\//__}"
             url="https://x-access-token:${GH_TOKEN}@github.com/${repo}.git"
-            if git clone --quiet --depth 1 "$url" "$dest"; then
+            if git -c credential.helper= clone --quiet --depth 1 "$url" "$dest"; then
               rm -rf "$dest/.git"
               dirs="$dirs $dest"
             elif [ "$explicit" = true ]; then

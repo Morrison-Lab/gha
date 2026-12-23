@@ -35,8 +35,12 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3
 ```
 

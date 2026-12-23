@@ -7,6 +7,7 @@ Verifies that:
 3. Stubs carrying an active with: and a commented # with: in the same job fail.
 4. Direct duplicate keys in YAML mappings are detected and rejected.
 5. Multi-job workflows with with: in one job and # with: in another pass cleanly.
+6. A caller job with no permissions: block fails, in a stub and in a reference page (gha#2005).
 """
 
 from __future__ import annotations
@@ -19,6 +20,135 @@ SCRIPT_DIR = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import audit_example_stubs as audit  # noqa: E402
+
+
+def permissions_failures() -> int:
+    """Count the failed cases of missing_permissions and of the files it reads."""
+    head = "on: workflow_dispatch\n"
+    call = "    uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v3\n"
+    grant = "    permissions:\n      contents: read\n"
+    cases = [
+        ("no block", head + "jobs:\n  check:\n" + call, ["check"]),
+        ("job block", head + "jobs:\n  check:\n" + grant + call, []),
+        ("workflow block", head + "permissions:\n  contents: read\njobs:\n  check:\n" + call, []),
+        ("empty workflow block", head + "permissions: {}\njobs:\n  check:\n" + call, []),
+        ("key with no value", head + "jobs:\n  check:\n    permissions:\n" + call, ["check"]),
+        ("workflow key with no value", head + "permissions:\njobs:\n  check:\n" + call, ["check"]),
+        ("one of two jobs", head + "jobs:\n  a:\n" + grant + call + "  b:\n" + call, ["b"]),
+        ("commented block", head + "jobs:\n  check:\n    # permissions:\n    #   contents: read\n" + call, ["check"]),
+        ("a step, not a workflow", "- uses: Morrison-Lab/gha/landing-page@v3\n", []),
+        ("a config file", "own-works:\n  urls: []\n", []),
+    ]
+    failures = 0
+    for name, text, jobs in cases:
+        errors = audit.missing_permissions(pathlib.Path("stub.yml"), text)
+        if len(errors) != len(jobs) or any(repr(j) not in e for j, e in zip(jobs, errors)):
+            print(f"FAIL permissions, {name}: expected jobs {jobs}, got {errors}", file=sys.stderr)
+            failures += 1
+        else:
+            print(f"OK   permissions, {name}")
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = pathlib.Path(tmpdir)
+        bare = head + "jobs:\n  check:\n" + call
+        for folder in ("examples", "workflows", "docs"):
+            (root / folder).mkdir()
+        stub = root / "examples" / "stub.yml"
+        own = root / "workflows" / "own.yml"
+        page = root / "docs" / "page.qmd"
+        stub.write_text(bare, encoding="utf-8")
+        own.write_text(bare, encoding="utf-8")
+        page.write_text(f"Text.\n\n```yaml\n{bare}```\n", encoding="utf-8")
+        errors = audit.audit_files([stub, own, page], root / "workflows")
+        where = [e.split(": job")[0] for e in errors]
+        if where != [str(stub), f"{page}:3"]:
+            print(f"FAIL permissions, files read: got {errors}", file=sys.stderr)
+            failures += 1
+        else:
+            print("OK   permissions, files read")
+    return failures
+
+
+def trigger_failures() -> int:
+    """Count the failed cases of idle_triggers."""
+    base = "          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}\n"
+    called = "on:\n  workflow_call:\n    inputs:\n      fail:\n        default: true\n"
+    option = "      whole-tree:\n        default: %s\n"
+    step = "jobs:\n  check:\n    steps:\n      - with:\n"
+    workflows = {
+        "check-diff": called + option % "false" + step + base,
+        # Whole-tree by default, so a push has something to scan.
+        "check-tree": called + option % "true" + step + base,
+        # No whole-tree input, and an empty base means the whole tree, as in check-phi.
+        "check-all": called + step + base,
+        # A push gives this one the commit before it, as in check-merge-drops.
+        "check-merges": called + option % "false" + step
+        + base.replace("|| ''", "|| github.event.before || ''"),
+        # No whole-tree input, and an empty base skips.
+        "check-typos": called + step + base.replace("${{ ", "${{ inputs.base-ref || (").replace(" }}", ") }}"),
+    }
+    manual = "    with:\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n"
+    manual_base = "    with:\n      base-ref: ${{ github.event_name == 'workflow_dispatch' && 'all' || '' }}\n"
+    cases = [
+        ("push and pull request", "[push, pull_request]", "check-diff", "", ["push"]),
+        ("push with a branch", "{push: {branches: [main]}, pull_request: }", "check-diff", "", ["push"]),
+        ("push alone", "push", "check-diff", "", ["push"]),
+        ("a manual run that skips", "[pull_request, workflow_dispatch]", "check-diff", "", ["manual"]),
+        ("both", "[push, workflow_dispatch]", "check-diff", "", ["push", "manual"]),
+        ("a manual run that scans", "[pull_request, workflow_dispatch]", "check-diff", manual, []),
+        ("whole-tree always", "[workflow_dispatch]", "check-diff", "    with:\n      whole-tree: true\n", []),
+        ("whole-tree off", "[workflow_dispatch]", "check-diff", "    with:\n      whole-tree: false\n", ["manual"]),
+        ("another input", "[workflow_dispatch]", "check-diff", "    with:\n      fail: false\n", ["manual"]),
+        ("whole-tree commented out", "[workflow_dispatch]", "check-diff",
+         "    # with:\n    #   whole-tree: true\n", ["manual"]),
+        ("push stays when whole-tree covers the manual run", "[push, workflow_dispatch]", "check-diff", manual, ["push"]),
+        ("pull request only", "pull_request", "check-diff", "", []),
+        ("a whole-tree check", "[push, workflow_dispatch]", "check-tree", "", []),
+        ("a check that reads all without a base", "[push, workflow_dispatch]", "check-all", "", []),
+        ("a check with a base on a push", "[push]", "check-merges", "", []),
+        ("a manual run of that check", "[push, workflow_dispatch]", "check-merges", "", ["manual"]),
+        ("a schedule of that check", "[push, schedule]", "check-merges", "", ["schedule"]),
+        ("a schedule", "[schedule]", "check-diff", "", ["schedule"]),
+        ("a merge queue", "[merge_group]", "check-diff", "", ["merge_group"]),
+        ("pull_request_target", "[pull_request_target]", "check-diff", "", ["pull_request_target"]),
+        ("a schedule that scans", "[push, schedule]", "check-diff", "    with:\n      whole-tree: true\n", []),
+        ("no whole-tree input", "[push, workflow_dispatch]", "check-typos", "", ["push", "manual"]),
+        ("the base-ref form", "[workflow_dispatch]", "check-typos", manual_base, []),
+        ("a workflow not here", "[push]", "check-gone", "", []),
+    ]
+    failures = 0
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = pathlib.Path(tmpdir)
+        folder = root / "workflows"
+        folder.mkdir()
+        for name, text in workflows.items():
+            (folder / f"{name}.yml").write_text(text, encoding="utf-8")
+        call = "jobs:\n  check:\n    permissions: {}\n    uses: Morrison-Lab/gha/.github/workflows/%s.yml@v3\n"
+        for name, events, check, given, expected in cases:
+            text = f"on: {events}\n" + call % check + given
+            errors = audit.idle_triggers(pathlib.Path("stub.yml"), text, folder)
+            kinds = [
+                "manual" if "manual run" in e else e.split("drop the ")[1].split(" trigger")[0] for e in errors
+            ]
+            if kinds != expected:
+                print(f"FAIL triggers, {name}: expected {expected}, got {errors}", file=sys.stderr)
+                failures += 1
+            else:
+                print(f"OK   triggers, {name}")
+
+        # A stub and a page are read for it; this repository's own workflow is not.
+        bad = "on: push\n" + call % "check-diff"
+        stub, page, own = root / "stub.yml", root / "page.qmd", folder / "own.yml"
+        stub.write_text(bad, encoding="utf-8")
+        own.write_text(bad, encoding="utf-8")
+        page.write_text(f"Text.\n\n```yaml\n{bad}```\n", encoding="utf-8")
+        where = [e.split(": check-diff")[0] for e in audit.audit_files([stub, page, own], folder)]
+        if where != [str(stub), f"{page}:3"]:
+            print(f"FAIL triggers, files read: got {where}", file=sys.stderr)
+            failures += 1
+        else:
+            print("OK   triggers, files read")
+    return failures
 
 
 def run_tests() -> None:
@@ -101,7 +231,7 @@ jobs:
         ),
     ]
 
-    failures = 0
+    failures = permissions_failures() + trigger_failures()
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = pathlib.Path(tmpdir)
         for name, text, should_pass, expected_substrs in cases:
@@ -146,6 +276,8 @@ jobs:
         included_stub.write_text(
             """name: Included Stub
 on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
   check:
     uses: Morrison-Lab/gha/.github/workflows/check-extra.yml@v2
@@ -167,6 +299,8 @@ Some introductory text.
 ```yaml
 name: Doc Example
 on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
   test:
     uses: Morrison-Lab/gha/.github/workflows/test.yml@v2
@@ -201,6 +335,8 @@ title: "Bad Doc"
 ```yaml
 name: Bad Doc Example
 on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
   test:
     uses: Morrison-Lab/gha/.github/workflows/test.yml@v2

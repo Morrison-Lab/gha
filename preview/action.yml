@@ -785,16 +785,8 @@ runs:
         XREF_INDEX_COMMAND: ${{ inputs.incremental-xref-index-command }}
         XREF_INDEX: ${{ inputs.incremental-xref-index }}
         MAX_PAGES: ${{ inputs.incremental-max-pages }}
-      run: |
-        set -euo pipefail
-        PROFILE_ARG=()
-        if [ -n "${RENDER_PROFILE:-}" ]; then
-          PROFILE_ARG=(--profile "$RENDER_PROFILE")
-        fi
-        INSPECT_JSON="$RUNNER_TEMP/quarto-inspect.json"
-        export INSPECT_JSON
-        quarto inspect . "${PROFILE_ARG[@]}" > "$INSPECT_JSON" || echo '{}' > "$INSPECT_JSON"
-        PROJECT_DIR="$PWD" python3 "$GITHUB_ACTION_PATH/plan-incremental-render.py"
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: bash "$GITHUB_ACTION_PATH/plan-incremental-render.sh"
 
     # The save below skips a build that changed nothing in `_freeze`: no page
     # re-executed, so the cache already holds this build's results (gha#1529).
