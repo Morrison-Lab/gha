@@ -1830,7 +1830,7 @@ cookieconsent.run({
 <ul>
 <li>its text states no verdict;</li>
 <li>it reads as clean but carries no review-data block, or an unreadable one;</li>
-<li>it reads as clean, but the diff was cut at 400,000 bytes before the model saw it;</li>
+<li>it reads as clean, but the diff was cut at 400,000 bytes before the model saw it (a diff over that size is first replaced by the net diff, then each run of unchanged context lines becomes one <code>~</code> line, and it is cut only if still over);</li>
 <li>it reads as clean, but an assessment is empty, repeats the prompt’s example, has fewer than six distinct words, or matches the other assessment;</li>
 <li>it reads as clean, but the model’s own summary after it says work was left (see below);</li>
 <li>it reads as clean, but names none of the changed files.</li>
