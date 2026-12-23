@@ -97,9 +97,13 @@ for item in $CLEAN_REPOS; do
     FETCH_ENV=()
     if [ -n "$TOKEN" ]; then
       FETCH_ENV=(
-        "GIT_CONFIG_COUNT=1"
+        "GIT_CONFIG_COUNT=2"
         "GIT_CONFIG_KEY_0=url.https://x-access-token:${TOKEN}@github.com/.insteadOf"
         "GIT_CONFIG_VALUE_0=https://github.com/"
+        # git hands a token from the URL to the runner user's credential
+        # helper; the empty value resets the helpers (gha#2019).
+        "GIT_CONFIG_KEY_1=credential.helper"
+        "GIT_CONFIG_VALUE_1="
       )
     fi
 

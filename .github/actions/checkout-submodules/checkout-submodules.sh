@@ -25,6 +25,10 @@ else
     temp=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
     job_config=$(mktemp "${temp//\\//}/submodules-gitconfig.XXXXXX")
     git config --file "$job_config" "$rewrite" "https://github.com/"
+    # git hands a token from a URL to the runner user's credential helper, which
+    # every job on that runner shares. The empty value resets the helpers for
+    # github.com, where the rewrite already supplies the token (gha#2019).
+    git config --file "$job_config" credential.https://github.com.helper ""
     settings=("GIT_CONFIG_COUNT=$((n + 1))" "GIT_CONFIG_KEY_$n=include.path" "GIT_CONFIG_VALUE_$n=$job_config")
     export "${settings[@]}"
     # Later steps need it too: bump-submodule.yml fetches the submodule again.

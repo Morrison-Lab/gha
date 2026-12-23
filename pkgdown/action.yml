@@ -1,0 +1,134 @@
+name: Build a pkgdown site
+description: >-
+  Build an R package's pkgdown website, on the runner or on a WWU CS cluster
+  node. Adapts r-lib/actions' pkgdown.yaml example.
+inputs:
+  path:
+    description: Path to the R package root (the directory holding DESCRIPTION).
+    default: '.'
+  extra-packages:
+    description: >-
+      Extra R packages for the build, separated by commas or line breaks.
+      pkgdown and the packages DESCRIPTION's `Config/Needs/website` names are
+      always installed. With `cluster-build`, each is a CRAN name or
+      `owner/repo`.
+    default: ''
+  cluster-build:
+    description: >-
+      Build on a cluster node through `condor-batch` instead of on the runner.
+      Needs a runner with the cluster ssh key, and `cluster-image` or
+      `cluster-image-file`.
+    default: 'false'
+  cluster-head:
+    description: Cluster head (or list of heads) for `cluster-build`; see `condor-batch` `head`.
+    default: cse-head.cluster.cs.wwu.edu csci-head.cluster.cs.wwu.edu
+  cluster-image:
+    description: Apptainer image on the cluster home that `cluster-build` runs in (`condor-batch` `image`).
+    default: ''
+  cluster-image-file:
+    description: The same image on the runner, for heads without the cluster home (`condor-batch` `image-file`).
+    default: ''
+outputs:
+  site:
+    description: Directory that holds the built site, relative to the workspace.
+    value: ${{ steps.check.outputs.site }}
+runs:
+  using: composite
+  steps:
+    # CI rendering on the self-hosted runners is banned (gha#2108), as in
+    # quarto-publish. One may only submit the build to the cluster.
+    - name: Refuse a build on a self-hosted runner
+      if: runner.environment == 'self-hosted' && inputs.cluster-build != 'true'
+      shell: bash
+      run: |
+        echo "::error::CI rendering on self-hosted runners is banned (gha#2108). Set cluster-check: true, or run this job on a GitHub-hosted runner."
+        exit 1
+
+    # condor-batch runs its steps on a GitHub-hosted runner instead of
+    # submitting them, and this job has set up no R there.
+    - name: Refuse a cluster build on a GitHub-hosted runner
+      if: runner.environment == 'github-hosted' && inputs.cluster-build == 'true'
+      shell: bash
+      run: |
+        echo "::error::A cluster build needs a lab runner with the cluster ssh key: set cluster-runs-on (the CI_RUNNER variables count only in a private repository), or turn cluster-check off."
+        exit 1
+
+    - name: Check the package path
+      id: check
+      shell: bash
+      env:
+        PKG_PATH: ${{ inputs.path }}
+        CLUSTER: ${{ inputs.cluster-build }}
+        IMAGE: ${{ inputs.cluster-image }}${{ inputs.cluster-image-file }}
+      run: bash "$GITHUB_ACTION_PATH/check-package-path.sh"
+
+    - name: Set up pandoc
+      if: inputs.cluster-build != 'true'
+      uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+
+    - name: Set up R
+      if: inputs.cluster-build != 'true'
+      uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+
+    - name: Set up R dependencies
+      if: inputs.cluster-build != 'true'
+      uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+      env:
+        GITHUB_PAT: ${{ github.token }}
+      with:
+        working-directory: ${{ inputs.path }}
+        extra-packages: |
+          any::pkgdown
+          local::.
+          ${{ inputs.extra-packages }}
+        needs: website
+
+    - name: Build the site
+      if: inputs.cluster-build != 'true'
+      shell: bash
+      env:
+        PKG: ${{ steps.check.outputs.package }}
+        # pkgdown looks up GitHub user names and links with it.
+        GITHUB_PAT: ${{ github.token }}
+      run: Rscript "$GITHUB_ACTION_PATH/build-site.R" "$PKG"
+
+    # Only the checkout travels to the cluster, so the scripts go into it.
+    - name: Put the build scripts in the checkout
+      if: inputs.cluster-build == 'true'
+      shell: bash
+      env:
+        EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+      run: |
+        set -euo pipefail
+        mkdir -p .gha-pkgdown
+        cp "$GITHUB_ACTION_PATH"/*.R .gha-pkgdown/
+        printf '%s\n' "$EXTRA_PACKAGES" > .gha-pkgdown/extra-packages.txt
+
+    # The library is inside the job's directory: the cluster home's quota is
+    # too small to hold one (gha#1640).
+    - name: Build the site on the cluster
+      if: inputs.cluster-build == 'true'
+      uses: Morrison-Lab/gha/.github/actions/condor-batch@v3
+      with:
+        head: ${{ inputs.cluster-head }}
+        image: ${{ inputs.cluster-image }}
+        image-file: ${{ inputs.cluster-image-file }}
+        output: ${{ steps.check.outputs.site }}
+        exclude: .git
+        allow-local-fallback: 'false'
+        steps: |
+          mkdir -p .gha-rlib && R_LIBS="$PWD/.gha-rlib" Rscript .gha-pkgdown/install-website-packages.R ${{ steps.check.outputs.package }}
+          R_LIBS="$PWD/.gha-rlib" Rscript .gha-pkgdown/build-site.R ${{ steps.check.outputs.package }}
+
+    - name: Verify that the site exists
+      shell: bash
+      env:
+        SITE: ${{ steps.check.outputs.site }}
+      run: |
+        set -euo pipefail
+        # Not only docs/index.html: with `development: mode: auto`, a
+        # development version's site is under docs/dev/ alone.
+        if [ ! -d "$SITE" ] || [ -z "$(find "$SITE" -name index.html -print -quit)" ]; then
+          echo "::error::pkgdown built no site: there is no index.html under '$SITE'."
+          exit 1
+        fi

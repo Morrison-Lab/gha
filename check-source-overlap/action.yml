@@ -54,7 +54,7 @@ runs:
       run: |
         set -euo pipefail
         dir="$RUNNER_TEMP/overlap-corpus-repo"
-        git clone --quiet --depth 1 --filter=blob:none --no-checkout \
+        git -c credential.helper= clone --quiet --depth 1 --filter=blob:none --no-checkout \
           "https://x-access-token:${CORPUS_TOKEN}@github.com/${CORPUS_REPO}.git" "$dir"
         mapfile -t specs < <(printf '%s\n' "$CORPUS_FILES" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' || true)
         if [ "${#specs[@]}" -eq 0 ]; then
@@ -63,7 +63,7 @@ runs:
         fi
         git -C "$dir" sparse-checkout init --no-cone
         git -C "$dir" sparse-checkout set -- "${specs[@]}"
-        git -C "$dir" checkout --quiet
+        git -C "$dir" -c credential.helper= checkout --quiet
         git -C "$dir" remote set-url origin "https://github.com/${CORPUS_REPO}.git"
 
     - name: Extract text

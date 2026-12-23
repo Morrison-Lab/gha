@@ -6,6 +6,8 @@ preview, or with a body edit, so a planner that always answers `full` fails.
 
 import json
 import subprocess
+import sys
+import time
 
 import pytest
 from conftest import git, write
@@ -71,11 +73,31 @@ def test_body_edit_renders_the_page_and_then_the_listing(planner, site, monkeypa
     assert run_main(planner, monkeypatch, work, sha) == ("incremental", ["a.qmd", "aa-list.qmd"])
 
 
-def test_preview_leaves_the_listing_alone(planner, site, monkeypatch):
-    work, sha = site
+@pytest.mark.parametrize(("contents", "planned"), [
+    ('"*.qmd"', ["a.qmd"]),
+    # A listing that names the page shows its content, and renders after it.
+    ('["a.qmd"]', ["a.qmd", "aa-list.qmd"]),
+])
+def test_preview_renders_only_a_listing_that_names_the_page(planner, site, monkeypatch,
+                                                            contents, planned):
+    work, _ = site
+    write(work, "aa-list.qmd", PAGES["aa-list.qmd"].replace("[a.qmd]", contents))
+    sha = commit(work)
     write(work, "a.qmd", PAGES["a.qmd"].replace("Alpha", "Gamma"))
     commit(work)
-    assert run_main(planner, monkeypatch, work, sha, WHOLE_SITE="") == ("incremental", ["a.qmd"])
+    assert run_main(planner, monkeypatch, work, sha, WHOLE_SITE="") == ("incremental", planned)
+
+
+def test_preview_renders_a_page_whose_code_reads_a_changed_file(planner, site, monkeypatch):
+    """gha#2629: `NEWS.md` is no page, and only the code of `news.qmd` reads it."""
+    work, _ = site
+    write(work, "NEWS.md", "Old.\n")
+    write(work, "news.qmd", '---\ntitle: News\n---\n\n```{r}\nreadLines("NEWS.md")\n```\n')
+    write(work, "about.qmd", "---\ntitle: About\n---\n\nSee [the news](NEWS.md).\n")
+    sha = commit(work)
+    write(work, "NEWS.md", "New.\n")
+    commit(work)
+    assert run_main(planner, monkeypatch, work, sha, WHOLE_SITE="") == ("incremental", ["news.qmd"])
 
 
 def test_no_changed_page_renders_nothing(planner, site, monkeypatch):
@@ -117,6 +139,12 @@ def test_other_headings_stay_incremental(planner, site, monkeypatch, name, befor
     '```{r}\nreadLines("src.qmd")\n```',
     'It has `r length(readLines(here::here("src.qmd")))` lines.',
     '```{r}\nsource("read.R")\n```',
+    '- ```{r}\n  readLines("src.qmd")\n  ```',
+    '````{python}\nopen("src.qmd")\n````',
+    '`{r} readLines("src.qmd")`',
+    '```{.markdown include="src.qmd"}\n```',
+    '<script>\nfetch("src.qmd")\n</script>',
+    '<object data="src.qmd"></object>',
 ])
 def test_a_page_that_shows_a_changed_one_renders_too(planner, site, monkeypatch, use):
     """`src.qmd` is a page here, and `read.R` reads it for the last case."""
@@ -143,14 +171,14 @@ def test_code_after_an_index_is_no_link(planner, site, monkeypatch):
         "incremental", ["more.qmd", "uses.qmd", "aa-list.qmd"])
 
 
-@pytest.mark.parametrize("changed", ["utils.py", "words.txt"])
-def test_a_script_loaded_by_module_name_renders_everything(planner, site, monkeypatch, changed):
+@pytest.mark.parametrize("changed", ["load.R", "words.txt"])
+def test_a_script_loaded_by_package_name_renders_everything(planner, site, monkeypatch, changed):
     """`a.qmd` only mentions the files, and `b.qmd` reads them unseen."""
     work, _ = site
-    write(work, "utils.py", 'text = open("words.txt").read()\n')
+    write(work, "load.R", 'text <- readLines("words.txt")\n')
     write(work, "words.txt", "old\n")
     write(work, "a.qmd", PAGES["a.qmd"] + f"\nThe words are in `{changed}`.\n")
-    write(work, "b.qmd", PAGES["b.qmd"] + "\n```{python}\nimport utils\n```\n")
+    write(work, "b.qmd", PAGES["b.qmd"] + "\n```{r}\nlibrary(site)\n```\n")
     sha = commit(work)
     write(work, changed, "# new\n")
     commit(work)
@@ -159,6 +187,42 @@ def test_a_script_loaded_by_module_name_renders_everything(planner, site, monkey
         "incremental", ["a.qmd", "b.qmd", "aa-list.qmd"])
     # The full render empties the output, so it comes last.
     assert run_main(planner, monkeypatch, work, sha, PAGE_DEPENDENCIES="")[0] == "full"
+
+
+def test_a_script_named_only_in_prose_is_not_known_to_be_used(planner, site, monkeypatch):
+    """`b.qmd` runs `load.R` through a package; `a.qmd` only writes its name."""
+    work, _ = site
+    write(work, "load.R", 'text <- readLines("words.txt")\n')
+    write(work, "words.txt", "old\n")
+    write(work, "a.qmd", PAGES["a.qmd"] + "\nSee `load.R`.\n")
+    write(work, "b.qmd", PAGES["b.qmd"] + "\n```{r}\nlibrary(site)\n```\n")
+    sha = commit(work)
+    write(work, "words.txt", "new\n")
+    commit(work)
+    assert run_main(planner, monkeypatch, work, sha)[0] == "full"
+
+
+def test_a_preview_leaves_a_page_that_mentions_a_file_in_prose(planner, site, monkeypatch):
+    """gha's own pages mention README.md, and each once made the others stale."""
+    work, _ = site
+    write(work, "README.md", "Old.\n")
+    write(work, "a.qmd", PAGES["a.qmd"] + "\nSee `README.md` and `b.qmd`.\n")
+    write(work, "b.qmd", PAGES["b.qmd"] + "\nAs README.md says.\n")
+    sha = commit(work)
+    write(work, "README.md", "New.\n")
+    commit(work)
+    assert run_main(planner, monkeypatch, work, sha, WHOLE_SITE="false") == ("incremental", [])
+
+
+def test_data_behind_an_imported_module_reaches_the_page(planner, site, monkeypatch):
+    work, _ = site
+    write(work, "utils.py", 'text = open("words.txt").read()\n')
+    write(work, "words.txt", "old\n")
+    write(work, "b.qmd", PAGES["b.qmd"] + "\n```{python}\nimport utils\n```\n")
+    sha = commit(work)
+    write(work, "words.txt", "new\n")
+    commit(work)
+    assert run_main(planner, monkeypatch, work, sha) == ("incremental", ["b.qmd", "aa-list.qmd"])
 
 
 def test_a_file_named_only_by_repository_scripts_under_a_dot_directory(planner, site, monkeypatch):
@@ -178,9 +242,14 @@ def test_a_file_named_only_by_repository_scripts_under_a_dot_directory(planner, 
     "See [the source](<src.qmd>).",
     '<a href="src.qmd">Source</a>',
     "See other-src.qmd.",
+    "See [the source][n].\n\n[n]: src.qmd",
+    "The text is in `src.qmd`.",
+    "```\nsrc.qmd\n```",
+    "Take it\nfrom the read module.",
 ])
 def test_a_page_that_only_links_to_a_changed_one_does_not(planner, site, monkeypatch, link):
     work, _ = site
+    write(work, "read.py", 'open("src.qmd")\n')
     write(work, "src.qmd", "---\ntitle: Source\n---\n\nOld.\n")
     write(work, "uses.qmd", f"---\ntitle: Uses\n---\n\n{link}\n")
     sha = commit(work)
@@ -317,3 +386,40 @@ def test_output_dir_is_read_from_the_cache(planner, site, monkeypatch):
     write(work, "docs/index.html", "x")
     write(work, ".quarto/xref/x", "x")
     assert run_main(planner, monkeypatch, work, sha, OUTPUT_DIR="docs")[0] == "incremental"
+
+
+@pytest.mark.parametrize("page", [
+    "For $0<x \\le 1$ we have:\n\n```{r}\nx = y[y > 0]\nreadLines('NEWS.md')\n```\n",
+    "If a <b then:\n\n```{r}\nx |> f()\nreadLines('NEWS.md')\n```\n",
+    "When a <b holds.\n\nWe count `r sum(y > 0) + length(readLines('NEWS.md'))`.\n",
+    "The set {a = b.\n\nWe count `r f({1}) + length(readLines('NEWS.md'))`.\n",
+    "\ufeff---\ninclude-before-body: NEWS.md\n---\n",
+    "<img alt=\"a > b\" src=\"NEWS.md\">\n",
+    "![](x.png){alt=\"{a}\" data-src=\"NEWS.md\"}\n",
+    "``r f$`a b`('NEWS.md')``\n",
+    "```{python}\ns = \"\"\"\n    ```\n\"\"\"\nopen('NEWS.md')\n```\n",
+    "- ```{r}\n  readLines('NEWS.md')\n  ```\n",
+    "~~~{r}\n```\nreadLines('NEWS.md')\n~~~\n",
+])
+def test_code_beside_any_prose_is_read(planner, page):
+    """Prose, markup, and quoted marks around a page's code don't hide it."""
+    assert "NEWS.md" in sys.modules["_named_files"].page_code(page)
+
+
+@pytest.mark.parametrize("page", [
+    "See NEWS.md, where $0<x$ and $y>0$.\n",
+    "```{r}\nx <- 1\n```\n\nSee NEWS.md.\n",
+    "```\nNEWS.md\n```\n",
+    "Set `file` in NEWS.md, not `{r}`.\n",
+])
+def test_a_name_in_prose_is_not_code(planner, page):
+    assert "NEWS.md" not in sys.modules["_named_files"].page_code(page)
+
+
+@pytest.mark.parametrize("tail, end", [("#" * 5000, None), ("a, # (b)\nc, " * 2000, None), ("a, # b)\n  c)", 26)])
+def test_an_unclosed_import_is_read_quickly(planner, tail, end):
+    text = "from x import (" + tail
+    start = time.perf_counter()
+    match = sys.modules["_named_files"].IMPORT_RE.match(text)
+    assert time.perf_counter() - start < 2
+    assert match.end(1) == (end or len(text))

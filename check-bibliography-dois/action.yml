@@ -32,6 +32,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # setup-r installs system packages, which stall when the
+    # runner's default Ubuntu mirror is slow (gha#2626).
+    - name: Pick a fast apt mirror
+      if: inputs.preinstalled-toolchain != 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
+
     - name: Set up R
       if: inputs.preinstalled-toolchain != 'true'
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -43,7 +50,7 @@ runs:
         GITHUB_PAT: ${{ github.token }}
       run: |
         set -euo pipefail
-        bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript -e 'pak::pkg_install(c("bib2df", "httr", "jsonlite", "stringr"))'
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'pak::pkg_install(c("bib2df", "httr", "jsonlite", "stringr"))'
 
     - name: Set up R dependencies
       if: inputs.preinstalled-toolchain != 'true'
