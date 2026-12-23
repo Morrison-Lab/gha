@@ -58,6 +58,16 @@ def test_an_emptied_body_is_empty_not_the_old_one(api):
     assert prbody.current_body("old") == ""
 
 
+def test_reads_the_current_labels(api, capsys):
+    api.reply = (200, json.dumps({"labels": [{"name": "errata"}, {"name": "bug"}]}))
+    assert prbody.current_labels(["old"]) == ["errata", "bug"]
+    api.reply = (200, json.dumps({"labels": []}))
+    assert prbody.current_labels(["old"]) == []
+    api.reply = (403, "{}")
+    assert prbody.current_labels(["old"]) == ["old"]
+    assert "current pull request labels" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("reply", [(403, "{}"), (404, "{}"), (200, "not json"), (200, "{}")])
 def test_a_failed_read_falls_back_and_says_so(api, capsys, reply):
     api.reply = reply

@@ -1,0 +1,52 @@
+name: Check that the navbar and sidebar agree (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      config:
+        description: >-
+          Space-separated config files. The first one that defines a
+          `website:` is read.
+        type: string
+        default: '_quarto-website.yml _quarto.yml'
+      ignore:
+        description: >-
+          Comma/newline-separated pages, menu names, or section names that
+          only one of the two lists has by design.
+        type: string
+        default: ''
+      fail:
+        description: >-
+          Fail the workflow when the two lists differ (else non-blocking).
+          Defaults to true.
+        type: boolean
+        default: true
+
+jobs:
+  check-nav-sync:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Check that the navbar and sidebar agree
+        uses: Morrison-Lab/gha/check-nav-sync@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          config: ${{ inputs.config }}
+          ignore: ${{ inputs.ignore }}
+          fail: ${{ inputs.fail }}
