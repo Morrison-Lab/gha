@@ -283,7 +283,7 @@ runs:
 
     - name: Run Claude Code Review
       id: run
-      uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe  # v1.0.269
+      uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
       with:
         path_to_bun_executable: ${{ steps.bun.outputs.path }}
         path_to_claude_code_executable: ${{ steps.claude-bin.outputs.path }}
@@ -636,7 +636,12 @@ runs:
         # the checkout. It does NOT make the checkout unwritable -- see the
         # guard-rails paragraph above; a general shell writes wherever the
         # runner account can, and the prompt asks the reviewer not to.
+        #
+        # `--permission-mode default` keeps the lists strict: as of v1.0.298
+        # the action otherwise starts in auto mode, where a call that no rule
+        # covers is reviewed by a model rather than denied (gha#2068).
         claude_args: >-
+          --permission-mode default
           --allowedTools
           "Bash,Edit(//tmp/**),WebFetch,WebSearch"
           --disallowedTools
@@ -679,9 +684,13 @@ runs:
           `gh pr checkout` or `git checkout` — the working tree already
           contains the exact files and commits under review.
           EXCEPTION (Morrison-Lab/rme#891): before you started, the action
-          replaced `CLAUDE.md`, `CLAUDE.local.md`, `.claude/`, `.mcp.json`,
+          replaced `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.mcp.json`,
           `.claude.json`, `.gitmodules`, `.ripgreprc` and `.husky` with the
           base branch's copies, unstaged, because the PR head is untrusted.
+          On a PR by a bot or by an author without write access it did the
+          same with `.npmrc`, `bunfig.toml`, `node_modules/` and the commands
+          in `package.json`, and it denies `python3`, `node`, `bash` and other
+          commands that run the PR's code. Read the code instead there.
           So `git status` can show those paths modified or deleted in this
           job only. That is not a finding about the PR, and the PR's branch
           does not carry it. The PR's own versions of those paths are in
