@@ -360,9 +360,9 @@ _FUNCTION_PART = (
     r"|contours?|level sets?|graph|domain|convexity|curvature|kernel|integral)"
 )
 _FUNCTION_TRAIT = (
-    # Not "the cost is quadratic in the number of layers", a computing cost.
+    # "Is a quadratic", since "the cost is quadratic" can be a computing cost.
     r"(?:(?:non-?)?convex|concave|differentiable|continuous(?! variable)|smooth|unimodal"
-    r"|paraboloid|quadratic(?!\s*$| (?:in|when|as)\b)"
+    r"|paraboloid|a quadratic"
     # Not "the penalty is defined for each day late".
     r"|defined (?:everywhere|(?:for|on|at|over) (?:(?:all|every|any) )?"
     r"(?:M|real|positive|negative|nonnegative)))"
