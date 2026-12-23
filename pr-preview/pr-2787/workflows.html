@@ -1228,6 +1228,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="./reference/check-coef-subscripts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-coef-subscripts.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./reference/check-cross-site-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-cross-site-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="./reference/check-bare-mid.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bare-mid.yml</span></a>
   </div>
@@ -1782,14 +1794,24 @@ cookieconsent.run({
 <td><code>path</code>, <code>corpus-path</code>, <code>base-code-path</code>, <code>language</code>, <code>threshold</code>, <code>fail</code>, <code>min-tokens</code>, <code>java-version</code>, <code>upload-report</code>, <code>timeout-minutes</code></td>
 </tr>
 <tr class="even">
+<td><a href="./reference/check-coef-subscripts.html"><code>check-coef-subscripts.yml</code></a></td>
+<td>Diff-scoped check that flags a coefficient with a number for its subscript when its covariate has a letter for a name.</td>
+<td><code>whole-tree</code>, <code>macros</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
+</tr>
+<tr class="odd">
 <td><a href="./reference/check-contour-3d.html"><code>check-contour-3d.yml</code></a></td>
 <td>Diff-scoped check that flags a contour or level-curve plot with no 3D surface plot of the same function, or with one in a separate figure.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code>, <code>require-paired</code>, <code>aspect-fail</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/check-corollary-sources.html"><code>check-corollary-sources.yml</code></a></td>
 <td>Diff-scoped, warn-only check for the lab’s rule (Ezra, 2026-11-16; psw’s Using theorem environments in Quarto section) that a corollary follows directly from one earlier result and names that result.</td>
 <td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
+</tr>
+<tr class="odd">
+<td><a href="./reference/check-cross-site-links.html"><code>check-cross-site-links.yml</code></a></td>
+<td>Diff-scoped check that flags a link to a label on another lab site when the link uses the full address, and suggests the short form.</td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>index-url</code>, <code>fail</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/check-csv-width.html"><code>check-csv-width.yml</code></a></td>
@@ -1819,7 +1841,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><a href="./reference/check-definition-equations.html"><code>check-definition-equations.yml</code></a></td>
 <td>Diff-scoped check for the lab’s rule (Ezra, 2026-10-29) that a definition div holds only the equation linking the symbol of the defined term to its definitional expression.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>prose-only</code>, <code>fail</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/check-definition-expectation.html"><code>check-definition-expectation.yml</code></a></td>
@@ -2449,7 +2471,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><a href="./reference/check-unexplained-choices.html"><code>check-unexplained-choices.yml</code></a></td>
 <td>Diff-scoped check that fails when a binning choice in code is never explained by the prose around it.</td>
-<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code></td>
+<td><code>whole-tree</code>, <code>globs</code>, <code>paths-ignore</code>, <code>fail</code>, <code>model-settings</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/check-unexplained-contrasts.html"><code>check-unexplained-contrasts.yml</code></a></td>
@@ -2569,17 +2591,17 @@ cookieconsent.run({
 <tr class="odd">
 <td><a href="./reference/preview-deploy.html"><code>preview-deploy.yml</code></a></td>
 <td>The deploy half of the PR-preview family.</td>
-<td><code>pages-base-url</code>, <code>pages-base-path</code>, <code>pages-build-wait-minutes</code></td>
+<td><code>pages-base-url</code>, <code>pages-base-path</code>, <code>pages-build-wait-minutes</code>, <code>max-site-mb</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/quarto-publish.html"><code>quarto-publish.yml</code></a></td>
 <td>Render a Quarto project and deploy it to the <code>gh-pages</code> branch, which GitHub Pages serves.</td>
-<td><code>path</code>, <code>setup-r</code>, <code>r-packages</code>, <code>use-renv</code>, <code>install-package</code>, <code>setup-chrome</code>, <code>tinytex</code>, <code>preinstalled-toolchain</code>, <code>setup-julia</code>, <code>julia-version</code>, <code>apt-packages</code>, <code>output-dir</code>, <code>render-profile</code>, <code>formats</code>, <code>per-file-formats</code>, <code>parallel-formats</code>, <code>per-file-shards</code>, <code>freeze-cache</code>, <code>page-dependencies</code>, <code>incremental-cache</code>, <code>incremental</code>, <code>incremental-xref-index-command</code>, <code>incremental-xref-index</code>, <code>freeze-cache-save-on-failure</code>, <code>deno-v8-options</code>, <code>fail-on-render-warning</code>, <code>allow-render-warnings</code>, <code>forbid-log-patterns</code>, <code>timezone</code>, <code>cluster-render</code>, <code>cluster-head</code>, <code>cluster-image</code>, <code>cluster-image-file</code>, <code>timeout-minutes</code>, <code>checkout-submodules</code>, <code>pre-render-artifact</code>, <code>pre-render-artifact-path</code>, <code>deploy</code></td>
+<td><code>path</code>, <code>setup-r</code>, <code>r-packages</code>, <code>use-renv</code>, <code>install-package</code>, <code>setup-chrome</code>, <code>tinytex</code>, <code>preinstalled-toolchain</code>, <code>setup-julia</code>, <code>julia-version</code>, <code>apt-packages</code>, <code>output-dir</code>, <code>render-profile</code>, <code>formats</code>, <code>per-file-formats</code>, <code>parallel-formats</code>, <code>per-file-shards</code>, <code>freeze-cache</code>, <code>page-dependencies</code>, <code>incremental-cache</code>, <code>incremental</code>, <code>incremental-xref-index-command</code>, <code>incremental-xref-index</code>, <code>freeze-cache-save-on-failure</code>, <code>deno-v8-options</code>, <code>fail-on-render-warning</code>, <code>allow-render-warnings</code>, <code>forbid-log-patterns</code>, <code>timezone</code>, <code>cluster-render</code>, <code>cluster-head</code>, <code>cluster-image</code>, <code>cluster-image-file</code>, <code>timeout-minutes</code>, <code>checkout-submodules</code>, <code>pre-render-artifact</code>, <code>pre-render-artifact-path</code>, <code>deploy</code>, <code>max-site-mb</code></td>
 </tr>
 <tr class="odd">
 <td><a href="./reference/r-cmd-check.html"><code>r-cmd-check.yml</code></a></td>
 <td>Run <a href="https://r-pkgs.org/check.html"><code>R CMD check</code></a> across an OS x R-version matrix, wrapping <a href="https://github.com/r-lib/actions"><code>r-lib/actions</code></a> <code>setup-r</code>, <code>setup-r-dependencies</code>, and <code>check-r-package</code>.</td>
-<td><code>hard</code>, <code>extra-packages</code>, <code>error-on</code>, <code>cran-incoming-remote</code>, <code>force-suggests</code>, <code>stop-on-invalid-numeric-version-inputs</code>, <code>path</code>, <code>config</code>, <code>setup-pandoc</code>, <code>install-quarto</code>, <code>setup-julia</code>, <code>julia-version</code>, <code>julia-project</code>, <code>apt-packages</code>, <code>brew-packages</code>, <code>brew-casks</code>, <code>linux-container</code>, <code>checkout-submodules</code>, <code>timeout-minutes</code>, <code>build-args</code>, <code>upload-snapshots</code>, <code>upload-results</code>, <code>cluster-check</code>, <code>cluster-runs-on</code>, <code>cluster-head</code>, <code>cluster-image</code>, <code>cluster-image-file</code></td>
+<td><code>hard</code>, <code>extra-packages</code>, <code>error-on</code>, <code>cran-incoming-remote</code>, <code>force-suggests</code>, <code>stop-on-invalid-numeric-version-inputs</code>, <code>path</code>, <code>config</code>, <code>setup-pandoc</code>, <code>install-quarto</code>, <code>setup-julia</code>, <code>julia-version</code>, <code>julia-project</code>, <code>setup-python</code>, <code>not-cran</code>, <code>apt-packages</code>, <code>brew-packages</code>, <code>brew-casks</code>, <code>linux-container</code>, <code>checkout-submodules</code>, <code>timeout-minutes</code>, <code>build-args</code>, <code>upload-snapshots</code>, <code>upload-results</code>, <code>cluster-check</code>, <code>cluster-runs-on</code>, <code>cluster-head</code>, <code>cluster-image</code>, <code>cluster-image-file</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/report-failure.html"><code>report-failure.yml</code></a></td>
@@ -2629,7 +2651,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><a href="./reference/test-coverage.html"><code>test-coverage.yml</code></a></td>
 <td>Measure R-package test coverage with <a href="https://covr.r-lib.org/"><code>{covr}</code></a> and upload the Cobertura report to <a href="https://about.codecov.io/">Codecov</a>.</td>
-<td><code>path</code>, <code>install-quarto</code>, <code>extra-packages</code>, <code>fail-ci-if-error</code>, <code>upload-test-results</code>, <code>examples-coverage</code>, <code>min-coverage</code>, <code>cluster-check</code>, <code>cluster-runs-on</code>, <code>cluster-head</code>, <code>cluster-image</code>, <code>cluster-image-file</code></td>
+<td><code>path</code>, <code>install-quarto</code>, <code>extra-packages</code>, <code>fail-ci-if-error</code>, <code>upload-test-results</code>, <code>setup-python</code>, <code>not-cran</code>, <code>examples-coverage</code>, <code>min-coverage</code>, <code>cluster-check</code>, <code>cluster-runs-on</code>, <code>cluster-head</code>, <code>cluster-image</code>, <code>cluster-image-file</code></td>
 </tr>
 <tr class="even">
 <td><a href="./reference/triage-backlog.html"><code>triage-backlog.yml</code></a></td>

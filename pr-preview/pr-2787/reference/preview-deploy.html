@@ -1263,6 +1263,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-coef-subscripts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-coef-subscripts.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-cross-site-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-cross-site-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-bare-mid.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bare-mid.yml</span></a>
   </div>
@@ -1635,6 +1647,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#partial-adoption-and-artifact-contract" id="toc-partial-adoption-and-artifact-contract" class="nav-link" data-scroll-target="#partial-adoption-and-artifact-contract">Partial adoption and artifact contract</a></li>
+  <li><a href="#when-the-site-grows-too-large" id="toc-when-the-site-grows-too-large" class="nav-link" data-scroll-target="#when-the-site-grows-too-large">When the site grows too large</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
   </ul>
@@ -1667,12 +1680,6 @@ cookieconsent.run({
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-</colgroup>
 <thead>
 <tr class="header">
 <th>Input</th>
@@ -1706,6 +1713,12 @@ cookieconsent.run({
 <td><code>15</code></td>
 <td>Before pushing to <code>gh-pages</code>, wait up to this many minutes for a running GitHub Pages build to finish, so the push does not cancel it (gha#2192). <code>0</code> turns the wait off.</td>
 </tr>
+<tr class="odd">
+<td><code>max-site-mb</code></td>
+<td>number</td>
+<td><code>6500</code></td>
+<td>Fail when the whole <code>gh-pages</code> branch, previews included, would grow over this many megabytes (gha#2240). <code>0</code> turns the check off. See <a href="#when-the-site-grows-too-large">When the site grows too large</a>.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -1719,6 +1732,13 @@ cookieconsent.run({
 <li><code>meta/action.txt</code> — Text file containing either <code>deploy</code> (to deploy or update the preview) or <code>remove</code> (when the PR is closed).</li>
 </ul>
 <p><code>preview-deploy.yml</code> downloads this artifact from the triggering <code>workflow_run</code> event, reads <code>meta/pr-number.txt</code> and <code>meta/action.txt</code>, and publishes <code>site/</code> to <code>gh-pages</code> in the base repository context without running untrusted code.</p>
+</section>
+<section id="when-the-site-grows-too-large" class="level2">
+<h2 class="anchored" data-anchor-id="when-the-site-grows-too-large">When the site grows too large</h2>
+<p>GitHub’s own “pages build and deployment” run uploads the whole <code>gh-pages</code> branch, with every open pull request’s preview in it. When the branch is too large for that machine, the run stops with <code>No space left on device</code>, and no page of the site updates. The deploy that pushed the branch still reports success.</p>
+<p>On 2026-11-28 this happened to one site: the last build that worked had 7,219 MB, and the first that failed had 7,526 MB. So the deploy measures the branch before it pushes, and fails when the branch would be larger than <code>max-site-mb</code>. The message names the largest previews. The previews that are already online stay online.</p>
+<p>To make room, run <a href="../reference/cleanup-pr-previews.html"><code>cleanup-pr-previews.yml</code></a>, which removes the previews of closed pull requests, then re-run the deploy. Previews also get much smaller with <code>prune-unchanged-pages</code> in <a href="../reference/preview.html"><code>preview.yml</code></a>. A preview that removes itself, because its pull request closed, is never held back.</p>
+<p><a href="../reference/quarto-publish.html"><code>quarto-publish.yml</code></a> makes the same check after its push, so the new pages go live once there is room, without another render.</p>
 </section>
 <section id="permissions" class="level2">
 <h2 class="anchored" data-anchor-id="permissions">Permissions</h2>
@@ -1754,7 +1774,8 @@ cookieconsent.run({
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pages-base-url: 'example.org' # custom Pages base URL or custom domain</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pages-base-path: 'docs'       # custom Pages base path prefix</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pages-build-wait-minutes: 15  # wait for a running Pages build; 0 = off</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pages-build-wait-minutes: 15  # wait for a running Pages build; 0 = off</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   max-site-mb: 6500  # fail when gh-pages would grow past this; 0 = off</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/preview-deploy.yml"><code>examples/preview-deploy.yml</code></a> for the full caller stub.</p>
 
 

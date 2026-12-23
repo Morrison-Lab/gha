@@ -1263,6 +1263,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-coef-subscripts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-coef-subscripts.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-cross-site-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-cross-site-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-bare-mid.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bare-mid.yml</span></a>
   </div>
@@ -1633,7 +1645,8 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#scope" id="toc-scope" class="nav-link active" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#model-settings" id="toc-model-settings" class="nav-link active" data-scroll-target="#model-settings">Model settings</a></li>
+  <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1665,7 +1678,7 @@ cookieconsent.run({
 
 
 <p>Diff-scoped check that fails when a binning choice in code is never explained by the prose around it. The lab’s rule (Ezra, 2026-11-03, <a href="https://github.com/Morrison-Lab/ai-config/issues/4905">ai-config#4905</a>) is that every arbitrary analysis choice, such as binning a variable, is explained in detail in the prose: what was chosen, what the alternatives were, and why this one.</p>
-<p>The check reads code lines in a fenced chunk for a binning choice: <code>cut()</code>, <code>cut_number()</code>, <code>cut_interval()</code>, <code>cut_width()</code>, <code>pd.cut()</code>, <code>pd.qcut()</code>, <code>breaks =</code>, <code>bins =</code>, <code>binwidth =</code>, <code>nbins =</code> and <code>n_bins =</code>. Only binning is recognized, so that the check can fail by default without flagging choices that need no reason, such as a seed in a plain simulation.</p>
+<p>The check reads code lines in a fenced chunk for a binning choice: <code>cut()</code>, <code>cut_number()</code>, <code>cut_interval()</code>, <code>cut_width()</code>, <code>pd.cut()</code>, <code>pd.qcut()</code>, <code>breaks =</code>, <code>bins =</code>, <code>binwidth =</code>, <code>nbins =</code> and <code>n_bins =</code>. Only binning is recognized by default, so that the check can fail by default without flagging choices that need no reason, such as a seed in a plain simulation.</p>
 <p>A choice is explained when the prose of its unit holds a reason word such as “because”, “chose”, “choice”, “compromise”, “rather than”, “alternative” or “arbitrary”. The unit is the outermost div around the chunk (a figure, example or exercise), or, outside any div, the text from the previous heading to the next one.</p>
 <p>The check does not read:</p>
 <ul>
@@ -1674,6 +1687,17 @@ cookieconsent.run({
 <li>a line carrying <code>&lt;!-- check-unexplained-choices: allow --&gt;</code>.</li>
 </ul>
 <p>Whether an explanation is good is a judgment the author makes; the check asks only that one exists. Set <code>fail: false</code> to get warnings instead of a failing check.</p>
+<section id="model-settings" class="level2">
+<h2 class="anchored" data-anchor-id="model-settings">Model settings</h2>
+<p>With <code>model-settings: true</code>, the check also warns about a number given to a model setting, when the prose of its unit holds no reason word. For example, <code>LogisticRegression(C=1e6)</code> switches off scikit-learn’s penalty, so a reader needs to know why (<a href="https://github.com/Morrison-Lab/gha/issues/1428">gha#1428</a>).</p>
+<ul>
+<li>Names such as <code>n_estimators</code>, <code>max_depth</code>, <code>n_neighbors</code>, <code>learning_rate</code>, and <code>epochs</code> count in any call.</li>
+<li>Names with everyday uses, such as <code>C</code>, <code>alpha</code>, <code>lambda</code>, <code>penalty</code>, <code>k</code>, and <code>eta</code>, count only in a call that fits or describes a model, such as <code>glmnet()</code> or <code>Ridge()</code>. So <code>geom_point(alpha = 0.5)</code> passes.</li>
+<li>A seed, a value the code computes, and a tuned value such as <code>tune()</code> pass.</li>
+</ul>
+<p>These findings only warn, whatever <code>fail</code> says. The input is off by default, because no notes repository has been measured.</p>
+<p>Writers: say what the number does to the model and why it has this value, or leave the software’s default. Reviewers: the check knows only these names, so look for other settings that change the result.</p>
+</section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>Only an added line is reported. The whole file is parsed, since the explaining prose may sit far from the changed line. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing choices go unexplained.</p>
@@ -1714,16 +1738,21 @@ cookieconsent.run({
 <td>Fail the workflow on a finding; <code>false</code> warns instead</td>
 </tr>
 <tr class="even">
+<td><code>model-settings</code></td>
+<td><code>false</code></td>
+<td>Also warn about a number given to a model setting with no reason in the prose; never fails</td>
+</tr>
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Scan every choice, not only a pull request’s additions</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
 <td>Runner label; self-hosted only for a private repository</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version to set up</td>

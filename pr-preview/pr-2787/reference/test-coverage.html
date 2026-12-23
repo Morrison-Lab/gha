@@ -1263,6 +1263,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-coef-subscripts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-coef-subscripts.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-cross-site-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-cross-site-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-bare-mid.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bare-mid.yml</span></a>
   </div>
@@ -1726,30 +1738,48 @@ cookieconsent.run({
 <td>Minimum percent coverage required to pass the tests job (<code>covr::percent_coverage()</code>). Empty defaults to no threshold. Does not apply to the examples/vignettes job.</td>
 </tr>
 <tr class="even">
+<td><code>setup-python</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Install Python before the coverage run, for packages that use <code>reticulate</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>python-version</code></td>
+<td>string</td>
+<td><code>'3.12'</code></td>
+<td>Python version to install when <code>setup-python</code> is true.</td>
+</tr>
+<tr class="even">
+<td><code>not-cran</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Set <code>NOT_CRAN=true</code> for the coverage runs, so tests guarded by <code>testthat::skip_on_cran()</code> run.</td>
+</tr>
+<tr class="odd">
 <td><code>cluster-check</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Measure coverage on a WWU cluster node through <code>condor-batch</code> instead of on the runner (gha#1640). Uploads the Cobertura report to Codecov from the runner, writes it to the <code>cluster-coverage</code> artifact, and applies <code>min-coverage</code>. Writes no JUnit report, so <code>upload-test-results</code> does not apply. Skips the runner job. On a private repository the job also runs when the <code>CI_CLUSTER_CHECK</code> variable is <code>true</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cluster-runs-on</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Runner label for the cluster job. Empty uses <code>vars.CI_RUNNER_CLUSTER</code>, then <code>vars.CI_RUNNER</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cluster-head</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Cluster head (or space-separated list of heads) for the cluster job. Empty spreads jobs over cse-head and csci-head, plus the csci-lab desktop pool (port 922) when an image file is set (gha#1518).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cluster-image</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Apptainer image on the cluster home that the cluster job runs in. Empty uses <code>vars.CI_CLUSTER_RPKG_IMAGE</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cluster-image-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
@@ -1814,7 +1844,10 @@ cookieconsent.run({
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-ci-if-error: 'auto'     # 'true'/'false' to force; 'auto' applies the r-lib heuristic</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   upload-test-results: true    # JUnit report to Codecov Test Analytics (default true)</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   examples-coverage: false     # second job: examples + vignettes, including \donttest/\dontrun</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   min-coverage: ''             # fail the tests job when coverage falls below this percent; empty disables</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   min-coverage: ''             # fail the tests job when coverage falls below this percent; empty disables</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-python: true           # install Python for reticulate packages</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   python-version: '3.12'</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   not-cran: true               # NOT_CRAN=true, so skip_on_cran() tests run</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub (<code>test-coverage.yml</code>).</p>
 
 

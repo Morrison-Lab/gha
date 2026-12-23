@@ -1262,6 +1262,18 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-coef-subscripts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-coef-subscripts.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-cross-site-links.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-cross-site-links.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-bare-mid.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-bare-mid.yml</span></a>
   </div>
@@ -1665,7 +1677,7 @@ cookieconsent.run({
 <p>Diff-scoped spellcheck of the files <a href="../reference/spellcheck.html"><code>spellcheck.yml</code></a> cannot see – a Quarto site’s non-vignette <code>.qmd</code> pages, <code>CONTRIBUTING.md</code>-class Markdown, <code>docs/</code>, YAML, code comments, and repositories that are not R packages – with <a href="https://github.com/crate-ci/typos">crate-ci/typos</a>. typos is a corrections-list checker rather than a dictionary checker, so unknown jargon is not an error and a consumer does not need a curated wordlist the way <a href="../reference/spellcheck.html"><code>spellcheck.yml</code></a> does.</p>
 <p>It is a separate capability from <code>spellcheck.yml</code> because the two tools have different vocabularies and config formats, and because this repo is not an R package and can dogfood <code>check-typos</code>. <code>spellcheck.yml</code> remains the right check for an R package’s <code>DESCRIPTION</code> Title/Description, <code>man/*.Rd</code>, vignettes, and root README/NEWS.</p>
 <p>Scoped to lines a diff adds, and to filename typos only on paths the PR added or renamed, so a first run over an existing repo does not reflag years of drift – the same adoption problem <a href="../reference/check-new-line-breaks.html"><code>check-new-line-breaks.yml</code></a> solves, and the one that matters more here because a whole-tree scan still flags every known misspelling the corpus already carries. Pass <code>base-ref: all</code> to scan the whole tracked tree once you are ready to clean it. When the diff cannot be computed (a push run with no base, a shallow clone), the check is skipped with a warning rather than falling back to a whole-tree scan.</p>
-<p>The CLI is installed from a pinned GitHub release rather than wrapping the official <code>crate-ci/typos</code> action, which has no line-level diff filter. Measured against crate-ci/typos v1.49.0 (released 2026-08-03; pin checked 2026-08-26): <code>--format json</code> exits 2 on findings and 0 when clean, and a filename typo has no <code>line_num</code> field. A filename finding is in scope only when the PR added or renamed that path; a content-only edit of a file whose misspelled name already existed is treated as pre-existing drift, same as an untouched file.</p>
+<p>The CLI is installed from a pinned GitHub release rather than wrapping the official <code>crate-ci/typos</code> action, which has no line-level diff filter. Measured against crate-ci/typos v1.52.2 (checked 2026-12-22): <code>--format json</code> exits 2 on findings and 0 when clean, and a filename typo has no <code>line_num</code> field. A filename finding is in scope only when the PR added or renamed that path; a content-only edit of a file whose misspelled name already existed is treated as pre-existing drift, same as an untouched file.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
@@ -1681,13 +1693,13 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>version</code></td>
 <td>string</td>
-<td><code>'1.49.0'</code></td>
-<td>crate-ci/typos release version to install (with or without the leading <code>v</code>). Bumping this requires bumping <code>checksums-sha256</code>.</td>
+<td><code>'1.52.2'</code></td>
+<td>crate-ci/typos release version to install (with or without the leading <code>v</code>). Bumping this version requires bumping <code>checksums-sha256</code>.</td>
 </tr>
 <tr class="even">
 <td><code>checksums-sha256</code></td>
 <td>string</td>
-<td><code>'48bd2d58e02ce713b8c0f1aa239e68ee4f7d8c551013135806e6aed3938d9e10'</code></td>
+<td><code>'3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93'</code></td>
 <td>Expected SHA-256 of the platform tarball. The default is linux x86_64 musl.</td>
 </tr>
 <tr class="odd">
