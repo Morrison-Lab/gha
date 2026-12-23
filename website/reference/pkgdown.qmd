@@ -1,0 +1,108 @@
+---
+title: "pkgdown.yml"
+---
+
+Build an R package's [pkgdown](https://pkgdown.r-lib.org/) website,
+and deploy it to the `gh-pages` branch, which GitHub Pages serves.
+It adapts the `pkgdown.yaml` example of
+[`r-lib/actions`](https://github.com/r-lib/actions).
+
+One-time setup: set Settings -> Pages -> Source to "Deploy from a branch",
+branch `gh-pages` / `(root)`.
+
+## What runs when
+
+- A pull request builds the site and keeps it as the `pkgdown-site` artifact.
+  It deploys nothing.
+- A push to the default branch, a run on a tag, and a published release
+  build the site and deploy it.
+- A manual run on another branch only builds.
+
+The build installs `pkgdown`, the package with all its dependencies,
+and the packages that `Config/Needs/website` in `DESCRIPTION` names.
+
+A deploy adds and replaces files, and deletes none,
+as in the `r-lib/actions` example.
+So a release site, a development site under `dev/`,
+and pull request previews can share the branch,
+and the page of a deleted function stays until someone removes it from `gh-pages`.
+
+## Building on the cluster
+
+With `cluster-check: true`, the site is built on a WWU CS cluster node
+through `condor-batch`,
+and the runner only submits the job and deploys the result.
+On a private repository,
+the `CI_CLUSTER_CHECK` variable turns the cluster build on too.
+Without it the build runs on a GitHub-hosted runner, never on a self-hosted one,
+because rendering on self-hosted runners is banned
+([gha#2108](https://github.com/Morrison-Lab/gha/issues/2108)).
+
+The cluster job differs from the hosted one in two ways:
+
+- It has no GitHub token,
+  so it cannot install a dependency from a private repository.
+- It installs with [remotes](https://remotes.r-lib.org/), not pak,
+  so `extra-packages` and `Config/Needs/website` may hold only
+  CRAN names and `owner/repo` references there.
+  Any other form fails the build.
+
+## Inputs
+
+| Input | Type | Default | Description |
+| --- | --- | --- | --- |
+| `path` | string | `'.'` | Path to the R package root (the directory holding `DESCRIPTION`). |
+| `extra-packages` | string | `''` | Extra R packages for the build, separated by commas or line breaks. |
+| `deploy` | boolean | `true` | Push the site to `gh-pages` from the default branch or a tag. `false` only builds it. |
+| `cluster-check` | boolean | `false` | Build on a WWU CS cluster node instead of on the runner. |
+| `cluster-runs-on` | string | `''` | Runner label for a cluster build. Empty uses `vars.CI_RUNNER_CLUSTER`, then `vars.CI_RUNNER`, on a private repository only; on a public one a cluster build with no label fails. |
+| `cluster-head` | string | `''` | Cluster head, or a space-separated list of heads. Empty spreads jobs over cse-head and csci-head, plus the csci-lab desktop pool when an image file is set. |
+| `cluster-image` | string | `''` | Apptainer image on the cluster home that the build runs in. Empty uses `vars.CI_CLUSTER_RPKG_IMAGE`. |
+| `cluster-image-file` | string | `''` | The same image on the runner, for heads without the cluster home. Empty uses `vars.CI_CLUSTER_RPKG_IMAGE_FILE`. |
+
+## Permissions
+
+Grant `contents: write` on the calling job, for the deploy.
+It is needed with `deploy: false` too,
+since a caller must grant what every job of the called workflow asks for.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/pkgdown.yml in your repo.
+#
+# Builds an R package's pkgdown website, and on the default branch deploys it
+# to the gh-pages branch, which GitHub Pages serves. A pull request only builds
+# the site and keeps it as the `pkgdown-site` artifact.
+#
+# One-time repo setup: Settings -> Pages -> Build and deployment -> Source =
+# "Deploy from a branch", branch `gh-pages` / `(root)`.
+#
+# Do NOT name a `concurrency:` group `gh-pages-main` in this caller: the
+# reusable workflow's deploy job uses it, and the two would deadlock
+# ([gha#809](https://github.com/Morrison-Lab/gha/issues/809)).
+name: pkgdown
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pkgdown:
+    # Needed for the deploy, even with `deploy: false`: the caller must grant
+    # what the deploy job asks for whether or not that job runs.
+    permissions:
+      contents: write
+    uses: Morrison-Lab/gha/.github/workflows/pkgdown.yml@v3
+    # with:
+    #   path: '.'              # package root, if not the repo root
+    #   extra-packages: ''     # extra R packages for the build
+    #   deploy: true           # false builds without deploying
+    #   cluster-check: false   # build on a WWU CS cluster node
+```
