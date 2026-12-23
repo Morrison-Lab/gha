@@ -45,7 +45,7 @@ when the pull request changes its words,
 or a line of its code, where order and indentation count too.
 A subfile, whose name starts with `_`, is part of a page.
 So a new or deleted subfile counts, and so does an include of another file.
-These do not count:
+These changes do not count:
 
 - a new page, or a deleted one;
 - text that moves from one file to another in the same pull request,
