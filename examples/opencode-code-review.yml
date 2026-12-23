@@ -11,6 +11,8 @@
 # secrets into a reusable workflow owned by the same org/user, so a
 # cross-owner caller inherits an empty token and the run fails. Without the
 # secret, reviews skip gracefully with a warning comment on each PR.
+# In a private repository the default model also needs an OpenCode Go
+# subscription (https://opencode.ai/docs/go) on that key's account.
 # Default: dispatch-triggered only.
 # Optional: uncomment pull_request for automatic review on every PR.
 #

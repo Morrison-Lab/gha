@@ -247,10 +247,18 @@ fi
 
 # gha#2709: big-pickle may be trained on what it is sent, so only a
 # repository known to be public starts on it. The stubs cannot evaluate a
-# GitHub expression, so pin its text.
-want="OPENCODE_MODEL: \${{ inputs.opencode-model || (github.event.repository.visibility == 'public' && 'opencode/big-pickle' || 'opencode-go/deepseek-v4.1-flash') }}"
-if ! grep -qF -- "$want" "$workflow"; then
+# GitHub expression, so pin its text, and the empty default without which
+# the visibility test is never reached.
+want="          OPENCODE_MODEL: \${{ inputs.opencode-model || (github.event.repository.visibility == 'public' && 'opencode/big-pickle' || 'opencode-go/deepseek-v4.1-flash') }}"
+if ! grep -qxF -- "$want" "$workflow"; then
   echo "FAIL [private-model]: the run step does not set: $want" >&2
+  exit 1
+fi
+model_default="$(awk '/^      opencode-model:$/ { on = 1; next }
+  on && /^      [a-z]/ { exit }
+  on && /^        default:/ { print $2 }' "$workflow")"
+if [[ "$model_default" != "''" ]]; then
+  echo "FAIL [private-model]: the opencode-model default is $model_default, not empty" >&2
   exit 1
 fi
 
