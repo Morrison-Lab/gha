@@ -1,0 +1,232 @@
+// Browser tests of how a node of a dependency tree answers clicks, taps, hovering and the keyboard
+// (highlight() in dependency-graph.js, gha#2472).
+//
+// Run: node --test build-dependency-graph/tests/test_highlight_clicks.mjs
+// It needs playwright or playwright-core on NODE_PATH, and a Chromium.  DG_BROWSER_CHANNEL=chrome
+// uses the installed Google Chrome.  A missing browser fails the run instead of skipping it.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { after, before, test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const SCRIPT = readFileSync(new URL('../dependency-graph.js', import.meta.url), 'utf8');
+
+// a <- b <- c, and d apart.  c is on another site whose address is unknown, so it has no link.
+const div = (page, id, more) => ({ id: `fx/${page}#${id}`, site: 'fx', page, div: id, kind: 'def', title: id, ...more });
+const NODES = [
+  div('one', 'def-a'),
+  div('one', 'def-b'),
+  div('two', 'def-d'),
+  { ...div('three', 'def-c'), id: 'other/three#def-c', site: 'other', external: true },
+];
+const [A, B, D, C] = NODES.map((n) => n.id);
+const GRAPH = { site: 'fx', pages: '', nodes: NODES, edges: [[B, A], [C, B]] };
+
+function pageHtml(id) {
+  return `<!doctype html><meta name="viewport" content="width=device-width"><body>
+<div id="${id}" data-json="dependency-graph.json"></div>
+<script src="dependency-graph.js"></script></body>`;
+}
+
+// A real server, not Playwright's request interception: Chrome's own headless mode does not
+// intercept the requests of a tab that a Ctrl-click opens.
+const server = createServer((request, response) => {
+  const path = new URL(request.url, ORIGIN).pathname;
+  const [type, body] = {
+    '/dependency-graph.js': ['text/javascript', SCRIPT],
+    '/dependency-graph.json': ['application/json', JSON.stringify({ ...GRAPH, base: ORIGIN })],
+    '/tree.html': ['text/html', pageHtml('dependency-graph-all')],
+  }[path] ?? ['text/html', '<p>a page</p>'];
+  response.writeHead(200, { 'Content-Type': type }).end(body);
+});
+
+let ORIGIN;
+let browser;
+before(async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  ORIGIN = `http://127.0.0.1:${server.address().port}/`;
+  let playwright;
+  try {
+    playwright = require('playwright');
+  } catch {
+    playwright = require('playwright-core');
+  }
+  browser = await playwright.chromium.launch({ channel: process.env.DG_BROWSER_CHANNEL || undefined });
+});
+after(async () => {
+  await browser?.close();
+  server.close();
+});
+
+/** Open a page with one tree (every node of the fixture, c included) and run `body` on it. */
+async function withTree(body, options = {}) {
+  const context = await browser.newContext(options);
+  context.setDefaultTimeout(5000);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${ORIGIN}tree.html`);
+  await page.locator('.dg-node').first().waitFor();
+  const dot = (k) => page.locator(`.dg-node[data-k="${k}"] circle`);
+  const outlined = () => page.evaluate(() => document.querySelector('.dg-on')?.getAttribute('data-k') ?? null);
+  const away = () => page.mouse.move(1, 1);
+  try {
+    await body({ page, context, dot, outlined, away });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+/** A point of the drawing that lies on no node. */
+async function background(page) {
+  const box = await page.locator('.dg-scroll svg').boundingBox();
+  return { x: box.x + 3, y: box.y + 3 };
+}
+
+test('a click pins the outline, and a second click clears it', () =>
+  withTree(async ({ page, dot, outlined, away }) => {
+    await dot(B).click();
+    assert.equal(page.url(), `${ORIGIN}tree.html`, 'a click must not follow the link');
+    await away();
+    assert.equal(await outlined(), B);
+    const classes = (k) => page.locator(`.dg-node[data-k="${k}"]`).getAttribute('class');
+    assert.match(await classes(A), /dg-anc/);
+    assert.match(await classes(C), /dg-desc/);
+    await page.waitForTimeout(600); // a new click, not the second half of a double-click
+    await dot(B).click();
+    assert.equal(await outlined(), null, 'the outline goes at once, with the pointer still on the node');
+    await away();
+    assert.equal(await outlined(), null, 'focus from the click must not keep it on');
+    await dot(B).hover();
+    assert.equal(await outlined(), B, 'hovering outlines again');
+  }));
+
+test('a click on another node moves the pin, even right after the first click', () =>
+  withTree(async ({ dot, outlined, away }) => {
+    await dot(A).click();
+    await dot(D).click();
+    await away();
+    assert.equal(await outlined(), D);
+  }));
+
+test('hovering outlines with no pin, and does not move a pin', () =>
+  withTree(async ({ dot, outlined, away }) => {
+    await dot(A).hover();
+    assert.equal(await outlined(), A);
+    await away();
+    assert.equal(await outlined(), null);
+    await dot(B).click();
+    await dot(D).hover();
+    assert.equal(await outlined(), B);
+  }));
+
+test('a click on the background clears the pin', () =>
+  withTree(async ({ page, dot, outlined }) => {
+    await dot(B).click();
+    const p = await background(page);
+    await page.mouse.click(p.x, p.y);
+    assert.equal(await outlined(), null);
+    assert.equal(page.url(), `${ORIGIN}tree.html`);
+  }));
+
+test('a click on a shaded wedge clears a pin first, and follows its link when nothing is pinned', () =>
+  withTree(async ({ page, dot, outlined }) => {
+    await page.evaluate(() => {
+      const a = document.createElementNS('http://www.w3.org/2000/svg', 'a');
+      a.setAttribute('href', 'wedge.html');
+      a.innerHTML = '<path id="wedge" d="M0 0H20V20H0Z"/>';
+      document.querySelector('.dg-scroll svg').appendChild(a);
+    });
+    await dot(B).click();
+    await page.locator('#wedge').click();
+    assert.equal(await outlined(), null);
+    assert.equal(page.url(), `${ORIGIN}tree.html`);
+    await page.waitForTimeout(600);
+    await page.locator('#wedge').click();
+    await page.waitForURL(`${ORIGIN}wedge.html`);
+  }));
+
+test('a double-click opens the definition, pinned or not', async () => {
+  for (const pinFirst of [false, true]) {
+    await withTree(async ({ page, dot }) => {
+      if (pinFirst) {
+        await dot(D).click();
+        await page.waitForTimeout(600);
+      }
+      await dot(D).dblclick();
+      await page.waitForURL(`${ORIGIN}two.html#def-d`);
+    });
+  }
+});
+
+test('a node with no link pins on a click and stays put on a double-click', () =>
+  withTree(async ({ page, dot, outlined, away }) => {
+    assert.equal(await page.locator(`.dg-node[data-k="${C}"]`).getAttribute('href'), null);
+    await dot(C).click();
+    await away();
+    assert.equal(await outlined(), C);
+    await page.waitForTimeout(600);
+    await dot(C).dblclick();
+    await page.waitForTimeout(200);
+    assert.equal(page.url(), `${ORIGIN}tree.html`);
+    assert.equal(await outlined(), null, 'a double-click counts as one click for the pin');
+  }));
+
+test('a Ctrl-click and a middle-click open a new tab and pin nothing', async () => {
+  for (const options of [{ modifiers: ['ControlOrMeta'] }, { button: 'middle' }]) {
+    await withTree(async ({ page, context, dot, outlined, away }) => {
+      const [tab] = await Promise.all([context.waitForEvent('page'), dot(D).click(options)]);
+      await tab.waitForURL(`${ORIGIN}two.html#def-d`);
+      assert.equal(page.url(), `${ORIGIN}tree.html`);
+      await away();
+      assert.equal(await outlined(), null);
+    });
+  }
+});
+
+test('tabbing to a node outlines it, over a pin too, and Enter opens it', () =>
+  withTree(async ({ page, dot, outlined, away }) => {
+    await dot(C).click();
+    await away();
+    const target = page.locator(`.dg-node[data-k="${D}"]`);
+    for (let i = 0; i < 30 && !(await target.evaluate((x) => x === document.activeElement)); i++) {
+      await page.keyboard.press('Shift+Tab');
+    }
+    assert.equal(await outlined(), D);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(`${ORIGIN}two.html#def-d`);
+  }));
+
+test('the pin shows again when keyboard focus leaves the tree', () =>
+  withTree(async ({ page, outlined, dot, away }) => {
+    await dot(C).click();
+    await away();
+    for (let i = 0; i < 30 && (await outlined()) === C; i++) await page.keyboard.press('Shift+Tab');
+    assert.notEqual(await outlined(), C);
+    await page.evaluate(() => document.activeElement.blur());
+    assert.equal(await outlined(), C);
+  }));
+
+test('on a touch screen the first tap outlines, a tap off the nodes clears, and a second tap opens', () =>
+  withTree(async ({ page, dot, outlined }) => {
+    await dot(D).tap();
+    assert.equal(await outlined(), D);
+    assert.equal(page.url(), `${ORIGIN}tree.html`);
+    const p = await background(page);
+    await page.touchscreen.tap(p.x, p.y);
+    assert.equal(await outlined(), null);
+    await dot(D).tap();
+    await dot(D).tap();
+    await page.waitForURL(`${ORIGIN}two.html#def-d`);
+  }, { hasTouch: true, isMobile: true, viewport: { width: 800, height: 900 } }));
+
+test('the legend names the gestures', () =>
+  withTree(async ({ page }) => {
+    const text = await page.locator('.dg-frame').innerText();
+    assert.match(text, /Click it to keep the outline on/);
+    assert.match(text, /Double-click it, or click it with Ctrl or Cmd held down, to open it/);
+    assert.doesNotMatch(text, /click it to open the page/);
+  }));

@@ -43,6 +43,19 @@ Every definition and result div then ends with a "Dependencies" block, folded by
 It holds one graph focused on that div, read top to bottom: prerequisites above, postrequisites below, two levels each way.
 Each box takes the color of its div type, matching the notes' div colors.
 
+In every graph, hovering over a box or dot, or tabbing to it, outlines what it uses in solid blue and what uses it in dashed orange.
+
+| Gesture on a box or dot | Mouse or pen | Touch |
+| --- | --- | --- |
+| Click or tap | Keeps the outline on | Keeps the outline on |
+| Second, separate click or tap | Turns the outline off | Opens the definition |
+| Double-click | Opens the definition | As two taps |
+| Ctrl-click, Cmd-click, or middle-click | Opens the definition in a new tab | |
+
+A click or tap on the background also turns the outline off.
+While an outline is kept on, hovering changes nothing, so a chain can be followed across the tree.
+Tabbing to a node still outlines that node, and Enter opens it.
+
 Optional: an element with id `dependency-graph-page` gets one more folded block, a graph of every definition and result on that page.
 An element with id `dependency-graph-prereqs` gets a folded graph of every definition and result on other pages that its page builds on.
 An element with id `dependency-graph-site` gets one tree of every definition and result on the site.
