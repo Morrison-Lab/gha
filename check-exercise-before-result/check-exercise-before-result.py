@@ -17,9 +17,10 @@ comments are skipped. A result block passes when the two blocks before it are an
 exercise and then a solution. Several ``_exr-``/``_sol-`` pairs in a row are
 fine: only the last pair is looked at.
 
-What is checked: only a result whose source file has a line a diff adds (for
-an include, the included file; for an inline div, the chapter itself). The
-escape hatch is ``<!-- check-exercise-before-result: allow -->`` on the first
+What is checked: only a result a diff adds a line to. For an include that is
+any line of the included file, and for an inline div any line from its opening
+to its closing fence, so an edit elsewhere in a chapter leaves its older results
+alone. The escape hatch is ``<!-- check-exercise-before-result: allow -->`` on the first
 line of the result's file or div, for a result that no exercise can precede
 (a restated textbook theorem, say).
 
@@ -80,6 +81,7 @@ class Block(NamedTuple):
     kind: str
     path: str     # file holding the block's source
     line: int     # 1-based line of the block's first line in that file
+    end: int      # 1-based line of its last line; 0 for a whole included file
     inline: bool  # True when the block is a div written in the chapter itself
 
 
@@ -119,6 +121,7 @@ def blocks_of(path: str, root_dir: str, depth: int = 0) -> List[Block]:
     out: List[Block] = []
     fence: Optional[Tuple[str, int]] = None
     nest = 0
+    open_div = -1  # index in ``out`` of the top-level div not yet closed
     in_comment = False
     for idx, text in enumerate(lines):
         # A "<!--" inside a code fence is code, not a comment.
@@ -137,15 +140,20 @@ def blocks_of(path: str, root_dir: str, depth: int = 0) -> List[Block]:
             if dm.group(2):
                 if nest == 0:
                     idm = DIV_ID_RE.search(QUOTED_RE.sub("", dm.group(2)))
-                    out.append(Block(idm.group(1) if idm else "other", path, idx + 1, True))
+                    open_div = len(out)
+                    # An unclosed div runs to the end of the file.
+                    out.append(Block(idm.group(1) if idm else "other", path, idx + 1,
+                                     len(lines), True))
                 nest += 1
             elif nest:
                 nest -= 1
+                if nest == 0:
+                    out[open_div] = out[open_div]._replace(end=idx + 1)
             continue
         if nest:
             continue
         if HEADING_RE.match(text):
-            out.append(Block("heading", path, idx + 1, True))
+            out.append(Block("heading", path, idx + 1, idx + 1, True))
             continue
         for inc in INCLUDE_RE.finditer(text):
             target = inc.group(1)
@@ -156,7 +164,7 @@ def blocks_of(path: str, root_dir: str, depth: int = 0) -> List[Block]:
             if not os.path.exists(target_path):
                 target_path = os.path.normpath(os.path.join(root_dir, target))
             if kind in RESULT_KINDS + ("exr", "sol") or not os.path.exists(target_path) or depth >= 3:
-                out.append(Block(kind, target_path, 1, False))
+                out.append(Block(kind, target_path, 1, 0, False))
             else:
                 out.extend(blocks_of(target_path, root_dir, depth + 1))
     return out
@@ -175,6 +183,14 @@ def unpaired_results(blocks: List[Block], lines_of) -> List[Block]:
             continue
         bad.append(blk)
     return bad
+
+
+def is_touched(blk: Block, added: Dict[str, Set[int]]) -> bool:
+    """Whether a diff adds a line to the block itself, not just to its file."""
+    numbers = added.get(os.path.normpath(blk.path), set())
+    if not blk.end:
+        return bool(numbers)
+    return any(blk.line <= number <= blk.end for number in numbers)
 
 
 # -- Git plumbing ------------------------------------------------------------
@@ -203,12 +219,12 @@ def _lines_of(path: str) -> Optional[List[str]]:
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool) -> Report:
-    """Check results in changed files since ``base_ref``, or all when whole-tree."""
+    """Check results with a line added since ``base_ref``, or all when whole-tree."""
     paths = diffscope.git_paths(["ls-files", "--", *globs])
     if paths is None:
         return Report([], 0, True)
     tracked = [r for r in paths if not diffscope.ignored(r, ignores)]
-    changed: Optional[Set[str]] = None
+    touched: Optional[Dict[str, Set[int]]] = None
     if not whole_tree:
         if not base_ref:
             return Report([], 0, True)
@@ -220,7 +236,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], 0, True)
         added, _deleted = diffscope.parse_diff(diff)
-        changed = {os.path.normpath(p) for p, nums in added.items() if nums}
+        touched = {os.path.normpath(p): set(nums) for p, nums in added.items()}
 
     findings: List[Finding] = []
     seen: Set[Tuple[str, int]] = set()
@@ -231,7 +247,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             key = (os.path.normpath(blk.path), blk.line)
             if key in seen:
                 continue
-            if changed is not None and os.path.normpath(blk.path) not in changed:
+            if touched is not None and not is_touched(blk, touched):
                 continue
             seen.add(key)
             findings.append(Finding(os.path.normpath(blk.path), blk.line, blk.kind))
@@ -255,7 +271,7 @@ def main() -> int:
               f"reflag every result the corpus already carries).")
         return 0
 
-    scope = "whole tree" if whole_tree else f"files changed since {base_ref}"
+    scope = "whole tree" if whole_tree else f"results with a line added since {base_ref}"
     print(f"Examined {report.files} chapter(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for finding in report.findings:

@@ -28,8 +28,10 @@ With several pairs in a row, only the last pair is read.
 
 ## Scope
 
-Only a result whose source file has a line that a diff adds is reported:
-the included file for an include, the chapter itself for an inline div.
+Only a result that a diff adds a line to is reported:
+any line of the included file for an include,
+and any line from the opening to the closing fence for an inline div.
+An edit elsewhere in a chapter does not report the older results in it.
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning.
 Set `whole-tree: true` to check every result,
@@ -54,7 +56,7 @@ to `.github/workflows/` in your repository.
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
 | `paths-ignore` | empty | Comma- or newline-separated glob patterns to skip |
 | `fail` | `true` | Fail the workflow on a finding instead of warning |
-| `whole-tree` | `false` | Check every result, not only changed ones |
+| `whole-tree` | `false` | Check every result, not only those with an added line |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; self-hosted only for a private repository |
 | `python-version` | `3.x` | Python version to set up |
 
