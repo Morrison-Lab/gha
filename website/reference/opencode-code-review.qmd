@@ -175,6 +175,22 @@ gives "(none)" as its active and blocked work.
 
 A missing API key skips with an `OpenCode review skipped` notice instead.
 
+A run whose every attempt reaches the account's usage limit,
+with no fallback model left to try,
+is waived rather than failed
+([psw#908](https://github.com/Morrison-Lab/psw/pull/908)).
+It posts an `OpenCode review waived:` note that quotes the CLI's reason,
+such as when the limit resets.
+`review / review` passes and `review / require-review` is skipped,
+as the Claude review does when its quota is exhausted.
+The run emits notices rather than warnings,
+so a caller's annotation gate stays green.
+Any other failure still fails both checks:
+a hang, an authorization error,
+or running out of attempts with a fallback model untried.
+`ai-code-review.yml` reads a waived run as not delivered
+and falls back to another reviewer.
+
 ## Concurrency
 
 Do not declare a top-level `concurrency:` block in your caller workflow.
