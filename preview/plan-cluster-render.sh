@@ -18,7 +18,7 @@ assign=""
 for name in PROJECT_PATH RENDER_PROFILE OUTPUT_DIR FORMATS SKIP_DOCX \
   DOCX_TRACKED_CHANGES TINYTEX HAS_LABEL_PDF HAS_LABEL_DOCX \
   HAS_LABEL_REVEALJS SETUP_JULIA INCREMENTAL_MODE INCREMENTAL_PAGES \
-  PER_FILE_FORMATS; do
+  PER_FILE_FORMATS PER_FILE_PAGES; do
   assign+=" $name=$(printf '%q' "${!name}")"
 done
 # The image has its own R library, so install the caller's `r-packages` that

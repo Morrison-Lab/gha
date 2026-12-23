@@ -257,6 +257,45 @@ def test_incremental_plan_renders_per_file_formats_per_page(tmp_path, render_scr
     assert per_file_calls(record) == []
 
 
+def listed_pages(tmp_path):
+    listed = tmp_path / "listed.txt"
+    listed.write_text("chapters/a.qmd\nchapters/sample.qmd\n", encoding="utf-8")
+    return str(listed)
+
+
+def test_listed_pages_replace_the_whole_per_file_pass(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="default", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script), HAS_LABEL_PDF="true",
+        PER_FILE_PAGES=listed_pages(tmp_path),
+    )
+    assert to_formats(renders) == [None, "pdf", "pdf"]
+    assert [line.split()[1] for line in renders] == [
+        ".", "./chapters/a.qmd", "./chapters/sample.qmd"]
+    assert per_file_calls(record) == []
+
+
+def test_listed_pages_need_the_label(tmp_path, render_script):
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="default", PER_FILE_FORMATS="pdf",
+        PER_FILE_PAGES=listed_pages(tmp_path),
+    )
+    assert to_formats(renders) == [None]
+
+
+def test_listed_pages_render_when_nothing_is_stale(tmp_path, render_script):
+    """A label added with no new commit leaves the incremental plan empty."""
+    pages = tmp_path / "pages.txt"
+    pages.write_text("", encoding="utf-8")
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="default", PER_FILE_FORMATS="pdf",
+        HAS_LABEL_PDF="true", INCREMENTAL_MODE="incremental",
+        INCREMENTAL_PAGES=str(pages), PER_FILE_PAGES=listed_pages(tmp_path),
+    )
+    assert to_formats(renders) == ["pdf", "pdf"]
+
+
 # Like Quarto, each format's render writes its own libraries under
 # `site_libs` and deletes the ones it does not use.
 PRUNING_QUARTO = STUB_QUARTO + """

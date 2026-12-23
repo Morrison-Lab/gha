@@ -120,6 +120,16 @@ inputs:
       `preview:docx` or `skip-docx: false`. An incremental preview renders
       each changed page in these formats. Empty (default) renders none.
     default: ''
+  per-file-sample-pages:
+    description: >-
+      Whitespace-separated project-relative pages. When set, the
+      `per-file-formats` pass builds only the pages the PR changes, up to
+      `incremental-max-pages` of them, plus these pages. A page does not need
+      to declare the format, so a site that publishes no PDF can still preview
+      one with `preview:pdf` (lds#4155). The sample pages show the effect of a
+      changed filter or style, which changes no page. Empty (default) builds
+      every page that declares the format.
+    default: ''
   fail-on-render-warning:
     description: >-
       Fail the build if the render log holds a warning that
@@ -795,6 +805,25 @@ runs:
         OUTPUT_DIR: ${{ inputs.output-dir }}
       run: bash "$GITHUB_ACTION_PATH/plan-incremental-render.sh"
 
+    # The changed pages come from the PR's base, not from the cached commit the
+    # incremental plan compares with: a label added with no new commit leaves
+    # nothing stale, and a full render lists no page (lds#4155).
+    - name: List the pages for the per-file formats
+      if: github.event.action != 'closed' && inputs.per-file-formats != '' && inputs.per-file-sample-pages != ''
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        SAMPLE_PAGES: ${{ inputs.per-file-sample-pages }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        RENDER_PROFILE: ${{ inputs.render-profile }}
+        PAGE_DEPENDENCIES: ${{ inputs.incremental-page-dependencies }}
+        MAX_PAGES: ${{ inputs.incremental-max-pages }}
+      run: |
+        # The incremental plan leaves its `quarto inspect` output here; without
+        # it, the script reads the project's `render` list.
+        INSPECT_JSON="$RUNNER_TEMP/quarto-inspect.json" PROJECT_DIR="$PWD" \
+          python3 "$GITHUB_ACTION_PATH/list-per-file-pages.py"
+
     # The save below skips a build that changed nothing in `_freeze`: no page
     # re-executed, so the cache already holds this build's results (gha#1529).
     - name: Fingerprint Quarto freeze before the render
@@ -885,6 +914,7 @@ runs:
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/../quarto-publish/redirect-stubs.py
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_PAGES: ${{ inputs.per-file-sample-pages != '' && format('{0}/_per_file_pages.txt', inputs.path) || '' }}
         PER_FILE_SCRIPT: ${{ github.action_path }}/../quarto-publish/render-per-file.py
         RENDER_SCRIPT: ${{ github.action_path }}/render-site.sh
         # A slot caps the renders running at once on a self-hosted host (gha#2062).
@@ -912,6 +942,7 @@ runs:
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_PAGES: ${{ inputs.per-file-sample-pages != '' && format('{0}/_per_file_pages.txt', inputs.path) || '' }}
         R_PACKAGES: ${{ inputs.use-renv != 'true' && steps.r-packages.outputs.packages || '' }}
       run: bash "$GITHUB_ACTION_PATH/plan-cluster-render.sh"
 

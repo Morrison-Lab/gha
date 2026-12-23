@@ -193,18 +193,23 @@ for fmt in ${PER_FILE_FORMATS:-}; do
   fi
 done
 
+# Render one page in each wanted per-file format: one file per process.
+render_per_file_formats() {
+  local page="$1" fmt
+  for fmt in "${PER_FILE_LIST[@]}"; do
+    if skip_stub_target "$PROJECT_PATH/$page" "$fmt"; then continue; fi
+    quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
+    stage_site_libs
+  done
+}
+
 if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
   # The output directory already holds the deployed site, libraries included.
   stage_site_libs
   while IFS= read -r page || [ -n "$page" ]; do
     [ -n "$page" ] || continue
     render_target "$PROJECT_PATH/$page" false
-    # Rendering one page is already one file per process.
-    for fmt in "${PER_FILE_LIST[@]}"; do
-      if skip_stub_target "$PROJECT_PATH/$page" "$fmt"; then continue; fi
-      quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
-      stage_site_libs
-    done
+    [ -n "${PER_FILE_PAGES:-}" ] || render_per_file_formats "$page"
     # Quarto files a page's frozen result by output extension, so html and
     # revealjs share `execute-results/html.json`. A project render executes
     # the page once and reuses that result, but a one-page render executes
@@ -215,9 +220,15 @@ if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
   done < "$INCREMENTAL_PAGES"
 else
   render_target "$PROJECT_PATH" true
-  if [ ${#PER_FILE_LIST[@]} -gt 0 ]; then
+  if [ ${#PER_FILE_LIST[@]} -gt 0 ] && [ -z "${PER_FILE_PAGES:-}" ]; then
     QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" "${PER_FILE_LIST[@]}" 2>&1 | tee -a "$LOG_FILE"
     stage_site_libs
   fi
+fi
+# `per-file-sample-pages` names the pages itself (list-per-file-pages.py).
+if [ -n "${PER_FILE_PAGES:-}" ] && [ ${#PER_FILE_LIST[@]} -gt 0 ]; then
+  while IFS= read -r page || [ -n "$page" ]; do
+    [ -z "$page" ] || render_per_file_formats "$page"
+  done < "$PER_FILE_PAGES"
 fi
 restore_site_libs
