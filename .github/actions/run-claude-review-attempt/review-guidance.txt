@@ -70,8 +70,11 @@ div can be linked to and read without the ones before it (gha#1957;
 psw's "Do not presuppose what the reader has not encountered"). So
 "James et al. writes the relationship between them as" in a
 solution whose "them" is named only in the exercise is a finding:
-name the noun. It is blocking in the div's first sentence and a
-suggestion elsewhere. Do not flag a pronoun whose antecedent comes
+name the noun. Here a div is one with an id, or a solution or
+proof div; any other wrapper (`.notes`, `.content-visible`, a
+callout, a tabset) is part of the text around it. The finding is
+blocking in the div's first sentence and a suggestion elsewhere.
+Do not flag a pronoun whose antecedent comes
 earlier in the same sentence or in the div's title, a pronoun that
 points ahead within its sentence ("When it converges, the sequence
 ..."), or "it" with no referent ("it follows that", "it is
