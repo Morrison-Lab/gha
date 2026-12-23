@@ -1,7 +1,7 @@
 # Copy to .github/workflows/lint-workflows.yml in your repo.
 # Audits GitHub Actions workflows and composite actions with actionlint
-# (syntax/semantics) and zizmor (security). Only contents:read is needed
-# (the default), so no permissions block is required.
+# (syntax/semantics) and zizmor (security).
+# It needs only contents: read, granted on the job.
 name: Lint Workflows
 
 on:
@@ -11,8 +11,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   lint:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/lint-workflows.yml@v3
     # with:
     #   path: '.'                       # root path to audit
