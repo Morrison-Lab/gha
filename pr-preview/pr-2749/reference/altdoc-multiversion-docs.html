@@ -1607,8 +1607,11 @@ cookieconsent.run({
   <li><a href="#where-the-site-root-points" id="toc-where-the-site-root-points" class="nav-link" data-scroll-target="#where-the-site-root-points">Where the site root points</a></li>
   <li><a href="#showing-which-version-a-reader-is-on" id="toc-showing-which-version-a-reader-is-on" class="nav-link" data-scroll-target="#showing-which-version-a-reader-is-on">Showing which version a reader is on</a></li>
   <li><a href="#retired-version-directories" id="toc-retired-version-directories" class="nav-link" data-scroll-target="#retired-version-directories">Retired version directories</a></li>
+  <li><a href="#addresses-in-the-pages" id="toc-addresses-in-the-pages" class="nav-link" data-scroll-target="#addresses-in-the-pages">Addresses in the pages</a>
+  <ul class="collapse">
   <li><a href="#a-site-that-moved" id="toc-a-site-that-moved" class="nav-link" data-scroll-target="#a-site-that-moved">A site that moved</a></li>
   <li><a href="#canonical-urls" id="toc-canonical-urls" class="nav-link" data-scroll-target="#canonical-urls">Canonical URLs</a></li>
+  </ul></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
   </ul>
@@ -1816,23 +1819,27 @@ cookieconsent.run({
 </ul>
 <p>The pairs are explicit rather than derived from whichever version this build deployed, so <code>/main/</code> resolves to the same place after a release build as after a default-branch build.</p>
 </section>
-<section id="a-site-that-moved" class="level2">
-<h2 class="anchored" data-anchor-id="a-site-that-moved">A site that moved</h2>
+<section id="addresses-in-the-pages" class="level2">
+<h2 class="anchored" data-anchor-id="addresses-in-the-pages">Addresses in the pages</h2>
+<p>The rendered pages name the site’s own address in links and in a canonical tag.</p>
+<section id="a-site-that-moved" class="level3">
+<h3 class="anchored" data-anchor-id="a-site-that-moved">A site that moved</h3>
 <p>When a site moves to another address, such as a new owner’s, the sources of its old release tags still name the old one, and a tag cannot change. List the old addresses in <code>legacy-base-urls</code>, one per line:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">legacy-base-urls</span><span class="kw">: </span><span class="ch">|</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  https://old-owner.github.io/repo/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>After the render, each link to one of them in an <code>*.html</code> page points at the same path under the current docs base URL. An address counts only as a whole: <code>https://old-owner.github.io/repo</code> does not match in <code>.../repo2/</code>. List the <code>http://</code> form too if the pages use it.</p>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  https://old-owner.example.org/repo/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>After the render, each link to one of them in an <code>*.html</code> page points at the same path under the current docs base URL. An address counts only as a whole: <code>https://old-owner.example.org/repo</code> does not match in <code>.../repo2/</code>. List the <code>http://</code> form too if the pages use it.</p>
 <p>The rewrite covers what a build renders. Archives already on the deploy branch keep their old links until a new build of that version replaces them.</p>
 <p><code>legacy-paths</code> is for a different case: it redirects old paths on the site’s own address, and cannot change a link to another address.</p>
 </section>
-<section id="canonical-urls" class="level2">
-<h2 class="anchored" data-anchor-id="canonical-urls">Canonical URLs</h2>
+<section id="canonical-urls" class="level3">
+<h3 class="anchored" data-anchor-id="canonical-urls">Canonical URLs</h3>
 <p>This workflow deploys the same rendered site to several paths — <code>/dev/</code>, <code>/latest-tag/</code>, <code>/vX.Y.Z/</code>, and <code>/pr-preview/pr-&lt;N&gt;/</code>. Without a signal saying which copy is authoritative, a search engine sees the same page many times over, and an archive or <code>/dev/</code> can outrank <code>/latest-tag/</code> — landing a reader on documentation for a version they are not running.</p>
 <p>Every indexable page therefore gets a <code>&lt;link rel="canonical"&gt;</code> pointing at its <code>/latest-tag/</code> equivalent, injected after the render and before any deploy. Nothing needs configuring; the URL is derived from <code>docs-base-url</code> (or from the repository, when that input is empty).</p>
 <p>Two behaviours are worth knowing about.</p>
 <p><strong>A canonical is only emitted when the target exists.</strong> A page that is new on the default branch has no <code>/latest-tag/</code> counterpart yet, so it names its own deployed URL instead. Pointing a canonical at a URL that 404s is worse than emitting none: it asks the indexer to credit a page that is not there. The set of pages currently under <code>/latest-tag/</code> is read from the deploy branch at build time rather than assumed.</p>
 <p><strong>PR previews are marked <code>noindex</code> rather than canonicalized.</strong> A preview is ephemeral and is not the authoritative copy of anything, so the correct request is “do not index this” rather than “index that other page instead”.</p>
 <p><code>404.html</code> is left untagged, since canonicalizing the page served for missing URLs would point every miss at a real page. A page that already carries a canonical — one written by hand, or emitted by a future Quarto release — is left alone rather than double-tagged.</p>
+</section>
 </section>
 <section id="permissions" class="level2">
 <h2 class="anchored" data-anchor-id="permissions">Permissions</h2>
@@ -1875,7 +1882,7 @@ cookieconsent.run({
 <span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">dispatch-version</span><span class="kw">:</span><span class="at"> ${{ github.event.inputs.version }}</span></span>
 <span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">dispatch-release-tag</span><span class="kw">:</span><span class="at"> ${{ github.event.inputs.release_tag }}</span></span>
 <span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a><span class="co">      # legacy-paths: main=dev     # keep pre-migration /main/ links working</span></span>
-<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a><span class="co">      # legacy-base-urls: https://old-owner.github.io/repo/</span></span>
+<span id="cb4-35"><a href="#cb4-35" aria-hidden="true" tabindex="-1"></a><span class="co">      # legacy-base-urls: https://old-owner.example.org/repo/</span></span>
 <span id="cb4-36"><a href="#cb4-36" aria-hidden="true" tabindex="-1"></a><span class="co">      # root-landing-target: latest-tag  # root redirects to released docs</span></span>
 <span id="cb4-37"><a href="#cb4-37" aria-hidden="true" tabindex="-1"></a><span class="co">      # version-dropdown-title-template: 'Version: {version}'</span></span>
 <span id="cb4-38"><a href="#cb4-38" aria-hidden="true" tabindex="-1"></a><span class="co">      # version-in-navbar-title: false</span></span>
