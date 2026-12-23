@@ -597,6 +597,17 @@ def test_check_passes_on_generated_file(project, capsys):
     assert "2 answer(s) removed" in capsys.readouterr().out
 
 
+@needs_quarto
+def test_check_prints_all_answers_in_one_pandoc_call(project, monkeypatch):
+    """One call each for the student text, the questions, and the answers (gha#2702)."""
+    assert generate() == 0
+    calls = []
+    real = check_student_qmd.plain
+    monkeypatch.setattr(check_student_qmd, "plain", lambda *a: calls.append(a) or real(*a))
+    assert check() == 0
+    assert len(calls) == 3
+
+
 # Each negative control: (id, how to damage the student file, expected message).
 def _append(extra):
     return lambda text: text + extra

@@ -230,6 +230,9 @@ runs:
     # A student renders the file on their own machine, outside the project,
     # so render each one alone in an empty directory: anything it still needs
     # from the repository fails here rather than on the student's machine.
+    # One `quarto render` call takes them all, because starting Quarto costs
+    # more than rendering one of these files (gha#2702). Quarto renders each
+    # file in its own directory, and stops with an error at the first that fails.
     - name: Render each student .qmd file on its own
       if: inputs.render == 'true'
       shell: bash
@@ -238,10 +241,12 @@ runs:
         INPUT_RENDER_TO: ${{ inputs.render-to }}
       run: |
         set -euo pipefail
+        files=()
         while IFS= read -r f; do
           dir=$(mktemp -d)
           cp "$f" "$dir/"
-          echo "::group::quarto render $(basename "$f")"
-          (cd "$dir" && quarto render "$(basename "$f")" --to "$INPUT_RENDER_TO")
-          echo "::endgroup::"
+          files+=("$dir/$(basename "$f")")
         done < "$LIST"
+        # Away from the repository, whose _quarto.yml a render there would read.
+        cd "$(mktemp -d)"
+        quarto render "${files[@]}" --to "$INPUT_RENDER_TO"
