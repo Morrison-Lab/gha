@@ -58,6 +58,8 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   tell patterns and density.
 - `check-bibliography-dois.yml` confirms BibTeX entries have DOIs that resolve
   and match CrossRef metadata.
+- `check-csv-width.yml` flags a row of a changed CSV file
+  that is not as wide as the header, such as a row with an unquoted comma.
 - `check-junk-files.yml` fails when the repository **tracks** operating-system
   or editor detritus -- a `.DS_Store`, an AppleDouble `._*` sidecar, an
   `.Rhistory` or `.RData`. It reports each file, the `git rm --cached` line

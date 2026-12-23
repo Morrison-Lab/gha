@@ -1,0 +1,100 @@
+---
+title: "check-csv-width.yml"
+---
+
+Diff-scoped check that flags a CSV row
+whose number of fields differs from the header's.
+
+A comma inside a field splits it in two unless the field is quoted,
+so a row can hold five fields under a header of four.
+Readers then drop or shift the extra field.
+[One such row in lds](https://github.com/Morrison-Lab/lds/pull/2220) passed CI,
+because the only warning came from a chunk whose output was hidden
+([gha#1801](https://github.com/Morrison-Lab/gha/issues/1801)).
+
+## What it flags
+
+- A row with more or fewer fields than the header,
+  which is the first row that is not blank.
+- A row that cannot be read as CSV,
+  such as one with a double quote that never closes.
+  The rows after it are not checked.
+
+A blank row, or one of only spaces and tabs, is skipped.
+A comma, a line end, or a doubled quote inside a quoted field
+is part of the field.
+An empty field counts,
+so a row that ends in a comma has one more field than it seems to.
+
+Each finding names the file, the row, and both counts.
+A file's first five are annotated, and the rest are counted.
+
+Writers: put double quotes around a field that holds a comma,
+such as `"a, b"`.
+Reviewers: the check compares widths only,
+so read whether each value sits under the right header.
+
+## Scope
+
+The check reads the CSV files that a pull request adds, edits, or moves.
+It reads each one whole,
+because an edit to the header changes what every row should hold.
+A malformed file that the pull request leaves alone is not reported.
+
+Only files whose names end in `.csv` are read, whatever `globs` matches.
+A file that is not one plain table needs `paths-ignore`:
+an export with title rows above its header,
+or a file that separates its fields with semicolons.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of reading every file.
+Set `whole-tree: true` to read every file on purpose.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.csv'` | Space-separated git pathspecs of the files to read (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a row is not as wide as its header. Set `false` for warnings only. |
+| `whole-tree`     | boolean | `false` | Read every CSV file, not only the ones a PR changes. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-csv-width.yml in your repo.
+# Diff-scoped check: reads each CSV file a PR changes and flags a row that is
+# not as wide as the header, such as a row with an unquoted comma.
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check CSV row widths
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-csv-width.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'data/*.csv'                     # pathspecs to read (recursive)
+      # paths-ignore: 'data/raw/**'             # skip files with title rows
+      # fail: false                             # warn only (defaults to true)
+```
+
+See
+[`examples/check-csv-width.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-csv-width.yml)
+for the full caller stub.

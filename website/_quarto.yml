@@ -141,6 +141,7 @@ website:
           - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
           - reference/check-orphaned-submodules.qmd
+          - reference/check-csv-width.qmd
           - reference/check-sources-record.qmd
           - reference/check-visualization-figures.qmd
           - reference/check-geometric-figures.qmd
