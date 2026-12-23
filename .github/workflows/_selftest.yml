@@ -5130,6 +5130,53 @@ jobs:
           [ "$rc" -eq 0 ] || exit 1
           echo "install-gha-scripts refused both a path-bearing name and a bare dot-dot name."
 
+  # The reusable workflow's `uses: Morrison-Lab/gha/check-orphaned-submodules@v3`
+  # does not resolve until the tag slides past the merge, so exercise the local
+  # composite (gha#2671).
+  orphaned-submodules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run check-orphaned-submodules unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-orphaned-submodules/tests/ -q
+      - name: Check this repository, which has no submodules
+        uses: ./check-orphaned-submodules
+      - name: Record a submodule that .gitmodules does not list
+        shell: bash
+        run: git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),_ci-orphan"
+      - name: Check again, expecting a failure
+        id: orphan-expected-failure
+        continue-on-error: true
+        uses: ./check-orphaned-submodules
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.orphan-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-orphaned-submodules to fail on an orphan, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # Proves the input reaches the script, since the default blocks.
+      - name: Check again with a warning only
+        uses: ./check-orphaned-submodules
+        with:
+          fail: 'false'
+      # An orphan left in the index makes checkout's cleanup warn.
+      - name: Remove the orphan
+        if: always()
+        shell: bash
+        run: git update-index --force-remove _ci-orphan
+
   # check-junk-files is brand new, so (like check-secrets above) it does not
   # exist at the released `@v2` tag its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-junk-files@v3` step resolves against yet.
