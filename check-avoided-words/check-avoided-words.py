@@ -3,7 +3,7 @@
 r"""
 Flag words and phrases that a style source advises against, in prose.
 
-Fourteen rules; the first three each have a source that was read (psw#418),
+Fifteen rules; the first three each have a source that was read (psw#418),
 and the rest are psw's own (psw#427, psw#442) or a lab reviewer's (gha#1402,
 gha#1568):
 
@@ -60,6 +60,13 @@ gha#1568):
   turns ..." or a link whose whole text is "softmax". psw's word-choice page
   asks for "the sigmoid function". "The logit of $p$", a value, passes, and so
   does "also called the sigmoid". Warn-only while in trial.
+
+- **function names clipped to a noun** (gha#2693): "a minimizer of the loss",
+  "the density is defined for". The names are loss, objective, cost, penalty,
+  and density, which can also name a value ("the loss of one observation") or
+  an everyday cost, so the rule reads the words around the noun and flags only
+  what fits a function. psw's word-choice page asks for "the loss function".
+  Warn-only while in trial.
 
 - **definition crossrefs used as nouns**: "a", "an", "the", or a form of "be"
   right before `@def-x`, as in "which is @def-affine-map with ...", which
@@ -337,6 +344,32 @@ FUNCNAME_RE = re.compile(
     r"|squashes|approaches|and|or|at|to|that|which|whose|in|on|with|as|by|for)\b))"
 )
 
+# The same rule for a name that is also an everyday noun or a value (gha#2693):
+# "the loss of 0.3" and "the cost of each mistake" are right as they are. So
+# the noun counts only beside words that fit the function and not one value:
+# "minimizer of the loss", "the cost is convex", "the penalty has contours".
+_FUNCTION_NOUN = r"(?:loss|objective|cost|penalty|density)"
+_THE_NOUN = r"the [*_]{0,2}" + _FUNCTION_NOUN + r"[*_]{0,2}(?![\w'\u2019-])"
+# What a function has and a number does not.
+_FUNCTION_PART = (
+    r"(?:gradients?|(?:partial )?derivatives?|Hessians?|minimizers?|maximizers?"
+    r"|minimum|minima|maximum|maxima|contours?|level sets?|graph|domain"
+    r"|convexity|curvature|kernel|integral)"
+)
+CLIPPED_RE = re.compile(
+    r"(?i)(?<![\"\u201c\w])(?P<phrase>"
+    r"(?:" + _FUNCTION_PART + r" of|definitions? of|links? to"
+    r"|differentiat(?:es?|ed|ing)|integrat(?:es?|ed|ing)) " + _THE_NOUN +
+    # Not "the loss function", "the penalty term", or "the loss of one row".
+    r"(?=\s*(?:$|[.,;:)]|M\b|of @|(?:is|are|was|has|and|or|at|to|that|which"
+    r"|with|as|by|for|in|on|over|alone|itself)\b))"
+    r"|" + _THE_NOUN + r"(?: M)? (?:"
+    r"(?:is|was|stays|remains) (?:(?:not|also|always|strictly|strongly|a|an) )*"
+    r"(?:convex|concave|differentiable|continuous|smooth|unimodal|paraboloid"
+    r"|quadratic(?! (?:in the number|when))|defined (?:for|on|at|over|everywhere))"
+    r"|has (?:[\w-]+ ){0,3}" + _FUNCTION_PART + r")\b)"
+)
+
 
 def _mask_counterexample(masked: str) -> str:
     """Blank a line that a cross mark shows as a counterexample."""
@@ -353,7 +386,7 @@ def _plain_sentence(masked: str) -> str:
 ALWAYS_FAIL = frozenset({"parenref", "thing", "vague"})
 # Rules in their trial period: a finding is a warning and never fails the run
 # (gha#1570: warn-only first; promote after several PRs with no false positive).
-WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract", "funcname"})
+WARN_ONLY = frozenset({"gaussian", "optional", "intercept", "nounref", "add-subtract", "funcname", "clipped"})
 RULES = (
     ("position", POSITION_RE,
      'Refer to a place in the document by its label, not "above" or "below"; '
@@ -431,6 +464,11 @@ RULES = (
      'is about the function; "the logit of $p$" names a value and passes (psw, '
      "\"Name a function with the word 'function'\"; gha#1988). A deliberate use "
      "takes the check-avoided-words allow comment."),
+    ("clipped", CLIPPED_RE,
+     'Name the function in full, as in "the loss function" or "the density '
+     'function", when the sentence is about the function and not its value at '
+     'one input (psw, "Write the full phrase"; gha#2693). A line that names a '
+     "value takes the check-avoided-words allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
      'trailing "(@def-x)" crossref, a "([why](url))" link, or a '
@@ -448,7 +486,8 @@ RULES = (
 
 # Rule-specific masking applied before a rule's pattern runs.
 _PREMASK = {"british": _mask_british, "intercept": _mask_intercept,
-            "denial": _plain_sentence, "funcname": _mask_counterexample}
+            "denial": _plain_sentence, "funcname": _mask_counterexample,
+            "clipped": _plain_sentence}
 
 
 class Finding(NamedTuple):

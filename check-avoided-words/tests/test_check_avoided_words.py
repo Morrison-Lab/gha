@@ -354,6 +354,68 @@ def test_funcname_passes(text):
     assert found(text) == {}
 
 
+# The first six are the lines psw#889 and psw#893 fixed by hand (gha#2693).
+@pytest.mark.parametrize("text, phrase", [
+    (r"$\est$ is a minimizer of the loss $\loss$.", "minimizer of the loss"),
+    ("because the loss has elliptical contours", "the loss has elliptical contours"),
+    ("and the penalty has circular contours centered at the origin.",
+     "the penalty has circular contours"),
+    ("The density is defined for every real $k > 0$;", "the density is defined for"),
+    ("a definition of the ridge estimator that links to the penalty, and",
+     "links to the penalty"),
+    ("which lets a later chapter link to the penalty alone,", "link to the penalty"),
+    ("Take the derivative of the [loss](a.qmd#def-loss) with respect to $w$.",
+     "derivative of the loss"),
+    ("Integrate the density over that set.", "integrate the density"),
+    ("The objective is strictly convex.", "the objective is strictly convex"),
+    ("The cost $C(w)$ is not [convex](a.qmd#def-convex).", "the cost m is not convex"),
+    ("The **penalty** is a convex function.", "the **penalty** is a convex"),
+])
+def test_clipped_flags_a_function_named_by_its_noun(text, phrase):
+    assert found(text) == {1: ("clipped", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "The loss of 0.3 is small.",
+    "a minimizer of the loss function $f$",
+    "the gradient of the penalty term",
+    "The gradient of the loss of one observation is a vector.",
+    "The derivative of the loss's first term is zero.",
+    "is false for that loss",
+    "The penalty shrinks every coefficient.",
+    "The penalty for a late submission is one point.",
+    "The cost of the initial parameter vector is 4.2.",
+    "The cost is quadratic in the number of layers.",
+    "The cost is quadratic when the network has one pass per weight.",
+    "The density at $x$ is 0.2.",
+    "The minimum of the losses is 0.",
+    r'"the cost is convex" names the function by one noun',
+    "`the loss is convex`",
+    "> \u274c The loss is convex.",
+    "The loss is convex. <!-- check-avoided-words: allow: quoted title -->",
+])
+def test_clipped_passes(text):
+    assert found(text) == {}
+
+
+def test_clipped_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text("prose\nThe loss is convex.\n")
+    git("add", "-A")
+    _main_env(monkeypatch, repo, CAW_FAIL="true")
+    assert wi.main() == 0
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=2::" in out
+    assert "the loss function" in out
+
+
+def test_clipped_stays_fast_on_a_long_line():
+    start = time.monotonic()
+    assert found("the loss has " * 5000) == {}
+    assert found("gradient of the loss " * 5000 + "function") == {}
+    assert time.monotonic() - start < 5
+
+
 def test_denial_fails_and_funcname_only_warns():
     assert "denial" not in wi.WARN_ONLY
     assert "funcname" in wi.WARN_ONLY
