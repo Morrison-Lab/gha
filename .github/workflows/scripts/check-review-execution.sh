@@ -1025,7 +1025,7 @@ stripped_file="$(mktemp)"
 awk 'BEGIN{RS=""; ORS="\n\n"} $0 !~ /^[[:space:]>*_-]*\*\*Stopping Point\*\*/' \
   "$review_text_file" > "$stripped_file"
 if ! cmp -s "$review_text_file" "$stripped_file"; then
-  echo "::notice::Removed a Stopping Point declaration from the review text before posting (ai-config#1736)."
+  echo "Removed a Stopping Point declaration from the review text before posting (ai-config#1736)."
   cp "$stripped_file" "$review_text_file"
 fi
 rm -f "$stripped_file"
