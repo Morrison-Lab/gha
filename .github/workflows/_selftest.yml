@@ -1276,6 +1276,9 @@ jobs:
       - name: Run sum-costs arithmetic tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-sum-costs-tests.sh
+      - name: Run Stopping Point strip and length floor tests (ai-config#1736)
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-review-floor-tests.sh
       - name: Run prior-verdict link rewrite tests (gha#1766)
         shell: bash
         run: bash .github/workflows/scripts/tests/run-placeholder-link-tests.sh
