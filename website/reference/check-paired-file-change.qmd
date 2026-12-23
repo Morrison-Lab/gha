@@ -58,8 +58,14 @@ name: Check paired file change
 on:
   pull_request:
     branches: [main]
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     uses: Morrison-Lab/gha/.github/workflows/check-paired-file-change.yml@v3
     with:
       trigger-paths: 'macros.qmd'
