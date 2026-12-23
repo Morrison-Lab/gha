@@ -10,7 +10,10 @@ A verdict that asks for changes needs no further support: it credits nothing.
 Only the spellings in CHANGES_RE ask for changes.  Any other verdict is held to
 the clean rules, since the merge gate reads several words as clean.
 
-Usage: check_opencode_support.py REVIEW_FILE NAMES_FILE DIFF_TRUNCATED
+Usage: check_opencode_support.py REVIEW_FILE NAMES_FILE DIFF_TRUNCATED [UNFINISHED]
+
+UNFINISHED is 1 when drop_opencode_summary.py found work left after the review
+(gha#2689).
 
 Prints exactly two lines, read by report-opencode-run by line number:
 
@@ -120,7 +123,7 @@ def named_files(review, names):
     ]
 
 
-def refusal(review, names, truncated):
+def refusal(review, names, truncated, unfinished=False):
     """Return why the review may not be posted as a review, or ''."""
     found = payloads(review)
     if not found:
@@ -139,6 +142,8 @@ def refusal(review, names, truncated):
         return ""
     if truncated:
         return "it reads as clean, but the diff was cut before the model saw it"
+    if unfinished:
+        return "it reads as clean, but the model's own summary says work was left"
     for payload in clean:
         problem = assessment_problem(payload)
         if problem:
@@ -149,7 +154,7 @@ def refusal(review, names, truncated):
 
 
 def main(argv):
-    if len(argv) != 4:
+    if len(argv) not in (4, 5):
         print(__doc__, file=sys.stderr)
         return 2
     review = Path(argv[1]).read_text(encoding="utf-8", errors="replace")
@@ -157,7 +162,7 @@ def main(argv):
     if argv[2]:
         text = Path(argv[2]).read_text(encoding="utf-8", errors="replace")
         names = [line.strip() for line in text.splitlines() if line.strip()]
-    print(f"refusal={refusal(review, names, argv[3] == '1')}")
+    print(f"refusal={refusal(review, names, argv[3] == '1', argv[4:] == ['1'])}")
     coverage = f"{len(named_files(review, names))} of {len(names)}" if names else ""
     print(f"coverage={coverage}")
     return 0

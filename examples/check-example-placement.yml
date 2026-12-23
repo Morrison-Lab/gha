@@ -22,5 +22,5 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd'                          # pages to read (recursive)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-      # rules: 'missing-example'                # run some rules (defaults to all three)
+      # rules: 'missing-example'                # run some rules (defaults to all four)
       # fail: true                              # block the merge (defaults to false)

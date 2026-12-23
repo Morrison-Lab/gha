@@ -131,10 +131,12 @@ anchors. A solution (`#sol-`) that first derives a result and
 the theorem-type div that restates it after the exercise and
 solution are not a duplicate: psw's "Writing for teaching"
 requires that order. The solution shows the working, and the
-theorem div states the result so a reader can cite it, with a
-proof that stands alone and may also cite the exercise. Report
-the restatement as a finding only when its proof merely points
-back at the solution, or when it has no solution before it. The `check-corollary-sources` check covers a
+theorem div states the result so a reader can cite it. Its proof
+may be the one line "By @sol-x.", citing the solution that
+derived the result just before it (Ezra, 2026-12-23,
+Morrison-Lab/psw#894), so never report such a proof as
+incomplete. Report the restatement as a finding only when it
+has no solution before it. The `check-corollary-sources` check covers a
 corollary that names no earlier result, so do not repeat it.
 (14) Apply every rule of the lab's writing guide, not only the
 ones listed here (gha#2138, Morrison-Lab/ai-config#6465). When

@@ -1,0 +1,18 @@
+# Copy to .github/workflows/check-orphaned-submodules.yml in your repo.
+name: Check Orphaned Submodules
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-orphaned-submodules.yml@v3
+    # with:
+    #   # Warn instead of blocking.
+    #   fail: false

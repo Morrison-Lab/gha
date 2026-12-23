@@ -2780,12 +2780,14 @@ jobs:
         shell: bash
         run: |
           python3 -m pip install --quiet pytest==9.1.1
-          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py .github/workflows/scripts/tests/test_drop_opencode_summary.py -q
       - name: Prepare run fixtures
         shell: bash
         run: |
           set -euo pipefail
           printf '## Findings\n\n- The loop bound is off by one.\n- See @mcs:thm-a.\n\n### Verdict\n\nREQUEST_CHANGES\n' > review-ok.md
+          # The model's summary of its own work, which must not be posted (gha#2689).
+          printf '## %s\n- (none)\n\n' 'Objective' 'Important Details' 'Work State' 'Next Move' >> review-ok.md
           printf '### Verdict\n\nAPPROVE\n' > review-bare.md
           printf 'opencode: error: model "opencode/nope" not found\n' > review-error.log
       # Two real `uses:` calls, proving report-opencode-run's own
@@ -2871,6 +2873,10 @@ jobs:
           # Outside code the reference would notify the GitHub user "mcs".
           if ! grep -qF 'See <code>@mcs:thm-a</code>.' "$BODY_FILE"; then
             echo "::error::the review body leaves '@mcs:thm-a' outside code (gha#2656)"
+            exit 1
+          fi
+          if grep -qF '## Work State' "$BODY_FILE"; then
+            echo "::error::the review body holds the model's summary of its own work (gha#2689)"
             exit 1
           fi
           if grep -qE 'OpenCode review (failed|skipped)' "$BODY_FILE"; then
@@ -4803,6 +4809,8 @@ jobs:
   # gha#839: an example stub carrying both an active with: and a commented
   # # with: uncomments into duplicate mapping keys, silently dropping real
   # inputs like pr-number or model under GitHub Actions / PyYAML.
+  # gha#2005: a stub whose job states no permissions fails zizmor and CodeQL
+  # in every repository that copies it.
   example-stubs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -4816,9 +4824,16 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/tests/run-audit-example-stubs-tests.py
 
-      - name: Assert no caller stub uncomments into duplicate keys
+      - name: Assert no caller stub uncomments into duplicate keys or lacks a permissions block
         shell: bash
         run: python3 .github/workflows/scripts/audit_example_stubs.py
+
+      - name: Assert each stub grants what the workflow it calls needs
+        shell: bash
+        env:
+          CCP_WORKFLOWS_DIR: examples
+          CCP_GHA_DIR: .
+        run: python3 check-caller-permissions/check-caller-permissions.py
 
   # check-code-similarity wraps JPlag against a caller-supplied corpus
   # (gha#296). The unit tests run first and use a stub `java`, so they cover
@@ -5123,6 +5138,53 @@ jobs:
           fi
           [ "$rc" -eq 0 ] || exit 1
           echo "install-gha-scripts refused both a path-bearing name and a bare dot-dot name."
+
+  # The reusable workflow's `uses: Morrison-Lab/gha/check-orphaned-submodules@v3`
+  # does not resolve until the tag slides past the merge, so exercise the local
+  # composite (gha#2671).
+  orphaned-submodules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run check-orphaned-submodules unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-orphaned-submodules/tests/ -q
+      - name: Check this repository, which has no submodules
+        uses: ./check-orphaned-submodules
+      - name: Record a submodule that .gitmodules does not list
+        shell: bash
+        run: git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),_ci-orphan"
+      - name: Check again, expecting a failure
+        id: orphan-expected-failure
+        continue-on-error: true
+        uses: ./check-orphaned-submodules
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.orphan-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-orphaned-submodules to fail on an orphan, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # Proves the input reaches the script, since the default blocks.
+      - name: Check again with a warning only
+        uses: ./check-orphaned-submodules
+        with:
+          fail: 'false'
+      # An orphan left in the index makes checkout's cleanup warn.
+      - name: Remove the orphan
+        if: always()
+        shell: bash
+        run: git update-index --force-remove _ci-orphan
 
   # check-junk-files is brand new, so (like check-secrets above) it does not
   # exist at the released `@v2` tag its reusable workflow's internal
