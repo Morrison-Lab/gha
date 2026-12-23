@@ -5,22 +5,24 @@
 # adds, either a citation of an own bibliography entry or a credit phrase
 # ("adapted from", a Source: line or div) beside an own site or name. Links for
 # further reading are never flagged. Warns by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check self-credits
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-self-credits.yml@v3
-    # with:
-    #   config: '.github/own-works.yml'        # the lists of own works
-    #   globs: '*.qmd *.md'                    # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # block instead of warn (defaults to false)
-    #   whole-tree: true                       # scan every line, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # config: '.github/own-works.yml'        # the lists of own works
+      # globs: '*.qmd *.md'                    # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block instead of warn (defaults to false)

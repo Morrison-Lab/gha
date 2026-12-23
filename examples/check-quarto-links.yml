@@ -4,7 +4,7 @@
 # check-links (lychee) does not read relative links out of .qmd files, so
 # nothing else in a Quarto site's CI goes red over them. Source level: no
 # render, so it takes seconds.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check Quarto links
 
 on:
@@ -14,8 +14,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-quarto-links.yml@v3
     # with:
     #   paths-ignore: 'chapters/outtakes/'     # source files to skip
