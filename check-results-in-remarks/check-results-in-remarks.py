@@ -115,8 +115,7 @@ def check_file(path: str, lines: List[str],
                touched: Optional[Set[int]]) -> List[Finding]:
     findings: List[Finding] = []
     for d in find_divs(lines):
-        if touched is not None and not any(n + 1 in touched
-                                           for n in range(d.start, d.end + 1)):
+        if not base.in_scope(touched, lines, d.start, d.end):
             continue
         why = reasons(d)
         if why:

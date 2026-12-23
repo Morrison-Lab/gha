@@ -37,21 +37,23 @@ helpers come from ``check-one-div-per-subfile``:
   figure in its own subfile is judged on each page that includes it, except a
   page ``FPL_PATHS_IGNORE`` names. A subfile no page includes is read through
   the outermost subfile that includes it, or alone. An added include line puts
-  the figures it brings in in scope.
+  the figures it brings in in scope, except a figure that no more pages have
+  the same finding for than at the merge base: splitting a page into subfiles
+  moves its uncited figures and does not make them.
 - **Fails by default** (``FPL_FAIL`` defaults to true).
 
 Configuration (environment variables, set by the composite action):
   FPL_BASE_REF, FPL_GLOBS, FPL_PATHS_IGNORE, FPL_FAIL, FPL_WHOLE_TREE.
 """
 
-import contextlib
+import collections
 import contextlib
 import importlib.util
-import io
 import io
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
@@ -80,6 +82,7 @@ bdg = _load_sibling("build-dependency-graph", "build_dependency_graph")
 # the div and fence parsing still comes from check-one-div-per-subfile.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
+import basetree  # noqa: E402
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
@@ -224,7 +227,7 @@ class Line(NamedTuple):
     via: Tuple[Tuple[str, int], ...]  # the include lines that brought it in
 
 
-def expand_page(rel: str) -> List[Line]:
+def expand_page(rel: str, root: Path = Path()) -> List[Line]:
     """The page's lines, included subfiles in place of their shortcodes.
 
     A broken include on a page nobody touched is not this check's news, so the
@@ -233,7 +236,7 @@ def expand_page(rel: str) -> List[Line]:
     def name(path: Path) -> str:
         return os.path.relpath(path, root).replace(os.sep, "/")
 
-    root = Path.cwd().resolve()
+    root = root.resolve()
     page = (root / rel).resolve()
     with contextlib.redirect_stderr(io.StringIO()):
         return [Line(text, name(src), n, tuple((name(p), k) for p, k in via))
@@ -246,19 +249,23 @@ def files_held(rel: str, page: List[Line]) -> Set[str]:
             | {via for line in page for via, _ in line.via})
 
 
+def is_page(rel: str) -> bool:
+    """Whether Quarto renders the file by itself: no part of its path starts with ``_``."""
+    return not any(p.startswith("_") for p in rel.split("/"))
+
+
 def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
     """Each page holding a wanted file, then the wanted files no page holds.
 
-    A page is a tracked .qmd that Quarto renders by itself: no part of its path
-    starts with an underscore. A wanted file that no page holds is read through
-    the outermost subfile that includes it, or alone. An ignored page is not
+    A page is a tracked .qmd for which ``is_page`` holds. A wanted file that no
+    page holds is read through the outermost subfile that includes it, or alone. An ignored page is not
     judged, and a file only it holds is not read alone either.
     """
     if not wanted:
         return
     tracked = [rel for rel in diffscope.git_paths(["ls-files", "--", "*.qmd"]) or []
                if os.path.isfile(rel)]
-    unread = {rel for rel in tracked if any(p.startswith("_") for p in rel.split("/"))}
+    unread = {rel for rel in tracked if not is_page(rel)}
     left = {rel for rel in wanted if os.path.isfile(rel)}
     for rel in tracked:
         if rel in unread:
@@ -281,6 +288,34 @@ def pages_with(wanted: Set[str], ignores: list) -> Iterator[List[Line]]:
             left -= held
             if not diffscope.ignored(rel, ignores):
                 yield alone[rel]
+
+
+def pages_per_finding(root: Path, tracked: List[str], ignores: list) -> "collections.Counter[str]":
+    """How many of the pages under ``root`` have each finding, by its message."""
+    count: "collections.Counter[str]" = collections.Counter()
+    for rel in tracked:
+        if (rel.endswith(".qmd") and is_page(rel) and (root / rel).is_file()
+                and not diffscope.ignored(rel, ignores)):
+            found, _ = scan_file([ln.text for ln in expand_page(rel, root)], None)
+            count.update({msg for _, msg in found})
+    return count
+
+
+def not_at_base(findings: Set[Tuple[str, int, str]], base_ref: str,
+                ignores: list) -> Set[Tuple[str, int, str]]:
+    """The findings that more pages have now than at the merge base.
+
+    All of them when the tree at the merge base cannot be read.
+    """
+    if not findings:
+        return findings
+    with tempfile.TemporaryDirectory() as tmp:
+        root = basetree.base_snapshot(base_ref, Path(tmp))
+        if root is None:
+            return findings
+        before = pages_per_finding(root, basetree.base_paths(base_ref) or [], ignores)
+    now = pages_per_finding(Path(), diffscope.git_paths(["ls-files", "--", "*.qmd"]) or [], ignores)
+    return {f for f in findings if not before[f[2]] or now[f[2]] > before[f[2]]}
 
 
 class Report(NamedTuple):
@@ -325,6 +360,8 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         return rel in wanted and (wanted[rel] is None or number in wanted[rel])
 
     findings: Set[Tuple[str, int, str]] = set()
+    # Findings on a figure in scope only through an include line.
+    carried: Set[Tuple[str, int, str]] = set()
     seen: Set[Tuple[str, int]] = set()
     lines: Set[Tuple[str, int]] = set()
     for page in pages_with(set(wanted), ignores):
@@ -336,7 +373,9 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         for fig, msg in found:
             at = page[fig.start - 1]
             if not diffscope.ignored(at.rel, ignores):
-                findings.add((at.rel, at.number, msg))
+                own = any(added(ln.rel, ln.number) for ln in page[fig.start - 1:fig.end])
+                (findings if own else carried).add((at.rel, at.number, msg))
+    findings |= not_at_base(carried - findings, base_ref, ignores)
     return Report(sorted(findings), len(wanted), len(lines), len(seen), False)
 
 

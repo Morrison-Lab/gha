@@ -40,6 +40,8 @@ so the rest of the rule is a review item.
 
 A corollary is checked when the pull request adds a line
 inside it or its proof.
+One that the pull request moves whole, with its links as they were,
+is not checked.
 With no base to diff against,
 the check skips instead of scanning the whole tree.
 It only warns by default;

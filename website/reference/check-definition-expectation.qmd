@@ -25,6 +25,8 @@ It skips
 A definition that holds `<!-- check-definition-expectation: allow -->` is exempt.
 
 A definition is checked when the pull request adds a line inside it.
+One that the pull request moves whole is not checked,
+nor is one where only a line's links or spelling changed.
 With no base to diff against,
 the check skips instead of scanning the whole tree.
 It only warns by default,

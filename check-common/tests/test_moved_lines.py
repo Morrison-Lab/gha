@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "check-common"))
 import diffscope  # noqa: E402
 
 SOLUTION = "::: {{#exr-a}}\n{ask}\n:::\n\n::: {{#sol-a}}\n{answer}\n:::\n"
+SMOOTH = "```{r}\n#| label: fit\nggplot(hers, aes(x, y)) +\n  geom_smooth()\n```\n"
 CHUNK = "```{r}\n#| label: fit\n#| code-fold: false\nfit <- lm(y ~ x)\n```\n"
 
 # check: (environment prefix, a sample it flags)
@@ -25,11 +26,19 @@ SAYS = {
     "check-bare-yes-no": ("BYN", SOLUTION.format(ask="Is it?", answer="No.")),
     "check-base-r-tabs": ("CBR", "::: {.panel-tabset}\n\n#### R (tidymodels)\n\nSee [fit](a.qmd#x).\n\n#### Python\n\nB.\n\n:::\n"),
     "check-code-fold": ("CCF", CHUNK),
+    "check-code-messages": ("CCM", SMOOTH),
+    "check-corollary-sources": ("CCS", "::: {#cor-a}\nThe mean is one.\n:::\n\n::: proof\nBy arithmetic.\n:::\n"),
     "check-def-title-synonyms": ("DTS", "::: {#def-a}\n\n#### Logistic function (also called the [sigmoid](a.qmd#x))\n\nA map.\n\n:::\n"),
+    "check-definition-equations": ("DE", "::: {#def-a}\nThe [mean](a.qmd#x) is:\n\n$$\\mu = a = b$$\n:::\n"),
+    "check-definition-expectation": ("DX", "::: {#def-a}\nThe [mean](a.qmd#x) is:\n\n$$\\mu \\eqdef \\sum_x x p(x)$$\n:::\n"),
     "check-extracted-lemmas": ("EL", "::: {#sol-a}\n\nFor any random variable $Z$, $E[Z^2] = 1$, see [this](a.qmd#x).\n\n:::\n"),
+    "check-figure-placement": ("FPL", "::: {#fig-a}\n![](a.png)\n\nThe [mean](a.qmd#x).\n:::\n"),
     "check-heading-titles": ("HTT", "# Why the [cost](a.qmd#x) falls\n\nText.\n"),
     "check-informal-definitions": ("INFORMAL_DEFS", "A **level set** is a set of points, see [this](a.qmd#x).\n"),
     "check-key-equations-displayed": ("KED", "::: proof\nThis [step](a.qmd#x) yields $D \\beta = y$.\n:::\n"),
+    "check-result-definition-links": ("CRDL", "::: {#thm-a}\nThe mean is one.\n:::\n"),
+    "check-results-in-remarks": ("RIR", "::: {#rem-a}\nThe [mean](a.qmd#x) equals:\n\n$$x = 1$$\n:::\n"),
+    "check-self-reference": ("SRF", "The following example shows the [mean](a.qmd#x).\n"),
 }
 STANDS = {
     "check-exercise-before-result": ("CEB", "::: {#thm-a}\nThe [mean](a.qmd#x) is one.\n:::\n"),
@@ -118,6 +127,34 @@ def test_a_line_that_lost_its_link_is_new(tmp_path: Path, check: str, linked: st
     bare = diffscope.strip_links(linked.replace("@lem-a and ", ""))
     other = {"terms.qmd": "::: {#def-x}\n\n#### Average\n\nA sum over a [count](a.qmd#def-y).\n\n:::\n"}
     assert flags(tmp_path, check, {OLD: linked, **other}, {OLD: bare})
+
+
+DEFINITION = "::: {#def-a}\nThe mean is:\n\n$$\n\\mu = a = b\n$$\n:::\n"
+SHORT = "::: {#def-a}\nThe mean is:\n\n$$\n\\mu = a\n$$\n:::\n"
+SECOND = "\n$$\n\\mu = c\n$$\n"
+
+
+@pytest.mark.parametrize("check, before, after", [
+    # One plot's call goes, and another plot gains the same line.
+    ("check-code-messages", {OLD: SMOOTH, NEW: "```{r}\nggplot(birthweight) +\n  geom_line()\n```\n"},
+     {OLD: SMOOTH.replace("  geom_smooth()", "  geom_line()"), NEW: "```{r}\nggplot(birthweight) +\n  geom_smooth()\n```\n"}),
+    # A definition moves and changes, or takes in an equation that stood outside it.
+    ("check-definition-equations", {OLD: DEFINITION, NEW: PLAIN}, {OLD: PLAIN, NEW: DEFINITION.replace("= b", "= c")}),
+    ("check-definition-equations", {OLD: SHORT + SECOND}, {OLD: SHORT.removesuffix(":::\n") + SECOND + ":::\n"}),
+    # A copy is new, though the original stays.
+    ("check-definition-equations", {OLD: DEFINITION, NEW: PLAIN}, {OLD: DEFINITION, NEW: DEFINITION.replace("def-a", "def-b")}),
+])
+def test_a_move_that_brings_in_a_fault_is_flagged(tmp_path: Path, check: str, before, after) -> None:
+    assert flags(tmp_path, check, before, after)
+
+
+@pytest.mark.parametrize("check, linked, bare", [
+    ("check-result-definition-links", "::: {#thm-a}\nThe [mean](a.qmd#def-x) is one.\n:::\n", "::: {#thm-a}\nThe mean is one.\n:::\n"),
+    ("check-corollary-sources", "::: {#cor-a}\nBy [this](a.qmd#thm-x), it is one.\n:::\n", "::: {#cor-a}\nBy this, it is one.\n:::\n"),
+])
+@pytest.mark.parametrize("page", [OLD, NEW])
+def test_a_result_that_lost_its_link_is_flagged(tmp_path: Path, check: str, linked: str, bare: str, page: str) -> None:
+    assert flags(tmp_path, check, {OLD: linked, NEW: PLAIN}, {OLD: PLAIN, page: bare})
 
 
 DIFF = """\

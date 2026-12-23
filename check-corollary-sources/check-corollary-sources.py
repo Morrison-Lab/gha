@@ -160,8 +160,7 @@ def check_file(path: str, lines: List[str],
         if proof is not None:
             body.extend(lines[proof[0]:proof[1] + 1])
             last = proof[1]
-        if touched is not None and not any(n + 1 in touched
-                                           for n in range(d.start, last + 1)):
+        if not base.in_scope(touched, lines, d.start, last, relinked=False):
             continue
         if any(ALLOW_RE.search(line) for line in body):
             continue
@@ -196,7 +195,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         diff = base._run_git([*engine.GIT_DIFF_ARGS, merge_base.strip(), "--", *globs])
         if diff is None:
             return Report([], True)
-        touched = base.parse_diff(diff)
+        touched = base.parse_diff(diff, relinked=False)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):

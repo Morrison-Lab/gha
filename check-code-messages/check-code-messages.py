@@ -23,7 +23,9 @@ read, so prose and inline code that name these functions are not flagged; a
 The call is read across lines up to its closing parenthesis, outside strings
 and comments. Diff-scoped by default: only a call that spans a line added
 since ``CCM_BASE_REF`` is reported, so a corpus's existing calls are not
-reflagged. ``CCM_WHOLE_TREE=true`` scans every tracked file in full.
+reflagged. A call that the diff moves together with the code around it, up to
+the nearest blank line or chunk fence, is not reflagged either.
+``CCM_WHOLE_TREE=true`` scans every tracked file in full.
 
 **Rendered output** (``CCM_SITE_DIR``). Scans the HTML of a rendered site for
 Quarto's ``cell-output-stderr`` blocks, where knitr, reticulate and Jupyter put
@@ -50,7 +52,7 @@ import fnmatch
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -160,12 +162,27 @@ def code_only(text: str) -> str:
     return "\n".join(out)
 
 
-def lint_text(text: str, added: Optional[Set[int]] = None
+def code_run(lines: List[str], first: int, last: int) -> Tuple[int, int]:
+    """Lines ``first`` to ``last`` with the non-blank lines around them.
+
+    ``geom_smooth() +`` reads the same in every plot, so the lines around a
+    call tell which plot it belongs to.
+    """
+    while first > 1 and lines[first - 2].strip():
+        first -= 1
+    while last < len(lines) and lines[last].strip():
+        last += 1
+    return first, last
+
+
+def lint_text(text: str, added: Optional[diffscope.AddedLines] = None
               ) -> List[Tuple[int, str]]:
-    """Findings (line, message); only calls touching ``added`` if given."""
+    """Findings (line, message); only calls that ``added`` brings in if given."""
     findings = []
+    lines = text.split("\n")
     for first, last, fn, args in call_spans(text):
-        if added is not None and not any(first <= n <= last for n in added):
+        if added is not None and (not any(first <= n <= last for n in added)
+                                  or added.moved(lines, *code_run(lines, first, last))):
             continue
         bare = strip_literals(args)
         for rule in RULES:
@@ -238,12 +255,6 @@ def scan_html(html: str) -> List[Tuple[int, str]]:
 
 # -- Git plumbing ----------------------------------------------------------------
 
-def added_lines(diff: str) -> Dict[str, Set[int]]:
-    """The added line numbers of each file in a ``-U0`` diff."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: set(numbered) for path, numbered in added.items()}
-
-
 def _read(path: str) -> Optional[str]:
     try:
         with open(path, encoding="utf-8", errors="replace") as h:
@@ -255,7 +266,7 @@ def _read(path: str) -> Optional[str]:
 def source_findings(base_ref: str, globs: List[str], whole_tree: bool
                     ) -> Optional[Tuple[List[Tuple[str, int, str]], int]]:
     """Findings and files read, or None when the diff cannot be computed."""
-    wanted: Dict[str, Optional[Set[int]]] = {}
+    wanted: Dict[str, Optional[diffscope.AddedLines]] = {}
     if whole_tree:
         paths = diffscope.git_paths(["ls-files", "--", *globs])
         if paths is None:
@@ -271,7 +282,7 @@ def source_findings(base_ref: str, globs: List[str], whole_tree: bool
                                   base.strip(), "--", *globs])
         if diff is None:
             return None
-        wanted = dict(added_lines(diff))
+        wanted = dict(diffscope.added_blocks(diff))
     wanted = diffscope.drop_ignored(wanted, "CCM_PATHS_IGNORE")
     findings, files = [], 0
     for rel in sorted(wanted):

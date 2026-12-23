@@ -247,19 +247,30 @@ class AddedLines(Set[int]):
 
     def __init__(self, numbers, deleted: List[List[DeletedTexts]]):
         super().__init__(numbers)
+        self._added = frozenset(self)
         self._deleted = deleted
 
-    def moved(self, lines: List[str], first: int, last: int) -> bool:
+    def without(self, numbers: Set[int]) -> "AddedLines":
+        """The same lines less ``numbers``, which ``moved`` still takes as added."""
+        rest = AddedLines(self - numbers, self._deleted)
+        rest._added = self._added
+        return rest
+
+    def moved(self, lines: List[str], first: int, last: int, relinked: bool = True) -> bool:
         """Whether lines ``first`` to ``last`` are all added, and the diff
         deletes the same lines, one after another, from one file.
 
         Blank lines don't count, and a change to links or spelling alone
-        doesn't either.
+        doesn't either.  With ``relinked`` false, a change to a link does count,
+        for a check whose fault is a missing link.
         """
+        def same(text: str, texts: DeletedTexts) -> bool:
+            return text in texts if relinked else set.__contains__(texts, text)
+
         block = [(n, lines[n - 1]) for n in range(first, last + 1) if lines[n - 1].strip()]
-        if not all(n in self for n, _ in block):
+        if not all(n in self._added for n, _ in block):
             return False
-        return any(all(text in run[start + i] for i, (_, text) in enumerate(block))
+        return any(all(same(text, run[start + i]) for i, (_, text) in enumerate(block))
                    for run in self._deleted for start in range(len(run) - len(block) + 1))
 
 

@@ -38,7 +38,8 @@ a whole-tree sample over lds, mds, pds, sds and psw found every sampled hit a re
 ``<!-- def-equiv-ok: reason -->`` in the div exempts it.
 
 A div is checked when the diff adds a line inside it, or always with
-``DE_WHOLE_TREE=true``. No base-ref means the run is skipped.
+``DE_WHOLE_TREE=true``. A div that the diff moves whole is not checked.
+No base-ref means the run is skipped.
 
 Configuration (environment variables, set by the composite action):
   DE_BASE_REF      Git ref/SHA to diff against; empty and not whole-tree => skip.
@@ -253,12 +254,28 @@ def reasons(div: Div) -> List[str]:
     return out
 
 
+def in_scope(touched: Optional[Set[int]], lines: List[str], start: int, end: int,
+             relinked: bool = True) -> bool:
+    """Whether the diff adds a line to the div and does not just move the div.
+
+    ``start`` and ``end`` are the indices of its opening and closing fences.
+    The closing fence may be missing from a moved div's added lines, since git
+    can match it with a neighbor's. With ``relinked`` false, a moved div with a
+    changed link is in scope.
+    """
+    if touched is None:
+        return True
+    if not any(n + 1 in touched for n in range(start, end + 1)):
+        return False
+    return not (isinstance(touched, diffscope.AddedLines)
+                and touched.moved(lines, start + 1, end, relinked))
+
+
 def check_file(path: str, lines: List[str],
                touched: Optional[Set[int]]) -> List[Finding]:
     findings: List[Finding] = []
     for d in find_divs(lines):
-        if touched is not None and not any(n + 1 in touched
-                                           for n in range(d.start, d.end + 1)):
+        if not in_scope(touched, lines, d.start, d.end):
             continue
         why = reasons(d)
         if why:
@@ -271,17 +288,23 @@ def check_file(path: str, lines: List[str],
 
 # -- Git plumbing ------------------------------------------------------------
 
-def parse_diff(diff: str) -> Dict[str, Set[int]]:
+def parse_diff(diff: str, relinked: bool = True) -> Dict[str, diffscope.AddedLines]:
     """Added, non-blank line numbers per path.
 
     A line whose only change is British to American spelling is not added
-    (gha#2095); a moved line still is.
+    (gha#2095), and neither is one whose only change is to its links, unless
+    ``relinked`` is false. A moved line still is, since a line moved into
+    another div can bring in the fault; ``in_scope`` passes over a div that
+    moved whole.
     """
-    added, _deleted = diffscope.parse_diff(diff)
-    spelling = diffscope.spelling_only_lines(diff)
-    return {path: {n for n, text in numbered.items()
-                   if text.strip() and n not in spelling.get(path, set())}
-            for path, numbered in added.items()}
+    if relinked:
+        kept = diffscope.placed_lines(diff)
+    else:
+        spelling = diffscope.spelling_only_lines(diff)
+        kept = {path: {n for n, text in numbered.items() if text.strip()} - spelling.get(path, set())
+                for path, numbered in diffscope.parse_diff(diff)[0].items()}
+    return {path: lines.without(lines - kept[path])
+            for path, lines in diffscope.added_blocks(diff).items()}
 
 
 compile_ignores = diffscope.compile_ignores

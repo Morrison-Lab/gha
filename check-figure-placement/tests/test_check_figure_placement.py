@@ -187,6 +187,34 @@ def test_added_include_line_puts_its_figure_in_scope(tmp_path, monkeypatch):
     assert found == [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
 
 
+SPLIT = {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
+UNCITED = [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
+
+
+def test_uncited_figure_split_into_its_own_subfile_passes(tmp_path, monkeypatch):
+    assert site(tmp_path, monkeypatch, {"page.qmd": "Prose.\n\n" + FIGURE}, SPLIT) == []
+
+
+def test_uncited_figure_moved_to_another_page_passes(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "old.qmd": "Prose.\n\n" + FIGURE}
+    assert site(tmp_path, monkeypatch, files, {**SPLIT, "old.qmd": "Prose.\n"}) == []
+
+
+def test_figure_changed_while_it_moves_is_flagged(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n\n" + FIGURE.replace("a.png", "old.png")}
+    assert site(tmp_path, monkeypatch, files, SPLIT) == UNCITED
+
+
+def test_figure_parted_from_its_citation_is_flagged(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "old.qmd": "See @fig-a.\n\n" + FIGURE}
+    assert site(tmp_path, monkeypatch, files, {**SPLIT, "old.qmd": "See @fig-a.\n"}) == UNCITED
+
+
+def test_uncited_figure_that_a_second_page_takes_in_is_flagged(tmp_path, monkeypatch):
+    files = {"old.qmd": SPLIT["page.qmd"], "_fig-a.qmd": FIGURE, "page.qmd": "Prose.\n"}
+    assert site(tmp_path, monkeypatch, files, {"page.qmd": SPLIT["page.qmd"]}) == UNCITED
+
+
 def test_untouched_figure_on_a_touched_page_is_not_reported(tmp_path, monkeypatch):
     files = {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
     assert site(tmp_path, monkeypatch, files,

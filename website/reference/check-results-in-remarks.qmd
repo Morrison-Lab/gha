@@ -20,6 +20,8 @@ A remark that holds `<!-- check-results-in-remarks: allow -->` is exempt.
 A claim word inside a display, or inside a code fence, does not count.
 
 A remark is checked when the pull request adds a line inside it.
+One that the pull request moves whole is not checked,
+nor is one where only a line's links or spelling changed.
 With no base to diff against,
 the check skips instead of scanning the whole tree,
 so existing remarks are fixed when someone edits them anyway.
