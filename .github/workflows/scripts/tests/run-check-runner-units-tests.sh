@@ -3,7 +3,8 @@
 # instance with a ConditionHost= drop-in and a current template passes; an
 # instance with no drop-in, a drop-in with no ConditionHost= line, a stale
 # template, or a missing template fails and is named; no enabled instance
-# exits 2 rather than passing over nothing.
+# exits 2 rather than passing over nothing. A pin to a host that is not in the
+# known list warns and still passes (gha#2550).
 #
 # Usage: bash .github/workflows/scripts/tests/run-check-runner-units-tests.sh
 set -uo pipefail
@@ -35,6 +36,32 @@ setup
 out=$(run) || fail "pinned instances and a current template should pass: $out"
 case "$out" in *"gha-runner@gate-2.service: pinned to cf463-02."*) ;;  # phi-allow: unit name, not an email
   *) fail "a pass should name each instance's host: $out" ;; esac
+
+case "$out" in *"::warning::"*) fail "a known host should not warn: $out" ;; esac
+
+# pin <host>: pin gate-1 to it and leave gate-2 on cf463-02.
+pin() {
+  setup
+  printf '[Unit]\nConditionHost=%s\n' "$1" > "$units/gha-runner@gate-1.service.d/host.conf"  # phi-allow: unit name, not an email
+}
+# A typo, and names that only contain or start like a known one, warn once.
+for host in cf463-2 cf463-021 463-02 cf463; do
+  pin "$host"
+  out=$(run) || fail "a pin to the unknown host $host should warn, not fail: $out"
+  case "$out" in *"::warning::gha-runner@gate-1.service is pinned to '$host'"*) ;;  # phi-allow: unit name, not an email
+    *) fail "a pin to $host should warn and name gate-1: $out" ;; esac
+  [ "$(grep -c '::warning::' <<< "$out")" = 1 ] || fail "only gate-1 should warn for $host: $out"
+done
+# Every listed host, one with its domain, and this host itself are known.
+for host in cf463-01 csci-lab-head cf463-02.cs.example.edu "$(uname -n)"; do
+  pin "$host"
+  out=$(run) || fail "a pin to $host should pass: $out"
+  case "$out" in *"::warning::"*) fail "a pin to $host should not warn: $out" ;; esac
+done
+# RUNNER_HOSTS replaces the list.
+pin newhost
+out=$(RUNNER_HOSTS="cf463-02 newhost" run) || fail "a host in RUNNER_HOSTS should pass: $out"
+case "$out" in *"::warning::"*) fail "a host in RUNNER_HOSTS should not warn: $out" ;; esac
 
 # An instance with no drop-in fails, named.
 setup

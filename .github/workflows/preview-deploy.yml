@@ -37,6 +37,15 @@ on:
           it. `0` turns the wait off.
         type: number
         default: 15
+      max-site-mb:
+        description: >-
+          Fail when the whole `gh-pages` branch, previews included, would grow
+          over this many megabytes, since GitHub's own Pages build then runs
+          out of disk space and the site stops updating (gha#2240). The last
+          build that worked had 7,219 MB, and the first that failed 7,526 MB.
+          `0` turns the check off.
+        type: number
+        default: 6500
 
 # One deploy per PR at a time, and the newest head wins (gha#1827).
 # An old head's preview is overwritten by the new head's deploy anyway, so
@@ -214,6 +223,16 @@ jobs:
           fi
           echo "pr-number=$pr_number" >> "$GITHUB_OUTPUT"
           echo "action=$action" >> "$GITHUB_OUTPUT"
+
+      # Before the push: a branch too large for the Pages build would take every
+      # other page of the site down with this preview. A removal is never held.
+      - name: Check the size of the gh-pages branch
+        if: steps.meta.outputs.action == 'deploy'
+        uses: Morrison-Lab/gha/.github/actions/check-pages-size@v3
+        with:
+          max-mb: ${{ inputs.max-site-mb }}
+          replace-path: pr-preview/pr-${{ steps.meta.outputs.pr-number }}
+          with-dir: ${{ github.workspace }}/_preview_download/site
 
       # A push to gh-pages cancels the GitHub Pages build already running.
       # A large site's build takes minutes, so on a busy day each preview

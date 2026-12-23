@@ -287,7 +287,7 @@ while `opposition-research`, `pr-ci-watchdog`, `report-main-failure`, `triage-ba
 `check-merge-drops`, `check-repo-hygiene`,
 `check-quarto-website`, `check-quarto-book`,
 `check-quarto-manuscript`, `check-quarto-links`,
-`check-source-overlap`,
+`check-source-overlap`, `check-cross-site-links`,
 `check-quarto-prose`, `check-orphaned-images`, `check-r-package`,
 `check-python-package`, `check-typed-output`,
 `check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-coef-subscripts`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-citation-locators`, `check-chunk-options`, `check-ojs-blocks`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-forward-crossrefs`, `check-submodule-includes`, `check-orphaned-submodules`, `check-sources-record`, `check-csv-width`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
@@ -661,6 +661,16 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It reads each masked line itself, because the engine skips an allowed line, which can hold the `$$` that opens a display equation.
   It warns by default, since the notes repositories have not been measured; its env vars use the `CNC_` prefix.
   The allow comment needs a reason, and before a display equation it covers the whole equation: `<!-- check-coef-subscripts: allow: <reason> -->`.
+- `check-cross-site-links/` (Python, stdlib only, gha#2758, from Ezra's question of 2026-12-23 in the CSCI 481 project) flags a link to a label on another lab site that uses the full address, on a line a PR adds, and suggests the short form `[text](@site:id)` that qwx's `cross-site-xrefs.lua` reads.
+  It is quiet where the page's Quarto project does not load the filter, where the other site publishes no `anchor-index.json`, and where the index does not hold the label.
+  A label on another page than the address names counts only when it has a Quarto prefix and sits on one page, since two pages can share an id.
+  Measured 2026-12-23 with `whole-tree: true` over 14 sites: 10,888 hits in ten of them (6,223 in lds), of which 2,330 name a page the label has since left.
+  It loads `check-write-idiom`'s engine like `check-title-references`, with `judges_links` set, so a line whose only change is to a link counts as new.
+  Keep `check-write-idiom` and `check-common` beside it.
+  It is warn-only by default (`fail: false`) while pull requests try it out.
+  The allow comment needs a reason: `<!-- check-cross-site-links: allow: <reason> -->`.
+  Its reference page holds the writer and reviewer instructions.
+  Its env vars use the `CCSL_` prefix.
 - `check-bare-mid/` (Python, stdlib only, from Ezra's question of 2026-12-02 on Morrison-Lab/pds#555 and the sweep in Morrison-Lab/pds#556) flags a bare `\mid` in math on a line a PR adds, and suggests `\condE`, `\condVar`, `\condCov`, `\condPr`, `\condpmf`, `\condpdf`, `\condcdf`, `\given`, or `\setbuild` from Morrison-Lab/macros.
   A longer command (`\midpoint`), a macro definition line, code, comments, and front matter pass.
   It takes the same diff model as `check-number-sets` and blocks by default (`fail: true`).
@@ -1099,7 +1109,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - `check-common/` (Python, stdlib only, gha#1856) is not a check: it holds `diffscope.py`, the one copy of the diff-scoping helpers.
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
-  for `check-duplicate-definitions` and `check-title-references`.
+  for `check-duplicate-definitions`, `check-title-references`, and `check-cross-site-links`.
   `includes.py` beside it resolves the path an `include` shortcode names, trying each directory above the including file,
   for `check-geometric-figures`, `check-function-graphs`, and `check-contour-3d`.
   `basetree.py` beside it writes the tree at the merge base into a directory,
@@ -1157,6 +1167,7 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
 - `check-def-commentary/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-definite-antecedents/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` and its code-span pattern from `check-common/mdmask.py` (gha#1856), so keep `check-common` beside it.
 - `check-definition-equations/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856) and its diff arguments from `check-write-idiom`'s engine, so keep both directories beside it.
+  Its `prose-only` rule (gha#2346) warns about a definition with no display equation, and never blocks unless a caller sets `prose-only: fail`.
   It re-exports `_run_git`, `_read_lines`, `_split_list`, and `_env_flag` for `check-definition-expectation`, `check-results-in-remarks`, and `check-result-definition-links`, which load it as their base, until each moves onto the module directly.
 - `check-div-ids/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
 - `check-exercise-background/` (Python, stdlib only) takes its git calls and diff parser from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
@@ -3529,7 +3540,7 @@ added line starting `++` plus a space is not parsed as a diff file
 header, and a checksum mismatch refuses to install the binary.
 CI runs it as the `typos-tests` job in `_selftest.yml`, alongside a
 `typos` job that exercises the real composite (real installer, real
-`typos` 1.49.0): a no-`base-ref` call against this repo's own tree (which
+`typos` 1.52.2): a no-`base-ref` call against this repo's own tree (which
 carried a handful of pre-existing hits as of 2026-08-26, so a broken skip
 would fail it), a fixture whose only typo is pre-existing (diff-scoped
 pass, `base-ref: all` fail), and a newly-added `.qmd` typo that

@@ -328,6 +328,24 @@ def test_malformed_pair_fails(pruner, monkeypatch, repo_factory):
 
     with pytest.raises(ValueError, match="only-one-field"):
         run(pruner, monkeypatch, work, key_for(source))
+    # A later step may still save the freeze, so none may be left unpruned.
+    assert not (work / "site/_freeze").exists()
+
+
+@pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])
+def test_a_failure_halfway_leaves_no_freeze(pruner, monkeypatch, repo_factory, error):
+    work = repo_factory(published=None)
+    source = site(work)
+    write(work, "chapters/data/b.csv", "x\n2\n")
+    commit(work, "change")
+
+    def fail(*_args):
+        raise error("stop")
+
+    monkeypatch.setattr(pruner, "is_stale", fail)
+    with pytest.raises(error):
+        run(pruner, monkeypatch, work, key_for(source))
+    assert not (work / "_freeze").exists()
 
 
 def frozen_after(pruner, monkeypatch, work, pages, change):

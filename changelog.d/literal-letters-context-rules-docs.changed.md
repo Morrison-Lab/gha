@@ -1,0 +1,1 @@
+- The [`check-literal-math-letters` page](https://morrison-lab.github.io/gha/reference/check-literal-math-letters.html) describes the log-odds rule and the classification rule: what each reports, what it skips, and which one still reports when `letters` is set (gha#2340).

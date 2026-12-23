@@ -53,13 +53,15 @@ runs:
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
     - name: Install R packages (preinstalled R)
+      id: preinstalled
       if: inputs.preinstalled-toolchain == 'true'
       shell: bash
       env:
+        RENV_CONFIG_AUTOLOADER_ENABLED: 'FALSE'
         GITHUB_PAT: ${{ github.token }}
       run: |
         set -euo pipefail
-        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'if (!requireNamespace("spelling", quietly = TRUE)) pak::pkg_install("spelling")'
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript "$GITHUB_ACTION_PATH/install-spelling.R"
 
     # sudo-rs (Ubuntu 26.04) ignores `sudo -E`, so setup-r-dependencies' pak
     # install sees an empty R_LIB_FOR_PAK (gha#2357).
@@ -88,5 +90,8 @@ runs:
         INPUT_EXCLUDE: ${{ inputs.exclude }}
         INPUT_FAIL: ${{ inputs.fail }}
         ADDITIONAL_OPTIONS: ${{ inputs.additional-options }}
+        PREINSTALLED_R_LIBS: ${{ steps.preinstalled.outputs.r-libs }}
       run: |
+        # Rscript --vanilla skips ~/.Renviron, where a runner names its library.
+        if [ -n "$PREINSTALLED_R_LIBS" ]; then export R_LIBS="$PREINSTALLED_R_LIBS"; fi
         Rscript $ADDITIONAL_OPTIONS "${{ github.action_path }}/spellcheck.R" "$INPUT_PATH" "$INPUT_EXCLUDE" "$INPUT_FAIL"
