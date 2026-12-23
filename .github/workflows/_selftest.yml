@@ -895,7 +895,8 @@ jobs:
           mkdir -p "$fx/exercises/logic" "$fx/bin"
           touch "$fx/exercises/logic/_exr-a.qmd" "$fx/exercises/logic/_exr-b.qmd"
           echo Homework/hw1.qmd > "$fx/docs.txt"
-          printf '#!/bin/sh\necho "$*" >> %s\n' "'$fx/quarto.log'" > "$fx/bin/quarto"
+          echo Homework/broken.qmd > "$fx/broken.txt"
+          printf '#!/bin/sh\necho "$*" >> %s\ncase "$*" in *broken*) exit 3;; esac\n' "'$fx/quarto.log'" > "$fx/bin/quarto"
           chmod +x "$fx/bin/quarto"
           echo "$fx/bin" >> "$GITHUB_PATH"; echo "FX=$fx" >> "$GITHUB_ENV"
       - name: Run the composite
@@ -912,6 +913,37 @@ jobs:
             'exercises/logic/_exr-a.qmd --to html' 'exercises/logic/_exr-b.qmd --to html' \
             | diff - "$FX/quarto.log"
           grep -qx checked "$FX/check.out"
+          rm "$FX/quarto.log" "$FX/check.out"
+      # The two ways a caller's job has to go red: a refused input and a render that fails.
+      - name: Run the composite on a bad input
+        id: sc-refused
+        continue-on-error: true
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          parallel: '0'
+          check: echo checked > check.out
+      - name: Check that nothing ran
+        shell: bash
+        run: test ! -e "$FX/quarto.log" && test ! -e "$FX/check.out"
+      - name: Run the composite on a document that fails to render
+        id: sc-broken
+        continue-on-error: true
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          documents: broken.txt
+          check: echo checked > check.out
+      - name: Check that both failed
+        shell: bash
+        env:
+          REFUSED: ${{ steps.sc-refused.outcome }}
+          BROKEN: ${{ steps.sc-broken.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$REFUSED" = failure ] || { echo "::error::a bad input gave outcome=$REFUSED"; exit 1; }
+          [ "$BROKEN" = failure ] || { echo "::error::a failed render gave outcome=$BROKEN"; exit 1; }
+          grep -qx 'render Homework/broken.qmd' "$FX/quarto.log"
   condor-batch-cluster:
     if: github.event.repository.private && vars.CI_RUNNER && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
