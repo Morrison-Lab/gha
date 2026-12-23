@@ -1674,7 +1674,7 @@ cookieconsent.run({
 <td><code>r-packages</code></td>
 <td>string</td>
 <td><code>(long; see workflow file)</code></td>
-<td>r-lib/actions package specs installed when <code>setup-r</code> is true and <code>use-renv</code> is false. Defaults to <code>any::knitr</code> and <code>any::rmarkdown</code>. When the project sets <code>code-link: true</code>, a non-empty list also gets <code>any::downlit</code> and <code>any::xml2</code> unless it names them already (gha#2372).</td>
+<td>r-lib/actions package specs installed when <code>setup-r</code> is true and <code>use-renv</code> is false. Defaults to <code>any::knitr</code> and <code>any::rmarkdown</code>. When the project sets <code>code-link: true</code>, a non-empty list also gets <code>any::downlit</code> and <code>any::xml2</code> unless it names them already (gha#2372). When the installed knitr stops on a Python chunk that shows nothing, as 1.53 does, knitr 1.52 is installed over it (gha#2733).</td>
 </tr>
 <tr class="odd">
 <td><code>use-renv</code></td>
@@ -1746,7 +1746,7 @@ cookieconsent.run({
 <td><code>per-file-formats</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Whitespace- or newline-separated formats (e.g.&nbsp;<code>pdf</code>) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in <code>formats</code>. A format listed in both renders only one file at a time, and under <code>parallel-formats</code> keeps its own unsharded job in <code>formats</code>’s order (mds#964).</td>
+<td>Whitespace- or newline-separated formats (e.g.&nbsp;<code>pdf</code>) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in <code>formats</code>. A format listed in both renders only one file at a time, and under <code>parallel-formats</code> keeps its own unsharded job in <code>formats</code>’s order (mds#964). A page’s frozen results are put back after its <code>revealjs</code> render, so these slides, which hide code by default, do not supply the html page’s result.</td>
 </tr>
 <tr class="odd">
 <td><code>parallel-formats</code></td>

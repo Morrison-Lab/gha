@@ -1598,7 +1598,7 @@ cookieconsent.run({
 
 <p>Diff-scoped check that fails when a pull request adds or edits a <code>panel-tabset</code> that has an “R (tidymodels)” tab and no base R tab. The lab’s rule is to write a lab’s R code with tidymodels, or to show tidymodels and base R side by side. A textbook lab such as ISL’s writes its R code in base R, so a lab that adapts one keeps the book’s base R code beside the tidymodels version (Ezra, 2026-11-17, Morrison-Lab/lds#2708).</p>
 <p>A base R tab is a tab heading that reads exactly “R”, “Base R”, “R (base)”, or “R (base R)”. Headings in code fences, and headings below the tab level, are not tabs. A tabset whose R code has no base R counterpart opts out with <code>&lt;!-- base-r-tab: none: reason --&gt;</code> inside the tabset; the reason is required.</p>
-<p>A tabset is checked only when the pull request adds a line inside it, so an untouched tabset is never reflagged. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus.</p>
+<p>A tabset is checked only when the pull request adds a line inside it, so an untouched tabset is never reflagged. A line that the pull request moved from elsewhere, or whose only change is to its links or its spelling, does not count as added. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus.</p>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
 <p>Copy <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-base-r-tabs.yml"><code>examples/check-base-r-tabs.yml</code></a> to <code>.github/workflows/</code> in your repository.</p>

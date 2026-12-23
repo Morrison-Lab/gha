@@ -1649,7 +1649,7 @@ cookieconsent.run({
 </ul>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>A finding is reported only when the heading line was added in the pull request, so existing headings are not swept. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked page in full on purpose, which measures how many headings a corpus carries that break the rule.</p>
+<p>A finding is reported only when the heading line was added in the pull request, so existing headings are not swept. A line that the pull request moved from elsewhere, or whose only change is to its links or its spelling, does not count as added. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked page in full on purpose, which measures how many headings a corpus carries that break the rule.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
