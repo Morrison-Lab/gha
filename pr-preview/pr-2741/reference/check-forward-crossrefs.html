@@ -1667,7 +1667,7 @@ cookieconsent.run({
 <li>reordering the pages in the sidebar config.</li>
 </ul>
 <p>A use whose line the pull request edits counts as new, as an added line does in the other diff-scoped checks. When a pull request copies a use line into another file, the copy is reported, not the original. The workflow checks out full history, so the merge base can be found. The merge base’s files are read with <code>git ls-tree</code> and <code>git cat-file</code>, because <code>git archive</code> drops files marked <code>export-ignore</code>. The workflow checks out submodules at the head commit (<code>submodules</code>), and each one is read from that checkout at both ends, so a submodule bump that moves a definition is not reported.</p>
-<p>In diff-scoped mode with no <code>base-ref</code>, the check skips with a plain log line, not a warning. When the config is missing or its sidebar lists no pages, it also skips: with a warning when <code>base-ref</code> is non-empty or <code>whole-tree</code> is <code>'true'</code>, and with a plain log line otherwise. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
+<p>In diff-scoped mode with no <code>base-ref</code>, the check skips with a plain log line, not a warning. When the config is missing or its sidebar lists no pages, it also skips: with a warning when <code>base-ref</code> is non-empty or <code>whole-tree</code> is <code>'true'</code>, and with a plain log line otherwise. <a href="../reference/content-checks.html"><code>content-checks.yml</code></a> runs this check too, in repositories that may have no sidebar, so there a missing <code>_quarto-website.yml</code> or sidebar gets the log line. When the merge base cannot be read, or its sidebar config lists no pages, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to report and count every forward reference.</p>
 <p>Measured on 2026-12-14 with <code>whole-tree: true</code>:</p>
 <table class="caption-top table">
 <thead>
@@ -1753,7 +1753,7 @@ cookieconsent.run({
 <td><code>prior-repos</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced.</td>
+<td>Space-separated public repositories (owner/name) of earlier sites, whose terms count as introduced. The check clones each one, and fails when it cannot.</td>
 </tr>
 <tr class="even">
 <td><code>later-sites</code></td>
