@@ -144,6 +144,12 @@ empty_lints <- function() {
 
 # `pr_files` is the list gh::gh() returns for GET .../pulls/{n}/files.
 # Required when scope is changed-files; ignored otherwise.
+# lintr 3.4.0 joins a relative directory onto each exclusion twice, then drops
+# the exclusion because no such file exists, so it needs an absolute path.
+lint_directory <- function(path, ...) {
+  lintr::lint_dir(normalizePath(path, winslash = "/"), ...)
+}
+
 lint_with_scope <- function(scope,
                             path = ".",
                             pr_files = NULL,
@@ -159,7 +165,7 @@ lint_with_scope <- function(scope,
     return(lintr::lint_package(path))
   }
   if (identical(scope, "project")) {
-    return(lintr::lint_dir(path))
+    return(lint_directory(path))
   }
 
   if (is.null(pr_files)) {
@@ -179,6 +185,6 @@ lint_with_scope <- function(scope,
   if (linter_call != "dir" && has_description(path)) {
     lintr::lint_package(path, exclusions = exclusions)
   } else {
-    lintr::lint_dir(path, exclusions = exclusions)
+    lint_directory(path, exclusions = exclusions)
   }
 }
