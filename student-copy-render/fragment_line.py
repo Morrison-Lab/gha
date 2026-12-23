@@ -6,6 +6,9 @@ from fail import fail
 from list_path import list_path
 from read_names import read_names
 
+# The glob goes into the line unquoted, because the shell has to expand it. Only this list of characters
+# makes that safe: a space, a quote, $, a backtick, ; & | < > ( ) or { } here would let the input run a command
+# or name a second path. Don't add one.
 GLOB_RE = re.compile(r"^[A-Za-z0-9_./*?\[\]!-]+$")
 
 # A crashed chunk can leave forked workers that hold Quarto's output pipe open, so the render never ends (mlg#492).

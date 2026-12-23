@@ -19,6 +19,8 @@ A tabset whose R code has no base R counterpart opts out with
 
 A tabset is checked only when the pull request adds a line inside it,
 so an untouched tabset is never reflagged.
+A line that the pull request moved from elsewhere, or whose only change is
+to its links or its spelling, does not count as added.
 With no base ref the check skips instead of scanning the whole tree;
 `whole-tree` measures a corpus.
 

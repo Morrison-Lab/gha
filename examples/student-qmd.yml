@@ -9,8 +9,12 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   student-qmd:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/student-qmd.yml@v3
     with:
       # Sources whose answers sit in .sol divs, as paths or globs.

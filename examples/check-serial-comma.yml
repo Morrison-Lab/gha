@@ -7,17 +7,19 @@
 name: Check serial comma
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-serial-comma.yml@v3
-    # with:
-    #   globs: '*.qmd *.md'   # pathspecs to check
-    #   paths-ignore: '_extensions/**,latex-macros/**'   # vendored content to skip
-    #   fail: false         # warn only (defaults to true)
-    #   whole-tree: true      # scan every file, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md'   # pathspecs to check
+      # paths-ignore: '_extensions/**,latex-macros/**'   # vendored content to skip
+      # fail: false         # warn only (defaults to true)

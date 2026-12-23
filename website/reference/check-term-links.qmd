@@ -22,7 +22,9 @@ The check learns them from the files it scans, so it needs no list:
   A parenthetical gloss, and an alias after a comma, `or`, `also called`
   or `known as`, is split into its own term.
 - **Links to definitions.**
-  Each link whose target ends in `#def-...` contributes its link text.
+  Each link whose target ends in `#def-...` contributes its link text
+  up to the first comma or semicolon,
+  without a parenthetical other than an acronym such as "(MSE)".
   This is how a term defined on another site becomes known:
   `[risk](https://example.com/ch.html#def-risk)` anywhere in the corpus makes
   "risk" a term.
@@ -39,6 +41,18 @@ A term is one to five words of letters, at least three characters, and not
 a label such as "note" or "example".
 `allow-file` removes terms that are ordinary English in the corpus.
 
+A phrase can mean something other than its first word:
+a "data frame" is not a data set,
+and a "function call" is not a mathematical function.
+The check passes over a built-in list of such phrases whole
+("data frame", "data type", "data structure",
+"function call", "function body", "function signature", and "function definition")
+unless the corpus defines the phrase.
+List another one in `allow-file`, one phrase per line,
+or link the whole phrase to a section that teaches it.
+Never link its first word alone to the other concept
+([gha#2492](https://github.com/Morrison-Lab/gha/issues/2492)).
+
 ## What it flags
 
 - **`unlinked-first-use`.**
@@ -48,6 +62,10 @@ a label such as "note" or "example".
   ([gha#1283](https://github.com/Morrison-Lab/gha/issues/1283)).
   A div inside a section has its own scope,
   and does not split the prose around it.
+  A heading or a nested div inside a div does not restart that div's scope.
+  Each tab of a `.panel-tabset` continues the scope of the div around the tabset,
+  but not of another tab, since a reader opens one tab at a time
+  ([gha#2238](https://github.com/Morrison-Lab/gha/issues/2238)).
   An occurrence inside a link is linked.
   A term's own definition div is skipped,
   and so is any other div in the file that holds that definition
@@ -55,6 +73,8 @@ a label such as "note" or "example".
   Prose outside divs is still checked.
   The plural of a term counts as the term, and the longest term wins, so
   "test set" is not also a use of "set".
+  "Estimated" is no first use after a linked "estimate"
+  when both name the same definition.
 - **`unlinked-first-use-in-touched-div`.**
   The same, on a line the pull request does not add,
   when it adds another line of the same div,
@@ -93,6 +113,18 @@ a label such as "note" or "example".
   Drop the parenthetical (Ezra, 2026-11-02; again 2026-11-23).
   Until 2026-11-23 the check counted this form as a link,
   while `check-avoided-words` failed it.
+- **`canonical-for-alias`.**
+  A link to a definition's main id whose text names one of its alias ids,
+  such as "[natural numbers](...#def-nonnegative-integers)"
+  when that div is `{#def-nonnegative-integers aliases="def-natural-numbers"}`
+  ([gha#2581](https://github.com/Morrison-Lab/gha/issues/2581)).
+  Link the alias id, as `...#def-natural-numbers`,
+  so the link names the term it shows.
+  An alias that spells the definition's heading or first bold term is an old id,
+  not another name, and is never asked for.
+  The aliases are read from the scanned files and the prerequisite sites.
+  This rule is always a warning, whatever `fail` says;
+  a repository with an annotation gate still stops on it.
 - **`no-definition`.**
   A bold term in a passage that is not a definition div, and that matches no
   known term: it is introduced as technical and defined nowhere.
@@ -113,7 +145,14 @@ include shortcodes, headings, images, and the target of a link.
 `<!-- check-term-links: allow: reason -->` exempts a line, and
 `<!-- check-term-links: ignore-file -->` a file.
 
-Answer a finding by linking the term,
+When a link the pull request adds is what makes a word a term,
+the finding names that link.
+If its text is only part of the term's name,
+such as "circuit" for a Boolean circuit,
+link the whole name there,
+and the findings on the word elsewhere go away.
+
+Answer any other finding by linking the term,
 writing its definition first when none exists.
 Never delete or replace the term to quiet the check,
 since that passes the check and loses the term
@@ -127,6 +166,7 @@ A one-word term from the built-in list of ordinary English words
 (`linear`, `sum`, `memory`, and similar) is learned only from a def-div title
 or bold term, not from a link to a `#def-` anchor,
 because such a link usually wraps the word inside a sentence.
+"Number", "value", "product", and "equals" are never terms by themselves.
 Use `allow-file` for other ordinary words.
 Findings are reported only on lines the pull request adds, so adopting the
 check does not reflag what the corpus already carries.
@@ -205,8 +245,12 @@ Then run the check on the diff, which reports what is still unlinked.
 ## Usage
 
 ```yaml
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-term-links.yml@v3
     # with:
     #   terms-file: .github/terms.txt
@@ -223,7 +267,7 @@ jobs:
 | `paths-ignore` | `''` | Comma/newline-separated globs to skip (`*`, `?`, `**`) |
 | `terms-file` | `''` | File of extra terms, one per line |
 | `terms-from` | `''` | Space-separated `owner/repo` prerequisite sites (such as mds, pds, and sds), cloned shallowly; their definitions make their terms known. A private one needs the optional `WORKFLOW_TOKEN` secret. Empty means the repository's predecessors in the course sequence (mds, pds, sds, and lds; dds and mlg each default to all four), and a defaulted site that cannot be cloned only warns. `none` turns the default off |
-| `allow-file` | `''` | File of terms, and macros such as `\vx`, to leave alone, one per line |
+| `allow-file` | `''` | File of terms, whole phrases, and macros such as `\vx`, to leave alone, one per line |
 | `touched-divs` | `false` | Also report an unlinked first use on an old line of a div or section the pull request edits |
 | `macros` | `false` | Also report the first use of a macro whose definition, on a site `terms-from` names, the file never links |
 | `whole-tree` | `false` | Report every finding, not only those on added lines |

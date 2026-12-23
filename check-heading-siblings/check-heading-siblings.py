@@ -500,10 +500,8 @@ def format_message(f: Finding) -> str:
 
 
 def parse_diff(diff: str) -> Dict[str, List[int]]:
-    """``{path: [added line numbers]}`` of non-blank added lines."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: sorted(n for n, text in lines.items() if text.strip())
-            for path, lines in added.items()}
+    """``{path: [added line numbers]}``: a moved heading joins a new group, so it counts."""
+    return {path: sorted(lines) for path, lines in diffscope.placed_lines(diff).items()}
 
 
 def _env_int(name: str, default: int) -> int:

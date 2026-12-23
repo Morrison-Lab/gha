@@ -7,14 +7,14 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkFormulas, checkSite, mathSpans, stripDelimiters } from '../check_equations_static.mjs';
+import { checkPage, checkSite, readPage, stripDelimiters } from '../check_equations_static.mjs';
 
 const page = (body) => `<!DOCTYPE html><html><head><title>t</title></head><body>${body}</body></html>`;
 const inline = (tex) => `<span class="math inline">\\(${tex}\\)</span>`;
 const display = (tex) => `<span class="math display">\\[${tex}\\]</span>`;
 
 function errorsOn(body) {
-  return checkFormulas(mathSpans(page(body)));
+  return checkPage(readPage(page(body)));
 }
 
 test('strips inline and display delimiters', () => {
@@ -56,6 +56,82 @@ test('HTML entities inside a formula are decoded before parsing', () => {
 
 test('math outside span.math is not read', () => {
   assert.deepEqual(errorsOn('<p>\\(\\foo\\)</p><code>\\(\\bar\\)</code>'), []);
+});
+
+// The errors on a page whose head holds `script` and whose body holds
+// one formula.
+function errorsWithScript(script, formula = '\\RR', attributes = '') {
+  const html = `<!DOCTYPE html><html><head><script${attributes}>${script}</script></head>`
+    + `<body><p>${inline(formula)}</p></body></html>`;
+  return checkPage(readPage(html)).map((error) => error.message);
+}
+
+const configuredMacros = {
+  // What the lab's tools/build_math_macros.py writes.
+  'a generated header': 'window.MathJax = window.MathJax || {};\nwindow.MathJax.tex = window.MathJax.tex || {};\n'
+    + 'window.MathJax.tex.macros = Object.assign({}, window.MathJax.tex.macros || {},\n  {"RR": "\\\\mathbb{R}"});',
+  'one config object': "window.MathJax = { loader: { load: ['[tex]/ams'] }, tex: { macros: { RR: '\\\\mathbb{R}', }, }, };",
+  'a bare MathJax': 'MathJax = { tex: { macros: { RR: "\\\\mathbb{R}" } } };',
+  'one macro at a time': 'window.MathJax.tex.macros.RR = "\\\\mathbb{R}";',
+  'a string key': 'window["MathJax"] = { "tex": { "macros": { "RR": "\\\\mathbb{R}" } } };',
+  'a named object': 'const macros = { RR: "\\\\mathbb" + "{R}" }; window.MathJax = { tex: { macros } };',
+  'a spread': 'const base = { RR: `\\\\mathbb{R}` }; window.MathJax = { tex: { macros: { ...base } } };',
+  'a function called at once': '(function () { window.MathJax = { tex: { macros: { RR: "\\\\mathbb{R}" } } }; })();',
+  'a bare Object.assign': 'window.MathJax = { tex: {} }; Object.assign(window.MathJax.tex, { macros: { RR: "\\\\mathbb{R}" } });',
+  'an unknown source beside a known one': 'MathJax = { tex: { macros: Object.assign({}, load(), { RR: "\\\\mathbb{R}" }) } };',
+  'an unknown value set later': 'MathJax = { tex: { macros: { RR: "\\\\mathbb{R}" } } }; MathJax.tex.macros = load();',
+};
+for (const [name, script] of Object.entries(configuredMacros)) {
+  test(`a macro set for MathJax in ${name} is known`, () => {
+    assert.deepEqual(errorsWithScript(script), []);
+    assert.match(errorsWithScript(script, '\\foo')[0], /Undefined control sequence \\foo/);
+  });
+}
+
+test('a configured macro takes its arguments and its default', () => {
+  const script = 'MathJax = { tex: { macros: { pair: ["(#1, #2)", 2], pow: ["#2^{#1}", 2, "2"] } } };';
+  assert.deepEqual(errorsWithScript(script, '\\pair{a}{b} \\pow{x} \\pow[3]{x}'), []);
+  assert.equal(errorsWithScript(script, '\\pair{a}').length, 1);
+});
+
+test('a configured macro with delimiters around its arguments is known', () => {
+  const script = 'MathJax = { tex: { macros: { f: ["[#1]", 1, ["(", ")"]], g: ["#1/#2", 2, ["(", ",", ")"]] } } };';
+  assert.deepEqual(errorsWithScript(script, '\\f(x) \\g(a,b)'), []);
+  assert.match(errorsWithScript(script, '\\f[x]')[0], /doesn't match its definition/);
+});
+
+test('a configured macro may give its argument count as text', () => {
+  const script = 'MathJax = { tex: { macros: { half: ["#1/2", "1"] } } };';
+  assert.deepEqual(errorsWithScript(script, '\\half{x}'), []);
+});
+
+const unsetMacros = {
+  'a comment': '// MathJax = { tex: { macros: { RR: "x" } } };',
+  'a string': 'const note = \'MathJax = { tex: { macros: { RR: "x" } } }\';',
+  'another object': 'window.MathJax = {}; const other = { tex: { macros: { RR: "x" } } };',
+  'a script that does not parse': 'MathJax = { tex: { macros: { RR: "x" } } }; if (',
+  'a value that needs the page to run': 'MathJax = { tex: { macros: { RR: load() } } };',
+  'a macro object replaced later': 'MathJax = { tex: { macros: { RR: "x" } } }; MathJax.tex.macros = {};',
+  'a value that is not a macro': 'MathJax = { tex: { macros: { RR: 3, SS: [], TT: ["x", "one"], UU: ["x", 1, [load()]] } } };',
+};
+for (const [name, script] of Object.entries(unsetMacros)) {
+  test(`a macro named only in ${name} is still reported`, () => {
+    assert.match(errorsWithScript(script)[0], /Undefined control sequence \\RR/);
+  });
+}
+
+test('a script that is data, or loaded from a file, sets no macro', () => {
+  const script = 'MathJax = { tex: { macros: { RR: "x" } } };';
+  assert.equal(errorsWithScript(script, '\\RR', ' type="application/json"').length, 1);
+  assert.equal(errorsWithScript(script, '\\RR', ' src="a.js"').length, 1);
+  assert.deepEqual(errorsWithScript(script, '\\RR', ' type="module"'), []);
+});
+
+test('page scripts are read, never run', () => {
+  const script = 'globalThis.pageScriptRan = true; MathJax = { tex: { macros: { RR: "x", "__proto__": "y" } } };';
+  assert.deepEqual(errorsWithScript(script), []);
+  assert.equal(globalThis.pageScriptRan, undefined);
+  assert.equal({}.RR, undefined);
 });
 
 test('checkSite keeps one page\'s macros out of the next page and counts formulas', async () => {

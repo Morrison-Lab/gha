@@ -100,7 +100,7 @@ def test_emphasis_runs_match_in_linear_time():
 
 def test_added_lines_scopes_the_diff():
     diff = "+++ b/a.qmd\n@@ -1,0 +5,2 @@\n+x\n+y\n+++ /dev/null\n"
-    assert byn.added_lines(diff) == {"a.qmd": {5, 6}}
+    assert byn.diffscope.added_blocks(diff) == {"a.qmd": {5, 6}}
 
 
 def test_defaults_agree_across_script_action_and_workflow():

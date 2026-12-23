@@ -15,8 +15,12 @@ concurrency:
   group: spellcheck-${{ github.ref }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   spellcheck:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/spellcheck.yml@v3
     # with:
     #   path: '.'
