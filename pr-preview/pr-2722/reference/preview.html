@@ -1777,7 +1777,7 @@ cookieconsent.run({
 <td><code>incremental-page-dependencies</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Newline-separated <code>&lt;glob&gt; &lt;page&gt;</code> pairs for files a page reads in a way the include walker cannot follow, such as <code>knitr::knit_child()</code> on a path built at render time. With <code>incremental</code>, a change to a path matching the glob also re-renders that page, and such a path no longer forces the full render. A pair naming a page the project does not render is skipped.</td>
+<td>Newline-separated <code>&lt;glob&gt; &lt;page&gt;</code> pairs for files a page reads in a way the include walker cannot follow, such as <code>knitr::knit_child()</code> on a path built at render time. With <code>incremental</code>, a change to a path matching the glob also re-renders that page, and such a path no longer forces the full render. A preview that restores the freeze also drops that page’s frozen results, so a full render runs it again. A pair naming a page the project does not render is skipped.</td>
 </tr>
 <tr class="even">
 <td><code>incremental-xref-index-command</code></td>
