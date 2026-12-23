@@ -56,6 +56,7 @@ that is not in braces and that Pandoc does not read whole:
   and `[@key , p. 3]` as `[2] , p. 3`.
 
 Braces fix each one, as in `[@key, {Appendix B}]`.
+Keep `;` out of the braces, because Pandoc ends the citation there.
 
 The labels Pandoc reads are book, chapter, column, figure, folio, issue, line,
 note, opus, page, paragraph, part, section, sub verbo, verse, and volume,

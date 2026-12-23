@@ -124,7 +124,8 @@ WHOLE_RE = re.compile(
     # digit: Pandoc prints "Ch02" as "p. Ch02".
     rf"|(?=\(?\d){_number_list(_DIGITS)}",
     re.IGNORECASE)
-# A locator that is one braced group.
+# A locator that is one braced group. Pandoc reads one level of braces inside
+# it, and no ";", which ends the citation even in braces.
 BRACED_RE = re.compile(r"\{(?:[^{}]|\{[^{}]*\})+\}")
 # The spellings of a non-breaking space, which Pandoc reads as a space.
 NBSP_RE = re.compile(r"\\ |&nbsp;")
@@ -169,7 +170,7 @@ def locators(bracket: str, whole: bool = False) -> List[str]:
         tail = item[hit.end():]
         rest = tail.lstrip()
         if whole and rest != tail:
-            if "@" not in rest:
+            if not KEY_RE.search(rest):
                 found.append(rest.rstrip())
         elif rest.startswith(","):
             found.append(rest[1:].strip())

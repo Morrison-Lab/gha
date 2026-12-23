@@ -107,6 +107,8 @@ def test_unflagged_forms(text):
     "sections 3 to 5", "Chapter 7, Section 2", "p. 14, footnote 3",
     "section 3, for a proof", "section 3.", "section 6.1.1 -- 6.1.3",
     "section 3,", "chapter 3 exercises", "{Lecture 1}, p. 3",
+    # Braces Pandoc does not read whole: a second group, or a third level.
+    "{Lecture 1} {p. 3}", "{A {B {C}}}",
     # Parentheses that do not close, and an underscore.
     "p. 3)", "p. (3", "p. 3(b", "p. 3((b))", "p. 3_1", "p. 3.(b)",
 ])
@@ -136,7 +138,7 @@ def test_whole_locator_passes_what_pandoc_reads_whole(locator):
 
 @pytest.mark.parametrize("cite", [
     "[@key appendix B]", "[@key , p. 3]", "[@key p. 3, appendix B]",
-    "[@key for a review]",
+    "[@key for a review]", '[@key "R@H"]',
 ])
 def test_whole_locator_judges_text_with_no_comma_after_the_key(cite):
     assert found(cite) == {}
@@ -153,6 +155,12 @@ def test_whole_locator_passes_a_citation_with_no_locator():
 
 def test_whole_locator_judges_each_citation_of_a_bracket():
     text = "[@a, p. 3; @b, appendix B]"
+    assert found(text, whole=True) == {1: (text, "")}
+
+
+def test_whole_locator_flags_a_semicolon_in_braces():
+    # Pandoc ends the citation there: "[2], {Lectures 3; 4}".
+    text = "[@key, {Lectures 3; 4}]"
     assert found(text, whole=True) == {1: (text, "")}
 
 
