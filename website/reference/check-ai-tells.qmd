@@ -11,6 +11,20 @@ The catalog is the mechanical subset of the prose rules in
 which is the canonical list.
 Add a tell there first, then add a pattern here when a regex can find it.
 
+A word that is also a technical term is exempt where the sentence uses the term:
+"leverage" as a noun in statistics,
+and "intersection of" when sets follow it,
+as in "the intersection of the complements" or "the intersection of `$A$` and `$B$`".
+
+To keep any other flagged phrase, such as one in a quoted title,
+put a comment with a reason on the line, or alone on the line before it:
+
+```markdown
+<!-- check-ai-tells: allow: <reason> -->
+```
+
+A comment with no reason exempts nothing.
+
 ## Usage
 
 ```yaml

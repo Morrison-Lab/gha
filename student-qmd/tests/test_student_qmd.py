@@ -158,6 +158,30 @@ def test_generator_warns_about_other_fragment_metadata(project, capsys):
     assert "bibliography" not in student(project).read_text()
 
 
+def test_a_fragment_key_the_caller_drops_is_not_warned_about(project, capsys):
+    write(
+        project / "exercises" / "topic" / "_exr-a.qmd",
+        FRAGMENT.replace("filters:", "outcome: 3\noutcomes: x\nfilters:", 1),
+    )
+    assert generate("--drop-front-matter-keys", "outcome") == 0
+    out = capsys.readouterr().out
+    assert "it sets outcomes\n" in out, "only the key named in full is expected"
+    assert generate("--drop-front-matter-keys", "outcome outcomes") == 0
+    assert "::warning::" not in capsys.readouterr().out
+    assert "outcome" not in student(project).read_text()
+
+
+def test_an_unindented_list_belongs_to_the_fragment_key_before_it(project, capsys):
+    write(
+        project / "exercises" / "topic" / "_exr-a.qmd",
+        FRAGMENT.replace("filters:", "outcomes:\n- a\n- b\nfilters:", 1),
+    )
+    assert generate("--drop-front-matter-keys", "outcomes") == 0
+    assert "::warning::" not in capsys.readouterr().out
+    assert generate() == 0
+    assert "it sets outcomes\n" in capsys.readouterr().out
+
+
 def test_generator_drops_whole_line_yaml_comment_and_html_comment(project):
     assert generate() == 0
     text = student(project).read_text()

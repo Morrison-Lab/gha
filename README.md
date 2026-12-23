@@ -775,7 +775,10 @@ Two wiring requirements:
 
 The build half is parameterized for non-rme consumers (R version, the apt
 package list, renv on/off, `R CMD INSTALL .` on/off, Chrome, submodules, render
-profile). Label-gated extras are preserved: add `preview:pdf`, `preview:docx`,
+profile).
+With no `formats`, a preview renders HTML only, so set `formats: default`,
+as the stub does, to render slide decks and the other formats of `_quarto.yml`.
+Label-gated extras are preserved: add `preview:pdf`, `preview:docx`,
 or `preview:revealjs` to a PR to render those formats too, and `clear freezer`
 to bypass the Quarto freeze cache (ensure caller workflows subscribe to
 both `labeled` and `unlabeled` event types to react to label changes, and
