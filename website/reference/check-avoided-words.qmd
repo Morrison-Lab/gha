@@ -278,6 +278,30 @@ Set `whole-tree: true` to scan every tracked file in full on purpose.
 
 Every run prints how many lines and files it examined.
 
+## Edited paragraphs
+
+A reviewer reads the whole paragraph a pull request edits,
+so an old "thing" beside a new sentence reads as part of the change.
+Set `paragraphs` to read those lines too
+([#2269](https://github.com/Morrison-Lab/gha/issues/2269)):
+
+- `off`, the default, reads only added lines.
+- `warn` reports an unchanged line as a warning,
+  even for a rule that always fails on an added line.
+- `fail` judges an unchanged line as if the pull request had added it.
+
+A paragraph ends at a blank line, a heading, a div fence, a code fence,
+or the next list item.
+Each table row counts by itself.
+
+A repository with an [annotation gate](annotation-gate.qmd)
+fails on a warning too, unless the gate allows it.
+There, `warn` asks for the whole paragraph to be fixed.
+On 2026-12-22, `warn` would have added three findings
+over the last 16 lds commits that changed a page,
+and 33 over the last 118 such commits here,
+30 of them "currently" in the version table of the `README`.
+
 ## Inputs
 
 | Input            | Type    | Default | Description |
@@ -285,6 +309,7 @@ Every run prints how many lines and files it examined.
 | `globs`          | string  | `'*.qmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`           | boolean | `true`  | Fail the workflow when an avoided word is found. Set `false` for warnings only; a trailing parenthetical link and the words "thing" and "things" always fail, and the Gaussian, optional-step, bare-intercept, crossref-as-noun, add-and-subtract, function-name, and random-dataset rules only warn. |
+| `paragraphs`     | string  | `'off'` | What to do with the unchanged lines of a paragraph the pull request edits: `off`, `warn`, or `fail`. See [Edited paragraphs](#edited-paragraphs). |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
@@ -317,6 +342,7 @@ jobs:
       # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn on all but the always-failing rules (defaults to true)
+      # paragraphs: warn                        # also report the unchanged lines of an edited paragraph
       # runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
