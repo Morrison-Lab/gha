@@ -112,6 +112,7 @@ website:
           - reference/check-example-placement.qmd
           - reference/check-list-markers.qmd
           - reference/check-chunk-options.qmd
+          - reference/check-ojs-blocks.qmd
           - reference/check-citation-placement.qmd
           - reference/cancel-superseded.qmd
           - reference/check-def-commentary.qmd
@@ -140,6 +141,8 @@ website:
           - reference/check-figure-keys.qmd
           - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
+          - reference/check-orphaned-submodules.qmd
+          - reference/check-csv-width.qmd
           - reference/check-sources-record.qmd
           - reference/check-visualization-figures.qmd
           - reference/check-geometric-figures.qmd
@@ -209,6 +212,7 @@ website:
           - reference/check-news.qmd
           - reference/assemble-news.qmd
           - reference/test-coverage.qmd
+          - reference/pkgdown.qmd
           - reference/check-extra.qmd
           - reference/r-cmd-check.qmd
           - reference/update-snapshots.qmd

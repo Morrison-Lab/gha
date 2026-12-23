@@ -246,6 +246,9 @@ jobs:
       - name: Run add-code-link-packages unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-add-code-link-packages-tests.sh
+      - name: Run pick-apt-mirror unit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-pick-apt-mirror-tests.sh
 
   summary-tests:
     runs-on: ubuntu-latest
@@ -298,6 +301,8 @@ jobs:
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py --self-test
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py
           python3 .github/workflows/scripts/tests/run-render-per-file-tests.py
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       # install-cluster-r-packages.R's tests run the script itself.
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -663,6 +668,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       - name: Set up R dependencies for ghatools
@@ -691,6 +698,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       - name: Install lintr from CRAN
@@ -700,6 +709,8 @@ jobs:
           Rscript -e 'install.packages("lintr", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("lintr", quietly = TRUE))'
       - name: Run lint-r-scope tests
         run: Rscript lint-changed-files/tests/test-lint-r-scope.R
+      - name: Run install-lint-packages tests
+        run: Rscript .github/workflows/scripts/tests/test-install-lint-packages.R
   lint-changed-files:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -720,6 +731,11 @@ jobs:
           scope: project
           path: _ci-lint-r-clean
           install-package: false
+      # Only the changed-files scope calls gh, which the fixtures don't use, so
+      # a gh that could not be installed went unseen (gha#2721).
+      - name: Assert gh is installed
+        shell: bash
+        run: Rscript -e 'loadNamespace("gh")'
       - name: Lint the dirty project fixture
         id: dirty
         continue-on-error: true
@@ -888,7 +904,8 @@ jobs:
           mkdir -p "$fx/exercises/logic" "$fx/bin"
           touch "$fx/exercises/logic/_exr-a.qmd" "$fx/exercises/logic/_exr-b.qmd"
           echo Homework/hw1.qmd > "$fx/docs.txt"
-          printf '#!/bin/sh\necho "$*" >> %s\n' "'$fx/quarto.log'" > "$fx/bin/quarto"
+          echo Homework/broken.qmd > "$fx/broken.txt"
+          printf '#!/bin/sh\necho "$*" >> %s\ncase "$*" in *broken*) exit 3;; esac\n' "'$fx/quarto.log'" > "$fx/bin/quarto"
           chmod +x "$fx/bin/quarto"
           echo "$fx/bin" >> "$GITHUB_PATH"; echo "FX=$fx" >> "$GITHUB_ENV"
       - name: Run the composite
@@ -905,6 +922,37 @@ jobs:
             'exercises/logic/_exr-a.qmd --to html' 'exercises/logic/_exr-b.qmd --to html' \
             | diff - "$FX/quarto.log"
           grep -qx checked "$FX/check.out"
+          rm "$FX/quarto.log" "$FX/check.out"
+      # The two ways a caller's job has to go red: a refused input and a render that fails.
+      - name: Run the composite on a bad input
+        id: sc-refused
+        continue-on-error: true
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          parallel: '0'
+          check: echo checked > check.out
+      - name: Check that nothing ran
+        shell: bash
+        run: test ! -e "$FX/quarto.log" && test ! -e "$FX/check.out"
+      - name: Run the composite on a document that fails to render
+        id: sc-broken
+        continue-on-error: true
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          documents: broken.txt
+          check: echo checked > check.out
+      - name: Check that both failed
+        shell: bash
+        env:
+          REFUSED: ${{ steps.sc-refused.outcome }}
+          BROKEN: ${{ steps.sc-broken.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$REFUSED" = failure ] || { echo "::error::a bad input gave outcome=$REFUSED"; exit 1; }
+          [ "$BROKEN" = failure ] || { echo "::error::a failed render gave outcome=$BROKEN"; exit 1; }
+          grep -qx 'render Homework/broken.qmd' "$FX/quarto.log"
   condor-batch-cluster:
     if: github.event.repository.private && vars.CI_RUNNER && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
@@ -1223,6 +1271,14 @@ jobs:
       # when a real false positive appears, not in advance of one.
       - name: Check for secrets
         uses: ./check-secrets
+      # The step above installed gitleaks, so this is where the generated
+      # config can be run for real: what each allowlist suppresses, and
+      # that gitleaks accepts the TOML at all (gha#2116).
+      - name: Run generated-config tests
+        shell: bash
+        env:
+          GITLEAKS_BIN_DIR: ${{ runner.temp }}/check-secrets/bin
+        run: bash check-secrets/tests/test-generated-config.sh
   # The secrets job above proves the composite runs clean against this repo's
   # real history -- which means it always takes the zero-findings early return,
   # so it exercises none of the blocking logic. These offline suites cover what
@@ -2733,12 +2789,14 @@ jobs:
         shell: bash
         run: |
           python3 -m pip install --quiet pytest==9.1.1
-          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py .github/workflows/scripts/tests/test_drop_opencode_summary.py -q
       - name: Prepare run fixtures
         shell: bash
         run: |
           set -euo pipefail
           printf '## Findings\n\n- The loop bound is off by one.\n- See @mcs:thm-a.\n\n### Verdict\n\nREQUEST_CHANGES\n' > review-ok.md
+          # The model's summary of its own work, which must not be posted (gha#2689).
+          printf '## %s\n- (none)\n\n' 'Objective' 'Important Details' 'Work State' 'Next Move' >> review-ok.md
           printf '### Verdict\n\nAPPROVE\n' > review-bare.md
           printf 'opencode: error: model "opencode/nope" not found\n' > review-error.log
       # Two real `uses:` calls, proving report-opencode-run's own
@@ -2824,6 +2882,10 @@ jobs:
           # Outside code the reference would notify the GitHub user "mcs".
           if ! grep -qF 'See <code>@mcs:thm-a</code>.' "$BODY_FILE"; then
             echo "::error::the review body leaves '@mcs:thm-a' outside code (gha#2656)"
+            exit 1
+          fi
+          if grep -qF '## Work State' "$BODY_FILE"; then
+            echo "::error::the review body holds the model's summary of its own work (gha#2689)"
             exit 1
           fi
           if grep -qE 'OpenCode review (failed|skipped)' "$BODY_FILE"; then
@@ -3051,6 +3113,7 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest .github/actions/inject-canonical-urls/tests/ -q
+          python3 -m pytest .github/actions/rewrite-legacy-base-urls/tests/ -q
 
       # The unit tests call the script directly, so they cannot see whether
       # action.yml resolves it via github.action_path or wires its inputs
@@ -3073,6 +3136,27 @@ jobs:
             > fixture-docs/ref/api.html
           printf '%s\n' '<html><head><title>Gone</title></head><body>x</body></html>' \
             > fixture-docs/404.html
+
+      # gha#2344: the same end-to-end proof for the legacy address rewrite.
+      - name: Build a throwaway page with a legacy address
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p fixture-legacy
+          printf '%s\n' '<a href="https://old.invalid/repo/dev/a.html">x</a>' > fixture-legacy/index.html
+
+      - name: Rewrite the legacy address
+        uses: ./.github/actions/rewrite-legacy-base-urls
+        with:
+          docs-dir: fixture-legacy
+          legacy-base-urls: https://old.invalid/repo/
+          base-url: https://example.invalid/repo/
+
+      - name: Assert the legacy address was replaced
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qF 'href="https://example.invalid/repo/dev/a.html"' fixture-legacy/index.html
 
       - name: Inject canonical URLs (release-style build)
         uses: ./.github/actions/inject-canonical-urls
@@ -3995,6 +4079,8 @@ jobs:
           echo "open-sync-pr correctly no-opped on a clean tree."
       - name: Run the leftover-repository tests
         run: python3 .github/workflows/scripts/tests/run-stray-repositories-tests.py
+      - name: Run the tests for files that claude-code-action resets
+        run: python3 .github/workflows/scripts/tests/run-restore-pr-tool-config-tests.py
       - name: Leave a repository in the working tree
         shell: bash
         run: |
@@ -4028,6 +4114,30 @@ jobs:
             echo "::error::purge-session-scratch left the leftover repository in place."
             exit 1
           fi
+      - name: Change a tracked file as the Claude action would
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m base # phi-allow
+          echo base > bunfig.toml
+          git add bunfig.toml
+          git -c user.name=t -c user.email=t@example.com commit -q -m base # phi-allow
+          git update-ref refs/remotes/origin/_ci-base HEAD
+          git rm -q bunfig.toml
+          git -c user.name=t -c user.email=t@example.com commit -q -m pr # phi-allow
+          echo base > bunfig.toml
+      - name: Put it back through the purge action
+        uses: ./.github/actions/purge-session-scratch
+        with:
+          restored-from: _ci-base
+      - name: Assert that the base branch's file is gone
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e bunfig.toml ]; then
+            echo "::error::purge-session-scratch left the base branch's bunfig.toml in place."
+            exit 1
+          fi
   # bump-dev-version / version-check are brand new. Their reusable workflows'
   # own internal `uses: Morrison-Lab/gha/.github/actions/...@v3` steps can't
   # resolve until `@v2` is slid past this merge (the lint-yaml/lint-markdown
@@ -4047,6 +4157,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       # version-check.yml's live-label exemption cannot be exercised end to
@@ -4540,6 +4652,63 @@ jobs:
       - name: Run test-coverage cluster contract tests
         shell: bash
         run: python3 .github/workflows/scripts/tests/run-test-coverage-cluster-tests.py --self-test
+  # The reusable workflow calls the composite at @v3, so build a fixture site
+  # with the local composite. The cluster build and the deploy cannot run here;
+  # the contract tests read their YAML (gha#2018).
+  pkgdown:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run pkgdown workflow contract tests
+        shell: bash
+        run: |
+          python3 .github/workflows/scripts/tests/run-pkgdown-workflow-tests.py --self-test
+          bash pkgdown/tests/test-check-package-path.sh
+      - name: Generate the R package fixture
+        shell: bash
+        run: bash pkgdown/tests/make-fixture.sh _ci-pkgdown
+      - name: Build the fixture's site
+        id: site
+        uses: ./pkgdown
+        with:
+          path: _ci-pkgdown
+      - name: Assert that the pages were built
+        shell: bash
+        env:
+          SITE: ${{ steps.site.outputs.site }}
+        run: |
+          set -euo pipefail
+          for page in .nojekyll index.html reference/add_one.html articles/start.html; do
+            if [ ! -e "$SITE/$page" ]; then
+              echo "::error::the site has no $page"
+              exit 1
+            fi
+          done
+          grep -q '42' "$SITE/reference/add_one.html" \
+            || { echo "::error::the example did not run"; exit 1; }
+      - name: Generate the same package at a development version
+        shell: bash
+        run: bash pkgdown/tests/make-fixture.sh _ci-pkgdown-dev --dev
+      - name: Build the development site
+        id: dev
+        uses: ./pkgdown
+        with:
+          path: _ci-pkgdown-dev
+      - name: Assert that the development site is under dev/ alone
+        shell: bash
+        env:
+          SITE: ${{ steps.dev.outputs.site }}
+        run: |
+          set -euo pipefail
+          test -f "$SITE/dev/reference/add_one.html"
+          test ! -e "$SITE/index.html"
+      - name: Test the package list the cluster build installs
+        shell: bash
+        run: Rscript pkgdown/tests/test-website-packages.R
   # claude.yml hardcodes a mirror of claude-code-action's SENSITIVE_PATHS list
   # (from src/github/operations/restore-config.ts) so its auto-commit step
   # never reverts a PR's own edits to those files (#39). That mirror can't
@@ -4610,11 +4779,15 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/audit_workflow_action_pins.py
 
-      - name: Run selftest-scope audit unit tests
+      - name: Run selftest-scope and credential-helper audit unit tests
         shell: bash
         run: |
           python3 -m pip install --quiet pytest==9.1.1 pyyaml==6.0.3
-          python3 -m pytest .github/workflows/scripts/tests/test_audit_selftest_scope.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_selftest_scope.py .github/workflows/scripts/tests/test_audit_credential_helper.py -q
+
+      - name: Assert no step lets git hand a token to a shared credential helper
+        shell: bash
+        run: python3 .github/workflows/scripts/audit_credential_helper.py
 
       - name: Assert every whole-tree selftest step is limited to a fixture or says why not
         shell: bash
@@ -4734,6 +4907,8 @@ jobs:
   # gha#839: an example stub carrying both an active with: and a commented
   # # with: uncomments into duplicate mapping keys, silently dropping real
   # inputs like pr-number or model under GitHub Actions / PyYAML.
+  # gha#2005: a stub whose job states no permissions fails zizmor and CodeQL
+  # in every repository that copies it.
   example-stubs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -4747,9 +4922,16 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/tests/run-audit-example-stubs-tests.py
 
-      - name: Assert no caller stub uncomments into duplicate keys
+      - name: Assert no caller stub uncomments into duplicate keys or lacks a permissions block
         shell: bash
         run: python3 .github/workflows/scripts/audit_example_stubs.py
+
+      - name: Assert each stub grants what the workflow it calls needs
+        shell: bash
+        env:
+          CCP_WORKFLOWS_DIR: examples
+          CCP_GHA_DIR: .
+        run: python3 check-caller-permissions/check-caller-permissions.py
 
   # check-code-similarity wraps JPlag against a caller-supplied corpus
   # (gha#296). The unit tests run first and use a stub `java`, so they cover
@@ -5054,6 +5236,53 @@ jobs:
           fi
           [ "$rc" -eq 0 ] || exit 1
           echo "install-gha-scripts refused both a path-bearing name and a bare dot-dot name."
+
+  # The reusable workflow's `uses: Morrison-Lab/gha/check-orphaned-submodules@v3`
+  # does not resolve until the tag slides past the merge, so exercise the local
+  # composite (gha#2671).
+  orphaned-submodules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run check-orphaned-submodules unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-orphaned-submodules/tests/ -q
+      - name: Check this repository, which has no submodules
+        uses: ./check-orphaned-submodules
+      - name: Record a submodule that .gitmodules does not list
+        shell: bash
+        run: git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),_ci-orphan"
+      - name: Check again, expecting a failure
+        id: orphan-expected-failure
+        continue-on-error: true
+        uses: ./check-orphaned-submodules
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.orphan-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-orphaned-submodules to fail on an orphan, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # Proves the input reaches the script, since the default blocks.
+      - name: Check again with a warning only
+        uses: ./check-orphaned-submodules
+        with:
+          fail: 'false'
+      # An orphan left in the index makes checkout's cleanup warn.
+      - name: Remove the orphan
+        if: always()
+        shell: bash
+        run: git update-index --force-remove _ci-orphan
 
   # check-junk-files is brand new, so (like check-secrets above) it does not
   # exist at the released `@v2` tag its reusable workflow's internal
@@ -5690,6 +5919,31 @@ jobs:
           # ran and the check is what stopped it.
           grep -q 'FIXTURE-ANSWER-B' _ci-student-qmd/misnamed/_student/hw1.qmd
 
+      # One Quarto call renders every student file (gha#2702), so a file that
+      # cannot be rendered must fail the action even when an earlier one can.
+      - name: A student file that cannot be rendered must fail the action
+        id: unrenderable
+        continue-on-error: true
+        uses: ./student-qmd
+        with:
+          working-directory: _ci-student-qmd/unrenderable
+          sources: hw/*.qmd
+          output-dir: _student
+          install-quarto: 'false'
+
+      - name: Assert the render failed, not the generator or the check
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unrenderable.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != 'failure' ]; then
+            echo "::error::expected a student file that cannot be rendered to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          cd _ci-student-qmd/unrenderable
+          python3 "$GITHUB_WORKSPACE/student-qmd/check_student_qmd.py" 'hw/*.qmd' --output-dir _student
+
       - name: Run the student-qmd unit tests, including the mlg#22 negative controls
         shell: bash
         env:
@@ -5745,6 +5999,8 @@ jobs:
         run: python3 build-dependency-graph/tests/test_build_dependency_graph.py
       - name: Run the dependency-graph link check tests
         run: python3 build-dependency-graph/tests/test_check_dependency_links.py
+      - name: Run the layout tests
+        run: node --test build-dependency-graph/tests/test_layouts.mjs
       # The runner image has Chrome, so only the driver is installed.
       - name: Run the click and highlight tests in a browser
         shell: bash

@@ -26,3 +26,4 @@ jobs:
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn only (defaults to true)
       # whole-locator: true                     # also flag "Appendix B" and other text Pandoc drops from a locator
+      # web-parts: true                         # also warn about a link to a page's top when the prose names one section

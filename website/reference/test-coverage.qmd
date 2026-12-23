@@ -54,7 +54,8 @@ which measures a different execution path.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -69,8 +70,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   test-coverage:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/test-coverage.yml@v3
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

@@ -67,8 +67,12 @@ name: Check source overlap
 on:
   pull_request:
     paths: ['**.qmd', '**.md']
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-source-overlap.yml@v3
     with:
       corpus-files: 'books/Hastie-*.pdf'

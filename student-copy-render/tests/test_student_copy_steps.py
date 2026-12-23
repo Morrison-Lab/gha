@@ -7,8 +7,10 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 SCRIPT = Path(__file__).resolve().parent.parent / "student_copy_steps.py"
+ACTION = SCRIPT.parents[1] / ".github/actions/student-copy-render/action.yml"
 FRAGMENTS = ["exercises/logic/_exr-a.qmd", "exercises/logic/_exr-b.qmd", "exercises/sets/_exr-c.qmd"]
 
 
@@ -110,9 +112,121 @@ def test_bad_inputs_are_refused(tmp_path: Path, env: dict[str, str], word: str) 
 
 
 def test_action_defaults_match_the_script() -> None:
-    action = (SCRIPT.parents[1] / ".github/actions/student-copy-render/action.yml").read_text()
+    action = ACTION.read_text()
     source = SCRIPT.read_text()
     assert "default: exercises/*/_exr-*.qmd" in action
     assert '"SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd"' in source
     assert "default: '4'" in action and '"SC_PARALLEL", "4"' in source
     assert "default: '20'" in action and '"SC_FRAGMENT_MINUTES", "20"' in source
+
+
+def failing_quarto(checkout: Path, word: str) -> None:
+    """Make the stub quarto log each render, and fail the ones whose arguments hold `word`."""
+    (checkout / "bin" / "quarto").write_text(
+        f'#!/bin/sh\necho "$*" >> "$QUARTO_LOG"\ncase "$*" in *{word}*) exit 3;; esac\n')
+
+
+def test_parallel_reaches_xargs(checkout: Path) -> None:
+    line = steps(checkout, SC_PARALLEL="7")[2]
+    assert " -P 7 " in line and " -P 4 " not in line
+    assert sorted(run_line(checkout, line)[1]) == [f"render {f} --to html" for f in FRAGMENTS]
+
+
+@pytest.mark.parametrize("fragment", FRAGMENTS)
+def test_any_question_that_fails_fails_the_line(checkout: Path, fragment: str) -> None:
+    # The first renders alone and the others through xargs, so each place can lose the failure.
+    failing_quarto(checkout, fragment)
+    rc, calls = run_line(checkout, steps(checkout)[2])
+    assert rc != 0
+    assert f"render {fragment} --to html" in calls
+
+
+def test_a_document_that_fails_fails_the_line(checkout: Path) -> None:
+    (checkout / "docs.txt").write_text("Homework/hw1.qmd\nHomework/hw2.qmd\n")
+    lines = steps(checkout, SC_DOCUMENTS="docs.txt")
+    failing_quarto(checkout, "hw1")
+    rc, calls = run_line(checkout, lines[0])
+    assert rc != 0 and calls == ["render Homework/hw1.qmd", "render Homework/hw2.qmd"]  # the second still renders
+    failing_quarto(checkout, "solution")
+    assert run_line(checkout, lines[0])[0] == 0
+    assert run_line(checkout, lines[1])[0] != 0
+
+
+def test_all_documents_lines_run_under_bash(checkout: Path) -> None:
+    lines = steps(checkout)
+    assert run_line(checkout, lines[0]) == (0, ["render"])
+    assert run_line(checkout, lines[1]) == (0, ["render --profile solution"])
+    failing_quarto(checkout, "solution")
+    assert run_line(checkout, lines[1])[0] != 0
+
+
+def test_a_glob_match_with_a_space_is_one_argument(checkout: Path) -> None:
+    # The stub writes one argument per line, since "$*" would hide a split name.
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\necho "$(printf "<%s>" "$@")" >> "$QUARTO_LOG"\n')
+    for name in ("_exr-a one.qmd", "_exr-z two.qmd"):  # one that renders through xargs, one in another folder
+        (checkout / "exercises/logic" / name).write_text("x\n")
+    rc, calls = run_line(checkout, steps(checkout)[2])
+    assert rc == 0
+    names = [*FRAGMENTS, "exercises/logic/_exr-a one.qmd", "exercises/logic/_exr-z two.qmd"]
+    assert sorted(calls) == sorted(f"<render><{n}><--to><html>" for n in names)
+
+
+def test_a_first_match_with_a_space_is_one_argument(checkout: Path) -> None:
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\necho "$(printf "<%s>" "$@")" >> "$QUARTO_LOG"\n')
+    (checkout / "exercises/logic/_exr- a.qmd").write_text("x\n")
+    rc, calls = run_line(checkout, steps(checkout, SC_PARALLEL="1")[2])
+    assert rc == 0 and calls[0] == "<render><exercises/logic/_exr- a.qmd><--to><html>"
+
+
+def test_a_list_path_with_a_quote_is_read(checkout: Path) -> None:
+    (checkout / "Ezra's docs.txt").write_text("Homework/hw1.qmd\n")
+    lines = steps(checkout, SC_DOCUMENTS="Ezra's docs.txt", SC_FRAGMENTS="Ezra's docs.txt")
+    assert run_line(checkout, lines[0]) == (0, ["render Homework/hw1.qmd"])
+    assert run_line(checkout, lines[2]) == (0, ["render Homework/hw1.qmd --to html"])
+
+
+def test_shell_syntax_in_a_listed_name_is_not_run(checkout: Path) -> None:
+    names = ["$(touch pwned-a).qmd", "`touch pwned-b`.qmd", "a; touch pwned-c", "b & touch pwned-d",
+             "c | touch pwned-e", "$HOME.qmd", 'd".qmd', "e\\f.qmd", "*.qmd"]
+    (checkout / "names.txt").write_text("".join(f"{n}\n" for n in names))
+    lines = steps(checkout, SC_DOCUMENTS="names.txt", SC_FRAGMENTS="names.txt")
+    # printf, because sh's echo may read the backslash in one of the names.
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$QUARTO_LOG"\n')
+    assert run_line(checkout, lines[0]) == (0, [f"render {n}" for n in names])
+    assert run_line(checkout, lines[1]) == (0, [f"render {n} --profile solution" for n in names])
+    rc, calls = run_line(checkout, lines[2])
+    assert rc == 0 and sorted(calls) == sorted(f"render {n} --to html" for n in names)
+    assert not list(checkout.rglob("pwned*"))
+
+
+def test_an_empty_list_says_so(checkout: Path) -> None:
+    (checkout / "none.txt").write_text("\n")
+    lines = steps(checkout, SC_DOCUMENTS="none.txt", SC_FRAGMENTS="none.txt")
+    for line, words in zip(lines, ("No documents to render.", "No documents to render.", "No questions to render")):
+        result = subprocess.run(["bash", "-c", line], cwd=checkout, capture_output=True, text=True, check=False)
+        assert result.returncode == 0 and words in result.stdout
+
+
+def test_a_refusal_stays_one_annotation() -> None:
+    # A raw line end would end the ::error:: command and leave the rest of the message as plain log text.
+    result = subprocess.run([sys.executable, "-c", "from fail import fail; fail('a\\r\\nb%c')"],
+                            cwd=SCRIPT.parent, capture_output=True, text=True, check=False)
+    assert result.returncode == 64
+    assert result.stderr.splitlines() == ["::error::student-copy-render: a%0D%0Ab%25c"]
+
+
+@pytest.mark.parametrize("check", [
+    "printf '100%% done %s' x", "echo ::error::not mine", "echo trailing \\", "EOF_0123456789abcdef", "steps<<EOF",
+])
+def test_the_steps_output_survives_the_round_trip(checkout: Path, check: str) -> None:
+    step = next(s for s in yaml.safe_load(ACTION.read_text())["runs"]["steps"] if s.get("id") == "build")
+    output = checkout / "github_output"
+    env = {"PATH": os.environ["PATH"], "SCRIPT": str(SCRIPT), "GITHUB_OUTPUT": str(output), "SC_CHECK": check}
+    subprocess.run(["bash", "-c", step["run"]], cwd=checkout, env=env, check=True, capture_output=True)
+    # Read the file as the runner does: `name<<delimiter`, then every line up to the delimiter.
+    first, *rest = output.read_text().split("\n")
+    name, delimiter = first.split("<<", 1)
+    end = rest.index(delimiter)
+    assert name == "steps" and rest[end + 1:] == [""]
+    assert rest[:end] == write_steps(checkout, SC_CHECK=check).stdout.splitlines()
+    assert rest[end - 1] == check

@@ -84,6 +84,13 @@ on:
           skips the rule.
         type: string
         default: ''
+      roles:
+        description: >-
+          Also warn, in every mode, about a parameter written with a Latin
+          letter ("the parameter $w$") and a prediction written with a model
+          macro (`\hfx{\Predvar}`). On trial: these never fail the workflow.
+        type: boolean
+        default: false
       submodules:
         description: >-
           Passed to actions/checkout as its submodules input ('true',
@@ -120,6 +127,7 @@ jobs:
           wrappers: ${{ inputs.wrappers }}
           macros-file: ${{ inputs.macros-file }}
           operators: ${{ inputs.operators }}
+          roles: ${{ inputs.roles }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

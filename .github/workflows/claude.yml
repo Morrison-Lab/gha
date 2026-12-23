@@ -706,10 +706,23 @@ jobs:
           # in this repo, so a later `gh workflow run --ref <branch>` dispatch
           # would fail to resolve it (#289). Surface the head repo so dispatch
           # steps below can fall back to no --ref for fork PRs.
-          PR_INFO=$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq '{head_repo: .head.repo.full_name, state: .state, merged: .merged, base_ref: .base.ref, default_branch: .base.repo.default_branch}')
+          PR_INFO=$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq '{head_repo: .head.repo.full_name, state: .state, merged: .merged, base_ref: .base.ref, default_branch: .base.repo.default_branch, author: .user.login}')
           echo "head_repo=$(echo "$PR_INFO" | jq -r .head_repo)" >> "$GITHUB_OUTPUT"
           echo "is_closed=$(echo "$PR_INFO" | jq -r 'if .state == "closed" or .merged == true then "true" else "false" end')" >> "$GITHUB_OUTPUT"
           echo "base_branch=$(echo "$PR_INFO" | jq -r '.base_ref // empty')" >> "$GITHUB_OUTPUT"
+          # claude-code-action takes npm and Bun config from a trusted branch
+          # when the PR's author lacks write access. This is its own test
+          # (isPrAuthorTrusted): a bot, or a failed lookup, counts as lacking it
+          # (gha#2068).
+          AUTHOR=$(echo "$PR_INFO" | jq -r '.author // empty')
+          PERMISSION=""
+          if [ -n "$AUTHOR" ] && [[ "$AUTHOR" != *"[bot]" ]]; then
+            PERMISSION=$(gh api "repos/${{ github.repository }}/collaborators/$AUTHOR/permission" --jq .permission) || PERMISSION=""
+          fi
+          case "$PERMISSION" in
+            admin|write) ;;
+            *) echo "restored_from=$(echo "$PR_INFO" | jq -r '[.base_ref, .default_branch] | map(select(.)) | unique | join(" ")')" >> "$GITHUB_OUTPUT" ;;
+          esac
           echo "is_stacked=$(echo "$PR_INFO" | jq -r 'if .base_ref and .default_branch and .base_ref != .default_branch then "true" else "false" end')" >> "$GITHUB_OUTPUT"
 
       # Create a feature branch for issue triggers so Claude's commits land
@@ -769,7 +782,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit --allow-empty -m "Start @claude work on #${ISSUE_NUMBER}"
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH"
+          git -c credential.helper= push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH"
           PR_BODY=$(printf 'PR opened by `@claude` to address #%s.\n\nTriggered by [workflow run](%s).\n\nAddresses #%s.\n' \
             "$ISSUE_NUMBER" "$RUN_URL" "$ISSUE_NUMBER")
           PR_TITLE="${ISSUE_TITLE:-Claude response to issue #${ISSUE_NUMBER}}"
@@ -935,7 +948,7 @@ jobs:
       - name: Run Claude Code
         id: claude
         if: steps.gate.outputs.skip != 'true'
-        uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe  # v1.0.269
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         # GH_TOKEN authenticates the `gh` commands granted in claude-args
         # (gh pr view/diff/edit, gh issue view, gh api); without it `gh`
         # prompts and fails in CI.
@@ -966,7 +979,16 @@ jobs:
             ${{ inputs.plugins }}
           # Append the WebFetch grants (empty when webfetch-allowlist-url is
           # unset). Multiple --allowedTools flags accumulate in the CLI.
-          claude_args: ${{ inputs.claude-args }} ${{ steps.webfetch.outputs.args }}
+          #
+          # `--permission-mode default` comes first, so a mode in claude-args
+          # wins. Without it the action starts in auto mode as of v1.0.298,
+          # where a call that no rule covers is reviewed by a model rather than
+          # denied (gha#2068).
+          claude_args: --permission-mode default ${{ inputs.claude-args }} ${{ steps.webfetch.outputs.args }}
+          # As of v1.0.298 the action skips a fork PR unless this is set. The
+          # gate step above already decides about forks: it refuses them on a
+          # self-hosted runner, and only a trusted commenter starts this job.
+          allow_fork_prs: 'true'
 
           # Setting `prompt:` puts the action in AGENT mode (see header). The
           # triggering comment/issue body is already supplied by the action's
@@ -1020,6 +1042,10 @@ jobs:
             - **PR triggers**: the PR's head branch is already checked out for
               you. Make your edits and `git commit` them. Do NOT push — a
               post-step pushes your commits when the head SHA moves.
+              Stage each file by name. Do NOT use `git add -A`, `git add .`, or
+              `git commit -a`: some config files in the checkout, such as
+              CLAUDE.md, .claude/, .npmrc, and package.json, may hold the base
+              branch's version, and those commands would commit it to the PR.
             - **workflow_dispatch/schedule triggers**: neither of the above
               applies — there is no triggering issue or PR, so no branch or
               draft PR is set up for you, and no post-step posts a reply
@@ -1089,7 +1115,7 @@ jobs:
           # the sweep is intentionally lossy for *uncommitted* config changes
           # (edits, creations, or the reset) — the prompt tells Claude to commit
           # its config edits, so only residual scratch work is lost.
-          for cfg in .claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md .husky; do
+          for cfg in .claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md AGENTS.md .husky; do
             git checkout HEAD -- "$cfg" 2>/dev/null || rm -rf "$cfg" 2>/dev/null || true
           done
 
@@ -1098,6 +1124,8 @@ jobs:
       - name: Purge session scratch files
         if: always() && steps.gate.outputs.skip != 'true' && steps.pr_checkout.outputs.branch != ''
         uses: Morrison-Lab/gha/.github/actions/purge-session-scratch@v3
+        with:
+          restored-from: ${{ steps.pr_checkout.outputs.restored_from }}
 
       # Push the commits Claude made on the PR branch (the agent isn't granted
       # `git push`). A same-repo non-fast-forward failure would silently DROP
@@ -1151,7 +1179,7 @@ jobs:
           # the log could be echoed. A command in an `||` list is exempt.
           PUSH_LOG="$RUNNER_TEMP/push-pr-branch.log"
           push_status=0
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH" >"$PUSH_LOG" 2>&1 \
+          git -c credential.helper= push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "HEAD:$BRANCH" >"$PUSH_LOG" 2>&1 \
             || push_status=$?
           cat "$PUSH_LOG"
           exit "$push_status"
@@ -1595,7 +1623,7 @@ jobs:
           # outcome is an exact signal for the report step below.
           PUSH_LOG="$RUNNER_TEMP/push-issue-branch.log"
           push_status=0
-          git push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH" >"$PUSH_LOG" 2>&1 \
+          git -c credential.helper= push "https://x-access-token:${PUSH_TOKEN}@github.com/${{ github.repository }}.git" "$BRANCH" >"$PUSH_LOG" 2>&1 \
             || push_status=$?
           cat "$PUSH_LOG"
           [ "$push_status" -eq 0 ] || exit "$push_status"

@@ -73,8 +73,12 @@ name: Check for unexplained analysis choices
 on:
   pull_request:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-unexplained-choices.yml@v3
     with:
       paths-ignore: 'chapters/outtakes/**'

@@ -40,12 +40,26 @@ The check flags:
 - **More than one term in one def div.**
   A `::: {#def-...}` div whose body bolds more than one distinct term
   that is not introduced as an alias ("also called **x**", "or **x**").
+  A list of aliases ("also called **x**, a **y**, or a **z**")
+  may run over several lines of one paragraph.
   A repeated term, a bare abbreviation, a symbol, a gloss in parentheses
   or quotes, and bold inside a nested div are not counted.
   Nor is a bold label (a term ending in a period, opening a list item,
   or in a table row), or a variant of a counted term
   ("convergent" after "converges").
   One definition per div, so each term gets its own cross-reference ID.
+- **A term defined by the way in another term's def div.**
+  After the div's own bold term, the check flags three forms:
+  "whose elements are called \*edges\*",
+  a name in parentheses "(\*additivity\*)",
+  and a list label of two or more words, such as "1. \*\*Base case:\*\*".
+  Give the second term its own def div and link to it,
+  as psw's "Don't nest definitions" says.
+  A label of one word ("**Positive:**") and one that opens with an article
+  ("**The first interval:**") name a case and are not flagged,
+  nor is an alias ("also called") or a linked term.
+  Reviewers: a name set off in any other way, and a one-word label that is a term,
+  are left for you to catch.
 
 Sections titled "Notation", "Typographic Conventions", or "Symbols" are
 recognized as notation guides and exempt from definition requirements.
@@ -65,7 +79,7 @@ Individual lines or files can opt out using directive comments:
 | `globs`            | string  | `'*.qmd'`                                                                              | Space-separated file globs to check. |
 | `paths-ignore`     | string  | `'.git, .github, tests, test, vendor, scratch, _site, node_modules, .venv, venv'`     | Comma- or newline-separated paths or glob patterns to ignore. |
 | `fail`             | boolean | `false`                                                                                | Whether to fail the workflow if informal definitions are detected (warn-only by default). |
-| `diff-scoped`      | boolean | `false`                                                                                | Report only lines added since base-ref. |
+| `diff-scoped`      | boolean | `false`                                                                                | Report only lines added since base-ref, leaving out a line that moved or whose links or spelling alone changed. |
 | `base-ref`         | string  | `''`                                                                                   | Git ref/SHA to diff against when diff-scoped is true. |
 | `diff`             | string  | `''`                                                                                   | Path to unified diff file to scan added lines from. |
 | `output-markdown`  | string  | `''`                                                                                   | Path to write Markdown findings report. |
@@ -75,7 +89,8 @@ Individual lines or files can opt out using directive comments:
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -83,7 +98,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Copy to .github/workflows/check-informal-definitions.yml in your repo.
 # Flags technical concepts defined in running prose rather than inside formal
 # Quarto definition divs (`::: {#def-...}`).
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check informal definitions in prose
 
 on:
@@ -93,8 +108,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-informal-definitions.yml@v3
     # with:
     #   globs: '*.qmd'                         # pathspecs to check (recursive)

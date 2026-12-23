@@ -59,7 +59,8 @@ install the generator's dependencies in an earlier step.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -70,7 +71,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # script. The check runs it and fails when the tree changes, so a data edit
 # without a rerun, or a hand edit to a generated file, cannot merge.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check generated files
 
 on:
@@ -80,8 +81,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-generated-files.yml@v3
     with:
       command: python3 tools/generate.py  # the generator, run from the repo root

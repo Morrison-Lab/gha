@@ -76,7 +76,8 @@ job-level, so splitting the steps into a composite would add a nested
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Hard-dependencies check
 
@@ -162,8 +163,12 @@ concurrency:
   group: r-cmd-check-${{ github.ref }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   R-CMD-check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     # with:
     #   error-on: '"note"'
@@ -182,6 +187,8 @@ jobs:
     #   checkout-submodules: true
     #   timeout-minutes: 50
   R-CMD-check-hard:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     with:
       hard: true

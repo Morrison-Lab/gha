@@ -60,7 +60,7 @@ jobs:
       repository-projects: write
     steps:
       - name: Run Claude Code
-        uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe  # v1.0.269
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         env:
           # Prefer a Projects-capable token when the consumer supplies one.
           # NOTE: this is step-global. When PROJECTS_TOKEN is supplied it
@@ -86,7 +86,9 @@ jobs:
           # the call or silently skip the report (gha#670 round 2,
           # finding 2). It needs no permission beyond the `issues: write`
           # the labelling already requires.
-          claude_args: --allowedTools "Bash(gh issue edit:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh project item-add:*),Bash(gh project list:*)"
+          # The mode keeps every other tool denied: this prompt reads issue text
+          # that anyone can write (gha#2068).
+          claude_args: --permission-mode default --allowedTools "Bash(gh issue edit:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh project item-add:*),Bash(gh project list:*)"
           prompt: |
             You are a project manager triaging a newly-opened issue,
             #${{ github.event.issue.number }}.

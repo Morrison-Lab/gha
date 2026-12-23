@@ -104,6 +104,15 @@ inputs:
       Restore and save Quarto _freeze directory via actions/cache keyed on
       renv.lock and commit SHA.
     default: 'false'
+  page-dependencies:
+    description: >-
+      Newline-separated `<glob> <page>` pairs for files a page reads in a way
+      the include walker cannot follow, such as `knitr::knit_child()` on a
+      path built at render time. With `freeze-cache`, a change to a path
+      matching the glob drops the frozen results of the page (a
+      project-relative path), so it runs again (gha#2541). Give the same
+      pairs as the preview's `incremental-page-dependencies`.
+    default: ''
   freeze-cache-save:
     description: >-
       Save `_freeze` after the render, when `freeze-cache` is true. Set
@@ -120,6 +129,69 @@ inputs:
       the same `render-profile` as the preview. Saved only on success, since
       a failed render leaves a mixed output directory.
     default: 'false'
+  incremental:
+    description: >-
+      Render only the pages that changed since the last publish, onto that
+      publish's output directory, `_freeze` and `.quarto` (gha#1989). Implies
+      `incremental-cache`, which saves them. The whole site renders on a
+      `schedule` or `workflow_dispatch` event, when no cache is found, and
+      when `preview/plan-incremental-render.py` finds a change that reaches
+      other pages: configuration or another of `incremental-full-render-paths`,
+      a new or deleted page, a changed front matter or title, a book, a file no
+      page is known to read, or more than `incremental-max-pages` pages.
+      Between full renders, the number inside an unchanged page's link to
+      another page can be old, so give the caller a weekly `schedule`. The
+      project's `pre-render` and `post-render` scripts run once for each page.
+      Cannot be combined with `skip-project-render`.
+    default: 'false'
+  incremental-full-render-paths:
+    description: >-
+      Newline-separated globs (against the repo-relative path; a trailing `/`
+      matches a directory) that force the full render when `incremental` sees
+      them change. The same default as the preview's.
+    default: |
+      _quarto*.yml
+      _extensions/
+      filters/
+      *.scss
+      *.css
+      *.lua
+      *.bib
+      *.csl
+      renv.lock
+      latex-macros
+      macros/
+      tools/
+      .gitmodules
+  incremental-ignore-paths:
+    description: >-
+      Newline-separated globs for changed paths that affect no page, so
+      `incremental` skips them instead of falling back to a full render. The
+      same default as the preview's.
+    default: |
+      .github/
+      .claude/
+      .gitignore
+      AGENTS.md
+      CLAUDE.md
+      README.md
+      LICENSE*
+  incremental-max-pages:
+    description: >-
+      Changed-page count above which `incremental` renders the whole site,
+      since one `quarto render` per page costs more than one of everything.
+    default: '15'
+  incremental-xref-index-command:
+    description: >-
+      Shell command that writes an index of the page each id lives on to the
+      path in `$XREF_INDEX_OUT`, as in the preview: `incremental` then also
+      renders each page that refers to an id that moved (gha#2143).
+    default: ''
+  incremental-xref-index:
+    description: >-
+      Path, relative to `path`, of the index that the site's own render
+      writes, used with `incremental-xref-index-command`.
+    default: '.quarto/site-xrefs.json'
   freeze-cache-save-on-failure:
     description: >-
       Also save the _freeze directory when the render step fails, so a re-run
@@ -246,7 +318,7 @@ runs:
         APT_PACKAGES: ${{ inputs.apt-packages }}
         CLUSTER_RENDER: ${{ inputs.cluster-render }}
       # Fail now, naming the runner, rather than mid-render (gha#1758).
-      run: bash "${{ github.action_path }}/../scripts/check-preinstalled-apt-packages.sh"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/check-preinstalled-apt-packages.sh"
 
     - name: Install apt packages
       if: inputs.apt-packages != '' && inputs.preinstalled-toolchain != 'true'
@@ -314,6 +386,13 @@ runs:
       with:
         tinytex: ${{ inputs.tinytex }}
 
+    # setup-r installs system packages, which stall when the
+    # runner's default Ubuntu mirror is slow (gha#2626).
+    - name: Pick a fast apt mirror
+      if: inputs.setup-r == 'true' && inputs.preinstalled-toolchain != 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
+
     - name: Set up R
       if: inputs.setup-r == 'true' && inputs.preinstalled-toolchain != 'true'
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -340,7 +419,7 @@ runs:
       env:
         PROJECT_PATH: ${{ inputs.path }}
         R_PACKAGES: ${{ inputs.r-packages }}
-      run: bash "${{ github.action_path }}/../scripts/add-code-link-packages.sh"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/add-code-link-packages.sh"
 
     - name: Install R dependencies
       if: inputs.setup-r == 'true' && inputs.use-renv != 'true' && inputs.preinstalled-toolchain != 'true'
@@ -362,7 +441,27 @@ runs:
         R_PACKAGES: ${{ steps.r-packages.outputs.packages }}
       run: |
         set -euo pipefail
-        bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
+
+    # knitr 1.53 stops the render on a Python chunk that shows nothing
+    # (gha#2733). This tries such a chunk, and installs knitr 1.52 only when it
+    # fails, so it does nothing once CRAN has a fixed knitr.
+    - name: Check that knitr can render a silent chunk
+      if: >-
+        inputs.setup-r == 'true' && inputs.use-renv != 'true' &&
+        inputs.r-packages != ''
+      shell: bash
+      env:
+        PREINSTALLED: ${{ inputs.preinstalled-toolchain }}
+        SCRIPTS: ${{ github.action_path }}/../scripts
+      run: |
+        set -euo pipefail
+        check=(Rscript "$SCRIPTS/hold-knitr.R")
+        # Jobs on a self-hosted runner share one library.
+        if [ "$PREINSTALLED" = "true" ]; then
+          check=(bash "$SCRIPTS/with-r-install-lock.sh" "${check[@]}")
+        fi
+        "${check[@]}"
 
     - name: Install local package
       if: inputs.setup-r == 'true' && inputs.install-package == 'true'
@@ -449,9 +548,28 @@ runs:
           echo "::notice::setup-julia is true but the R package JuliaCall is not installed, so knitr cannot run {julia} chunks; add it to r-packages (any::JuliaCall) if pages need that."
         fi
 
+    # The last publish's freeze, site and project state, one cache so they
+    # come from one commit. A scheduled or hand-started run restores nothing
+    # here, so it renders the whole site and clears any drift (gha#1989).
+    - name: Restore incremental render cache
+      id: restore-incremental
+      if: >-
+        inputs.incremental == 'true' && github.event_name != 'schedule' &&
+        github.event_name != 'workflow_dispatch'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: |
+          ${{ inputs.path }}/_freeze
+          ${{ inputs.path }}/${{ inputs.output-dir }}
+          ${{ inputs.path }}/.quarto
+        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
+        restore-keys: |
+          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-
+          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
+
     - name: Restore Quarto freeze
       id: restore-freeze
-      if: inputs.freeze-cache == 'true'
+      if: inputs.freeze-cache == 'true' && steps.restore-incremental.outputs.cache-matched-key == ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
@@ -464,13 +582,37 @@ runs:
     # pages whose own file, included subfiles or data files changed since the
     # restored cache was rendered, so the published site never serves them.
     - name: Prune frozen results of changed pages
-      if: steps.restore-freeze.outputs.cache-matched-key != ''
+      if: steps.restore-freeze.outputs.cache-matched-key != '' || steps.restore-incremental.outputs.cache-matched-key != ''
       shell: bash
       env:
         PROJECT_DIR: ${{ inputs.path }}
-        MATCHED_KEY: ${{ steps.restore-freeze.outputs.cache-matched-key }}
+        MATCHED_KEY: ${{ steps.restore-freeze.outputs.cache-matched-key || steps.restore-incremental.outputs.cache-matched-key }}
+        PAGE_DEPENDENCIES: ${{ inputs.page-dependencies }}
         SCRIPT: ${{ github.action_path }}/../preview/prune-stale-freeze.py
       run: python3 "$SCRIPT"
+
+    # The preview's planner, with the checks a published site needs on top.
+    - name: Plan the incremental render
+      id: plan-incremental
+      if: inputs.incremental == 'true'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        MATCHED_KEY: ${{ steps.restore-incremental.outputs.cache-matched-key }}
+        RENDER_PROFILE: ${{ inputs.render-profile }}
+        FULL_PATTERNS: ${{ inputs.incremental-full-render-paths }}
+        IGNORE_PATTERNS: ${{ inputs.incremental-ignore-paths }}
+        PAGE_DEPENDENCIES: ${{ inputs.page-dependencies }}
+        XREF_INDEX_COMMAND: ${{ inputs.incremental-xref-index-command }}
+        XREF_INDEX: ${{ inputs.incremental-xref-index }}
+        MAX_PAGES: ${{ inputs.incremental-max-pages }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        WHOLE_SITE: 'true'
+        # The caller's workflow file holds the formats and packages, so a
+        # change to it renders everything, though `.github/` is ignored.
+        CALLER_WORKFLOW: ${{ github.workflow_ref }}
+        SCRIPT: ${{ github.action_path }}/../preview/plan-incremental-render.sh
+      run: bash "$SCRIPT"
 
     - name: Use reticulate's managed uv environment
       shell: bash
@@ -521,6 +663,8 @@ runs:
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
         PER_FILE_SHARD: ${{ inputs.per-file-shard }}
         SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
+        INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
+        INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         PER_FILE_SCRIPT: ${{ github.action_path }}/render-per-file.py
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/redirect-stubs.py
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
@@ -545,6 +689,8 @@ runs:
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
         PER_FILE_SHARD: ${{ inputs.per-file-shard }}
         SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
+        INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
+        INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
         ALLOW_PATTERNS: ${{ inputs.allow-render-warnings }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
@@ -573,7 +719,7 @@ runs:
         key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
 
     - name: Save incremental render cache
-      if: success() && inputs.incremental-cache == 'true'
+      if: success() && (inputs.incremental-cache == 'true' || inputs.incremental == 'true')
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: |

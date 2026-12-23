@@ -3,7 +3,7 @@
 # since the merge base that appear nowhere in the merge's tree -- what
 # resolving a conflict by keeping one side of a whole file looks like.
 # Warn-only by default; the report goes to the job summary.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check merge commits for dropped content
 
 on:
@@ -11,10 +11,13 @@ on:
     branches:
       - main
   pull_request:
-  workflow_dispatch:
+
+permissions: {}
 
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-merge-drops.yml@v3
     # with:
     #   globs: '*.md *.qmd *.R'               # pathspecs whose added lines are checked

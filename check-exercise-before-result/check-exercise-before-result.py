@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a result div that no exercise-and-solution pair precedes.
+Flag a result div that no exercise-and-solution pair precedes, and an
+exercise that asks for the proof of a result stated above it.
 
 The lab's rule (Ezra, 2026-10-26; Morrison-Lab/gha#1242): every result div
 (``#thm-``, ``#lem-``, ``#cor-`` or ``#prp-``) that is added or edited has an
@@ -17,12 +18,21 @@ comments are skipped. A result block passes when the two blocks before it are an
 exercise and then a solution. Several ``_exr-``/``_sol-`` pairs in a row are
 fine: only the last pair is looked at.
 
-What is checked: only a result a diff adds a line to. For an include that is
+An exercise fails when it comes after the result it asks for, since the
+student then reads the answer first (gha#1996). Two signs show it: its prompt
+gives a proving verb and the result ("Prove @thm-x"), or its id is the result's
+name with "proof" or "prove" ("exr-x-proof" after "thm-x"). Hints, comments, and
+a solution inside the exercise are not read. An exercise that uses or checks an earlier result ("Use @thm-x",
+"Verify @thm-x for this matrix") is practice, and passes.
+
+What is checked: only a result or an exercise a diff adds a line to. For an include that is
 any line of the included file, and for an inline div any line from its opening
 to its closing fence, so an edit elsewhere in a chapter leaves its older results
-alone. The escape hatch is ``<!-- check-exercise-before-result: allow -->`` on
+alone. A line whose only change is to its spelling or its links does not count,
+and a moved line does, since a move can part a result from its exercise.
+The escape hatch is ``<!-- check-exercise-before-result: allow -->`` on
 the first line of the result's file or div, for a result that no exercise can
-precede (a restated textbook theorem, say).
+precede (a restated textbook theorem, say). It works on an exercise too.
 
 Design notes, in the model of ``check-solution-citations``:
 
@@ -67,6 +77,12 @@ ADVICE = (
     "--> to the first line of the result if no exercise can precede it"
 )
 
+EXERCISE_ADVICE = (
+    "move the exercise and its solution to just before the result, and ask "
+    "there for what the result will state, without citing it, or add <!-- "
+    "check-exercise-before-result: allow --> to the first line of the exercise"
+)
+
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+['\"]?([^\s>'\"]+)['\"]?\s*>\}\}")
 SLIDEBREAK_RE = re.compile(r"\{\{<\s*slidebreak\s*>\}\}")
 KIND_FILE_RE = re.compile(r"^_([a-z]+)[-_]")
@@ -75,6 +91,29 @@ QUOTED_RE = re.compile(r'"[^"]*"|\'[^\']*\'')
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 HEADING_RE = re.compile(r"^ {0,3}#{1,6}\s")
+RESULT_ID = r"(?P<id>(?:" + "|".join(RESULT_KINDS) + r")-[A-Za-z0-9_-]*[A-Za-z0-9])"
+# "@thm-x", "[@thm-x]", or a link to "#thm-x", on this page or a named one.
+RESULT_REF = (r"(?:\[?-?@" + RESULT_ID + r"\]?|\[[^\]]*\]\([^)\s#]*#"
+              + RESULT_ID.replace("<id>", "<link>") + r"\))")
+# Words that may stand between the verb and the result: "Prove part 2 of @thm-x",
+# but not "Prove the converse of @thm-x", which asks for another statement.
+OBJECT_WORDS = (r"(?:(?:the|part|parts|claim|claims|statement|result|theorem|lemma|corollary|"
+                r"proposition|formula|identity|equation|rule|property|inequality|first|second|"
+                r"third|last|each|both|and|of|in|from|\(?[a-e0-9]\)?)\s+)*")
+# What may follow the result. Anything else changes the request: "Prove @thm-x
+# when n = 2" is one case, "Show @thm-x fails without ..." is another claim, and
+# a question ("What did we use to prove @thm-x?") asks for no proof.
+REQUEST_END = (r"(?=\s*(?:[.;!]|$)|,?\s+(?:in\s+general\b|for\s+(?:all|any|every|each|general|arbitrary)\b"
+               r"|by\s+(?:induction|contradiction|contraposition|cases|definition|expanding|writing|"
+               r"applying|using)\b|(?:by|using|from)\s+(?:the\s+)?(?:definition\b|\[|@)))")
+# "Verify" is left out: "Verify @thm-x for this matrix" is practice.
+PROOF_REQUEST_RE = re.compile(
+    r"(?<!\bwe\s)\b(?:prove|show|derive|justify)\s+(?:that\s+)?" + OBJECT_WORDS + RESULT_REF
+    + r"(?:\s+(?:holds?|(?:is|are)\s+(?:true|correct|valid))\b)?" + REQUEST_END, re.I)
+PROOF_ID_RE = re.compile(r"^(?:(?:proof|prove)-(?:of-)?(?P<after>.+)|(?P<before>.+)-(?:proof|prove))$")
+# A div inside an exercise that is not part of its question.
+ASIDE_DIV_RE = re.compile(r"callout|hint|\bsol(?:ution)?s?\b|proof|answer", re.I)
+HINT_LINE_RE = re.compile(r"^[\s>*_#]*hints?\b", re.I)
 
 
 class Block(NamedTuple):
@@ -89,6 +128,12 @@ class Finding(NamedTuple):
     path: str
     line: int
     kind: str
+    result: str = ""  # for an exercise: the id of the result stated above it
+
+
+class LateExercise(NamedTuple):
+    block: Block
+    result: str  # id of the result it asks for
 
 
 def _strip_line_comment(line: str, in_comment: bool) -> Tuple[str, bool]:
@@ -185,6 +230,87 @@ def unpaired_results(blocks: List[Block], lines_of) -> List[Block]:
     return bad
 
 
+def block_lines(blk: Block, lines_of) -> List[str]:
+    """The source lines of a block: its div, or the whole included file."""
+    lines = lines_of(blk.path) or []
+    return lines[blk.line - 1:blk.end] if blk.end else lines
+
+
+def id_of(blk: Block, lines_of) -> str:
+    """The id of a block's own div, such as ``thm-x``; empty when it has none."""
+    for text in block_lines(blk, lines_of):
+        dm = DIV_RE.match(text)
+        idm = DIV_ID_RE.search(QUOTED_RE.sub("", dm.group(2))) if dm and dm.group(2) else None
+        if idm and idm.group(1) == blk.kind:
+            return idm.group(0).lstrip(" \t{#")
+    return ""
+
+
+def prompt_of(lines: List[str]) -> str:
+    """An exercise's prompt, one paragraph per line, with no hint, solution, comment, or code."""
+    out: List[str] = []
+    fence: Optional[Tuple[str, int]] = None
+    in_comment = hint_paragraph = False
+    depth = hint_depth = 0  # hint_depth: where a hint or solution div opened, or 0
+    for text in lines:
+        if fence is None:
+            text, in_comment = _strip_line_comment(text, in_comment)
+        m = FENCE_RE.match(text)
+        if fence is not None:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
+                fence = None
+            continue
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = (m.group(1)[0], len(m.group(1)))
+            continue
+        dm = DIV_RE.match(text)
+        if dm:
+            if dm.group(2):
+                depth += 1
+                if depth > 1 and not hint_depth and ASIDE_DIV_RE.search(dm.group(2)):
+                    hint_depth = depth
+            else:
+                if depth == hint_depth:
+                    hint_depth = 0
+                depth = max(depth - 1, 0)
+            text = ""
+        if not text.strip():
+            hint_paragraph = False
+            out.append("\n")
+        elif not hint_depth and not hint_paragraph:
+            hint_paragraph = bool(HINT_LINE_RE.match(text))
+            if not hint_paragraph:
+                out.append(text.strip() + ("\n" if HEADING_RE.match(text) else " "))
+    return "".join(out)
+
+
+def late_exercises(blocks: List[Block], lines_of) -> List[LateExercise]:
+    """Exercises that ask for a result stated earlier in the chapter."""
+    found: List[LateExercise] = []
+    stated: Dict[str, str] = {}  # id, and id without its prefix, of each result so far
+    for blk in blocks:
+        if blk.kind in RESULT_KINDS:
+            result = id_of(blk, lines_of)
+            if result:
+                stated[result] = stated[result.split("-", 1)[1]] = result
+            continue
+        if blk.kind != "exr" or not stated:
+            continue
+        lines = block_lines(blk, lines_of)
+        if ALLOW_MARKER in "\n".join(lines[:2]):
+            continue
+        cited = [name for paragraph in prompt_of(lines).split("\n")
+                 for m in PROOF_REQUEST_RE.finditer(paragraph)
+                 for name in m.groupdict().values() if name]
+        asked = next((name for name in cited if name in stated), "")
+        idm = PROOF_ID_RE.match(id_of(blk, lines_of).partition("-")[2])
+        if not asked and idm:
+            asked = stated.get(idm.group("after") or idm.group("before"), "")
+        if asked:
+            found.append(LateExercise(blk, asked))
+    return found
+
+
 def is_touched(blk: Block, added: Dict[str, Set[int]]) -> bool:
     """Whether a diff adds a line to the block itself, not just to its file."""
     numbers = added.get(os.path.normpath(blk.path), set())
@@ -235,22 +361,23 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                                   base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, True)
-        added, _deleted = diffscope.parse_diff(diff)
-        touched = {os.path.normpath(p): set(nums) for p, nums in added.items()}
+        # A moved result counts: the move can part it from its exercise.
+        touched = {os.path.normpath(p): nums for p, nums in diffscope.placed_lines(diff).items()}
 
     findings: List[Finding] = []
     seen: Set[Tuple[str, int]] = set()
     chapters = [p for p in tracked if not os.path.basename(p).startswith("_")]
     for chapter in chapters:
         blocks = blocks_of(chapter, os.path.dirname(chapter) or ".")
-        for blk in unpaired_results(blocks, _lines_of):
+        late = late_exercises(blocks, _lines_of)
+        for blk, result in [(b, "") for b in unpaired_results(blocks, _lines_of)] + late:
             key = (os.path.normpath(blk.path), blk.line)
             if key in seen:
                 continue
             if touched is not None and not is_touched(blk, touched):
                 continue
             seen.add(key)
-            findings.append(Finding(os.path.normpath(blk.path), blk.line, blk.kind))
+            findings.append(Finding(os.path.normpath(blk.path), blk.line, blk.kind, result))
     return Report(findings, len(chapters), False)
 
 
@@ -271,17 +398,21 @@ def main() -> int:
               f"reflag every result the corpus already carries).")
         return 0
 
-    scope = "whole tree" if whole_tree else f"results with a line added since {base_ref}"
+    scope = "whole tree" if whole_tree else f"results and exercises with a line added since {base_ref}"
     print(f"Examined {report.files} chapter(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for finding in report.findings:
-        print(f"::{severity} file={diffscope.escape_property(finding.path)},line={finding.line}::A result div "
-              f"(#{finding.kind}-) is not preceded by an exercise and its solution. "
-              f"Fix: {ADVICE}")
+        problem = (f"This exercise asks for #{finding.result}, which is stated above it, so the "
+                   f"student reads the answer first. Fix: {EXERCISE_ADVICE}" if finding.result else
+                   f"A result div (#{finding.kind}-) is not preceded by an exercise and its "
+                   f"solution. Fix: {ADVICE}")
+        print(f"::{severity} file={diffscope.escape_property(finding.path)},line={finding.line}::{problem}")
     if not report.findings:
         print("Every changed result div follows an exercise and its solution.")
         return 0
-    print(f"\n{len(report.findings)} result div(s) without a preceding exercise-solution pair.")
+    late = sum(1 for finding in report.findings if finding.result)
+    print(f"\n{len(report.findings) - late} result div(s) without a preceding exercise-solution "
+          f"pair, and {late} exercise(s) after the result they ask for.")
     return 1 if fail else 0
 
 

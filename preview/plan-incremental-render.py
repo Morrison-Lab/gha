@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
-"""Decide whether a preview can render only the pages a PR changed.
+"""Decide whether a preview or publish can render only the changed pages.
 
 Why this exists
 ---------------
@@ -12,6 +12,8 @@ script diffs that commit against `HEAD` (as `prune-stale-freeze.py` does) and
 lists the pages to re-render: each page that changed, plus each page that
 includes a changed file or names a changed non-page file (itself or through a
 script, see `stale_names` in the pruner), plus each page that
+embeds or reads in code a changed page or notebook, itself or through a script
+it names (`_named_files.py`, gha#2629), plus each page that
 `PAGE_DEPENDENCIES` declares for a changed path. That covers a page that loads
 files the include walker cannot see, such as subfiles read with
 `knitr::knit_child()` from a path built at render time (lds#3825).
@@ -37,11 +39,24 @@ Every doubt degrades toward the full render. The script chooses `full` when:
 - `XREF_INDEX_COMMAND` is set and either index is missing or unreadable;
 - more than `MAX_PAGES` pages are stale.
 
+A publish sets `WHOLE_SITE` (gha#1989). Its readers see every page, so what a
+preview may leave old on an unchanged page must be right there. The script then
+also chooses `full` when the project is a book, whose numbering runs across
+pages, when the caller's own workflow file changed, when a page is new, and when a page's front matter or title changed,
+since other pages' navigation and listings show those. It renders each page
+with a `listing:` too when any page changed, after the pages it lists. A changed
+page-type file that no page is known to read chooses `full`. So does a changed
+script, and a file other than a page that is named by a script no page is known to
+use, because a page can load a script without its file name (`library(pkg)`). A
+pair in `PAGE_DEPENDENCIES` answers for its files instead.
+
 The planned pages' frozen results are removed, so none from before the change
 can outlive the render.
 
 Tradeoff: a page that is not re-rendered keeps its old navigation, search
-entry and cross-reference numbers, so those can be stale in the preview.
+entry and cross-reference numbers, so those can be stale in the preview. In a
+publish only the number inside a link to another page can be, until the next
+full render.
 
 Environment variables
 ---------------------
@@ -69,12 +84,16 @@ XREF_INDEX_COMMAND : a shell command, run in PROJECT_DIR by
                 that links go to first.
 XREF_INDEX    : the cached index to compare with, relative to PROJECT_DIR
                 (default: `.quarto/site-xrefs.json`).
+OUTPUT_DIR    : the output directory the cache holds, relative to PROJECT_DIR
+                (default: `_site`).
+WHOLE_SITE    : `true` for a publish, as above (default: false).
+CALLER_WORKFLOW : `github.workflow_ref` of a publish; a change to that file
+                forces the full render.
 PAGES_FILE    : where to write the page list, one project-relative path per
                 line (default: `<PROJECT_DIR>/_incremental_pages.txt`).
 GITHUB_OUTPUT : receives `mode` (`full` or `incremental`) and `reason`.
 """
 
-import fnmatch
 import importlib.util
 import json
 import os
@@ -85,12 +104,26 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _named_files import (
+    SCRIPT_SUFFIXES,
+    list_named_candidates,
+    unused_script_naming,
+    with_named_files,
+)
+from _page_dependencies import declared_pages, matches, page_dependencies, patterns
+
 HERE = Path(__file__).resolve().parent
 
 DEFAULT_XREF_INDEX = ".quarto/site-xrefs.json"
 
 # `@id`, `@{id}`, or `#id`, with the file name a link gives before the `#`, if any.
 REFERENCE_RE = re.compile(r"(?:([\w.-]+)\.(?:qmd|html))?(?:@\{?|#)(\w[\w.:-]*)")
+
+
+# A page's front matter, and a level-one heading, which titles a page without one.
+FRONT_MATTER_RE = re.compile(r"\A\s*---[ \t]*\r?\n(.*?)^(?:---|\.\.\.)[ \t]*$", re.DOTALL | re.MULTILINE)
+TITLE_RE = re.compile(r"^#[ \t].*$", re.MULTILINE)
+LISTING_RE = re.compile(r"^listing[ \t]*:", re.MULTILINE)
 
 
 def _load_pruner():
@@ -101,21 +134,6 @@ def _load_pruner():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def patterns(value):
-    return [line.strip() for line in (value or "").splitlines() if line.strip()]
-
-
-def matches(path, globs):
-    """Whether `path` matches a glob; a trailing `/` matches a directory prefix."""
-    for glob in globs:
-        if glob.endswith("/"):
-            if path.startswith(glob) or f"/{glob}" in f"/{path}":
-                return True
-        elif fnmatch.fnmatch(path, glob) or fnmatch.fnmatch(Path(path).name, glob):
-            return True
-    return False
 
 
 def render_list_pages(project_dir, profile):
@@ -146,17 +164,6 @@ def render_list_pages(project_dir, profile):
     included = set().union(*[expand(e) for e in entries if not e.startswith("!")])
     excluded = set().union(*[expand(e[1:]) for e in entries if e.startswith("!")])
     return sorted(included - excluded) or None
-
-
-def page_dependencies(value):
-    """Parse `<glob> <page>` lines into (glob, page) pairs; a malformed line fails."""
-    pairs = []
-    for line in patterns(value):
-        fields = line.split()
-        if len(fields) != 2:
-            raise ValueError(f"PAGE_DEPENDENCIES line is not '<glob> <page>': {line!r}")
-        pairs.append((fields[0], fields[1]))
-    return pairs
 
 
 def read_text(path):
@@ -233,9 +240,7 @@ def with_declared_files(deps, page_deps, repo_root, project_dir, pruner):
     listed = pruner.git("ls-files", "-z", cwd=repo_root) if page_deps else None
     files = {page: set(found) for page, found in deps.items()}
     for path in filter(None, (listed or "").split("\0")):
-        pages = {(project_dir / page).resolve()
-                 for glob, page in page_deps if matches(path, [glob])}
-        for page in pages & files.keys():
+        for page in declared_pages(path, page_deps, project_dir) & files.keys():
             pruner.dependencies(repo_root / path, project_dir, files[page], page.parent)
     return files
 
@@ -252,13 +257,58 @@ def pages_with_moved_links(deps, moved, left_or_joined):
     return {page for page, files in deps.items() if any(hits.get(f) for f in files)}
 
 
+def front_matter(text):
+    """The page's YAML front matter, or an empty string."""
+    match = FRONT_MATTER_RE.match(text)
+    return match.group(1) if match else ""
+
+
+def shown_elsewhere(path, text):
+    """What other pages can show of a page: its front matter and its title.
+
+    A notebook keeps both in JSON, so all of it counts. A page with no title in
+    its front matter takes it from a heading, so there every level-one heading
+    counts.
+    """
+    if Path(path).suffix.lower() == ".ipynb":
+        return text.strip()
+    yaml = front_matter(text)
+    headings = [] if re.search(r"^title[ \t]*:", yaml, re.MULTILINE) else TITLE_RE.findall(text)
+    return yaml, headings
+
+
+def whole_site_reason(changed, inputs, source_sha, repo_root, pruner):
+    """Why a changed page also changes other pages, or None."""
+    for path in sorted(changed):
+        page = (repo_root / path).resolve()
+        if page not in inputs:
+            continue
+        before = pruner.git("show", f"{source_sha}:{path}", cwd=repo_root)
+        if before is None:
+            return f"page {path} is new"
+        after = read_text(page)
+        if after is None or shown_elsewhere(path, before) != shown_elsewhere(path, after):
+            return f"the front matter or title of {path} changed"
+    return None
+
+
+def project_type(inspected, project_dir):
+    """The project's `type`, from `quarto inspect` or else `_quarto.yml`."""
+    try:
+        return inspected["config"]["project"]["type"]
+    except (KeyError, TypeError):
+        text = read_text(project_dir / "_quarto.yml") or ""
+        match = re.search(r"^[ \t]+type:[ \t]*[\"']?([\w-]+)", text, re.MULTILINE)
+        return match.group(1) if match else None
+
+
 def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
            max_pages, pruner, profile=None, page_deps=(), xref_command="",
-           xref_index=DEFAULT_XREF_INDEX):
+           xref_index=DEFAULT_XREF_INDEX, output_dir="_site", whole_site=False):
     """Return (mode, reason, pages), pages being project-relative paths."""
     if not matched_key:
         return "full", "no incremental cache was restored", []
-    for cached in ("_site", ".quarto"):
+    for cached in (output_dir, ".quarto"):
         if not (project_dir / cached).is_dir():
             return "full", f"the restored cache has no {cached}", []
     match = pruner.KEY_SHA_RE.search(matched_key)
@@ -272,6 +322,7 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
     if changed is None:
         return "full", f"commit {match.group(1)} could not be fetched", []
 
+    inspected = None
     try:
         inspected = json.loads(Path(inspect_json).read_text(encoding="utf-8"))
         inputs = [Path(p).resolve() for p in inspected["files"]["input"]]
@@ -280,7 +331,17 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
         if inputs is None:
             return "full", "`quarto inspect` did not list the project's pages", []
 
-    deps = {page: pruner.dependencies(page, project_dir) for page in inputs}
+    if whole_site:
+        if project_type(inspected, project_dir) == "book":
+            return "full", "a book's numbering runs across its pages", []
+        reason = whole_site_reason(changed, set(inputs), match.group(1), repo_root, pruner)
+        if reason is not None:
+            return "full", reason, []
+
+    candidates = list_named_candidates(repo_root, pruner)
+    deps = {page: with_named_files(page, pruner.dependencies(page, project_dir), candidates,
+                                   project_dir, repo_root, pruner)
+            for page in inputs}
     reachable = set().union(*deps.values()) if deps else set()
     texts = []
     for dep in reachable:
@@ -299,13 +360,17 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
             return "full", f"{path} can affect every page", []
         if matches(path, ignore_globs):
             continue
-        dependents = {(project_dir / page).resolve()
-                      for glob, page in page_deps if matches(path, [glob])}
-        dependents &= set(inputs)
+        dependents = declared_pages(path, page_deps, project_dir) & set(inputs)
         if dependents:
             declared |= dependents
             if absolute not in reachable:
                 continue
+        elif whole_site and absolute not in inputs:
+            if Path(path).suffix.lower() in SCRIPT_SUFFIXES:
+                return "full", f"a page can load the script {path} without naming it", []
+            script = unused_script_naming(Path(path).name, candidates, reachable, repo_root)
+            if script is not None:
+                return "full", f"{path} is named by {script}, which no page is known to use", []
         if absolute in reachable:
             continue
         if Path(path).suffix.lower() in pruner.PAGE_SUFFIXES:
@@ -320,6 +385,9 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
             # the full render is right in the second case (gha#2002).
             if absolute.exists() and (path.startswith("_") or "/_" in path):
                 return "full", f"subfile {path} is not reachable from any rendered page", []
+            # Code can read it by a path built at render time.
+            if whole_site:
+                return "full", f"{path} is not reachable from any rendered page", []
             continue
         if any(Path(path).name in text for text in texts):
             continue
@@ -344,11 +412,19 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
         if linked:
             print(f"{len(linked)} more page(s) refer to an id that moved.")
         stale += linked
-    if len(stale) > max_pages:
-        return "full", f"{len(stale)} pages are stale (more than {max_pages})", []
+    listings = []
+    if stale:
+        listings = [page for page in inputs
+                    if (whole_site or page in stale)
+                    and LISTING_RE.search(front_matter(read_text(page) or ""))]
+    stale = [page for page in stale if page not in listings]
+    if len(stale) + len(listings) > max_pages:
+        return "full", f"{len(stale) + len(listings)} pages are stale (more than {max_pages})", []
     if fresh is not None:
         (project_dir / xref_index).write_text(fresh, encoding="utf-8")
-    pages = sorted(str(page.relative_to(project_dir)) for page in stale)
+    # A listing reads the pages it lists, so it renders after them.
+    pages = [str(page.relative_to(project_dir))
+             for page in sorted(stale) + sorted(listings)]
     return "incremental", f"{len(pages)} stale page(s) of {len(inputs)}", pages
 
 
@@ -357,9 +433,9 @@ def drop_frozen(project_dir, pages):
 
     `render-site.sh` removes them after it renders each page (gha#2539), but a
     cluster render does that in its own copy of the checkout, and its output
-    comes back on top of this one without deleting anything. A page that only
-    `PAGE_DEPENDENCIES` marks stale still has its old result here, because the
-    pruner does not read those pairs, so the next full render would reuse it.
+    comes back on top of this one without deleting anything. The pruner has
+    already dropped the pages whose files changed, but not the pages planned
+    because they refer to a moved id.
     """
     for page in pages:
         frozen = (project_dir / "_freeze" / page).with_suffix("")
@@ -367,14 +443,37 @@ def drop_frozen(project_dir, pages):
             shutil.rmtree(frozen)
 
 
+def caller_workflow_path(workflow_ref):
+    """The file named by `owner/repo/PATH@REF`, or an empty string."""
+    parts = workflow_ref.split("@", 1)[0].split("/", 2)
+    return parts[2] if len(parts) == 3 else ""
+
+
+def start_over(project_dir, output_dir):
+    """Remove the restored site and project state before a full render.
+
+    Quarto cleans the output directory only in a whole-project render without
+    `--no-clean`, which a publish whose formats all render per file never runs,
+    so a deleted page would stay published.
+    """
+    for name in (output_dir, ".quarto"):
+        path = (project_dir / name).resolve()
+        if project_dir in path.parents and path.is_dir():
+            shutil.rmtree(path)
+
+
 def main():
     project_dir = Path(os.getenv("PROJECT_DIR") or ".").resolve()
+    matched_key = os.getenv("MATCHED_KEY", "").strip()
+    output_dir = os.getenv("OUTPUT_DIR", "").strip() or "_site"
+    whole_site = os.getenv("WHOLE_SITE", "").strip().lower() == "true"
+    caller = caller_workflow_path(os.getenv("CALLER_WORKFLOW", "").strip())
     pruner = _load_pruner()
     mode, reason, pages = decide(
         project_dir,
-        os.getenv("MATCHED_KEY", "").strip(),
+        matched_key,
         os.getenv("INSPECT_JSON", ""),
-        patterns(os.getenv("FULL_PATTERNS")),
+        patterns(os.getenv("FULL_PATTERNS")) + ([caller] if caller else []),
         patterns(os.getenv("IGNORE_PATTERNS")),
         int(os.getenv("MAX_PAGES") or 15),
         pruner,
@@ -382,7 +481,11 @@ def main():
         page_dependencies(os.getenv("PAGE_DEPENDENCIES")),
         os.getenv("XREF_INDEX_COMMAND", "").strip(),
         os.getenv("XREF_INDEX", "").strip() or DEFAULT_XREF_INDEX,
+        output_dir,
+        whole_site,
     )
+    if whole_site and mode == "full" and matched_key:
+        start_over(project_dir, output_dir)
     pages_file = Path(os.getenv("PAGES_FILE") or project_dir / "_incremental_pages.txt")
     pages_file.write_text("".join(f"{page}\n" for page in pages), encoding="utf-8")
     drop_frozen(project_dir, pages)

@@ -50,7 +50,7 @@ The words are a closed list:
 - anywhere in the line: `when`, `if`, `because`, `since`, `although`, `though`,
   `unless`, `whenever`, `whereas`, `while`, `whose`, `so that`,
   and a preposition before `which`
-- after a comma: `so`, `as`, `which`, `where`,
+- after a comma: `so`, `as`, `which`, `where`, `who`, `whom`,
   and a coordinator (`and`, `but`, or `or`) before a pronoun, `there`, or `then`
 
 `because of`, `since 2020`, `as well`, and `, and the last item` do not count.
@@ -64,6 +64,14 @@ Measured on 2026-12-22 over every prose line of six notes sites,
 it flags from 1.4% (sds) to 5.5% (dsc) of the lines, and 2.9% in lds.
 In a random sample of 50 lds hits, 3 were phrases rather than clauses (`as here`);
 see [gha#2203](https://github.com/Morrison-Lab/gha/issues/2203).
+
+Only prose is read.
+The check skips front matter, fenced code, indented code, tables, display math,
+headings, link reference definitions, horizontal rules, and HTML comments,
+and it skips the same blocks inside a blockquote.
+A fence or comment that is never closed hides nothing.
+Where Markdown readers disagree about a line,
+such as an indented line under a list item, the check reads it as prose.
 
 ## Inputs
 
@@ -80,9 +88,28 @@ see [gha#2203](https://github.com/Morrison-Lab/gha/issues/2203).
 | `clause-marker-min-before` | string | `'20'` | Minimum number of visible characters before that word, inclusive. Ignored when `clause-markers` is `false`. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
+## Running it on a command line or in GitLab
+
+The script runs outside GitHub Actions too.
+It needs the `check-common` directory beside its own.
+Each `NLB_*` variable that the action sets has a flag of the same name,
+and a flag wins over its variable:
+
+```bash
+python3 check-new-line-breaks/check-new-line-breaks.py \
+  --base-ref origin/main --globs '*.md *.qmd' --no-fail
+```
+
+`--codequality-report PATH` (or `NLB_CODEQUALITY_REPORT`)
+also writes the findings as a
+[GitLab Code Quality report](https://docs.gitlab.com/ci/testing/code_quality/),
+which a merge request shows as a widget.
+The report is an empty list when nothing was found or the check was skipped.
+
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -92,18 +119,18 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # sentence/clause onto one source line. Diff-scoped, so it only ever flags
 # what a PR itself adds -- pairs well with lint-markdown when MD013
 # (line-length) is disabled because the corpus already has long-line drift.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check new markdown lines for missing semantic breaks
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
-  workflow_dispatch:
+
+permissions: {}
 
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-new-line-breaks.yml@v3
     # with:
     #   globs: '*.md'                          # pathspecs to check (recursive)

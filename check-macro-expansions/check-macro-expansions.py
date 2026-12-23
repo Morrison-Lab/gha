@@ -41,6 +41,12 @@ A body that uses argument-free macros of the same file is also read with them
 expanded, so ``\nonnegints``, defined as ``\bbZ_{\geq 0}``, is matched when the
 math says ``\mathbb{Z}_{\geq 0}`` (gha#2263).
 
+A body that is only a sequence of two or more macros, each defined in the same
+file, is a shorthand for that sequence, as ``\diffvpredvar`` is for
+``\diff \vpredvar`` (gha#2000).  It is kept at any size, and only its spelling
+as written is matched.  A body of one macro, or one with a command that the
+file doesn't define, such as ``\hat``, stays out.
+
 An argument is a macro, or a letter or number with an optional subscript.  In
 a transpose product it may also be a macro other than ``\tp`` applied to one
 braced group, such as ``\paren{\vX - \Expp\vX}``, so a product of
@@ -172,6 +178,7 @@ class Expansion(NamedTuple):
     body: str
     regex: "re.Pattern[str]"
     closes_first: bool = False  # the first command's group ends before the body
+    sequence: bool = False  # nothing but macros of the same file
 
 
 class Finding(NamedTuple):
@@ -195,6 +202,11 @@ def _strip_outer_braces(body: str) -> str:
 
 def _is_alias(tokens: List[str]) -> bool:
     return all(t.startswith("\\") and t[1:].isalpha() for t in tokens)
+
+
+def _is_sequence(tokens: List[str], bodies: Dict[str, str]) -> bool:
+    """Two or more macros of the same file, and nothing else."""
+    return len(tokens) > 1 and _is_alias(tokens) and all(t[1:] in bodies for t in tokens)
 
 
 def _is_transpose_product(tokens: List[str]) -> bool:
@@ -302,6 +314,22 @@ def _mid_product(math: str, m: "re.Match[str]") -> bool:
     return False
 
 
+def _whole_groups(math: str, start: int, end: int) -> bool:
+    """Whether the braces around a sequence's macros hold those macros alone.
+
+    ``\\diff{\\vx}`` is the sequence ``\\diff\\vx``.  ``\\diff{\\vx + \\vb}`` and
+    ``\\tp{\\diff} \\vx`` are not.
+    """
+    if math[:start].rstrip().endswith(("_", "^")):
+        return False  # the first macro is a script of what comes before it
+    depth = 0
+    for ch in math[start:end]:
+        depth += (ch == "{") - (ch == "}")
+        if depth < 0:
+            return False
+    return re.match(r"\s*\}" * depth, math[end:]) is not None
+
+
 def _closes_first_group(text: str, end: int) -> Optional[bool]:
     """Whether the braced group of the command that opens ``text`` ends by ``end``.
 
@@ -334,8 +362,14 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
                 name, _strip_outer_braces(_strip_outer_braces(m.group("body"))))
     by_body: Dict[str, List[str]] = {}
     closing: Dict[str, bool] = {}
+    sequences: Set[str] = set()
     for name, body in bodies.items():
         if name in exclude:
+            continue
+        if _is_sequence(TOKEN_RE.findall(body), bodies):
+            key = " ".join(TOKEN_RE.findall(body))
+            sequences.add(key)
+            by_body.setdefault(key, []).append(name)
             continue
         # Both spellings: the body as written, and, when that is one call of a
         # transpose product, the product's body (\stprod's \ccprod{#1}{#1} is
@@ -357,7 +391,7 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
                     key, _closes_first_group(spelled, len(spelled)) is True)
                 if name not in by_body.setdefault(key, []):
                     by_body[key].append(name)
-    return [Expansion(tuple(names), key, _to_regex(key), closing[key])
+    return [Expansion(tuple(names), key, _to_regex(key), closing.get(key, False), key in sequences)
             for key, names in by_body.items()]
 
 
@@ -379,6 +413,8 @@ def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
         check_start = _opens_on_factor(exp.body)
         for m in exp.regex.finditer(math):
             if check_start and _mid_product(math, m):
+                continue
+            if exp.sequence and not _whole_groups(math, m.start(), m.end()):
                 continue
             # \underbrace{\vu_i ...}: the match ran out of the group that the
             # body closes, so its "_i" is not the subscript of \underbrace.

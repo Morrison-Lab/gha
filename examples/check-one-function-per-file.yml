@@ -9,6 +9,10 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-one-function-per-file.yml@v3

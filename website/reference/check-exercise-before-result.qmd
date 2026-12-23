@@ -3,14 +3,16 @@ title: "check-exercise-before-result.yml"
 ---
 
 Diff-scoped, blocking check that flags a result div added or edited
-without an exercise and its solution just before it.
+without an exercise and its solution just before it,
+and an exercise that asks for a result the chapter has already stated.
 Every `#thm-`, `#lem-`, `#cor-` or `#prp-` div gets an exercise
 that asks for the result, then the solution,
 and the result div states what the solution showed.
 The matching citation rule is
 [check-solution-citations](check-solution-citations.qmd).
 This implements
-[gha#1242](https://github.com/Morrison-Lab/gha/issues/1242).
+[gha#1242](https://github.com/Morrison-Lab/gha/issues/1242)
+and [gha#1996](https://github.com/Morrison-Lab/gha/issues/1996).
 
 ## How it reads a chapter
 
@@ -26,18 +28,46 @@ A result block passes when the two blocks before it
 are an exercise and then a solution.
 With several pairs in a row, only the last pair is read.
 
+## Exercises after their result
+
+An exercise that comes after the result it asks for is reported too,
+since the student then reads the answer before the question.
+Either of these signs shows it:
+
+- The prompt has a proving verb
+  (prove, show, derive, or justify) and the result:
+  `Prove @thm-x`, `Prove part 2 of @thm-x`,
+  or `Show that @thm-x holds`.
+- The exercise is named after the proof of the result:
+  `exr-x-proof` or `exr-prove-x` after `thm-x`.
+
+Hints, comments, code, and a solution inside the exercise are not read.
+An exercise that uses an earlier result is practice, and passes:
+
+- `Use @thm-x with $n = 8$`
+- `Verify @thm-x for this matrix`
+- `Prove @thm-x when $n = 2$`
+- `Prove the converse of @thm-x`
+
+The check misses an exercise that restates the result in full
+under another name, and a request worded in another way.
+Look for those in review.
+
 ## Scope
 
-Only a result that a diff adds a line to is reported:
+Only a result or an exercise that a diff adds a line to is reported:
 any line of the included file for an include,
 and any line from the opening to the closing fence for an inline div.
 An edit elsewhere in a chapter does not report the older results in it.
+A line whose only change is to its links or its spelling does not count.
+A moved line does, since a move can part a result from its exercise.
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning.
 Set `whole-tree: true` to check every result,
 which measures how many existing results lack a pair.
 `<!-- check-exercise-before-result: allow -->` on the first line of a result
 exempts it, for a result that no exercise can precede.
+It works on an exercise too.
 Includes are resolved against the including file's directory
 and then the chapter's directory,
 so an include written from a different root

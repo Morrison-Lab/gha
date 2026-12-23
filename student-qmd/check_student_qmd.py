@@ -401,11 +401,14 @@ def check_one(
         )
     student_text = squash(plain(student, student["blocks"]))
     question_text = squash(plain(source, want))
-    for div in answers:
-        for line in plain(source, div["c"][1]).splitlines():
-            line = squash(line)
-            if len(line) >= MIN_SOLUTION_LINE and line in student_text and line not in question_text:
-                failures.append(f"{dest}: contains solution text: {line[:70]!r}")
+    # All the answers go to one Pandoc call: a call for each took most of this
+    # check's time on a source with many answers (gha#2702). Each stays in its
+    # own div, so its lines print as they would alone, except that Pandoc
+    # numbers the footnotes of all the answers in one sequence.
+    for line in plain(source, answers).splitlines():
+        line = squash(line)
+        if len(line) >= MIN_SOLUTION_LINE and line in student_text and line not in question_text:
+            failures.append(f"{dest}: contains solution text: {line[:70]!r}")
     n = len(find(student["blocks"], exercise_div))
     print(f"{dest.name}: {n} exercise(s); matches its source with {len(answers)} answer(s) removed")
     return failures, len(answers)

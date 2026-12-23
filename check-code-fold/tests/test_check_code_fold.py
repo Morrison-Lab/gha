@@ -80,7 +80,7 @@ def test_indented_chunk_is_flagged():
 
 def test_added_lines_scopes_the_diff():
     diff = "+++ b/a.qmd\n@@ -1,0 +5,2 @@\n+x\n+y\n+++ /dev/null\n"
-    assert ccf.added_lines(diff) == {"a.qmd": {5, 6}}
+    assert ccf.diffscope.added_blocks(diff) == {"a.qmd": {5, 6}}
 
 
 def missing(text: str, default_fold: bool = False):
@@ -172,12 +172,12 @@ def test_main_flags_an_old_chunk_whose_options_change(tmp_path, monkeypatch, cap
     monkeypatch.chdir(tmp_path)
     page = tmp_path / "page.qmd"
     page.write_text(chunk("#| code-fold: true\n#| echo: true", body="x <- 1"))
-    lines = {"page.qmd": {3}}
+    lines = {"page.qmd": ccf.diffscope.AddedLines({3}, [])}
     monkeypatch.setattr(ccf, "wanted_lines", lambda *args: lines)
     monkeypatch.setenv("CCF_REQUIRE_SUMMARY", "true")
     assert ccf.main() == 1
     assert "line=1::Chunk folds" in capsys.readouterr().out
-    lines["page.qmd"] = {4}
+    lines["page.qmd"] = ccf.diffscope.AddedLines({4}, [])
     assert ccf.main() == 0
 
 

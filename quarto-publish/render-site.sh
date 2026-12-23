@@ -34,7 +34,46 @@ done
 
 LOG_FILE=$(mktemp)
 
-if [ "${SKIP_PROJECT_RENDER:-false}" = "true" ]; then
+# shellcheck source=quarto-publish/per_file/frozen-results.sh
+source "$(dirname "$REDIRECT_STUBS_SCRIPT")/per_file/frozen-results.sh"
+
+if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
+  # The output directory holds the last publish; render only the planned pages
+  # onto it (gha#1989). Each one goes through the formats in the order the
+  # whole-project passes would take, so the same format writes a file last.
+  if [ "${SKIP_PROJECT_RENDER:-false}" = "true" ]; then
+    echo "::error::incremental cannot be combined with skip-project-render."
+    exit 1
+  fi
+  SITE_LIBS="$PROJECT_PATH/$OUTPUT_DIR/site_libs"
+  SITE_LIBS_STAGE=$(mktemp -d)
+  if [ -d "$SITE_LIBS" ]; then
+    cp -a "$SITE_LIBS/." "$SITE_LIBS_STAGE/"
+  fi
+  # With no `formats`, one render makes every format the page declares.
+  PAGE_FORMATS=("${FORMAT_LIST[@]}")
+  if [ ${#FORMAT_LIST[@]} -eq 0 ] && [ "$DROPPED_FORMATS" -eq 0 ]; then
+    PAGE_FORMATS=("")
+  fi
+  while IFS= read -r page <&3 || [ -n "$page" ]; do
+    [ -n "$page" ] || continue
+    for fmt in "${PAGE_FORMATS[@]}"; do
+      if [ -n "$fmt" ] && [ "$fmt" != "html" ] && python3 "$REDIRECT_STUBS_SCRIPT" --is-stub "$PROJECT_PATH/$page"; then
+        echo "Skipping the $fmt render of redirect stub $page."
+        continue
+      fi
+      quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" ${fmt:+--to "$fmt"} --no-clean 2>&1 | tee -a "$LOG_FILE"
+      if [ -d "$SITE_LIBS" ]; then
+        cp -a "$SITE_LIBS/." "$SITE_LIBS_STAGE/"
+      fi
+    done
+  done 3< "$INCREMENTAL_PAGES"
+  if [ -n "$(ls -A "$SITE_LIBS_STAGE")" ]; then
+    mkdir -p "$SITE_LIBS"
+    cp -a "$SITE_LIBS_STAGE/." "$SITE_LIBS/"
+  fi
+  rm -rf "$SITE_LIBS_STAGE"
+elif [ "${SKIP_PROJECT_RENDER:-false}" = "true" ]; then
   # A parallel publish gives the per-file pass a job of its own (gha#1420),
   # so that job renders no whole-project format.
   if [ -z "${PER_FILE_FORMATS:-}" ]; then
@@ -46,6 +85,8 @@ elif [ ${#FORMAT_LIST[@]} -eq 0 ] && [ "$DROPPED_FORMATS" -gt 0 ]; then
   echo "Every format in formats is also in per-file-formats; rendering one file at a time only."
 elif [ ${#FORMAT_LIST[@]} -eq 0 ]; then
   # Single render invocation
+  QUARTO_PROFILE="${RENDER_PROFILE:-${QUARTO_PROFILE:-}}" \
+    python3 "$(dirname "$REDIRECT_STUBS_SCRIPT")/per_file/warn_slides_first.py" "$PROJECT_PATH"
   quarto render "$PROJECT_PATH" "${PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" 2>&1 | tee "$LOG_FILE"
 else
   # Per-format split render. Each later render deletes the `site_libs`
@@ -58,7 +99,7 @@ else
   STUB_PROFILE=gha-skip-stubs
   STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
   rm -f "$STUB_PROFILE_FILE"
-  trap 'rm -f "$STUB_PROFILE_FILE"' EXIT
+  trap 'rm -f "$STUB_PROFILE_FILE"; frozen_results_restore' EXIT
   # An explicit --profile replaces QUARTO_PROFILE and the project's
   # `profile: default:`, so the skip render names the active profiles too.
   # Without them a project whose render list sits in its default profile
@@ -68,7 +109,8 @@ else
   else
     STUB_COUNT=0
   fi
-  for fmt in "${FORMAT_LIST[@]}"; do
+  for i in "${!FORMAT_LIST[@]}"; do
+    fmt="${FORMAT_LIST[i]}"
     # A page with `redirect-stub: true` or `html-only: true` builds html only (gha#1544):
     # leave it out of every other format's render.
     FMT_PROFILE_ARG=("${PROFILE_ARG[@]}")
@@ -76,12 +118,14 @@ else
       echo "Skipping $STUB_COUNT redirect stub(s) in the $fmt render."
       FMT_PROFILE_ARG=(--profile "${ACTIVE_PROFILES:+$ACTIVE_PROFILES,}$STUB_PROFILE")
     fi
+    frozen_results_stash "$PROJECT_PATH" "$fmt" "${FORMAT_LIST[@]:i+1}"
     if [ "$first" = true ]; then
       quarto render "$PROJECT_PATH" "${FMT_PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" --to "$fmt" 2>&1 | tee "$LOG_FILE"
       first=false
     else
       quarto render "$PROJECT_PATH" "${FMT_PROFILE_ARG[@]}" --output-dir "$OUTPUT_DIR" --to "$fmt" --no-clean 2>&1 | tee -a "$LOG_FILE"
     fi
+    frozen_results_restore
     if [ -d "$SITE_LIBS" ]; then
       cp -a "$SITE_LIBS/." "$SITE_LIBS_STAGE/"
     fi
@@ -90,10 +134,22 @@ else
   cp -a "$SITE_LIBS_STAGE/." "$SITE_LIBS/"
 fi
 
+PER_FILE_PAGES=""
+if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
+  PER_FILE_PAGES="$INCREMENTAL_PAGES"
+fi
 if [ -n "${PER_FILE_FORMATS:-}" ]; then
   # Word-split on purpose: the formats are whitespace-separated.
   # shellcheck disable=SC2086
-  QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" $PER_FILE_FORMATS 2>&1 | tee -a "$LOG_FILE"
+  QUARTO_PROFILE="${RENDER_PROFILE:-}" PER_FILE_PAGES="$PER_FILE_PAGES" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" $PER_FILE_FORMATS 2>&1 | tee -a "$LOG_FILE"
+fi
+
+if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
+  # A one-page render executes the page for each format and the last one's
+  # result stays (gha#2539). Drop it, so the next full render runs the page.
+  while IFS= read -r page || [ -n "$page" ]; do
+    [ -z "$page" ] || rm -rf "${PROJECT_PATH:?}/_freeze/${page%.*}"
+  done < "$INCREMENTAL_PAGES"
 fi
 
 # Annotates every warning; fails only when fail-on-render-warning is on.

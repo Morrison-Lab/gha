@@ -10,7 +10,8 @@
 // Pandoc and Quarto emit for every formula, and feeds their TeX to MathJax's
 // TeX input jax, one page at a time and in document order, so a
 // `\newcommand` earlier on the page (the lab's macros include) defines the
-// macro for every later formula, as it does in the browser.
+// macro for every later formula, as it does in the browser. The macros a page
+// sets in `MathJax.tex.macros` are read from its scripts (page_macros.mjs).
 //
 // It reports what the browser crawl reports:
 //   - a parse error (a missing brace, a wrong argument count, ...);
@@ -31,6 +32,7 @@ import { RegisterHTMLHandler } from 'mathjax-full/js/handlers/html.js';
 import { AllPackages } from 'mathjax-full/js/input/tex/AllPackages.js';
 import { STATE } from 'mathjax-full/js/core/MathItem.js';
 import { escapeProperty } from "../check-common/annotations.mjs";
+import { pageMacros } from './page_macros.mjs';
 
 // Left out so that MathJax raises an error rather than hiding it, as the
 // browser crawl's DOM scan would otherwise have to find it.
@@ -87,8 +89,24 @@ function anchorIdOf(node) {
   return null;
 }
 
-export function mathSpans(html) {
+// The macros the page's inline scripts set for MathJax.
+function macrosOf(doc) {
+  const scripts = adaptor
+    .tags(adaptor.root(doc), 'script')
+    .filter((node) => !adaptor.getAttribute(node, 'src'))
+    .map((node) => ({
+      type: (adaptor.getAttribute(node, 'type') || '').trim().toLowerCase(),
+      text: adaptor.textContent(node),
+    }));
+  return pageMacros(scripts);
+}
+
+export function readPage(html) {
   const doc = adaptor.parse(html, 'text/html');
+  return { formulas: mathSpans(doc), macros: macrosOf(doc) };
+}
+
+function mathSpans(doc) {
   return adaptor
     .tags(adaptor.body(doc), 'span')
     .filter((node) => adaptor.hasClass(node, 'math'))
@@ -102,11 +120,12 @@ export function mathSpans(html) {
 // Typeset one page's formulas in order with a fresh TeX jax, so macros a
 // page defines do not leak into the next page. Returns one entry per formula
 // MathJax could not typeset.
-export function checkFormulas(formulas) {
+export function checkPage({ formulas, macros }) {
   const errors = [];
   let current = null;
   const tex = new TeX({
     packages: PACKAGES,
+    macros,
     formatError(jax, err) {
       errors.push({ anchorId: current.anchorId, message: `${err.message}: ${current.tex.trim().slice(0, 120)}` });
       return jax.formatError(err);
@@ -129,9 +148,9 @@ export async function checkSite(siteDir) {
   const results = [];
   let formulaCount = 0;
   for (const relPath of htmlFiles) {
-    const formulas = mathSpans(await readFile(join(siteDir, relPath), 'utf8'));
-    formulaCount += formulas.length;
-    results.push({ relPath, errors: checkFormulas(formulas) });
+    const page = readPage(await readFile(join(siteDir, relPath), 'utf8'));
+    formulaCount += page.formulas.length;
+    results.push({ relPath, errors: checkPage(page) });
   }
   return { pageCount: htmlFiles.length, formulaCount, results };
 }

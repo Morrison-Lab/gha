@@ -62,7 +62,8 @@ is skipped with a warning rather than widened to the whole tree.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -74,7 +75,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # running the code in an executable {r}/{python} chunk instead.
 # Warn-only by default; set diff-scoped: true so a repo with legacy
 # occurrences sees only what each PR adds.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check for typed code output
 
 on:
@@ -84,8 +85,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-typed-output.yml@v3
     # with:
     #   globs: '*.qmd'                         # pathspecs to check (recursive)

@@ -4,7 +4,7 @@
 Flag a definition or result with no example, and an example in the wrong place.
 
 The lab's notes follow each definition and each result with an example of it
-(Morrison-Lab/lds#279), right after what it illustrates. Three rules:
+(Morrison-Lab/lds#279), right after what it illustrates. Four rules:
 
 - ``missing-example``: a definition or result div (``#def-``, ``#thm-``,
   ``#lem-``, ``#cor-``, ``#prp-``) that no example (``#exm-``) or exercise
@@ -18,6 +18,11 @@ The lab's notes follow each definition and each result with an example of it
   (gha#2411). Moving a theorem to another page, or commenting out its include,
   leaves its examples like that. It needs a base to compare with, so a
   whole-tree run does not report it.
+- ``stray-example``: a new example in a section where no definition or result
+  comes before it, or where an exercise comes between them, and that links to
+  no definition, result, or example (gha#2153). It is probably a worked
+  question, which should stay an exercise. Whether an example illustrates
+  something stated elsewhere needs judgment, so this rule only ever warns.
 
 Pages are read with their includes expanded, by ``build-dependency-graph``'s
 ``expand_traced``, so a finding names the subfile line that holds the div.
@@ -65,7 +70,8 @@ _spec.loader.exec_module(bdg)
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = False
-RULES = ("missing-example", "misplaced-example", "orphan-example")
+RULES = ("missing-example", "misplaced-example", "orphan-example", "stray-example")
+WARN_ONLY = {"stray-example"}
 
 TARGETS = ("def", "thm", "lem", "cor", "prp")
 SUPPORTING_CLASSES = {"proof", "notes", "reading", "videos", "recall"}
@@ -278,6 +284,36 @@ def misplaced_examples(blocks: List[Block]) -> Iterator[Finding]:
                 "examples (lds#3972).")
 
 
+def stray_examples(blocks: List[Block]) -> Iterator[Finding]:
+    """Examples that follow no definition or result in their section, or an exercise after it."""
+    # The headings around the block, each with the last definition, result, or
+    # exercise read in its section. A subsection starts with its parent's.
+    open_sections: List[Tuple[int, str]] = [(0, "")]
+    for block in blocks:
+        if block.kind == "heading":
+            level = len(block.text.split(None, 1)[0])
+            while open_sections[-1][0] >= level:
+                open_sections.pop()
+            open_sections.append((level, open_sections[-1][1]))
+            continue
+        nested = [i for i in block.inner if i.split("-")[0] in (*TARGETS, "exr")]
+        last = block.id if block.kind in (*TARGETS, "exr") else nested[-1] if nested else ""
+        if last and block.kind != "exm":
+            open_sections[-1] = (open_sections[-1][0], last)
+        if block.kind != "exm" or block.allowed or block.refs:
+            continue
+        before = open_sections[-1][1]
+        if before and not before.startswith("exr-"):
+            continue
+        why = (f"follows the exercise #{before}" if before
+               else "has no definition or result before it in its section")
+        yield Finding(
+            "stray-example", block.id, block.source, block.line,
+            f"#{block.id} {why}. If it is a worked question, make it an exercise "
+            "with a solution. If it illustrates a definition or result, link to that "
+            "in the example (psw#682).")
+
+
 def partners(blocks: List[Block]) -> Dict[str, str]:
     """Each example's id, with the definition or result it follows.
 
@@ -341,12 +377,17 @@ def read_pages(root: Path, names: List[str]) -> Dict[str, List[Block]]:
 def page_findings(pages: Dict[str, List[Block]], rules: Set[str]) -> List[Finding]:
     """The findings that need one tree only, each reported once however many pages include it."""
     found: List[Finding] = []
+    placed: Set[str] = set()  # examples that have their partner on some page
     for blocks in pages.values():
         if "missing-example" in rules:
             found.extend(missing_examples(blocks))
         if "misplaced-example" in rules:
             found.extend(misplaced_examples(blocks))
-    return list(dict.fromkeys(found))
+        if "stray-example" in rules:
+            stray = list(stray_examples(blocks))
+            found.extend(stray)
+            placed.update({b.id for b in blocks if b.kind == "exm"} - {f.id for f in stray})
+    return [f for f in dict.fromkeys(found) if f.rule != "stray-example" or f.id not in placed]
 
 
 def main() -> int:
@@ -384,7 +425,10 @@ def main() -> int:
                 return 0
             pages_then = read_pages(base_root, pages(basetree.base_paths(base_ref)))
         known = {(f.rule, f.id) for f in page_findings(pages_then, rules)}
-        findings = [f for f in findings if (f.rule, f.id) not in known]
+        # An older example is no worse for an exercise put before it.
+        old = {i for blocks in pages_then.values() for b in blocks for i in (b.id, *b.inner)}
+        findings = [f for f in findings if (f.rule, f.id) not in known
+                    and not (f.rule == "stray-example" and f.id in old)]
         if "orphan-example" in rules:
             # A subfile may sit on one page with its definition and on another without.
             apart = {f.id for f in orphan_examples(pages_then, pages_then)}
@@ -394,15 +438,15 @@ def main() -> int:
 
     scope = "whole tree" if whole_tree else f"findings the merge base of {base_ref} does not have"
     print(f"Read {len(pages_now)} page(s) (scope: {scope}).")
-    severity = "error" if fail else "warning"
     for f in findings:
+        severity = "error" if fail and f.rule not in WARN_ONLY else "warning"
         print(f"::{severity} file={diffscope.escape_property(f.source)},line={f.line}::{f.rule}: {f.message} Mark a deliberate "
               "case with <!-- check-example-placement: allow: <reason> -->.")
     if not findings:
         print("Every new definition, result, and example has its partner.")
         return 0
     print(f"\n{len(findings)} finding(s).")
-    return 1 if fail else 0
+    return 1 if fail and any(f.rule not in WARN_ONLY for f in findings) else 0
 
 
 if __name__ == "__main__":

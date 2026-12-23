@@ -2,6 +2,7 @@ name: Check self-referential prose
 description: >-
   Diff-scoped check that flags self-referential prose when a PR adds it: a sentence that starts with "This" or "These" and a
   structural noun (exercise, solution, section, chapter, lecture, page, handout) and a verb such as shows, establishes, explains, covers or "is about".
+  A sentence or figure caption that opens with the output format ("On the course website, ...") is a warning only.
   Code fences, comments and front matter are not counted.
   Fails by default.
 inputs:
@@ -40,6 +41,13 @@ inputs:
       Fail the action when an added sentence is self-referential (else
       non-blocking). Defaults to 'true': agents ignore warnings.
     default: 'true'
+  page-mentions:
+    description: >-
+      Also warn about a sentence that opens with "The page", "The chapter",
+      and so on and a verb that reports what the page does ("The page adapts
+      only the content listed here"), and about "on this page", "in this
+      section" and the like (gha#2707). These never fail the run.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -56,4 +64,5 @@ runs:
         SRF_GLOBS: ${{ inputs.globs }}
         SRF_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         SRF_FAIL: ${{ inputs.fail }}
+        SRF_PAGE_MENTIONS: ${{ inputs.page-mentions }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-self-reference.py"

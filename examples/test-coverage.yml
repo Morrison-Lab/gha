@@ -8,8 +8,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   test-coverage:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/test-coverage.yml@v3
     # with:
     #   path: '.'                    # package root, if not the repo root

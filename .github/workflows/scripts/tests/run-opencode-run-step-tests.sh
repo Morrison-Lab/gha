@@ -38,12 +38,20 @@ bash -n "$tmp/run-step.sh" || { echo "FAIL: extracted script does not parse" >&2
 # `deny`. One left at its `ask` default ends a headless run with exit 0 and
 # no review as soon as the agent needs it.
 config=$(sed -n "s/^          OPENCODE_CONFIG_CONTENT: '\(.*\)'\$/\1/p" "$workflow")
-for perm in edit webfetch bash external_directory; do
+# websearch would send text the model writes to a search service (gha#2682).
+for perm in edit webfetch websearch bash external_directory; do
   if [[ "$(jq -r --arg p "$perm" '.permission[$p]' <<< "$config")" != deny ]]; then
     echo "FAIL [permissions]: $perm is not denied in OPENCODE_CONFIG_CONTENT: '$config'" >&2
     exit 1
   fi
 done
+# gha#2688: `.env` reads default to `ask` too. OpenCode applies the last rule
+# that matches, so the exception for examples has to come last.
+if [[ "$(jq -c '.permission.read | to_entries | map([.key, .value])' <<< "$config")" \
+      != '[["*.env","deny"],["*.env.*","deny"],["*.env.example","allow"]]' ]]; then
+  echo "FAIL [permissions]: .env reads are not denied in OPENCODE_CONFIG_CONTENT: '$config'" >&2
+  exit 1
+fi
 # gha#2692: doom_loop must be `allow`: both its `ask` default and a `deny`
 # end the run when the agent repeats a tool call.
 if [[ "$(jq -r '.permission.doom_loop' <<< "$config")" != allow ]]; then
@@ -252,6 +260,23 @@ limit_error="$(cat "$(cat "$tmp/work-limitall.txt")/review-error.log")"
 if [[ "$limit_error" != *'(fb) reached a usage limit.'*'Free usage limit reached. Details: (link)'* ||
       "$limit_error" == *wrk_1* ]]; then
   echo "FAIL [limitall]: got review-error.log: $limit_error" >&2
+  exit 1
+fi
+
+# gha#2709: big-pickle may be trained on what it is sent, so only a
+# repository known to be public starts on it. The stubs cannot evaluate a
+# GitHub expression, so pin its text, and the empty default without which
+# the visibility test is never reached.
+want="          OPENCODE_MODEL: \${{ inputs.opencode-model || (github.event.repository.visibility == 'public' && 'opencode/big-pickle' || 'opencode-go/deepseek-v4.1-flash') }}"
+if ! grep -qxF -- "$want" "$workflow"; then
+  echo "FAIL [private-model]: the run step does not set: $want" >&2
+  exit 1
+fi
+model_default="$(awk '/^      opencode-model:$/ { on = 1; next }
+  on && /^      [a-z]/ { exit }
+  on && /^        default:/ { print $2 }' "$workflow")"
+if [[ "$model_default" != "''" ]]; then
+  echo "FAIL [private-model]: the opencode-model default is $model_default, not empty" >&2
   exit 1
 fi
 

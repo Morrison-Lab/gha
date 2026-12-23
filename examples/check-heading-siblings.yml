@@ -3,23 +3,25 @@
 # sibling headings (same level, same parent, includes expanded), and a lone
 # numbered subheading (a 1.1 with no 1.2) a PR adds or changes.
 # Fails by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check heading siblings
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-heading-siblings.yml@v3
-    # with:
-    #   globs: '*.qmd'                         # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   max: '7'                               # sibling headings per parent
-    #   lone: false                            # allow a lone numbered subheading
-    #   fail: false                            # warn instead of block (defaults to true)
-    #   whole-tree: true                       # scan every page, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # max: '7'                               # sibling headings per parent
+      # lone: false                            # allow a lone numbered subheading
+      # fail: false                            # warn instead of block (defaults to true)

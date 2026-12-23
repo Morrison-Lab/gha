@@ -99,7 +99,8 @@ from one that examined everything and found nothing.
 
 ## Rules a caller turns on
 
-The inputs `macros-file` and `operators` are empty by default.
+The inputs `macros-file` and `operators` are empty by default,
+and `roles` is `false`.
 Each adds nothing until a caller sets it.
 
 ### Suggestions from the macros file
@@ -136,6 +137,32 @@ In a whole-tree run over lds on 2026-12-22,
 some of the lines found with `H` wrote the hidden state of a neural network,
 and in mcs every line found with `E` wrote a predicate such as `E(n)`.
 
+### Symbols whose role the prose states
+
+With `roles: true`,
+the check also warns where the prose says what a symbol is
+and the symbol is of the wrong kind:
+
+- **A parameter written with a Latin letter**
+  ([#2336](https://github.com/Morrison-Lab/gha/issues/2336)),
+  as in "the parameter `$w$`" or "coefficients `$a$` and `$b$`".
+  In a `#def-` div that speaks of a family, parameters, or coefficients,
+  a letter introduced by "for some" counts too,
+  as in "for some vector `$\vec{w}$` and number `$b$`".
+  Letters that usually count or index something pass
+  (`i`, `j`, `k`, `n`, `p`, and the like).
+- **A prediction written with a model macro**
+  ([#2328](https://github.com/Morrison-Lab/gha/issues/2328)):
+  `\hfx{\Predvar}`, `\epredfnf{\Predvar}`, `\modmemf{\Predvar}`,
+  or `\fhatf{\Predvar}`
+  in a paragraph that says "predict" or "prediction",
+  or in the display equation after it.
+  Write `\predvalf{\Predvar}`, or `\candpredvalf{\Predvar}` for a candidate model.
+
+Both run in every mode and whatever `letters` says.
+They are on trial, so they warn even with `fail: true`.
+The skips and the `allow` comment described before apply to them too.
+
 ## False-positive rate
 
 Measured on 2026-10-16 in whole-tree mode over `chapters/*.qmd`:
@@ -169,12 +196,14 @@ so an allow-list for indices would remove little of the volume.
 | `wrappers` | string | `''` | Space-separated generic wrapper macros (for example `\vecf \vec`) that only mark a symbol's type. A direct use of one on an added line is flagged in either mode, whatever `letters` says, because a semantic macro should name the quantity (Morrison-Lab/lds#2881, a private repository, wrote `\vecf{z}`). |
 | `macros-file` | string | `''` | A macros file (for example `latex-macros/macros.qmd`). The message then lists the macros in it that print the flagged letter, with their meanings. |
 | `operators` | string | `''` | Space-separated capital letters (for example `H E`). A use as an operator, such as `H(p, q)`, is flagged in every mode. Needs `macros-file`. |
+| `roles` | boolean | `false` | Also warn about a parameter written with a Latin letter and a prediction written with a model macro. Never fails. |
 | `submodules` | string | `'false'` | Passed to `actions/checkout`, so a macros submodule is available for `deprecated-files` and `macros-file`. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -184,30 +213,33 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # `\theta`) on lines a PR adds, where a semantic macro from Morrison-Lab/macros
 # (`\outvar`, `\predvar`, `\param`) belongs. Warn-only by default; skips code,
 # comments, `\text{}`-like commands and any `::: {.notation}` div.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check literal letters in math
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-literal-math-letters.yml@v3
-    # with:
-    #   globs: '*.qmd *.md *.Rmd'              # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # block instead of warn (defaults to false)
-    #   whole-tree: true                       # scan every line, not just a PR's additions
-    #   letters: 'J'                           # flag only these letters (with fail: true, a block)
-    #   wrappers: '\vecf \vec'                 # flag generic wrappers used in place of a semantic macro
-    #   macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)
-    #   operators: 'H'                         # flag H(p, q) where a macro names the operator
-    #   submodules: 'true'                     # check out latex-macros
-    #   runs-on: private-runner               # self-hosted runner label (private repositories only)
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md *.Rmd'              # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block instead of warn (defaults to false)
+      # letters: 'J'                           # flag only these letters (with fail: true, a block)
+      # wrappers: '\vecf \vec'                 # flag generic wrappers used in place of a semantic macro
+      # macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)
+      # operators: 'H'                         # flag H(p, q) where a macro names the operator
+      # roles: true                            # warn about Latin parameters and mislabeled predictions
+      # submodules: 'true'                     # check out latex-macros
+      # runs-on: private-runner               # self-hosted runner label (private repositories only)
 ```
 
 See

@@ -38,6 +38,14 @@ on:
           (Ezra, 2026-11-02).
         type: boolean
         default: true
+      page-mentions:
+        description: >-
+          Also warn about a sentence that opens with "The page", "The chapter",
+          and so on and a verb that reports what the page does ("The page adapts
+          only the content listed here"), and about "on this page", "in this
+          section" and the like (gha#2707). These never fail the run.
+        type: boolean
+        default: false
 
 jobs:
   check-self-reference:
@@ -60,6 +68,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          page-mentions: ${{ inputs.page-mentions }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

@@ -96,12 +96,53 @@ def test_a_macro_nested_in_a_body_is_expanded(tmp_path, text, names):
 @pytest.mark.parametrize("text", [
     # The subscript belongs to what is under the brace, not to the brace.
     r"$\underbrace{\vu_i \vx}$",
-    # An alias of other macros stays out of the table, however it expands.
+    # A sequence of macros is matched as written, not with them expanded.
     r"$\mathbb{Z} \sum_{j=1}^n$",
 ])
 def test_nested_expansion_leaves_other_math_alone(tmp_path, text):
     macros = tmp_path / "macros.qmd"
     macros.write_text(NESTED)
+    assert found(cme.load_expansions(str(macros), set()), text) == {}
+
+
+SHORTHANDS = (
+    "\\def\\diff{\\Delta}\n"
+    "\\def\\vx{\\vec{x}}\n"
+    "\\def\\vpredvar{\\vx}\n"
+    "\\def\\diffvpredvar{\\diff\\vpredvar}\n"
+    "\\providecommand{\\diffvx}{\\diff \\vx}\n"
+    "\\def\\hatvx{\\hat\\vx}\n"
+)
+
+
+@pytest.mark.parametrize("text, names", [
+    (r"$\diff \vpredvar$", ("diffvpredvar",)),
+    (r"$\diff\vx = 1$", ("diffvx",)),
+    (r"$\diff{\vx}$", ("diffvx",)),
+    (r"$\tp{\diff \vx} \vb$", ("diffvx",)),
+    (r"$\diff \vx_1$", ("diffvx",)),
+])
+def test_a_shorthand_for_a_sequence_of_macros_is_flagged(tmp_path, text, names):
+    macros = tmp_path / "macros.qmd"
+    macros.write_text(SHORTHANDS)
+    assert found(cme.load_expansions(str(macros), set()), text) == {1: names}
+
+
+@pytest.mark.parametrize("text", [
+    r"$\diffvx$",
+    r"$\diff \vxs$",
+    # The braces hold more than the second macro, or only the first.
+    r"$\diff{\vx + \vb}$",
+    r"$\tp{\diff} \vx$",
+    r"$\vb_\diff \vx$",
+    # An alias of one macro, and a sequence with a command of LaTeX's own.
+    r"$\vx$",
+    r"$\hat\vx$",
+    r"\def\other{\diff\vx}",
+])
+def test_other_macros_side_by_side_pass(tmp_path, text):
+    macros = tmp_path / "macros.qmd"
+    macros.write_text(SHORTHANDS)
     assert found(cme.load_expansions(str(macros), set()), text) == {}
 
 

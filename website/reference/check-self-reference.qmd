@@ -42,9 +42,70 @@ State the content directly instead:
 (psw, "Write about the subject, not about the text").
 Measured 2026-12-14 with `whole-tree: true` over lds: 11 hits.
 
+The check also flags a sentence that credits a claim to one of the lab's
+notes sites, such as `as the statistics notes also say`,
+`The probability notes contrast this noise with`, or `as sds shows`
+(Ezra, 2026-12-20).
+State the claim and link its definition or result instead.
+A site is named by its subject and "notes", or by its short name in lowercase;
+the verbs are say, call, contrast, define, distinguish, note, separate, show,
+and state.
+A pointer ("The psw notes cover", "The psc notes show how to") and a credited proof
+("The statistics notes prove it as") pass.
+Measured 2026-12-22 with `whole-tree: true` over lds: 7 hits.
+The check reads one line at a time,
+so it misses a sentence whose line breaks between the site and the verb.
+Reviewers: look for such split sentences,
+and for a sentence that opens with "They" or "It"
+when the nearest noun is not the one it means.
+The check does not flag such a word, because most uses are clear.
+
+The check also warns about a sentence that opens with the format
+the reader has open, such as
+`On the course website, the entries are flat surfaces in one plot`,
+`In the handout, each component is scaled`, or `In the PDF, ...`
+([#2506](https://github.com/Morrison-Lab/gha/issues/2506)).
+Such a sentence describes how the page is drawn, not its subject.
+This rule only warns, whatever `fail` says,
+because some of these sentences help the reader
+("drag the surface to rotate it").
+It also reads the captions in a chunk's options,
+such as `#| fig-cap:` and `#| tbl-cap:`, but not alt text;
+the other rules skip chunks.
+Measured 2026-12-23 with `whole-tree: true`: 8 warnings in lds, 1 in psw,
+and none in dsc, mcs, mds, pds, or rme.
+
+- Writers: say what the figure shows.
+  If the reader needs the instruction, keep it and give the reason:
+  `<!-- check-self-reference: allow: tells the reader to drag the plot -->`,
+  on the sentence's line or on the line before the chunk.
+- Reviewers: read each allowed sentence,
+  and look for a format named later in a sentence,
+  which the check does not see.
+
+With `page-mentions: true`, the check also warns about two more forms
+([#2707](https://github.com/Morrison-Lab/gha/issues/2707)):
+
+- a sentence that opens with "The page", "The chapter", "The section",
+  "The handout", or "The lecture" and a verb that reports what it does,
+  such as `The page also follows the notes' order`;
+- "on this page", "in this chapter", "in this section", and the like,
+  such as `Everything on this page is new`.
+
+These phrases only warn, whatever `fail` says.
+They are off by default, because no notes repository has been measured,
+and "in this section" can be the plainest way
+to say how far a convention reaches.
+Before you turn it on, count them with `whole-tree: true`.
+
+- Writers: name the content, as in "The sections follow the order of those notes".
+- Reviewers: the verbs are a closed list,
+  so look for a sentence about the page with another verb.
+
 The check does not count:
 
-- a line inside a code fence, an HTML comment or the YAML front matter;
+- a line inside a code fence, an HTML comment, or the YAML front matter,
+  apart from the captions described above;
 - a sentence about a figure, table or example placed beside it,
   such as "Table 2 shows the estimates";
 - a line carrying `<!-- check-self-reference: allow -->`.
@@ -69,13 +130,15 @@ which measures how many sentences a corpus carries that break the rule.
 | `globs`        | string  | `'*.qmd'`  | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`       | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`         | boolean | `true`     | Fail the workflow when an added sentence is self-referential. Set `false` for warning annotations only. |
+| `page-mentions` | boolean | `false`   | Also warn about a sentence that opens with "The page" and a reporting verb, and about "on this page". |
 | `whole-tree`   | boolean | `false`    | Scan every tracked page in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`   | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -83,24 +146,27 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Copy to .github/workflows/check-self-reference.yml in your repo.
 # Diff-scoped check: flags self-referential prose when a PR adds it: a sentence that starts with "This" or "These" and a structural noun (exercise, solution, section, chapter, lecture, page, handout) and a verb such as shows, establishes, explains, covers or "is about".
 # Fails by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check self-referential prose
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-self-reference.yml@v3
-    # with:
-    #   globs: '*.qmd'                         # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: false                            # warn instead of block (defaults to true)
-    #   whole-tree: true                       # scan every page, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: false                            # warn instead of block (defaults to true)
+      # page-mentions: true                    # also warn on "The page ..." and "on this page"
 ```
 
 See

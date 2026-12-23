@@ -1,0 +1,41 @@
+name: Check Orphaned Submodules (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      fail:
+        description: >-
+          Fail the job when a submodule is orphaned (else warn only).
+        type: boolean
+        default: true
+
+jobs:
+  check-orphaned-submodules:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # The check reads the index and .gitmodules only, so no other file's
+      # contents are fetched. Non-cone mode keeps every path in the index.
+      # Submodules stay out: an orphan would stop their checkout here.
+      - name: Check out repository (index and .gitmodules only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            /.github/
+            /.gitmodules
+          sparse-checkout-cone-mode: false
+
+      - name: Check for orphaned submodules
+        uses: Morrison-Lab/gha/check-orphaned-submodules@v3
+        with:
+          fail: ${{ inputs.fail }}

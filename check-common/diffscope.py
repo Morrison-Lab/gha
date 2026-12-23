@@ -219,8 +219,86 @@ def spelling_only_lines(diff: str) -> Dict[str, Set[int]]:
             for path, lines in added.items()}
 
 
+def new_lines(diff: str) -> Dict[str, Set[int]]:
+    """Added line numbers per path, without blank lines and moved ones.
+
+    A line counts as moved when the diff also deletes its text, alike or up to
+    its spelling and its links.  For a check that judges what a line says: the
+    text was there before, so moving it brings in no new fault (gha#2469).
+    A line that lost a link counts as new, since the lost link can be the fault.
+    """
+    added, deleted = parse_diff(diff)
+    fewest: Dict[str, int] = {}
+    for text in deleted:
+        bare, links = strip_links(text), len(_LINK_RE.findall(text))
+        fewest[bare] = min(links, fewest.get(bare, links))
+    return {path: {n for n, text in lines.items() if text.strip()
+                   and len(_LINK_RE.findall(text)) < fewest.get(strip_links(text), sys.maxsize)}
+            for path, lines in added.items()}
+
+
+class AddedLines(Set[int]):
+    """The numbers of a file's added lines, with what the whole diff deletes.
+
+    For a check of a line too plain to identify itself, such as "Yes." or
+    ``#| code-fold: false``: another copy deleted elsewhere says nothing, so
+    ``moved`` asks for the lines around it too (gha#2469).
+    """
+
+    def __init__(self, numbers, deleted: List[List[DeletedTexts]]):
+        super().__init__(numbers)
+        self._deleted = deleted
+
+    def moved(self, lines: List[str], first: int, last: int) -> bool:
+        """Whether lines ``first`` to ``last`` are all added, and the diff
+        deletes the same lines, one after another, from one file.
+
+        Blank lines don't count, and a change to links or spelling alone
+        doesn't either.
+        """
+        block = [(n, lines[n - 1]) for n in range(first, last + 1) if lines[n - 1].strip()]
+        if not all(n in self for n, _ in block):
+            return False
+        return any(all(text in run[start + i] for i, (_, text) in enumerate(block))
+                   for run in self._deleted for start in range(len(run) - len(block) + 1))
+
+
+def added_blocks(diff: str) -> Dict[str, AddedLines]:
+    """Each path's added lines, as ``AddedLines``."""
+    deleted = [[DeletedTexts((text, *american_variants(text))) for text in texts if text.strip()]
+               for _old, _new, texts in deleted_by_file(diff)]
+    return {path: AddedLines(numbered, deleted) for path, numbered in parse_diff(diff)[0].items()}
+
+
+def placed_lines(diff: str) -> Dict[str, Set[int]]:
+    """Added line numbers per path, without blank lines and touched-up ones.
+
+    A touched-up line is one whose only change is to its spelling or its links.
+    For a check that judges where a line stands, such as the level of a heading
+    or the order of two divs: a move can bring in the fault, so a line moved as
+    it was still counts (gha#2469).
+    """
+    added, deleted = parse_diff(diff)
+    raw = set(_deleted_texts(diff))
+    return {path: {n for n, text in lines.items()
+                   if text.strip() and (text in raw or text not in deleted)}
+            for path, lines in added.items()}
+
+
 def _deleted_texts(diff: str) -> List[str]:
-    """The deleted lines of a ``-U0`` diff, as written, by the hunk counts."""
+    """The deleted lines of a ``-U0`` diff, as written."""
+    return [text for _old, _new, texts in deleted_by_file(diff) for text in texts]
+
+
+def deleted_by_file(diff: str) -> List[Tuple[Optional[str], Optional[str], List[str]]]:
+    """``(old path, new path, deleted lines)`` for each file of a ``-U0`` diff.
+
+    The lines are as written, one entry per deletion, and the hunk counts decide
+    where a hunk ends.  A path is None on the side where the file does not
+    exist; the two differ when the diff renames the file.
+    """
+    files: List[Tuple[Optional[str], Optional[str], List[str]]] = []
+    old_path: Optional[str] = None
     out: List[str] = []
     old_left = new_left = 0
     for line in diff.splitlines():
@@ -231,11 +309,20 @@ def _deleted_texts(diff: str) -> List[str]:
                 out.append(line[1:])
                 old_left -= 1
             continue
+        if line.startswith(("--- ", "+++ ")):
+            target = unquote_git_path(line[4:].rstrip("\t"))
+            path = None if target == "/dev/null" else target[2:]
+            if line.startswith("--- "):
+                old_path = path
+            else:
+                out = []
+                files.append((old_path, path, out))
+            continue
         m = _HUNK_RE.match(line)
         if m:
             old_left = int(m.group(1)) if m.group(1) is not None else 1
             new_left = int(m.group(3)) if m.group(3) is not None else 1
-    return out
+    return files
 
 
 def parse_renames(status: str) -> List[Tuple[str, str]]:

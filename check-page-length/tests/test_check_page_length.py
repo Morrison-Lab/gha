@@ -200,6 +200,204 @@ def test_include_of_a_same_named_other_file_is_flagged(repo):
     assert [r for r, _ in rep.findings] == ["page.qmd"]
 
 
+def findings_after(repo, edit):
+    """Pages flagged once ``edit`` runs on the committed tree and is committed."""
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    edit()
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "edit")
+    rep = cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000)
+    return [r for r, _ in rep.findings]
+
+
+def rewrite(path, old, new):
+    """Replace ``old`` in a file, failing when it is not there."""
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new))
+
+
+def page_in_folder(repo, target):
+    """A long page in chapters/ that includes ``target``, and a root _sub.qmd."""
+    make_page(repo, 20)
+    (repo / "chapters").mkdir()
+    page = repo / "chapters" / "page.qmd"
+    (repo / "page.qmd").rename(page)
+    rewrite(page, "_sub.qmd", target)
+    return page
+
+
+@pytest.mark.parametrize("old, new", [
+    ("_sub.qmd", "/_sub.qmd"), ("/_sub.qmd", "_sub.qmd"),
+    ("site/_sub.qmd", "/site/_sub.qmd"), ("site/_sub.qmd", "/_sub.qmd"),
+    ("../_sub.qmd", "/_sub.qmd")])
+def test_include_path_written_another_way_is_not_flagged(repo, old, new):
+    """The page includes the same file by another path (gha#2685)."""
+    page = page_in_folder(repo, old)
+    (repo / "site").symlink_to(".")
+    assert findings_after(repo, lambda: rewrite(page, old, new)) == []
+
+
+def test_leading_slash_that_names_another_file_is_flagged(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    (repo / "chapters" / "_sub.qmd").write_text("Short.\n")
+    assert findings_after(repo, lambda: rewrite(page, "_sub.qmd", "/_sub.qmd")) == [
+        "chapters/page.qmd"]
+
+
+def test_old_path_that_named_a_deleted_file_is_flagged(repo):
+    """The old path finds the root file only since the nearer one is gone."""
+    page = page_in_folder(repo, "_sub.qmd")
+    near = repo / "chapters" / "_sub.qmd"
+    near.write_text("Short.\n")
+
+    def edit():
+        near.unlink()
+        rewrite(page, "_sub.qmd", "/_sub.qmd")
+
+    assert findings_after(repo, edit) == ["chapters/page.qmd"]
+
+
+def test_including_the_file_once_more_is_flagged(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    new = "{{< include /_sub.qmd >}}"
+    assert findings_after(repo, lambda: rewrite(
+        page, "{{< include _sub.qmd >}}", f"{new}\n\n{new}")) == ["chapters/page.qmd"]
+
+
+def test_a_moved_include_uses_up_its_own_deletion(repo):
+    """Line 9 moves the include, so line 5 includes the file once more."""
+    (repo / "_sub.qmd").write_text("$x$\n")
+    diff = ("--- a/page.qmd\n+++ b/page.qmd\n"
+            "@@ -7 +4,0 @@\n-{{< include _sub.qmd >}}\n"
+            "@@ -8,0 +5 @@\n+{{< include /_sub.qmd >}}\n"
+            "@@ -11,0 +9 @@\n+{{< include _sub.qmd >}}\n")
+    assert cpl.parse_diff(diff) == {"page.qmd": [5]}
+
+
+def test_text_added_beside_a_respelled_include_is_flagged(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    assert findings_after(repo, lambda: rewrite(
+        page, "{{< include _sub.qmd >}}",
+        "{{< include /_sub.qmd >}} More $z$.")) == ["chapters/page.qmd"]
+
+
+def test_include_dropped_from_another_page_does_not_excuse_one(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    rewrite(page, "{{< include _sub.qmd >}}", "$x$")
+    other = repo / "other.qmd"
+    other.write_text("{{< include _sub.qmd >}}\n")
+
+    def edit():
+        other.write_text("Gone.\n")
+        rewrite(page, "$x$", "{{< include /_sub.qmd >}}")
+
+    assert findings_after(repo, edit) == ["chapters/page.qmd"]
+
+
+@pytest.mark.parametrize("target, flagged", [
+    ("/chapters/_near.qmd", []), ("/notes/_near.qmd", ["notes/page.qmd"])])
+def test_include_of_a_renamed_page_is_read_from_its_old_folder(repo, target, flagged):
+    """A page that moves to another folder leaves its old neighbor behind."""
+    page = page_in_folder(repo, "_near.qmd")
+    rewrite(page, "---\n\n", "---\n\n" + "".join(f"Same line {i}.\n" for i in range(30)))
+    (repo / "notes").mkdir()
+    for folder in ("chapters", "notes"):
+        (repo / folder / "_near.qmd").write_text((repo / "_sub.qmd").read_text())
+    moved = repo / "notes" / "page.qmd"
+
+    def edit():
+        page.rename(moved)
+        rewrite(moved, "_near.qmd", target)
+
+    assert findings_after(repo, edit) == flagged
+
+
+COMMENT_PAGE = """---
+title: "P"
+---
+
+{{< include _sub.qmd >}}
+
+Old text with `code`.
+
+<!-- hidden
+
+Hidden text.
+
+still hidden -->
+
+```r
+x <- 1
+```
+"""
+
+
+def comment_edit(repo, old, new):
+    """Pages flagged once ``old`` becomes ``new`` on a long page."""
+    page, _ = make_page(repo, 20)
+    page.write_text(COMMENT_PAGE)
+    return findings_after(repo, lambda: rewrite(page, old, new))
+
+
+@pytest.mark.parametrize("old, new", [
+    ("Old text", "<!-- check-x: allow: reason -->\nOld text"),
+    ("Old text", "  <!-- one --> <!-- two -->\nOld text"),
+    ("Old text", "<!-- first\nsecond\nthird -->\nOld text"),
+    ("Old text", "<!-- first\n\n```r\nsecond\n\nthird -->\n\nOld text"),
+    ("with `code`.", "with `code`. <!-- check-x: allow: reason -->"),
+    ("with `code`.", "with `code`. <!-- first\nsecond -->"),
+    ("with `code`.", "with `code`. <!-- first\n\nsecond -->"),
+    ("x <- 1\n```\n", "x <- 1\n```\n<!-- first\n\nsecond -->\n"),
+    ("Hidden text.", "Hidden text.\nMore hidden text."),
+    ("still hidden -->", "still hidden, reworded -->"),
+    ("Old text with `code`.", "<!--\nOld text with `code`.\n-->"),
+])
+def test_added_comment_is_not_flagged(repo, old, new):
+    """A comment shows nothing, so it does not lengthen the page (gha#2746)."""
+    assert comment_edit(repo, old, new) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("Old text", "<!-- x --> New text.\nOld text"),
+    ("Old text", "New text. <!-- x -->\nOld text"),
+    ("Old text", "<!-- first\nsecond --> New text.\nOld text"),
+    ("x <- 1", "x <- 1\n<!-- code -->"),
+    ("Old text", "`<!-- code -->`\nOld text"),
+    ("Old text", "<!-- x --> `code`\nOld text"),
+    ("x <- 1\n```\n", "x <- 1\n```\n\n<!-- never closed\n"),
+    ("Hidden text.", "-->\n\nHidden text.\n\n<!--"),
+    ("<!-- hidden", "<!-- hidden -->"),
+])
+def test_text_beside_a_comment_and_text_it_uncovers_are_flagged(repo, old, new):
+    assert comment_edit(repo, old, new) == ["page.qmd"]
+
+
+def test_comment_in_a_new_included_file_is_not_flagged(repo):
+    page, _ = make_page(repo, 20)
+    rewrite(page, "---\n\n", "---\n\n{{< include _new.qmd >}}\n\n")
+    assert findings_after(repo, lambda: (repo / "_new.qmd").write_text(
+        "<!-- a note -->\n")) == []
+
+
+def test_shown_lines_keeps_line_numbers_and_code():
+    text = "a `<!--` b\n<!-- x\ny --> c\n~~~\n<!-- z -->\n~~~"
+    assert [line.strip() for line in cpl.shown_lines(text)] == [
+        "a `<!--` b", "", "c", "~~~", "<!-- z -->", "~~~"]
+
+
+@pytest.mark.parametrize("before, hidden", [
+    ("", True), ("Text.\n", True), ("- item\n", True), ("$$\nx\n$$\n", True),
+    ("<!-- a -->\n", True), ("::: {.x}\n", True), ("> Old quote.\n\n", True),
+    ("> Quote.\n", False), ("> Quote.\nMore.\n", False), ("> ", False),
+    ("Term\n: Meaning.\n", False)])
+def test_blank_line_in_a_comment(before, hidden):
+    """Pandoc 3.6.3 prints the comment only in a quote and in a definition."""
+    shown = cpl.shown_lines(f"{before}<!-- first\n\nlast -->")
+    assert ("last" not in shown[-1]) == hidden
+
+
 def test_allow_marker_exempts_the_page(repo):
     page, sub = make_page(repo, 20, marker="<!-- check-page-length: allow -->\n")
     git(repo, "add", "."); git(repo, "commit", "-qm", "base")

@@ -1,0 +1,36 @@
+# Copy to .github/workflows/pkgdown.yml in your repo.
+#
+# Builds an R package's pkgdown website, and on the default branch deploys it
+# to the gh-pages branch, which GitHub Pages serves. A pull request only builds
+# the site and keeps it as the `pkgdown-site` artifact.
+#
+# One-time repo setup: Settings -> Pages -> Build and deployment -> Source =
+# "Deploy from a branch", branch `gh-pages` / `(root)`.
+#
+# Do NOT name a `concurrency:` group `gh-pages-main` in this caller: the
+# reusable workflow's deploy job uses it, and the two would deadlock
+# ([gha#809](https://github.com/Morrison-Lab/gha/issues/809)).
+name: pkgdown
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pkgdown:
+    # Needed for the deploy, even with `deploy: false`: the caller must grant
+    # what the deploy job asks for whether or not that job runs.
+    permissions:
+      contents: write
+    uses: Morrison-Lab/gha/.github/workflows/pkgdown.yml@v3
+    # with:
+    #   path: '.'              # package root, if not the repo root
+    #   extra-packages: ''     # extra R packages for the build
+    #   deploy: true           # false builds without deploying
+    #   cluster-check: false   # build on a WWU CS cluster node

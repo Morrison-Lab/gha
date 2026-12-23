@@ -7,8 +7,7 @@
 # its own, then enable this check. The check itself never rewrites
 # the branch.
 #
-# Only contents:read is needed (the default), so no permissions block
-# is required.
+# It needs only contents: read, granted on the job.
 name: Check Formatting
 
 on:
@@ -18,8 +17,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-formatting.yml@v3
     # with:
     #   # Pin a different Air release than the default (0.11.0).

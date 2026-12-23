@@ -1892,6 +1892,29 @@ def test_code_span_removal_is_linear():
     assert time.perf_counter() - start < 1.0
 
 
+@pytest.mark.parametrize("unit", ["<?", "<?x](", "A.", ".A"])
+def test_a_line_of_repeated_openers_is_read_quickly(unit):
+    """Each of these took time that grew with the square of the line's
+    length, over fifteen seconds at this size (gha#1942)."""
+    line = unit * (60000 // len(unit))
+    start = time.perf_counter()
+    nlb.split_sentences(line)
+    nlb.strip_inline_markup(line)
+    assert time.perf_counter() - start < 3.0
+
+
+def test_a_processing_instruction_is_found_among_unclosed_openers():
+    assert nlb.strip_inline_markup("a <?x; <?y?> b <?z; c") == "a  b <?z; c"
+    assert nlb.strip_inline_markup("a <?z; <b>c</b>") == "a <?z; c"
+    assert nlb.strip_inline_markup("a <?> b") == "a <?> b"
+
+
+def test_an_initialism_of_any_length_before_a_listed_word_does_not_split():
+    for name in ("U.S.", "A.B.C.D.E."):
+        text = f"The {name} Supreme Court met."
+        assert nlb.split_sentences(text) == [text]
+
+
 def test_an_unclosed_backtick_run_is_literal_text():
     # CommonMark: a run with no later run of its own length opens nothing,
     # so no span starts partway through it.
@@ -2345,6 +2368,10 @@ def test_table_cells_default_agrees_across_yaml():
     ("The matrix is symmetric, as @thm-hat says.", "as"),
     ("The first vector is the mean, which is known.", "which"),
     ("The marked point is the minimum, where the slope is zero.", "where"),
+    ("The rule is due to Bayes, who never published it.", "who"),
+    ("The rule is due to Bayes, whom Price edited.", "whom"),
+    # The line in gha#2320.
+    ("and they disadvantage that group, whose members are misclassified far more often.", "whose"),
     ("The denominator is small, and it does not grow.", "and it"),
     ("The first claim is a theorem, but it needs a proof.", "but it"),
 ])
@@ -2359,6 +2386,7 @@ def test_clause_marker_found(line, marker):
     # The marker ends the line, so the clause is on the next one.
     "The estimate is biased in small samples because",
     # Phrases, not clauses.
+    "The data come from agencies such as the CDC, WHO, and NIH.",
     "The estimate is biased because of the small sample.",
     "The course has used this textbook since 2020.",
     "The rule has not changed in any release since then.",
@@ -2368,6 +2396,7 @@ def test_clause_marker_found(line, marker):
     "The page covers the mean, the median, and the mode.",
     # A comma-only marker with no comma.
     "Use the same scale for each one so the plots line up.",
+    "Ask the students who missed the second exam.",
     # Markup is not prose: a div fence, a code span, math and a comment.
     '::: {.content-visible .only-here when-format="html"}',
     "Run the whole example with `x if y else z` instead.",

@@ -39,6 +39,29 @@ so it is not counted.
 on the shortcode's line, or on the line before it, exempts it.
 A pragma with no reason exempts nothing.
 
+## Subfiles that no page includes
+
+When a page moves to another site, its subfiles can stay behind.
+Ten subfiles in mcs were shown by no mcs page,
+while other sites included them through a submodule.
+
+With `orphans: true`,
+the check warns about a `.qmd` file in a `_subfiles` directory
+that no page of the repository includes.
+An include through another subfile counts.
+It judges the subfiles that the pull request edits,
+and those whose include it removes.
+A manual run with `whole-tree: true` lists them all.
+It never fails the run.
+
+A page is any file with no directory or file name that starts with `_`,
+even one that the project's `render:` list leaves out.
+A subfile also counts as shown when a page's code names it in quotes,
+as in `knit_child("_subfiles/_a.qmd")`,
+or when a config file or a script names it.
+`<!-- check-submodule-includes: allow-orphan: <reason> -->`
+in the subfile keeps it.
+
 ## Scope
 
 Only a shortcode on a line a pull request adds is reported,
@@ -59,6 +82,7 @@ to measure a corpus or to keep a clean repository clean.
 | `paths-ignore`     | string  | `''`                 | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `allow-submodules` | string  | `'latex-macros'`     | Comma- or newline-separated submodule paths, as `.gitmodules` writes them, that an include may reach into. |
 | `fail`             | boolean | `true`               | Fail the workflow when an include reaches into a submodule. Set `false` for warning annotations only. |
+| `orphans`          | boolean | `false`              | Also warn about a subfile that no page includes, when the diff edits it or removes its include. Never fails. |
 | `whole-tree`       | boolean | `false`              | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version`   | string  | `'3.x'`              | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -82,9 +106,6 @@ as the lab's workflow linters and CodeQL ask.
 name: Check submodule includes
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
@@ -95,12 +116,14 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-submodule-includes.yml@v3
-    # with:
-    #   globs: '*.qmd *.md *.Rmd'               # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths
-    #   allow-submodules: 'latex-macros'         # submodules an include may reach into
-    #   fail: true                               # set false to warn only (defaults to true)
-    #   whole-tree: true                         # scan every file, not only a PR's added lines
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md *.Rmd'               # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths
+      # allow-submodules: 'latex-macros'         # submodules an include may reach into
+      # fail: true                               # set false to warn only (defaults to true)
+      # orphans: true                            # warn about subfiles that no page includes
 ```
 
 See

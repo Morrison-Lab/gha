@@ -42,6 +42,12 @@ and `\tp{X} W X` as `\qform`.
   has two tokens and is never flagged,
   because the same glyphs are often a different concept.
   `\begin{aligned}` is likewise not flagged.
+- A body that is only a sequence of two or more macros
+  is a shorthand for that sequence, and is kept at any size
+  ([gha#2000](https://github.com/Morrison-Lab/gha/issues/2000)).
+  So `\diff \vpredvar` is reported as `\diffvpredvar`.
+  The macros file must define each macro in the sequence,
+  so a body with a command of LaTeX's own, such as `\hat\vx`, stays out.
 - A transpose product is structured enough at any size:
   a body holding `\tp` and two placeholders,
   such as `\soprod` (`#1 \tp{#1}`), `\oprod`, `\tprod`, `\ccprod`, and `\qform`,
@@ -134,7 +140,8 @@ Every run prints how many lines, files and expansions it examined.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -144,27 +151,29 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # already says (such as `\sum_{i=1}^n` where `\sumin` exists in the latex-macros submodule's macros.qmd).
 # Warn-only by default. Skips with a warning when the macros file is missing.
 # Mark a derivation step that rewrites the chunk on purpose with `<!-- check-macro-expansions: allow: <reason> -->`.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check math that spells out a macro expansion
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-macro-expansions.yml@v3
-    # with:
-    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined
-    #   exclude: 'hist'                         # macro names (no backslash) never flagged
-    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   fail: true                              # block instead of warn (defaults to false)
-    #   whole-tree: true                        # scan every line, not just a PR's additions
-    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # macros-file: 'latex-macros/macros.qmd'  # where the macros are defined
+      # exclude: 'hist'                         # macro names (no backslash) never flagged
+      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: true                              # block instead of warn (defaults to false)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
 See

@@ -9,8 +9,12 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-junk-files.yml@v3
     # with:
     #   # Exempt a path that genuinely belongs in the tree. A trailing `/`

@@ -113,3 +113,15 @@ def test_output_passes_the_check(tmp_path):
     res = subprocess.run(["python3", str(CHECK)], cwd=work, env=env, capture_output=True, text=True)
     assert res.returncode == 0, res.stdout + res.stderr
     assert "](https" in out
+
+
+def test_an_alias_name_links_to_its_published_alias_id(tmp_path):
+    index = write(tmp_path / "n.json", json.dumps(
+        {"ids": {"def-nonnegative-integers": "sets.html", "def-natural-numbers": "sets.html"}}))
+    write(tmp_path / "n" / "sets.qmd",
+          '::: {#def-nonnegative-integers aliases="def-natural-numbers"}\n\n'
+          "#### Non-negative integers, natural numbers\n\n:::\n")
+    out = run(tmp_path, "::: {#exr-a}\n\nThe natural numbers and the non-negative integers.\n\n:::\n",
+              ["--site", f"{tmp_path / 'n'}=https://example.org/n={index}"])
+    assert "[natural numbers](https://example.org/n/sets.html#def-natural-numbers)" in out
+    assert "[non-negative integers](https://example.org/n/sets.html#def-nonnegative-integers)" in out

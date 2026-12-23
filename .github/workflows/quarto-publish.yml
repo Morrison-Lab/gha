@@ -126,6 +126,14 @@ on:
         description: Restore and save Quarto _freeze directory via actions/cache keyed on renv.lock and commit SHA.
         type: boolean
         default: false
+      page-dependencies:
+        description: >-
+          Newline-separated `<glob> <page>` pairs for files a page reads in a way the include walker cannot follow,
+          such as `knitr::knit_child()` on a path built at render time. With freeze-cache, a change to a path matching
+          the glob drops the page's frozen results, so it runs again (gha#2541).
+          Give the same pairs as the preview's `incremental-page-dependencies`.
+        type: string
+        default: ''
       incremental-cache:
         description: >-
           Also save _freeze, the output directory and .quarto under the
@@ -133,6 +141,26 @@ on:
           PR's first preview renders only what it changed (gha#1575).
         type: boolean
         default: false
+      incremental:
+        description: >-
+          Render only the pages that changed since the last publish, onto that publish's output (gha#1989).
+          Implies incremental-cache. The whole site renders on a schedule or workflow_dispatch event,
+          when no cache is found, and when a change reaches other pages
+          (configuration, a new or deleted page, a changed front matter or title, a book).
+          Give the caller a weekly schedule trigger, so old link numbers cannot build up.
+          Cannot be combined with parallel-formats.
+        type: boolean
+        default: false
+      incremental-xref-index-command:
+        description: >-
+          Shell command that writes an index of the page each id lives on to the path in `$XREF_INDEX_OUT`.
+          With `incremental`, pages that refer to an id that moved render too (gha#2143). Same as the preview's input.
+        type: string
+        default: ''
+      incremental-xref-index:
+        description: Path, relative to `path`, of the index the site's own render writes, used with incremental-xref-index-command.
+        type: string
+        default: '.quarto/site-xrefs.json'
       freeze-cache-save-on-failure:
         description: Also save the _freeze directory when the render fails, so a re-run resumes from the pages already executed. Only used when freeze-cache is true.
         type: boolean
@@ -245,7 +273,7 @@ jobs:
           FORMATS: ${{ inputs.formats }}
           PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
           SHARDS: ${{ inputs.per-file-shards }}
-          INCREMENTAL: ${{ inputs.incremental-cache }}
+          INCREMENTAL: ${{ inputs.incremental-cache || inputs.incremental }}
         run: |
           set -euo pipefail
           case "$SHARDS" in
@@ -257,7 +285,7 @@ jobs:
           # The incremental cache holds one job's output directory, which in a
           # parallel publish is one format's part of the site.
           if [ "$INCREMENTAL" = "true" ]; then
-            echo "::error::parallel-formats cannot be combined with incremental-cache."
+            echo "::error::parallel-formats cannot be combined with incremental or incremental-cache."
             exit 1
           fi
           per_file=$(tr -s '[:space:]' ' ' <<< "$PER_FILE_FORMATS" | sed 's/^ //; s/ $//')
@@ -377,8 +405,12 @@ jobs:
           per-file-shard: ${{ matrix.shard.per-file-shard }}
           skip-project-render: ${{ matrix.shard.skip-project-render }}
           freeze-cache: ${{ inputs.freeze-cache }}
+          page-dependencies: ${{ inputs.page-dependencies }}
           freeze-cache-save: ${{ matrix.shard.save-cache }}
           incremental-cache: ${{ inputs.incremental-cache }}
+          incremental: ${{ inputs.incremental }}
+          incremental-xref-index-command: ${{ inputs.incremental-xref-index-command }}
+          incremental-xref-index: ${{ inputs.incremental-xref-index }}
           freeze-cache-save-on-failure: ${{ inputs.freeze-cache-save-on-failure }}
           deno-v8-options: ${{ inputs.deno-v8-options }}
           fail-on-render-warning: ${{ inputs.fail-on-render-warning }}
