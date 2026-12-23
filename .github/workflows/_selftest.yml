@@ -277,6 +277,7 @@ jobs:
           python3 .github/workflows/scripts/tests/run-preview-workflow-tests.py
           python3 .github/workflows/scripts/tests/run-preview-deploy-metadata-tests.py
           python3 .github/workflows/scripts/tests/run-check-pages-size-tests.py
+          python3 .github/workflows/scripts/tests/run-preview-deploy-push-tests.py
       - name: Measure this repository's own gh-pages branch
         uses: ./.github/actions/check-pages-size
 

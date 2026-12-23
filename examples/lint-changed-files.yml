@@ -27,6 +27,7 @@ jobs:
     # with:
     #   scope: 'changed-files'  # or 'package' / 'project'
     #   path: '.'               # R package or project root
+    #   linter-call: 'auto'     # 'dir' for a Quarto site that is also an R package
     #   linter-file: ''         # empty: lintr auto-detects .lintr / .lintr.R
     #   install-quarto: false   # true to install Quarto with R dependencies
     #   use-renv: false         # true to restore dependencies with setup-renv
