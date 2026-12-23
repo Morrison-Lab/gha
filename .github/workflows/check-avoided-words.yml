@@ -39,6 +39,15 @@ on:
           thing rules always fail.
         type: boolean
         default: true
+      paragraphs:
+        description: >-
+          What to do with the unchanged lines of a paragraph or list item that
+          the pull request edits (gha#2269): off (default) reads only added
+          lines, warn reports a finding on an unchanged line as a warning, and
+          fail judges it like an added line. An annotation gate fails on a
+          warning too.
+        type: string
+        default: 'off'
 
 jobs:
   check-avoided-words:
@@ -61,6 +70,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          paragraphs: ${{ inputs.paragraphs }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

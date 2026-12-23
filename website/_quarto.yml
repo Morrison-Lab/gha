@@ -107,6 +107,7 @@ website:
           - reference/check-citation-locators.qmd
           - reference/check-page-figures.qmd
           - reference/check-legend-position.qmd
+          - reference/check-simulated-data.qmd
           - reference/check-nested-python-calls.qmd
           - reference/check-table-captions.qmd
           - reference/check-example-placement.qmd
@@ -172,6 +173,7 @@ website:
           - reference/check-definition-equations.qmd
           - reference/check-hybrid-sentences.qmd
           - reference/check-joined-clauses.qmd
+          - reference/check-back-references.qmd
           - reference/check-inline-examples.qmd
           - reference/check-equation-runs.qmd
           - reference/check-hardcoded-values.qmd

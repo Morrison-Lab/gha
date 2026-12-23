@@ -55,6 +55,52 @@ check_error(
   fixed = TRUE
 )
 
+# --- validate_linter_call -------------------------------------------------
+
+for (call in c("auto", "package", "dir")) {
+  check(
+    paste("validate_linter_call accepts", call, "in changed-files scope"),
+    validate_linter_call(call, "changed-files"),
+    call
+  )
+}
+check(
+  "validate_linter_call accepts auto in project scope",
+  validate_linter_call("auto", "project"),
+  "auto"
+)
+check_error(
+  "validate_linter_call rejects an unknown value",
+  validate_linter_call("lint_dir", "changed-files"),
+  "Unknown linter-call",
+  fixed = TRUE
+)
+check_error(
+  "validate_linter_call rejects an empty value",
+  validate_linter_call("", "changed-files"),
+  "Unknown linter-call",
+  fixed = TRUE
+)
+for (scope in c("package", "project")) {
+  check_error(
+    paste("validate_linter_call rejects dir in", scope, "scope"),
+    validate_linter_call("dir", scope),
+    "applies only to scope=changed-files",
+    fixed = TRUE
+  )
+}
+check_error(
+  "linter_call=package without a DESCRIPTION is an error, not lint_dir",
+  lint_with_scope(
+    "changed-files",
+    path = tempfile("lint-r-missing-"),
+    pr_files = list(),
+    linter_call = "package"
+  ),
+  "linter-call=package requires a DESCRIPTION",
+  fixed = TRUE
+)
+
 # --- rel_to_path ----------------------------------------------------------
 
 check(
@@ -271,6 +317,7 @@ if (is.null(action_yml)) {
 for (input_name in c(
   "scope",
   "path",
+  "linter-call",
   "linter-file",
   "install-quarto",
   "use-renv",
@@ -394,6 +441,42 @@ check(
   length(pkg_changed_stray),
   0L
 )
+
+# A Quarto site that is also an R package (gha#2534): lint_package() never
+# reads chapters/, so only linter_call = "dir" lints the page's chunk.
+dir.create(file.path(pkg, "chapters"))
+page <- c("---", "title: Page", "---", "", "```{r}", "x = 1", "```")
+writeLines(page, file.path(pkg, "chapters", "page.qmd"))
+writeLines(page, file.path(pkg, "chapters", "old.qmd"))
+page_lints <- function(linter_call) {
+  with_dir(repo, {
+    lint_with_scope(
+      "changed-files",
+      path = "pkg",
+      pr_files = list(
+        list(filename = "pkg/chapters/page.qmd", status = "modified")
+      ),
+      linter_call = linter_call
+    )
+  })
+}
+check(
+  "linter_call=auto on a package does not read chapters/page.qmd",
+  length(page_lints("auto")),
+  0L
+)
+check(
+  "linter_call=package does not read chapters/page.qmd",
+  length(page_lints("package")),
+  0L
+)
+dir_lints <- page_lints("dir")
+check(
+  "linter_call=dir lints the changed page's chunk, and only that page",
+  basename(unique(vapply(dir_lints, `[[`, character(1L), "filename"))),
+  "page.qmd"
+)
+check("linter_call=dir reports the lint once", length(dir_lints), 1L)
 
 pkg_changed_bad <- with_dir(repo, {
   lint_with_scope(

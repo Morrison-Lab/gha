@@ -14,6 +14,8 @@ It reduces math, code, links, and citations to placeholders,
 and skips an introductory phrase followed by a pair ("However, x and y"),
 "such as" and "for example" phrases, code fences, HTML comments,
 YAML front matter, and table rows.
+A phrase that opens with "of" is not read as a list item,
+as in "ages, in weeks, of male and female infants".
 It also skips blockquotes and the words inside quotation marks,
 since a quotation keeps its source's punctuation.
 A quoted word still counts as one list item,

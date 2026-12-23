@@ -290,7 +290,7 @@ while `opposition-research`, `pr-ci-watchdog`, `report-main-failure`, `triage-ba
 `check-source-overlap`, `check-cross-site-links`,
 `check-quarto-prose`, `check-orphaned-images`, `check-r-package`,
 `check-python-package`, `check-typed-output`,
-`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-coef-subscripts`, `check-nav-sync`, `check-errata-label`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-citation-locators`, `check-chunk-options`, `check-ojs-blocks`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-forward-crossrefs`, `check-submodule-includes`, `check-orphaned-submodules`, `check-sources-record`, `check-csv-width`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
+`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-back-references`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-coef-subscripts`, `check-nav-sync`, `check-errata-label`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-citation-locators`, `check-chunk-options`, `check-ojs-blocks`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-simulated-data`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-forward-crossrefs`, `check-submodule-includes`, `check-orphaned-submodules`, `check-sources-record`, `check-csv-width`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
 `update-quarto-extensions`, `update-snapshots`, and the action-only `landing-page`
 only ever shipped at `@v3` (or moved to `@v3` for `altdoc-multiversion-docs`, `check-ai-tells`, `check-bibliography-dois`, `check-extra`, `check-formatting`, `check-junk-files`, `check-links`, `check-new-line-breaks`, `check-news`, `check-non-standard-chars`, `check-one-function-per-file`, `check-phi`, `check-secrets`, `check-typos`, `claude`, `claude-code-review`, `lint-changed-files`, `lint-changed-lines`, `lint-markdown`, `lint-qmd`, `lint-workflows`, `lint-yaml`, `opencode-code-review`, `preview`, `preview-deploy`, `quarto-publish`, `r-cmd-check`, `spellcheck`, `test-coverage`, `version-check`,
 `check-equation-renders`, `cleanup-pr-previews`, `summary`, `sync-shared-fragments`, and `update-snapshots`).
@@ -369,6 +369,11 @@ Write a math example in the docs as a code span (`` `$x$` ``), never bare `$x$`:
 It reads a bold list label, such as a form the check flags, as a term with no definition div,
 so write list labels in plain text.
 Run `TERM_LINKS_BASE_REF=origin/main TERM_LINKS_GLOBS='*.qmd' TERM_LINKS_FAIL=true python3 check-term-links/check-term-links.py` before the first push (gha#2225).
+For a change to `website/` pages, also run these two before the push, since `check-diff-scoped.sh` does not (gha#2766):
+`ODA_BASE_REF=origin/main ODA_GLOBS='*.qmd' ODA_FAIL=true python3 check-definite-antecedents/check-definite-antecedents.py` and
+`CHS_BASE_REF=origin/main CHS_FAIL=true CHS_LONE=true python3 check-heading-siblings/check-heading-siblings.py`.
+On those pages, write an example chunk as `{{r}}`, not `{r}`, even inside a longer fence:
+Quarto takes a line that opens an R chunk as a reason to run knitr, and the site's build has no R.
 When a check fails within seconds, read its `##[error]` lines with a log tail of 120 lines or more before calling it an infrastructure failure.
 
 ### Layout
@@ -891,6 +896,12 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The allow comment needs a reason: `check-legend-position: allow: <reason>`.
   Its reference page holds the writer and reviewer instructions.
   Its env vars use the `CLP_` prefix.
+- `check-simulated-data/` (Python, stdlib only, gha#2025, from psw's "Prefer real data" rule of 2026-11-15) flags a `#exm-` or `#exr-` div, with the solution after it, whose chunks build a data frame from random draws.
+  A draw alone, a draw inside a loop, a function, or `replicate()`, a div that reads a dataset, and a div about simulation or resampling pass.
+  It loads `check-write-idiom`'s engine, `check-legend-position`'s chunk reader, and `check-one-div-per-subfile`'s div patterns, so keep those directories and `check-common` beside it.
+  It warns by default and does nothing in `content-checks`, because no notes repository has been measured.
+  The allow comment needs a reason: `<!-- check-simulated-data: allow: <reason> -->`.
+  Its env vars use the `CSD_` prefix.
 - `check-page-figures/` (Python, stdlib only, gha#2477, from Ezra's "we should be trying harder to add figures" of 2026-12-15 and psw's "Show each idea applied and in a figure") flags a page that holds at least `min-divs` (default 3) `#def-` and `#exm-` divs and no figure.
   A page is a file whose name does not start with `_`, read with its includes expanded through `build-dependency-graph`'s `expand_traced`, so keep that directory and `check-common` beside it.
   An image, a `#fig-` div, a chunk with a `fig-` label, a chunk with a caption or alt text, and a `{mermaid}` or `{dot}` chunk each count, and a reference to a figure elsewhere does not.
@@ -1084,6 +1095,10 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `above` or `below` used for a place in the document, `just`, `easy` and `easily`, time-relative words such as `currently` and `recently`, and a generic placeholder set such as `domain A`.
   The sources are the Google developer documentation style guide's word list and "Timeless documentation" page.
   It loads `check-write-idiom`'s engine (`scan_markdown`, `run_check` and `main` take a scanner, env prefix and wording) instead of copying it, so the diff model and Markdown masking (added lines only, moved lines exempt, skip-not-fall-back, warn-only by default) live in one place, and its env vars use the `CAW_` prefix.
+  Its `paragraphs` input (`off` by default, `warn`, or `fail`; gha#2269) also reads the unchanged lines of a paragraph or list item the diff edits.
+  The engine does this (`edited_paragraphs`), so another check that loads it only has to declare the input and set its `<PREFIX>PARAGRAPHS`,
+  unless its scanner sets `wants_scope`.
+  It stays off by default because the annotation gate fails on a warning too.
   Keep the three directories together: `check-avoided-words/check-avoided-words.py` finds the engine at `../check-write-idiom/check-write-idiom.py`, which takes its git and diff helpers from `../check-common/diffscope.py` (gha#1856).
 - `condor-batch/` holds `condor-batch.sh`, which `.github/actions/condor-batch` runs to send a job's steps to the WWU CS clusters as one HTCondor job,
   and `image/`, the Apptainer recipes those jobs run in.
@@ -1185,6 +1200,14 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   The allow comment needs a reason: `<!-- joined-ok: <reason> -->`.
   It takes its git, diff, and file helpers from `check-common/diffscope.py` and its masking from `check-common/mdmask.py`, so keep `check-common` beside it.
   Its env vars use the `CJC_` prefix.
+- `check-back-references/` (Python, stdlib only, gha#2586, from psw#617) flags a sentence that says the notes already did something ("we showed earlier", "these notes have already fit", "the previous exercises", "as before") and holds no link, citation, or cross-reference.
+  "Already" and "earlier" alone are not flagged, since nearly all of their uses in lds say nothing about the notes.
+  It loads `check-joined-clauses` for its paragraphs, masking, and `run_check`, which takes a `check` function for this, so keep that directory and `check-common` beside it.
+  Measured 2026-12-22 with `whole-tree: true`: 13 hits in lds, 6 in rme, 3 in psw, and none in mds, pds, mcs, or dsc.
+  8 of the 13 in lds were real, so it is warn-only by default (`fail: false`).
+  It sees that a link is missing, not that the linked place did the work, and its reference page gives the reviewer that half.
+  The allow comment needs a reason, in the paragraph: `<!-- back-reference-ok: <reason> -->`.
+  Its env vars use the `CBKR_` prefix.
 - `check-inline-examples/` (Python, stdlib only, Ezra's question of 2026-12-11 about a "For example" paragraph at the end of a remark on Morrison-Lab/dsc's Relations page) flags an example marker ("for example", "for instance", "as an example", "e.g.") on a line a PR adds inside a div whose id prefix is in `prefixes` (default `def thm lem cor prp cnj rem`), since an example belongs in its own `#exm-` div.
   A div with no id takes the kind of the div around it, and a nested `#exm-`, `#exr-`, or `#fig-` div is not read.
   It reads divs and fences as `check-def-commentary` does, with moved lines exempt and skip-not-fall-back.
@@ -2989,6 +3012,13 @@ the allow comment, whose reason is required, the scope,
 CI runs it in the `legend-position` job in `_selftest-content-checks.yml`, followed by real
 `uses: ./check-legend-position` calls over a staged page.
 
+`check-simulated-data/tests/test_check_simulated_data.py` is a pytest suite over
+each flagged form, each form that passes, the simulation topics, how a div joins its solution,
+the allow comment, whose reason is required, long input, the scope,
+`main()`'s exit code with `fail` off (the default) or on, the bundle, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+CI runs it in the `simulated-data` job in `_selftest-content-checks.yml`, followed by real
+`uses: ./check-simulated-data` calls over a staged page.
+
 `check-page-figures/tests/test_check_page_figures.py` is a pytest suite over
 each form of figure, the near misses, the div count,
 the include expansion, the allow comment, whose reason is required,
@@ -3744,7 +3774,8 @@ is the pagination pin -- `pr_changed_paths` never calls `gh::gh`),
 dotfile exclusions (an unchanged `.lintr.R` is excluded; `.git/` is not
 listed), and -- when lintr is installed from CRAN -- the
 `changed-files` exclusion pattern plus the DESCRIPTION vs no-DESCRIPTION
-split (`lint_package` vs `lint_dir`).
+split (`lint_package` vs `lint_dir`), and the `linter-call` input that
+overrides it, so a Quarto site with a `DESCRIPTION` can lint its `.qmd` chunks (gha#2534).
 Those lintr cases `setwd()` into the fixture and pass GitHub-shaped
 repo-relative filenames (`dirty.R`, `pkg/R/bad.R`), because
 `rel_to_path()` prefix-matches against `path` and an absolute

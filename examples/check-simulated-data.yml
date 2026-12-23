@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-simulated-data.yml in your repo.
+# Diff-scoped check: flags an example or exercise a PR edits whose code
+# builds its dataset from random draws.
+# Warns by default.
+# It needs only contents: read, granted on the job.
+name: Check simulated data
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-simulated-data.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.Rmd'                    # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: true                              # block (defaults to false, which warns)

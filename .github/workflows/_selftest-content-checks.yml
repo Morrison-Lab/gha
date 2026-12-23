@@ -6232,6 +6232,86 @@ jobs:
           git rm -q -r --cached --ignore-unmatch _ci-joined-clauses || true
           rm -rf _ci-joined-clauses
 
+  # check-back-references is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-back-references@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly.
+  back-references:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-back-references unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-back-references/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-back-references
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a sentence that claims earlier work with no link, and assert
+      # that the check warns by default and blocks with fail on.
+      - name: Stage a back reference with no link
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-back-references
+          printf '%s\n' 'We showed earlier that the estimator is unbiased.' > _ci-back-references/page.qmd
+          git add -f _ci-back-references/page.qmd
+      - name: Check the staged sentence with the default fail, expecting a warning only
+        shell: bash
+        env:
+          CBKR_WHOLE_TREE: 'true'
+          CBKR_GLOBS: '_ci-back-references/*.qmd'
+        run: |
+          set -euo pipefail
+          out=$(python3 check-back-references/check-back-references.py)
+          echo "$out"
+          grep -q '^::warning file=_ci-back-references/page.qmd' <<<"$out" \
+            || { echo "::error::expected a warning for the staged sentence"; exit 1; }
+      - name: Check again with fail on, expecting a failure
+        id: back-references-expected-failure
+        continue-on-error: true
+        uses: ./check-back-references
+        with:
+          whole-tree: 'true'
+          globs: '_ci-back-references/*.qmd'
+          fail: 'true'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.back-references-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-back-references with fail on to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(python3 check-back-references/check-back-references.py)
+          echo "$out"
+          grep -q '^Skipping the back-references' <<<"$out" \
+            || { echo "::error::expected a skip with no base ref"; exit 1; }
+      - name: Remove the staged sentence
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-back-references || true
+          rm -rf _ci-back-references
+
   # check-inline-examples is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-inline-examples@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly.
@@ -10453,6 +10533,123 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-legend-position || true
           rm -rf _ci-legend-position
+  # check-simulated-data is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-simulated-data@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the scanner and both scopes; the composite calls below
+  # prove action.yml wires each input through to the script.
+  simulated-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-simulated-data unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-simulated-data/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-simulated-data
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          # The reference page and the tests hold the forms the check flags.
+          paths-ignore: 'check-simulated-data/**'
+      # Stage an example with a simulated dataset, then assert that a blocking
+      # call really fails.
+      - name: Stage an example with a simulated dataset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-simulated-data
+          printf '%s\n' '::: {#exm-ci}' '```{r}' \
+            'd <- data.frame(x = rnorm(9))' \
+            '```' ':::' \
+            > _ci-simulated-data/page.qmd
+          git add -f _ci-simulated-data/page.qmd
+      # Were fail dropped, this call would only warn and pass.
+      - name: Check the staged page with fail on, expecting a failure
+        id: simulated-data-expected-failure
+        continue-on-error: true
+        uses: ./check-simulated-data
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          globs: '_ci-simulated-data/**'
+      - name: Assert the blocking call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.simulated-data-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-simulated-data to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-simulated-data failed on the staged page, as expected."
+      # Warn-only by default: the default call must pass.
+      - name: Check the staged page with the default fail
+        uses: ./check-simulated-data
+        with:
+          whole-tree: 'true'
+          globs: '_ci-simulated-data/**'
+      # Diff-scoped against HEAD, the staged page is an uncommitted change, so
+      # the diff examines it and the call must fail. Were base-ref dropped, the
+      # call would skip and pass, so this failure proves base-ref arrived.
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: simulated-data-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-simulated-data
+        with:
+          fail: 'true'
+          base-ref: HEAD
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.simulated-data-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no base and no whole-tree, the call skips (exit 0). Were the skip
+      # a whole-tree fallback, it would fail on the staged page.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-simulated-data
+        with:
+          fail: 'true'
+          base-ref: ''
+      # Each of these must pass over the same staged page, so each proves its
+      # input reached the script: were it dropped, the call would fail.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-simulated-data
+        with:
+          whole-tree: 'true'
+          globs: '_ci-simulated-data/**'
+          fail: 'true'
+          paths-ignore: '_ci-simulated-data/**'
+      - name: Check again with globs excluding the page
+        uses: ./check-simulated-data
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          globs: 'website/reference/check-simulated-data.qmd'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-simulated-data || true
+          rm -rf _ci-simulated-data
   # check-page-figures is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-page-figures@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The
