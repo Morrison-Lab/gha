@@ -54,7 +54,38 @@ Measured 2026-12-19 with `whole-tree: true`:
 all bare expressions.
 The check cannot tell which side of a single `a = b` is the defined symbol,
 so a definition displaying one equation between two expressions is not flagged.
-A definition that holds `<!-- def-equiv-ok: reason -->` is exempt.
+A definition that holds `<!-- def-equiv-ok: reason -->`
+is exempt from the other reasons.
+
+## Writer and reviewer instructions for a definition with no equation
+
+The check also points out a `#def-` div that displays no equation at all
+(Ezra, 2026-12-08, gha#2346).
+The rule is psw's
+["State technical definitions and results in both prose and a display equation"](https://morrison-lab.github.io/psw/chapters/defining-terms.html#guidelines-for-defining-terms).
+
+Writers: state the definition in a sentence,
+then as a display equation with the defined symbol on its left.
+If the term has no mathematical form, as for "privacy" or "epoch",
+add `<!-- def-prose-ok: reason -->` inside the div.
+The comment needs a reason.
+Reviewers: read the reason, and ask for the equation when the term has one.
+A definition whose math sits only inside its sentences nearly always does.
+
+This rule only warns by default, whatever `fail` says.
+`prose-only: fail` lets the `fail` input decide,
+and `prose-only: off` skips the rule,
+as a site whose terms are mostly not mathematical may want.
+Where the [annotation gate](annotation-gate.qmd) runs,
+a warning blocks the merge too,
+so such a site chooses between `off` and an exemption for each term.
+A line that is only moved, respelled, or relinked
+does not bring its definition into this rule.
+A definition with an `include` shortcode is passed over,
+because the equation may be in the included file.
+Measured 2026-12-22 with `whole-tree: true`:
+200 of 409 definitions in lds,
+130 with math only inside their sentences and 70 in words only.
 
 A definition is checked when the pull request adds a line inside it.
 One that had the same finding before the pull request passes,
@@ -72,6 +103,7 @@ It fails by default (gha#1479); `fail: false` only warns.
 | `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
 | `paths-ignore` | none | Comma or newline separated globs to skip |
 | `fail` | `true` | Fail on a finding; `false` warns |
+| `prose-only` | `warn` | What a definition with no display equation gets: `warn`, `fail` (the `fail` input decides), or `off` |
 | `whole-tree` | `false` | Check every definition, to measure a corpus |
 | `python-version` | `3.x` | Python version |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |

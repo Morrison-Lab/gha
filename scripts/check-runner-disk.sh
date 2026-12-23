@@ -16,6 +16,9 @@
 # (scripts/seed-runner-python-toolcache.sh), so a runner whose work folder was
 # moved or cleared after registration still has the entry actions/setup-python
 # needs on Debian 13 (gha#1205). A seeding failure warns and never fails the job.
+#
+# Before that, it fails the job when the work folder is under the home directory
+# (scripts/check-runner-work-folder.sh, gha#2325).
 set -uo pipefail
 
 # Run from a private copy (gha#1589). The runner executes this hook from the
@@ -27,12 +30,18 @@ set -uo pipefail
 if [ -z "${GHA_HOOK_STAGED:-}" ]; then
   src=$(dirname "${BASH_SOURCE[0]}")
   # A fast-forward during the copy makes cp skip a file, so try once more (gha#1720).
-  stage=$(mktemp -d) && hook_files=("$src"/{check-runner-disk,prune-runner-workdir,sweep-runner-tmp,sweep-runner-git-locks,seed-runner-python-toolcache,wait-runner-capacity}.sh) &&
+  stage=$(mktemp -d) && hook_files=("$src"/{check-runner-disk,prune-runner-workdir,sweep-runner-tmp,sweep-runner-git-locks,seed-runner-python-toolcache,wait-runner-capacity,check-runner-work-folder}.sh) &&
     { cp "${hook_files[@]}" "$stage" || cp "${hook_files[@]}" "$stage"; } &&
     GHA_HOOK_STAGED=$stage exec bash "$stage/$(basename "${BASH_SOURCE[0]}")" "$@"
   echo "::warning::$(basename "${BASH_SOURCE[0]}"): could not stage a private copy; running in place."
 else
   trap 'rm -rf "$GHA_HOOK_STAGED"' EXIT
+fi
+
+# Only the check's own status 1 stops the job, not a script that cannot run.
+if [ -n "${GITHUB_WORKSPACE:-}" ]; then
+  bash "$(dirname "${BASH_SOURCE[0]}")/check-runner-work-folder.sh" "$(dirname "$(dirname "$GITHUB_WORKSPACE")")"
+  [ "$?" -ne 1 ] || exit 1
 fi
 
 # Seed the tool cache (RUNNER_TOOL_CACHE, else <work folder>/_tool from the checkout path).

@@ -33,6 +33,29 @@
 # gha#1718: a 4-minute hold left 45 seconds and the check was cancelled).
 # WAIT_MAX_MINUTES=0 turns the wait off, and a job on a runner whose name
 # matches WAIT_SKIP_RUNNER_NAMES (default private-gate-*) is never held.
+#
+# To set one of these limits on a runner that systemd supervises, give its unit
+# a drop-in file (gha#2329). Leave the runner's .env file alone: it can hold
+# tokens, so agents are blocked from reading or writing it. For the runner
+# in ~/actions-runner-private-<suffix>, on its host:
+#   1. Write ~/.config/systemd/user/gha-runner@<suffix>.service.d/wait-max-workers.conf:
+#        [Service]
+#        Environment=WAIT_MAX_WORKERS=8
+#   2. Run: systemctl --user daemon-reload
+#   3. Run: systemctl --user status --full gha-runner@<suffix>
+#      If its process list shows Runner.Worker, a job is running, and a restart
+#      would stop that job. Wait until it has been gone for 10 seconds.
+#   4. Run: systemctl --user restart gha-runner@<suffix>
+#      Not restart-runner-when-idle.sh, which starts a listener outside systemd.
+#   5. Check that the new listener has the value, printing no other variable:
+#        pid=$(pgrep -f 'actions-runner-private-<suffix>/bin/Runner[.]Listener')
+#        grep -az '^WAIT_MAX_WORKERS=' "/proc/$pid/environ" | tr '\0' '\n'
+# A WAIT_MAX_WORKERS line in the runner's .env file wins over the drop-in,
+# and step 5 doesn't show it, because the listener reads .env after it starts.
+# If the limit has no effect, or stays after the undo, ask the host's owner to
+# look there.
+# WAIT_MAX_WORKERS counts the jobs of the whole host, so give every runner on
+# the host the same value. To undo it, delete the file and repeat steps 2 to 4.
 set -uo pipefail
 
 max_minutes="${WAIT_MAX_MINUTES:-2}"

@@ -26,6 +26,14 @@ The check reads every ``#def-`` div and flags it when
   the test errs toward passing.
   ``<!-- def-lhs-ok: reason -->`` in the div exempts this reason alone.
 
+It also points out a definition that displays no equation at all, because a
+definition is stated both in prose and in a display equation (Ezra, 2026-12-08,
+gha#2346; psw ``chapters/defining-terms.qmd``). This is a warning by default,
+since some terms have no mathematical form: ``<!-- def-prose-ok: reason -->`` in
+the div says so, and needs the reason. A definition with an ``include`` shortcode
+is passed over, because the equation may be in the included file. A line that is
+only moved, respelled or relinked does not bring a definition into this rule.
+
 It cannot tell which side of a single ``a = b`` is the defined symbol, so a
 definition that displays one equation between two expressions is not flagged.
 A display with cases (``\begin{cases}``), or several defining equations that each
@@ -47,6 +55,9 @@ Configuration (environment variables, set by the composite action):
   DE_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
   DE_FAIL          "false" => warning annotations only; default "true".
   DE_WHOLE_TREE    "true" => check every definition div in the tree.
+  DE_PROSE_ONLY    What a definition with no display equation gets: "warn"
+                   (default) never fails the run, "fail" lets DE_FAIL decide,
+                   "off" skips the rule.
 """
 
 import importlib.util
@@ -76,6 +87,8 @@ for _stream in (sys.stdout, sys.stderr):
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
+_DEFAULT_PROSE_ONLY = "warn"
+_PROSE_ONLY_CHOICES = ("off", "warn", "fail")
 
 ADVICE = (
     "write the defined symbol on the left of a bare expression "
@@ -92,6 +105,13 @@ DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ID_RE = re.compile(r"#(def-[A-Za-z0-9_-]+)")
 ALLOW_RE = re.compile(r"<!--\s*def-equiv-ok\b", re.IGNORECASE)
 LHS_ALLOW_RE = re.compile(r"<!--\s*def-lhs-ok\b", re.IGNORECASE)
+PROSE_ALLOW_RE = re.compile(r"<!--\s*def-prose-ok:\s*(?!-->)\S", re.IGNORECASE)
+INCLUDE_RE = re.compile(r"\{\{<\s*include\s")
+# The raw TeX display environments that displays() does not read.
+TEX_DISPLAY_RE = re.compile(
+    r"\\begin\{(?:equation|alignat|flalign|gather|multline|displaymath)\*?\}")
+# Pandoc's rule: no space inside the dollars, and no digit after the closing one.
+INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?=\S)[^$]*(?<=\S)\$(?!\d)")
 # Any one of these in a display's math gives it a left-hand side. ``:`` covers
 # a label such as ``H_0: ...``; ``\:`` is spacing, not a colon.
 RELATION_RE = re.compile(
@@ -129,6 +149,26 @@ class Finding(NamedTuple):
     path: str
     line: int
     message: str
+    prose_only: bool = False  # from the rule that DE_PROSE_ONLY governs
+
+
+def next_fence(fence: Optional[Tuple[str, int]],
+               raw: str) -> Optional[Tuple[str, int]]:
+    """The code fence open after this line: its character and length, or None.
+
+    A fence closes on the same character, at least as long, with nothing after
+    it, and a line of inline code (```` ```x``` ````) opens none.
+    """
+    m = FENCE_RE.match(raw)
+    if not m:
+        return fence
+    char, length, rest = m.group(1)[0], len(m.group(1)), m.group(2)
+    if fence is not None:
+        closes = char == fence[0] and length >= fence[1] and not rest.strip()
+        return None if closes else fence
+    if char == "`" and "`" in rest:
+        return None
+    return char, length
 
 
 def find_divs(lines: List[str]) -> List[Div]:
@@ -138,14 +178,8 @@ def find_divs(lines: List[str]) -> List[Div]:
     cur: Optional[Tuple[int, str, int]] = None
     found: List[Div] = []
     for idx, raw in enumerate(lines):
-        m = FENCE_RE.match(raw)
-        if fence is not None:
-            if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
-                    and not m.group(2).strip()):
-                fence = None
-            continue
-        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            fence = (m.group(1)[0], len(m.group(1)))
+        before, fence = fence, next_fence(fence, raw)
+        if before or fence:
             continue
         dm = DIV_RE.match(raw)
         if not dm:
@@ -165,12 +199,10 @@ def find_divs(lines: List[str]) -> List[Div]:
 
 def strip_fences(body: Tuple[str, ...]) -> str:
     out: List[str] = []
-    fence = False
+    fence: Optional[Tuple[str, int]] = None
     for raw in body:
-        if FENCE_RE.match(raw):
-            fence = not fence
-            continue
-        if not fence:
+        before, fence = fence, next_fence(fence, raw)
+        if not before and not fence:
             out.append(raw)
     return mdmask.replace_comments("\n".join(out), bang=True)
 
@@ -292,6 +324,34 @@ def check_file(path: str, lines: List[str], touched: Optional[Set[int]],
     return new_faults(faults(path, lines), lines, touched, carried)
 
 
+def lacks_display(div: Div) -> bool:
+    """True when the definition shows no display equation and nothing excuses it."""
+    if any(PROSE_ALLOW_RE.search(line) for line in div.body):
+        return False
+    text = strip_fences(div.body)
+    return not (displays(text) or TEX_DISPLAY_RE.search(text) or INCLUDE_RE.search(text))
+
+
+def check_prose_only(path: str, lines: List[str],
+                     touched: Optional[Set[int]]) -> List[Finding]:
+    """Definitions, among those with a touched line, that display no equation."""
+    findings: List[Finding] = []
+    for d in find_divs(lines):
+        if touched is not None and touched.isdisjoint(range(d.start + 1, d.end + 2)):
+            continue
+        if not lacks_display(d):
+            continue
+        has = ("has math only inside its sentences"
+               if INLINE_MATH_RE.search(strip_fences(d.body)) else "is in words only")
+        findings.append(Finding(
+            path, d.start + 1,
+            f"#{d.ident}: the definition {has}. State it in prose and also as a "
+            f"display equation, with the defined symbol on the left. If the term has "
+            f"no mathematical form, say so with <!-- def-prose-ok: reason --> in the "
+            f"definition.", True))
+    return findings
+
+
 # -- Git plumbing ------------------------------------------------------------
 
 def parse_diff(diff: str) -> Dict[str, Set[int]]:
@@ -305,6 +365,14 @@ def parse_diff(diff: str) -> Dict[str, Set[int]]:
     spelling = diffscope.spelling_only_lines(diff)
     return {path: {n for n, text in numbered.items()
                    if text.strip() and n not in spelling.get(path, set())}
+            for path, numbered in added.items()}
+
+
+def reworded_lines(diff: str) -> Dict[str, Set[int]]:
+    """Added, non-blank lines per path, without moved, respelled or relinked ones."""
+    added, deleted = diffscope.parse_diff(diff)
+    return {path: {n for n, text in numbered.items()
+                   if text.strip() and text not in deleted}
             for path, numbered in added.items()}
 
 
@@ -325,13 +393,14 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool) -> Report:
+              whole_tree: bool, prose_only: str = "off") -> Report:
     paths = diffscope.git_paths(["ls-files", "--", *globs])
     if paths is None:
         return Report([], True)
     names = [r for r in paths if not diffscope.ignored(r, ignores)]
     touched: Optional[Dict[str, Set[int]]] = None
     carried: Container[str] = ()
+    reworded: Dict[str, Set[int]] = {}
     if not whole_tree:
         if not base_ref:
             return Report([], True)
@@ -343,14 +412,19 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             return Report([], True)
         touched = parse_diff(diff)
         carried = carried_over(base.strip(), globs, ignores, faults)
+        reworded = reworded_lines(diff)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):
             continue
         content = diffscope.read_lines(rel)
-        if content is not None:
-            findings.extend(check_file(rel, content,
-                                       None if touched is None else touched[rel], carried))
+        if content is None:
+            continue
+        findings.extend(check_file(rel, content,
+                                   None if touched is None else touched[rel], carried))
+        if prose_only != "off":
+            findings.extend(check_prose_only(
+                rel, content, None if touched is None else reworded[rel]))
     return Report(sorted(findings), False)
 
 
@@ -360,19 +434,32 @@ def main() -> int:
     ignores = compile_ignores(diffscope.split_list(os.environ.get("DE_PATHS_IGNORE", "")))
     fail = diffscope.env_flag("DE_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("DE_WHOLE_TREE", False)
-    report = run_check(base_ref, globs, ignores, whole_tree)
+    prose_only = os.environ.get("DE_PROSE_ONLY", "").strip().lower() or _DEFAULT_PROSE_ONLY
+    if prose_only not in _PROSE_ONLY_CHOICES:
+        print(f"::error::prose-only must be one of {', '.join(_PROSE_ONLY_CHOICES)}, "
+              f"got {prose_only!r}")
+        return 2
+    report = run_check(base_ref, globs, ignores, whole_tree, prose_only)
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         print(f"{'::warning::' if base_ref else ''}Skipping the definition-equations "
               f"check for this run ({reason}; not falling back to a whole-tree scan).")
         return 0
+    blocking = 0
     for f in report.findings:
-        print(f"::{'error' if fail else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
+        blocks = fail and (prose_only == "fail" or not f.prose_only)
+        blocking += blocks
+        print(f"::{'error' if blocks else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("Every touched definition holds only its defining equation.")
         return 0
-    print(f"\n{len(report.findings)} definition(s) with more than the defining equation.")
-    return 1 if fail else 0
+    bare = sum(f.prose_only for f in report.findings)
+    more = len(report.findings) - bare
+    if more:
+        print(f"\n{more} definition(s) with more than the defining equation.")
+    if bare:
+        print(f"\n{bare} definition(s) with no display equation.")
+    return 1 if blocking else 0
 
 
 if __name__ == "__main__":

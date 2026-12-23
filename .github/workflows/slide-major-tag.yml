@@ -72,18 +72,19 @@ jobs:
         with:
           fetch-depth: 0  # full history + all tags
 
-      # The commit to tag: the dispatched ref's commit, the completed CI run's
-      # commit, or main's tip on a schedule.
+      # The commit to tag: the dispatched ref's commit, or main's tip.
+      # An automatic run never takes the commit whose tests triggered it: GitHub
+      # keeps one waiting run per group, so a run for an older commit can push
+      # out the run for main's tip, and must judge the tip itself (gha#2782).
       - name: Choose the commit
         id: target
-        env:
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          main_sha=$(git ls-remote origin refs/heads/main | cut -f1)
+          # Fetched, since main may have moved while this run waited.
+          git fetch --quiet origin refs/heads/main
+          main_sha=$(git rev-parse FETCH_HEAD)
           case "$GITHUB_EVENT_NAME" in
             workflow_dispatch) sha="$GITHUB_SHA" ;;
-            workflow_run) sha="$RUN_SHA" ;;
             *) sha="$main_sha" ;;
           esac
           if [ -z "$sha" ] || [ -z "$main_sha" ]; then

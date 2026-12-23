@@ -49,9 +49,9 @@ assert _spec is not None and _spec.loader is not None, f"Could not load {_MOD_PA
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 
-_DEFAULT_VERSION = "1.49.0"
+_DEFAULT_VERSION = "1.52.2"
 _DEFAULT_CHECKSUM = (
-    "48bd2d58e02ce713b8c0f1aa239e68ee4f7d8c551013135806e6aed3938d9e10"
+    "3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93"
 )
 
 
