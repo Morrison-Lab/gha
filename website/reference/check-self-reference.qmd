@@ -118,6 +118,8 @@ so this check covers only the self-reference half of the rule.
 
 A finding is reported only when the line was added in the pull request,
 so existing sentences are not swept.
+A line that the pull request moved from elsewhere, or whose only change is
+to its links or its spelling, does not count as added.
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked page in full on purpose,

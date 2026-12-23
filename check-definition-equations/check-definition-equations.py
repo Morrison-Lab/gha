@@ -46,7 +46,8 @@ a whole-tree sample over lds, mds, pds, sds and psw found every sampled hit a re
 ``<!-- def-equiv-ok: reason -->`` in the div exempts it.
 
 A div is checked when the diff adds a line inside it, or always with
-``DE_WHOLE_TREE=true``. No base-ref means the run is skipped.
+``DE_WHOLE_TREE=true``. A div that the diff moves whole is not checked.
+No base-ref means the run is skipped.
 
 Configuration (environment variables, set by the composite action):
   DE_BASE_REF      Git ref/SHA to diff against; empty and not whole-tree => skip.
@@ -64,7 +65,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Callable, Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -285,20 +286,42 @@ def reasons(div: Div) -> List[str]:
     return out
 
 
-def check_file(path: str, lines: List[str],
-               touched: Optional[Set[int]]) -> List[Finding]:
-    findings: List[Finding] = []
+def new_faults(faults: Iterable[Tuple[int, int, Finding]], lines: List[str],
+               touched: Optional[Set[int]],
+               carried: Container[str] = ()) -> List[Finding]:
+    """The findings of ``faults`` whose block the diff adds a line to.
+
+    Each fault comes with the indices of its block's first and last lines.
+    A block in ``carried`` moved here as it was, so it is not a new fault.
+    """
+    return [f for start, last, f in faults
+            if touched is None
+            or (any(n + 1 in touched for n in range(start, last + 1))
+                and diffscope.block_text(lines[start:last + 1]) not in carried)]
+
+
+def carried_over(base: str, globs: List[str], ignores: List["re.Pattern[str]"],
+                 faults: Callable[[str, List[str]], Iterable[Tuple[int, int, Finding]]]
+                 ) -> diffscope.CarriedOver:
+    """The texts of the faulty blocks that the diff from ``base`` only moves."""
+    return diffscope.CarriedOver(base, globs, ignores, lambda path, lines: [
+        diffscope.block_text(lines[start:last + 1]) for start, last, _ in faults(path, lines)])
+
+
+def faults(path: str, lines: List[str]) -> Iterator[Tuple[int, int, Finding]]:
+    """Each faulty definition of the file, as ``new_faults`` takes it."""
     for d in find_divs(lines):
-        if touched is not None and not any(n + 1 in touched
-                                           for n in range(d.start, d.end + 1)):
-            continue
         why = reasons(d)
         if why:
-            findings.append(Finding(path, d.start + 1,
+            yield d.start, d.end, Finding(path, d.start + 1,
                 f"#{d.ident}: {'; '.join(why)} (heuristic). A definition holds only "
                 f"the equation linking the defined symbol to its definitional "
-                f"expression; equalities and equivalences are results. Fix: {ADVICE}"))
-    return findings
+                f"expression; equalities and equivalences are results. Fix: {ADVICE}")
+
+
+def check_file(path: str, lines: List[str], touched: Optional[Set[int]],
+               carried: Container[str] = ()) -> List[Finding]:
+    return new_faults(faults(path, lines), lines, touched, carried)
 
 
 def lacks_display(div: Div) -> bool:
@@ -335,7 +358,8 @@ def parse_diff(diff: str) -> Dict[str, Set[int]]:
     """Added, non-blank line numbers per path.
 
     A line whose only change is British to American spelling is not added
-    (gha#2095); a moved line still is.
+    (gha#2095); a moved line still is, since a line moved into another div can
+    bring in the fault. ``carried_over`` passes over a div that moved whole.
     """
     added, _deleted = diffscope.parse_diff(diff)
     spelling = diffscope.spelling_only_lines(diff)
@@ -375,6 +399,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         return Report([], True)
     names = [r for r in paths if not diffscope.ignored(r, ignores)]
     touched: Optional[Dict[str, Set[int]]] = None
+    carried: Container[str] = ()
     reworded: Dict[str, Set[int]] = {}
     if not whole_tree:
         if not base_ref:
@@ -386,6 +411,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], True)
         touched = parse_diff(diff)
+        carried = carried_over(base.strip(), globs, ignores, faults)
         reworded = reworded_lines(diff)
     findings: List[Finding] = []
     for rel in names:
@@ -395,7 +421,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if content is None:
             continue
         findings.extend(check_file(rel, content,
-                                   None if touched is None else touched[rel]))
+                                   None if touched is None else touched[rel], carried))
         if prose_only != "off":
             findings.extend(check_prose_only(
                 rel, content, None if touched is None else reworded[rel]))

@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "check-common"))
 import diffscope  # noqa: E402
 
 SOLUTION = "::: {{#exr-a}}\n{ask}\n:::\n\n::: {{#sol-a}}\n{answer}\n:::\n"
+SMOOTH = "```{r}\n#| label: fit\nggplot(hers, aes(x, y)) +\n  geom_smooth()\n```\n"
 CHUNK = "```{r}\n#| label: fit\n#| code-fold: false\nfit <- lm(y ~ x)\n```\n"
 
 # check: (environment prefix, a sample it flags)
@@ -25,11 +26,19 @@ SAYS = {
     "check-bare-yes-no": ("BYN", SOLUTION.format(ask="Is it?", answer="No.")),
     "check-base-r-tabs": ("CBR", "::: {.panel-tabset}\n\n#### R (tidymodels)\n\nSee [fit](a.qmd#x).\n\n#### Python\n\nB.\n\n:::\n"),
     "check-code-fold": ("CCF", CHUNK),
+    "check-code-messages": ("CCM", SMOOTH),
+    "check-corollary-sources": ("CCS", "::: {#cor-a}\nThe mean is one.\n:::\n\n::: proof\nBy arithmetic.\n:::\n"),
     "check-def-title-synonyms": ("DTS", "::: {#def-a}\n\n#### Logistic function (also called the [sigmoid](a.qmd#x))\n\nA map.\n\n:::\n"),
+    "check-definition-equations": ("DE", "::: {#def-a}\nThe [mean](a.qmd#x) is:\n\n$$\\mu = a = b$$\n:::\n"),
+    "check-definition-expectation": ("DX", "::: {#def-a}\nThe [mean](a.qmd#x) is:\n\n$$\\mu \\eqdef \\sum_x x p(x)$$\n:::\n"),
     "check-extracted-lemmas": ("EL", "::: {#sol-a}\n\nFor any random variable $Z$, $E[Z^2] = 1$, see [this](a.qmd#x).\n\n:::\n"),
+    "check-figure-placement": ("FPL", "::: {#fig-a}\n![](a.png)\n\nThe [mean](a.qmd#x).\n:::\n"),
     "check-heading-titles": ("HTT", "# Why the [cost](a.qmd#x) falls\n\nText.\n"),
     "check-informal-definitions": ("INFORMAL_DEFS", "A **level set** is a set of points, see [this](a.qmd#x).\n"),
     "check-key-equations-displayed": ("KED", "::: proof\nThis [step](a.qmd#x) yields $D \\beta = y$.\n:::\n"),
+    "check-result-definition-links": ("CRDL", "::: {#thm-a}\nThe mean is one.\n:::\n"),
+    "check-results-in-remarks": ("RIR", "::: {#rem-a}\nThe [mean](a.qmd#x) equals:\n\n$$x = 1$$\n:::\n"),
+    "check-self-reference": ("SRF", "The following example shows the [mean](a.qmd#x).\n"),
 }
 STANDS = {
     "check-exercise-before-result": ("CEB", "::: {#thm-a}\nThe [mean](a.qmd#x) is one.\n:::\n"),
@@ -45,7 +54,8 @@ def git(repo: Path, *args: str) -> None:
                    cwd=repo, check=True, capture_output=True)
 
 
-def flags(repo: Path, check: str, before: dict[str, str], after: dict[str, str]) -> bool:
+def flags(repo: Path, check: str, before: dict[str, str], after: dict[str, str],
+          settings: dict[str, str] | None = None) -> bool:
     """Whether `check` flags the change from the pages `before` to the pages `after`."""
     git(repo, "init", "-q", "-b", "main")
     for pages in (before, after):
@@ -55,7 +65,7 @@ def flags(repo: Path, check: str, before: dict[str, str], after: dict[str, str])
         git(repo, "commit", "-q", "-m", "x")
     prefix = EVERY[check][0]
     env = {"PATH": os.environ["PATH"], f"{prefix}_BASE_REF": "HEAD^1", f"{prefix}_FAIL": "true",
-           "INFORMAL_DEFS_DIFF_SCOPED": "true"}
+           "INFORMAL_DEFS_DIFF_SCOPED": "true", **(settings or {})}
     result = subprocess.run([sys.executable, str(ROOT / check / f"{check}.py")], cwd=repo, env=env,
                             capture_output=True, text=True, check=False)
     assert "Skipping" not in result.stdout and "Traceback" not in result.stderr, result.stdout + result.stderr
@@ -118,6 +128,70 @@ def test_a_line_that_lost_its_link_is_new(tmp_path: Path, check: str, linked: st
     bare = diffscope.strip_links(linked.replace("@lem-a and ", ""))
     other = {"terms.qmd": "::: {#def-x}\n\n#### Average\n\nA sum over a [count](a.qmd#def-y).\n\n:::\n"}
     assert flags(tmp_path, check, {OLD: linked, **other}, {OLD: bare})
+
+
+DEFINITION = "::: {#def-a}\nThe mean is:\n\n$$\n\\mu = a = b\n$$\n:::\n"
+OTHER = "::: {#def-b}\nThe scale is:\n\n$$\n\\sd = c = d\n$$\n:::\n"
+SHORT = "::: {#def-a}\nThe mean is:\n\n$$\n\\mu = a\n$$\n:::\n"
+THEOREM = "::: {#thm-a}\nThe mean is one.\nSee @def-mean.\n:::\n"
+LINK = "See @def-mean.\n"
+COROLLARY = "::: {#cor-a}\nThe mean is one.\n:::\n"
+PROOF = "\n::: proof\nBy @thm-b.\n:::\n"
+OK = "<!-- def-equiv-ok: both forms are standard -->\n"
+SECOND = "\n$$\n\\mu = c\n$$\n"
+
+
+@pytest.mark.parametrize("check, before, after", [
+    # One plot's call goes, and another plot gains the same line.
+    ("check-code-messages", {OLD: SMOOTH, NEW: "```{r}\nggplot(birthweight) +\n  geom_line()\n```\n"},
+     {OLD: SMOOTH.replace("  geom_smooth()", "  geom_line()"), NEW: "```{r}\nggplot(birthweight) +\n  geom_smooth()\n```\n"}),
+    # A definition moves and changes, or takes in an equation that stood outside it.
+    ("check-definition-equations", {OLD: DEFINITION, NEW: PLAIN}, {OLD: PLAIN, NEW: DEFINITION.replace("= b", "= c")}),
+    ("check-definition-equations", {OLD: SHORT + SECOND}, {OLD: SHORT.removesuffix(":::\n") + SECOND + ":::\n"}),
+    # A theorem moves and loses its last line, or a line in its middle stays behind.
+    ("check-result-definition-links", {OLD: THEOREM, NEW: PLAIN}, {OLD: PLAIN, NEW: THEOREM.replace(LINK, "")}),
+    ("check-result-definition-links", {OLD: "::: {#thm-a}\nSee @def-mean.\nThe mean is one.\n:::\n", NEW: PLAIN},
+     {OLD: LINK, NEW: THEOREM.replace(LINK, "")}),
+    # A corollary moves without the proof that names its source.
+    ("check-corollary-sources", {OLD: COROLLARY + PROOF, NEW: PLAIN}, {OLD: PROOF, NEW: COROLLARY}),
+    # A remark or a definition moves without its allow comment.
+    ("check-definition-equations", {OLD: DEFINITION.removesuffix(":::\n") + OK + ":::\n", NEW: PLAIN}, {OLD: PLAIN, NEW: DEFINITION}),
+    # One block goes, and two copies of it come.
+    ("check-result-definition-links", {OLD: THEOREM.replace(LINK, ""), NEW: PLAIN},
+     {OLD: PLAIN, NEW: THEOREM.replace(LINK, ""), "third.qmd": THEOREM.replace(LINK, "")}),
+    ("check-code-messages", {OLD: SMOOTH, NEW: PLAIN}, {OLD: PLAIN, NEW: SMOOTH, "third.qmd": SMOOTH}),
+    # A copy is new, though the original stays.
+    ("check-definition-equations", {OLD: DEFINITION, NEW: PLAIN}, {OLD: DEFINITION, NEW: DEFINITION.replace("def-a", "def-b")}),
+])
+def test_a_move_that_brings_in_a_fault_is_flagged(tmp_path: Path, check: str, before, after) -> None:
+    assert flags(tmp_path, check, before, after)
+
+
+@pytest.mark.parametrize("check, sample", [("check-code-messages", SMOOTH), ("check-definition-equations", DEFINITION),
+                                           ("check-results-in-remarks", SAYS["check-results-in-remarks"][1])])
+def test_a_block_moved_out_of_an_ignored_page_is_flagged(tmp_path: Path, check: str, sample: str) -> None:
+    (tmp_path / "drafts").mkdir()
+    assert flags(tmp_path, check, {"drafts/x.qmd": sample, NEW: PLAIN}, {"drafts/x.qmd": PLAIN, NEW: sample},
+                 {f"{SAYS[check][0]}_PATHS_IGNORE": "drafts/"})
+
+
+@pytest.mark.parametrize("before, after", [
+    # Two definitions trade places; git keeps the lines they share as context.
+    ({OLD: DEFINITION + "\n" + OTHER}, {OLD: OTHER + "\n" + DEFINITION}),
+    # A definition moves, and a recall of its equation stays.
+    ({OLD: DEFINITION, NEW: PLAIN}, {OLD: "Recall:\n\n$$\n\\mu = a = b\n$$\n", NEW: DEFINITION}),
+])
+def test_a_moved_definition_passes_when_git_keeps_some_of_its_lines(tmp_path: Path, before, after) -> None:
+    assert not flags(tmp_path, "check-definition-equations", before, after)
+
+
+@pytest.mark.parametrize("check, linked, bare", [
+    ("check-result-definition-links", "::: {#thm-a}\nThe [mean](a.qmd#def-x) is one.\n:::\n", "::: {#thm-a}\nThe mean is one.\n:::\n"),
+    ("check-corollary-sources", "::: {#cor-a}\nBy [this](a.qmd#thm-x), it is one.\n:::\n", "::: {#cor-a}\nBy this, it is one.\n:::\n"),
+])
+@pytest.mark.parametrize("page", [OLD, NEW])
+def test_a_result_that_lost_its_link_is_flagged(tmp_path: Path, check: str, linked: str, bare: str, page: str) -> None:
+    assert flags(tmp_path, check, {OLD: linked, NEW: PLAIN}, {OLD: PLAIN, page: bare})
 
 
 DIFF = """\

@@ -83,6 +83,11 @@ def test_added_lines():
     assert ccm.added_lines(diff) == {"a.qmd": {5, 6}}
 
 
+def test_code_run_stops_at_a_blank_line_or_fence():
+    text = ccm.code_only("```{r}\na\n\nb\ngeom_smooth()\nc\n```\n").split("\n")
+    assert ccm.code_run(text, 5, 5) == "b\ngeom_smooth()\nc"
+
+
 def test_scan_html_stderr_block():
     html = ('<div class="cell-output cell-output-stderr">\n'
             "<pre>`geom_smooth()` using formula = 'y ~ x'</pre></div>\n")

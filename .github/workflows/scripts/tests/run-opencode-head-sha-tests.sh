@@ -102,7 +102,7 @@ HEAD_SHA="$old" LIVE_HEAD=error expect 're-read fails' "$tmp/recheck.sh" 1 ''
 printf 'a.qmd\n' > "$tmp/names"
 : > "$GITHUB_OUTPUT"
 GITHUB_WORKSPACE="$tmp" DIFF_FILE="$tmp/pr.diff" HEAD_SHA="$old" \
-  NAMES_FILE="$tmp/names" DIFF_TRUNCATED=0 PROMPT_ADDENDUM='' bash "$tmp/prompt.sh"
+  NAMES_FILE="$tmp/names" DIFF_TRUNCATED=0 DIFF_TRIMMED=0 PROMPT_ADDENDUM='' bash "$tmp/prompt.sh"
 prompt="$(sed -n 's/^prompt-file=//p' "$GITHUB_OUTPUT")"
 [[ -s "$prompt" ]] || fail 'no prompt was written'
 [[ "$(head -n 1 "$prompt")" == *"at head commit $old." ]] || fail 'the first line does not name the head commit'

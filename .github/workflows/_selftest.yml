@@ -246,6 +246,9 @@ jobs:
       - name: Run add-code-link-packages unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-add-code-link-packages-tests.sh
+      - name: Run hold-back-packages unit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-hold-back-packages-tests.sh
       - name: Run pick-apt-mirror unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-pick-apt-mirror-tests.sh

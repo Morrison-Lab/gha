@@ -187,6 +187,81 @@ def test_added_include_line_puts_its_figure_in_scope(tmp_path, monkeypatch):
     assert found == [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
 
 
+SPLIT = {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
+UNCITED = [("_fig-a.qmd", 1, "Figure fig-a is never cited.")]
+
+
+def test_uncited_figure_split_into_its_own_subfile_passes(tmp_path, monkeypatch):
+    assert site(tmp_path, monkeypatch, {"page.qmd": "Prose.\n\n" + FIGURE}, SPLIT) == []
+
+
+def test_uncited_figure_moved_to_another_page_passes(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "old.qmd": "Prose.\n\n" + FIGURE}
+    assert site(tmp_path, monkeypatch, files, {**SPLIT, "old.qmd": "Prose.\n"}) == []
+
+
+def test_figure_changed_while_it_moves_is_flagged(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n\n" + FIGURE.replace("a.png", "old.png")}
+    assert site(tmp_path, monkeypatch, files, SPLIT) == UNCITED
+
+
+def test_figure_parted_from_its_citation_is_flagged(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "old.qmd": "See @fig-a.\n\n" + FIGURE}
+    assert site(tmp_path, monkeypatch, files, {**SPLIT, "old.qmd": "See @fig-a.\n"}) == UNCITED
+
+
+def test_uncited_figure_that_a_second_page_takes_in_is_flagged(tmp_path, monkeypatch):
+    files = {"old.qmd": SPLIT["page.qmd"], "_fig-a.qmd": FIGURE, "page.qmd": "Prose.\n"}
+    assert site(tmp_path, monkeypatch, files, {"page.qmd": SPLIT["page.qmd"]}) == UNCITED
+
+
+def test_inline_figure_moved_away_from_its_citation_is_flagged(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n", "old.qmd": "See @fig-a.\n\n" + FIGURE}
+    after = {"page.qmd": "Prose.\n\n" + FIGURE, "old.qmd": "See it.\n"}
+    assert site(tmp_path, monkeypatch, files, after) == [("page.qmd", 3, "Figure fig-a is never cited.")]
+
+
+def test_another_figure_with_the_same_id_does_not_hide_a_finding(tmp_path, monkeypatch):
+    other = FIGURE.replace("a.png", "b.png")
+    files = {"page.qmd": "See @fig-a.\n\n" + FIGURE, "old.qmd": "Prose.\n\n" + other}
+    assert site(tmp_path, monkeypatch, files, {**SPLIT, "old.qmd": "See @fig-a.\n\n" + other}) == UNCITED
+
+
+def test_uncited_figure_split_from_a_subfile_no_page_includes_passes(tmp_path, monkeypatch):
+    files = {"_page.qmd": "Prose.\n\n" + FIGURE}
+    after = {"_page.qmd": SPLIT["page.qmd"], "_fig-a.qmd": FIGURE}
+    assert site(tmp_path, monkeypatch, files, after) == []
+
+
+def test_two_uncited_uses_on_a_page_count_as_one_page(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n\n" + FIGURE + "\nText.\n\n" + FIGURE, "old.qmd": "Prose.\n"}
+    after = {**SPLIT, "old.qmd": SPLIT["page.qmd"]}
+    assert site(tmp_path, monkeypatch, files, after) == UNCITED
+
+
+def test_citing_a_figure_on_one_page_does_not_hide_it_on_another(tmp_path, monkeypatch):
+    files = {**SPLIT, "other.qmd": "Prose.\n"}
+    after = {"page.qmd": "See @fig-a.\n\n{{< include _fig-a.qmd >}}\n", "other.qmd": SPLIT["page.qmd"]}
+    assert site(tmp_path, monkeypatch, files, after) == UNCITED
+
+
+def test_a_whole_tree_run_with_a_base_reports_old_findings(tmp_path, monkeypatch):
+    assert site(tmp_path, monkeypatch, SPLIT, {"other.qmd": "Prose.\n"}) == []
+    report = fpl.run_check("HEAD~1", ["page.qmd"], [], True)
+    assert [(rel, line) for rel, line, _ in report.findings] == [UNCITED[0][:2]]
+
+
+def test_a_draft_that_had_the_finding_does_not_hide_it_on_a_page(tmp_path, monkeypatch):
+    files = {"_draft.qmd": "Prose.\n\n" + FIGURE, "page.qmd": "Prose.\n"}
+    after = {**SPLIT, "_draft.qmd": SPLIT["page.qmd"]}
+    assert site(tmp_path, monkeypatch, files, after) == UNCITED
+
+
+def test_uncited_figure_moved_off_the_site_passes(tmp_path, monkeypatch):
+    files = {"page.qmd": "Prose.\n\n" + FIGURE}
+    assert site(tmp_path, monkeypatch, files, {"page.qmd": "Prose.\n", "_out.qmd": FIGURE}) == []
+
+
 def test_untouched_figure_on_a_touched_page_is_not_reported(tmp_path, monkeypatch):
     files = {"page.qmd": "Prose.\n\n{{< include _fig-a.qmd >}}\n", "_fig-a.qmd": FIGURE}
     assert site(tmp_path, monkeypatch, files,

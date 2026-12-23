@@ -88,6 +88,9 @@ Measured 2026-12-22 with `whole-tree: true`:
 130 with math only inside their sentences and 70 in words only.
 
 A definition is checked when the pull request adds a line inside it.
+One that had the same finding before the pull request passes,
+if it moved whole or changed only in its links or its spelling.
+One that changed on the way is reported, and so are copies of one.
 With no base to diff against,
 the check skips instead of scanning the whole tree,
 so existing definitions are fixed when someone edits them anyway.

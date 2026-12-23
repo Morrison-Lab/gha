@@ -53,6 +53,29 @@ def test_a_present_github_package_is_not_installed(tmp_path, spec):
     assert "Installing" not in result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("prefix", ["", "any::", "cran::"])
+def test_a_present_version_is_not_installed(tmp_path, prefix):
+    version = subprocess.run(
+        ["Rscript", "-e", "cat(as.character(packageVersion('stats')))"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    result = run(tmp_path, f"{prefix}stats@{version}\n")
+    assert result.returncode == 0, result.stderr
+    assert "Installing" not in result.stdout + result.stderr
+    assert "::warning::" not in result.stdout + result.stderr
+
+
+# Reaches CRAN, for remotes and for the older version of a small package.
+# `any::mime` loads the newer mime first, so a check that read the loaded copy
+# would call the install a failure.
+@pytest.mark.parametrize("specs", ["mime@0.12\n", "any::mime mime@0.12\n"])
+def test_another_version_is_installed(tmp_path, specs):
+    result = run(tmp_path, specs)
+    assert result.returncode == 0, result.stderr
+    description = tmp_path / "lib" / "mime" / "DESCRIPTION"
+    assert "Version: 0.12\n" in description.read_text()
+
+
 def test_an_unsupported_form_is_reported_and_skipped(tmp_path):
     result = run(tmp_path, "bioc::Biobase, any::stats\n")
     assert result.returncode == 0, result.stderr
@@ -95,3 +118,9 @@ def test_a_cran_package_that_cannot_be_installed_fails(tmp_path):
     result = run(tmp_path, "any::gha2011nosuchpkg\n")
     assert result.returncode != 0
     assert "could not install gha2011nosuchpkg" in result.stderr
+
+
+def test_a_version_that_cannot_be_installed_fails(tmp_path):
+    result = run(tmp_path, "gha2011nosuchpkg@1.0\n")
+    assert result.returncode != 0
+    assert "couldn't find package 'gha2011nosuchpkg'" in result.stderr

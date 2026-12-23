@@ -18,6 +18,9 @@ and in `.R` files:
 
 It reads a call across lines up to its closing parenthesis,
 and reports a call only when the pull request adds a line inside it.
+A call that the pull request moves together with the code around it,
+up to the nearest blank line or chunk fence, is not reported.
+Copies of one are.
 Prose, inline code and non-R chunks are not read.
 
 ## Scanning a rendered site
