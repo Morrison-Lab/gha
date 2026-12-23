@@ -4516,6 +4516,30 @@ jobs:
           fi
           echo "The fixture with no inst/WORDLIST failed the spellcheck, as expected."
 
+      # A self-hosted runner names its library in ~/.Renviron, which --vanilla
+      # skips. With R_LIBS_USER emptied, only that file leads to {spelling}, so
+      # this call passes only if the action hands the library on (gha#1247).
+      - name: Name the R library in ~/.Renviron only
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "R_LIBS_USER=${R_LIBS_USER:?setup-r sets it}" > "$HOME/.Renviron"
+          if R_LIBS_USER='' Rscript --vanilla -e 'library(spelling)'; then
+            echo "::error::--vanilla finds {spelling} without help, so the next step would prove nothing"
+            exit 1
+          fi
+      - name: Spellcheck with a preinstalled R whose library is in ~/.Renviron
+        uses: ./spellcheck
+        env:
+          R_LIBS_USER: ''
+        with:
+          path: _ci-spellcheck-listed
+          preinstalled-toolchain: 'true'
+      - name: Remove ~/.Renviron
+        if: always()
+        shell: bash
+        run: rm -f "$HOME/.Renviron"
+
       # The `exclude` pair (gha#555 review). Two vignettes each carry a
       # different unlisted term, and the composite is called twice over
       # identical copies -- once without `exclude`, once with a lone glob.
