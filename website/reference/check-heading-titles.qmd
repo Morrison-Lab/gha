@@ -47,7 +47,7 @@ The check reports five mistakes:
   breaks the PDF build, which runs only after the merge
   ([#1997](https://github.com/Morrison-Lab/gha/issues/1997)).
   Put a math bracket in braces, `$[0, 1{]}$`, or reword the title.
-  Renders with Quarto 1.11 on 2026-12-22 confirmed this.
+  Renders with Quarto 1.11 on 2026-12-22 confirmed the broken build.
 - **Link in a div's title.**
   The title of a theorem-type div, a data div, a proof, a remark, a solution,
   or a callout holds no inline Markdown link, `<https://...>` URL,
@@ -61,6 +61,8 @@ The check reports five mistakes:
   The check does not see a reference-style link, raw HTML,
   or a title inside a further div nested in the titled one.
   This rule also reports an old title that gains a link.
+  Runs with `whole-tree: true` on 2026-12-22 found six titles in lds
+  with a link to an anchor on the page, and none in 17 other notes repositories.
   An extension can still add a link to a title when the page renders:
   racket-doc-links leaves titles alone since v0.2.2.
 
