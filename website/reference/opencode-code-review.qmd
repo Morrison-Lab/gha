@@ -48,20 +48,23 @@ and the prompt asks the reviewer to write them in code spans.
 
 ### Data terms of the fallback models
 
-The fallback models receive the diff and the files the reviewer opens,
-in private repositories too.
+The fallback models receive the diff and the files the reviewer opens.
 The [OpenCode Go documentation](https://opencode.ai/docs/go) says
 that neither default model's provider trains on what it is sent
 (checked 2026-12-23).
 The free one, `opencode-go/subq-savant-1.4-free`, does keep requests,
 and its provider may review them to detect misuse.
-So the workflow runs it only where
-`github.event.repository.visibility` is `public`:
-anywhere else it is dropped from this list,
-and naming it as `opencode-model` is an error.
-It is slow, so its stall window is three times `opencode-stall-seconds`.
 Some free models, such as the "contributor" ones, do train on requests,
 so do not list one for a private repository.
+
+### Limits on the free model
+
+The workflow runs `opencode-go/subq-savant-1.4-free` only where
+`github.event.repository.visibility` is `public`,
+because its provider keeps requests.
+Anywhere else it is dropped from `opencode-fallback-model`,
+and naming it as `opencode-model` is an error.
+It is slow, so its stall window is three times `opencode-stall-seconds`.
 
 ## Secrets
 
