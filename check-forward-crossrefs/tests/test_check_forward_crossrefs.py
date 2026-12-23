@@ -656,6 +656,64 @@ def test_no_sidebar_skips(tmp_path, monkeypatch):
     assert scan(tmp_path, monkeypatch).skipped
 
 
+@pytest.mark.parametrize("bundled, config, warns", [
+    ("", "", True),
+    ("true", "", False),
+    ("true", "other.yml", True),  # a config the caller named is expected to be there
+])
+def test_a_missing_sidebar_warns_except_in_the_bundle(tmp_path, monkeypatch, capsys, bundled, config, warns):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CFX_BASE_REF", "HEAD^1")
+    monkeypatch.setenv("CFX_CONFIG", config)
+    monkeypatch.setenv("CONTENT_CHECKS_BUNDLE", bundled)
+    monkeypatch.setenv("CFX_PRIOR_REPOS", "lab/one")
+    monkeypatch.setattr(cfx.priorsites, "clone_sites", None)  # nothing is cloned without a sidebar
+    assert cfx.main() == 0
+    out = capsys.readouterr().out
+    assert "Skipping the forward-reference check" in out
+    assert out.startswith("::warning::") is warns
+
+
+def test_an_unreadable_base_warns_in_the_bundle_too(tmp_path, monkeypatch, capsys):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CFX_BASE_REF", "no-such-ref")
+    monkeypatch.setenv("CONTENT_CHECKS_BUNDLE", "true")
+    assert cfx.main() == 0
+    assert "::warning::Skipping" in capsys.readouterr().out
+
+
+# -- prior-repos (gha#2473) ----------------------------------------------------
+
+def test_a_term_a_cloned_site_defines_is_already_introduced(tmp_path, monkeypatch, capsys):
+    site = tmp_path / "site"
+    write_site(site, {"one.qmd": "Some training data.\n", "two.qmd": DEF_PAGE})
+    asked = []
+
+    def clone(repos, parent):
+        asked.extend(repos)
+        (parent / "mds").mkdir()
+        (parent / "mds" / "data.qmd").write_text(DEF_PAGE, encoding="utf-8")
+        return [str(parent / "mds")]
+
+    monkeypatch.setattr(cfx.priorsites, "clone_sites", clone)
+    monkeypatch.chdir(site)
+    monkeypatch.setenv("CFX_WHOLE_TREE", "true")
+    monkeypatch.setenv("CFX_FAIL", "true")
+    monkeypatch.setenv("CFX_PRIOR_REPOS", "lab/mds lab/pds")
+    assert cfx.main() == 0, capsys.readouterr().out
+    assert asked == ["lab/mds", "lab/pds"]
+
+
+def test_a_bad_prior_repo_fails_with_a_clear_error(tmp_path, monkeypatch, capsys):
+    write_site(tmp_path, {"one.qmd": EXR_BEFORE_TABLE})
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CFX_WHOLE_TREE", "true")
+    monkeypatch.setenv("CFX_PRIOR_REPOS", "mds")
+    assert cfx.main() == 2
+    assert "::error::prior-repos entry 'mds' is not owner/name" in capsys.readouterr().out
+
+
 # -- defaults ------------------------------------------------------------------
 
 def test_defaults_agree():
@@ -667,6 +725,9 @@ def test_defaults_agree():
     assert action["config"]["default"] == wf["config"]["default"] == cfx.DEFAULT_CONFIG
     assert action["fail"]["default"] == "false" and wf["fail"]["default"] is False
     assert action["mention-min-words"]["default"] == wf["mention-min-words"]["default"] == "2"
+    step = workflow["jobs"]["check-forward-crossrefs"]["steps"][-1]
+    assert step["with"]["prior-repos"] == "${{ inputs.prior-repos }}"
+    assert set(step["with"]) - {"base-ref"} <= set(wf)
 
 
 @pytest.mark.parametrize("value", ["", "2"])

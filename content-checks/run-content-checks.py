@@ -12,8 +12,10 @@ a check to this repository is the whole of its wiring. A check is bundled
 when its composite action has the uniform shape:
 
 - it declares a ``base-ref`` input (it is diff-scoped);
-- its only steps are an optional ``actions/setup-python`` step and one
-  ``run:`` step whose command is ``python3 [-u] "$GITHUB_ACTION_PATH/<x>.py"``;
+- its only steps are an optional ``actions/setup-python`` step, an optional
+  step that installs this bundle's own ``requirements.txt`` (``INSTALL``
+  below), and one ``run:`` step whose command is
+  ``python3 [-u] "$GITHUB_ACTION_PATH/<x>.py"``;
 - every ``env:`` value of that step is ``${{ inputs.<name> }}``.
 
 For a bundled check the script builds the same environment the action
@@ -56,6 +58,10 @@ config renames one::
 from the config, and so does ``diff-scoped``, the opposite of ``whole-tree``,
 for a check that scans the whole tree by default.
 
+Each check runs with ``CONTENT_CHECKS_BUNDLE=true`` in its environment, so a
+check that needs something many callers lack, such as a site sidebar, can skip
+there with a log line instead of a warning (gha#2473).
+
 Exit status: 0 when every check passed, 1 when any failed, 2 on a usage or
 config error.
 """
@@ -74,6 +80,10 @@ import yaml
 
 GHA_ROOT = Path(__file__).resolve().parent.parent
 RUN_CHECK = GHA_ROOT / "run-check" / "run-check.sh"
+# The one install step a bundled check may have: this script already runs under
+# a Python that has these packages.
+INSTALL = 'python3 -m pip install --quiet -r "$GITHUB_ACTION_PATH/../content-checks/requirements.txt"'
+BUNDLE_ENV = "CONTENT_CHECKS_BUNDLE=true"
 RUN_RE = re.compile(r'python3(?: -u)? "\$GITHUB_ACTION_PATH/([\w.-]+\.py)"')
 INPUT_RE = re.compile(r"\$\{\{\s*inputs\.([\w-]+)\s*\}\}")
 RESERVED = {"base-ref", "whole-tree", "diff-scoped"}
@@ -165,7 +175,7 @@ def load_check(action: Path) -> Check | None:
     if "base-ref" not in inputs:
         return None
     steps = (data.get("runs") or {}).get("steps") or []
-    runs = [s for s in steps if "run" in s]
+    runs = [s for s in steps if "run" in s and str(s["run"]).strip() != INSTALL]
     others = [s for s in steps if "run" not in s]
     if len(runs) != 1:
         return None
@@ -292,7 +302,7 @@ def parse_inputs(pairs: list[str], file_pairs: list[str]) -> dict[str, str]:
 
 def run(check: Check, values: dict[str, str]) -> int:
     env_args = [f"{k}={v}" for k, v in check.environment(values).items()]
-    cmd = ["bash", str(RUN_CHECK), check.name, *env_args, "--",
+    cmd = ["bash", str(RUN_CHECK), check.name, *env_args, BUNDLE_ENV, "--",
            sys.executable, "-u", str(check.script)]
     return subprocess.run(cmd, check=False).returncode
 
