@@ -58,6 +58,7 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -83,14 +84,13 @@ EXERCISE_ADVICE = (
     "check-exercise-before-result: allow --> to the first line of the exercise"
 )
 
-INCLUDE_RE = re.compile(r"\{\{<\s*include\s+['\"]?([^\s>'\"]+)['\"]?\s*>\}\}")
+INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(?:\"([^\"]+)\"|'([^']+)'|([^\s>'\"]+))\s*>\}\}")
 SLIDEBREAK_RE = re.compile(r"\{\{<\s*slidebreak\s*>\}\}")
 KIND_FILE_RE = re.compile(r"^_([a-z]+)[-_]")
 DIV_ID_RE = re.compile(r"(?:^|[\s{])#([a-z]+)-[A-Za-z0-9_-]+")
-QUOTED_RE = re.compile(r'"[^"]*"|\'[^\']*\'')
+QUOTED_RE = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'')
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
-HEADING_RE = re.compile(r"^ {0,3}#{1,6}\s")
 RESULT_ID = r"(?P<id>(?:" + "|".join(RESULT_KINDS) + r")-[A-Za-z0-9_-]*[A-Za-z0-9])"
 # "@thm-x", "[@thm-x]", or a link to "#thm-x", on this page or a named one.
 RESULT_REF = (r"(?:\[?-?@" + RESULT_ID + r"\]?|\[[^\]]*\]\([^)\s#]*#"
@@ -114,6 +114,8 @@ PROOF_ID_RE = re.compile(r"^(?:(?:proof|prove)-(?:of-)?(?P<after>.+)|(?P<before>
 # A div inside an exercise that is not part of its question.
 ASIDE_DIV_RE = re.compile(r"callout|hint|\bsol(?:ution)?s?\b|proof|answer", re.I)
 HINT_LINE_RE = re.compile(r"^[\s>*_#]*hints?\b", re.I)
+HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:\s|$)")
+UNDERLINE_RE = re.compile(r"^ {0,3}(?:=+|-+)\s*$")  # under a line of text, it makes that line a heading
 
 
 class Block(NamedTuple):
@@ -136,25 +138,6 @@ class LateExercise(NamedTuple):
     result: str  # id of the result it asks for
 
 
-def _strip_line_comment(line: str, in_comment: bool) -> Tuple[str, bool]:
-    """Drop HTML comment text from one line; say whether a comment stays open."""
-    out, i = [], 0
-    while i < len(line):
-        if in_comment:
-            end = line.find("-->", i)
-            if end < 0:
-                return "".join(out), True
-            i, in_comment = end + 3, False
-        else:
-            start = line.find("<!--", i)
-            if start < 0:
-                out.append(line[i:])
-                break
-            out.append(line[i:start])
-            i, in_comment = start + 4, True
-    return "".join(out), in_comment
-
-
 def blocks_of(path: str, root_dir: str, depth: int = 0) -> List[Block]:
     """Flatten ``path`` into blocks, expanding includes (depth-limited)."""
     try:
@@ -168,10 +151,12 @@ def blocks_of(path: str, root_dir: str, depth: int = 0) -> List[Block]:
     nest = 0
     open_div = -1  # index in ``out`` of the top-level div not yet closed
     in_comment = False
+    before = ""  # the previous line, when it is plain text outside a div
     for idx, text in enumerate(lines):
+        above, before = before, ""
         # A "<!--" inside a code fence is code, not a comment.
         if fence is None:
-            text, in_comment = _strip_line_comment(text, in_comment)
+            text, in_comment = mdmask.strip_comments(text, in_comment)
         m = FENCE_RE.match(text)
         if fence is not None:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
@@ -197,11 +182,12 @@ def blocks_of(path: str, root_dir: str, depth: int = 0) -> List[Block]:
             continue
         if nest:
             continue
-        if HEADING_RE.match(text):
+        before = text.strip()
+        if HEADING_RE.match(text) or (above and UNDERLINE_RE.match(text)):
             out.append(Block("heading", path, idx + 1, idx + 1, True))
             continue
         for inc in INCLUDE_RE.finditer(text):
-            target = inc.group(1)
+            target = inc.group(1) or inc.group(2) or inc.group(3)
             base = os.path.basename(target)
             km = KIND_FILE_RE.match(base)
             kind = km.group(1) if km else "other"
@@ -254,7 +240,7 @@ def prompt_of(lines: List[str]) -> str:
     depth = hint_depth = 0  # hint_depth: where a hint or solution div opened, or 0
     for text in lines:
         if fence is None:
-            text, in_comment = _strip_line_comment(text, in_comment)
+            text, in_comment = mdmask.strip_comments(text, in_comment)
         m = FENCE_RE.match(text)
         if fence is not None:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
