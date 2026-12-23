@@ -228,7 +228,7 @@ runs:
             if [[ -n "$LIMIT_REASON" ]]; then
               reason_body="$(truncate_to_bytes "$LIMIT_REASON" "$MAX_ERROR_BYTES")"
               reason_fence="$(fence_for "$reason_body")"
-              printf 'The CLI reported:\n\n%stext\n%s\n%s\n\n' \
+              printf 'For the last model, the CLI reported:\n\n%stext\n%s\n%s\n\n' \
                 "$reason_fence" "$reason_body" "$reason_fence"
             fi
             if [[ -n "$RUN_URL" ]]; then
