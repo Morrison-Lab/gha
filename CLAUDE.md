@@ -1124,7 +1124,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `diffscope.new_lines` gives a check of what a line says its added lines, moved ones left out,
   and `diffscope.placed_lines` gives a check of where a line stands (a heading's level, the order of two divs) the moved ones too, without those whose links or spelling alone changed (gha#2469).
   `diffscope.added_blocks` is for a line too plain to identify itself, such as "Yes." or a chunk option: its `moved` asks that the lines around it moved too.
-  `check-common/tests/test_moved_lines.py` runs these checks over a moved, a relinked, and a new sample; add a new diff-scoped check to its `SAYS` or `STANDS` table.
+  `check-common/tests/test_moved_lines.py` runs these checks over a moved, a relinked, and a new sample.
+  Add a new diff-scoped check to its `SAYS` or `STANDS` table.
   `check-definition-equations` and the four checks that load it (`check-definition-expectation`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`) judge a line moved into another div,
   and pass over a faulty div that moved whole, through `diffscope.CarriedOver`.
   It counts each faulty block's text in the changed files at the merge base and now, so a copy, a trimmed block, and a block that was not faulty before are still reported.
