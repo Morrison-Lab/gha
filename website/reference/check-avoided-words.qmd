@@ -99,8 +99,8 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   since many such lines are about a value.
   A quoted phrase passes too, and so does a paragraph that opens with the ❌ mark.
   This rule only warns, whatever `fail` says, while it is in trial:
-  runs with `whole-tree: true` on 2026-12-23 found 56 uses,
-  44 in lds, 11 in pds, 1 in sds, and none in psw.
+  runs with `whole-tree: true` on 2026-12-23 found 55 uses,
+  43 in lds, 11 in pds, 1 in sds, and none in psw.
   [Writing and reviewing function names](#writing-and-reviewing-function-names)
   says what it misses.
   Source: psw,
@@ -228,7 +228,7 @@ It cannot judge these forms:
 - a verb that fits both readings, as in `minimizes the loss`;
 - a minimum or a maximum, as in `the minimum of the loss`,
   since it can be the lowest of several values;
-- a power, as in `the cost is quadratic in $n$`,
+- a power, as in `the cost is quadratic in` and then a size,
   since it can be a computing cost;
 - a name with no function word near it, as in `names the objective once`;
 - a phrase split over two lines, as in `a minimizer of` and then `the loss`;

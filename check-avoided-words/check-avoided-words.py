@@ -348,7 +348,11 @@ FUNCNAME_RE = re.compile(
 # "the loss of 0.3" and "the cost of each mistake" are right as they are. So
 # the noun counts only beside words that fit the function and not one value:
 # "minimizer of the loss", "the cost is convex", "the penalty has contours".
-_THE_NOUN = r"the [*_]{0,2}(?:loss|objective|cost|penalty|density)[*_]{0,2}"
+_THE_NOUN = (
+    r"the [*_]{0,2}(?:loss|objective|cost|penalty|density)[*_]{0,2}"
+    # Not "the density or mass function", which is the full name of each.
+    r"(?!(?:,| and| or)(?: (?!(?:the|an?|of|is)\b)[\w-]+,?){1,4} functions?\b)"
+)
 # What a function has and a number does not. "Minimum" and "maximum" are left
 # out: "the loss has reached its minimum" is about a value.
 _FUNCTION_PART = (
@@ -357,8 +361,8 @@ _FUNCTION_PART = (
 )
 _FUNCTION_TRAIT = (
     # Not "the cost is quadratic in the number of layers", a computing cost.
-    r"(?:(?:non-?)?convex|concave|differentiable|continuous|smooth|unimodal"
-    r"|paraboloid|quadratic(?! (?:in|when)\b)"
+    r"(?:(?:non-?)?convex|concave|differentiable|continuous(?! variable)|smooth|unimodal"
+    r"|paraboloid|quadratic(?!\s*$| (?:in|when|as)\b)"
     # Not "the penalty is defined for each day late".
     r"|defined (?:everywhere|(?:for|on|at|over) (?:(?:all|every|any) )?"
     r"(?:M|real|positive|negative|nonnegative)))"
@@ -539,7 +543,7 @@ def _counterexample_lines(lines: List[str]) -> Set[int]:
         text = _QUOTE_PREFIX_RE.sub("", line)
         if _COUNTEREXAMPLE_START_RE.match(line):
             inside = True
-        elif not text.strip() or text.startswith("\u2705") or BLOCK_START_RE.match(text):
+        elif not text.strip() or text.startswith(("\u2705", "```", "~~~")) or BLOCK_START_RE.match(text):
             inside = False
         if inside:
             numbers.add(number)

@@ -372,6 +372,7 @@ def test_funcname_passes(text):
     ("The cost $C(w)$ is not [convex](a.qmd#def-convex).", "the cost m is not convex"),
     ("The **penalty** is a convex function.", "the **penalty** is a convex"),
     ("The loss is therefore convex.", "the loss is therefore convex"),
+    ("the gradient of the loss and the domain of the function", "gradient of the loss"),
     ("The loss is non-convex.", "the loss is non-convex"),
     ("The Hessian of the objective of @thm-x is constant.", "hessian of the objective"),
     ("The gradient of the loss vanishes there.", "gradient of the loss"),
@@ -406,6 +407,14 @@ def test_clipped_flags_a_function_named_by_its_noun(text, phrase):
     "The penalty is defined for each day late.",
     "The cost is defined over a fiscal year.",
     "We integrated the cost and benefit into one number.",
+    "The integral of the density or mass function over its support is 1.",
+    "The gradients of the loss and penalty functions are equal there.",
+    "The gradients of the loss, cost, and penalty functions are equal there.",
+    "The definition of the [loss](a.qmd#x) or [cost](a.qmd#y) function is new.",
+    "The cost is quadratic\nin the number of parameters.",
+    "The cost is quadratic as $n$ grows.",
+    "The cost is a continuous variable.",
+    '"The cost is convex,\nand so on" is a quotation over two lines.',
     '"The gradient of the loss is zero" clips the name.',
     "\u201cWe found that the cost is convex\u201d clips it.",
     "> \u274c Take one step.\n> The loss is convex.",
@@ -427,6 +436,18 @@ def test_clipped_passes(text):
 ])
 def test_counterexample_ends_with_its_paragraph(text, line):
     assert found(text) == {line: ("clipped", "the loss is convex")}
+
+
+def test_counterexample_paragraph_covers_only_the_wording_rules():
+    start = "> \u274c Take one step.\n> "
+    assert found(start + "The padding is not a convention, it is an identity.") == {}
+    assert found(start + "The sigmoid turns it into a probability.") == {}
+    assert found(start + "It is an easy step.") == {2: ("effort", "easy")}
+
+
+def test_counterexample_ends_at_a_code_fence():
+    text = "\u274c Take one step.\n```\ncode\n```\nThe loss is convex."
+    assert found(text) == {5: ("clipped", "the loss is convex")}
 
 
 def test_clipped_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
