@@ -1780,6 +1780,18 @@ cookieconsent.run({
 <td>Newline-separated <code>&lt;glob&gt; &lt;page&gt;</code> pairs for files a page reads in a way the include walker cannot follow, such as <code>knitr::knit_child()</code> on a path built at render time. With <code>incremental</code>, a change to a path matching the glob also re-renders that page, and such a path no longer forces the full render. A pair naming a page the project does not render is skipped.</td>
 </tr>
 <tr class="even">
+<td><code>incremental-xref-index-command</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Shell command, run in <code>path</code>, that writes an index of the page each id lives on to the path in <code>$XREF_INDEX_OUT</code>, for a site whose links are resolved through such an index. With <code>incremental</code>, the preview compares it with the cached <code>incremental-xref-index</code>, and also renders each page that refers to an id that moved to another page, is new, or is gone (as <code>@id</code>, <code>#id</code>, or <code>page.qmd#id</code>), in its own source, a file it includes, or a file that <code>incremental-page-dependencies</code> gives it. It then stores the new index over the cached one, so the command must write everything the site’s render reads from that file, not only <code>ids</code>. The command runs on the runner under <code>bash -e -o pipefail</code>, even with <code>cluster-render</code>, so the runner needs the tools it uses. When the command fails or the cache has no index, the preview renders the whole site. The index is JSON of the form <code>{"ids": {"def-x": [{"page": "chapters/a.qmd"}]}}</code>, with the page that links go to first. Definition and figure numbers in links can still be old. Empty skips the comparison.</td>
+</tr>
+<tr class="odd">
+<td><code>incremental-xref-index</code></td>
+<td>string</td>
+<td><code>'.quarto/site-xrefs.json'</code></td>
+<td>Path, relative to <code>path</code>, of the index that the site’s own render writes, used with <code>incremental-xref-index-command</code>. It must be inside <code>.quarto</code>, <code>_freeze</code>, or the output directory, which are what the cache keeps.</td>
+</tr>
+<tr class="even">
 <td><code>cluster-render</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
