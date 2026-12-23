@@ -220,6 +220,109 @@ def test_message_names_both_fixes_and_the_source():
     assert "lds#3923" in message
 
 
+# -- web links that stop at the top of a page --------------------------------
+
+TOP = "[the syllabus](https://web.example.org/cs103/syllabus)"
+
+
+def web(text: str):
+    """[(link, part named, rule)] for one line, with web-parts on."""
+    hits, _ = ccl.scan_file([text], web=True)
+    return [(h.cite, h.locator, h.rule) for h in hits]
+
+
+@pytest.mark.parametrize("text, part", [
+    (f'Adapted from the "How We Grade" section of {TOP}.', '"How We Grade" section'),
+    (f"Adapted from the \u201cHow We Grade\u201d part of {TOP}.", "\u201cHow We Grade\u201d part"),
+    (f"{TOP}, in the *How we grade* section.", "*How we grade* section"),
+    (f'See the section titled "Grading" in {TOP}.', 'section titled "Grading"'),
+    (f'See the heading "Grading" in {TOP}.', 'heading "Grading"'),
+    (f"Based on the Grading section of {TOP}.", "the Grading section"),
+    (f"The Late and missing work section of {TOP} has it.", "The Late and missing work section"),
+    (f"Based on the section on late work in {TOP}.", "the section on"),
+    (f"Section 3.2 of {TOP} proves it.", "Section 3.2"),
+    (f"As in {TOP}, section 3.2.", "section 3.2."),
+    (f"As in {TOP} (Section 3).", "Section 3"),
+    (f"{TOP}'s Grading section has it.", "'s Grading section"),
+    (f"See the section titled Grading in {TOP}.", "section titled Grading"),
+    (f"The Course Policies section of {TOP} has it.", "The Course Policies section"),
+    (f"The short section about late work in {TOP}.", "The short section about"),
+])
+def test_a_link_to_the_top_of_a_page_whose_section_is_named(text, part):
+    assert web(text) == [(TOP, part, "web-part")]
+    assert ccl.scan_file([text])[0] == []
+
+
+def test_the_part_can_be_named_in_the_link():
+    link = '[the "Grading" section](https://example.org/syllabus_(2025).html "title")'
+    assert web(f"From {link}.") == [(link, '"Grading" section', "web-part")]
+
+
+@pytest.mark.parametrize("text", [
+    'The "Grading" section of [the syllabus](https://example.org/syllabus#grading).',
+    # Another link in the sentence already takes the reader to the part.
+    f'The ["Grading" section](https://example.org/s#grading) of {TOP}.',
+    f"This section on grading follows {TOP}.",
+    f"The next section on grading follows {TOP}.",
+    f"The previous section about grading follows {TOP}.",
+    f"In this section, we follow {TOP}.",
+    # A section of a class.
+    f"Read {TOP} before the lab section on Friday.",
+    f"Sign up for a discussion section on {TOP}.",
+    f"The TA for your section on Monday posts to {TOP}.",
+    f"The section on Tuesday follows {TOP}.",
+    f"The section on Fridays follows {TOP}.",
+    f"The MWF section uses {TOP}.",
+    f"The Canvas section is separate from {TOP}.",
+    f"The Fall section of CSCI 201 uses {TOP}.",
+    f"The Fall 2026 section of CSCI 201 uses {TOP}.",
+    f"The Monday morning section of CSCI 201 uses {TOP}.",
+    f"Part of the credit goes to {TOP}.",
+    f"A cross-section on the left, from {TOP}.",
+    # The part is named in another sentence.
+    f"We follow {TOP}. The Grading section below differs.",
+    'The "Methods" section of [the paper](https://doi.org/10.1000/182).',
+    'The "Methods" section of [the paper](https://example.org/paper.pdf).',
+    'The "Methods" section of [the paper](https://arxiv.org/abs/1706.03762).',
+    'The "Methods" section of [our page](methods.qmd).',
+    'The "Methods" section has ![a plot](https://example.org/plot).',
+    f'`the "Grading" section of {TOP}`',
+    f'The "Grading" section of {TOP}. <!-- check-citation-locators: allow: no heading ids -->',
+])
+def test_web_links_that_pass(text):
+    assert web(text) == []
+
+
+def test_the_nearest_link_is_reported_once():
+    text = f'[Stanford](https://example.org/) keeps a "Grading" section in {TOP}, and more in [a list](https://example.org/list).'
+    assert [cite for cite, _part, _rule in web(text)] == [TOP]
+
+
+@pytest.mark.parametrize("url, flagged", [
+    ("https://example.org/s#:~:text=We%20grade", True),
+    ("https://example.org/s#grading:~:text=We%20grade", False),
+    ("https://example.org/s#grading", False),
+])
+def test_a_text_fragment(url, flagged):
+    assert web(f"See [the page]({url}).") == ([(url, "", "text-fragment")] if flagged else [])
+
+
+def test_main_only_warns_about_web_links(tmp_path, monkeypatch, capsys):
+    repo, git = _repo(tmp_path)
+    (repo / "page.qmd").write_text(f'The "Grading" section of {TOP}.\n')
+    git("add", "-A")
+    _main_env(monkeypatch, repo)
+    assert ccl.main() == 0
+    assert "::" not in capsys.readouterr().out
+    monkeypatch.setenv("CCL_WEB_PARTS", "true")
+    assert ccl.main() == 0
+    out = capsys.readouterr().out
+    assert "::warning file=page.qmd,line=1::" in out and '"Grading" section' in out
+    # It doesn't soften the locator rule.
+    (repo / "page.qmd").write_text("[@key, pp. 3 and 4]\n")
+    assert ccl.main() == 1
+
+
 # -- main(): the shared engine under this check's prefix and wording ---------
 
 def _repo(tmp_path):
@@ -239,7 +342,7 @@ def _repo(tmp_path):
 def _main_env(monkeypatch, repo, **extra):
     monkeypatch.chdir(repo)
     for key in ("CCL_BASE_REF", "CCL_GLOBS", "CCL_PATHS_IGNORE", "CCL_FAIL",
-                "CCL_WHOLE_TREE", "CCL_WHOLE_LOCATOR"):
+                "CCL_WHOLE_TREE", "CCL_WHOLE_LOCATOR", "CCL_WEB_PARTS"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("CCL_BASE_REF", "HEAD")
     for key, value in extra.items():
@@ -311,10 +414,13 @@ def test_defaults_agree_across_action_workflow_and_script():
     assert re.search(r"whole-locator:\n(?:.*\n)*?\s+default: false", workflow)
     # An input the workflow declares and does not pass on does nothing.
     assert "whole-locator: ${{ inputs.whole-locator }}" in workflow
+    assert re.search(r"web-parts:\n(?:.*\n)*?\s+default: 'false'", action)
+    assert re.search(r"web-parts:\n(?:.*\n)*?\s+default: false", workflow)
+    assert "web-parts: ${{ inputs.web-parts }}" in workflow
 
 
 def test_action_passes_every_input_to_the_script_under_the_ccl_prefix():
     action = (_DIR / "action.yml").read_text()
     for var in ("BASE_REF", "WHOLE_TREE", "GLOBS", "PATHS_IGNORE", "FAIL",
-                "WHOLE_LOCATOR"):
+                "WHOLE_LOCATOR", "WEB_PARTS"):
         assert f"CCL_{var}:" in action

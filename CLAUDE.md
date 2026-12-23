@@ -788,6 +788,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `WHOLE_RE` lists what Pandoc does read, so extend it when Pandoc reads a form it lacks, and check the form with `quarto pandoc --citeproc` first.
   It is off by default because an author-date style prints the same text inside the parentheses.
   Measured 2026-12-22 with both `true`: 402 hits among 1,093 locators in ten notes repositories, each one printed outside its citation by Pandoc.
+  With `web-parts` (off by default, gha#2476) it warns, whatever `fail` says, about an external link with no fragment in a sentence that names a section of that page, and about a link whose only fragment is `#:~:text=`.
+  It is off by default because no course repository was measured, and `annotation-gate` turns a warning into a failure.
+  `PART_RE` lists the wordings that name a part.
   The allow comment needs a reason: `<!-- check-citation-locators: allow: <reason> -->`.
   Its env vars use the `CCL_` prefix.
 - `check-chunk-options/` (Python, stdlib only, gha#2498, moved from Morrison-Lab/lds, lds#2956) flags an option line (`#|`, or the engine's own comment mark, such as `//|` in `{ojs}` and `--|` in `{sql}`) below the unbroken option block at the top of an executable chunk, which knitr and Quarto read as a comment, so the option is dropped with no warning.
@@ -2855,6 +2858,7 @@ CI runs it in the `swallowed-citations` job in `_selftest-content-checks.yml`, f
 the flagged forms (the lds#3923 cases, "&", `[-@key]`, a prefix, and one citation of several),
 the unflagged ones (a braced locator, a list, "and" in a prefix or between citations, a word holding "and", a link, a span, and a bracket spanning a line break),
 the locators Pandoc does and does not read whole under `whole-locator`, and that they pass without it,
+the web links that `web-parts` warns about and the ones it passes,
 the skips (fences, spans, comments, front matter, and the allow comment, whose reason is required),
 `main()`'s exit code with `fail` on (the default) or off, the diff scoping, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
 CI runs it in the `citation-locators` job in `_selftest-content-checks.yml`, followed by a whole-tree call over this repository and real
