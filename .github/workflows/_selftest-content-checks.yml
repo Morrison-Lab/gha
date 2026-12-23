@@ -9067,6 +9067,38 @@ jobs:
         with:
           whole-tree: 'true'
           globs: 'website/reference/check-citation-locators.qmd'
+      # A label Pandoc does not know passes by default and fails with
+      # whole-locator, so the second call proves the input arrived.
+      - name: Stage a page with an unread locator
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'It is derived there [@kingma2014auto, appendix B].' \
+            > _ci-citation-locators/page.qmd
+          git add -f _ci-citation-locators/page.qmd
+      - name: Check the unread locator without whole-locator
+        uses: ./check-citation-locators
+        with:
+          whole-tree: 'true'
+          globs: '_ci-citation-locators/**'
+      - name: Check it with whole-locator, expecting a failure
+        id: citation-locators-whole-expected-failure
+        continue-on-error: true
+        uses: ./check-citation-locators
+        with:
+          whole-locator: 'true'
+          whole-tree: 'true'
+          globs: '_ci-citation-locators/**'
+      - name: Assert the whole-locator call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.citation-locators-whole-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected whole-locator to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
       - name: Remove the staged files
         if: always()
         shell: bash

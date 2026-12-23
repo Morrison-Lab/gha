@@ -38,6 +38,15 @@ on:
           the render.
         type: boolean
         default: true
+      whole-locator:
+        description: >-
+          Also flag any other unbraced locator Pandoc does not read whole: a label
+          it does not know ("Appendix B", "equation 4", "Theorem 1"), or text after
+          the numbers ("Section 3.4, equation 3.41"). A numeric style prints that
+          text outside the citation's brackets. Off by default, since an
+          author-date style prints it inside the parentheses.
+        type: boolean
+        default: false
 
 jobs:
   check-citation-locators:
@@ -60,6 +69,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          whole-locator: ${{ inputs.whole-locator }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

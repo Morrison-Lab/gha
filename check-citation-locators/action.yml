@@ -9,6 +9,8 @@ description: >-
   prefixes, links, spans, code fences and spans, HTML comments and front
   matter. Scoped to lines a diff adds (an added line whose exact text was
   also deleted in the same diff counts as moved). Fails by default.
+  With `whole-locator`, also flags any other locator Pandoc does not read
+  whole, such as "Appendix B" or "Section 3.4, equation 3.41" (gha#2683).
 inputs:
   python-version:
     description: Python version to set up.
@@ -46,6 +48,14 @@ inputs:
       non-blocking). Defaults to 'true', since the stray text shows only
       in the render.
     default: 'true'
+  whole-locator:
+    description: >-
+      Also flag any other unbraced locator Pandoc does not read whole: a label
+      it does not know ("Appendix B", "equation 4", "Theorem 1"), or text after
+      the numbers ("Section 3.4, equation 3.41"). A numeric style prints that
+      text outside the citation's brackets. Off by default, since an
+      author-date style prints it inside the parentheses.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -62,4 +72,5 @@ runs:
         CCL_GLOBS: ${{ inputs.globs }}
         CCL_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CCL_FAIL: ${{ inputs.fail }}
+        CCL_WHOLE_LOCATOR: ${{ inputs.whole-locator }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-citation-locators.py"

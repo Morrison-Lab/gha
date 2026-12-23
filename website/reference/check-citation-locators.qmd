@@ -3,7 +3,8 @@ title: "check-citation-locators.yml"
 ---
 
 Diff-scoped check that flags a citation locator
-that "and" or "&" cuts in two.
+that "and" or "&" cuts in two,
+and, with `whole-locator`, any other locator Pandoc does not read whole.
 Pandoc reads a locator as a label followed by numbers, ranges, and commas,
 and ends it at the first word,
 so the rest of the locator becomes a suffix.
@@ -40,6 +41,38 @@ whose locator is not in braces and holds the word "and" or an "&".
 Each citation of a bracket that holds several,
 separated by `;`, is judged on its own.
 
+With `whole-locator: true`, it also flags any other locator
+that is not in braces and that Pandoc does not read whole:
+
+- a label Pandoc does not know, such as "Appendix B", "equation 4",
+  "Theorem 1", "Lecture 3", or a quoted section name.
+  `[@key, Appendix B]` prints as `[2], Appendix B`;
+- text after the numbers.
+  `[@key, Section 3.4, equation 3.41]`
+  prints as `[2, Sec. 3.4], equation 3.41`,
+  and `[@key, sections 3 to 5]` as `[2, Sec. 3] to 5`;
+- text after the key that is not a locator, or a space before the comma.
+  `[@key appendix B]` prints as `[2] appendix B`,
+  and `[@key , p. 3]` as `[2] , p. 3`.
+
+Braces fix each one, as in `[@key, {Appendix B}]`.
+
+The labels Pandoc reads are book, chapter, column, figure, folio, issue, line,
+note, opus, page, paragraph, part, section, sub verbo, verse, and volume,
+their plurals, and their abbreviations with a period ("sec.", "pp.", "Fig.").
+"Sec 3", with no period, is not one.
+A number is a word that holds a digit ("3", "A.2") or a Roman numeral ("iv"),
+so "Section A" is flagged and "Section A.2" is not.
+
+This rule is off by default,
+because an author-date style prints the same text inside the parentheses.
+Turn it on where the citation style is numeric.
+
+*Writers:* put any locator other than a known label and its numbers in braces.
+*Reviewers:* the check reads only added lines,
+so look at the rendered page
+for a locator that an older line leaves outside its brackets.
+
 ## What it does not flag
 
 - a braced locator, as in `[@key, {Chapter 1 and Section 2}]`;
@@ -70,10 +103,19 @@ The check blocks by default,
 because the stray text shows only in the render,
 where a reviewer of the source does not look.
 lds held 8 hits on 2026-12-12, each one a locator printed half outside its citation.
+With `whole-locator`, ten notes repositories held 402 hits
+among 1,093 locators on 2026-12-22, 187 of them in lds and 6 in dds.
+Pandoc printed every one of them outside its citation,
+and the check missed none that Pandoc did.
 
 ## Limitations
 
 - A citation bracket that spans a line break is not matched.
+- An in-text citation's locator, as in `@key [Appendix B]`, is not judged.
+- With `whole-locator`, a few rare forms that Pandoc reads whole
+  are flagged too, such as a page with no label
+  that does not start with a digit ("A3")
+  and a chain of ranges ("3--4--5").
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
 
@@ -84,6 +126,7 @@ lds held 8 hits on 2026-12-12, each one a locator printed half outside its citat
 | `globs`          | string  | `'*.qmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`           | boolean | `true`  | Fail the workflow when a locator cut in two is found. |
+| `whole-locator`  | boolean | `false` | Also flag any other unbraced locator Pandoc does not read whole, such as "Appendix B". |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -101,6 +144,8 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # citation locator in two, such as "[@key, Sections 1.1 and 4.1]", which
 # prints "[4, Sec. 1.1] and 4.1", with the tail outside the citation.
 # Fails by default.
+# With `whole-locator: true`, it also flags any other locator Pandoc does not
+# read whole, such as "[@key, Appendix B]", which prints "[4], Appendix B".
 # It needs only contents: read, granted on the job.
 name: Check citation locators
 
@@ -121,6 +166,7 @@ jobs:
       # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn only (defaults to true)
+      # whole-locator: true                     # also flag "Appendix B" and other text Pandoc drops from a locator
 ```
 
 See
