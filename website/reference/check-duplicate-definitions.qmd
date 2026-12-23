@@ -91,7 +91,8 @@ Every run prints how many files and divs it examined.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -100,21 +101,23 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 name: Check duplicate definitions
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-duplicate-definitions.yml@v3
-    # with:
-    #   sites: 'mcs mds pds'                 # earlier sites: a match fails
-    #   warn-sites: 'rme'                    # sibling sites: a match warns
-    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
-    #   fail: true                           # set false to warn only
-    #   whole-tree: true                     # check every div, not just a PR's
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # sites: 'mcs mds pds'                 # earlier sites: a match fails
+      # warn-sites: 'rme'                    # sibling sites: a match warns
+      # paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+      # fail: true                           # set false to warn only
 ```
 
 See
