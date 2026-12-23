@@ -294,7 +294,7 @@ def main() -> int:
                    f"showing the figure. Fix: {PLACEHOLDER_ADVICE}")
         else:
             msg = f"Interactive figure has no static version. Fix: {HTML_ONLY_ADVICE}"
-        print(f"::{severity} file={rel},line={f.line}::{msg}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{msg}")
     if not report.findings:
         print("Every examined interactive figure has a static version or a stated exemption.")
         return 0

@@ -514,7 +514,7 @@ def main() -> int:
     for rel, use, removed in report.findings:
         form = by_id.get(use.form) or macro_form(use.form.split(" ", 1)[1])
         message = format_removed_message(form) if removed else format_message(form)
-        print(f"::{severity} file={rel},line={use.line}::{message}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={use.line}::{message}")
     print(f"\n{len(report.findings)} use(s) of undefined notation.")
     return 1 if fail else 0
 

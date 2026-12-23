@@ -61,6 +61,7 @@
 
 import { readFileSync } from 'node:fs';
 import { compileIgnores, splitList, trackedFiles } from './_pathspec.mjs';
+import { escapeProperty } from "../check-common/annotations.mjs";
 
 // CommonMark allows at most three leading spaces before a block-level
 // construct; four or more opens an indented code block instead.
@@ -228,7 +229,7 @@ function report(findings, fail = true) {
   const level = fail ? 'error' : 'warning';
   for (const f of findings) {
     console.log(
-      `::${level} file=${f.path},line=${f.line}::A blank line ends the table above, and this block of ${f.rows} row(s) has no delimiter row of its own, so it renders as literal text. Remove the blank line, or give this block its own header and delimiter row: ${f.text}`
+      `::${level} file=${escapeProperty(f.path)},line=${f.line}::A blank line ends the table above, and this block of ${f.rows} row(s) has no delimiter row of its own, so it renders as literal text. Remove the blank line, or give this block its own header and delimiter row: ${f.text}`
     );
   }
 }

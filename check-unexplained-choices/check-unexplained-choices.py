@@ -264,7 +264,7 @@ def main() -> int:
     print(f"Examined {report.files} file(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
-        print(f"::{severity} file={rel},line={found.line}::{format_message(found.phrase)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase)}")
     if not report.findings:
         print("No unexplained analysis choice found.")
         return 0
