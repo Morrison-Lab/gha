@@ -38,6 +38,7 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from per_file.front_matter_formats import front_matter_formats  # noqa: E402
+from per_file.kept_frozen_page import kept_frozen_page  # noqa: E402
 from per_file.project_config import project_config  # noqa: E402
 from per_file.project_inputs import project_inputs  # noqa: E402
 from per_file.quarto_inspect import quarto_inspect  # noqa: E402
@@ -104,11 +105,12 @@ def main(argv):
                 continue
             print(f"::group::quarto render {rel} --to {fmt}", flush=True)
             started = time.monotonic()
-            code = subprocess.run(
-                ["quarto", "render", rel, "--to", fmt,
-                 "--output-dir", output_dir],
-                cwd=project, check=False,
-            ).returncode
+            with kept_frozen_page(project, rel, fmt):
+                code = subprocess.run(
+                    ["quarto", "render", rel, "--to", fmt,
+                     "--output-dir", output_dir],
+                    cwd=project, check=False,
+                ).returncode
             seconds = time.monotonic() - started
             print(f"Rendered {rel} --to {fmt} in {seconds:.0f} s", flush=True)
             print("::endgroup::", flush=True)
