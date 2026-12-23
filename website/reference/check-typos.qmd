@@ -33,9 +33,9 @@ a whole-tree scan.
 The CLI is installed from a pinned GitHub release rather than wrapping
 the official `crate-ci/typos` action, which has no line-level diff
 filter.
-Measured against crate-ci/typos v1.49.0 (released 2026-08-03; pin
-checked 2026-08-26): `--format json` exits 2 on findings and 0 when
-clean, and a filename typo has no `line_num` field.
+Measured against crate-ci/typos v1.52.2 (checked 2026-12-22):
+`--format json` exits 2 on findings and 0 when clean,
+and a filename typo has no `line_num` field.
 A filename finding is in scope only when the PR added or renamed that
 path; a content-only edit of a file whose misspelled name already
 existed is treated as pre-existing drift, same as an untouched file.
@@ -44,8 +44,8 @@ existed is treated as pre-existing drift, same as an untouched file.
 
 | Input | Type | Default | Description |
 | --- | --- | --- | --- |
-| `version` | string | `'1.49.0'` | crate-ci/typos release version to install (with or without the leading `v`). Bumping this requires bumping `checksums-sha256`. |
-| `checksums-sha256` | string | `'48bd2d58e02ce713b8c0f1aa239e68ee4f7d8c551013135806e6aed3938d9e10'` | Expected SHA-256 of the platform tarball. The default is linux x86_64 musl. |
+| `version` | string | `'1.52.2'` | crate-ci/typos release version to install (with or without the leading `v`). Bumping this version requires bumping `checksums-sha256`. |
+| `checksums-sha256` | string | `'3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93'` | Expected SHA-256 of the platform tarball. The default is linux x86_64 musl. |
 | `path` | string | `'.'` | Path to the repository root, relative to the workspace. |
 | `config` | string | `''` | Path (relative to `path`) to a typos config file. Empty lets typos auto-discover `_typos.toml`, `typos.toml`, or `.typos.toml`. A named but missing file is an error. |
 | `globs` | string | `''` | Space-separated git pathspecs of tracked files to check. Empty checks every tracked file typos would consider (recursive by default). |
