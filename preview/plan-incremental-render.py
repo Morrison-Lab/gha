@@ -10,7 +10,8 @@ restored from an earlier build, only the pages the PR can affect need to run
 again. The restored cache's key names the commit it was rendered from, so this
 script diffs that commit against `HEAD` (as `prune-stale-freeze.py` does) and
 lists the pages to re-render: each page that changed, plus each page that
-includes a changed file or names a changed non-page file, plus each page that
+includes a changed file or names a changed non-page file (itself or through a
+script, see `stale_names` in the pruner), plus each page that
 `PAGE_DEPENDENCIES` declares for a changed path. That covers a page that loads
 files the include walker cannot see, such as subfiles read with
 `knitr::knit_child()` from a path built at render time (lds#3825).
@@ -170,8 +171,7 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
             continue
 
     changed_abs = {(repo_root / path).resolve() for path in changed}
-    changed_names = {Path(path).name for path in changed
-                     if Path(path).suffix.lower() not in pruner.PAGE_SUFFIXES}
+    changed_names = pruner.stale_names(changed, repo_root)
 
     declared = set()
     for path in sorted(changed):

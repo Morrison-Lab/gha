@@ -19,9 +19,16 @@ results of each page that changed, along with every page that:
 - includes a changed file, directly or through another include; or
 - mentions the name of a changed file that is not itself a page, anywhere in
   its own source or its includes, which catches `read.csv("data/x.csv")`,
-  `source("R/f.R")` and the like.
+  `source("R/f.R")` and the like. A script that mentions a changed file
+  counts as changed too, however long the chain: a page that names
+  `use-torch.R` is stale when only the `import_torch.py` that script runs
+  has changed (Morrison-Lab/dds#76). `SCRIPT_SUFFIXES` lists what counts as a
+  script.
 
-The second rule over-matches on purpose: an unneeded re-execution costs
+A mention needs the file name. Code that loads a module without its extension,
+such as `import helper` for `helper.py`, is not followed.
+
+Matching names over-matches on purpose: an unneeded re-execution costs
 seconds, and a missed one publishes stale output.
 
 Every failure degrades toward re-executing more, never less. When the key
@@ -53,6 +60,11 @@ INCLUDE_RE = re.compile(
 )
 
 PAGE_SUFFIXES = {".qmd", ".rmd", ".ipynb", ".md"}
+# Files that can run or read another file on a page's behalf. Following every
+# kind of file instead is worse: `_quarto.yml` and `.gitignore` name most of a
+# repository, so nearly every change then re-runs the pages that name those.
+SCRIPT_SUFFIXES = {".r", ".py", ".jl", ".js", ".mjs", ".cjs", ".ts", ".lua",
+                   ".sh", ".bash", ".sql", ".stan"}
 SKIP_DIRS = {"renv", "node_modules"}
 
 
@@ -81,6 +93,51 @@ def changed_paths(source_sha, repo_root):
     if diff is None:
         return None
     return {line for line in diff.splitlines() if line}
+
+
+def script_texts(repo_root):
+    """Map each tracked script's path to its text.
+
+    A script that is not UTF-8 is still read, with the odd bytes replaced:
+    skipping it would drop the names it mentions, and keep a stale page.
+    """
+    listing = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=True
+    ).stdout
+    texts = {}
+    for name in os.fsdecode(listing).split("\0"):
+        path = Path(name)
+        if path.suffix.lower() not in SCRIPT_SUFFIXES or SKIP_DIRS & set(path.parts):
+            continue
+        try:
+            texts[path] = (repo_root / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue  # A dangling symlink: there is nothing to read.
+    return texts
+
+
+def stale_names(changed, repo_root):
+    """Names whose mention makes a page stale.
+
+    These are the names of the changed files, and of every script that
+    mentions one of them, directly or through another script.
+
+    Pages link to each other by file name, so matching a changed page's name
+    would invalidate every page that links to it. Pages and subfiles are
+    caught through the include graph instead.
+    """
+    names = {Path(path).name for path in changed
+             if Path(path).suffix.lower() not in PAGE_SUFFIXES}
+    unreached = script_texts(repo_root)
+    new = names
+    while new:
+        reached = [path for path, text in unreached.items()
+                   if any(name in text for name in new)]
+        for path in reached:
+            del unreached[path]
+        new = {path.name for path in reached} - names
+        names = names | new
+    return names
 
 
 def dependencies(page, project_dir, _seen=None, _top_dir=None):
@@ -143,7 +200,7 @@ def frozen_pages(freeze_dir, project_dir):
 
 
 def is_stale(deps, changed, changed_names):
-    """Whether any dependency changed, or names a changed file."""
+    """Whether any dependency changed, or mentions one of `changed_names`."""
     if deps & changed:
         return True
     for dep in deps:
@@ -220,11 +277,7 @@ def main():
         return 0
 
     changed_abs = {(repo_root / path).resolve() for path in changed}
-    # Pages link to each other by file name, so matching a changed page's
-    # name would invalidate every page that links to it. Pages and subfiles
-    # are caught through the include graph instead.
-    changed_names = {Path(path).name for path in changed
-                     if Path(path).suffix.lower() not in PAGE_SUFFIXES}
+    changed_names = stale_names(changed, repo_root)
 
     stale = []
     for page, frozen in sorted(frozen_pages(freeze_dir, project_dir).items()):

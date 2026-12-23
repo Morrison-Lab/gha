@@ -769,7 +769,8 @@ A label the build does not read, such as `ai-authored`, gets a concurrency group
 so it neither starts a build nor cancels one (gha#1998).
 So a caller needs no workflow-level `concurrency` group, and one that copies the build-label list goes stale when the list changes.
 After restoring the freeze cache, the build drops the frozen results of every
-page whose own file, included subfiles, or named data files changed since the
+page whose own file, included subfiles, or named files (named by the page, or
+by a script it names) changed since the
 cached render (`preview/prune-stale-freeze.py`), so `clear freezer` is no
 longer needed when only a subfile changed; `quarto-publish.yml` does the same
 when `freeze-cache` is on.
