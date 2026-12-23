@@ -144,6 +144,10 @@ check "folder check: a home that is a link" "$(folder_status "$work/home-link" "
 check "folder check: a sibling whose name starts like the home" "$(folder_status "$work/home" "$work/home2/w")" "0"
 check "folder check: a home of / holds nothing" "$(folder_status / /tmp/w)" "0"
 check "folder check: a folder with a space" "$(folder_status "$work/home" "$work/home/a b/w")" "1"
+mkdir "$work/no-realpath"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 1' > "$work/no-realpath/realpath"
+chmod +x "$work/no-realpath/realpath"
+check "folder check: a failing realpath does not fail it" "$(PATH="$work/no-realpath:$PATH" folder_status "$work/home" "$work/home/r")" "0"
 rm "$work/bin/gh"
 
 # pin-runner-path.sh copies .path into .env (gha#1341).

@@ -18,8 +18,11 @@ set -uo pipefail
 
 folder="${1:?name the work folder}"
 if [ "${RUNNER_ALLOW_HOME_WORK:-}" = 1 ] || [ -z "${HOME:-}" ]; then exit 0; fi
-real=$(realpath -m -- "$folder")
-home=$(realpath -m -- "$HOME")
+# A path that cannot be resolved must not stop a job, so it only warns.
+if ! real=$(realpath -m -- "$folder") || ! home=$(realpath -m -- "$HOME") || [ -z "$real" ] || [ -z "$home" ]; then
+  echo "::warning::Could not resolve the runner's work folder, $folder, or the home directory, so their places were not compared (gha#2325)."
+  exit 0
+fi
 # A home of "/", as some service accounts have, holds every folder.
 if [ "$home" = / ]; then exit 0; fi
 case "$real/" in
