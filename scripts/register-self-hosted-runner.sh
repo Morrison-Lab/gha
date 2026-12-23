@@ -34,7 +34,9 @@
 # Raising n later adds the new instances and leaves the existing ones alone.
 #
 # RUNNER_WORK_DIRECTORY (default /tmp/gha-work/<runner name>) is the local
-# folder the runner checks out into; see the comment where it is set.
+# folder the runner checks out into; see the comment where it is set. The script
+# refuses to configure or start a runner whose folder is under the home directory
+# (scripts/check-runner-work-folder.sh), unless RUNNER_ALLOW_HOME_WORK=1.
 #
 # The runner process is started with nohup and does not survive a reboot:
 # run this script again after one, or run it once with INSTALL_REBOOT_CRON=1 to
@@ -49,7 +51,7 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORG="${ORG:?set ORG to the organization name}"
 # The settings the caller chose, so the @reboot line can repeat them.
 forwarded=""
-for v in RUNNER_DIR RUNNER_NAME RUNNER_LABELS RUNNER_GROUP RUNNER_WORK_DIRECTORY; do
+for v in RUNNER_DIR RUNNER_NAME RUNNER_LABELS RUNNER_GROUP RUNNER_WORK_DIRECTORY RUNNER_ALLOW_HOME_WORK; do
   if [ -n "${!v:-}" ]; then forwarded+=" $v=$(printf '%q' "${!v}")"; fi
 done
 RUNNER_NAME="${RUNNER_NAME:-private-$(hostname -s)}"
@@ -132,13 +134,24 @@ fi
 for tool in gh jq; do
   command -v "$tool" > /dev/null || { echo "$tool is not installed" >&2; exit 1; }
 done
+
+# The work folder that a configured runner uses, as recorded in .runner.
+configured_work_folder() {
+  local folder
+  folder=$(jq -r .workFolder "$RUNNER_DIR/.runner")
+  case "$folder" in /*) echo "$folder" ;; *) echo "$RUNNER_DIR/$folder" ;; esac
+}
+
+if [ -f "$RUNNER_DIR/.runner" ]; then
+  bash "${SCRIPT_DIR}/check-runner-work-folder.sh" "$(configured_work_folder)" >&2 || exit 1
+else
+  bash "${SCRIPT_DIR}/check-runner-work-folder.sh" "$RUNNER_WORK_DIRECTORY" >&2 || exit 1
+fi
 gh auth status > /dev/null
 
 start_runner() {
-  # The runner's tool cache is <work folder>/_tool, as recorded in .runner for
-  # a runner configured earlier, so seed that one.
-  work=$(jq -r .workFolder "$RUNNER_DIR/.runner")
-  case "$work" in /*) ;; *) work="$RUNNER_DIR/$work" ;; esac
+  # The runner's tool cache is <work folder>/_tool, so seed that one.
+  work=$(configured_work_folder)
   RUNNER_DIR="$RUNNER_DIR" RUNNER_TOOL_CACHE="$work/_tool" \
     bash "${SCRIPT_DIR}/seed-runner-python-toolcache.sh" ||
     echo "warning: Python toolcache seeding failed; Python-based checks may fail" >&2

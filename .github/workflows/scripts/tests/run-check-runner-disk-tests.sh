@@ -97,5 +97,28 @@ echo x > "$odd/keep.txt"
 GITHUB_WORKSPACE="$odd" CHECK_DISK_DIRS="$work" CHECK_DISK_MIN_FREE_GB=0 RUNNER_TOOL_CACHE="$work/tc" bash "$script" > /dev/null || fail "an odd workspace should not fail the hook"
 [ -e "$odd/keep.txt" ] || fail "a folder outside the <work>/<repo>/<repo> layout should be kept"
 
+# A work folder under the home directory stops the job before anything is
+# touched (gha#2325).
+home_ws="$work/home/runner/_work/repo/repo"
+mkdir -p "$home_ws"
+echo x > "$home_ws/keep.txt"
+hook_from_home() {
+  env HOME="$work/home" GITHUB_WORKSPACE="$home_ws" CHECK_DISK_DIRS="$work" CHECK_DISK_MIN_FREE_GB=0 \
+    RUNNER_TOOL_CACHE="$work/tc" "$@" bash "$script"
+}
+out=$(hook_from_home)
+status=$?
+[ "$status" = 1 ] || fail "a work folder under the home should exit 1, got $status"
+case "$out" in *"::error::"*"$work/home/runner/_work, is under the home directory"*) ;; *) fail "the message should name the folder: $out" ;; esac
+[ -e "$home_ws/keep.txt" ] || fail "the refused job's workspace should not be touched"
+hook_from_home RUNNER_ALLOW_HOME_WORK=1 > /dev/null || fail "RUNNER_ALLOW_HOME_WORK=1 should allow a work folder under the home"
+# Without the new script, as in a half-updated checkout, the hook still runs.
+partial=$(mktemp -d)
+cp "$repo_root"/scripts/*.sh "$partial"
+rm "$partial/check-runner-work-folder.sh"
+HOME="$work/home" GITHUB_WORKSPACE="$home_ws" CHECK_DISK_DIRS="$work" CHECK_DISK_MIN_FREE_GB=0 RUNNER_TOOL_CACHE="$work/tc" \
+  bash "$partial/check-runner-disk.sh" > /dev/null 2>&1 || fail "a missing work folder check should not stop a job"
+rm -rf "$partial"
+
 [ "$failures" = 0 ] && echo "all check-runner-disk tests passed"
 exit "$failures"

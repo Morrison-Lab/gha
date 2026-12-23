@@ -98,7 +98,53 @@ check "crontab: created when none existed" "$(grep -c '^@reboot' "$work/crontab"
 # The helpers are called after the script cd-s into the runner directory, so their
 # path must be absolute; a relative one fails to find them.
 check "helpers: dirname of BASH_SOURCE appears only in SCRIPT_DIR" "$(grep -c 'dirname "${BASH_SOURCE' "$script")" "1"
-check "helpers: all five are called through SCRIPT_DIR" "$(grep -c '"${SCRIPT_DIR}/' "$script")" "5"
+check "helpers: every call goes through SCRIPT_DIR" "$(grep -c '"${SCRIPT_DIR}/' "$script")" "7"
+
+# A work folder under the home directory is refused before anything is
+# registered or started (gha#2325). The stub `gh` records that it was reached.
+cat > "$work/bin/gh" << 'STUB'
+#!/usr/bin/env bash
+echo "gh was reached"
+exit 7
+STUB
+chmod +x "$work/bin/gh"
+# real_run <env assignments...>: run past the dry-run exit; prints "refused",
+# "went on" or the whole output.
+real_run() {
+  local out
+  out=$(env -i PATH="$work/bin:$PATH" HOME="$work/home" ORG=Acme "$@" bash "$script" 2>&1) || true
+  case "$out" in
+    *"is under the home directory"*"gh was reached"*) echo "both: $out" ;;
+    *"is under the home directory"*) echo refused ;;
+    *) if [ -z "$out" ]; then echo "went on"; else echo "$out"; fi ;;
+  esac
+}
+check "work folder: a new runner under the home is refused" "$(real_run RUNNER_WORK_DIRECTORY="$work/home/_work")" "refused"
+check "work folder: the default is accepted" "$(real_run)" "went on"
+mkdir -p "$work/home/r"
+echo '{"agentName": "x", "workFolder": "_work"}' > "$work/home/r/.runner"
+check "work folder: a configured runner with the runner's default is refused" "$(real_run RUNNER_DIR="$work/home/r")" "refused"
+check "work folder: RUNNER_ALLOW_HOME_WORK=1 accepts it" "$(real_run RUNNER_DIR="$work/home/r" RUNNER_ALLOW_HOME_WORK=1)" "went on"
+echo '{"agentName": "x", "workFolder": "/tmp/gha-work/x"}' > "$work/home/r/.runner"
+check "work folder: a configured runner on local disk is accepted" "$(real_run RUNNER_DIR="$work/home/r")" "went on"
+
+# check-runner-work-folder.sh itself, with links on either side.
+folder_check="$repo_root/scripts/check-runner-work-folder.sh"
+# folder_status <home> <folder>: its exit status.
+folder_status() {
+  local rc=0
+  HOME="$1" bash "$folder_check" "$2" > /dev/null || rc=$?
+  echo "$rc"
+}
+ln -s "$work/home" "$work/home-link"
+ln -s "$work/home/r" "$work/work-link"
+check "folder check: the home itself" "$(folder_status "$work/home" "$work/home")" "1"
+check "folder check: a link into the home" "$(folder_status "$work/home" "$work/work-link")" "1"
+check "folder check: a home that is a link" "$(folder_status "$work/home-link" "$work/home/r")" "1"
+check "folder check: a sibling whose name starts like the home" "$(folder_status "$work/home" "$work/home2/w")" "0"
+check "folder check: a home of / holds nothing" "$(folder_status / /tmp/w)" "0"
+check "folder check: a folder with a space" "$(folder_status "$work/home" "$work/home/a b/w")" "1"
+rm "$work/bin/gh"
 
 # pin-runner-path.sh copies .path into .env (gha#1341).
 pin="$repo_root/scripts/pin-runner-path.sh"
