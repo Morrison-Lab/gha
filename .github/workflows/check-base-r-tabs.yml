@@ -30,6 +30,13 @@ on:
         description: Fail the workflow on a finding (else warnings only).
         type: boolean
         default: true
+      random-numbers:
+        description: >-
+          Warn about a tabset in which two languages draw random numbers and at
+          least one uses its own generator, not SyncRNG, so that the tabs show
+          different numbers (gha#2026). It never fails the run.
+        type: boolean
+        default: true
 
 jobs:
   check-base-r-tabs:
@@ -52,6 +59,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          random-numbers: ${{ inputs.random-numbers }}
           # On pull_request, HEAD^1 is the base tip GitHub built the merge ref on
           # (see check-one-div-per-subfile, gha#1007); on push there is no base.
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

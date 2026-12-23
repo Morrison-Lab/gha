@@ -25,6 +25,21 @@ A tabset whose R code has no base R counterpart can opt out with
 ``<!-- base-r-tab: none: reason -->`` anywhere inside the tabset; the reason
 is required.
 
+A second rule only warns, whatever ``CBR_FAIL`` says (``CBR_RANDOM_NUMBERS``,
+gha#2026): a tabset in which two languages each draw random numbers, and at
+least one of them with its own generator. The two tabs then show different
+numbers for the same analysis, and a seed does not help, since R's and
+Python's generators differ. The lab's rule (Morrison-Lab/psw#646) is to draw
+them with SyncRNG or a similar method.
+
+- A language draws when a tab with chunks that draw in that language only
+  calls a function ``DRAW_RES`` lists or uses SyncRNG. A tab that reads the other tab's values
+  (``r.x``, ``py$x``) or a data file draws nothing.
+- In diff mode the warning needs an added line that draws, so an edit
+  elsewhere in an old tabset gives none.
+- ``<!-- synced-rng: none: reason -->`` anywhere inside the tabset opts it
+  out; the reason is required.
+
 Configuration (environment variables, set by the composite action):
   CBR_BASE_REF    Git ref/SHA to diff against. Empty and not whole-tree => skip.
   CBR_GLOBS       Space-separated git pathspecs (default: '*.qmd').
@@ -32,6 +47,8 @@ Configuration (environment variables, set by the composite action):
                     skip, matched against the repo-relative path.
   CBR_FAIL        "false" => warnings only; default "true" => exit 1.
   CBR_WHOLE_TREE  "true" => scan every tracked matching file in full.
+  CBR_RANDOM_NUMBERS  "false" => no warning about unsynchronized draws;
+                  default "true".
 """
 
 import os
@@ -55,6 +72,36 @@ HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
 TIDY_RE = re.compile(r"^R\s*\(\s*tidymodels\s*\)$", re.IGNORECASE)
 BASE_RE = re.compile(r"^(R|base R|R\s*\(\s*base(\s+R)?\s*\))$", re.IGNORECASE)
 OPT_OUT_RE = re.compile(r"<!--\s*base-r-tab:\s*none:\s*\S[^>]*-->")
+SYNC_OPT_OUT_RE = re.compile(r"<!--\s*synced-rng:\s*none:\s*[^\s>-][^>]*-->")
+SYNC_RE = re.compile(r"SyncRNG", re.IGNORECASE)
+# The language of an executed chunk: ``{r}``, ``{webr-r}``, ``{python}``,
+# ``{pyodide-python}``, ``{pyodide}``, ``{julia}``.
+CHUNK_RE = re.compile(r"^\{(?:webr-)?(r)\b|^\{(?:pyodide-)?(python)\b|^\{(pyodide)\b|^\{(julia)\b")
+_CALL = r"\s*\("
+# What draws, or seeds, with a language's own generator.
+DRAW_RES = {
+    "R": re.compile(
+        r"\bset\.seed" + _CALL
+        + r"|(?<![\w.$@])(?:sample(?:\.int|_n|_frac)?|slice_sample"
+          r"|r(?:norm|unif|binom|nbinom|pois|exp|gamma|beta|t|chisq|f|cauchy|geom|hyper"
+          r"|logis|lnorm|weibull|multinom|signrank|wilcox|mvnorm)"
+          r"|initial_(?:time_)?split|validation_split|vfold_cv|group_vfold_cv|mc_cv"
+          r"|bootstraps|createDataPartition|createFolds)" + _CALL),
+    "Python": re.compile(
+        r"\b(?:np|numpy)\.random\.\w+" + _CALL + r"|\bdefault_rng" + _CALL
+        + r"|\brandom_state\s*=\s*(?!None\b)|\.sample" + _CALL
+        + r"|(?<![\w.])random\.(?:seed|random|randint|randrange|uniform|gauss|normalvariate"
+          r"|choices?|sample|shuffle)" + _CALL
+        + r"|\.rvs" + _CALL + r"|\btorch\.(?:manual_seed|randn?|randint|randperm)" + _CALL),
+    "Julia": re.compile(
+        r"\bRandom\.seed!|\b(?:rand|randn|randperm|shuffle!?)" + _CALL
+        + r"|\b(?:MersenneTwister|Xoshiro|StableRNG)" + _CALL),
+}
+# A call of train_test_split, which draws unless it says shuffle=False.
+SPLIT_RE = re.compile(r"\btrain_test_split\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)?")
+STRING_RE = re.compile(r"""(["'])(?:\\.|(?!\1)[^\\])*\1""")
+SYNC_ADVICE = ("draw them with SyncRNG in every tab, or draw once and share the values "
+               "(a data file, or reticulate)")
 ATTR_RE = re.compile(r"\s*\{[^}]*\}\s*$")
 
 
@@ -141,6 +188,88 @@ def missing_base_r(lines: List[str]) -> List[Tuple[int, int, int]]:
     return out
 
 
+def language(info: str) -> Optional[str]:
+    """The language of the chunk a fence's info string opens, or None."""
+    chunk = CHUNK_RE.match(info.strip())
+    if chunk is None:
+        return None
+    return "R" if chunk.group(1) else "Julia" if chunk.group(4) else "Python"
+
+
+def code_only(line: str) -> str:
+    """A line of code without its strings' text and its comment."""
+    return STRING_RE.sub(r"\1\1", line).split("#")[0]
+
+
+def draws_natively(code: str, lang: str, rest: List[str]) -> bool:
+    """Whether a line of code draws with the language's own generator.
+
+    ``rest`` is the code from that line on, since a ``train_test_split`` that
+    says ``shuffle=False`` further down draws nothing."""
+    if DRAW_RES[lang].search(code):
+        return True
+    return lang == "Python" and any(
+        not re.search(r"\bshuffle\s*=\s*False\b", call.group(0))
+        for call in [SPLIT_RE.search("\n".join(rest))]
+        if call and call.start() < len(code))
+
+
+def draws(lines: List[str], tabset: Tabset) -> Dict[str, List[int]]:
+    """Per language that draws random numbers in ``tabset``, the lines that
+    draw with its own generator: an empty list when it draws with SyncRNG.
+
+    Only a tab that draws in one language counts. One that draws in two, such
+    as an exercise with its own language tabset, has no single language to
+    compare with the next tab, and a nested tabset is judged on its own."""
+    heads = [number for number, _text in tabset.tabs]
+    tabs: List[Dict[str, List[int]]] = [{} for _head in heads]
+    synced: Set[str] = set()
+    fence: Optional[str] = None
+    lang: Optional[str] = None
+    for number in range(tabset.start, tabset.end + 1):
+        raw = lines[number - 1]
+        mark = FENCE_RE.match(raw)
+        if fence is None:
+            if mark:
+                fence, lang = mark.group(1), language(mark.group(2))
+            continue
+        if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+            fence = lang = None
+            continue
+        tab = sum(head < number for head in heads) - 1
+        if lang is None or tab < 0:
+            continue
+        code = code_only(raw)
+        if SYNC_RE.search(code):
+            synced.add(lang)
+            tabs[tab].setdefault(lang, [])
+        elif draws_natively(code, lang, [code_only(x) for x in lines[number - 1:tabset.end]]):
+            tabs[tab].setdefault(lang, []).append(number)
+    found: Dict[str, List[int]] = {}
+    for tab_draws in tabs:
+        if len(tab_draws) == 1:
+            for name, numbers in tab_draws.items():
+                found.setdefault(name, []).extend([] if name in synced else numbers)
+    return dict(sorted(found.items()))
+
+
+def unsynced(lines: List[str], keep: Optional[Set[int]]) -> List[Tuple[int, str]]:
+    """``(line that draws, languages)`` per tabset whose languages draw
+    different random numbers. With ``keep``, that line is one of ``keep``."""
+    out: List[Tuple[int, str]] = []
+    for tabset in tabsets(lines):
+        if any(SYNC_OPT_OUT_RE.search(raw) for raw in lines[tabset.start - 1:tabset.end]):
+            continue
+        by_language = draws(lines, tabset)
+        if len(by_language) < 2:
+            continue
+        hits = sorted(n for numbers in by_language.values() for n in numbers
+                      if keep is None or n in keep)
+        if hits:
+            out.append((hits[0], " and ".join(by_language)))
+    return out
+
+
 def added_lines(diff: str) -> Dict[str, Set[int]]:
     """New line numbers per path from ``git diff -U0`` output, moved ones left out."""
     return diffscope.new_lines(diff)
@@ -182,7 +311,8 @@ def main() -> int:
         print(f"{level}Skipping the base R tab check for this run ({reason}).")
         return 0
     severity = "error" if fail else "warning"
-    findings = 0
+    random_numbers = _flag("CBR_RANDOM_NUMBERS", True)
+    findings = different = 0
     for rel in sorted(wanted):
         try:
             with open(rel, encoding="utf-8", errors="replace") as handle:
@@ -197,7 +327,14 @@ def main() -> int:
             print(f"::{severity} file={diffscope.escape_property(rel)},line={heading}::Tabset has an "
                   f"\"R (tidymodels)\" tab and no base R tab. Fix: {ADVICE}, "
                   f"or opt out with <!-- base-r-tab: none: reason -->.")
+        for number, languages in unsynced(lines, keep) if random_numbers else []:
+            different += 1
+            print(f"::warning file={diffscope.escape_property(rel)},line={number}::The {languages} tabs "
+                  f"draw different random numbers, whatever their seeds (psw#646). "
+                  f"Fix: {SYNC_ADVICE}, or opt out with <!-- synced-rng: none: reason -->.")
     print(f"Examined {len(wanted)} file(s); {findings} tabset(s) without a base R tab flagged.")
+    if different:
+        print(f"{different} tabset(s) whose languages draw different random numbers.")
     return 1 if findings and fail else 0
 
 
