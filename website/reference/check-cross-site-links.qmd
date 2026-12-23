@@ -1,0 +1,150 @@
+---
+title: "check-cross-site-links.yml"
+---
+
+Diff-scoped check that flags a link to a label on another lab site
+when the link uses the full address,
+and suggests the short form.
+
+| Form | Link |
+| ---- | ---- |
+| Full address | `[function](https://morrison-lab.github.io/mcs/chapters/functions.html#def-function)` |
+| Short form | `[function](@mcs:def-function)` |
+
+The full address breaks, or leads to a redirect,
+when the label moves to another page.
+The short form is read by `cross-site-xrefs.lua`,
+a filter in the [qwx](https://github.com/Morrison-Lab/qwx) Quarto extension.
+At each render the filter looks the label up in the `anchor-index.json` file
+that the other site publishes, and links to the page that holds it.
+
+Ezra asked for this check on 2026-12-23
+([#2758](https://github.com/Morrison-Lab/gha/issues/2758)).
+
+## What it flags
+
+The check reads the lines a pull request adds to `.qmd` files.
+It flags the target of a Markdown link,
+or of a reference definition (`[key]: https://...`),
+when all of these hold:
+
+- The page's Quarto project loads the filter.
+  The check reads every `_quarto*.yml` file at the project's root,
+  the `_metadata.yml` files between there and the page,
+  and the page's own front matter.
+  An entry counts when it names `cross-site-xrefs.lua` or the qwx extension.
+- The other site publishes an anchor index, and the index holds the label.
+- The address names the page that the index names,
+  or the label starts with a Quarto prefix such as `def-`, `fig-`, or `sec-`.
+  Two pages can each have a heading with the same automatic id,
+  so for such an id on a different page, the check stays quiet.
+
+Each finding gives the exact replacement.
+When the label has moved, the finding also names its new page.
+
+## What passes
+
+- a link to the site's own pages;
+- a link with no label, or to a label with no hyphen,
+  which the filter does not read;
+- a link to a pull request preview or to a slide deck;
+- an address in a quoted attribute, such as a div's `title=`;
+- code fences, code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-cross-site-links: allow: <reason> -->`.
+  The reason is required.
+
+Writers: link another lab site as `[text](@site:id)`,
+or write `@site:id` alone for a numbered reference
+such as "Definition 1 in Functions".
+Reviewers: check that the suggested label is the one the sentence means,
+since a link that led to the wrong place before still does.
+
+## Why it warns
+
+Measured 2026-12-23 with `whole-tree: true`:
+
+| Site | Links flagged | Moved |
+| ---- | ------------- | ----- |
+| lds | 6,223 | 1,349 |
+| csci201 | 1,132 | 97 |
+| sds | 870 | 89 |
+| pds | 786 | 192 |
+| vcods | 738 | 166 |
+| mds | 387 | 279 |
+| psw | 330 | 7 |
+| lads | 300 | 160 |
+| csci481 | 127 | 0 |
+| dsc | 4 | 0 |
+| Total | 10,897 | 2,339 |
+
+The check flagged nothing in psc,
+and nothing in dds, ids, or rme, which do not load the filter.
+
+"Moved" counts the links whose label now sits on a page
+other than the one in the address.
+The check warns by default while pull requests try it out.
+
+## Scope
+
+Only lines a pull request adds are reported, so existing links are not swept.
+A line moved without a change does not count.
+A line whose only change is to a link does count,
+unlike in the other diff-scoped checks,
+because the link is what this check judges.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+When another site's index cannot be read, the check says so in a warning.
+A site that publishes no index gets a line in the log and no warning.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `index-url`      | string  | `'https://morrison-lab.github.io/{site}/anchor-index.json'` | URL template for a site's anchor index, with `{site}`. |
+| `fail`           | boolean | `false` | Fail the workflow when a full address is found. By default it warns only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-cross-site-links.yml in your repo.
+# Diff-scoped check: flags a link to a label on another lab site that uses the
+# full address, on lines a PR adds, and suggests the short form that the
+# cross-site-xrefs.lua filter reads, such as `[function](@mcs:def-function)`.
+# Quiet in a project that does not load that filter. Warns by default.
+# It needs only contents: read, granted on the job.
+name: Check cross-site links
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-cross-site-links.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: true                              # block instead of warn (defaults to false)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-cross-site-links.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-cross-site-links.yml)
+for the full caller stub.
