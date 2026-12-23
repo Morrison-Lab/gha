@@ -5,7 +5,7 @@ description: >-
   `\sum_{i=1}^n` where `\sumin` exists. The expansions are read from the
   single-line `\providecommand`, `\newcommand`, `\renewcommand` and `\def`
   definitions of a macros file (default `latex-macros/macros.qmd`) whose body is
-  structured enough to recognise (at least four tokens, not an alias); a
+  structured enough to recognise (at least four tokens, or a sequence of other macros); a
   missing file skips the check with a warning. A `#1` in a body becomes a
   wildcard. Skips code fences and spans, HTML comments, front matter, a line
   that already uses the macro, a macro's own definition, and a line carrying,

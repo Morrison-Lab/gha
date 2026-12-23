@@ -128,6 +128,7 @@ runs:
         # the same resolution report-gemini-failure uses.
         CLASSIFY_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/classify-opencode-run.sh
         SUPPORT_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/check_opencode_support.py
+        SUMMARY_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/drop_opencode_summary.py
         FENCE_TRUNCATE_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/fence-and-truncate.sh
         MENTIONS_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/quote-mentions.py
         # GitHub caps comments at 65,536 characters. A review near this
@@ -141,7 +142,13 @@ runs:
         # shellcheck source=../../workflows/scripts/fence-and-truncate.sh
         source "$FENCE_TRUNCATE_SCRIPT"
 
+        unfinished=0
         if [[ -f "$REVIEW_FILE" ]]; then
+          # The CLI prints the model's summary of its own work with the
+          # review, and a merge gate can read a verdict in it (gha#2689).
+          cleaned_file="$(mktemp)"
+          unfinished="$(python3 "$SUMMARY_SCRIPT" "$REVIEW_FILE" "$cleaned_file" | sed -n 's/^unfinished=//p')"
+          REVIEW_FILE="$cleaned_file"
           # BSD/macOS wc pads with leading spaces, and classify-opencode-run
           # validates its argv as ^[0-9]+$ -- strip so a padded count is not
           # rejected as non-numeric (gha#691; same class as gha#688).
@@ -174,7 +181,7 @@ runs:
           if [[ -n "$NAMES_FILE" && -f "$NAMES_FILE" ]]; then
             names_arg="$NAMES_FILE"
           fi
-          support="$(python3 "$SUPPORT_SCRIPT" "$REVIEW_FILE" "$names_arg" "$DIFF_TRUNCATED")"
+          support="$(python3 "$SUPPORT_SCRIPT" "$REVIEW_FILE" "$names_arg" "$DIFF_TRUNCATED" "$unfinished")"
           refusal="$(sed -n '1s/^refusal=//p' <<<"$support")"
           coverage="$(sed -n '2s/^coverage=//p' <<<"$support")"
           if [[ -n "$refusal" ]]; then

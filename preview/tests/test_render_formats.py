@@ -182,7 +182,7 @@ def test_incremental_render_leaves_no_frozen_result(tmp_path, render_script):
 
 def test_preview_and_publish_share_the_incremental_cache_prefix():
     prefix = "quarto-incremental-v2-${{ runner.os }}-"
-    for action, uses in (("preview", 4), ("quarto-publish", 1)):
+    for action, uses in (("preview", 4), ("quarto-publish", 4)):
         text = (REPO_ROOT / action / "action.yml").read_text(encoding="utf-8")
         assert text.count(prefix) == uses
         assert text.count("quarto-incremental-${{") == 0

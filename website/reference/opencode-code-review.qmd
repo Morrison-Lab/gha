@@ -6,7 +6,7 @@ Read-only OpenCode PR code review, run through the
 [opencode](https://opencode.ai) CLI headless.
 The agent receives the PR diff as an attachment and may read the checked-out
 repository for context; it runs with file edits, shell commands, web
-fetches, and paths outside the checkout denied,
+fetches, web searches, `.env` files, and paths outside the checkout denied,
 so the workflow itself posts whatever review the model produces.
 
 The default caller stub is `workflow_dispatch`-triggered.
@@ -150,6 +150,8 @@ A finished run is refused as failed in these cases
   before the model saw it;
 - it reads as clean, but an assessment is empty, repeats the prompt's example,
   has fewer than six distinct words, or matches the other assessment;
+- it reads as clean, but the model's own summary after it says work was left
+  (see below);
 - it reads as clean, but names none of the changed files.
 
 The refused text stays in the comment, folded and fenced,
@@ -162,6 +164,14 @@ Any other verdict is held to the clean rules.
 A posted review's last line says how many of the changed files it names,
 such as `names 3 of 11 changed files`:
 read a clean review of a large pull request with a low count as a partial read.
+
+When a run fills the model's context, OpenCode has the model summarize
+its work so far and prints that summary with the review.
+The workflow leaves such a summary out of the comment,
+with any closing words after it, and writes both to the run log
+([gha#2689](https://github.com/Morrison-Lab/gha/issues/2689)).
+A clean review stands only if a summary printed after it
+gives "(none)" as its active and blocked work.
 
 A missing API key skips with an `OpenCode review skipped` notice instead.
 
