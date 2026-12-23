@@ -244,6 +244,45 @@ if [[ "$limit_error" != *'(fb) reached a usage limit.'*'Free usage limit reached
   echo "FAIL [limitall]: got review-error.log: $limit_error" >&2
   exit 1
 fi
+# psw#908: the run reports the limit so the review is waived, with the
+# CLI's reason and no link; the retry onto the fallback model is a notice,
+# since a warning reddens a caller's annotation-gate.
+if ! grep -qx 'limited=true' "$tmp/gho-limitall.txt" ||
+   ! grep -qx 'limit-reason="AI_APICallError: Free usage limit reached. Details: (link)"' "$tmp/gho-limitall.txt"; then
+  echo "FAIL [limitall]: want limited=true and the reason, got: $(cat "$tmp/gho-limitall.txt")" >&2
+  exit 1
+fi
+if ! grep -q '^::notice::OpenCode attempt 1/3 reached a usage limit; retrying with fb\.$' "$tmp/out-limitall.txt" ||
+   grep -q '^::warning::.*usage limit' "$tmp/out-limitall.txt"; then
+  echo "FAIL [limitall]: the usage-limit retry must be a notice:" >&2
+  sed 's/^/    /' "$tmp/out-limitall.txt" >&2
+  exit 1
+fi
+echo "pass [limitall-waiver]"
+
+# With no fallback model the first limit ends the run, and is waived too.
+printf 'limit\n' > "$tmp/s-limitnofb.tsv"
+STALL=60 run_scenario limitnofb 3 "$tmp/s-limitnofb.tsv"
+assert_outputs limitnofb 124 1
+if ! grep -qx 'limited=true' "$tmp/gho-limitnofb.txt"; then
+  echo "FAIL [limitnofb]: want limited=true, got: $(cat "$tmp/gho-limitnofb.txt")" >&2
+  exit 1
+fi
+
+# A limit on the first model that the fallback recovers from is a review,
+# not a waiver; neither is a hang or an ordinary failure.
+for name in limit hangall auth clean; do
+  if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+# A hang keeps its warning.
+if ! grep -q '^::warning::OpenCode attempt 1/3 hung' "$tmp/out-hangall.txt"; then
+  echo "FAIL [hangall]: the hang retry must stay a warning" >&2
+  exit 1
+fi
+echo "pass [limited-false]"
 
 # A limit reached after the stall window has passed is caught too.
 printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"
