@@ -3374,6 +3374,11 @@ And a named-but-missing `config`/`allowlist-file` is an error rather than a
 silent fall back to the default ruleset -- a typo'd path must not read as "no
 allowlist".
 
+`check-secrets/tests/test-generated-config.sh` runs the real gitleaks under
+the generated config, as a step of the `secrets` job, since the text of the TOML
+does not show what gitleaks makes of it: an allowlist's `paths` and `regexes`
+are alternatives unless the table sets `condition = "AND"` (gha#2116).
+
 `check-secrets/tests/test-scan-secrets.sh` covers the other half, and exists
 because the `secrets` job structurally cannot.
 That job runs against this repo's own history, which is clean by design and by

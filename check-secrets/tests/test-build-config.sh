@@ -93,7 +93,7 @@ new_case "no inputs extends the default ruleset"
 run_build
 assert_status 0
 assert_contains "useDefault = true" "default extend"
-assert_not_contains "paths = [" "no paths-ignore allowlist emitted"
+assert_not_contains "check-secrets paths-ignore input" "no paths-ignore allowlist emitted"
 assert_not_contains 'regexTarget = "match"' "no allowlist-file allowlist emitted"
 
 # gha#2113: a BibTeX key (such as abramson2021algebra) passed to gha's own
@@ -108,18 +108,25 @@ assert_status 0
 assert_contains 'regexTarget = "line"' "line target"
 bib_regex='^\s*(bib-)?exclude-keys\s*:'
 assert_contains "'''$bib_regex'''," "anchored exclude-keys regex"
-# The regex means the same in PCRE as in Go's RE2, so check what it does and
-# does not suppress against representative lines.
+# gha#2116: without the AND, gitleaks reads `paths` and `regexes` as
+# alternatives, and `paths` alone would suppress every finding in a workflow.
+assert_contains 'condition = "AND"' "both criteria must hold"
+assert_contains "paths = ['''^\\.github/(workflows|actions)/''']" "workflow and action files only"
+# Check what the regex does and does not suppress against representative lines.
+# BSD grep has no -P, so spell `\s` the POSIX way, which means the same here.
+# grep exits 1 for no match and 2 for an error; the second loop asks for exactly
+# 1, so that a grep that cannot run the regex fails it rather than passing it.
+bib_ere="${bib_regex//\\s/[[:space:]]}"
 for line in '      exclude-keys: x' \
   'bib-exclude-keys: y' '  exclude-keys : a, b'; do
-  printf '%s\n' "$line" | grep -qP -- "$bib_regex" \
+  printf '%s\n' "$line" | grep -qE -- "$bib_ere" \
     || fail "should suppress: $line"
 done
 for line in '      api-key: exclude-keys: x' '# see exclude-keys: below' \
   '      my-exclude-keys: x' '      exclude-keys-extra: x'; do
-  if printf '%s\n' "$line" | grep -qP -- "$bib_regex"; then
-    fail "should NOT suppress: $line"
-  fi
+  printf '%s\n' "$line" | grep -qE -- "$bib_ere"
+  grep_status=$?
+  [ "$grep_status" -eq 1 ] || fail "should NOT suppress (grep exit $grep_status): $line"
 done
 
 new_case "paths-ignore becomes a paths allowlist, split on commas and newlines"

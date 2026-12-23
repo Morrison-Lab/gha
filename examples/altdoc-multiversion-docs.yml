@@ -91,6 +91,9 @@ jobs:
       # legacy-paths: main=dev      # redirect retired version dirs, e.g. a
       #                             # site that used to publish the default
       #                             # branch's docs to /main/ instead of /dev/
+      # legacy-base-urls: https://old-owner.example.org/repo/
+      #                             # the site's former address, to replace
+      #                             # in the rendered pages
       # root-landing-target: latest-tag
       #                             # pin the site root's redirect to the
       #                             # released docs, instead of letting each

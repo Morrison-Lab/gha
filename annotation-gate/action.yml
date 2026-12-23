@@ -53,7 +53,9 @@ inputs:
       dispatched from the default branch for a fork: each is standing policy
       (gha#2232), and the warnings the OpenCode review emits when an attempt
       hangs, reaches a usage limit, or drops, and it tries again: a review that
-      never succeeds still fails its own job (gha#2634).
+      never succeeds still fails its own job (gha#2634), and the notice GitHub
+      puts on a job that uses a hosted macOS runner while those runners are
+      short: it reports the queue, not the job (gha#2695).
     default: |
       The ubuntu-latest label will migrate to
       Node\.js \d+ is deprecated\. The following actions target Node
@@ -90,6 +92,7 @@ inputs:
       ^PR #\d+ is from a fork \(.+\); dispatching\b
       ^OpenCode attempt \d+/\d+ .+; retrying( with \S+)?\.$
       ^OpenCode review waived: the account's usage limit was reached\.$
+      ^Due to capacity constraints, jobs targeting macOS \S+ runners may experience longer queue times\.$
   job-name:
     description: >-
       Optional extra name prefix of a job to skip. The gate's own job is always

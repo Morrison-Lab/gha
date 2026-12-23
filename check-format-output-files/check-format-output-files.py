@@ -8,32 +8,38 @@ matter does not list FORMAT, and names the output after the page. A page
 with no ``revealjs`` entry therefore writes its deck to ``<stem>.html``,
 replacing the notes page (mds ``linear-algebra.html``, 2026-10-28).
 
-For each page with front matter, and each format in ``CFO_FORMATS``
+For each page, and each format in ``CFO_FORMATS``
 (default ``revealjs pdf docx``), the page must:
 
 - list the format under ``format:``; and
 - give that entry an ``output-file`` (so it cannot reuse the HTML name).
+  Quarto reads the key only directly under the entry, not deeper.
 
-A page with front matter but no ``format:`` key is flagged too.
+A page with no ``format:`` key, or with no front matter at all, is flagged too,
+since ``--to`` renders it as well. So is a page that opens with a byte order
+mark, because Quarto 1.8 does not read the front matter after one (gha#1299).
 A page that sets ``redirect-stub: true`` or ``html-only: true`` in its
 front matter is exempt.
 It is an html-only redirect, and the per-format publish skips it for other
-formats. Pages whose
-names start with ``_`` (subfiles) and ``_extensions/**`` are skipped.
+formats. The files that a Quarto project leaves out are skipped: any file or
+directory whose name starts with ``_`` or ``.``, and a ``README``.
 ``action.yml`` sets the ``CFO_*`` environment variables the script reads.
 """
 
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 
 DEFAULT_FORMATS = "revealjs pdf docx"
-DEFAULT_IGNORE = "_extensions/**"
+# The ignore list of Quarto's projectHiddenIgnoreGlob, for .qmd files.
+DEFAULT_IGNORE = "**/_* **/_*/** **/.* **/.*/** **/README.qmd"
+BOM = "\ufeff"
+KEY = re.compile(r"""^\s*(?:"([^"]+)"|'([^']+)'|([\w.+-]+))\s*:(?:\s+(.*))?$""")
 
 
 class Finding(NamedTuple):
@@ -42,71 +48,157 @@ class Finding(NamedTuple):
     message: str
 
 
-def front_matter(lines: List[str]) -> Optional[List[str]]:
-    """Return the YAML front matter lines, or None when there is none."""
-    if not lines or lines[0].strip() != "---":
-        return None
-    for i in range(1, len(lines)):
-        if lines[i].strip() in ("---", "..."):
-            return lines[1:i]
+def front_matter(lines: List[str]) -> Optional[Tuple[int, List[str]]]:
+    """The first metadata block, as (0-based index of its first line, lines).
+
+    Quarto reads a block below other text too, unless a blank line follows its
+    ``---`` or it stands inside a code fence or an HTML comment. None when the
+    page has no such block.
+    """
+    fence = None
+    in_comment = False
+    for i, raw in enumerate(lines):
+        text = raw.strip()
+        mark = re.match(r"(`{3,}|~{3,})(.*)$", text)
+        if not fence and (in_comment or "<!--" in text):
+            in_comment = text.rfind("-->") < (text.rfind("<!--") if "<!--" in text else 0)
+        elif fence:
+            if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+                fence = None
+        elif mark:
+            fence = mark.group(1)
+        elif raw.rstrip() == "---" and i + 1 < len(lines) and lines[i + 1].strip():
+            for j in range(i + 1, len(lines)):
+                if lines[j].rstrip() in ("---", "..."):
+                    return i + 1, lines[i + 1:j]
     return None
 
 
-def is_redirect_stub(fm: List[str]) -> bool:
-    """True when the front matter sets ``redirect-stub`` or ``html-only`` true."""
-    return any(re.match(r"^(?:redirect-stub|html-only)\s*:\s*[\"']?true[\"']?\s*(#.*)?$", raw)
+def is_redirect_stub(offset: int, fm: List[str]) -> bool:
+    """True when the front matter sets ``redirect-stub`` or ``html-only`` true.
+
+    The publish (quarto-publish/redirect-stubs.py) looks only at front matter
+    on the page's first line, so a stub lower down is still rendered.
+    """
+    return offset == 1 and any(re.match(r"^(?:redirect-stub|html-only)\s*:\s*[\"']?true[\"']?\s*(#.*)?$", raw)
                for raw in fm)
 
 
-def parse_formats(fm: List[str]) -> Optional[Dict[str, Dict]]:
-    """Map each ``format:`` entry to {line, output_file}; None if no ``format:``."""
-    start = None
-    for i, raw in enumerate(fm):
-        if re.match(r"^format\s*:", raw):
-            start = i
-            break
-    if start is None:
-        return None
-    formats: Dict[str, Dict] = {}
-    flow = re.match(r"^format\s*:\s*\{(.*)\}\s*$", fm[start])
-    if flow:
-        for name, body in re.findall(r"""["']?([\w-]+)["']?\s*:\s*(\{[^{}]*\}|[^,{}]*)""", flow.group(1)):
-            formats[name] = {"line": start + 2, "output_file": "output-file" in body}
-        return formats
-    entry_indent = None
-    current = None
-    for i in range(start + 1, len(fm)):
-        raw = fm[i]
+def uncomment(text: str) -> str:
+    """``text`` without its YAML comments (a ``#`` at the start or after a space)."""
+    return re.sub(r"""("[^"\n]*"|'[^'\n]*')|(?:^|(?<=\s))#[^\n]*""",
+                  lambda m: m.group(1) or "", text, flags=re.M).strip()
+
+
+def without_anchor(text: str) -> str:
+    """``text`` without the YAML anchor (``&name``) or tag (``!name``) it opens with."""
+    return re.sub(r"^\s*(?:[&!][^\s,{}\[\]]*[ \t]*)+", "", text)
+
+
+def flow_mapping(text: str) -> Dict[str, str]:
+    """Each key of a ``{...}`` mapping and the text of its value."""
+    parts, depth, quote = [""], 0, ""
+    for char in text:
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "\"'":
+            quote = char
+        elif char in "{[":
+            depth += 1
+            if depth == 1:
+                continue
+        elif char in "}]":
+            depth -= 1
+            if depth == 0:
+                break
+        elif char == "," and depth == 1:
+            parts.append("")
+            continue
+        parts[-1] += char
+    keys = (KEY.match(" ".join(part.split())) for part in parts)
+    return {k.group(1) or k.group(2) or k.group(3): (k.group(4) or "").strip()
+            for k in keys if k}
+
+
+def block_mapping(lines: List[str]) -> Dict[str, Tuple[int, str]]:
+    """Each top key of indented YAML: the 0-based index of its line, and its value.
+
+    The value holds what follows the colon and the more deeply indented lines
+    below it, so a nested key never reads as a top one.
+    """
+    found: Dict[str, Tuple[int, str]] = {}
+    indent = current = None
+    for i, raw in enumerate(lines):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
-        indent = len(raw) - len(raw.lstrip())
-        if indent == 0:
-            break
-        if entry_indent is None:
-            entry_indent = indent
-        if indent == entry_indent:
-            name = re.match(r"""^\s*["']?([\w-]+)["']?\s*:(.*)$""", raw)
-            if name:
-                current = name.group(1)
-                inline = re.search(r"\{[^}]*output-file\s*:\s*\S", name.group(2))
-                formats[current] = {"line": i + 2, "output_file": bool(inline)}
-        elif current and re.match(r"^\s*output-file\s*:\s*\S", raw):
-            formats[current]["output_file"] = True
-    return formats
+        depth = len(raw) - len(raw.lstrip())
+        indent = depth if indent is None else indent
+        key = KEY.match(raw) if depth <= indent else None
+        if key:
+            current = key.group(1) or key.group(2) or key.group(3)
+            found[current] = (i, without_anchor(uncomment(key.group(4) or "")))
+        elif current:
+            line, value = found[current]
+            found[current] = (line, value + "\n" + raw)
+    return found
+
+
+def values(text: str) -> Dict[str, str]:
+    """The keys directly under a value, whether it is a flow or a block mapping."""
+    if without_anchor(uncomment(text)).startswith("{"):
+        return flow_mapping(without_anchor(uncomment(text)))
+    if text.split("\n")[0].strip():
+        return {}
+    return {key: value for key, (_, value) in block_mapping(text.split("\n")).items()}
+
+
+def parse_formats(fm: List[str]) -> Optional[Dict[str, Dict]]:
+    """Map each ``format:`` entry to {line, output_file}; None if no ``format:``.
+
+    A line counts from 1 within ``fm``. A scalar such as ``format: html`` gives
+    one entry, with ``scalar`` set.
+    """
+    top = block_mapping(fm)
+    if "format" not in top:
+        return None
+    start, value = top["format"]
+    if uncomment(value).startswith("{"):
+        entries = {name: (start, body) for name, body in values(value).items()}
+    elif value.split("\n")[0].strip():
+        name = value.split("\n")[0].strip().strip("\"'")
+        return {name: {"line": start + 1, "output_file": False, "scalar": True}}
+    else:
+        entries = {name: (start + line, body) for name, (line, body)
+                   in block_mapping(value.split("\n")).items()}
+    return {name: {"line": line + 1,
+                   "output_file": uncomment(values(body).get("output-file", "")).lower()
+                   not in ("", "~", "null", '""', "''")}
+            for name, (line, body) in entries.items()}
 
 
 def check_page(path: str, lines: List[str], required: List[str]) -> List[Finding]:
-    fm = front_matter(lines)
-    if fm is None:
+    marked = bool(lines) and lines[0].startswith(BOM)
+    found = None if marked else front_matter(lines)
+    if found is None or "format" not in block_mapping(found[1]):
+        if found and is_redirect_stub(*found):
+            return []
+        lack = ("a byte order mark hides the front matter from Quarto" if marked
+                else "no `format:` key" if found else "no front matter")
+        remedy = "remove the mark" if marked else (
+            "list %s with an `output-file`, or, if the project's `render:` list leaves this page out, "
+            "name it in `paths-ignore`" % ", ".join(required))
+        return [Finding(path, 1, "%s, so `--to %s` writes `<page>.html` over the notes page; %s"
+                        % (lack, required[0], remedy))]
+    offset, fm = found
+    if is_redirect_stub(offset, fm):
         return []
-    if is_redirect_stub(fm):
-        return []
-    formats = parse_formats(fm)
-    if formats is None:
-        return [Finding(path, 1,
-                        "no `format:` key, so `--to %s` writes `<page>.html` "
-                        "over the notes page; list %s with an `output-file`"
-                        % (required[0], ", ".join(required)))]
+    formats = parse_formats(fm) or {}
+    for name, entry in formats.items():
+        if entry.get("scalar"):
+            return [Finding(path, offset + entry["line"],
+                            "`format: %s` names one format and no options, but a per-format "
+                            "publish renders %s under the default name; list each under "
+                            "`format:` with an `output-file`" % (name, ", ".join(required)))]
     findings = []
     for fmt in required:
         if fmt not in formats:
@@ -117,7 +209,7 @@ def check_page(path: str, lines: List[str], required: List[str]) -> List[Finding
                 % (fmt, fmt)))
         elif not formats[fmt]["output_file"]:
             findings.append(Finding(
-                path, formats[fmt]["line"],
+                path, offset + formats[fmt]["line"],
                 "%s has no `output-file`, so it can overwrite the HTML page"
                 % fmt))
     return findings
@@ -131,10 +223,10 @@ def tracked_files(globs: List[str]) -> List[str]:
 
 
 def run(globs: List[str], patterns: List[str], required: List[str]) -> List[Finding]:
-    ignores = diffscope.compile_ignores(patterns)
+    ignores = diffscope.compile_ignores(patterns + DEFAULT_IGNORE.split())
     findings = []
     for path in tracked_files(globs):
-        if os.path.basename(path).startswith("_") or diffscope.ignored(path, ignores):
+        if diffscope.ignored(path, ignores):
             continue
         if not path.endswith(".qmd") or not os.path.isfile(path):
             continue
@@ -147,7 +239,7 @@ def main() -> int:
     globs = os.environ.get("CFO_GLOBS", "").split() or ["*.qmd"]
     required = os.environ.get("CFO_FORMATS", "").split() or DEFAULT_FORMATS.split()
     ignore = os.environ.get("CFO_PATHS_IGNORE", "")
-    patterns = diffscope.split_list(ignore) + DEFAULT_IGNORE.split()
+    patterns = diffscope.split_list(ignore)
     fail = os.environ.get("CFO_FAIL", "true").lower() != "false"
     findings = run(globs, patterns, required)
     level = "error" if fail else "warning"
