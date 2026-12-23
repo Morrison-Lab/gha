@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -953,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1371,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1649,7 +1673,7 @@ cookieconsent.run({
 </section>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
-<p>A page (a <code>.qmd</code> file with a <code>title:</code>) over either limit, when the pull request adds a non-blank line to the page or to a file it includes. The finding sits on the first added line in the page itself, or on line 1 when only an included file changed. A page the diff did not touch is not reflagged, so nothing is swept. An include line whose only change is the folder of a file that moved does not count as an added line, because the page includes the same file as before. Neither does one that only writes the path another way, such as <code>/_subfiles/_x.qmd</code> for <code>_subfiles/_x.qmd</code>, when both paths name the same file. Including a file a second time still counts. <code>&lt;!-- check-page-length: allow --&gt;</code> anywhere in the page’s own file exempts it.</p>
+<p>A page (a <code>.qmd</code> file with a <code>title:</code>) over either limit, when the pull request adds a non-blank line to the page or to a file it includes. The finding sits on the first added line in the page itself, or on line 1 when only an included file changed. A page the diff did not touch is not reflagged, so nothing is swept. An include line whose only change is the folder of a file that moved does not count as an added line, because the page includes the same file as before. Neither does one that only writes the path another way, such as <code>/_subfiles/_x.qmd</code> for <code>_subfiles/_x.qmd</code>, when both paths name the same file. Including a file a second time still counts. A line that holds only an HTML comment does not count either, nor does a line whose only change is a comment at its end, because a comment shows nothing on the page. Text beside a comment still counts, and so does a comment mark whose change makes hidden text show again. <code>&lt;!-- check-page-length: allow --&gt;</code> anywhere in the page’s own file exempts it.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to measure every tracked page in full.</p>
 </section>
 <section id="inputs" class="level2">
