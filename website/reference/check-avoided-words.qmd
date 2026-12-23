@@ -216,6 +216,18 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   Source: psw, "Say where the randomness comes from".
   This rule only warns, even with `fail` on, while it is new.
   Reviewers: look for a source that is named nowhere near the phrase.
+- **"Hypothesis" for a model**: "hypothesis class", "hypothesis space",
+  "hypothesis set", "hypothesis function", or "model hypothesis"
+  ([#1138](https://github.com/Morrison-Lab/gha/issues/1138)).
+  Write "the prediction function family" for the set of models
+  that a learner chooses from,
+  since the notes keep "hypothesis" for a statistical hypothesis.
+  A line that gives the phrase as another name, as in
+  "also called the hypothesis class", passes, and so does a quoted phrase.
+  Source: psw, "Give a technical word one meaning".
+  This rule only warns, even with `fail` on, while it is new.
+  Reviewers: look for "the hypothesis" alone in a machine-learning sense,
+  which the check cannot tell from a statistical one.
 
 The other rules fail by default; set `fail` to false to make them warn.
 

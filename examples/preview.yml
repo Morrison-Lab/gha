@@ -27,7 +27,11 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/preview.yml@v3
-    # with:
+    with:
+      # Render every format that _quarto.yml lists. With no `formats`, a preview
+      # renders html only, and skips slide decks unless the pull request has the
+      # `preview:revealjs` label. If _quarto.yml lists pdf, also set `tinytex: true`.
+      formats: default                   # or a list, such as 'html docx pdf'
     #   path: website                      # Quarto project lives in a subdir (default: repo root)
     #   r-version: '4.6.0'
     #   apt-packages: 'jags libglpk-dev'   # override the default system-deps list
@@ -42,7 +46,6 @@ jobs:
     #   submodules: recursive
     #   render-profile: website
     #   output-dir: docs                   # render to a dir other than _site
-    #   formats: 'html docx pdf'           # space-separated list, or 'default' for bare render
     #   extra-preview-labels: '["preview:tracked-changes"]' # JSON array string of additional labels that trigger preview rebuilds
     #   fail-on-render-warning: false      # annotate render warnings without failing (default true fails)
     #   allow-render-warnings: |           # regexes for known-benign render warnings
