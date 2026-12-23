@@ -4,7 +4,7 @@
 # justification names (checked with SymPy), and every line must be true under
 # a simulated regression model. A repository with no sidecar passes with a notice.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check derivations
 
 on:
@@ -14,8 +14,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-derivations.yml@v3
     # with:
     #   dirs: chapters                         # where to look for sidecars (default: the whole repository)

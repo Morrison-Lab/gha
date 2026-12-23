@@ -352,7 +352,7 @@ def main() -> int:
               f"check for this run ({reason}; not falling back to a whole-tree scan).")
         return 0
     for f in report.findings:
-        print(f"::{'error' if fail else 'warning'} file={f.path},line={f.line}::{f.message}")
+        print(f"::{'error' if fail else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("Every touched derivation solution has its result restated as a theorem.")
         return 0

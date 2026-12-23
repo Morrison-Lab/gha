@@ -348,7 +348,7 @@ def main() -> int:
 
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
-        print(f"::{severity} file={rel},line={f.line}::{format_message(f)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")
     print(f"\n{len(report.findings)} repeated citation(s) in one div or passage.")
     return 1 if fail else 0
 

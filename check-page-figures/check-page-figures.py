@@ -171,7 +171,7 @@ def main() -> int:
         if report.divs < min_divs or report.has_figure or report.allowed:
             continue
         findings += 1
-        print(f"::{severity} file={name},line=1::This page holds {report.divs} definitions and "
+        print(f"::{severity} file={diffscope.escape_property(name)},line=1::This page holds {report.divs} definitions and "
               f"examples, and no figure. {ADVICE}")
     scope = "whole tree" if whole_tree else f"pages that show a line added since {base_ref}"
     print(f"Read {read} page(s) (scope: {scope}); {findings} with no figure.")

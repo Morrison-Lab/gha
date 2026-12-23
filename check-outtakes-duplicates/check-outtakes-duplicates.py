@@ -673,7 +673,7 @@ def main() -> int:
     severity = "error" if fail else "warning"
     for f in report.findings:
         message = format_message(f)
-        print(f"::{severity} file={f.path},line={f.line}::{message}")
+        print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{message}")
     if not report.findings:
         print("No examined text is both on a live page and in an outtakes file.")
         return 0

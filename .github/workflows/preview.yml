@@ -144,6 +144,21 @@ on:
           path matching the glob re-renders that page too (lds#3825).
         type: string
         default: ''
+      incremental-xref-index-command:
+        description: >-
+          Shell command that writes an index of the page each id lives on to
+          the path in `$XREF_INDEX_OUT`, for a site whose links are resolved
+          through such an index. With `incremental`, a page that refers to an
+          id that moved to another page is rendered again too (gha#2143).
+          Empty (default) skips the comparison.
+        type: string
+        default: ''
+      incremental-xref-index:
+        description: >-
+          Path, relative to `path`, of the index that the site's own render
+          writes, used with `incremental-xref-index-command`.
+        type: string
+        default: '.quarto/site-xrefs.json'
       cluster-render:
         description: >-
           Run the render on a WWU CS cluster node through `condor-batch`
@@ -413,6 +428,8 @@ jobs:
           per-file-formats: ${{ inputs.per-file-formats }}
           incremental: ${{ inputs.incremental }}
           incremental-page-dependencies: ${{ inputs.incremental-page-dependencies }}
+          incremental-xref-index-command: ${{ inputs.incremental-xref-index-command }}
+          incremental-xref-index: ${{ inputs.incremental-xref-index }}
           cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner')) }}
           cluster-head: ${{ inputs.cluster-head }}
           cluster-image: ${{ inputs.cluster-image || vars.CI_CLUSTER_IMAGE }}
