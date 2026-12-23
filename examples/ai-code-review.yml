@@ -34,9 +34,8 @@ on:
 
 jobs:
   ai-review:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    # No draft condition here: the reusable workflow skips a draft itself, and reads
+    # the live state, since the event can be out of date (gha#2716).
     permissions:
       contents: read
       pull-requests: read
