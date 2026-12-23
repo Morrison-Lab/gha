@@ -1918,7 +1918,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>CLAUDE_CODE_ACCOUNT_EMAIL</code></td>
 <td>no</td>
-<td>Email address or identifier of the Claude Code account associated with the OAuth token (set at repo or org level). Displayed in quota-skip notices. Falls back to <code>CLAUDE_ACCOUNT_EMAIL</code> or <code>CLAUDE_ACCOUNT</code>.</td>
+<td>Email address or identifier of the Claude Code account associated with the OAuth token (set at repo or org level). Displayed in quota-skip notices, with an email address masked to its first letter and domain (<code>u***@example.com</code>), since the notice may be on a public PR. Falls back to <code>CLAUDE_ACCOUNT_EMAIL</code> or <code>CLAUDE_ACCOUNT</code>.</td>
 </tr>
 <tr class="even">
 <td><code>CLAUDE_AGENT_DISABLED</code></td>
