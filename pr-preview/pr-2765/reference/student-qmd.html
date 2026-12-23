@@ -1137,6 +1137,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-back-references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-back-references.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-inline-examples.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-inline-examples.yml</span></a>
   </div>
@@ -1680,7 +1686,7 @@ cookieconsent.run({
 <li><p><strong>Write</strong> <code>&lt;output-dir&gt;/&lt;source file name&gt;</code>:</p>
 <ul>
 <li>every <code>{{&lt; include &gt;}}</code> is inlined, recursively, resolved the way Quarto resolves it: a path starting with <code>/</code> from the project root, and any other path from the directory of the top-level document, even inside an included file;</li>
-<li>an included file’s own front matter is dropped. Quarto merges it into the document instead, so a key other than <code>filters</code> gets a warning;</li>
+<li>an included file’s own front matter is dropped. Quarto merges it into the document instead, so a key other than <code>filters</code> gets a warning, unless <code>drop-front-matter-keys</code> names it;</li>
 <li>every answer-key-only div is removed with everything inside it: a div with one of the <code>hidden-classes</code>, and a <code>content-visible</code> or <code>content-hidden</code> div that Quarto shows only under one of the <code>answer-profiles</code> or hides under the <code>student-profile</code>;</li>
 <li>HTML comments outside code, and whole-line <code>#</code> comments in the front matter, are removed, since they carry instructor notes;</li>
 <li>with <code>drop-render-chunks</code>, fenced code blocks that run <code>quarto render</code> are removed too, with any div they leave empty;</li>
@@ -1763,7 +1769,7 @@ cookieconsent.run({
 <td><code>drop-front-matter-keys</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Top-level front-matter keys, separated by spaces, to remove from each student file, such as a <code>canvas:</code> block that syncs the assignment to a course site. A nested key of the same name stays. The check removes the same keys from the source before comparing.</td>
+<td>Top-level front-matter keys, separated by spaces, to remove from each student file, such as a <code>canvas:</code> block that syncs the assignment to a course site. A nested key of the same name stays. The check removes the same keys from the source before comparing. An included file that sets one of these keys gets no warning for it, so also name here a key that only your own tools read, such as an outcome tag.</td>
 </tr>
 <tr class="even">
 <td><code>require-answers</code></td>

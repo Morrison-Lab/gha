@@ -1137,6 +1137,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-back-references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-back-references.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-inline-examples.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-inline-examples.yml</span></a>
   </div>
@@ -1788,6 +1794,7 @@ cookieconsent.run({
 <p>The automatic <code>pull_request</code> path skips draft PRs, PRs from forks, and PRs opened by a bot, using the event payload.</p>
 <p>A <code>workflow_dispatch</code> run carries none of that payload, only <code>pr-number</code>, so it re-checks the same two conditions over the API and skips a fork or Dependabot PR. A lookup that fails outright (rate limit, a bad <code>pr-number</code>) also skips, and fails the run rather than reviewing a PR whose provenance it could not establish.</p>
 <p>Only one review runs per PR at a time: a newer run cancels an older one, so a verdict on a superseded commit cannot land after the current one.</p>
+<p>The workflow reads the PR’s head commit before it reads the diff, and again before it posts. If the head moved in between, it posts a notice instead of the review, and <code>require-review</code> is skipped. Request a review of the new head then.</p>
 </section>
 <section id="untrusted-repository-hardening" class="level2">
 <h2 class="anchored" data-anchor-id="untrusted-repository-hardening">Untrusted-repository hardening</h2>
