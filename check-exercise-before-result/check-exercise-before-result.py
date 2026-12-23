@@ -20,7 +20,9 @@ fine: only the last pair is looked at.
 What is checked: only a result a diff adds a line to. For an include that is
 any line of the included file, and for an inline div any line from its opening
 to its closing fence, so an edit elsewhere in a chapter leaves its older results
-alone. The escape hatch is ``<!-- check-exercise-before-result: allow -->`` on
+alone. A line whose only change is to its spelling or its links does not count,
+and a moved line does, since a move can part a result from its exercise.
+The escape hatch is ``<!-- check-exercise-before-result: allow -->`` on
 the first line of the result's file or div, for a result that no exercise can
 precede (a restated textbook theorem, say).
 
@@ -235,8 +237,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                                   base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, True)
-        added, _deleted = diffscope.parse_diff(diff)
-        touched = {os.path.normpath(p): set(nums) for p, nums in added.items()}
+        # A moved result counts: the move can part it from its exercise.
+        touched = {os.path.normpath(p): nums for p, nums in diffscope.placed_lines(diff).items()}
 
     findings: List[Finding] = []
     seen: Set[Tuple[str, int]] = set()

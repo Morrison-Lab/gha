@@ -14,7 +14,8 @@ The check reads the option lines at the top of each chunk
 whose fence names an engine, such as `{r}`, `{python}`, or `{julia}`.
 A plain fence has no options, and a `code-fold` key in front matter is not examined.
 
-An untouched chunk is never reflagged.
+An untouched chunk is never reflagged,
+and neither is a chunk that the pull request moves whole.
 With no base ref the check skips instead of scanning the whole tree;
 `whole-tree` measures a corpus.
 

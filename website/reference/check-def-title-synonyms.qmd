@@ -30,6 +30,8 @@ and a theorem that they agree
 This second rule is a heuristic.
 
 An untouched title is never reflagged.
+A line that the pull request moved from elsewhere, or whose only change is
+to its links or its spelling, does not count as added.
 With no base ref the check skips instead of scanning the whole tree;
 `whole-tree` measures a corpus.
 

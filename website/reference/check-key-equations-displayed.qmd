@@ -29,6 +29,8 @@ Code fences, inline code and HTML comments are skipped,
 and an equation split over two lines is not seen.
 
 An untouched line is never reflagged.
+A line that the pull request moved from elsewhere, or whose only change is
+to its links or its spelling, does not count as added.
 With no base ref, as on a `push` event, the check skips
 instead of scanning the whole tree;
 `whole-tree` measures a corpus.

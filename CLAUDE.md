@@ -1069,7 +1069,11 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   A page split repoints `old.qmd#id` links across many lines of old prose,
   and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
   Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
-  A check that judges moved lines too drops spelling-only lines with `diffscope.spelling_only_lines`, as `check-definition-equations` does.
+  `diffscope.new_lines` gives a check of what a line says its added lines, moved ones left out,
+  and `diffscope.placed_lines` gives a check of where a line stands (a heading's level, the order of two divs) the moved ones too, without those whose links or spelling alone changed (gha#2469).
+  `diffscope.added_blocks` is for a line too plain to identify itself, such as "Yes." or a chunk option: its `moved` asks that the lines around it moved too.
+  `check-common/tests/test_moved_lines.py` runs twelve checks over a moved, a relinked, and a new sample; add a new diff-scoped check to its `SAYS` or `STANDS` table.
+  `check-definition-equations` judges moved lines too, and drops spelling-only lines with `diffscope.spelling_only_lines`.
   An annotation's `file=` value goes through `diffscope.escape_property`, or `escapeProperty` of `annotations.mjs` beside it in JavaScript,
   because a comma or a colon in a file name otherwise breaks the annotation (gha#1931).
   `check-common/tests/test_annotations.py` fails a script that writes the name unescaped.
