@@ -329,7 +329,7 @@ def main() -> int:
     severity = "error" if fail else "warning"
     for rel, finding in report.findings:
         message = format_message(finding, forms)
-        print(f"::{severity} file={rel},line={finding.line}::{message}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::{message}")
     print(f"\n{len(report.findings)} div(s) or passage(s) mixing forms.")
     return 1 if fail else 0
 

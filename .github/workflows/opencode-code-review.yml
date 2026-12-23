@@ -65,11 +65,17 @@ on:
         default: '300'
       opencode-fallback-model:
         description: >-
-          Model for the attempts after one that hung or hit a usage limit
-          (gha#2642). The default is covered by an OpenCode Go
-          subscription. Set it to the opencode-model value to never switch.
+          Models to move to, in order and separated by spaces, after an
+          attempt that hung or hit a usage limit (gha#2642, gha#2699); the
+          last one is kept once reached, and opencode-attempts
+          counts every attempt. An OpenCode Go subscription covers
+          the first default, and the second is free and does not count
+          against that subscription's limits. Its provider keeps requests,
+          so it runs only in a public repository and is dropped from the
+          list anywhere else. Set it to the opencode-model value to never
+          switch.
         type: string
-        default: 'opencode-go/deepseek-v4.1-flash'
+        default: 'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'
     secrets:
       OPENCODE_API_KEY:
         required: false
@@ -321,6 +327,10 @@ jobs:
           need is inside the working directory, and nothing outside it can be
           read.
 
+          You have no shell: there is no bash tool, so you cannot run git, gh,
+          or any other command. Use the read, glob, and grep tools instead.
+          When a tool call fails, do not repeat it unchanged.
+
           Key changed files:
 
           EOF
@@ -422,6 +432,14 @@ jobs:
       # review. A `deny` rule blocks the same read but hands the agent a tool
       # error, and it carries on.
       #
+      # doom_loop also defaults to `ask`, when one message repeats a tool call
+      # three times (gha#2692). It is `allow`, because OpenCode raises it
+      # outside any tool call: a `deny` ends the run with exit 1, as `ask`
+      # does (measured with 1.18.21). With `allow` the agent gets each call's
+      # own result or error and carries on. An agent that never stops
+      # repeating runs until the per-run timeout, and that attempt is not
+      # retried.
+      #
       # The per-run `timeout` gives a cleaner failure than the job-level one
       # alone: the CLI dies with timeout's own status instead of being killed
       # mid-write by Actions.
@@ -462,11 +480,14 @@ jobs:
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
-          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny","external_directory":"deny"}}'
+          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny","external_directory":"deny","doom_loop":"allow"}}'
           OPENCODE_MODEL: ${{ inputs.opencode-model }}
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
           OPENCODE_FALLBACK_MODEL: ${{ inputs.opencode-fallback-model }}
+          # Not `private == false`: a missing field is null, and
+          # `null == false` is true.
+          REPO_IS_PUBLIC: ${{ github.event.repository.visibility == 'public' }}
           PROMPT_FILE: ${{ steps.prep-prompt.outputs.prompt-file }}
           DIFF_FILE: ${{ steps.prep-diff.outputs.diff-file }}
         run: |
@@ -476,6 +497,18 @@ jobs:
           attempt=1
           rc=0
           model="$OPENCODE_MODEL"
+          # Its provider keeps requests, so it runs only in public
+          # repositories (Ezra, 2026-12-23, gha#2699).
+          public_only='opencode-go/subq-savant-1.4-free'
+          # Fallback models not yet used, in order.
+          read -ra listed <<< "${OPENCODE_FALLBACK_MODEL//$'\n'/ }"
+          fallbacks=()
+          for candidate in "${listed[@]}"; do
+            if [[ "$candidate" != "$public_only" || "$REPO_IS_PUBLIC" == 'true' ]]; then
+              fallbacks+=("$candidate")
+            fi
+          done
+          stall_notes=''
           {
             # Deliberately no plain `exit` in here: {} is not a subshell,
             # so an exit would terminate the step shell outright and
@@ -487,6 +520,9 @@ jobs:
               rc=2
             elif [[ ! "$OPENCODE_STALL_SECONDS" =~ ^[0-9]+$ ]]; then
               echo "::error::opencode-stall-seconds must be a whole number; got '$OPENCODE_STALL_SECONDS'." >&2
+              rc=2
+            elif [[ "$model" == "$public_only" && "$REPO_IS_PUBLIC" != 'true' ]]; then
+              echo "::error::$public_only runs only in public repositories (gha#2699)." >&2
               rc=2
             else
               # The installer always writes $HOME/.opencode/bin. Jobs on one
@@ -508,7 +544,12 @@ jobs:
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
               watch_pid=''
-              if [[ "$OPENCODE_STALL_SECONDS" -gt 0 ]]; then
+              stall_seconds="$OPENCODE_STALL_SECONDS"
+              if [[ "$model" == "$public_only" ]]; then
+                # Slow: no review text after 420 s on a 7.6 KB diff.
+                stall_seconds=$((10#$stall_seconds * 3))
+              fi
+              if [[ "$stall_seconds" -gt 0 ]]; then
                 # At a usage limit the CLI waits for the limit to reset and
                 # says so only in its log, so stop at once (gha#2642);
                 # small=false leaves out the session-title request. Otherwise
@@ -521,7 +562,7 @@ jobs:
                     waited=$((waited + 1))
                     if grep -rqsiE 'level=ERROR .*small=false .*usage ?limit' "$log_dir"; then
                       echo limit > stalled.flag
-                    elif [[ "$waited" -eq "$OPENCODE_STALL_SECONDS" && ! -s review-output.md ]] &&
+                    elif [[ "$waited" -eq "$stall_seconds" && ! -s review-output.md ]] &&
                          [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
                       echo hung > stalled.flag
                     else
@@ -543,18 +584,33 @@ jobs:
                 stall="$(cat stalled.flag)"
                 case "$stall" in
                   limit) why='reached a usage limit' ;;
-                  *) why="hung with no output for ${OPENCODE_STALL_SECONDS}s" ;;
+                  *) why="hung with no output for ${stall_seconds}s" ;;
                 esac
-                {
+                # Each attempt overwrites review-error.log, so the notes of
+                # earlier attempts are kept here: a run whose models are all
+                # at a limit names every one, with its reset time (gha#2699).
+                stall_notes+="$(
                   echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS ($model) $why."
                   # The CLI's own reason; its links name the account.
                   grep -rhs 'level=ERROR .*small=false' "$log_dir" | tail -n 1 |
                     sed -E 's/.*error\.error=//; s#https?://[^ "]*#(link)#g' | cut -c1-600 || true
-                } >> review-error.log
-                # A limit does not clear within a run, so the same model
-                # again would only repeat it.
-                if [[ "$stall" == limit ]] &&
-                   [[ -z "$OPENCODE_FALLBACK_MODEL" || "$model" == "$OPENCODE_FALLBACK_MODEL" ]]; then
+                )"$'\n'
+                if [[ "$stall" == limit ]]; then
+                  # A limit does not clear within a run, so the same model
+                  # again would only repeat it.
+                  untried=()
+                  for candidate in "${fallbacks[@]}"; do
+                    [[ "$candidate" == "$model" ]] || untried+=("$candidate")
+                  done
+                  fallbacks=("${untried[@]}")
+                  if [[ "${#fallbacks[@]}" -eq 0 ]]; then
+                    stall_notes+=$'No fallback model is left to try.\n'
+                  fi
+                fi
+                # First, because the failure comment cuts a long log's end.
+                { printf '%s' "$stall_notes"; cat review-error.log; } > review-error.tmp
+                mv review-error.tmp review-error.log
+                if [[ "$stall" == limit && "${#fallbacks[@]}" -eq 0 ]]; then
                   break
                 fi
               fi
@@ -563,8 +619,9 @@ jobs:
               fi
               if [[ -f stalled.flag ]]; then
                 attempt=$((attempt + 1))
-                if [[ -n "$OPENCODE_FALLBACK_MODEL" ]]; then
-                  model="$OPENCODE_FALLBACK_MODEL"
+                if [[ "${#fallbacks[@]}" -gt 0 ]]; then
+                  model="${fallbacks[0]}"
+                  fallbacks=("${fallbacks[@]:1}")
                 fi
                 echo "::warning::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS $why; retrying with $model."
                 sleep "${RETRY_SLEEP_SECONDS:-20}"

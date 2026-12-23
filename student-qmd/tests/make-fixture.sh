@@ -18,6 +18,8 @@
 #                                 resolved against the including file
 #   <root>/misnamed/       the same project with its answer in a `.solution`
 #                          div, which the assign filter does not hide
+#   <root>/unrenderable/   the same project with a second source, hw2.qmd,
+#                          that passes the check but cannot be rendered
 #
 # The two `_inner.qmd` files carry different markers, so the selftest can
 # check the generator picks the one Quarto itself picks.
@@ -76,3 +78,20 @@ cp -R "$good" "$root/misnamed"
 sed -i.bak 's/^::: {\.sol}$/::: {.solution}/' "$root/misnamed/hw/hw1.qmd"
 rm "$root/misnamed/hw/hw1.qmd.bak"
 grep -q '^::: {\.solution}$' "$root/misnamed/hw/hw1.qmd"
+
+cp -R "$good" "$root/unrenderable"
+cat > "$root/unrenderable/hw/hw2.qmd" <<'EOF'
+---
+title: "Homework 2"
+filters:
+  - no-such-filter.lua
+---
+
+::: {#exr-c}
+What is six times nine?
+:::
+
+::: {.sol}
+FIXTURE-ANSWER-C
+:::
+EOF

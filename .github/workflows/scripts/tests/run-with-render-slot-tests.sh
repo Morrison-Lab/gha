@@ -36,8 +36,12 @@ holders+=($!)
 sleep 1
 
 # Every slot held: the render waits (timeout kills it while it waits).
-out=$(RENDER_SLOTS=2 timeout 4 bash "$script" echo ran)
+start=$SECONDS
+# --foreground signals the wrapper alone, as a cancel can, not its whole group.
+out=$(RENDER_SLOTS=2 timeout --foreground 4 bash "$script" echo ran)
 status=$?
+# The 15 s sleep must die with the wrapper, or it holds this pipe open.
+[ $((SECONDS - start)) -lt 10 ] || fail "a killed wait should end at once, not after $((SECONDS - start)) s"
 [ "$status" = 124 ] || fail "with every slot held the render should wait (exit $status): $out"
 case "$out" in *busy*) ;; *) fail "a waiting render should say the slots are busy: $out" ;; esac
 case "$out" in *ran*) fail "a waiting render should not run: $out" ;; esac
@@ -49,6 +53,42 @@ case "$out" in *'slot 3 of 3'*ran*) ;; *) fail "the free third slot should be us
 # The wait cap, when set, runs the render anyway with a notice.
 out=$(RENDER_SLOTS=2 RENDER_SLOT_WAIT_MINUTES=1 timeout 4 bash "$script" echo ran)
 [ $? = 124 ] || fail "a 1-minute cap should still be waiting after 4 s: $out"
+
+# Once the cap has passed, the render runs with a notice. The stub makes each
+# try at a slot take a minute of the shell's clock.
+out=$(RENDER_SLOTS=2 RENDER_SLOT_WAIT_MINUTES=2 bash -c "
+  source '$script'
+  flock() { SECONDS=\$((SECONDS + 60)); command flock \"\$@\"; }
+  acquire_render_slot && echo ran")
+case "$out" in *'::notice::'*'after 2 minutes; rendering anyway'*ran*) ;; *) fail "a render past its cap should run with a notice: $out" ;; esac
+
+# A slot file that opens only to read, such as another user's, still counts. A
+# folder in its place opens that way for every user, root included.
+mkdir -p "$work/readable/slot-1"
+out=$(RENDER_SLOTS=1 RENDER_SLOT_DIR="$work/readable" timeout 5 bash "$script" echo ran 2>&1)
+case "$out" in 'with-render-slot: rendering in slot 1 of 1'*ran) ;; *) fail "a slot that opens only to read should be used: $out" ;; esac
+RENDER_SLOTS=1 RENDER_SLOT_DIR="$work/readable" bash "$script" sleep 60 > /dev/null &
+holders+=($!)
+sleep 1
+out=$(RENDER_SLOTS=1 RENDER_SLOT_DIR="$work/readable" timeout 2 bash "$script" echo ran 2>&1)
+[ $? = 124 ] || fail "a render should wait for a held slot that opens only to read: $out"
+
+# A slot file that cannot be opened at all is passed over. A link into a folder
+# that does not exist fails for every user, root included.
+mkdir -p "$work/closed"
+ln -s "$work/no-such-folder/slot" "$work/closed/slot-1"
+out=$(RENDER_SLOTS=2 RENDER_SLOT_DIR="$work/closed" timeout 5 bash "$script" echo ran 2>&1)
+case "$out" in 'with-render-slot: rendering in slot 2 of 2'*ran) ;; *) fail "the slot that opens should be used: $out" ;; esac
+# With the other slot busy it is named once, and the render waits.
+RENDER_SLOTS=2 RENDER_SLOT_DIR="$work/closed" bash "$script" sleep 60 > /dev/null &
+holders+=($!)
+sleep 1
+out=$(RENDER_SLOTS=2 RENDER_SLOT_DIR="$work/closed" timeout 2 bash "$script" echo ran 2>&1)
+[ $? = 124 ] || fail "with the only usable slot held the render should wait: $out"
+case "$out" in *"::warning::"*"$work/closed/slot-1") ;; *) fail "a slot file that cannot be opened should be named: $out" ;; esac
+# With none left to wait for, the render runs.
+out=$(RENDER_SLOTS=1 RENDER_SLOT_DIR="$work/closed" timeout 5 bash "$script" echo ran 2>&1)
+case "$out" in *'::warning::'*'cannot open any slot file'*ran) ;; *) fail "with no slot file to open the render should run: $out" ;; esac
 
 # When a holder exits, its slot frees and a waiting render takes it.
 RENDER_SLOTS=2 bash "$script" echo ran > "$work/waiter.out" &

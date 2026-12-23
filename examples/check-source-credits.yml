@@ -12,7 +12,6 @@ name: Check sources are credited on the page
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
-  workflow_dispatch:
 
 permissions:
   contents: read

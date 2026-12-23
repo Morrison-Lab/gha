@@ -255,8 +255,24 @@ inputs:
       the include walker cannot follow, such as `knitr::knit_child()` on a
       path built at render time. When an incremental preview sees a path
       matching the glob change, it re-renders the page (a project-relative
-      path) too (lds#3825).
+      path) too (lds#3825). Any preview that restores the freeze also drops
+      that page's frozen results, so a full render runs it again (gha#2541).
     default: ''
+  incremental-xref-index-command:
+    description: >-
+      Shell command that writes an index of the page each id lives on to the
+      path in `$XREF_INDEX_OUT`, for a site whose links are resolved through
+      such an index. An incremental preview compares it with the cached
+      `incremental-xref-index`, and also re-renders each page that refers to
+      an id that moved to another page (gha#2143). When the command fails or
+      the cache has no index, the preview renders the whole site. Empty
+      (default) skips the comparison.
+    default: ''
+  incremental-xref-index:
+    description: >-
+      Path, relative to `path`, of the index that the site's own render
+      writes, used with `incremental-xref-index-command`.
+    default: '.quarto/site-xrefs.json'
   incremental-ignore-paths:
     description: >-
       Newline-separated globs for changed paths that affect no page, so an
@@ -724,6 +740,7 @@ runs:
       env:
         PROJECT_DIR: ${{ inputs.path }}
         MATCHED_KEY: ${{ steps.restore-freeze.outputs.cache-matched-key || steps.restore-incremental.outputs.cache-matched-key || steps.restore-freeze-fallback.outputs.cache-matched-key }}
+        PAGE_DEPENDENCIES: ${{ inputs.incremental-page-dependencies }}
         SCRIPT: ${{ github.action_path }}/prune-stale-freeze.py
       run: python3 "$SCRIPT"
 
@@ -740,6 +757,8 @@ runs:
         FULL_PATTERNS: ${{ inputs.incremental-full-render-paths }}
         IGNORE_PATTERNS: ${{ inputs.incremental-ignore-paths }}
         PAGE_DEPENDENCIES: ${{ inputs.incremental-page-dependencies }}
+        XREF_INDEX_COMMAND: ${{ inputs.incremental-xref-index-command }}
+        XREF_INDEX: ${{ inputs.incremental-xref-index }}
         MAX_PAGES: ${{ inputs.incremental-max-pages }}
       run: |
         set -euo pipefail

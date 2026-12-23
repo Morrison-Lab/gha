@@ -27,6 +27,10 @@ import sys
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -452,7 +456,7 @@ def main() -> int:
             f"Expected at most one function per file. "
             f"To opt out, add '# check-one-function-per-file: allow-multiple' near the top."
         )
-        print(f"::{annotation_level} file={rel},line={first_line}::{msg}")
+        print(f"::{annotation_level} file={diffscope.escape_property(rel)},line={first_line}::{msg}")
 
     print("\nTo opt out a specific file that genuinely requires multiple function definitions,")
     print("add one of the following comment lines near the top of the file:")

@@ -71,7 +71,8 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   or `is not a convention but an identity`.
   State the claim, and add the contrast only if a reader needs it.
   The claim may start the next line.
-  A line with the ❌ mark is a counterexample and passes.
+  A line with the ❌ mark is a counterexample and passes,
+  and so does the rest of a paragraph that the mark opens.
   So does a denial inside a condition,
   as in `When the matrix is not invertible, it is singular`.
   Runs with `whole-tree: true` on 2026-12-22 found seven such sentences:
@@ -88,6 +89,23 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   in seven of 18 notes repositories, 36 of them in lds.
   Source: psw, "Name a function with the word 'function'"
   ([#1988](https://github.com/Morrison-Lab/gha/issues/1988)).
+- **A function name clipped to a noun.**
+  `the loss`, `the objective`, `the cost`, `the penalty`, or `the density`,
+  beside words that fit a function and not one of its values,
+  as in `a minimizer of the loss` or `the cost is convex`.
+  Write `the loss function` or `the density function`.
+  `the loss of one observation` names a value and passes.
+  So does `the penalty shrinks every coefficient`,
+  since many such lines are about a value.
+  A quoted phrase passes too, and so does a paragraph that opens with the ❌ mark.
+  This rule only warns, whatever `fail` says, while it is in trial:
+  runs with `whole-tree: true` on 2026-12-23 found 53 uses,
+  41 in lds, 11 in pds, 1 in sds, and none in psw.
+  [Writing and reviewing function names](#writing-and-reviewing-function-names)
+  says what it misses.
+  Source: psw,
+  ["Write the full phrase"](https://morrison-lab.github.io/psw/chapters/word-choice.html#write-the-full-phrase)
+  ([#2693](https://github.com/Morrison-Lab/gha/issues/2693)).
 - **A definition crossref used as a noun.**
   A crossref after "a", "an", "the", or a form of "be",
   such as `which is @def-affine-map with $\vec{b} = \vzero$`,
@@ -195,6 +213,33 @@ front matter, or a line carrying, or following,
 `<!-- check-avoided-words: allow -->`.
 It reports at most one finding per rule per line.
 
+## Writing and reviewing function names
+
+Writers: before typing `the loss`, `the objective`, `the cost`,
+`the penalty`, or `the density`,
+ask whether the sentence is about the function or about its value at one input.
+For the function, write its full name, as in `the loss function`.
+For a value, name the input too, as in `the loss of one observation`.
+
+Reviewers: the check reads one line at a time and flags only the clear cases,
+so read each bare noun it passes.
+It cannot judge these forms:
+
+- a verb that fits both readings, as in `minimizes the loss`;
+- a minimum or a maximum, as in `the minimum of the loss`,
+  since it can be the lowest of several values;
+- a bare power, as in `the cost is quadratic`,
+  since it can be a computing cost;
+- a name with no function word near it, as in `names the objective once`;
+- a phrase split over two lines, as in `a minimizer of` and then `the loss`;
+- another article, as in `an objective` or `its penalty`.
+
+When the check flags a line that is about a value or a computing cost,
+add `<!-- check-avoided-words: allow: <reason> -->`
+and record the line on
+[#2693](https://github.com/Morrison-Lab/gha/issues/2693),
+since the rule's false hits decide whether it leaves its trial.
+
 ## Scope
 
 Only lines a pull request adds are reported,
@@ -216,7 +261,7 @@ Every run prints how many lines and files it examined.
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `'*.qmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `fail`           | boolean | `true`  | Fail the workflow when an avoided word is found. Set `false` for warnings only; a trailing parenthetical link and the words "thing" and "things" always fail, and the Gaussian, optional-step, bare-intercept, crossref-as-noun, and add-and-subtract rules only warn. |
+| `fail`           | boolean | `true`  | Fail the workflow when an avoided word is found. Set `false` for warnings only; a trailing parenthetical link and the words "thing" and "things" always fail, and the Gaussian, optional-step, bare-intercept, crossref-as-noun, add-and-subtract, and function-name rules only warn. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |

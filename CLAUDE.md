@@ -961,6 +961,8 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   It reads the site at HEAD and at the merge base (the base tree read by `check-common/basetree.py` with `git ls-tree` and `git cat-file`, since `git archive` drops `export-ignore` paths, with each submodule linked to the checkout's copy, so a submodule bump is not seen) and reports the HEAD findings the base lacks, matched by kind, use-line text, and label or term rather than by line number or path.
   So a moved or deleted line or include, a term renamed inside its definition, and a sidebar reorder are reported when they create a forward reference the base lacked, and renaming a file alone is not.
   With no base a diff-scoped run skips rather than falling back.
+  The bundle runs it (gha#2473); there a repository with no sidebar gets a log line, not a warning.
+  Its script clones `prior-repos` itself, through `check-common/priorsites.py`.
   Measured 2026-12-14 with `whole-tree: true`: 822 findings in lds, 117 in mds, 43 in pds, 159 in sds, and 17 in psw, many of them deliberate previews, so it is warn-only by default (`fail: false`).
   The allow comment needs a reason, on the use's line: `<!-- check-forward-crossrefs: allow: <reason> -->`.
   Its reference page holds the writer and reviewer instructions.
@@ -1039,7 +1041,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `.github/actions/student-copy-render` runs a grading repository's student-copy check as one such job, with its lines from `student-copy-render/`.
 - `content-checks/` (Python, gha#1848) is not a check either: it runs every bundled content check from one caller,
   so merging a check here is all of its wiring.
-  It bundles a check whose `action.yml` has the uniform shape: a `base-ref` input, at most a setup-python step and one `python3` step on a script beside it, and env values that are all `${{ inputs.X }}`.
+  It bundles a check whose `action.yml` has the uniform shape: a `base-ref` input, at most a setup-python step, a step that installs the bundle's own `requirements.txt` (exactly the command in `INSTALL`), and one `python3` step on a script beside it, and env values that are all `${{ inputs.X }}`.
+  A check that needs another site's files clones them in its own script (`check-common/priorsites.py`), not in its workflow, or the bundle cannot give them (gha#2473).
+  Each check runs with `CONTENT_CHECKS_BUNDLE=true`, so one that needs what many callers lack, such as a sidebar, can skip there with a log line instead of a warning.
   A check of another shape is not bundled and keeps its own caller.
   A bundled check with an `exempt` input (`check-pr-concerns`, `check-pr-size`) is lifted by its label (`mixed-ok`, `size-exempt`), the labels the standalone workflows use (gha#2456).
   The reusable workflow passes the labels from the event payload as `pr-labels`, a JSON array (`toJSON`), so a label name holding a comma or a bracket stays whole and cannot lift a check by one of its parts; it needs no `pull-requests` permission, because widening permissions breaks callers.
@@ -1066,6 +1070,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
   Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
   A check that judges moved lines too drops spelling-only lines with `diffscope.spelling_only_lines`, as `check-definition-equations` does.
+  An annotation's `file=` value goes through `diffscope.escape_property`, or `escapeProperty` of `annotations.mjs` beside it in JavaScript,
+  because a comma or a colon in a file name otherwise breaks the annotation (gha#1931).
+  `check-common/tests/test_annotations.py` fails a script that writes the name unescaped.
   `prbody.py` beside it reads the pull request's current body with the job token the reusable workflows pass as `PR_BODY_TOKEN` (gha#2462);
   a check that reads the body calls `prbody.current_body`, because the event's copy is frozen on a re-run.
   `mdmask.py` beside it holds the Markdown masking (code spans, HTML comments, and the fence pattern) that `check-write-idiom`, `check-fform-paren`, `check-macro-expansions`, and `check-local-macros` share.
@@ -1851,7 +1858,9 @@ When a check fails within seconds, read its `##[error]` lines with a log tail of
   `scripts/quote-mentions.py`, which puts each `@name` outside code in a comment's text into a `<code>` element (gha#2656).
   GitHub reads a cross-reference such as `@mcs:thm-append-length` as a mention of the user `mcs`, and that person asked the lab to stop.
   `claude-code-review.yml` calls it between reading the verdict and posting, and `report-opencode-run` runs the script on the body it composed.
-  Both review prompts also ask for code spans.
+  `antigravity-review/run_antigravity.py` imports the script for its review body and inline comments.
+  Gemini posts its own comments, so only the prompt of `gemini-code-review.yml` guards them (gha#2666).
+  All four review prompts ask for code spans.
   The script covers the reviews that miss one.
   It writes `<code>` rather than backticks, because a stray backtick in the text can pair with a new one and set the name free again,
   and a line of raw HTML shows backticks as they are.
@@ -2247,8 +2256,12 @@ unchanged.
 gha#1007 adds a merge-ref case: on a merge commit built the way GitHub builds
 `refs/pull/N/merge`, `HEAD^1` scopes the check to the PR's own line, and a
 stale `base.sha` control also flags the line the base gained afterwards.
-Run it with
-`python3 -m pytest check-new-line-breaks/tests/ -q`; CI runs it as the
+`check-new-line-breaks/tests/test_block_rules_and_report.py` covers the rules for what is not prose, the command-line flags, and the GitLab report (gha#1927).
+Its near misses are the cases to keep:
+a skip that is too wide hides prose, so where Pandoc's Markdown and GitHub's disagree, the scanner aims to read the line as prose.
+Before widening a skip, compare it with `quarto pandoc -t json` on random pages.
+Run both with
+`python3 -m pytest check-new-line-breaks/tests/ -q`; CI runs them as the
 `new-line-breaks-tests` job in `_selftest.yml`, alongside a `new-line-breaks`
 job that exercises the real composite (`base-ref` diff mode) against this
 repo's own tree, the same "local composite, not yet the `@v1`-pinned

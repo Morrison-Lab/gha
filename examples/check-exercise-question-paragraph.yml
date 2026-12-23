@@ -3,20 +3,22 @@
 # that mixes scenario information with the instruction or question. The task
 # goes in its own paragraph, after the scenario.
 # <!-- question-paragraph-ok: reason --> exempts one exercise.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check exercise question paragraphs
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-exercise-question-paragraph.yml@v3
-    # with:
-    #   globs: '*.qmd'        # pathspecs to check (recursive)
-    #   fail: false           # warn instead of block (defaults to true)
-    #   whole-tree: true      # scan every exercise, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'        # pathspecs to check (recursive)
+      # fail: false           # warn instead of block (defaults to true)

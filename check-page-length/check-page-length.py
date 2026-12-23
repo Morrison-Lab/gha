@@ -31,7 +31,9 @@ includes. The finding sits on the first added line. A moved line, and a line
 whose only change is to its spelling or its inline links, does not count as
 added (``diffscope.DeletedTexts``), so repointing links on a long page is not
 flagged. Nor does an include line whose only change is to the folder of a file
-that moved, since the page includes the same file as before (gha#2624).
+that moved, since the page includes the same file as before (gha#2624). Nor
+does an include line whose path is only written differently, such as with a
+leading ``/``, and still names the same file (gha#2685).
 
 What is not flagged: a page the diff did not touch, and a page carrying
 ``<!-- check-page-length: allow -->`` anywhere in its own file.
@@ -58,7 +60,8 @@ Configuration (environment variables, set by the composite action):
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from collections import Counter
+from typing import Collection, Dict, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -109,11 +112,14 @@ def is_page(text: str) -> bool:
     return end > 0 and bool(TITLE_RE.search(text[:end]))
 
 
-def resolve_include(target: str, current: str, root: str) -> Optional[str]:
+def resolve_include(target: str, current: str, root: str,
+                    gone: Collection[str] = ()) -> Optional[str]:
     """An include's file: beside the includer, or at the root.
 
     Quarto reads a target that starts with ``/`` from the project root, and
     ``os.path.join`` would read it from the filesystem root (gha#2402).
+    None when the target would have read a file in ``gone`` (repository paths
+    of deleted files) before any that is still there.
     """
     bases = (root,) if target.startswith("/") else (os.path.dirname(current), root)
     target = target.lstrip("/")
@@ -121,6 +127,8 @@ def resolve_include(target: str, current: str, root: str) -> Optional[str]:
         cand = os.path.normpath(os.path.join(base, target))
         if os.path.isfile(cand):
             return cand
+        if gone and _repo_path(cand, root) in gone:
+            return None
     return None
 
 
@@ -219,17 +227,79 @@ def follows_moved_file(text: str, deleted: Set[str], path: str, root: str) -> bo
                for old in deleted)
 
 
-def parse_diff(diff: str, root: str = ".") -> Dict[str, List[int]]:
+def include_identity(text: str, path: str, root: str,
+                     gone: Collection[str] = ()) -> Optional[str]:
+    """``text`` with each include's path replaced by the file it names.
+
+    None when ``text`` has no include, or when one names no file. ``path`` is
+    the file holding ``text``, and ``gone`` lists the files the diff deleted: an
+    include that would have read one of them named that file, not the one it
+    finds now. The folder's symlinks are resolved, since the notes sites reach
+    their own files through one, but a symlinked file keeps its own name,
+    because its includes are looked up beside the link.
+    """
+    if not INCLUDE_RE.search(text):
+        return None
+    out: List[str] = []
+    pos = 0
+    for m in INCLUDE_RE.finditer(text):
+        found = resolve_include(m.group(1), path, root, gone)
+        if found is None:
+            return None
+        folder, name = os.path.split(found)
+        out += [text[pos:m.start(1)], os.path.join(os.path.realpath(folder), name)]
+        pos = m.end(1)
+    return "".join(out) + text[pos:]
+
+
+def respelled_includes(lines: Dict[int, str], old_path: str, new_path: str,
+                       old_lines: List[str], root: str,
+                       gone: Collection[str] = ()) -> Set[int]:
+    """The added lines of one file that only write an include's path another way.
+
+    Each one uses up a line the diff deleted from the same file that includes
+    the same file, so including a file once more still counts as added. A line
+    moved word for word uses up its own deletion first.
+    """
+    left = Counter(include_identity(old, old_path, root, gone) for old in old_lines)
+    del left[None]
+    moved = Counter(old_lines)
+    rest: List[Tuple[int, str]] = []
+    for n, text in sorted(lines.items()):
+        identity = include_identity(text, new_path, root)
+        if identity is None:
+            continue
+        if moved[text] > 0:
+            moved[text] -= 1
+            left[identity] -= 1
+        else:
+            rest.append((n, identity))
+    found: Set[int] = set()
+    for n, identity in rest:
+        if left[identity] > 0:
+            left[identity] -= 1
+            found.add(n)
+    return found
+
+
+def parse_diff(diff: str, root: str = ".", gone: Collection[str] = ()
+               ) -> Dict[str, List[int]]:
     """``{path: [added line numbers]}`` of non-blank added lines.
 
     A line whose text the diff also deleted (a moved line, a spelling-only
     fix, or a line whose only change is to its inline links) adds nothing to
     the page, so it is left out: a link repoint does not lengthen a page. An
-    include line that only follows a moved file is left out too (gha#2624).
+    include line that only follows a moved file is left out too (gha#2624), and
+    so is one that names the same file by another path (gha#2685). ``gone``
+    lists the files the diff deleted.
     """
     added, deleted = diffscope.parse_diff(diff)
+    respelled = {new: respelled_includes(added[new], old, new, texts, root, gone)
+                 for old, new, texts in diffscope.deleted_by_file(diff)
+                 if old is not None and new is not None}
     return {path: [n for n, text in sorted(lines.items())
                    if text.strip() and text not in deleted
+                   and n not in respelled.get(path, ())
                    and not follows_moved_file(text, deleted, path, root)]
             for path, lines in added.items()}
 
@@ -300,7 +370,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                                   base.strip(), "--", "*.qmd"])
         if diff is None:
             return Report([], 0, True)
-        touched = {os.path.normpath(k): v for k, v in parse_diff(diff).items()}
+        gone = set(diffscope.git_paths(["diff", "--name-only", "--no-renames",
+                                        "--diff-filter=D", base.strip()]) or [])
+        touched = {os.path.normpath(k): v
+                   for k, v in parse_diff(diff, gone=gone).items()}
         candidates = diffscope.git_paths(["ls-files", "--", *globs]) or []
     findings: List[Tuple[str, Finding]] = []
     pages = 0
@@ -340,7 +413,7 @@ def main() -> int:
           f"{max_math} math expressions, {max_lines} source lines).")
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
-        print(f"::{severity} file={rel},line={f.line}::{format_message(f)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")
     if not report.findings:
         print("No touched page is over the length limits.")
         return 0

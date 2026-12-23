@@ -13,7 +13,9 @@ Which words are terms: the check learns them from the corpus itself.
    bold terms, with parenthetical aliases ("also called" glosses) split out.
 2. Each link whose target ends in `#def-...` contributes its link text, so a term
    defined on another site (`[risk](https://example.com/ch.html#def-risk)`) is known once
-   anyone links it.
+   anyone links it. Only the text before a comma or a semicolon is the term, and a
+   parenthetical counts only as an acronym: "[The power set, in the course notes](...)"
+   teaches "power set" (gha#2392).
 3. `--terms-file` adds terms by hand, one per line.
 4. `--terms-dirs` names directories (space-separated) of prerequisite sites, such as
    checkouts of mds, pds and sds. Their `.qmd` files are read for the same def-div
@@ -45,6 +47,9 @@ Findings:
   `\\eqdef` or `:=`, of exactly one `#def-` div there. TeX's own commands, and a macro this
   repository defines too, are not learned, and a `\\name` line in the allow file leaves
   one out. Reported only with `--macros true`.
+- `canonical-for-alias`: a link to a definition's main id whose text names an alias id of
+  the same div, such as "[natural numbers](#def-nonnegative-integers)" when that div has
+  `aliases="def-natural-numbers"` (gha#2581). Link the alias id. It never fails the check.
 - `no-definition`: a bold term in a passage that is not a def div, and that
   matches no known term, so it is introduced as technical with no definition
   anywhere in the corpus. Give it a `#def-` div.
@@ -75,12 +80,13 @@ skips with a warning rather than widening to the whole tree.
 
 import argparse
 import importlib.util
+import itertools
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -183,7 +189,19 @@ FUNCTION_WORDS = frozenset({
     "therefore", "thus", "hence", "because", "since", "so", "let", "compute", "computes",
     "computed", "computing", "use", "uses", "used", "using", "given", "gives", "give",
 })
-GENERIC_NOUNS = frozenset({"number", "numbers", "value", "values"})
+GENERIC_NOUNS = frozenset({
+    "number", "numbers", "value", "values",
+    # A site may tag these as short names for a matrix product or matrix equality, but
+    # "the product $ab$" is arithmetic (gha#2238).
+    "product", "products", "equal", "equals",
+})
+# Phrases with their own meaning, whose first word alone is a term of another topic:
+# "data" is a data set in statistics, and "function" is a map in mathematics (gha#2492).
+# A project adds more by listing the whole phrase in `allow-file`.
+COMPOUNDS = frozenset({
+    "data frame", "data type", "data structure",
+    "function call", "function body", "function signature", "function definition",
+})
 # The token right before a link: letters, digits and hyphens, after blanked math
 # ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 # Short words that sit before a link without belonging to its term ("the class of
@@ -207,9 +225,15 @@ LINK_ONLY_COMMON_WORDS = frozenset({
     "costs", "loss", "filter", "constant", "deep", "diagonal", "identity", "binary",
     "fraction", "degrees", "gates", "model", "models", "estimate", "feature", "features",
 })
+LINK_ASIDE_RE = re.compile(r"\(([^)]*)\)")
+CAPITAL_ACRONYM_RE = re.compile(r"[\w-]*[A-Z][\w-]*[A-Z][\w-]*(?:\s\w+)?")  # "MSE", "k-NN", "ROC curve"
 LEADING_ARTICLE_RE =re.compile(r"^(?:the|a|an)\s+", re.I)
+DIV_ALIASES_RE = re.compile(r"""\baliases=(["'])(?P<ids>[^"']*)\1""")
+TITLE_END_RE = re.compile(r"[,;(]|\b(?:or|also called|known as)\b")
 MIN_TERM_LEN = 3
 MAX_TERM_WORDS = 5
+# Rules that are always a warning, whatever `--fail` says.
+WARN_ONLY_RULES = frozenset({"canonical-for-alias"})
 
 
 @dataclass(frozen=True)
@@ -223,7 +247,7 @@ class Finding:
 
 @dataclass
 class Passage:
-    """Consecutive prose lines that form one 'first use' scope."""
+    """Consecutive prose lines; the passages with one `scope` share their first uses."""
 
     div_id: Optional[str]
     in_div: bool
@@ -231,6 +255,15 @@ class Passage:
     attrs: str = ""  # the attributes of every div the passage sits in
     section: int = 0  # headings outside divs above the passage; prose outside divs shares one scope per section
     div_no: int = 0  # the innermost open div, numbered in file order; 0 outside divs
+    scope: Tuple[int, int] = (0, 0)  # (div, tab in it), or (0, section) outside divs
+    outer: Tuple[Tuple[int, int], ...] = ()  # for a tab, the scopes a reader has read around it
+
+    @property
+    def scope_name(self) -> str:
+        """What a message calls the scope."""
+        if not self.in_div:
+            return "section"
+        return "tab" if self.scope[1] and not self.outer else "div"
 
 
 # A div that carries its own argument: an exercise, a solution, a result or a proof reads on its own,
@@ -304,6 +337,25 @@ def lookup(text: str, terms: Dict[str, Set[str]]) -> Optional[str]:
         if full in terms:
             return full
     return None
+
+
+def verb_stem(word: str) -> str:
+    """A rough stem that "estimate", "estimated" and "estimating" share."""
+    return re.sub(r"(?:e|ed|ing)$", "", word) if len(word) > 5 else word
+
+
+def is_inflection_of_met(key: str, terms: Dict[str, Set[str]], met: Set[str]) -> bool:
+    """True when `met` holds another inflection of `key` with the same definition (gha#2238).
+
+    The definition ids must agree, so "weighted" of a weighted mean is not "weight".
+    """
+    head, _, last = key.rpartition(" ")
+    for other in met:
+        other_head, _, other_last = other.rpartition(" ")
+        if (other_head == head and verb_stem(other_last) == verb_stem(last)
+                and terms.get(other, set()) & terms[key]):
+            return True
+    return False
 
 
 def usable_term(term: str, allowed_out: Set[str]) -> bool:
@@ -400,12 +452,16 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
 
     Each passage records its section (the headings outside divs above it), so the
     paragraphs outside divs between one heading and the next share one first-use scope
-    (gha#1283), while each div keeps its own.
+    (gha#1283), while each div keeps its own.  A heading or a nested div does not end a
+    div's scope.  A `.panel-tabset` is layout, so each of its tabs continues the scope of
+    the div around it, and no tab continues another, since a reader opens one (gha#2238).
     """
     passages: List[Passage] = []
     stack: List[Tuple[int, Optional[str]]] = []  # (fence length, def id or None)
     attrs_stack: List[str] = []
     open_divs: List[int] = []
+    # Parallel to open_divs: for a tabset, [its tabs so far, the heading level of a tab].
+    tabs: List[Optional[List[int]]] = []
     div_count = 0
     cur: List[Tuple[int, str]] = []
     section = 0
@@ -414,11 +470,24 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
         nonlocal cur
         if cur:
             div_id = next((d for _, d in reversed(stack) if d), None) if stack else None
+            scopes = [(n, t[0] if t else 0) for n, t in zip(open_divs, tabs)]
+            depth = len(scopes) - 1
+            while depth > 0 and tabs[depth]:
+                depth -= 1
             passages.append(Passage(
                 div_id=div_id, in_div=bool(stack), lines=cur, attrs=" ".join(attrs_stack),
                 section=section, div_no=open_divs[-1] if open_divs else 0,
+                scope=scopes[-1] if scopes else (0, section),
+                outer=tuple(scopes[max(depth, 0):-1]),
             ))
         cur = []
+
+    def start_tab(level: int) -> None:
+        """Count a tab when a heading sits straight inside a tabset, at its tabs' level."""
+        if tabs and tabs[-1]:
+            count, tab_level = tabs[-1]
+            if not count or level <= tab_level:
+                tabs[-1] = [count + 1, level]
 
     for idx, line in enumerate(masked, start=1):
         s = line.strip()
@@ -432,6 +501,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             attrs_stack.append(attrs)
             div_count += 1
             open_divs.append(div_count)
+            tabs.append([0, 0] if PANEL_TABSET_RE.search(attrs) else None)
             continue
         if m_close:
             flush()
@@ -439,6 +509,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
                 stack.pop()
                 attrs_stack.pop()
                 open_divs.pop()
+                tabs.pop()
             continue
         # A setext heading: a `===` or `---` underline straight after a one-line block.
         # Pandoc reads one only after a blank line (or a fence, or the file start), so the
@@ -460,6 +531,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             flush()
             if not stack:
                 section += 1
+            start_tab((1 if "=" in s else 2) if setext else len(s) - len(s.lstrip("#")))
             continue
         if not s and not stack:
             flush()
@@ -468,6 +540,38 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             cur.append((idx, line))
     flush()
     return passages
+
+
+def with_seen(passages: Sequence[Passage]) -> Iterator[Tuple[Passage, Set[str]]]:
+    """Each passage with the terms already met in its scope, which the caller adds to as it reads."""
+    met: Dict[Tuple[int, int], Set[str]] = {}
+    for passage in passages:
+        if passage.scope not in met:
+            met[passage.scope] = set().union(*(met.get(o, set()) for o in passage.outer))
+        yield passage, met[passage.scope]
+
+
+def is_acronym(text: str, before: str) -> bool:
+    """Whether `text`, in parentheses after `before`, shortens it: "MSE", "pmf" from its words' initials, or "cov" from one of them."""
+    if CAPITAL_ACRONYM_RE.fullmatch(text):
+        return True
+    letters = re.sub(r"[.-]", "", text).lower()
+    if len(letters) < 2 or not letters.isalpha():
+        return False
+    words = [word.lower() for word in re.findall(r"[^\W\d_]+", before)]
+    if len(letters) >= MIN_TERM_LEN and any(w.startswith(letters) and w != letters for w in words):
+        return True
+    initials = iter(word[0] for word in words)
+    return all(letter in initials for letter in letters)  # in this order; words may be skipped
+
+
+def linked_term(text: str) -> str:
+    """The part of a link's text that names the term, without a trailing phrase."""
+
+    def keep_acronym(aside: "re.Match[str]") -> str:
+        return aside[0] if is_acronym(aside[1].strip(), text[:aside.start()]) else ""
+
+    return re.split(r"[,;]", LINK_ASIDE_RE.sub(keep_acronym, text))[0]
 
 
 def harvest_terms(
@@ -530,8 +634,20 @@ def harvest_terms(
             url = lm.group("url") or ""
             frag = re.search(r"#(def-[A-Za-z0-9_-]+)$", url)
             if frag:
-                add(lm.group("text"), frag.group(1), from_link=True)
+                add(linked_term(lm.group("text")), frag.group(1), from_link=True)
     return terms
+
+
+def terms_new_links_teach(
+    masked: Sequence[str], added: Set[int], allowed_out: Set[str]
+) -> Tuple[Set[str], Dict[str, int]]:
+    """The terms a file teaches without the links on its added lines, and term -> line for those links."""
+    without = [LINK_RE.sub(" ", line) if n in added else line for n, line in enumerate(masked, start=1)]
+    taught: Dict[str, int] = {}
+    for n in sorted(added):
+        for key in harvest_terms(masked[n - 1:n], allowed_out):
+            taught.setdefault(key, n)
+    return set(harvest_terms(without, allowed_out)), taught
 
 
 def harvest_def_words(masked: Sequence[str]) -> Dict[str, Set[str]]:
@@ -576,6 +692,52 @@ def harvest_def_words(masked: Sequence[str]) -> Dict[str, Set[str]]:
     return words
 
 
+def same_term(one: str, other: str) -> bool:
+    """Whether two term keys differ at most in the number of their last word."""
+    (head, _, last), (other_head, _, other_last) = one.rpartition(" "), other.rpartition(" ")
+    return head == other_head and (
+        last in plural_forms(other_last) or other_last in plural_forms(last))
+
+
+def alias_term(alias_id: str) -> str:
+    """The term key an alias id spells: "natural numbers" for `def-natural-numbers`."""
+    return term_key(alias_id[len("def-"):])
+
+
+def alias_named(text: str, aliases: Set[str]) -> Optional[str]:
+    """The alias id whose words are the term `text` names, or None."""
+    key = term_key(linked_term(text))
+    return next((a for a in sorted(aliases) if same_term(key, alias_term(a))), None)
+
+
+def harvest_aliases(masked: Sequence[str]) -> Dict[str, Set[str]]:
+    """Map def id -> the ids in its div's `aliases` attribute, other than old spellings of its main name.
+
+    `{#def-cov aliases="def-covariance"}` titled "Covariance" renames an id, so a link whose
+    text is "covariance" rightly uses `#def-cov`. The main name is the heading, the first
+    bold term, or the id itself.
+    """
+    aliases: Dict[str, Set[str]] = {}
+    for i, line in enumerate(masked):
+        opened = DIV_OPEN_RE.match(line.strip())
+        attrs = (opened.group("attrs") or "") if opened else ""
+        def_id, named = DEF_ID_RE.search(attrs), DIV_ALIASES_RE.search(attrs)
+        if not def_id or not named:
+            continue
+        body = list(itertools.takewhile(lambda s: not DIV_OPEN_RE.match(s.strip()), masked[i + 1:]))
+        heading = next(filter(None, map(HEADING_RE.match, map(str.strip, body))), None)
+        bold = BOLD_RE.search("\n".join(body))
+        main_names = {alias_term(def_id.group("id"))}
+        if heading:
+            main_names.add(term_key(TITLE_END_RE.split(heading.group("title"))[0]))
+        if bold:
+            main_names.add(term_key(bold.group("term") or bold.group("term2")))
+        aliases.setdefault(def_id.group("id"), set()).update(
+            a for a in named.group("ids").split()
+            if a.startswith("def-") and not any(same_term(alias_term(a), name) for name in main_names))
+    return aliases
+
+
 def term_regex(keys: Sequence[str]) -> "re.Pattern[str]":
     """One alternation, longest term first, matching a term's inflected last word and flexible spacing."""
     parts = []
@@ -587,6 +749,38 @@ def term_regex(keys: Sequence[str]) -> "re.Pattern[str]":
         parts.append(r"[\s\-\u2010-\u2015]+".join(escaped))
     return re.compile(
         r"(?<![\w\-])(?:" + "|".join(parts) + r")(?![\w\-])", re.I
+    )
+
+
+def scan_regex(terms: Dict[str, Set[str]], allowed_out: Set[str]) -> Optional["re.Pattern[str]"]:
+    """The pattern of the uses to look at: the terms, and the compounds that hide one.
+
+    A compound matches whole, and `lookup` then finds no term of that name, so the scan
+    passes over it instead of reading its first word as a term.
+    """
+    if not terms:
+        return None
+    compounds = COMPOUNDS | {t for t in allowed_out if " " in t}
+    return term_regex([*terms, *sorted(compounds - terms.keys())])
+
+
+def other_sense_note(key: str) -> str:
+    """What to do when a one-word term is used in another sense (gha#2492)."""
+    if " " in key:
+        return ""
+    return (
+        "If the word belongs to a phrase that means something else, as 'data' does in "
+        "'data frame', link the whole phrase to a section that teaches it, or list the "
+        "phrase in the allow file. "
+    )
+
+
+def new_link_note(key: str, file: Path, line: int, root: Path) -> str:
+    """Which link of this change made a word a term, for a word no other line teaches."""
+    where = str(file.relative_to(root)).replace("\\", "/")
+    return (
+        f" The link this change adds at {where}:{line} is what makes '{key}' a term; "
+        "if its text is only part of the term's name, link the whole name there instead."
     )
 
 
@@ -731,7 +925,7 @@ def scan_passage(
             key = lookup(m.group(0), terms)
             if key is None:
                 continue
-            if key in seen:
+            if key in seen or is_inflection_of_met(key, terms, seen):
                 continue
             seen.add(key)
             if passage.div_id and passage.div_id in terms[key]:
@@ -781,7 +975,7 @@ def scan_passage(
             title_words = set().union(*((def_words or {}).get(d, set()) for d in terms[key]))
             ahead = title_prefix(text, raw, start, title_words, set(key.split()))
             phrase = f"{ahead[1]} {m.group(0)}" if ahead else m.group(0)
-            scope = "div" if passage.in_div else "section"
+            scope = passage.scope_name
             findings.append(Finding(
                 file=path, line=n, term=key,
                 rule="unlinked-first-use-in-touched-div" if old_line else "unlinked-first-use",
@@ -790,7 +984,7 @@ def scan_passage(
                     f"{scope} to its definition"
                     f"{', the whole phrase' if ahead else ''}. "
                     f"{f'The line is old, but this change edits its {scope}. ' if old_line else ''}"
-                    f"{KEEP_TERM}"
+                    f"{other_sense_note(key)}{KEEP_TERM}"
                 ),
             ))
 
@@ -918,6 +1112,33 @@ def unlinked_macros(
     return findings
 
 
+def canonical_alias_links(
+    path: Path, masked: Sequence[str], aliases: Dict[str, Set[str]],
+    opted: Set[int], added: Optional[Set[int]], used_optouts: Set[int],
+) -> List[Finding]:
+    """Each link to a definition's main id whose text names one of its alias ids."""
+    findings: List[Finding] = []
+    text = mask_inline("\n".join(masked))
+    for link in LINK_RE.finditer(text):
+        target = re.search(r"[#:@](def-[A-Za-z0-9_-]+)$", link.group("url") or "")
+        alias = alias_named(link.group("text"), aliases.get(target.group(1), set())) if target else None
+        if not target or not alias:
+            continue
+        n = text.count("\n", 0, link.start()) + 1
+        if n in opted:
+            used_optouts.add(n)
+        elif added is None or n in added:
+            shown = " ".join(link.group("text").split())
+            findings.append(Finding(
+                file=path, line=n, rule="canonical-for-alias", term=alias_term(alias),
+                message=(
+                    f"'{shown}' is the definition's other name; link it to '{alias}' "
+                    f"instead of '{target.group(1)}', so the link names the term it shows."
+                ),
+            ))
+    return findings
+
+
 def scan_file(
     path: Path,
     lines: Sequence[str],
@@ -927,6 +1148,7 @@ def scan_file(
     def_words: Optional[Dict[str, Set[str]]] = None,
     touched_divs: bool = False,
     macros: Optional[Dict[str, str]] = None,
+    aliases: Optional[Dict[str, Set[str]]] = None,
 ) -> List[Finding]:
     """Findings for one file; `touched_divs` also reads the old lines of each div or section the diff edits."""
     if FILE_OPT_OUT_RE.search("\n".join(lines)):
@@ -936,23 +1158,21 @@ def scan_file(
     passages = split_passages(masked)
     own_defs = {p.div_id for p in passages if p.div_id}
     used_optouts: Set[int] = set()
-    # Prose outside divs runs heading to heading: a term met in one paragraph is not
-    # a first use again in a later paragraph of the same section (gha#1283).
-    section_seen: Dict[int, Set[str]] = {}
     # A nested div or a heading splits a div into passages, so an edit is judged by the
     # innermost div (or the section, outside divs), not by the passage.
     edited = {
         (p.div_no, 0 if p.in_div else p.section) for p in passages
         if touched_divs and added and any(n in added for n, _ in p.lines)
     }
-    for passage in passages:
-        seen = None if passage.in_div else section_seen.setdefault(passage.section, set())
+    for passage, seen in with_seen(passages):
         findings.extend(scan_passage(
             path, passage, terms, rx, opted, added, own_defs, used_optouts, def_words, seen,
             touched=(passage.div_no, 0 if passage.in_div else passage.section) in edited,
         ))
     if macros:
         findings.extend(unlinked_macros(path, masked, macros, opted, added, used_optouts))
+    if aliases:
+        findings.extend(canonical_alias_links(path, masked, aliases, opted, added, used_optouts))
     for n in sorted(opted):
         if (added is None or n in added) and BARE_OPT_OUT_RE.search(lines[n - 1]):
             findings.append(Finding(
@@ -1081,11 +1301,14 @@ def read_term_list(path: str) -> Set[str]:
     return keys
 
 
-def harvest_dirs(dirs: Sequence[str], allowed_out: Set[str]) -> Dict[str, Set[str]]:
+def harvest_dirs(
+    dirs: Sequence[str], allowed_out: Set[str], aliases: Optional[Dict[str, Set[str]]] = None,
+) -> Dict[str, Set[str]]:
     """Terms defined by the `.qmd` files under each directory of a prerequisite site.
 
     The def ids are dropped: they name divs in another repository, so they must
     not exempt a passage here (the own-def exemption compares ids).
+    `aliases`, when given, gains each def div's alias ids.
     """
     terms: Dict[str, Set[str]] = {}
     for d in dirs:
@@ -1102,6 +1325,9 @@ def harvest_dirs(dirs: Sequence[str], allowed_out: Set[str]) -> Dict[str, Set[st
             masked, _ = preprocess(text.splitlines())
             for k in harvest_terms(masked, allowed_out):
                 terms.setdefault(k, set())
+            if aliases is not None:
+                for did, names in harvest_aliases(masked).items():
+                    aliases.setdefault(did, set()).update(names)
     return terms
 
 
@@ -1165,6 +1391,9 @@ def main() -> int:
     terms: Dict[str, Set[str]] = {}
     def_words: Dict[str, Set[str]] = {}
     own_macros: Set[str] = set()
+    aliases: Dict[str, Set[str]] = {}
+    known_before: Set[str] = set()  # the terms known without the links this diff adds
+    taught: Dict[str, Tuple[Path, int]] = {}  # term -> an added link that teaches it
     for f in files:
         try:
             contents[f] = f.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -1175,8 +1404,17 @@ def main() -> int:
         own_macros |= defined_macros(masked).keys()
         if FILE_OPT_OUT_RE.search("\n".join(contents[f])):
             continue
-        for k, ids in harvest_terms(masked, allowed_out).items():
+        learned = harvest_terms(masked, allowed_out)
+        for k, ids in learned.items():
             terms.setdefault(k, set()).update(ids)
+        before, by_link = set(learned), {}
+        if added_map and added_map.get(f):
+            before, by_link = terms_new_links_teach(masked, added_map[f], allowed_out)
+        known_before |= before
+        for k, n in by_link.items():
+            taught.setdefault(k, (f, n))
+        for did, names in harvest_aliases(masked).items():
+            aliases.setdefault(did, set()).update(names)
         for did, ws in harvest_def_words(masked).items():
             def_words.setdefault(did, set()).update(ws)
     own_macros |= allowed_macros(args.allow_file)
@@ -1187,9 +1425,11 @@ def main() -> int:
     for k in read_term_list(args.terms_file):
         if usable_term(k, allowed_out):
             terms.setdefault(k, set())
-    for k in harvest_dirs(args.terms_dirs.split(), allowed_out):
+            known_before.add(k)
+    for k in harvest_dirs(args.terms_dirs.split(), allowed_out, aliases):
         terms.setdefault(k, set())
-    rx = term_regex(list(terms)) if terms else None
+        known_before.add(k)
+    rx = scan_regex(terms, allowed_out)
 
     findings: List[Finding] = []
     for f, lines in contents.items():
@@ -1197,19 +1437,26 @@ def main() -> int:
         if added_map is not None and not added:
             continue
         findings.extend(scan_file(
-            f, lines, terms, rx, added, def_words, truthy(args.touched_divs), macros,
+            f, lines, terms, rx, added, def_words, truthy(args.touched_divs), macros, aliases,
         ))
+    # One new link can make a word a term everywhere, so name that link (gha#2581).
+    findings = [
+        replace(fd, message=fd.message + new_link_note(fd.term, *taught[fd.term], root))
+        if fd.rule.startswith("unlinked-first-use") and fd.term in taught and fd.term not in known_before
+        else fd for fd in findings
+    ]
 
-    severity = "error" if should_fail else "warning"
+    blocking = should_fail and any(fd.rule not in WARN_ONLY_RULES for fd in findings)
     if findings:
         print(f"check-term-links: {len(findings)} finding(s); {len(terms)} known term(s).\n")
         for fd in findings:
             rel = str(fd.file.relative_to(root)).replace("\\", "/")
             print(f"  {rel}:{fd.line}: [{fd.rule}] {fd.message}")
-            print(f"::{severity} file={rel},line={fd.line},title=Term link::[{fd.rule}] {fd.message}")
+            severity = "error" if should_fail and fd.rule not in WARN_ONLY_RULES else "warning"
+            print(f"::{severity} file={diffscope.escape_property(rel)},line={fd.line},title=Term link::[{fd.rule}] {fd.message}")
     else:
         print(f"check-term-links: Clean ({len(terms)} known term(s), {len(files)} file(s)).")
-    return 1 if findings and should_fail else 0
+    return 1 if blocking else 0
 
 
 if __name__ == "__main__":

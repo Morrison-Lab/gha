@@ -7,21 +7,23 @@
 # drawn inside it with <!-- check-figure-keys: allow: reason --> on the line
 # before the fence.
 # Warn-only by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check figure keys
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-figure-keys.yml@v3
-    # with:
-    #   globs: '*.qmd *.md *.Rmd'             # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # set true to block (defaults to false)
-    #   whole-tree: true                       # scan every file, to measure a corpus
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md *.Rmd'             # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set true to block (defaults to false)

@@ -4,15 +4,19 @@
 # to something that already ends in one, such as `\tp{\vdesign\pt{\vx_1}}`, `\tp{\tp{x}}` or `x^{\top\top}`.
 # Blocking by default. Skips with a warning when the macros file is missing.
 # Mark a deliberate case with `<!-- check-double-transposes: allow: <reason> -->`.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check double transposes
 
 on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-double-transposes.yml@v3
     with:
       # A manual run has no PR to diff against; make it report the whole tree.

@@ -3,24 +3,26 @@
 # `\theta`) on lines a PR adds, where a semantic macro from Morrison-Lab/macros
 # (`\outvar`, `\predvar`, `\param`) belongs. Warn-only by default; skips code,
 # comments, `\text{}`-like commands and any `::: {.notation}` div.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check literal letters in math
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-literal-math-letters.yml@v3
-    # with:
-    #   globs: '*.qmd *.md *.Rmd'              # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # block instead of warn (defaults to false)
-    #   whole-tree: true                       # scan every line, not just a PR's additions
-    #   macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)
-    #   operators: 'H'                         # flag H(p, q) where a macro names the operator
-    #   submodules: 'true'                     # check out latex-macros
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md *.Rmd'              # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block instead of warn (defaults to false)
+      # macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)
+      # operators: 'H'                         # flag H(p, q) where a macro names the operator
+      # submodules: 'true'                     # check out latex-macros

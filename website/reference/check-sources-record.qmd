@@ -100,6 +100,10 @@ In a diff-scoped run, a row is checked only when the pull request
 changes the record, a page the row covers, or a file that page includes.
 A covered page that does not exist, or an include that cannot be read,
 is reported too, since the notice may have been in it.
+An include inside a git submodule that `.gitmodules` names,
+such as `latex-macros/macros.qmd`, is left out of the search instead:
+it is another repository's text,
+and the caller's checkout often leaves the submodule empty.
 Neither the allow comment nor `paths-ignore` lifts a notice,
 because an adapted item keeps its source's terms wherever it sits.
 
@@ -180,9 +184,6 @@ as the lab's workflow linters and CodeQL ask.
 name: Check sources record
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
@@ -193,12 +194,13 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-sources-record.yml@v3
-    # with:
-    #   pages: 'chapters/*.qmd'              # pages that need a sources row
-    #   sources-file: 'data/sources.csv'     # the sources record
-    #   paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
-    #   fail: true                           # set false to warn only (defaults to true)
-    #   whole-tree: true                     # check every page, not only a PR's new ones
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # pages: 'chapters/*.qmd'              # pages that need a sources row
+      # sources-file: 'data/sources.csv'     # the sources record
+      # paths-ignore: 'chapters/outtakes/**' # skip known-noisy paths
+      # fail: true                           # set false to warn only (defaults to true)
 ```
 
 See

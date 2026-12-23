@@ -348,7 +348,7 @@ def main() -> int:
         for number, text in findings(lines):
             if keep is None or number in keep:
                 count += 1
-                print(f"::{severity} file={rel},line={number}::No comma before the "
+                print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::No comma before the "
                       f"final 'and' or 'or' of a list ('{text[:60]}'). Fix: {ADVICE}")
     print(f"Examined {len(wanted)} file(s); {count} missing serial comma(s) flagged.")
     return 1 if count and fail else 0

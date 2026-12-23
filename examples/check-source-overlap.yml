@@ -14,8 +14,12 @@ on:
       - '**.md'
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-source-overlap.yml@v3
     with:
       corpus-files: 'books/Hastie-*.pdf, books/James-*.pdf'  # pathspecs inside the corpus repository

@@ -599,7 +599,7 @@ def main() -> int:
     def report_finding(path: str, lineno: int, col: int, name: str, message: str) -> None:
         nonlocal total
         # Value deliberately omitted — never echo PHI to the log.
-        print(f"::{level} file={path},line={lineno},col={col}::"
+        print(f"::{level} file={diffscope.escape_property(path)},line={lineno},col={col}::"
               f"[phi:{name}] {message} (value redacted). {hint}")
         total += 1
         files_hit.add(path)

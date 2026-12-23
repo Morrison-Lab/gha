@@ -38,8 +38,14 @@ on:
     branches:
       - main
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     uses: Morrison-Lab/gha/.github/workflows/check-news.yml@v3
     # with:
     #   changelog: NEWS.md

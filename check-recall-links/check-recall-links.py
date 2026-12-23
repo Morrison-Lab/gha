@@ -227,7 +227,7 @@ def main() -> int:
 
     severity = "error" if fail else "warning"
     for rel, finding in report.findings:
-        print(f"::{severity} file={rel},line={finding.line}::{format_message(finding)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::{format_message(finding)}")
     print(f"\n{len(report.findings)} recall div(s) with no definition link.")
     return 1 if fail else 0
 

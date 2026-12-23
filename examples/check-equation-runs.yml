@@ -3,15 +3,19 @@
 # inline equations one after another, which belong in a display, one
 # equation on each row.
 # <!-- check-equation-runs: allow: reason --> exempts a sentence.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check equation runs
 
 on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-equation-runs.yml@v3
     with:
       # A manual run has no PR to diff against; make it report the whole tree.

@@ -358,11 +358,11 @@ def main() -> int:
     severity = "error" if fail else "warning"
     for rel in report.unbalanced:
         print(
-            f"::{severity} file={rel}::A div or code fence in this subfile is "
+            f"::{severity} file={diffscope.escape_property(rel)}::A div or code fence in this subfile is "
             f"never closed, so the divs after it cannot be counted."
         )
     for rel, line, count in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(count)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(count)}")
     if not report.findings and not report.unbalanced:
         print("No subfile holds more than one top-level div.")
         return 0

@@ -58,8 +58,12 @@ Set `whole-tree: true` to measure every tracked file in full.
 ## Usage
 
 ```yaml
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-figure-placement.yml@v3
 ```
 

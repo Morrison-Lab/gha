@@ -23,6 +23,7 @@ import { escapeCell } from '../check-common/escape_cell.mjs';
 import { startStaticServer } from '../check-common/static_server.mjs';
 import { formatFinding } from './format_finding.mjs';
 import { newOverflows } from './new_overflows.mjs';
+import { escapeProperty } from "../check-common/annotations.mjs";
 
 const READY_TIMEOUT_MS = 20_000;
 const PAGE_LOAD_TIMEOUT_MS = 30_000;
@@ -217,7 +218,7 @@ async function main() {
 
   const level = args.fail ? 'error' : 'warning';
   for (const { deck, message } of current.errors) {
-    console.log(`::${level} file=${deck}::check-slide-overflow could not measure ${deck}: ${message}`);
+    console.log(`::${level} file=${escapeProperty(deck)}::check-slide-overflow could not measure ${deck}: ${message}`);
   }
 
   // A baseline deck that could not be measured has nothing to compare against;
@@ -225,14 +226,14 @@ async function main() {
   const compared = { ...current.measured };
   for (const { deck, message } of baseline?.errors ?? []) {
     delete compared[deck];
-    console.log(`::notice file=${deck}::check-slide-overflow skipped ${deck}: its baseline could not be measured (${message})`);
+    console.log(`::notice file=${escapeProperty(deck)}::check-slide-overflow skipped ${deck}: its baseline could not be measured (${message})`);
   }
   const findings = newOverflows(compared, baseline?.measured ?? null, {
     tolerance: args.tolerance,
     growth: args.growth,
   });
   for (const f of findings) {
-    console.log(`::${level} file=${f.deck},title=Slide taller than the screen::${formatFinding(f)}`);
+    console.log(`::${level} file=${escapeProperty(f.deck)},title=Slide taller than the screen::${formatFinding(f)}`);
   }
 
   const slideCount = Object.values(current.measured).reduce((n, s) => n + s.length, 0);

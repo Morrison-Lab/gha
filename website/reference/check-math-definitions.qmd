@@ -60,7 +60,8 @@ placed anywhere in the file:
 
 ## Permissions
 
-Only `contents: read` (the default), so no extra permissions are required.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -69,8 +70,12 @@ name: Check Math Definitions
 on:
   push: { branches: [main] }
   pull_request:
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-math-definitions.yml@v3
     with:
       repos: 'Morrison-Lab/rme, Morrison-Lab/pds'
