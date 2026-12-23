@@ -33,6 +33,9 @@ fi
 LOG_FILE="_quarto_preview_render.log"
 rm -f "$LOG_FILE"
 
+# shellcheck source=quarto-publish/per_file/frozen-results.sh
+source "$(dirname "$REDIRECT_STUBS_SCRIPT")/per_file/frozen-results.sh"
+
 # Each `quarto render --to <fmt>` of the project deletes the `site_libs`
 # files its own format does not use, so a preview rendering html and then
 # revealjs served its pages with no CSS or JavaScript (mds#942). Collect
@@ -58,7 +61,7 @@ restore_site_libs() {
 STUB_PROFILE=gha-skip-stubs
 STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
 rm -f "$STUB_PROFILE_FILE"
-trap 'rm -f "$STUB_PROFILE_FILE"; rm -rf "$SITE_LIBS_STAGE"' EXIT
+trap 'rm -f "$STUB_PROFILE_FILE"; rm -rf "$SITE_LIBS_STAGE"; frozen_results_restore' EXIT
 # An explicit --profile replaces QUARTO_PROFILE and the project's
 # `profile: default:`, so the skip render names the active profiles too, as
 # quarto-publish/render-site.sh does.
@@ -86,7 +89,7 @@ skip_stub_target() {
 # output directory) or, for an incremental preview, one page, whose
 # render leaves every other output in place (`first` false).
 render_target() {
-local target="$1" first="$2"
+local target="$1" first="$2" i fmt
 if [ -z "${FORMATS:-}" ]; then
   # Default legacy behavior: derive formats from labels and tinytex input
   FORMAT_LIST=()
@@ -101,15 +104,20 @@ if [ -z "${FORMATS:-}" ]; then
   fi
   FORMAT_LIST+=("html")
 
-  for fmt in "${FORMAT_LIST[@]}"; do
+  for i in "${!FORMAT_LIST[@]}"; do
+    fmt="${FORMAT_LIST[i]}"
     if skip_stub_target "$target" "$fmt"; then continue; fi
     set_format_profile "$fmt"
+    if [ "$target" = "$PROJECT_PATH" ]; then
+      frozen_results_stash "$PROJECT_PATH" "$fmt" "${FORMAT_LIST[@]:i+1}"
+    fi
     if [ "$first" = true ]; then
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
       first=false
     else
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
     fi
+    frozen_results_restore
     stage_site_libs
   done
 elif [ "$FORMATS" = "default" ]; then
@@ -140,15 +148,20 @@ else
     exit 1
   fi
 
-  for fmt in "${FORMAT_LIST[@]}"; do
+  for i in "${!FORMAT_LIST[@]}"; do
+    fmt="${FORMAT_LIST[i]}"
     if skip_stub_target "$target" "$fmt"; then continue; fi
     set_format_profile "$fmt"
+    if [ "$target" = "$PROJECT_PATH" ]; then
+      frozen_results_stash "$PROJECT_PATH" "$fmt" "${FORMAT_LIST[@]:i+1}"
+    fi
     if [ "$first" = true ]; then
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
       first=false
     else
       quarto render "$target" "${FMT_PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
     fi
+    frozen_results_restore
     stage_site_libs
   done
 fi

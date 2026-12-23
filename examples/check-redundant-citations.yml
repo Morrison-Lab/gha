@@ -3,21 +3,23 @@
 # div or passage on lines a PR adds. Cite a source once per div, at the claim it
 # supports. Warns by default; in-text citations and different locators are
 # never flagged.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check redundant citations
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-redundant-citations.yml@v3
-    # with:
-    #   globs: '*.qmd *.md'                    # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # block instead of warn (defaults to false)
-    #   whole-tree: true                       # scan every line, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md'                    # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block instead of warn (defaults to false)

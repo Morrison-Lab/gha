@@ -24,7 +24,7 @@ The **risk** (also called **population risk**) of a rule is its expected loss.
 """
 
 
-def run_text(text, extra_files=None, added=None, touched_divs=False):
+def run_text(text, extra_files=None, added=None, touched_divs=False, allowed=frozenset()):
     """Findings for `text` as page.qmd, with `extra_files` (name -> text) in the corpus."""
     files = dict(extra_files or {})
     files["page.qmd"] = text
@@ -32,11 +32,11 @@ def run_text(text, extra_files=None, added=None, touched_divs=False):
     def_words = {}
     for name, body in files.items():
         masked, _ = ctl.preprocess(body.splitlines())
-        for k, ids in ctl.harvest_terms(masked, set()).items():
+        for k, ids in ctl.harvest_terms(masked, allowed).items():
             terms.setdefault(k, set()).update(ids)
         for did, ws in ctl.harvest_def_words(masked).items():
             def_words.setdefault(did, set()).update(ws)
-    rx = ctl.term_regex(list(terms)) if terms else None
+    rx = ctl.scan_regex(terms, allowed)
     return ctl.scan_file(
         Path("page.qmd"), text.splitlines(), terms, rx, added, def_words, touched_divs,
     )
@@ -907,6 +907,40 @@ def test_partial_link_on_untouched_line_is_not_reported():
     assert rules(run_text(page, {"d.qmd": MARGINAL_DEF}, added={5})) == []
 
 
+@pytest.mark.parametrize(("text", "learned"), [
+    ("The power set, in the course notes", {"power set"}),  # Morrison-Lab/mcsg
+    ("the power set; see the course notes", {"power set"}),
+    ("power set (in the course notes)", {"power set"}),
+    ("power set (course notes, week two)", {"power set"}),
+    ("mean squared error (MSE)", {"mean squared error", "mse"}),
+    ("receiver operating characteristic (ROC curve)",
+     {"receiver operating characteristic", "roc curve"}),
+    ("probability mass function (pmf)", {"probability mass function", "pmf"}),
+    ("the cumulative distribution function (cdf), in the notes",
+     {"cumulative distribution function", "cdf"}),
+    ("k-nearest neighbors (k-NN)", {"k nearest neighbors", "k nn"}),
+    ("k-nearest neighbors (k-nn)", {"k nearest neighbors", "k nn"}),
+    ("t-distributed stochastic neighbor embedding (t-SNE)",
+     {"t distributed stochastic neighbor embedding", "t sne"}),
+    ("sample covariance (cov)", {"sample covariance", "cov"}),
+    ("test error (test)", {"test error"}),  # a word of the term, not short for one
+    ("power set (mcs)", {"power set"}),  # a course name, not its initials
+    ("power set (below)", {"power set"}),
+    ("power set or set of subsets", {"power set", "set of subsets"}),
+    (", in the course notes", set()),
+])
+def test_link_text_teaches_only_the_term(text, learned):
+    """A phrase after the term is about the link, not a second name (gha#2392)."""
+    url = "https://morrison-lab.github.io/mcs/chapters/sets.html#def-power-set"
+    masked, _ = ctl.preprocess([f"See [{text}]({url})."])
+    assert set(ctl.harvest_terms(masked, set())) == learned
+
+
+def test_a_def_div_title_still_lists_its_aliases():
+    masked, _ = ctl.preprocess(["::: {#def-power-set}", "# Power set, set of subsets", ":::"])
+    assert set(ctl.harvest_terms(masked, set())) == {"power set", "set of subsets"}
+
+
 def test_common_word_from_link_only_is_not_a_term():
     masked, _ = ctl.preprocess("See a [linear](https://x.io/m.html#def-linear-map) map.\n".splitlines())
     assert "linear" not in ctl.harvest_terms(masked, set())
@@ -1322,3 +1356,209 @@ def test_macro_finding_needs_the_first_use_on_an_added_line():
     page = Path("page.qmd")
     assert ctl.unlinked_macros(page, masked, macros, set(), {2}, set()) == []
     assert len(ctl.unlinked_macros(page, masked, macros, set(), {1}, set())) == 1
+
+
+LINKED_RISK = "The [risk](#def-risk) is low.\n\n"
+RISK_FILE = {"defs.qmd": RISK_DEF}
+
+
+def first_use_lines(text, extra_files=RISK_FILE):
+    return [f.line for f in run_text(text, extra_files) if f.rule == "unlinked-first-use"]
+
+
+def test_prose_after_a_tabset_continues_its_div():
+    # lds#3462: the term is linked before the tabset, so the use after it is no first use.
+    text = ("::: {#exm-a}\n\n" + LINKED_RISK
+            + "::: {.panel-tabset}\n\n### R\n\nThe risk in R.\n\n### Python\n\nThe risk in Python.\n\n:::\n\n"
+            + "The risk again.\n\n:::\n")
+    assert first_use_lines(text) == []
+
+
+def test_each_tab_is_read_alone():
+    """A link in one tab doesn't serve a reader of the other, or the prose after the tabset."""
+    text = ("::: {#exm-a}\n\n::: {.panel-tabset}\n\n### R\n\n" + LINKED_RISK + "#### Detail\n\nThe risk in R.\n\n"
+            "### Python\n\nThe risk in Python.\n\n:::\n\nThe risk again.\n\n:::\n")
+    lines = text.splitlines()
+    assert first_use_lines(text) == [lines.index("The risk in Python.") + 1, lines.index("The risk again.") + 1]
+
+
+def test_a_nested_tabset_continues_every_div_around_it():
+    inner = "::: {.panel-tabset}\n\n### One\n\nThe risk.\n\n:::\n"
+    text = ("::: {#exm-a}\n\n" + LINKED_RISK + "::: {.panel-tabset}\n\n### R\n\n" + inner + "\n:::\n\n:::\n")
+    assert first_use_lines(text) == []
+
+
+@pytest.mark.parametrize("middle", ["### Part two", "::: {.callout-note}\nA note.\n:::"])
+def test_a_heading_or_nested_div_does_not_restart_a_div(middle):
+    text = f"::: {{#exm-a}}\n\n{LINKED_RISK}{middle}\n\nThe risk again.\n\n:::\n"
+    assert first_use_lines(text) == []
+
+
+def test_a_nested_div_that_is_no_tabset_keeps_its_own_scope():
+    text = f"::: {{#exm-a}}\n\n{LINKED_RISK}::: {{.callout-note}}\nThe risk.\n:::\n\n:::\n"
+    assert len(first_use_lines(text)) == 1
+
+
+def test_a_tab_outside_divs_is_called_a_tab():
+    text = LINKED_RISK + "::: {.panel-tabset}\n\n### R\n\nThe risk in R.\n\n:::\n"
+    found = run_text(text, RISK_FILE)
+    assert len(found) == 1 and "first use in this tab" in found[0].message
+
+
+ESTIMATE_DEF = {"defs.qmd": "::: {#def-estimate}\n\n# Estimate\n\nAn **estimate** is a value.\n\n:::\n"
+                            "A value is [estimated](#def-estimate).\n"}
+
+
+def test_an_inflection_of_a_linked_term_is_no_first_use():
+    text = "The [estimate](#def-estimate) of $x$ is good. We estimated it, and two estimates agree.\n"
+    assert first_use_lines(text, ESTIMATE_DEF) == []
+    assert first_use_lines("We estimated it.\n", ESTIMATE_DEF) == [1]
+
+
+def test_an_inflection_with_its_own_definition_is_a_first_use():
+    defs = {"defs.qmd": "::: {#def-kernel}\n\n# Weight\n\n:::\n\n::: {#def-w}\n\n# Weighted\n\n:::\n"}
+    text = "The [weight](#def-kernel) is one. It is weighted.\n"
+    assert first_use_lines(text, defs) == [1]
+
+
+def test_arithmetic_words_are_not_terms():
+    defs = {"defs.qmd": "::: {#def-matrix-mult}\n\n# Matrix product\n\nA **matrix product**, or **product**.\n\n:::\n"
+                        "::: {#def-matrix-equality}\n\nIt **equals** the other.\n\n:::\n"}
+    assert first_use_lines("The product $ab$ equals one.\n", defs) == []
+    assert first_use_lines("The matrix product is one.\n", defs) == [1]
+
+
+DATA_DEF = {"defs.qmd": "::: {#def-data-set}\n\n# Data set, data\n\n:::\n"
+                        "::: {#def-function}\n\n# Function\n\n:::\n"}
+
+
+@pytest.mark.parametrize("text", [
+    "A data frame holds columns.\n",
+    "Two data frames, and a data-frame printer.\n",  # Morrison-Lab/lds#4023
+    "Read the data\nframe.\n",
+    "The function call fails.\n",
+])
+def test_a_compound_is_not_a_use_of_its_first_word(text):
+    assert run_text(text, DATA_DEF) == []
+
+
+@pytest.mark.parametrize(("text", "term"), [
+    ("The data, framed by theory.\n", "data"),
+    ("The data set is small.\n", "data set"),
+    ("A data frame holds data.\n", "data"),
+    ("The function, called twice.\n", "function"),
+])
+def test_a_term_beside_a_compound_is_still_flagged(text, term):
+    assert rules(run_text(text, DATA_DEF)) == [("unlinked-first-use", term)]
+
+
+def test_a_defined_compound_is_a_term():
+    defs = {"defs.qmd": DATA_DEF["defs.qmd"] + "::: {#def-data-frame}\n\n# Data frame\n\n:::\n"}
+    assert rules(run_text("A data frame holds columns.\n", defs)) == [("unlinked-first-use", "data frame")]
+
+
+def test_a_phrase_in_the_allow_file_is_passed_over_whole():
+    text = "The data pipeline runs.\n"
+    assert rules(run_text(text, DATA_DEF)) == [("unlinked-first-use", "data")]
+    assert run_text(text, DATA_DEF, allowed=frozenset({"data pipeline"})) == []
+
+
+def test_the_message_names_the_other_sense_for_one_word_only():
+    assert "link the whole phrase to a section that teaches it" in run_text("The data.\n", DATA_DEF)[0].message
+    assert "means something else" not in run_text("The data set.\n", DATA_DEF)[0].message
+
+
+NATURALS_DEF = """\
+::: {#def-nonnegative-integers aliases="def-natural-numbers def-nonneg-ints"}
+
+#### Non-negative integers, natural numbers
+
+The **non-negative integers** start at $0$.
+
+:::
+"""
+
+
+def alias_findings(tmp_path, page, site=False, definition=NATURALS_DEF, **env):
+    """The canonical-for-alias lines and exit code of a whole-tree run over `page`."""
+    repo, other = tmp_path / "repo", tmp_path / "site"
+    repo.mkdir()
+    other.mkdir()
+    ((other if site else repo) / "d.qmd").write_text(definition)
+    (repo / "page.qmd").write_text(page)
+    git(repo, "init", "-q")
+    git(repo, "add", "-A")
+    res = run_cli(repo, WHOLE_TREE="true", TERMS_DIRS=str(other), **env)
+    return [ln for ln in res.stdout.splitlines() if ln.startswith("::") and "canonical-for-alias" in ln], res
+
+
+@pytest.mark.parametrize("site", [False, True])
+@pytest.mark.parametrize("link", [
+    "[natural numbers](#def-nonnegative-integers)",
+    "[natural number](https://x.io/mcs/chapters/sets.html#def-nonnegative-integers)",
+    "[The natural\nnumbers](sets.qmd#def-nonnegative-integers)",
+    "[natural numbers](@mcs:def-nonnegative-integers)",
+])
+def test_a_link_naming_the_alias_term_uses_the_alias_id(tmp_path, link, site):
+    found, res = alias_findings(tmp_path, f"Plain.\n\nTake {link} here.\n", site)
+    assert len(found) == 1
+    assert found[0].startswith("::warning file=page.qmd,line=3,")
+    assert "'def-natural-numbers' instead of 'def-nonnegative-integers'" in found[0]
+    assert res.returncode == 0  # a warning even though the check fails by default
+
+
+@pytest.mark.parametrize("link", [
+    "[natural numbers](#def-natural-numbers)",
+    "[non-negative integers](#def-nonnegative-integers)",
+    "[whole numbers](#def-nonnegative-integers)",
+    "[natural numbers](#def-integers)",
+    "[natural numbers](#def-nonnegative-integers-order)",
+    "`[natural numbers](#def-nonnegative-integers)`",
+    "[natural numbers](#def-nonnegative-integers) <!-- check-term-links: allow: the ISO name -->",
+])
+def test_other_links_to_an_aliased_definition_pass(tmp_path, link):
+    found, res = alias_findings(tmp_path, f"Take {link} here.\n")
+    assert found == []
+    assert "stale-allow" not in res.stdout
+
+
+@pytest.mark.parametrize("body", [
+    "# Covariance (of two variables)\n\nText.",
+    "The **covariance** of $X$ and $Y$ is small.",
+    "# Joint spread\n\nThe __covariance__ of $X$ and $Y$.",
+])
+def test_an_alias_that_only_renames_the_id_is_not_another_name(tmp_path, body):
+    renamed = f'::: {{#def-cov aliases="def-covariance"}}\n\n{body}\n\n:::\n'
+    assert alias_findings(tmp_path, "The [covariance](#def-cov).\n", definition=renamed)[0] == []
+
+
+def test_a_warning_beside_an_error_still_fails(tmp_path):
+    page = "[natural numbers](#def-nonnegative-integers)\n\n# Next\n\nThe non-negative integers.\n"
+    found, res = alias_findings(tmp_path, page)
+    assert len(found) == 1 and "::error" in res.stdout and res.returncode == 1
+
+
+CIRCUIT_LINK = "::: {#prf-shannon}\n\nBuild a [circuit](https://x.io/dsa#def-boolean-circuit).\n\n:::\n"
+CIRCUIT_USE = "::: {#exm-c}\n\nEach circuit is small.\n\n:::\n"
+
+
+def test_a_finding_names_the_new_link_that_made_the_word_a_term(repo):
+    (repo / "proof.qmd").write_text(CIRCUIT_LINK)
+    (repo / "use.qmd").write_text(CIRCUIT_USE)
+    git(repo, "add", ".")
+    out = run_cli(repo, BASE_REF="main").stdout
+    assert [ln for ln in out.splitlines() if "use.qmd:3" in ln and "adds at proof.qmd:3" in ln]
+    assert "'risk' a term" not in out  # a definition div teaches that one
+
+
+def test_a_link_that_was_there_before_is_not_named(repo):
+    git(repo, "checkout", "-q", "main")
+    (repo / "proof.qmd").write_text(CIRCUIT_LINK)
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "link")
+    git(repo, "checkout", "-q", "-b", "later")
+    (repo / "use.qmd").write_text(CIRCUIT_USE + CIRCUIT_LINK.replace("prf-shannon", "prf-two"))
+    git(repo, "add", ".")
+    out = run_cli(repo, BASE_REF="main").stdout
+    assert "use.qmd:3: [unlinked-first-use]" in out
+    assert "is what makes" not in out

@@ -73,8 +73,13 @@ name: lint-changed-lines
 on:
   pull_request:
 
+permissions: {}
+
 jobs:
   lint:
+    permissions:
+      contents: read
+      pull-requests: read
     uses: Morrison-Lab/gha/.github/workflows/lint-changed-lines.yml@v3
     # with:
     #   path: '.'               # R package root (holding DESCRIPTION)

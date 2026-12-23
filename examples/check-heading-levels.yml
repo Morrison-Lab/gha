@@ -4,21 +4,23 @@
 # deeper than level 1 (the title is not a numbered level), or a first heading
 # that repeats the page title.
 # Fails by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check heading levels
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-heading-levels.yml@v3
-    # with:
-    #   globs: '*.qmd'                         # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: false                            # warn instead of block (defaults to true)
-    #   whole-tree: true                       # scan every page, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: false                            # warn instead of block (defaults to true)

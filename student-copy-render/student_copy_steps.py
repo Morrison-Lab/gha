@@ -2,7 +2,9 @@
 """Write a student-copy check's condor-batch steps: both profiles, each question, the check.
 
 Inputs come from the student-copy-render composite's SC_* environment. The first question
-renders alone so the pre-render scripts finish first; the rest share no output, so run in parallel.
+renders alone so the pre-render scripts finish first; the rest run in parallel. Each writes its own
+page and `_files` folder, but they share `.quarto/` and the output directory, so a post-render script
+that reads the whole output directory can see another question's half-written page.
 """
 
 import os
@@ -27,6 +29,7 @@ def build(env: dict[str, str]) -> list[str]:
         renders = ["quarto render", "quarto render --profile solution"]
     else:
         read = read_names(f"cat -- {list_path('documents', documents)}", "document to render")
+        read += 'if [ -z "$files" ]; then echo "No documents to render."; fi; '
         renders = [f'{read}printf "%s" "$files" | xargs -r -d "\\n" -I{{}} quarto render {{}}{p}'
                    for p in ("", " --profile solution")]
     fragments = env.get("SC_FRAGMENTS", "all").strip()

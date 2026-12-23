@@ -233,6 +233,16 @@ def test_in_place_union_indexes_the_link_free_forms():
     assert "See [x](b.qmd) y." in deleted
 
 
+def test_deleted_by_file_keeps_each_file_and_every_copy():
+    diff = ("--- a/old.qmd\n+++ b/new.qmd\n@@ -1,3 +1 @@\n-x\n-x\n--- y\n+z\n"
+            "--- /dev/null\n+++ b/made.qmd\n@@ -0,0 +1 @@\n+w\n"
+            "--- a/dropped.qmd\n+++ /dev/null\n@@ -1 +0,0 @@\n-v\n")
+    assert diffscope.deleted_by_file(diff) == [
+        ("old.qmd", "new.qmd", ["x", "x", "-- y"]),
+        (None, "made.qmd", []),
+        ("dropped.qmd", None, ["v"])]
+
+
 def test_spelling_only_lines_ignores_link_only_changes():
     assert diffscope.spelling_only_lines(LINK_DIFF) == {"a.qmd": set()}
 

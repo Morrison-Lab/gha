@@ -51,6 +51,8 @@ A group of more than `max` siblings,
 when the pull request adds one of its headings to the page or to a file it includes.
 The finding sits on the first added heading of the group.
 A group the diff did not add a heading to is not reflagged, so nothing is swept.
+A moved heading counts as added, since it joins a new group;
+one whose only change is to its links or its spelling does not.
 
 A lone numbered subheading:
 a numbered heading that is the only numbered heading
@@ -112,8 +114,12 @@ Set `whole-tree: true` to measure every tracked page in full.
 ## Usage
 
 ```yaml
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-heading-siblings.yml@v3
 ```
 

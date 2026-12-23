@@ -700,6 +700,8 @@ jobs:
           Rscript -e 'install.packages("lintr", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("lintr", quietly = TRUE))'
       - name: Run lint-r-scope tests
         run: Rscript lint-changed-files/tests/test-lint-r-scope.R
+      - name: Run install-lint-packages tests
+        run: Rscript .github/workflows/scripts/tests/test-install-lint-packages.R
   lint-changed-files:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -720,6 +722,11 @@ jobs:
           scope: project
           path: _ci-lint-r-clean
           install-package: false
+      # Only the changed-files scope calls gh, which the fixtures don't use, so
+      # a gh that could not be installed went unseen (gha#2721).
+      - name: Assert gh is installed
+        shell: bash
+        run: Rscript -e 'loadNamespace("gh")'
       - name: Lint the dirty project fixture
         id: dirty
         continue-on-error: true
@@ -888,7 +895,8 @@ jobs:
           mkdir -p "$fx/exercises/logic" "$fx/bin"
           touch "$fx/exercises/logic/_exr-a.qmd" "$fx/exercises/logic/_exr-b.qmd"
           echo Homework/hw1.qmd > "$fx/docs.txt"
-          printf '#!/bin/sh\necho "$*" >> %s\n' "'$fx/quarto.log'" > "$fx/bin/quarto"
+          echo Homework/broken.qmd > "$fx/broken.txt"
+          printf '#!/bin/sh\necho "$*" >> %s\ncase "$*" in *broken*) exit 3;; esac\n' "'$fx/quarto.log'" > "$fx/bin/quarto"
           chmod +x "$fx/bin/quarto"
           echo "$fx/bin" >> "$GITHUB_PATH"; echo "FX=$fx" >> "$GITHUB_ENV"
       - name: Run the composite
@@ -905,6 +913,37 @@ jobs:
             'exercises/logic/_exr-a.qmd --to html' 'exercises/logic/_exr-b.qmd --to html' \
             | diff - "$FX/quarto.log"
           grep -qx checked "$FX/check.out"
+          rm "$FX/quarto.log" "$FX/check.out"
+      # The two ways a caller's job has to go red: a refused input and a render that fails.
+      - name: Run the composite on a bad input
+        id: sc-refused
+        continue-on-error: true
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          parallel: '0'
+          check: echo checked > check.out
+      - name: Check that nothing ran
+        shell: bash
+        run: test ! -e "$FX/quarto.log" && test ! -e "$FX/check.out"
+      - name: Run the composite on a document that fails to render
+        id: sc-broken
+        continue-on-error: true
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          documents: broken.txt
+          check: echo checked > check.out
+      - name: Check that both failed
+        shell: bash
+        env:
+          REFUSED: ${{ steps.sc-refused.outcome }}
+          BROKEN: ${{ steps.sc-broken.outcome }}
+        run: |
+          set -euo pipefail
+          [ "$REFUSED" = failure ] || { echo "::error::a bad input gave outcome=$REFUSED"; exit 1; }
+          [ "$BROKEN" = failure ] || { echo "::error::a failed render gave outcome=$BROKEN"; exit 1; }
+          grep -qx 'render Homework/broken.qmd' "$FX/quarto.log"
   condor-batch-cluster:
     if: github.event.repository.private && vars.CI_RUNNER && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
@@ -5726,6 +5765,31 @@ jobs:
           # ran and the check is what stopped it.
           grep -q 'FIXTURE-ANSWER-B' _ci-student-qmd/misnamed/_student/hw1.qmd
 
+      # One Quarto call renders every student file (gha#2702), so a file that
+      # cannot be rendered must fail the action even when an earlier one can.
+      - name: A student file that cannot be rendered must fail the action
+        id: unrenderable
+        continue-on-error: true
+        uses: ./student-qmd
+        with:
+          working-directory: _ci-student-qmd/unrenderable
+          sources: hw/*.qmd
+          output-dir: _student
+          install-quarto: 'false'
+
+      - name: Assert the render failed, not the generator or the check
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unrenderable.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != 'failure' ]; then
+            echo "::error::expected a student file that cannot be rendered to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          cd _ci-student-qmd/unrenderable
+          python3 "$GITHUB_WORKSPACE/student-qmd/check_student_qmd.py" 'hw/*.qmd' --output-dir _student
+
       - name: Run the student-qmd unit tests, including the mlg#22 negative controls
         shell: bash
         env:
@@ -5781,6 +5845,8 @@ jobs:
         run: python3 build-dependency-graph/tests/test_build_dependency_graph.py
       - name: Run the dependency-graph link check tests
         run: python3 build-dependency-graph/tests/test_check_dependency_links.py
+      - name: Run the layout tests
+        run: node --test build-dependency-graph/tests/test_layouts.mjs
       # The runner image has Chrome, so only the driver is installed.
       - name: Run the click and highlight tests in a browser
         shell: bash

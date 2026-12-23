@@ -1892,6 +1892,29 @@ def test_code_span_removal_is_linear():
     assert time.perf_counter() - start < 1.0
 
 
+@pytest.mark.parametrize("unit", ["<?", "<?x](", "A.", ".A"])
+def test_a_line_of_repeated_openers_is_read_quickly(unit):
+    """Each of these took time that grew with the square of the line's
+    length, over fifteen seconds at this size (gha#1942)."""
+    line = unit * (60000 // len(unit))
+    start = time.perf_counter()
+    nlb.split_sentences(line)
+    nlb.strip_inline_markup(line)
+    assert time.perf_counter() - start < 3.0
+
+
+def test_a_processing_instruction_is_found_among_unclosed_openers():
+    assert nlb.strip_inline_markup("a <?x; <?y?> b <?z; c") == "a  b <?z; c"
+    assert nlb.strip_inline_markup("a <?z; <b>c</b>") == "a <?z; c"
+    assert nlb.strip_inline_markup("a <?> b") == "a <?> b"
+
+
+def test_an_initialism_of_any_length_before_a_listed_word_does_not_split():
+    for name in ("U.S.", "A.B.C.D.E."):
+        text = f"The {name} Supreme Court met."
+        assert nlb.split_sentences(text) == [text]
+
+
 def test_an_unclosed_backtick_run_is_literal_text():
     # CommonMark: a run with no later run of its own length opens nothing,
     # so no span starts partway through it.

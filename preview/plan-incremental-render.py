@@ -74,7 +74,6 @@ PAGES_FILE    : where to write the page list, one project-relative path per
 GITHUB_OUTPUT : receives `mode` (`full` or `incremental`) and `reason`.
 """
 
-import fnmatch
 import importlib.util
 import json
 import os
@@ -84,6 +83,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from _page_dependencies import declared_pages, matches, page_dependencies, patterns
 
 HERE = Path(__file__).resolve().parent
 
@@ -101,21 +102,6 @@ def _load_pruner():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def patterns(value):
-    return [line.strip() for line in (value or "").splitlines() if line.strip()]
-
-
-def matches(path, globs):
-    """Whether `path` matches a glob; a trailing `/` matches a directory prefix."""
-    for glob in globs:
-        if glob.endswith("/"):
-            if path.startswith(glob) or f"/{glob}" in f"/{path}":
-                return True
-        elif fnmatch.fnmatch(path, glob) or fnmatch.fnmatch(Path(path).name, glob):
-            return True
-    return False
 
 
 def render_list_pages(project_dir, profile):
@@ -146,17 +132,6 @@ def render_list_pages(project_dir, profile):
     included = set().union(*[expand(e) for e in entries if not e.startswith("!")])
     excluded = set().union(*[expand(e[1:]) for e in entries if e.startswith("!")])
     return sorted(included - excluded) or None
-
-
-def page_dependencies(value):
-    """Parse `<glob> <page>` lines into (glob, page) pairs; a malformed line fails."""
-    pairs = []
-    for line in patterns(value):
-        fields = line.split()
-        if len(fields) != 2:
-            raise ValueError(f"PAGE_DEPENDENCIES line is not '<glob> <page>': {line!r}")
-        pairs.append((fields[0], fields[1]))
-    return pairs
 
 
 def read_text(path):
@@ -233,9 +208,7 @@ def with_declared_files(deps, page_deps, repo_root, project_dir, pruner):
     listed = pruner.git("ls-files", "-z", cwd=repo_root) if page_deps else None
     files = {page: set(found) for page, found in deps.items()}
     for path in filter(None, (listed or "").split("\0")):
-        pages = {(project_dir / page).resolve()
-                 for glob, page in page_deps if matches(path, [glob])}
-        for page in pages & files.keys():
+        for page in declared_pages(path, page_deps, project_dir) & files.keys():
             pruner.dependencies(repo_root / path, project_dir, files[page], page.parent)
     return files
 
@@ -299,9 +272,7 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
             return "full", f"{path} can affect every page", []
         if matches(path, ignore_globs):
             continue
-        dependents = {(project_dir / page).resolve()
-                      for glob, page in page_deps if matches(path, [glob])}
-        dependents &= set(inputs)
+        dependents = declared_pages(path, page_deps, project_dir) & set(inputs)
         if dependents:
             declared |= dependents
             if absolute not in reachable:
@@ -357,9 +328,9 @@ def drop_frozen(project_dir, pages):
 
     `render-site.sh` removes them after it renders each page (gha#2539), but a
     cluster render does that in its own copy of the checkout, and its output
-    comes back on top of this one without deleting anything. A page that only
-    `PAGE_DEPENDENCIES` marks stale still has its old result here, because the
-    pruner does not read those pairs, so the next full render would reuse it.
+    comes back on top of this one without deleting anything. The pruner has
+    already dropped the pages whose files changed, but not the pages planned
+    because they refer to a moved id.
     """
     for page in pages:
         frozen = (project_dir / "_freeze" / page).with_suffix("")

@@ -132,9 +132,8 @@ def two_definitions(title: str, body: str) -> bool:
 
 
 def added_lines(diff: str) -> Dict[str, Set[int]]:
-    """Added line numbers per path from ``git diff -U0`` output."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: set(numbered) for path, numbered in added.items()}
+    """New line numbers per path from ``git diff -U0`` output, moved ones left out."""
+    return diffscope.new_lines(diff)
 
 
 def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool

@@ -82,7 +82,8 @@ Every run prints how many lines, subfiles and divs it examined.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -92,25 +93,27 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # top-level div when a PR adds a line to it. New and revised content gets one div
 # per subfile (a proof may share a file with its claim, a solution with its
 # exercise). Warn-only by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check one div per subfile
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-one-div-per-subfile.yml@v3
-    # with:
-    #   globs: '*_subfiles/*.qmd'              # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # block instead of warn (defaults to false)
-    #   whole-tree: true                       # scan every subfile, not just a PR's additions
-    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*_subfiles/*.qmd'              # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block instead of warn (defaults to false)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
 See

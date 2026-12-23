@@ -140,7 +140,7 @@ not reference `@main` from consumers.
 | `check-heading-titles.yml` | Diff-scoped, failing-by-default check that flags a clickbait heading when a PR adds it: a question, or a heading (or a phrase after a colon) starting with who, whom, whose, what, when, where, why, how or which; or a heading that is only a prepositional phrase, such as "From a data table to the design matrix". Also flags a theorem-type div's title that breaks the PDF build. | `globs`, `paths-ignore`, `fail`, `whole-tree` |
 | `check-result-titles.yml` | Diff-scoped, failing-by-default check that flags the title of a theorem, lemma, proposition, corollary, or conjecture div when a PR adds it and the title is not a declarative sentence stating the result; a customary name may come first, followed by a colon. It also flags a touched result whose statement has no display formula or no sentence in words. | `globs`, `paths-ignore`, `prefixes`, `fail`, `whole-tree` |
 | `check-title-references.yml` | Diff-scoped, failing-by-default check that flags a link whose text is the title of the heading, page, or titled exercise, example, remark, or result div it targets, with no content type (section, chapter, page, ...) beside it when a PR adds it (psw#660). | `globs`, `paths-ignore`, `fail`, `whole-tree` |
-| `check-self-reference.yml` | Diff-scoped check that flags self-referential prose when a PR adds it, and fails by default: a sentence that starts with "This" or "These", a structural noun and a verb such as shows, establishes or covers, and, anywhere in a sentence, a phrase that narrates a source's materials, such as "open their slides with". | `globs`, `paths-ignore`, `fail`, `whole-tree` |
+| `check-self-reference.yml` | Diff-scoped check that flags self-referential prose when a PR adds it, and fails by default: a sentence that starts with "This" or "These", a structural noun and a verb such as shows, establishes or covers, and, anywhere in a sentence, a phrase that narrates a source's materials, such as "open their slides with", or credits a claim to one of the lab's notes sites, such as "as the statistics notes also say". | `globs`, `paths-ignore`, `fail`, `whole-tree` |
 | `check-page-length.yml` | Diff-scoped, failing-by-default check that flags a page a PR adds to when the page, with its includes expanded, has more than 600 math expressions or 5000 source lines (proxies for over 5 seconds to finish rendering math, and a scroll bar at its smallest length). | `globs`, `paths-ignore`, `max-math`, `max-lines`, `fail`, `whole-tree` |
 | `check-heading-siblings.yml` | Diff-scoped, failing-by-default check that flags a heading a PR adds to a group of more than 7 sibling headings (same level, same parent, includes expanded), so a reader scanning the headings can hold them in mind. Also flags a page whose top level holds a single heading, a lone numbered subheading (a 1.1 with no 1.2), and a sidebar section or navbar menu in `_quarto*.yml` with one entry. | `globs`, `paths-ignore`, `max`, `min`, `lone`, `sidebar`, `sidebar-globs`, `fail`, `whole-tree` |
 | `check-figure-placement.yml` | Diff-scoped, failing-by-default check that flags a figure a PR adds when no prose on its page, subfiles included, cites it with `@fig-id`, or when it sits after the example or exercise div it belongs inside. | `globs`, `paths-ignore`, `fail`, `whole-tree` |
@@ -221,7 +221,7 @@ not reference `@main` from consumers.
 | `ai-code-review.yml` | Multi-agent PR review: picks one configured AI agent at random and dispatches its review workflow, falling through when one can't be dispatched or fails during execution | `agents`, `pr-number`, `claude-review-workflow-file`, `gemini-review-workflow-file`, `antigravity-review-workflow-file`, `cursor-review-workflow-file`, `opencode-review-workflow-file`, `watch-timeout` |
 | `small-model-agent.yml` | Small or self-hosted model PR agent: runs a small-model agent against a PR diff with bounded verification gates (`wai#39`, `ai-config#1292`) | `pr-number`, `endpoint-url`, `model`, `max-iterations`, `setup-r`, `install-quarto`, `apt-packages`, `pip-packages`, `checkout-submodules`, `run-gates`, `dry-run`, `extra-secret-names` |
 | `request-dependabot-review.yml` | Request review from configured reviewers when a PR's author matches a bot actor (Dependabot by default) | `reviewers`, `bot-actor` |
-| `quarto-publish.yml` | Render a Quarto site and deploy it to GitHub Pages | `path`, `setup-r`, `r-packages`, `use-renv`, `install-package`, `setup-chrome`, `tinytex`, `setup-julia`, `julia-version`, `preinstalled-toolchain`, `apt-packages`, `output-dir`, `render-profile`, `formats`, `per-file-formats`, `parallel-formats`, `per-file-shards`, `freeze-cache`, `incremental-cache`, `freeze-cache-save-on-failure`, `deno-v8-options`, `checkout-submodules`, `pre-render-artifact`, `pre-render-artifact-path`, `fail-on-render-warning`, `allow-render-warnings`, `forbid-log-patterns`, `timezone`, `timeout-minutes`, `deploy` |
+| `quarto-publish.yml` | Render a Quarto site and deploy it to GitHub Pages | `path`, `setup-r`, `r-packages`, `use-renv`, `install-package`, `setup-chrome`, `tinytex`, `setup-julia`, `julia-version`, `preinstalled-toolchain`, `apt-packages`, `output-dir`, `render-profile`, `formats`, `per-file-formats`, `parallel-formats`, `per-file-shards`, `freeze-cache`, `page-dependencies`, `incremental-cache`, `freeze-cache-save-on-failure`, `deno-v8-options`, `checkout-submodules`, `pre-render-artifact`, `pre-render-artifact-path`, `fail-on-render-warning`, `allow-render-warnings`, `forbid-log-patterns`, `timezone`, `timeout-minutes`, `deploy` |
 | `report-failure.yml` | File an issue when a watched job fails, or comment on the issue already open for that failure | `title`, `body`, `labels` |
 | `report-main-failure.yml` | Follow up on a default-branch failure: ignore cancels, re-run infrastructure failures once, otherwise file one issue per workflow | `labels` |
 | `pr-ci-watchdog.yml` | Start the PR CI that never started: dispatch each named workflow with no started run on an open PR's head, on its branch with the PR's number as `pr_number`, and comment once per head | `workflows`, `min-age-minutes`, `dry-run` |
@@ -403,7 +403,8 @@ that need to write must have the **caller** grant it on the calling job:
 - `opencode-code-review` (read-only OpenCode PR review) → grant `contents: read`,
   `pull-requests: write`, `issues: write`, and set an `OPENCODE_API_KEY`
   secret (an [OpenCode Zen](https://opencode.ai/zen) API key; free-tier
-  models are available).
+  models are available, but a private repository's default model needs an
+  [OpenCode Go](https://opencode.ai/docs/go) subscription).
   Without the secret, reviews skip gracefully with a warning comment on each
   PR.
   The agent runs with edit/bash/webfetch denied, reads the diff as an
@@ -774,6 +775,9 @@ by a script it names) changed since the
 cached render (`preview/prune-stale-freeze.py`), so `clear freezer` is no
 longer needed when only a subfile changed; `quarto-publish.yml` does the same
 when `freeze-cache` is on.
+A file that a page reads without naming it, such as one passed to
+`knitr::knit_child()` by a computed path, needs a `<glob> <page>` pair in
+`incremental-page-dependencies` (previews) and `page-dependencies` (publishes).
 By default (`freeze-cache-save-on-failure: true`), a failed render still saves
 the cache, so a re-run resumes from the pages that already executed;
 pass `false` to skip that.

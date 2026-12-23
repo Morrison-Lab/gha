@@ -2,7 +2,7 @@
 # Warns about committed images that no page, config, stylesheet or filter
 # names. Warn-only by default: an unused file breaks nothing, and a name
 # search cannot see an image named by a computed string (paths-ignore it).
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check orphaned images
 
 on:
@@ -12,8 +12,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-orphaned-images.yml@v3
     # with:
     #   paths: 'images/'                       # where to look for images

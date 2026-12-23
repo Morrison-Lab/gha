@@ -36,7 +36,7 @@ Text and links are escaped, so a title or label may hold `&` or `<`.
 
 ## Permissions
 
-Needs no token, so the caller needs no `permissions:` block.
+Needs no token, so the step adds nothing to its job's `permissions:` block.
 
 ## Example
 

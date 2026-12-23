@@ -3,7 +3,7 @@
 # Code chunks are stripped before linting; only prose is checked. YAML front
 # matter is left intact and skipped natively by markdownlint. Semantic line
 # breaks are encouraged via an 80-char ceiling.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Lint QMD Prose
 
 on:
@@ -13,8 +13,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   lint:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/lint-qmd.yml@v3
     # with:
     #   config-file: '.markdownlint.jsonc'  # override the bundled default config

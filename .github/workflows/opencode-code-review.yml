@@ -40,9 +40,13 @@ on:
         type: boolean
         default: false
       opencode-model:
-        description: Model passed to `opencode run -m` (OpenCode Zen models use the opencode/ prefix).
+        description: >-
+          Model passed to `opencode run -m` (OpenCode Zen models use the
+          opencode/ prefix). Empty means opencode/big-pickle, which is free
+          and may be trained on what it is sent, in a public repository, and
+          opencode-go/deepseek-v4.1-flash in any other (gha#2709).
         type: string
-        default: 'opencode/big-pickle'
+        default: ''
       opencode-version:
         description: OpenCode CLI version pinned for the install step.
         type: string
@@ -482,7 +486,9 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
           OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny","external_directory":"deny","doom_loop":"allow"}}'
-          OPENCODE_MODEL: ${{ inputs.opencode-model }}
+          # Only a public repository starts on a model that may be trained on
+          # what it is sent (gha#2709). REPO_IS_PUBLIC below has the same test.
+          OPENCODE_MODEL: ${{ inputs.opencode-model || (github.event.repository.visibility == 'public' && 'opencode/big-pickle' || 'opencode-go/deepseek-v4.1-flash') }}
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
           OPENCODE_FALLBACK_MODEL: ${{ inputs.opencode-fallback-model }}
@@ -697,9 +703,9 @@ jobs:
           error-file: review-error.log
           names-file: ${{ steps.prep-diff.outputs.names-file }}
           diff-truncated: ${{ steps.prep-diff.outputs.diff-truncated }}
-          model: ${{ steps.run.outputs.model || inputs.opencode-model }}
           limited: ${{ steps.run.outputs.limited || 'false' }}
           limit-reason: ${{ steps.run.outputs.limit-reason }}
+          model: ${{ steps.run.outputs.model || inputs.opencode-model || 'unknown' }}
           entity-number: ${{ steps.resolve-pr.outputs.pr-num }}
           run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 

@@ -3,21 +3,23 @@
 # `Write an` (after an optional list marker and label), since "Write ..." hides whether
 # to derive, express, state or give.
 # Fails by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check "Write ..." instructions
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-write-idiom.yml@v3
-    # with:
-    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-    #   fail: false                             # warn instead of block (defaults to true)
-    #   whole-tree: true                        # scan every line, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: false                             # warn instead of block (defaults to true)

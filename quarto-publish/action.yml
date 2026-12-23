@@ -104,6 +104,15 @@ inputs:
       Restore and save Quarto _freeze directory via actions/cache keyed on
       renv.lock and commit SHA.
     default: 'false'
+  page-dependencies:
+    description: >-
+      Newline-separated `<glob> <page>` pairs for files a page reads in a way
+      the include walker cannot follow, such as `knitr::knit_child()` on a
+      path built at render time. With `freeze-cache`, a change to a path
+      matching the glob drops the frozen results of the page (a
+      project-relative path), so it runs again (gha#2541). Give the same
+      pairs as the preview's `incremental-page-dependencies`.
+    default: ''
   freeze-cache-save:
     description: >-
       Save `_freeze` after the render, when `freeze-cache` is true. Set
@@ -364,6 +373,26 @@ runs:
         set -euo pipefail
         bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
 
+    # knitr 1.53 stops the render on a Python chunk that shows nothing
+    # (gha#2733). This tries such a chunk, and installs knitr 1.52 only when it
+    # fails, so it does nothing once CRAN has a fixed knitr.
+    - name: Check that knitr can render a silent chunk
+      if: >-
+        inputs.setup-r == 'true' && inputs.use-renv != 'true' &&
+        inputs.r-packages != ''
+      shell: bash
+      env:
+        PREINSTALLED: ${{ inputs.preinstalled-toolchain }}
+        SCRIPTS: ${{ github.action_path }}/../scripts
+      run: |
+        set -euo pipefail
+        check=(Rscript "$SCRIPTS/hold-knitr.R")
+        # Jobs on a self-hosted runner share one library.
+        if [ "$PREINSTALLED" = "true" ]; then
+          check=(bash "$SCRIPTS/with-r-install-lock.sh" "${check[@]}")
+        fi
+        "${check[@]}"
+
     - name: Install local package
       if: inputs.setup-r == 'true' && inputs.install-package == 'true'
       shell: bash
@@ -469,6 +498,7 @@ runs:
       env:
         PROJECT_DIR: ${{ inputs.path }}
         MATCHED_KEY: ${{ steps.restore-freeze.outputs.cache-matched-key }}
+        PAGE_DEPENDENCIES: ${{ inputs.page-dependencies }}
         SCRIPT: ${{ github.action_path }}/../preview/prune-stale-freeze.py
       run: python3 "$SCRIPT"
 

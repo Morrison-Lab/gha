@@ -82,9 +82,6 @@ as the lab's workflow linters and CodeQL ask.
 name: Check submodule includes
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
@@ -95,12 +92,13 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-submodule-includes.yml@v3
-    # with:
-    #   globs: '*.qmd *.md *.Rmd'               # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths
-    #   allow-submodules: 'latex-macros'         # submodules an include may reach into
-    #   fail: true                               # set false to warn only (defaults to true)
-    #   whole-tree: true                         # scan every file, not only a PR's added lines
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.md *.Rmd'               # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths
+      # allow-submodules: 'latex-macros'         # submodules an include may reach into
+      # fail: true                               # set false to warn only (defaults to true)
 ```
 
 See

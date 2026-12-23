@@ -3,15 +3,19 @@
 # page whose code could compute it, which belongs in the prose as inline
 # code, so it follows the code.
 # <!-- check-hardcoded-values: allow: reason --> exempts a line.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check hardcoded values
 
 on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-hardcoded-values.yml@v3
     with:
       # A manual run has no PR to diff against; make it report the whole tree.

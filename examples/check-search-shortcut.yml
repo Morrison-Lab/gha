@@ -5,7 +5,7 @@
 #   search:
 #     keyboard-shortcut: ["/"]
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check site search shortcut
 
 on:
@@ -15,8 +15,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-search-shortcut.yml@v3
     # with:
     #   globs: '_quarto*.yml */_quarto*.yml'  # config files to read

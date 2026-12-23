@@ -65,6 +65,13 @@ inputs:
       example checkouts of mds, pds and sds); a term one of them defines counts
       as already introduced.
     default: ''
+  prior-repos:
+    description: >-
+      Space-separated public repositories (owner/name) of sites earlier in the
+      course sequence. The check clones each at the tip of its default branch,
+      and a term one of them defines counts as already introduced. Adds to
+      `prior-dirs`.
+    default: ''
   later-sites:
     description: >-
       Space-separated sites later in the course sequence, each a lab site's
@@ -92,9 +99,11 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
+    # content-checks bundles a check that installs only its own requirements,
+    # in exactly this form (gha#2473).
     - name: Install PyYAML, to read the sidebar
       shell: bash
-      run: python3 -m pip install --quiet pyyaml==6.0.3
+      run: python3 -m pip install --quiet -r "$GITHUB_ACTION_PATH/../content-checks/requirements.txt"
 
     - name: Check forward cross-references
       shell: bash
@@ -106,6 +115,7 @@ runs:
         CFX_MENTIONS: ${{ inputs.mentions }}
         CFX_MENTION_MIN_WORDS: ${{ inputs.mention-min-words }}
         CFX_PRIOR_DIRS: ${{ inputs.prior-dirs }}
+        CFX_PRIOR_REPOS: ${{ inputs.prior-repos }}
         CFX_LATER_SITES: ${{ inputs.later-sites }}
         CFX_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CFX_FAIL: ${{ inputs.fail }}

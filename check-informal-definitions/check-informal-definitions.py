@@ -684,9 +684,8 @@ def scan_def_div_terms(
 
 
 def _added_line_numbers(diff: str, repo_root: Path) -> Dict[Path, Set[int]]:
-    """{repo_root / path: added line numbers} from a ``-U0`` diff."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {repo_root / rel: set(lines) for rel, lines in added.items()}
+    """{repo_root / path: new line numbers} from a ``-U0`` diff, moved ones left out."""
+    return {repo_root / rel: lines for rel, lines in diffscope.new_lines(diff).items()}
 
 
 def get_diff_added_lines(

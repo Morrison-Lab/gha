@@ -24,7 +24,8 @@ rule for them.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -32,7 +33,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Copy to .github/workflows/lint-qmd.yml in your repo.
 # Lints the prose sections of tracked .qmd Quarto files with markdownlint.
 # Code chunks are stripped before linting; only prose is checked.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Lint QMD Prose
 
 on:
@@ -42,8 +43,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   lint:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/lint-qmd.yml@v3
     # with:
     #   config-file: '.markdownlint.jsonc'  # override the bundled default config

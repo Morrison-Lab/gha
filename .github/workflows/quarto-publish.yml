@@ -126,6 +126,14 @@ on:
         description: Restore and save Quarto _freeze directory via actions/cache keyed on renv.lock and commit SHA.
         type: boolean
         default: false
+      page-dependencies:
+        description: >-
+          Newline-separated `<glob> <page>` pairs for files a page reads in a way the include walker cannot follow,
+          such as `knitr::knit_child()` on a path built at render time. With freeze-cache, a change to a path matching
+          the glob drops the page's frozen results, so it runs again (gha#2541).
+          Give the same pairs as the preview's `incremental-page-dependencies`.
+        type: string
+        default: ''
       incremental-cache:
         description: >-
           Also save _freeze, the output directory and .quarto under the
@@ -377,6 +385,7 @@ jobs:
           per-file-shard: ${{ matrix.shard.per-file-shard }}
           skip-project-render: ${{ matrix.shard.skip-project-render }}
           freeze-cache: ${{ inputs.freeze-cache }}
+          page-dependencies: ${{ inputs.page-dependencies }}
           freeze-cache-save: ${{ matrix.shard.save-cache }}
           incremental-cache: ${{ inputs.incremental-cache }}
           freeze-cache-save-on-failure: ${{ inputs.freeze-cache-save-on-failure }}

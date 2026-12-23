@@ -75,6 +75,24 @@ def test_non_uniform_action_is_not_bundled(tmp_path, change):
     assert rcc.load_check(write_action(tmp_path, "check-x", text)) is None
 
 
+INSTALL_STEP = "    - shell: bash\n      run: " + rcc.INSTALL + "\n"
+
+
+def test_a_step_that_installs_the_bundles_requirements_is_allowed(tmp_path):
+    text = UNIFORM.replace("  steps:\n", "  steps:\n" + INSTALL_STEP)
+    check = rcc.load_check(write_action(tmp_path, "check-x", text))
+    assert check is not None and check.script.name == "check-x.py"
+    assert (rcc.GHA_ROOT / "content-checks" / "requirements.txt").is_file()
+
+
+@pytest.mark.parametrize("run", ["python3 -m pip install --quiet pyyaml==6.0.3",
+                                 rcc.INSTALL + " sympy",
+                                 rcc.INSTALL + " && true"])
+def test_any_other_install_step_keeps_a_check_out(tmp_path, run):
+    text = UNIFORM.replace("  steps:\n", "  steps:\n" + INSTALL_STEP.replace(rcc.INSTALL, run))
+    assert rcc.load_check(write_action(tmp_path, "check-x", text)) is None
+
+
 def make_checks(tmp_path):
     a = rcc.load_check(write_action(tmp_path, "check-a", UNIFORM))
     b = rcc.load_check(write_action(tmp_path, "check-b", UNIFORM.replace(
@@ -189,7 +207,8 @@ def test_live_discovery_finds_the_lab_checks():
     checks = rcc.discover()
     # Floors, not exact counts, so adding a check does not break the test.
     assert len(checks) >= 90
-    for name in ("check-heading-titles", "check-term-links", "check-stub-sections"):
+    for name in ("check-heading-titles", "check-term-links", "check-stub-sections",
+                 "check-forward-crossrefs"):
         assert name in checks
     for check in checks.values():
         assert check.script.is_file(), check.script
@@ -258,6 +277,13 @@ def test_end_to_end_runs_a_check_on_a_diff(tmp_path):
     git(repo, "commit", "-qam", "good heading")
     proc = bundle()
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_a_check_can_tell_that_the_bundle_runs_it(tmp_path, monkeypatch):
+    script = tmp_path / "check-x.py"
+    script.write_text("import os, sys\nsys.exit(os.environ.get('CONTENT_CHECKS_BUNDLE') != 'true')\n")
+    monkeypatch.setenv("RUN_CHECK_SUMMARY", str(tmp_path / "summary.md"))
+    assert rcc.run(rcc.Check("check-x", script, {}), {}) == 0
 
 
 def test_a_whole_tree_by_default_check_is_diff_scoped(tmp_path):

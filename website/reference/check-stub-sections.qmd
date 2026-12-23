@@ -80,7 +80,8 @@ Measured 2026-12-11 with `whole-tree: true`:
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -91,24 +92,26 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # to it. Redirect its old ids to the new page, then delete it. Or add
 # <!-- check-stub-sections: allow: reason --> in the section.
 # Blocking by default.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Check stub sections
 
 on:
-  push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-stub-sections.yml@v3
-    # with:
-    #   globs: '*.qmd'                        # pathspecs to check (recursive)
-    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-    #   fail: true                             # set false to warn only (defaults to true)
-    #   whole-tree: true                       # scan every file, not just a PR's additions
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                        # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set false to warn only (defaults to true)
 ```
 
 See

@@ -25,7 +25,8 @@ splices, and blank lines that split a GFM table.
 
 ## Permissions
 
-Only `contents: read` (the default), so no `permissions:` block is needed.
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
 
 ## Example
 
@@ -35,7 +36,7 @@ Only `contents: read` (the default), so no `permissions:` block is needed.
 # Lints tracked Markdown files with markdownlint-cli2 (bundled default
 # config), plus companion checks that flag long fenced code blocks,
 # list-item merge splices, and blank lines that split a table.
-# Only contents:read is needed (the default), so no permissions block is required.
+# It needs only contents: read, granted on the job.
 name: Lint Markdown
 
 on:
@@ -45,8 +46,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   lint:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/lint-markdown.yml@v3
     # with:
     #   config-file: '.markdownlint.jsonc'  # override the bundled default config

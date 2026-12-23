@@ -23,8 +23,12 @@ concurrency:
   group: r-cmd-check-${{ github.ref }}
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   R-CMD-check:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     # with:
     #   path: '.'
@@ -44,6 +48,8 @@ jobs:
     # secrets:
     #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}  # only for private submodules
   R-CMD-check-hard:
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/r-cmd-check.yml@v3
     # secrets:
     #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}
