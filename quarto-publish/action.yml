@@ -343,7 +343,7 @@ runs:
     # knitr render warns, and renders fail on warnings (gha#2372). Add them
     # to a non-empty r-packages list; later steps read this step's output.
     # hold-back-packages.sh first holds back the R packages whose newest
-    # version harms a render; it lists them and why.
+    # version puts warnings in the pages; it lists them and why.
     - name: Add code-link R packages
       id: r-packages
       if: inputs.use-renv != 'true' && (inputs.setup-r == 'true' || inputs.cluster-render == 'true')

@@ -1,14 +1,9 @@
 #!/usr/bin/env bash
-# Hold back R packages whose newest CRAN version stops a Quarto render or puts
-# warnings in its pages, in an r-packages list. Each hold is temporary: remove
-# it from `holds` once CRAN has a fix, and remove this script and its two calls
-# with the last one.
+# Hold back R packages whose newest CRAN version puts warnings in the pages of
+# a Quarto render, in an r-packages list. Each hold is temporary: remove it from
+# `holds` once CRAN has a fix, and remove this script and its two calls with the
+# last one. (hold-knitr.R handles a knitr that stops the render, gha#2733.)
 #
-# - knitr 1.52: knitr 1.53's engine_output() ends in
-#   structure(res, chunk_opts = options). For a Python chunk with
-#   `echo: false` and nothing to print, such as one with `eval: false`,
-#   reticulate hands it an empty list, `res` is NULL, and R 4.6 stops with
-#   "attempt to set an attribute on NULL" (gha#2733).
 # - jsonlite 2.0.0: jsonlite 2.1.0 warns "No method asJSON S3 class: formula"
 #   in the page, once for each formula in a plotly figure, such as `x = ~a`
 #   (gha#2737).
@@ -33,7 +28,7 @@
 # Prints the resulting list on standard output.
 set -euo pipefail
 
-holds='knitr@1.52 jsonlite@2.0.0'
+holds='jsonlite@2.0.0'
 packages="${R_PACKAGES:-}"
 
 # The specs, one per line, without comments. Used only to read; never printed.
@@ -52,7 +47,7 @@ any_version='((any|cran|CRAN|bioc|standard|installed)::)?'
 for hold in $holds; do
   pkg="${hold%@*}"
   if grep -qxF "$pkg" <<<"$names" && ! grep -qxE "$any_version$pkg([?].*)?" <<<"$specs"; then
-    # The caller's own choice: knitr@1.51, yihui/knitr, knitr=url::..., and so on.
+    # The caller's own choice: jsonlite@2.1.0, jeroen/jsonlite, jsonlite=url::..., and so on.
     continue
   fi
   echo "$pkg is held at ${hold#*@}; scripts/hold-back-packages.sh in Morrison-Lab/gha says why." >&2

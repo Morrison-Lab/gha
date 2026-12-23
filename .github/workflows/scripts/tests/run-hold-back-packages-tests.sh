@@ -7,17 +7,7 @@ script="$root/scripts/hold-back-packages.sh"
 failed=0
 
 # check <what> <input list> <expected list>
-# The jsonlite hold is appended to every list that holds a package, so the
-# knitr cases compare with it added.
 check() {
-  if [ -n "$3" ] && [[ "$3" != "#"* ]]; then
-    check_exact "$1" "$2" "$3"$'\njsonlite@2.0.0'
-  else
-    check_exact "$1" "$2" "$3"
-  fi
-}
-
-check_exact() {
   local got
   got="$(R_PACKAGES="$2" bash "$script" 2>/dev/null)"
   if [ "$got" != "$3" ]; then
@@ -26,32 +16,29 @@ check_exact() {
   fi
 }
 
-check "any::knitr is replaced" $'any::knitr\nany::rmarkdown' $'knitr@1.52\nany::rmarkdown'
-check "a bare knitr is replaced" 'rmarkdown knitr' 'rmarkdown knitr@1.52'
-check "cran::knitr is replaced" 'cran::knitr' 'knitr@1.52'
-check "a pak parameter does not keep 1.53" 'any::knitr?source' 'knitr@1.52'
-check "commas and spacing are kept" $'  any::knitr,  any::xml2\t' $'  knitr@1.52,  any::xml2\t'
-check "comments are kept as written" $'any::knitr # any::knitr runs the chunks' $'knitr@1.52 # any::knitr runs the chunks'
-check "a list without knitr gets the hold" 'any::rmarkdown' $'any::rmarkdown\nknitr@1.52'
-check "knitr named only in a comment is not a spec" $'any::rmarkdown # not knitr' $'any::rmarkdown # not knitr\nknitr@1.52'
-check "a package whose name holds knitr is not knitr" 'any::knitrProgressBar' $'any::knitrProgressBar\nknitr@1.52'
-check "a caller's version is kept" 'knitr@1.51' 'knitr@1.51'
-check "a caller's any:: version is kept" 'any::knitr@1.51' 'any::knitr@1.51'
-check "a caller's repository is kept" 'yihui/knitr' 'yihui/knitr'
-check "a caller's repository at a ref is kept" 'github::yihui/knitr@abc123' 'github::yihui/knitr@abc123'
-check "a caller's named source is kept" 'knitr=url::https://example.org/k.tar.gz' 'knitr=url::https://example.org/k.tar.gz'
-check "a caller's archive is kept" 'url::https://example.org/knitr_1.53.tar.gz' 'url::https://example.org/knitr_1.53.tar.gz'
-check "a caller's repository with a parameter is kept" 'yihui/knitr?source' 'yihui/knitr?source'
-check "a repository whose name starts with knitr is not knitr" 'foo/knitr.utils' $'foo/knitr.utils\nknitr@1.52'
-check "the dependencies of a project called knitr are not knitr" 'deps::./knitr' $'deps::./knitr\nknitr@1.52'
+check "any::jsonlite is replaced" $'any::jsonlite\nany::rmarkdown' $'jsonlite@2.0.0\nany::rmarkdown'
+check "a bare jsonlite is replaced" 'rmarkdown jsonlite' 'rmarkdown jsonlite@2.0.0'
+check "cran::jsonlite is replaced" 'cran::jsonlite' 'jsonlite@2.0.0'
+check "a pak parameter does not keep 2.1.0" 'any::jsonlite?source' 'jsonlite@2.0.0'
+check "commas and spacing are kept" $'  any::jsonlite,  any::xml2\t' $'  jsonlite@2.0.0,  any::xml2\t'
+check "comments are kept as written" $'any::jsonlite # any::jsonlite writes the widgets' $'jsonlite@2.0.0 # any::jsonlite writes the widgets'
+check "a list without jsonlite gets the hold" 'any::rmarkdown' $'any::rmarkdown\njsonlite@2.0.0'
+check "jsonlite named only in a comment is not a spec" $'any::rmarkdown # not jsonlite' $'any::rmarkdown # not jsonlite\njsonlite@2.0.0'
+check "a package whose name holds jsonlite is not jsonlite" 'any::jsonliteProgressBar' $'any::jsonliteProgressBar\njsonlite@2.0.0'
+check "a caller's version is kept" 'jsonlite@2.1.0' 'jsonlite@2.1.0'
+check "a caller's any:: version is kept" 'any::jsonlite@2.1.0' 'any::jsonlite@2.1.0'
+check "a caller's repository is kept" 'jeroen/jsonlite' 'jeroen/jsonlite'
+check "a caller's repository at a ref is kept" 'github::jeroen/jsonlite@abc123' 'github::jeroen/jsonlite@abc123'
+check "a caller's named source is kept" 'jsonlite=url::https://example.org/k.tar.gz' 'jsonlite=url::https://example.org/k.tar.gz'
+check "a caller's archive is kept" 'url::https://example.org/jsonlite_2.1.0.tar.gz' 'url::https://example.org/jsonlite_2.1.0.tar.gz'
+check "a caller's repository with a parameter is kept" 'jeroen/jsonlite?source' 'jeroen/jsonlite?source'
+check "a repository whose name starts with jsonlite is not jsonlite" 'foo/jsonlite.utils' $'foo/jsonlite.utils\njsonlite@2.0.0'
+check "the dependencies of a project called jsonlite are not jsonlite" 'deps::./jsonlite' $'deps::./jsonlite\njsonlite@2.0.0'
 for source in standard installed bioc CRAN; do
-  check "$source::knitr is replaced" "$source::knitr" 'knitr@1.52'
+  check "$source::jsonlite is replaced" "$source::jsonlite" 'jsonlite@2.0.0'
 done
 check "an empty list is left alone" '' ''
 check "a comment-only list is left alone" '# renv installs these' '# renv installs these'
-
-check_exact "both packages are replaced" $'any::knitr\nany::jsonlite' $'knitr@1.52\njsonlite@2.0.0'
-check_exact "a caller's jsonlite is kept" $'any::knitr\njsonlite@2.1.0' $'knitr@1.52\njsonlite@2.1.0'
 
 if [ "$failed" -ne 0 ]; then
   exit 1
