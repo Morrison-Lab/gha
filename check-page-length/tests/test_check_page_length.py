@@ -200,6 +200,120 @@ def test_include_of_a_same_named_other_file_is_flagged(repo):
     assert [r for r, _ in rep.findings] == ["page.qmd"]
 
 
+def findings_after(repo, edit):
+    """Pages flagged once ``edit`` runs on the committed tree and is committed."""
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "base")
+    edit()
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "edit")
+    rep = cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000)
+    return [r for r, _ in rep.findings]
+
+
+def rewrite(path, old, new):
+    """Replace ``old`` in a file, failing when it is not there."""
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new))
+
+
+def page_in_folder(repo, target):
+    """A long page in chapters/ that includes ``target``, and a root _sub.qmd."""
+    make_page(repo, 20)
+    (repo / "chapters").mkdir()
+    page = repo / "chapters" / "page.qmd"
+    (repo / "page.qmd").rename(page)
+    rewrite(page, "_sub.qmd", target)
+    return page
+
+
+@pytest.mark.parametrize("old, new", [
+    ("_sub.qmd", "/_sub.qmd"), ("/_sub.qmd", "_sub.qmd"),
+    ("site/_sub.qmd", "/site/_sub.qmd"), ("site/_sub.qmd", "/_sub.qmd"),
+    ("../_sub.qmd", "/_sub.qmd")])
+def test_include_path_written_another_way_is_not_flagged(repo, old, new):
+    """The page includes the same file by another path (gha#2685)."""
+    page = page_in_folder(repo, old)
+    (repo / "site").symlink_to(".")
+    assert findings_after(repo, lambda: rewrite(page, old, new)) == []
+
+
+def test_leading_slash_that_names_another_file_is_flagged(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    (repo / "chapters" / "_sub.qmd").write_text("Short.\n")
+    assert findings_after(repo, lambda: rewrite(page, "_sub.qmd", "/_sub.qmd")) == [
+        "chapters/page.qmd"]
+
+
+def test_old_path_that_named_a_deleted_file_is_flagged(repo):
+    """The old path finds the root file only since the nearer one is gone."""
+    page = page_in_folder(repo, "_sub.qmd")
+    near = repo / "chapters" / "_sub.qmd"
+    near.write_text("Short.\n")
+
+    def edit():
+        near.unlink()
+        rewrite(page, "_sub.qmd", "/_sub.qmd")
+
+    assert findings_after(repo, edit) == ["chapters/page.qmd"]
+
+
+def test_including_the_file_once_more_is_flagged(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    new = "{{< include /_sub.qmd >}}"
+    assert findings_after(repo, lambda: rewrite(
+        page, "{{< include _sub.qmd >}}", f"{new}\n\n{new}")) == ["chapters/page.qmd"]
+
+
+def test_a_moved_include_uses_up_its_own_deletion(repo):
+    """Line 9 moves the include, so line 5 includes the file once more."""
+    (repo / "_sub.qmd").write_text("$x$\n")
+    diff = ("--- a/page.qmd\n+++ b/page.qmd\n"
+            "@@ -7 +4,0 @@\n-{{< include _sub.qmd >}}\n"
+            "@@ -8,0 +5 @@\n+{{< include /_sub.qmd >}}\n"
+            "@@ -11,0 +9 @@\n+{{< include _sub.qmd >}}\n")
+    assert cpl.parse_diff(diff) == {"page.qmd": [5]}
+
+
+def test_text_added_beside_a_respelled_include_is_flagged(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    assert findings_after(repo, lambda: rewrite(
+        page, "{{< include _sub.qmd >}}",
+        "{{< include /_sub.qmd >}} More $z$.")) == ["chapters/page.qmd"]
+
+
+def test_include_dropped_from_another_page_does_not_excuse_one(repo):
+    page = page_in_folder(repo, "_sub.qmd")
+    rewrite(page, "{{< include _sub.qmd >}}", "$x$")
+    other = repo / "other.qmd"
+    other.write_text("{{< include _sub.qmd >}}\n")
+
+    def edit():
+        other.write_text("Gone.\n")
+        rewrite(page, "$x$", "{{< include /_sub.qmd >}}")
+
+    assert findings_after(repo, edit) == ["chapters/page.qmd"]
+
+
+@pytest.mark.parametrize("target, flagged", [
+    ("/chapters/_near.qmd", []), ("/notes/_near.qmd", ["notes/page.qmd"])])
+def test_include_of_a_renamed_page_is_read_from_its_old_folder(repo, target, flagged):
+    """A page that moves to another folder leaves its old neighbor behind."""
+    page = page_in_folder(repo, "_near.qmd")
+    rewrite(page, "---\n\n", "---\n\n" + "".join(f"Same line {i}.\n" for i in range(30)))
+    (repo / "notes").mkdir()
+    for folder in ("chapters", "notes"):
+        (repo / folder / "_near.qmd").write_text((repo / "_sub.qmd").read_text())
+    moved = repo / "notes" / "page.qmd"
+
+    def edit():
+        page.rename(moved)
+        rewrite(moved, "_near.qmd", target)
+
+    assert findings_after(repo, edit) == flagged
+
+
 def test_allow_marker_exempts_the_page(repo):
     page, sub = make_page(repo, 20, marker="<!-- check-page-length: allow -->\n")
     git(repo, "add", "."); git(repo, "commit", "-qm", "base")

@@ -220,7 +220,19 @@ def spelling_only_lines(diff: str) -> Dict[str, Set[int]]:
 
 
 def _deleted_texts(diff: str) -> List[str]:
-    """The deleted lines of a ``-U0`` diff, as written, by the hunk counts."""
+    """The deleted lines of a ``-U0`` diff, as written."""
+    return [text for _old, _new, texts in deleted_by_file(diff) for text in texts]
+
+
+def deleted_by_file(diff: str) -> List[Tuple[Optional[str], Optional[str], List[str]]]:
+    """``(old path, new path, deleted lines)`` for each file of a ``-U0`` diff.
+
+    The lines are as written, one entry per deletion, and the hunk counts decide
+    where a hunk ends.  A path is None on the side where the file does not
+    exist; the two differ when the diff renames the file.
+    """
+    files: List[Tuple[Optional[str], Optional[str], List[str]]] = []
+    old_path: Optional[str] = None
     out: List[str] = []
     old_left = new_left = 0
     for line in diff.splitlines():
@@ -231,11 +243,20 @@ def _deleted_texts(diff: str) -> List[str]:
                 out.append(line[1:])
                 old_left -= 1
             continue
+        if line.startswith(("--- ", "+++ ")):
+            target = unquote_git_path(line[4:].rstrip("\t"))
+            path = None if target == "/dev/null" else target[2:]
+            if line.startswith("--- "):
+                old_path = path
+            else:
+                out = []
+                files.append((old_path, path, out))
+            continue
         m = _HUNK_RE.match(line)
         if m:
             old_left = int(m.group(1)) if m.group(1) is not None else 1
             new_left = int(m.group(3)) if m.group(3) is not None else 1
-    return out
+    return files
 
 
 def parse_renames(status: str) -> List[Tuple[str, str]]:
