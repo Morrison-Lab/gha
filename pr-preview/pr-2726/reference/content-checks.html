@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -953,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1371,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1642,10 +1666,10 @@ cookieconsent.run({
 <p>The runner, <code>content-checks/run-content-checks.py</code>, finds the checks from their <code>action.yml</code> files. A check is bundled when its composite action has a uniform shape:</p>
 <ul>
 <li>it declares a <code>base-ref</code> input, so it is diff-scoped;</li>
-<li>its steps are an optional <code>actions/setup-python</code> step and one <code>run:</code> step whose command is <code>python3 "$GITHUB_ACTION_PATH/&lt;script&gt;.py"</code>;</li>
+<li>its steps are an optional <code>actions/setup-python</code> step, an optional step that installs the bundle’s own requirements (PyYAML), and one <code>run:</code> step whose command is <code>python3 "$GITHUB_ACTION_PATH/&lt;script&gt;.py"</code>;</li>
 <li>each <code>env:</code> value of that step is one of the action’s own inputs.</li>
 </ul>
-<p>A check with any other shape, such as one that installs packages, renders a site, or reads a second repository, still needs its own caller workflow. Run <code>python3 content-checks/run-content-checks.py --list</code> in a clone of this repository to see the bundled checks.</p>
+<p>A check with any other shape, such as one that installs other packages or renders a site, still needs its own caller workflow. Run <code>python3 content-checks/run-content-checks.py --list</code> in a clone of this repository to see the bundled checks.</p>
 <p>Each check gets the environment its action would set: the input defaults in its <code>action.yml</code>, then the config’s <code>defaults:</code>, then the config’s settings for that check. The pull request body goes to each check that declares a <code>pr-body</code> input. In a public repository those checks read the current body when they run, so a re-run sees an edit to the body. A private repository’s job token cannot read the body, so there they use the copy in the event, which a re-run repeats. The pull request’s labels lift each check that declares an <code>exempt</code> input: <code>check-pr-concerns</code> is lifted by <code>mixed-ok</code> and <code>check-pr-size</code> by <code>size-exempt</code>, the labels their standalone workflows use. The labels come from the event payload, so the job needs no extra permission. They arrive as a JSON array, so a label name holding a comma or a bracket stays one name. A reopen or a push refreshes them. The example caller also runs on <code>labeled</code> and <code>unlabeled</code>, so adding or removing a label runs the checks again with the new labels. “Re-run all jobs” replays the old payload, so it does not see a label added after the run. <code>base-ref</code> and <code>whole-tree</code> come from the workflow, never from the config. So does <code>diff-scoped</code>, the opposite of <code>whole-tree</code>, for a check that scans the whole tree by default, such as <code>check-informal-definitions</code>. A check runs through <code>run-check/run-check.sh</code>, which groups its output and titles its annotations. The job fails when any check fails, and names the checks that failed.</p>
 </section>
 <section id="bundle-or-own-caller" class="level2">
@@ -1677,13 +1701,18 @@ cookieconsent.run({
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-pr-concerns</span><span class="kw">:</span><span class="at"> split-later</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>A name under <code>checks:</code> that is not a bundled check is an error, and so is an input the check does not declare, so a typo cannot silently leave a check at its defaults. A YAML list as a value is an error as well. Write several items as one string, with spaces between <code>globs</code> and commas between <code>paths-ignore</code> patterns.</p>
 <p>A <code>paths-ignore</code> under <code>defaults:</code> adds to a check’s own list. For example, <code>check-one-function-per-file</code> still skips <code>.github</code> and <code>tests</code>. A <code>paths-ignore</code> set for one check under <code>checks:</code> replaces that check’s list.</p>
+<p>A site that follows others in the course sequence names them for <a href="../reference/check-forward-crossrefs.html"><code>check-forward-crossrefs</code></a>, so a term one of them defines counts as introduced:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">checks</span><span class="kw">:</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-forward-crossrefs</span><span class="kw">:</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">prior-repos</span><span class="kw">:</span><span class="at"> </span><span class="st">'Morrison-Lab/mcs Morrison-Lab/mds'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The check clones each site itself. In a repository with no <code>_quarto-website.yml</code> sidebar it skips, with a log line and no warning.</p>
 <p><code>exempt-labels:</code> maps a check to the label that lifts it, in place of its default. A check that declares no <code>exempt</code> input is an error as well, and so is a label that is not a string or is empty.</p>
 </section>
 <section id="run-the-same-checks-before-a-push" class="level2">
 <h2 class="anchored" data-anchor-id="run-the-same-checks-before-a-push">Run the same checks before a push</h2>
 <p><code>content-checks/run-caller-checks.py</code> runs, on your machine, the checks a repository’s own workflows call (<a href="https://github.com/Morrison-Lab/gha/issues/2120">gha#2120</a>, <a href="https://github.com/Morrison-Lab/gha/issues/2566">gha#2566</a>). Run it from the repository, with a clone of gha beside it:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> <span class="at">-C</span> ../gha pull <span class="at">--ff-only</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> ../gha/content-checks/run-caller-checks.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> <span class="at">-C</span> ../gha pull <span class="at">--ff-only</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> ../gha/content-checks/run-caller-checks.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>It needs Python with PyYAML. It reads each workflow that runs on <code>pull_request</code>, and runs this bundle and every standalone caller of a bundled check, each with the caller’s own <code>with:</code> values. It ends with what it knows it could not reproduce, so read those in CI:</p>
 <ul>
 <li>a check that skipped, for example because a submodule is not checked out;</li>
@@ -1755,29 +1784,30 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/content-checks.yml in your repo.</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Runs every diff-scoped content check in Morrison-Lab/gha in one job, on the</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="co"># lines a pull request adds. A check added to gha runs here after gha's next</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co"># tag slide, with no change to this file. Turn checks off or set their inputs</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="co"># in .github/content-checks.yml (see the reference page for its format).</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co"># No push trigger: a push has no base to diff against, so every check would skip.</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Grant contents:read on the job: zizmor and CodeQL flag a caller with no permissions block.</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Content checks</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/content-checks.yml@v3</span></span>
-<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   config: '.github/content-checks.yml'   # where the config file is</span></span>
-<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   only: 'check-heading-titles'           # run only these checks</span></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   whole-tree: true                       # scan every file, not just a PR's additions</span></span>
-<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodules: false                      # skip a private submodule</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/content-checks.yml in your repo.</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Runs every diff-scoped content check in Morrison-Lab/gha in one job, on the</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># lines a pull request adds. A check added to gha runs here after gha's next</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co"># tag slide, with no change to this file. Turn checks off or set their inputs</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co"># in .github/content-checks.yml (see the reference page for its format).</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="co"># No push trigger: a push has no base to diff against, so every check would skip.</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Grant contents:read on the job: zizmor and CodeQL flag a caller with no permissions block.</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Content checks</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/content-checks.yml@v3</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # config: '.github/content-checks.yml'   # where the config file is</span></span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # only: 'check-heading-titles'           # run only these checks</span></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # submodules: false                      # skip a private submodule</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/content-checks.yml"><code>examples/content-checks.yml</code></a> for the full caller stub.</p>
 
 

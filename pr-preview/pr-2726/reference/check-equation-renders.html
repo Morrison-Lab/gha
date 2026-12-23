@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -953,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1371,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1641,7 +1665,7 @@ cookieconsent.run({
 <li>MathJax itself failing to load or initialize (a CDN hiccup, a blocked host, a broken script path) on a page that references it – caught separately from the cases above, since a page where MathJax never ran would otherwise show zero error nodes and read as a false pass.</li>
 </ul>
 <p>It runs independently of <code>preview-deploy.yml</code> – both trigger on the same build completion, but this one downloads the artifact directly rather than depending on the deploy, so it needs no <code>gh-pages</code> write access and no live preview URL.</p>
-<p>On a self-hosted runner the browser crawl does not run, because it starts headless Chromium renderers and CI rendering is banned on the self-hosted runners (<a href="https://github.com/Morrison-Lab/gha/issues/2108">#2108</a>). There the <code>static</code> engine runs instead. It reads each page’s <code>span.math</code> formulas, in document order, and parses them with MathJax’s TeX input in Node, so a <code>\newcommand</code> earlier on the page defines its macro for the later formulas. It reports a parse error and an undefined macro, which covers the first three failures above. It cannot see the fourth, since it loads no MathJax from the CDN, and it does not read a <code>\begin{prooftree}</code>, because the <code>bussproofs</code> package needs a browser to measure boxes. Set <code>engine: browser</code> on a GitHub-hosted runner for the full crawl.</p>
+<p>On a self-hosted runner the browser crawl does not run, because it starts headless Chromium renderers and CI rendering is banned on the self-hosted runners (<a href="https://github.com/Morrison-Lab/gha/issues/2108">#2108</a>). There the <code>static</code> engine runs instead. It reads each page’s <code>span.math</code> formulas, in document order, and parses them with MathJax’s TeX input in Node, so a <code>\newcommand</code> earlier on the page defines its macro for the later formulas. It also knows the macros that a page’s own scripts set in <code>MathJax.tex.macros</code>. It reads those scripts without running them, so it knows a macro only when the script writes its definition out: a macro that a script fetches or computes when the page loads is reported as undefined (<a href="https://github.com/Morrison-Lab/gha/issues/2706">#2706</a>). It reports a parse error and an undefined macro, which covers the first three failures above. It cannot see the fourth, since it loads no MathJax from the CDN, and it does not read a <code>\begin{prooftree}</code>, because the <code>bussproofs</code> package needs a browser to measure boxes. Set <code>engine: browser</code> on a GitHub-hosted runner for the full crawl.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">

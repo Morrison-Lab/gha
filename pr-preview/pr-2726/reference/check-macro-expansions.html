@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -953,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1371,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1645,6 +1669,7 @@ cookieconsent.run({
 <li>Whitespace and braces between tokens do not matter, so <code>\sum_{ i = 1 }^{ n }</code> matches too.</li>
 <li>Several macros with one expansion are reported together (<code>\sumin or \sumto</code>). When matches overlap, the longest one is reported.</li>
 <li>A body is <em>structured enough</em> when it has at least four tokens (commands, symbols, words and placeholders, not braces) and is not an alias of other macros. A lone font wrapper such as <code>\mathcal{H}</code> or <code>\operatorname{rank}</code> has two tokens and is never flagged, because the same glyphs are often a different concept. <code>\begin{aligned}</code> is likewise not flagged.</li>
+<li>A body that is only a sequence of two or more macros is a shorthand for that sequence, and is kept at any size (<a href="https://github.com/Morrison-Lab/gha/issues/2000">gha#2000</a>). So <code>\diff \vpredvar</code> is reported as <code>\diffvpredvar</code>. The macros file must define each macro in the sequence, so a body with a command of LaTeX’s own, such as <code>\hat\vx</code>, stays out.</li>
 <li>A transpose product is structured enough at any size: a body holding <code>\tp</code> and two placeholders, such as <code>\soprod</code> (<code>#1 \tp{#1}</code>), <code>\oprod</code>, <code>\tprod</code>, <code>\ccprod</code>, and <code>\qform</code>, is always kept (Ezra, 2026-11-20, on pds#478). A body that is one call of such a product, as <code>\stprod</code> is <code>\ccprod{#1}{#1}</code>, is also read as the product’s body, so a Gram matrix <code>\tp{\mX} \mX</code> is reported as <code>\stprod</code>.</li>
 <li>A body that uses argument-free macros is also read with them expanded. So <code>\nonnegints</code>, defined as <code>\bbZ_{\geq 0}</code>, is suggested for <code>\mathbb{Z}_{\geq 0}</code> too, and <code>\avgin</code> for <code>\frac{1}{n} \sum_{i=1}^n</code>.</li>
 <li>In a transpose product, an argument may also be a macro applied to one braced group, such as <code>\paren{\vX - \vmu}</code> or <code>\matr{\Omega}_{11}</code>, with an optional subscript and superscript. A number, <code>\tp</code> itself, and text, spacing, environment, and delimiter commands (<code>\text</code>, <code>\quad</code>, <code>\begin</code>, <code>\left</code>) are never arguments.</li>

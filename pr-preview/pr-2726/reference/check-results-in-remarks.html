@@ -754,6 +754,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -918,6 +924,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1336,6 +1354,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1603,6 +1627,11 @@ cookieconsent.run({
 <li>Its prose states a claim: “equals”, “is at least”, “is at most”, “never”, “exactly when”, “if and only if”, “for every”, “for all”, “holds”, or “satisfies”.</li>
 </ul>
 <p>A remark that holds <code>&lt;!-- check-results-in-remarks: allow --&gt;</code> is exempt. A claim word inside a display, or inside a code fence, does not count.</p>
+<p>The check also warns about a remark with two or more paragraphs of prose (<a href="https://github.com/Morrison-Lab/gha/issues/2020">gha#2020</a>). A remark makes one point (<a href="https://github.com/Morrison-Lab/psw/issues/614">psw#614</a>), and a second paragraph often makes a second one. Paragraphs are counted directly in the remark. Lists, quotations, tables, code, comments, headings, images, display equations, and nested divs do not count, and neither does text after a display that goes on in lowercase, such as one that starts with “where”. A <code>#rem-source-</code> remark, which credits a source, is not counted. This rule never fails the run, even with <code>fail: true</code>. <code>&lt;!-- one-point-remark-ok: reason --&gt;</code> in the remark exempts it, and the reason is required.</p>
+<ul>
+<li>Writers: when two paragraphs make two points, write two remarks. When they make one, join them, or say so in the comment.</li>
+<li>Reviewers: read each remark a pull request edits and name its point. Flag one that makes more than one point, however many paragraphs it has.</li>
+</ul>
 <p>A remark is checked when the pull request adds a line inside it. With no base to diff against, the check skips instead of scanning the whole tree, so existing remarks are fixed when someone edits them anyway. It only warns by default; set <code>fail: true</code> after several pull requests show no false positive.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1633,7 +1662,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>fail</code></td>
 <td><code>false</code></td>
-<td>Fail on a finding; <code>false</code> warns</td>
+<td>Fail on a remark that states a result; <code>false</code> warns</td>
 </tr>
 <tr class="even">
 <td><code>whole-tree</code></td>

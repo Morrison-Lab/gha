@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -953,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1371,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1605,6 +1629,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
+  <li><a href="#render-only-the-changed-pages" id="toc-render-only-the-changed-pages" class="nav-link" data-scroll-target="#render-only-the-changed-pages">Render only the changed pages</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
   </ul>
@@ -1637,12 +1662,6 @@ cookieconsent.run({
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 11%">
-<col style="width: 3%">
-<col style="width: 21%">
-<col style="width: 63%">
-</colgroup>
 <thead>
 <tr class="header">
 <th>Input</th>
@@ -1674,7 +1693,7 @@ cookieconsent.run({
 <td><code>r-packages</code></td>
 <td>string</td>
 <td><code>(long; see workflow file)</code></td>
-<td>r-lib/actions package specs installed when <code>setup-r</code> is true and <code>use-renv</code> is false. Defaults to <code>any::knitr</code> and <code>any::rmarkdown</code>. When the project sets <code>code-link: true</code>, a non-empty list also gets <code>any::downlit</code> and <code>any::xml2</code> unless it names them already (gha#2372).</td>
+<td>r-lib/actions package specs installed when <code>setup-r</code> is true and <code>use-renv</code> is false. Defaults to <code>any::knitr</code> and <code>any::rmarkdown</code>. When the project sets <code>code-link: true</code>, a non-empty list also gets <code>any::downlit</code> and <code>any::xml2</code> unless it names them already (gha#2372). When the installed knitr stops on a Python chunk that shows nothing, as 1.53 does, knitr 1.52 is installed over it (gha#2733).</td>
 </tr>
 <tr class="odd">
 <td><code>use-renv</code></td>
@@ -1740,19 +1759,19 @@ cookieconsent.run({
 <td><code>formats</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Whitespace- or newline-separated Quarto output formats to render individually in order to prevent V8 out-of-memory errors on large sites.</td>
+<td>Whitespace- or newline-separated Quarto output formats to render individually in order to prevent V8 out-of-memory errors on large sites. With an empty value, a page that lists <code>revealjs</code> before <code>html</code> gets a warning when the project sets <code>freeze</code>, because its html page then reuses the slides’ result, which hides the code (gha#2621).</td>
 </tr>
 <tr class="even">
 <td><code>per-file-formats</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Whitespace- or newline-separated formats (e.g.&nbsp;<code>pdf</code>) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in <code>formats</code>. A format listed in both renders only one file at a time, and under <code>parallel-formats</code> keeps its own unsharded job in <code>formats</code>’s order (mds#964).</td>
+<td>Whitespace- or newline-separated formats (e.g.&nbsp;<code>pdf</code>) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in <code>formats</code>. A format listed in both renders only one file at a time, and under <code>parallel-formats</code> keeps its own unsharded job in <code>formats</code>’s order (mds#964). A page’s frozen results are put back after its <code>revealjs</code> render, so these slides, which hide code by default, do not supply the html page’s result.</td>
 </tr>
 <tr class="odd">
 <td><code>parallel-formats</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Render each entry of <code>formats</code>, and <code>per-file-shards</code> shares of the <code>per-file-formats</code> pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job’s rather than the sum. Where two jobs write the same file, the format listed first in <code>formats</code> wins, so <code>html</code> must come first (the plan job refuses otherwise). With <code>freeze-cache</code>, every job restores the cache and the <code>merge</code> job saves the union of their <code>_freeze</code> directories. Cannot be combined with <code>incremental-cache</code>.</td>
+<td>Render each entry of <code>formats</code>, and <code>per-file-shards</code> shares of the <code>per-file-formats</code> pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job’s rather than the sum. Where two jobs write the same file, the format listed first in <code>formats</code> wins, so <code>html</code> must come first (the plan job refuses otherwise). With <code>freeze-cache</code>, every job restores the cache and the <code>merge</code> job saves the union of their <code>_freeze</code> directories. Cannot be combined with <code>incremental</code> or <code>incremental-cache</code>.</td>
 </tr>
 <tr class="even">
 <td><code>per-file-shards</code></td>
@@ -1764,13 +1783,37 @@ cookieconsent.run({
 <td><code>freeze-cache</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Restore and save Quarto <code>_freeze</code> directory via <code>actions/cache</code> keyed on <code>renv.lock</code> and commit SHA. After the restore, frozen results of pages whose file, included subfiles, or named files changed since the cached commit are removed. A page that names a script also depends on the files that script names. The saved cache also seeds PR previews.</td>
+<td>Restore and save Quarto <code>_freeze</code> directory via <code>actions/cache</code> keyed on <code>renv.lock</code> and commit SHA. After the restore, frozen results of pages whose file, included subfiles, or named files changed since the cached commit are removed, and so are those of pages that embed a changed page or read one in code. A page that names a script also depends on the files that script names or reads. The saved cache also seeds PR previews.</td>
 </tr>
 <tr class="even">
+<td><code>page-dependencies</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Newline-separated <code>&lt;glob&gt; &lt;page&gt;</code> pairs for files a page reads in a way the include walker cannot follow, such as <code>knitr::knit_child()</code> on a path built at render time. With <code>freeze-cache</code>, a change to a path matching the glob drops the frozen results of that page, so it runs again. Give the same pairs as the preview’s <code>incremental-page-dependencies</code>.</td>
+</tr>
+<tr class="odd">
 <td><code>incremental-cache</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>After a successful render, also save <code>_freeze</code>, the output directory, and <code>.quarto</code> under the <code>quarto-incremental-</code> key that an incremental preview restores, so a pull request’s first preview renders only what it changed. Use the same <code>render-profile</code> as the preview.</td>
+</tr>
+<tr class="even">
+<td><code>incremental</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Render only the pages that changed since the last publish, onto that publish’s output, and save the result as <code>incremental-cache</code> does. See <a href="#render-only-the-changed-pages">Render only the changed pages</a> for what renders the whole site instead. Cannot be combined with <code>parallel-formats</code>.</td>
+</tr>
+<tr class="odd">
+<td><code>incremental-xref-index-command</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Shell command that writes an index of the page each id lives on to the path in <code>$XREF_INDEX_OUT</code>. With <code>incremental</code>, a page that refers to an id that moved renders too. Give the same command as the preview’s.</td>
+</tr>
+<tr class="even">
+<td><code>incremental-xref-index</code></td>
+<td>string</td>
+<td><code>'.quarto/site-xrefs.json'</code></td>
+<td>Path, relative to <code>path</code>, of the index that the site’s own render writes, used with <code>incremental-xref-index-command</code>.</td>
 </tr>
 <tr class="odd">
 <td><code>freeze-cache-save-on-failure</code></td>
@@ -1889,6 +1932,30 @@ cookieconsent.run({
 </tbody>
 </table>
 </section>
+<section id="render-only-the-changed-pages" class="level2">
+<h2 class="anchored" data-anchor-id="render-only-the-changed-pages">Render only the changed pages</h2>
+<p>With <code>incremental: true</code>, a publish starts from the last publish’s site, renders the pages that changed since then, and deploys the whole site. A page counts as changed when its own file, a file it includes, a data file it names, or a file in <code>page-dependencies</code> changed. So does a page that shows another file that changed: one it embeds, reads in code, or reads through a script it names. A plain link to a changed page doesn’t count, and neither does its name in prose. A page with a <code>listing:</code> renders too when any page changed.</p>
+<p>The whole site renders instead in these cases:</p>
+<ul>
+<li>The run was started by a <code>schedule</code> or by hand (<code>workflow_dispatch</code>).</li>
+<li>No saved site was found, as on the first run or after <code>renv.lock</code> changed.</li>
+<li>Configuration, an extension, a filter, a style, a bibliography, or the caller’s own workflow file changed.</li>
+<li>A page is new or deleted, or its title or front matter changed, because other pages show those in their navigation.</li>
+<li>The project is a book, whose numbering runs across its pages.</li>
+<li>A changed file is one that no page is known to read.</li>
+<li>A script changed, or a file other than a page that is named by a script no page is known to use. A page can load a script without its file name, as <code>library(pkg)</code> does. A pair in <code>page-dependencies</code> avoids this full render for the files it covers.</li>
+<li>More than 15 pages changed.</li>
+</ul>
+<p>Two kinds of page need a pair in <code>page-dependencies</code>, or they can stay old until the next full render: one that builds the name of the file it reads, such as <code>paste0(name, ".md")</code>, and one that reads another page through a script it loads without the script’s file name.</p>
+<p>An unchanged page can show an old number in a link to another page, such as “Figure 3” after a figure was added before it. Add a weekly full render to the caller to clear those:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">main</span><span class="kw">]</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">schedule</span><span class="kw">:</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="fu">cron</span><span class="kw">:</span><span class="at"> </span><span class="st">'17 9 * * 0'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The project’s <code>pre-render</code> and <code>post-render</code> scripts run once for each page, so a slow one can cost more than the render it saves. The composite also takes <code>incremental-full-render-paths</code>, <code>incremental-ignore-paths</code>, and <code>incremental-max-pages</code>; the reusable workflow does not forward them.</p>
+</section>
 <section id="permissions" class="level2">
 <h2 class="anchored" data-anchor-id="permissions">Permissions</h2>
 <p>Grant <code>contents: write</code> (the deploy job pushes to <code>gh-pages</code>). Grant it even with <code>deploy: false</code>: a reusable workflow’s caller must grant a job’s permissions even when that job is skipped, and the deploy job is part of the workflow. The build job downscopes its own token to <code>contents: read</code>.</p>
@@ -1896,74 +1963,76 @@ cookieconsent.run({
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
 <p>Do not name a <code>concurrency:</code> group <code>gh-pages</code> anywhere in your caller workflow – neither a top-level block nor one on the calling job, which deadlock identically. Any other group name is fine, and is how you serialize the caller’s own runs. <code>quarto-publish.yml</code> serializes gh-pages deploys internally on its <code>deploy</code> job (<code>group: gh-pages-main</code>; do not use that name either). A caller-level block with the same group name deadlocks GitHub Actions against the nested job: <code>deploy</code> fails with no runner, no steps, and no log, and the site silently stops publishing (<a href="https://github.com/Morrison-Lab/gha/issues/809">gha#809</a>). The example stub used to name that group, from before the job-level one existed; it now names <code>quarto-publish-${{ github.ref }}</code> instead, keeping the serialization without the collision.</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/quarto-publish.yml in your repo.</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co">#</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Renders a Quarto site and deploys it to the gh-pages branch (which GitHub</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Pages serves). The calling job must grant contents: write so the deploy step</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># can push to gh-pages (repos default to a read-only token).</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co">#</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># One-time repo setup: Settings -&gt; Pages -&gt; Build and deployment -&gt; Source =</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># "Deploy from a branch", branch `gh-pages` / `(root)`.</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Quarto Publish</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">main</span><span class="kw">]</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="co">  # For a render-only build check (deploy: false below), also add:</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="co">  # pull_request:</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="co"># Serialize deploys so two pushes don't race on the gh-pages branch. Named</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co"># for this workflow rather than `gh-pages`, which the called workflow's own</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co"># deploy job already holds -- reusing that name deadlocks the two.</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="fu">concurrency</span><span class="kw">:</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">group</span><span class="kw">:</span><span class="at"> quarto-publish-${{ github.ref }}</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">cancel-in-progress</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">publish</span><span class="kw">:</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # Push the rendered site to gh-pages. Grant this even with deploy: false</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # (render only): the workflow's deploy job declares contents: write, and a</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">      # reusable workflow's caller must grant a job's permissions even when that</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">      # job is skipped. The build job downscopes its own token to read.</span></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> write</span></span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/quarto-publish.yml@v3</span></span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="co">    #   path: website           # Quarto project lives in a subdir (default: repo root)</span></span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-r: true           # for R/knitr Quarto projects (default: false)</span></span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="co">    #   use-renv: true          # restore R deps with renv instead of r-packages</span></span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-package: true   # R CMD INSTALL &lt;path&gt; before render (for R packages)</span></span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-chrome: true      # install Chrome for revealjs/screenshots/mermaid</span></span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="co">    #   tinytex: true           # needed to render PDF outputs</span></span>
-<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-julia: true       # run {julia} chunks (add any::JuliaCall to r-packages; needs @v3)</span></span>
-<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a><span class="co">    #   preinstalled-toolchain: true       # self-hosted runner with R, Quarto, TinyTeX, Julia installed</span></span>
-<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a><span class="co">    #   julia-version: '1'</span></span>
-<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a><span class="co">    #   apt-packages: ''        # extra system packages (space-separated)</span></span>
-<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a><span class="co">    #   output-dir: docs        # render to a dir other than the default _site (overrides _quarto.yml)</span></span>
-<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a><span class="co">    #   render-profile: website # Quarto --profile to render with</span></span>
-<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a><span class="co">    #   formats: 'pdf docx revealjs html' # per-format render split to prevent V8 OOM</span></span>
-<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-formats: pdf   # render these formats one file at a time (list the others in formats)</span></span>
-<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a><span class="co">    #   parallel-formats: true  # one job per format and per-file share, merged before the deploy</span></span>
-<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-shards: 4      # jobs that share the per-file pass under parallel-formats</span></span>
-<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache: true      # cache Quarto _freeze across runs</span></span>
-<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental-cache: true  # also save the bundle an incremental preview restores</span></span>
-<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails</span></span>
-<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'</span></span>
-<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)</span></span>
-<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |  # regexes for known-benign render warnings</span></span>
-<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
-<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a><span class="co">    #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log</span></span>
-<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a><span class="co">    #     doesn't match any files or folders</span></span>
-<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timezone: America/Los_Angeles # export TZ for the render (e.g. for date: last-modified)</span></span>
-<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 90 # raise the 45-minute render cap for a site that renders slowly</span></span>
-<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a><span class="co">    #   checkout-submodules: true</span></span>
-<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact: demo-media       # inject a prior job's artifact before render</span></span>
-<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact-path: website/media</span></span>
-<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deploy: false           # render only (e.g. a build check); skips the gh-pages push</span></span>
-<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #                           # (still grant contents: write; the deploy job is declared)</span></span>
-<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a><span class="co">    # secrets:</span></span>
-<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/quarto-publish.yml in your repo.</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co">#</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Renders a Quarto site and deploys it to the gh-pages branch (which GitHub</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Pages serves). The calling job must grant contents: write so the deploy step</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># can push to gh-pages (repos default to a read-only token).</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co">#</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># One-time repo setup: Settings -&gt; Pages -&gt; Build and deployment -&gt; Source =</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co"># "Deploy from a branch", branch `gh-pages` / `(root)`.</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Quarto Publish</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">main</span><span class="kw">]</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="co">  # For a render-only build check (deploy: false below), also add:</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="co">  # pull_request:</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="co"># Serialize deploys so two pushes don't race on the gh-pages branch. Named</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="co"># for this workflow rather than `gh-pages`, which the called workflow's own</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co"># deploy job already holds -- reusing that name deadlocks the two.</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="fu">concurrency</span><span class="kw">:</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">group</span><span class="kw">:</span><span class="at"> quarto-publish-${{ github.ref }}</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">cancel-in-progress</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">publish</span><span class="kw">:</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # Push the rendered site to gh-pages. Grant this even with deploy: false</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # (render only): the workflow's deploy job declares contents: write, and a</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="co">      # reusable workflow's caller must grant a job's permissions even when that</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="co">      # job is skipped. The build job downscopes its own token to read.</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> write</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/quarto-publish.yml@v3</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a><span class="co">    #   path: website           # Quarto project lives in a subdir (default: repo root)</span></span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-r: true           # for R/knitr Quarto projects (default: false)</span></span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a><span class="co">    #   use-renv: true          # restore R deps with renv instead of r-packages</span></span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-package: true   # R CMD INSTALL &lt;path&gt; before render (for R packages)</span></span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-chrome: true      # install Chrome for revealjs/screenshots/mermaid</span></span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a><span class="co">    #   tinytex: true           # needed to render PDF outputs</span></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a><span class="co">    #   setup-julia: true       # run {julia} chunks (add any::JuliaCall to r-packages; needs @v3)</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a><span class="co">    #   preinstalled-toolchain: true       # self-hosted runner with R, Quarto, TinyTeX, Julia installed</span></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a><span class="co">    #   julia-version: '1'</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="co">    #   apt-packages: ''        # extra system packages (space-separated)</span></span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a><span class="co">    #   output-dir: docs        # render to a dir other than the default _site (overrides _quarto.yml)</span></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a><span class="co">    #   render-profile: website # Quarto --profile to render with</span></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="co">    #   formats: 'pdf docx revealjs html' # per-format render split to prevent V8 OOM</span></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-formats: pdf   # render these formats one file at a time (list the others in formats)</span></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a><span class="co">    #   parallel-formats: true  # one job per format and per-file share, merged before the deploy</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-shards: 4      # jobs that share the per-file pass under parallel-formats</span></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache: true      # cache Quarto _freeze across runs</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   page-dependencies: 'chapters/_figures/*.qmd chapters/gallery.qmd'  # files a page reads that no include names</span></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental-cache: true  # also save the bundle an incremental preview restores</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental: true       # render only the pages changed since the last publish; add a weekly schedule</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)</span></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |  # regexes for known-benign render warnings</span></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a><span class="co">    #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log</span></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a><span class="co">    #     doesn't match any files or folders</span></span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timezone: America/Los_Angeles # export TZ for the render (e.g. for date: last-modified)</span></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 90 # raise the 45-minute render cap for a site that renders slowly</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   checkout-submodules: true</span></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact: demo-media       # inject a prior job's artifact before render</span></span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact-path: website/media</span></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deploy: false           # render only (e.g. a build check); skips the gh-pages push</span></span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #                           # (still grant contents: write; the deploy job is declared)</span></span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a><span class="co">    # secrets:</span></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="co">    #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/quarto-publish.yml"><code>examples/quarto-publish.yml</code></a> for the full caller stub.</p>
 
 

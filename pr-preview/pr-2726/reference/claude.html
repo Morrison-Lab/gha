@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -953,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1371,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1605,6 +1629,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
+  <li><a href="#what-the-action-limits" id="toc-what-the-action-limits" class="nav-link" data-scroll-target="#what-the-action-limits">What the action limits</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
   </ul>
@@ -1866,6 +1891,20 @@ cookieconsent.run({
 </tbody>
 </table>
 <p><code>CLAUDE_CODE_OAUTH_TOKEN</code> may hold several tokens, one per line, in priority order, and the optional secrets <code>CLAUDE_CODE_OAUTH_TOKEN_2</code> to <code>CLAUDE_CODE_OAUTH_TOKEN_5</code> add more after them (<a href="https://github.com/Morrison-Lab/gha/issues/2297">#2297</a>). With more than one token, the <code>select-claude-token</code> composite action asks each, in order, for a one-word Haiku reply through the Claude Code CLI, and the agent runs on the first that answers. When none answers, it runs on the first, as it did before.</p>
+</section>
+<section id="what-the-action-limits" class="level2">
+<h2 class="anchored" data-anchor-id="what-the-action-limits">What the action limits</h2>
+<p>The workflow starts Claude with <code>--permission-mode default</code>, so a tool call that <code>claude-args</code> doesn’t allow is denied. To choose another mode, put your own <code>--permission-mode</code> in <code>claude-args</code>. A <code>defaultMode</code> in the repository’s <code>.claude/settings.json</code> has no effect.</p>
+<p>On every pull request, <a href="https://github.com/anthropics/claude-code-action"><code>claude-code-action</code></a> takes files that configure Claude, such as <code>CLAUDE.md</code>, <code>AGENTS.md</code>, and <code>.claude/</code>, from the base branch. On a pull request by a bot or by an author without write access, it goes further (<a href="https://github.com/Morrison-Lab/gha/issues/2068">#2068</a>):</p>
+<ul>
+<li>Claude can’t run commands that execute the pull request’s code, such as <code>npm</code>, <code>python3</code>, <code>make</code>, or <code>bash</code>.</li>
+<li><code>.npmrc</code>, <code>bunfig.toml</code>, <code>node_modules/</code>, and the commands in <code>package.json</code> also come from the base branch.</li>
+</ul>
+<p>The workflow puts the pull request’s own copies back before it commits the work that Claude left uncommitted. A replacement can still reach the branch in two ways:</p>
+<ul>
+<li>Claude itself commits every changed file, as <code>git commit -a</code> does. The prompt tells it to stage each file by name instead.</li>
+<li><code>claude-args</code> names a file that only the base branch has. The file would be added to such a pull request.</li>
+</ul>
 </section>
 <section id="permissions" class="level2">
 <h2 class="anchored" data-anchor-id="permissions">Permissions</h2>

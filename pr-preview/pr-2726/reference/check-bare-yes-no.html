@@ -754,6 +754,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -918,6 +924,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1336,6 +1354,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1598,7 +1622,7 @@ cookieconsent.run({
 
 <p>Diff-scoped check that fails when a pull request adds a solution paragraph that opens with a bare “Yes.” or “No.”. The lab’s rule (Ezra, 2026-10-28) is that a yes-or-no answer says what it means in the question’s own words, as in “No: it’s not possible that the advanced network has a test error of 0.25.”</p>
 <p>The check looks inside a solution div (<code>#sol-...</code>, <code>.sol</code>, <code>.solution</code> or <code>.answer</code>) for a paragraph or list item that begins with Yes or No, bare or in bold or italics, followed by a period, an exclamation mark or nothing. “No: …”, “No, …” and “No other notes” pass. Code fences and HTML comments are skipped.</p>
-<p>An untouched answer is never reflagged. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus.</p>
+<p>An untouched answer is never reflagged. An answer that the pull request moved from elsewhere, together with the line above it, does not count as added. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus.</p>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
 <p>Copy <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-bare-yes-no.yml"><code>examples/check-bare-yes-no.yml</code></a> to <code>.github/workflows/</code> in your repository.</p>

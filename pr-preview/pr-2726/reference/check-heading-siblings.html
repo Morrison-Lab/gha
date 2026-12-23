@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -953,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1371,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1645,7 +1669,7 @@ cookieconsent.run({
 </section>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
-<p>A group of more than <code>max</code> siblings, when the pull request adds one of its headings to the page or to a file it includes. The finding sits on the first added heading of the group. A group the diff did not add a heading to is not reflagged, so nothing is swept.</p>
+<p>A group of more than <code>max</code> siblings, when the pull request adds one of its headings to the page or to a file it includes. The finding sits on the first added heading of the group. A group the diff did not add a heading to is not reflagged, so nothing is swept. A moved heading counts as added, since it joins a new group; one whose only change is to its links or its spelling does not.</p>
 <p>A lone numbered subheading: a numbered heading that is the only numbered heading at its level under its parent heading, such as a lone 1.1 under 1 (Ezra, 2026-11-20). Numbering a single subsection says the parent has parts when it has one. The usual fix is to add another sibling or promote a child, not to remove the singleton. The finding is reported when the pull request adds or changes the lone heading or its parent heading. Set <code>lone: false</code> to turn it off. Measured 2026-11-20 with <code>whole-tree: true</code> over lds: 18 lone subheadings on 12 pages.</p>
 <p>A navigation group with one member: a sidebar <code>section:</code> whose <code>contents</code> list holds one entry, or a navbar item whose <code>menu:</code> list holds one entry, in a Quarto config file (<code>_quarto*.yml</code>). It is the lone subheading one level up: a collapsible level that divides nothing and costs the reader a click (Ezra, 2026-12-10: a module with a single page is linked directly in the sidebar, not as a subpage). The fix is a direct entry at the group’s level, a <code>text:</code> that keeps the group’s label and an <code>href:</code> to the page. A <code>contents</code> given as a string (<code>auto</code>, a glob), or a list whose one entry is a glob, is not counted, since its size is known only at render time. The finding is reported when the pull request adds, changes, or deletes a line of the group, since deleting the other entries is how a group usually becomes lone. Set <code>sidebar: false</code> to turn it off. Measured 2026-12-10 with <code>whole-tree: true</code>: two sidebar sections in ifp; a menu and a section in mds and in pds; two menus and two sections in ccds; none in mcs, dsc, dsa, afl, csci201, sds, rme, psc, pdv, ids, win, or psw.</p>
 <p><code>&lt;!-- check-heading-siblings: allow --&gt;</code> anywhere in the page’s own file, or in the config file, exempts it.</p>
@@ -1722,9 +1746,13 @@ cookieconsent.run({
 </section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-heading-siblings.yml@v3</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-heading-siblings.yml@v3</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Copy <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-heading-siblings.yml"><code>examples/check-heading-siblings.yml</code></a>.</p>
 
 

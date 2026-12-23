@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -754,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -918,6 +959,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-submodule-includes.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-submodule-includes.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-orphaned-submodules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-orphaned-submodules.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-csv-width.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-csv-width.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1336,6 +1389,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/pkgdown.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pkgdown.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-extra.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-extra.yml</span></a>
   </div>
@@ -1568,7 +1627,8 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#usage" id="toc-usage" class="nav-link active" data-scroll-target="#usage">Usage</a></li>
+  <li><a href="#random-numbers-that-differ-between-languages" id="toc-random-numbers-that-differ-between-languages" class="nav-link active" data-scroll-target="#random-numbers-that-differ-between-languages">Random numbers that differ between languages</a></li>
+  <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/Morrison-Lab/gha/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/Morrison-Lab/gha/edit/main/website/reference/check-base-r-tabs.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
@@ -1598,7 +1658,39 @@ cookieconsent.run({
 
 <p>Diff-scoped check that fails when a pull request adds or edits a <code>panel-tabset</code> that has an “R (tidymodels)” tab and no base R tab. The lab’s rule is to write a lab’s R code with tidymodels, or to show tidymodels and base R side by side. A textbook lab such as ISL’s writes its R code in base R, so a lab that adapts one keeps the book’s base R code beside the tidymodels version (Ezra, 2026-11-17, Morrison-Lab/lds#2708).</p>
 <p>A base R tab is a tab heading that reads exactly “R”, “Base R”, “R (base)”, or “R (base R)”. Headings in code fences, and headings below the tab level, are not tabs. A tabset whose R code has no base R counterpart opts out with <code>&lt;!-- base-r-tab: none: reason --&gt;</code> inside the tabset; the reason is required.</p>
-<p>A tabset is checked only when the pull request adds a line inside it, so an untouched tabset is never reflagged. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus.</p>
+<p>A tabset is checked only when the pull request adds a line inside it, so an untouched tabset is never reflagged. A line that the pull request moved from elsewhere, or whose only change is to its links or its spelling, does not count as added. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus.</p>
+<section id="random-numbers-that-differ-between-languages" class="level2">
+<h2 class="anchored" data-anchor-id="random-numbers-that-differ-between-languages">Random numbers that differ between languages</h2>
+<p>With <code>random-numbers: true</code>, the check also warns about a tabset in which two languages draw random numbers and at least one of them uses its own generator. R’s and Python’s generators differ, so the tabs show different numbers for the same analysis, whatever their seeds. The lab’s rule (Morrison-Lab/psw#646) is to synchronize them, with SyncRNG or a similar method.</p>
+<p>Flagged:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>::: {.panel-tabset group="language"}</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">## R</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="in">```{r}</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>x <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">100</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">## Python</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="in">```{python}</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.default_rng(<span class="dv">1</span>)</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> rng.normal(size<span class="op">=</span><span class="dv">100</span>)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>:::</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>These pass:</p>
+<ul>
+<li>every language that draws uses SyncRNG, in any of its chunks in the tabset;</li>
+<li>one tab draws, and the other reads its values through reticulate (<code>r.x</code>, <code>py$x</code>) or from a data file;</li>
+<li>one language draws in several tabs, such as “R” and “R (tidymodels)”;</li>
+<li>a draw in a comment, a string, or a code block that is not a chunk;</li>
+<li>a tab that draws in two languages itself. A language tabset nested in it is judged on its own.</li>
+</ul>
+<p>An old tabset gives a warning only when the pull request adds a line that draws. For tabs that agree in another way, write <code>&lt;!-- synced-rng: none: reason --&gt;</code> inside the tabset; the reason is required. This rule never fails the run. It is off by default because no notes repository has been measured, and <code>annotation-gate</code> turns a warning into a failure.</p>
+<p><em>Writers:</em> draw once and share the values, or use SyncRNG in every tab. <em>Reviewers:</em> the check knows common functions by name. Look for a model that draws inside its fit, such as a random forest, and for parallel chunks that are not in a tabset.</p>
+</section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
 <p>Copy <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-base-r-tabs.yml"><code>examples/check-base-r-tabs.yml</code></a> to <code>.github/workflows/</code> in your repository.</p>
@@ -1635,16 +1727,21 @@ cookieconsent.run({
 <td>Fail the workflow on a finding instead of warning</td>
 </tr>
 <tr class="even">
+<td><code>random-numbers</code></td>
+<td><code>false</code></td>
+<td>Also warn about a tabset whose languages draw random numbers that are not synchronized</td>
+</tr>
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Scan every tabset, not only those a PR touches</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
 <td>Runner label; self-hosted only for a private repository</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version to set up</td>
