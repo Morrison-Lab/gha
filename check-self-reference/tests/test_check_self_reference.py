@@ -275,3 +275,62 @@ def test_defaults_agree_across_script_action_and_workflow():
         assert input_default(text, "fail") == "true"
         assert input_default(text, "globs") == srf.DEFAULT_GLOBS
         assert input_default(text, "whole-tree") == "false"
+        assert input_default(text, "page-mentions") == "false"
+    assert "SRF_PAGE_MENTIONS: ${{ inputs.page-mentions }}" in action
+    assert "page-mentions: ${{ inputs.page-mentions }}" in workflow
+
+
+# -- page mentions (opt-in, gha#2707) ----------------------------------------
+
+def mentions(tmp_path, sentence, on=True):
+    path = tmp_path / "page.qmd"
+    path.write_text(sentence + "\n")
+    return [(f.line, f.warn_only) for f in srf.scan_file(str(path), on)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # The mcs#489 cases.
+    "The page also follows the notes' order.",
+    "The page adapts only the content listed here.",
+    "Everything on this page is new.",
+    "The proofs on this page use induction.",
+    "- The chapter lists the axioms.",
+    "It is finite. The section then defines a graph.",
+    "In this section, $n$ is even.",
+    "Every graph in this chapter is finite.",
+])
+def test_page_mentions_are_warnings_only_when_asked(tmp_path, sentence):
+    assert mentions(tmp_path, sentence) == [(1, True)]
+    assert mentions(tmp_path, sentence, on=False) == []
+
+
+@pytest.mark.parametrize("sentence", [
+    "The section on graphs is long.",
+    "The solution uses induction.",
+    "The page is new.",
+    "The pages of the book are numbered.",
+    "The cross section contains the point.",
+    "Read the page, which lists the axioms.",
+    "The code `on this page` is a span.",
+    "Everything on this page is new. <!-- check-self-reference: allow -->",
+])
+def test_other_pages_pass(tmp_path, sentence):
+    assert mentions(tmp_path, sentence) == []
+
+
+def test_a_line_is_not_reported_twice(tmp_path):
+    assert mentions(tmp_path, "This page shows that every graph in this chapter is finite.") == [(1, False)]
+
+
+def test_main_reads_the_page_mentions_flag(tmp_path, monkeypatch, capsys):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / "a.qmd").write_text("Everything on this page is new.\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SRF_WHOLE_TREE", "true")
+    monkeypatch.delenv("SRF_PAGE_MENTIONS", raising=False)
+    assert srf.main() == 0
+    assert "::" not in capsys.readouterr().out
+    monkeypatch.setenv("SRF_PAGE_MENTIONS", "true")
+    assert srf.main() == 0
+    assert "::warning file=a.qmd,line=1::'on this page'" in capsys.readouterr().out

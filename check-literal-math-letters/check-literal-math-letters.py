@@ -85,6 +85,9 @@ Configuration (environment variables, set by the composite action):
                     and whatever ``LML_LETTERS`` says, because it means the
                     writer typed ``\vecf{z}`` where a semantic macro such as
                     ``\vdesign`` belongs (Morrison-Lab/lds#2881).
+  LML_ROLES         "true" => also warn about a parameter written with a Latin
+                    letter and a prediction written with a model macro, in
+                    every mode. Never fails. See ``symbol_roles.py``.
 """
 
 import os
@@ -92,10 +95,12 @@ import re
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+import symbol_roles  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -265,6 +270,9 @@ DEPRECATED_RE = re.compile(r"deprecated,\s*use\s+(\\[A-Za-z]+)")
 # flagged in either mode, as a deprecated macro is.
 WRAPPERS: Set[str] = set()
 
+# Whether the two trial rules of symbol_roles run. Set by LML_ROLES.
+ROLES = False
+
 # What the macros file named by LML_MACROS_FILE defines (gha#2562, gha#2538).
 # LETTER_MACROS: a token (``x``, ``\\theta``) -> the argument-free macros that
 # print it. OPERATOR_MACROS: a letter -> the macros that print it as an operator
@@ -327,6 +335,7 @@ QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 class Finding(NamedTuple):
     line: int
     tokens: Tuple[str, ...]
+    roles: Tuple[str, ...] = ()  # messages of the trial rules, which only warn
 
 
 class Div(NamedTuple):
@@ -664,6 +673,7 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     quote_open = True  # the next quote line opens a paragraph
     quote_depth = 0  # nesting depth of the previous quote line
     chunk_state: dict = {"calls": [], "arg": ""}  # left open in the current chunk
+    context = symbol_roles.role_context(lines) if ROLES else None
     start = 0
 
     if lines and lines[0].strip() == "---":
@@ -798,8 +808,9 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
                     if letter in tokens:  # the generic token says it already
                         tokens.remove(letter)
                     tokens.append(letter + CLASSRULE_SUFFIX)
-        if tokens:
-            findings.append(Finding(lineno, tuple(tokens)))
+        roles = symbol_roles.role_messages(line, math, lineno, context) if context else []
+        if tokens or roles:
+            findings.append(Finding(lineno, tuple(tokens), tuple(roles)))
     return findings, spans
 
 
@@ -868,8 +879,8 @@ def restrict_to_letters(findings: List[Finding]) -> List[Finding]:
     kept: List[Finding] = []
     for finding in findings:
         tokens = tuple(t for t in finding.tokens if _kept(t))
-        if tokens:
-            kept.append(Finding(finding.line, tokens))
+        if tokens or finding.roles:
+            kept.append(Finding(finding.line, tokens, finding.roles))
     return kept
 
 
@@ -926,7 +937,8 @@ def main() -> int:
     fail = diffscope.env_flag("LML_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("LML_WHOLE_TREE", False)
 
-    global KNOWN_ONLY
+    global KNOWN_ONLY, ROLES
+    ROLES = diffscope.env_flag("LML_ROLES", False)
     mode = os.environ.get("LML_MODE", "all").strip().lower() or "all"
     if mode not in ("all", "known"):
         print(f"::error::LML_MODE must be 'all' or 'known', not '{mode}'.")
@@ -983,11 +995,16 @@ def main() -> int:
         return 0
 
     severity = "error" if fail else "warning"
+    letters = 0
     for rel, finding in report.findings:
-        print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
-              f"{format_message(finding.tokens)}")
-    print(f"\n{len(report.findings)} line(s) carry literal letters in math.")
-    return 1 if fail else 0
+        where = f"file={diffscope.escape_property(rel)},line={finding.line}"
+        if finding.tokens:
+            letters += 1
+            print(f"::{severity} {where}::{format_message(finding.tokens)}")
+        for message in finding.roles:
+            print(f"::warning {where}::{message}")
+    print(f"\n{letters} line(s) carry literal letters in math.")
+    return 1 if fail and letters else 0
 
 
 if __name__ == "__main__":
