@@ -60,9 +60,33 @@ and for a sentence that opens with "They" or "It"
 when the nearest noun is not the one it means.
 The check does not flag such a word, because most uses are clear.
 
+The check also warns about a sentence that opens with the format
+the reader has open, such as
+`On the course website, the entries are flat surfaces in one plot`,
+`In the handout, each component is scaled`, or `In the PDF, ...`
+([#2506](https://github.com/Morrison-Lab/gha/issues/2506)).
+Such a sentence describes how the page is drawn, not its subject.
+This rule only warns, whatever `fail` says,
+because some of these sentences help the reader
+("drag the surface to rotate it").
+It also reads the captions in a chunk's options,
+such as `#| fig-cap:` and `#| tbl-cap:`, but not alt text;
+the other rules skip chunks.
+Measured 2026-12-23 with `whole-tree: true`: 8 warnings in lds, 1 in psw,
+and none in dsc, mcs, mds, pds, or rme.
+
+- Writers: say what the figure shows.
+  If the reader needs the instruction, keep it and give the reason:
+  `<!-- check-self-reference: allow: tells the reader to drag the plot -->`,
+  on the sentence's line or on the line before the chunk.
+- Reviewers: read each allowed sentence,
+  and look for a format named later in a sentence,
+  which the check does not see.
+
 The check does not count:
 
-- a line inside a code fence, an HTML comment or the YAML front matter;
+- a line inside a code fence, an HTML comment, or the YAML front matter,
+  apart from the captions described above;
 - a sentence about a figure, table or example placed beside it,
   such as "Table 2 shows the estimates";
 - a line carrying `<!-- check-self-reference: allow -->`.
