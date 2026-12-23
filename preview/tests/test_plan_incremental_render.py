@@ -66,6 +66,21 @@ def test_changed_data_file_renders_the_page_that_reads_it(planner, repo_factory)
     assert plan(planner, work, sha)[::2] == ("incremental", ["chapters/b.qmd"])
 
 
+def test_changed_script_renders_pages_that_reach_it_through_a_script(planner, repo_factory):
+    """b.qmd names load.py; c.qmd names only setup.R, which runs load.py (dds#76)."""
+    work = repo_factory(published=None)
+    site(work)
+    write(work, "chapters/b.qmd", '# B\n\n```{r}\npy_run_file("load.py")\n```\n')
+    write(work, "chapters/c.qmd", '# C\n\n```{r}\nsource("setup.R")\n```\n')
+    write(work, "chapters/setup.R", 'reticulate::py_run_file("load.py")\n')
+    write(work, "chapters/load.py", "x = 1\n")
+    sha = commit(work, "add scripts")
+    write(work, "chapters/load.py", "x = 2\n")
+    commit(work, "edit the script both pages reach")
+    assert plan(planner, work, sha)[::2] == (
+        "incremental", ["chapters/b.qmd", "chapters/c.qmd"])
+
+
 def test_ignored_path_renders_nothing(planner, repo_factory):
     work = repo_factory(published=None)
     sha = site(work)

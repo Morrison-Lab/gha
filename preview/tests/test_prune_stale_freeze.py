@@ -7,6 +7,7 @@ read. Each is paired with a control that keeps an unrelated page frozen, so a
 script that simply wipes everything cannot pass.
 """
 
+import os
 import subprocess
 
 from conftest import git, write
@@ -72,6 +73,68 @@ def test_changed_data_file_unfreezes_the_page_that_reads_it(pruner, monkeypatch,
     run(pruner, monkeypatch, work, key_for(source))
 
     assert frozen(work) == {"a", "c"}
+
+
+def test_a_file_reached_through_two_scripts_unfreezes_the_page(
+    pruner, monkeypatch, repo_factory
+):
+    """b.qmd names setup.R, which runs load.py, which reads weights.csv.
+
+    The page names only the first script, so it kept its stale freeze when a
+    file further down the chain changed (Morrison-Lab/dds#76). The two scripts
+    name each other, so the walk must also stop on a cycle.
+    """
+    work = repo_factory(published=None)
+    site(work)
+    write(work, "chapters/b.qmd", '# B\n\n```{r}\nsource("../tools/setup.R")\n```\n')
+    write(work, "tools/setup.R", 'reticulate::py_run_file("../tools/load.py")\n')
+    write(work, "tools/load.py", '# setup.R runs this.\nopen("../tools/weights.csv")\n')
+    write(work, "tools/weights.csv", "w\n1\n")
+    source = commit(work, "source a script")
+    write(work, "tools/weights.csv", "w\n2\n")
+    commit(work, "edit the file the scripts read")
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    assert frozen(work) == {"a", "c"}
+
+
+def test_a_script_that_is_not_utf8_still_links_the_chain(
+    pruner, monkeypatch, repo_factory
+):
+    """R and Python both run a Latin-1 script, so its mentions must count."""
+    work = repo_factory(published=None)
+    site(work)
+    write(work, "chapters/b.qmd", '# B\n\n```{r}\nsource("../tools/setup.R")\n```\n')
+    write(work, "tools/setup.R", '# r\xe9glage\nread.csv("weights.csv")\n'.encode("latin-1"))
+    write(work, "tools/weights.csv", "w\n1\n")
+    # A file name that is not UTF-8 must not stop the build either.
+    (work / os.fsdecode(b"tools/caf\xe9.R")).write_text("1\n", encoding="utf-8")
+    source = commit(work, "source a Latin-1 script")
+    write(work, "tools/weights.csv", "w\n2\n")
+    commit(work, "edit the file the script reads")
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    assert frozen(work) == {"a", "c"}
+
+
+def test_a_changed_script_leaves_the_scripts_it_names_alone(
+    pruner, monkeypatch, repo_factory
+):
+    """A control: the walk goes from a file to the scripts that use it, not back."""
+    work = repo_factory(published=None)
+    site(work)
+    write(work, "chapters/b.qmd", '# B\n\n```{r}\nsource("../tools/shared.R")\n```\n')
+    write(work, "tools/shared.R", "x <- 1\n")
+    write(work, "tools/check.py", 'print("reads shared.R")\n')
+    source = commit(work, "add a checker no page names")
+    write(work, "tools/check.py", 'print("reads shared.R again")\n')
+    commit(work, "edit the checker")
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    assert frozen(work) == {"a", "b", "c"}
 
 
 def test_a_link_to_a_changed_page_does_not_unfreeze_the_linking_page(
