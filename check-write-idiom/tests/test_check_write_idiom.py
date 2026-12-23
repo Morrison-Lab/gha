@@ -142,6 +142,24 @@ def _run(monkeypatch, tmp_path, base, **kw):
         wi.compile_globs(kw.get("ignores", [])), kw.get("whole_tree", False))
 
 
+@pytest.mark.parametrize("judges_links, lines", [(False, []), (True, [2])])
+def test_judges_links_reads_a_relinked_line_as_new(
+        tmp_path, monkeypatch, judges_links, lines):
+    repo, git = _repo(tmp_path)
+    page = repo / "page.qmd"
+    page.write_text("Write the [x](a.qmd#x).\nWrite the y.\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "page")
+    page.write_text("Write the y.\nWrite the [x](b.qmd#x).\n")
+
+    def scan(content):
+        return wi.scan_file(content)
+    scan.judges_links = judges_links
+    monkeypatch.chdir(repo)
+    report = wi.run_check("HEAD", ["*.qmd"], [], False, scan)
+    assert [f.line for _rel, f in report.findings] == lines
+
+
 def test_added_line_is_flagged_in_diff_mode(tmp_path, monkeypatch):
     repo, git = _repo(tmp_path)
     (repo / "page.qmd").write_text("Write the x.\n")
