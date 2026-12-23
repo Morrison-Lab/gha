@@ -23,4 +23,4 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd'        # pathspecs to check
       # fail: false           # warn only (defaults to true)
-      # random-numbers: false # no warning about unsynchronized random numbers
+      # random-numbers: true  # also warn about unsynchronized random numbers

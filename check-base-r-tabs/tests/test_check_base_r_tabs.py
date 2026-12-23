@@ -284,11 +284,11 @@ def test_random_numbers_only_warn(repo, monkeypatch, capsys):
     commit(repo, "new.qmd", languages("r: set.seed(1)", "python: np.random.seed(1)") + "\n")
     monkeypatch.setenv("CBR_BASE_REF", "base")
     assert cbr.main() == 0
+    assert "::warning" not in capsys.readouterr().out
+    monkeypatch.setenv("CBR_RANDOM_NUMBERS", "true")
+    assert cbr.main() == 0
     out = capsys.readouterr().out
     assert "::warning file=new.qmd,line=6::The Python and R tabs draw different" in out
-    monkeypatch.setenv("CBR_RANDOM_NUMBERS", "false")
-    assert cbr.main() == 0
-    assert "::warning" not in capsys.readouterr().out
 
 
 def test_no_base_ref_skips(repo):
@@ -319,7 +319,7 @@ def yaml_default(path: Path, name: str) -> str:
 def test_defaults_agree(path):
     assert yaml_default(path, "globs") == cbr.DEFAULT_GLOBS
     assert yaml_default(path, "fail") == "true"
-    assert yaml_default(path, "random-numbers") == "true"
+    assert yaml_default(path, "random-numbers") == "false"
 
 
 def test_the_random_numbers_input_reaches_the_script():

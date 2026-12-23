@@ -155,7 +155,7 @@ PAGE_PATTERN = re.compile(
 PAGE_ADVICE = ("state the content directly (psw, Write about the subject, not "
                "about the text), or add <!-- check-self-reference: allow -->")
 
-# "The next exercises establish ..., "The previous section defined ...", at
+# "The next exercises establish ...", "The previous section defined ...", at
 # the start of a sentence: an item named by position instead of by label.
 POSITION_PATTERN = re.compile(
     r"(?:^|[.!?]\s+)[\"'(\[*_\s]*The\s+(?:next|previous|preceding|following)"

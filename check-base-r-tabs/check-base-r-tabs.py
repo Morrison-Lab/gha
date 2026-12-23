@@ -25,8 +25,8 @@ A tabset whose R code has no base R counterpart can opt out with
 ``<!-- base-r-tab: none: reason -->`` anywhere inside the tabset; the reason
 is required.
 
-A second rule only warns, whatever ``CBR_FAIL`` says (``CBR_RANDOM_NUMBERS``,
-gha#2026): a tabset in which two languages each draw random numbers, and at
+A second rule, off unless ``CBR_RANDOM_NUMBERS`` is true because no notes
+repository has been measured, only warns, whatever ``CBR_FAIL`` says (gha#2026): a tabset in which two languages each draw random numbers, and at
 least one of them with its own generator. The two tabs then show different
 numbers for the same analysis, and a seed does not help, since R's and
 Python's generators differ. The lab's rule (Morrison-Lab/psw#646) is to draw
@@ -47,8 +47,8 @@ Configuration (environment variables, set by the composite action):
                     skip, matched against the repo-relative path.
   CBR_FAIL        "false" => warnings only; default "true" => exit 1.
   CBR_WHOLE_TREE  "true" => scan every tracked matching file in full.
-  CBR_RANDOM_NUMBERS  "false" => no warning about unsynchronized draws;
-                  default "true".
+  CBR_RANDOM_NUMBERS  "true" => also warn about unsynchronized draws;
+                  default "false".
 """
 
 import os
@@ -311,7 +311,7 @@ def main() -> int:
         print(f"{level}Skipping the base R tab check for this run ({reason}).")
         return 0
     severity = "error" if fail else "warning"
-    random_numbers = _flag("CBR_RANDOM_NUMBERS", True)
+    random_numbers = _flag("CBR_RANDOM_NUMBERS", False)
     findings = different = 0
     for rel in sorted(wanted):
         try:

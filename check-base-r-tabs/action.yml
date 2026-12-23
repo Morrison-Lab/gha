@@ -34,8 +34,9 @@ inputs:
     description: >-
       Warn about a tabset in which two languages draw random numbers and at
       least one uses its own generator, not SyncRNG, so that the tabs show
-      different numbers (gha#2026). It never fails the run.
-    default: 'true'
+      different numbers (gha#2026). It never fails the run. Off by default,
+      since no notes repository has been measured.
+    default: 'false'
 runs:
   using: composite
   steps:

@@ -26,7 +26,8 @@ With no base ref the check skips instead of scanning the whole tree;
 
 ## Random numbers that differ between languages
 
-The check also warns about a tabset in which two languages draw random numbers
+With `random-numbers: true`, the check also warns about a tabset
+in which two languages draw random numbers
 and at least one of them uses its own generator.
 R's and Python's generators differ,
 so the tabs show different numbers for the same analysis,
@@ -69,7 +70,9 @@ These pass:
 An old tabset gives a warning only when the pull request adds a line that draws.
 For tabs that agree in another way,
 write `<!-- synced-rng: none: reason -->` inside the tabset; the reason is required.
-This rule never fails the run, and `random-numbers: false` turns it off.
+This rule never fails the run.
+It is off by default because no notes repository has been measured,
+and `annotation-gate` turns a warning into a failure.
 
 *Writers:* draw once and share the values, or use SyncRNG in every tab.
 *Reviewers:* the check knows common functions by name.
@@ -89,7 +92,7 @@ to `.github/workflows/` in your repository.
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
 | `paths-ignore` | (empty) | Comma/newline-separated glob patterns of files to skip |
 | `fail` | `true` | Fail the workflow on a finding instead of warning |
-| `random-numbers` | `true` | Warn about a tabset whose languages draw random numbers that are not synchronized |
+| `random-numbers` | `false` | Also warn about a tabset whose languages draw random numbers that are not synchronized |
 | `whole-tree` | `false` | Scan every tabset, not only those a PR touches |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; self-hosted only for a private repository |
 | `python-version` | `3.x` | Python version to set up |
