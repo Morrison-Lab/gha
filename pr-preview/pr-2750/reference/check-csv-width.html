@@ -1647,7 +1647,7 @@ cookieconsent.run({
 
 
 <p>Diff-scoped check that flags a CSV row whose number of fields differs from the header’s.</p>
-<p>A comma inside a field splits it in two unless the field is quoted, so a row can hold five fields under a header of four. Readers then drop or shift the extra field. <a href="https://github.com/Morrison-Lab/lds/pull/2220">One such row in lds</a> passed CI, because the only warning came from a chunk whose output was hidden (<a href="https://github.com/Morrison-Lab/gha/issues/1801">gha#1801</a>).</p>
+<p>A comma inside a field splits it in two unless the field is quoted, so a row can hold five fields under a header of four. Readers then drop or shift the extra field. One such row in lds (Morrison-Lab/lds#2220) passed CI, because the only warning came from a chunk whose output was hidden (<a href="https://github.com/Morrison-Lab/gha/issues/1801">gha#1801</a>).</p>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
 <ul>
