@@ -1642,6 +1642,7 @@ cookieconsent.run({
   <li><a href="#rules" id="toc-rules" class="nav-link active" data-scroll-target="#rules">Rules</a></li>
   <li><a href="#writing-and-reviewing-function-names" id="toc-writing-and-reviewing-function-names" class="nav-link" data-scroll-target="#writing-and-reviewing-function-names">Writing and reviewing function names</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#edited-paragraphs" id="toc-edited-paragraphs" class="nav-link" data-scroll-target="#edited-paragraphs">Edited paragraphs</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1701,6 +1702,7 @@ cookieconsent.run({
 </ul>
 <p>A term added and subtracted to turn one side of an equation into the other comes out of nowhere. Start from the other side and simplify toward this one, or solve a definition for the term you want. <a href="../reference/check-derivations.html"><code>check-derivations</code></a> catches the step itself, under any justification, in the displays a sidecar names; this rule covers every other page. Adding a term to both sides of an equation passes. Arithmetic that really adds and subtracts, such as the two ends of an interval written with plus or minus, takes the allow comment. Measured 2026-12-02 with <code>whole-tree: true</code>: 19 hits across mds, pds, sds, and rme, and 3 in psw. Of the 19, 16 are derivation steps, 2 are plus-or-minus intervals, and 1 states the rule. lds and mcs had none. Source: Ezra, 2026-12-02, and psw’s “Start from the side that simplifies”. This rule only warns, even with <code>fail</code> on, while it is new.</p></li>
 <li><p><strong>A dataset called random</strong>: “a random dataset”, “random training sets”, or “a random sample” with no source on the line (<a href="https://github.com/Morrison-Lab/gha/issues/2678">#2678</a>). Say what it is randomly sampled from, such as “a training set randomly sampled from the population”. “A random sample of 100 patients” and a line that says “drawn from” pass. A line that ends right after the phrase passes too, since the source may open the next line. Source: psw, “Say where the randomness comes from”. This rule only warns, even with <code>fail</code> on, while it is new. Reviewers: look for a source that is named nowhere near the phrase.</p></li>
+<li><p><strong>“Hypothesis” for a model</strong>: “hypothesis class”, “hypothesis space”, “hypothesis set”, “hypothesis function”, or “model hypothesis” (<a href="https://github.com/Morrison-Lab/gha/issues/1138">#1138</a>). Write “the prediction function family” for the set of models that a learner chooses from, since the notes keep “hypothesis” for a statistical hypothesis. A line that gives the phrase as another name, as in “also called the hypothesis class”, passes, and so does a quoted phrase. Source: psw, “Give a technical word one meaning”. This rule only warns, even with <code>fail</code> on, while it is new. Reviewers: look for “the hypothesis” alone in a machine-learning sense, which the check cannot tell from a statistical one.</p></li>
 </ul>
 <p>The other rules fail by default; set <code>fail</code> to false to make them warn.</p>
 <p>The check does not flag a code fence or code span, an HTML comment, YAML front matter, or a line carrying, or following, <code>&lt;!-- check-avoided-words: allow --&gt;</code>. It reports at most one finding per rule per line.</p>
@@ -1724,6 +1726,17 @@ cookieconsent.run({
 <p>Only lines a pull request adds are reported, so existing uses are not reflagged on every unrelated edit. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose.</p>
 <p>Every run prints how many lines and files it examined.</p>
+</section>
+<section id="edited-paragraphs" class="level2">
+<h2 class="anchored" data-anchor-id="edited-paragraphs">Edited paragraphs</h2>
+<p>A reviewer reads the whole paragraph a pull request edits, so an old “thing” beside a new sentence reads as part of the change. Set <code>paragraphs</code> to read those lines too (<a href="https://github.com/Morrison-Lab/gha/issues/2269">#2269</a>):</p>
+<ul>
+<li><code>off</code>, the default, reads only added lines.</li>
+<li><code>warn</code> reports an unchanged line as a warning, even for a rule that always fails on an added line.</li>
+<li><code>fail</code> judges an unchanged line as if the pull request had added it.</li>
+</ul>
+<p>A paragraph ends at a blank line, a heading, a div fence, a code fence, or the next list item. Each table row counts by itself.</p>
+<p>A repository with an <a href="../reference/annotation-gate.html">annotation gate</a> fails on a warning too, unless the gate allows it. There, <code>warn</code> asks for the whole paragraph to be fixed. On 2026-12-22, <code>warn</code> would have added three findings over the last 16 lds commits that changed a page, and 33 over the last 118 such commits here, 30 of them “currently” in the version table of the <code>README</code>.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1756,18 +1769,24 @@ cookieconsent.run({
 <td>Fail the workflow when an avoided word is found. Set <code>false</code> for warnings only; a trailing parenthetical link and the words “thing” and “things” always fail, and the Gaussian, optional-step, bare-intercept, crossref-as-noun, add-and-subtract, function-name, and random-dataset rules only warn.</td>
 </tr>
 <tr class="even">
+<td><code>paragraphs</code></td>
+<td>string</td>
+<td><code>'off'</code></td>
+<td>What to do with the unchanged lines of a paragraph the pull request edits: <code>off</code>, <code>warn</code>, or <code>fail</code>. See <a href="#edited-paragraphs">Edited paragraphs</a>.</td>
+</tr>
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Scan every tracked file in full instead of only a PR’s added lines.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1802,7 +1821,8 @@ cookieconsent.run({
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)</span></span>
 <span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn on all but the always-failing rules (defaults to true)</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # paragraphs: warn                        # also report the unchanged lines of an edited paragraph</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-avoided-words.yml"><code>examples/check-avoided-words.yml</code></a> for the full caller stub.</p>
 
 
