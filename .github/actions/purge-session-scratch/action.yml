@@ -2,7 +2,9 @@ name: Purge session scratch files
 description: >-
   Purges session scratch files (.tmp_*) and untracked setup artifacts (.github/pkg.lock,
   .github/r-depends.rds) prior to residual auto-commit sweeps, restoring tracked
-  versions to HEAD if present (gha#981, gha#983). Located via github.action_path
+  versions to HEAD if present (gha#981, gha#983). Also removes an untracked
+  repository that .gitmodules does not name, such as a submodule an earlier
+  branch had (gha#2618). Located via github.action_path
   rather than a checked-out script path because calling workflow steps operate on
   the caller's checkout, not Morrison-Lab/gha's own tree.
 

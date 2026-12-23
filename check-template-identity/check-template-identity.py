@@ -108,7 +108,8 @@ def scan(paths: List[str], needles: List[str]) -> List[Finding]:
     for path in paths:
         lines = diffscope.read_lines(path)
         if lines is None:
-            print("::error file=%s,title=Template identity::cannot read this file" % path)
+            print("::error file=%s,title=Template identity::cannot read this file"
+                  % diffscope.escape_property(path))
             raise SystemExit(2)
         for number, line in enumerate(lines, start=1):
             for needle in find_in_line(line, needles):
@@ -150,7 +151,7 @@ def main() -> int:
     for f in findings:
         print("::%s file=%s,line=%d,title=Template identity::still holds the "
               "template's '%s'; replace it with this repository's own value"
-              % (level, f.path, f.line, f.needle))
+              % (level, diffscope.escape_property(f.path), f.line, f.needle))
     print("check-template-identity: examined %d file(s), %d finding(s)"
           % (len(paths), len(findings)))
     return 1 if findings and fail else 0

@@ -1206,7 +1206,7 @@ def main() -> int:
         for fd in findings:
             rel = str(fd.file.relative_to(root)).replace("\\", "/")
             print(f"  {rel}:{fd.line}: [{fd.rule}] {fd.message}")
-            print(f"::{severity} file={rel},line={fd.line},title=Term link::[{fd.rule}] {fd.message}")
+            print(f"::{severity} file={diffscope.escape_property(rel)},line={fd.line},title=Term link::[{fd.rule}] {fd.message}")
     else:
         print(f"check-term-links: Clean ({len(terms)} known term(s), {len(files)} file(s)).")
     return 1 if findings and should_fail else 0
