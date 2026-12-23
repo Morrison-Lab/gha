@@ -39,6 +39,7 @@ boundary is a possible follow-up, not part of this port.
 | `dispatch-version`           | string  | `''`                        | Forward the caller's `workflow_dispatch` `version` input (`'dev'` or `'stable'`): a reusable workflow only sees `with:`-passed values. |
 | `dispatch-release-tag`       | string  | `''`                        | Forward the caller's `workflow_dispatch` `release_tag` input, required when `dispatch-version` is `'stable'`.                          |
 | `legacy-paths`               | string  | `''`                        | Retired docs subdirectories to keep working, as `old=new` pairs (e.g. `main=dev`). See [Retired version directories](#retired-version-directories). |
+| `legacy-base-urls`           | string  | `''`                        | Former addresses of the site, one per line, to replace in the rendered pages. See [A site that moved](#a-site-that-moved). |
 | `root-landing-target`        | string  | `''`                        | Pin the docs subdirectory the site root redirects to (e.g. `latest-tag`). See [Where the site root points](#where-the-site-root-points). |
 | `version-dropdown-title-template` | string | `'{version}'`          | Label for the navbar "Versions" menu, where `{version}` is the version being rendered. See [Showing which version a reader is on](#showing-which-version-a-reader-is-on). |
 | `version-in-navbar-title`    | boolean | `true`                      | Show that version next to the navbar title, the way pkgdown does.                                                                     |
@@ -148,6 +149,32 @@ The pairs are explicit rather than derived from whichever version this build
 deployed, so `/main/` resolves to the same place after a release build as
 after a default-branch build.
 
+## A site that moved
+
+When a site moves to another address, such as a new owner's,
+the sources of its old release tags still name the old one,
+and a tag cannot change.
+List the old addresses in `legacy-base-urls`, one per line:
+
+```yaml
+legacy-base-urls: |
+  https://old-owner.github.io/repo/
+```
+
+After the render, each link to one of them in an `*.html` page
+points at the same path under the current docs base URL.
+An address counts only as a whole:
+`https://old-owner.github.io/repo` does not match in `.../repo2/`.
+List the `http://` form too if the pages use it.
+
+The rewrite covers what a build renders.
+Archives already on the deploy branch keep their old links
+until a new build of that version replaces them.
+
+`legacy-paths` is for a different case:
+it redirects old paths on the site's own address,
+and cannot change a link to another address.
+
 ## Canonical URLs
 
 This workflow deploys the same rendered site to several paths --- `/dev/`,
@@ -246,6 +273,7 @@ jobs:
       dispatch-version: ${{ github.event.inputs.version }}
       dispatch-release-tag: ${{ github.event.inputs.release_tag }}
       # legacy-paths: main=dev     # keep pre-migration /main/ links working
+      # legacy-base-urls: https://old-owner.github.io/repo/
       # root-landing-target: latest-tag  # root redirects to released docs
       # version-dropdown-title-template: 'Version: {version}'
       # version-in-navbar-title: false

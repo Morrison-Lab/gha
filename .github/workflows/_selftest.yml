@@ -3090,6 +3090,7 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest .github/actions/inject-canonical-urls/tests/ -q
+          python3 -m pytest .github/actions/rewrite-legacy-base-urls/tests/ -q
 
       # The unit tests call the script directly, so they cannot see whether
       # action.yml resolves it via github.action_path or wires its inputs
@@ -3112,6 +3113,27 @@ jobs:
             > fixture-docs/ref/api.html
           printf '%s\n' '<html><head><title>Gone</title></head><body>x</body></html>' \
             > fixture-docs/404.html
+
+      # gha#2344: the same end-to-end proof for the legacy address rewrite.
+      - name: Build a throwaway page with a legacy address
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p fixture-legacy
+          printf '%s\n' '<a href="https://old.invalid/repo/dev/a.html">x</a>' > fixture-legacy/index.html
+
+      - name: Rewrite the legacy address
+        uses: ./.github/actions/rewrite-legacy-base-urls
+        with:
+          docs-dir: fixture-legacy
+          legacy-base-urls: https://old.invalid/repo/
+          base-url: https://example.invalid/repo/
+
+      - name: Assert the legacy address was replaced
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qF 'href="https://example.invalid/repo/dev/a.html"' fixture-legacy/index.html
 
       - name: Inject canonical URLs (release-style build)
         uses: ./.github/actions/inject-canonical-urls
