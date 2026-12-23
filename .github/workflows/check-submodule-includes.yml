@@ -43,6 +43,12 @@ on:
           (else non-blocking). Defaults to true.
         type: boolean
         default: true
+      orphans:
+        description: >-
+          Also warn about a `_subfiles` page fragment that no page includes,
+          when the pull request edits it or removes its include. Never fails.
+        type: boolean
+        default: false
 
 jobs:
   check-submodule-includes:
@@ -67,6 +73,7 @@ jobs:
           paths-ignore: ${{ inputs.paths-ignore }}
           allow-submodules: ${{ inputs.allow-submodules }}
           fail: ${{ inputs.fail }}
+          orphans: ${{ inputs.orphans }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

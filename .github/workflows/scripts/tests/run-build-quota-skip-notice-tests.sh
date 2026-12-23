@@ -40,6 +40,8 @@ for reason in missing-secret rejected-at-door midrun-429 unknown ''; do
   check "$label: delivery-classifier marker" true "$(contains "$got" 'Claude review skipped')"
   check "$label: run URL" true "$(contains "$got" "$run_url")"
   check "$label: every line is blockquoted" "0" "$(grep -cv '^>' <<<"$got")"
+  # Re-running failed jobs repeats only the verdict gate (gha#2268).
+  check "$label: says to re-run all jobs" true "$(contains "$got" 'choose **Re-run all jobs**')"
   check "$label: no message line without a message" false "$(contains "$got" 'API message:')"
 done
 

@@ -67,6 +67,42 @@ def test_a_list_of_aliases_after_a_cue_is_one_term(cue):
     assert "multiple-terms-in-definition" not in rules(lines)
 
 
+OPEN = ["::: {#def-a}", "#### Function", "A **function** is [code](x.qmd#def-c)."]
+
+
+@pytest.mark.parametrize("prose", [
+    # The definition of a function in Morrison-Lab/ifp#50.
+    ["Also called a **procedure**,", "a **subroutine**,", "a **routine**,", "or a **subprogram**."],
+    ["Also called a **procedure**, a **subroutine**, and the **routine**."],
+    ["Also called a **procedure**,", "<!-- a note -->", "a **subroutine**."],
+    ["Also called a **procedure**", "or", "a **subroutine**, a **routine**."],
+    ["Also called a **procedure**,", "a **subroutine**", "<!-- a note -->", "or a **routine** [@k] (in C)."],
+    ["Also called a **procedure**, or a **subroutine**"],
+])
+def test_an_alias_list_may_wrap_and_use_articles(prose):
+    assert "multiple-terms-in-definition" not in rules([*OPEN, *prose, ":::"])
+
+
+@pytest.mark.parametrize("prose", [
+    ["Also called a **procedure**.", "A **subroutine** is another thing."],
+    ["Also called a **procedure**,", "", "a **subroutine**."],
+    ["Also called a **procedure**,", "::: {.note}", "Text.", ":::", "a **subroutine**."],
+    ["Also called a **procedure**,", "```", "x", "```", "a **subroutine**."],
+    ["Also called a **procedure**, which has", "a **subroutine**."],
+    ["Also called a **procedure** a **subroutine**."],
+    ["Also called a **procedure**,", "- a **subroutine**,"],
+    # The last item of the "list" is the subject of a new statement.
+    ["Also called a **procedure**, and a **parameter** is a value it takes."],
+    ["Also called a **procedure**, the **parameter** is a value it takes."],
+    ["Also called a **procedure**,", "and the **parameter** is a value."],
+    ["Also called a **procedure**, and a **parameter**", "is a value it takes."],
+    ["Also called a **procedure**, and a **parameter** [@k] is a value."],
+    ["Also called a **procedure**, and a **parameter**: a value it takes."],
+])
+def test_an_alias_list_ends_with_its_sentence_or_paragraph(prose):
+    assert "multiple-terms-in-definition" in rules([*OPEN, *prose, ":::"])
+
+
 def test_two_new_terms_without_a_cue_are_still_flagged():
     lines = ["::: {#def-a}", "#### Pair", "A **slope** and an **intercept** [x](y.qmd#def-z).", ":::"]
     assert "multiple-terms-in-definition" in rules(lines)

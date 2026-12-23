@@ -4,13 +4,32 @@ description: >-
   .github/r-depends.rds) prior to residual auto-commit sweeps, restoring tracked
   versions to HEAD if present (gha#981, gha#983). Also removes an untracked
   repository that .gitmodules does not name, such as a submodule an earlier
-  branch had (gha#2618). Located via github.action_path
+  branch had (gha#2618). With `restored-from` it also puts back the pull request's
+  own copies of files that claude-code-action took from a trusted branch
+  (gha#2068). Located via github.action_path
   rather than a checked-out script path because calling workflow steps operate on
   the caller's checkout, not Morrison-Lab/gha's own tree.
+
+inputs:
+  restored-from:
+    description: >-
+      Space-separated branches that claude-code-action may have taken npm and Bun
+      config from. Set it only on a pull request whose author lacks write access,
+      since on any other a difference is the agent's own work. Empty skips the step.
+    required: false
+    default: ""
 
 runs:
   using: composite
   steps:
+    - name: Put back the pull request's own tool config
+      if: inputs.restored-from != ''
+      shell: bash
+      env:
+        RESTORED_FROM: ${{ inputs.restored-from }}
+      run: |
+        read -ra branches <<< "$RESTORED_FROM"
+        bash "${{ github.action_path }}/../../workflows/scripts/restore-pr-tool-config.sh" "${branches[@]}"
     - name: Purge scratch files
       id: purge
       shell: bash

@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-ojs-blocks.yml in your repo.
+# Diff-scoped check: flags an unnamed block cell in an {ojs} chunk that
+# returns no value, so the page prints "undefined" where the cell is.
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check OJS blocks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-ojs-blocks.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'chapters/*.qmd'                 # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: false                             # warn only (defaults to true)

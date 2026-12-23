@@ -112,6 +112,7 @@ website:
           - reference/check-example-placement.qmd
           - reference/check-list-markers.qmd
           - reference/check-chunk-options.qmd
+          - reference/check-ojs-blocks.qmd
           - reference/check-citation-placement.qmd
           - reference/cancel-superseded.qmd
           - reference/check-def-commentary.qmd
