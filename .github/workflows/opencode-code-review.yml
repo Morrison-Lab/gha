@@ -502,7 +502,10 @@ jobs:
       #
       # The per-run `timeout` gives a cleaner failure than the job-level one
       # alone: the CLI dies with timeout's own status instead of being killed
-      # mid-write by Actions.
+      # mid-write by Actions. A hung CLI can ignore SIGTERM, so `--kill-after`
+      # follows with SIGKILL. It does so after the watchdog's `kill` too:
+      # `timeout` passes that SIGTERM on and starts the same countdown
+      # (gha#2734).
       #
       # The bounded retry (gha#600) re-runs the CLI when an attempt dies with
       # `finish_reason: network_error` -- the Zen gateway's known server-side
@@ -607,7 +610,7 @@ jobs:
               rc=0
               stall=''
               rm -rf stalled.flag "$log_dir"
-              timeout 1500 opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
+              timeout --kill-after="${KILL_AFTER_SECONDS:-30}" 1500 opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
               watch_pid=''

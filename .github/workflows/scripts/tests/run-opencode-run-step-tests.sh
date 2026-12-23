@@ -91,6 +91,9 @@ case "$kind" in
   # and after the banner (gha#2634).
   hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2
         sleep 4; exit 1 ;;
+  # gha#2734: a hang that ignores SIGTERM.
+  stubborn) printf '> plan * model\n' >&2
+        trap '' TERM; echo "$$" > "$state.pid"; exec sleep 40 ;;
   # gha#2642: the limit is only in the CLI's log. The title request
   # (small=true) reaching it must not stop a review that works.
   limit) printf '\033[0m\n> plan * model\n\033[0m\n' >&2
@@ -130,9 +133,12 @@ INSTALLER
 STUB
 chmod +x "$tmp/bin/curl"
 
+have_timeout=true
 if ! command -v timeout >/dev/null 2>&1; then
+  have_timeout=false
   cat > "$tmp/bin/timeout" <<'TIMEOUT_STUB'
 #!/usr/bin/env bash
+while [[ "$1" == -* ]]; do shift; done
 shift
 exec "$@"
 TIMEOUT_STUB
@@ -147,7 +153,7 @@ run_scenario() {
     export PATH="$tmp/bin:$PATH"
     export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL="${MODEL:-m}" \
       OPENCODE_ATTEMPTS="$attempts" RETRY_SLEEP_SECONDS=0 \
-      RATE_LIMIT_SECONDS="${RATE:-60}" \
+      RATE_LIMIT_SECONDS="${RATE:-60}" KILL_AFTER_SECONDS=2 \
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
       REPO_IS_PUBLIC="${PUBLIC:-false}" \
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
@@ -247,6 +253,22 @@ assert_outputs hangall 124 3
 if [[ "$(sort -u "$tmp/s-hangall.tsv.models")" != "m" ]]; then
   echo "FAIL [hangall]: with no fallback every attempt must use opencode-model" >&2
   exit 1
+fi
+
+# gha#2734: a hung CLI that ignores SIGTERM is killed, so the next model
+# still runs. The stand-in for a missing `timeout` cannot do this.
+if [[ "$have_timeout" == true ]]; then
+  printf 'stubborn\nok\n' > "$tmp/s-stubborn.tsv"
+  SECONDS=0
+  STALL=1 FALLBACK=fb run_scenario stubborn 3 "$tmp/s-stubborn.tsv"
+  assert_outputs stubborn 0 2
+  # A killed process can stay listed as a zombie (state Z) until it is reaped.
+  cli_state="$(ps -o stat= -p "$(cat "$tmp/s-stubborn.tsv.pid")" || true)"
+  if [[ "$SECONDS" -ge 20 ]] || ! grep -qx 'model=fb' "$tmp/gho-stubborn.txt" ||
+     [[ -n "$cli_state" && "$cli_state" != Z* ]]; then
+    echo "FAIL [stubborn]: took ${SECONDS}s, or the CLI is still running" >&2
+    exit 1
+  fi
 fi
 
 # gha#2642: a usage limit stops the attempt well inside the stall window,
