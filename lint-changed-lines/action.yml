@@ -89,6 +89,13 @@ runs:
           echo "present=false" >> "$GITHUB_OUTPUT"
         fi
 
+    # setup-r installs system packages, which stall when the
+    # runner's default Ubuntu mirror is slow (gha#2626).
+    - name: Pick a fast apt mirror
+      if: steps.r.outputs.present != 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
+
     - name: Set up R
       if: steps.r.outputs.present != 'true'
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -139,7 +146,7 @@ runs:
       env:
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
         RENV_CONFIG_AUTOLOADER_ENABLED: 'false'
-      run: bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript "${{ github.action_path }}/../scripts/install-lint-packages.R" --all
+      run: bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript "$GITHUB_ACTION_PATH/../scripts/install-lint-packages.R" --all
 
     - name: Restore R dependencies (renv)
       if: inputs.use-renv == 'true'
@@ -161,7 +168,7 @@ runs:
       shell: bash
       env:
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
-      run: bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript "${{ github.action_path }}/../scripts/install-lint-packages.R"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript "$GITHUB_ACTION_PATH/../scripts/install-lint-packages.R"
 
     - name: Install package
       if: inputs.install-package == 'true' && hashFiles(format('{0}/DESCRIPTION', inputs.path)) != ''
@@ -178,7 +185,7 @@ runs:
         LMS_REF: ${{ inputs.lms-ref }}
         RENV_CONFIG_AUTOLOADER_ENABLED: ${{ inputs.use-renv == 'true' }}
       run: |
-        bash "${{ github.action_path }}/../scripts/with-r-install-lock.sh" Rscript - <<'EOF_R'
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript - <<'EOF_R'
         if (!requireNamespace("remotes", quietly = TRUE)) {
           install.packages("remotes", repos = "https://cloud.r-project.org")
         }

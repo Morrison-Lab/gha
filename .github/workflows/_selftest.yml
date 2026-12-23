@@ -246,6 +246,9 @@ jobs:
       - name: Run add-code-link-packages unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-add-code-link-packages-tests.sh
+      - name: Run pick-apt-mirror unit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-pick-apt-mirror-tests.sh
 
   summary-tests:
     runs-on: ubuntu-latest
@@ -298,6 +301,8 @@ jobs:
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py --self-test
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py
           python3 .github/workflows/scripts/tests/run-render-per-file-tests.py
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       # install-cluster-r-packages.R's tests run the script itself.
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -663,6 +668,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       - name: Set up R dependencies for ghatools
@@ -691,6 +698,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       - name: Install lintr from CRAN
@@ -4122,6 +4131,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       # version-check.yml's live-label exemption cannot be exercised end to
