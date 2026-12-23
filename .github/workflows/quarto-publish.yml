@@ -246,6 +246,15 @@ on:
         description: Deploy the rendered site to the gh-pages branch. Set false to render only (e.g. a build check); the caller still grants contents:write, since the deploy job is part of the workflow.
         type: boolean
         default: true
+      max-site-mb:
+        description: >-
+          Fail when the whole `gh-pages` branch, previews included, is
+          over this many megabytes, since GitHub's own Pages build then runs
+          out of disk space and the site stops updating (gha#2240). The last
+          build that worked had 7,219 MB, and the first that failed 7,526 MB.
+          `0` turns the check off.
+        type: number
+        default: 6500
     secrets:
       SUBMODULES_TOKEN:
         description: Token with read access to private submodules (only needed when checkout-submodules is true).
@@ -623,3 +632,10 @@ jobs:
           clean: true
           clean-exclude: pr-preview/
           force: false
+
+      # After the push, so the new pages go live as soon as a cleanup has made
+      # room, without another render.
+      - name: Check the size of the gh-pages branch
+        uses: Morrison-Lab/gha/.github/actions/check-pages-size@v3
+        with:
+          max-mb: ${{ inputs.max-site-mb }}

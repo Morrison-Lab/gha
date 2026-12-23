@@ -1,0 +1,38 @@
+name: Check the size of the gh-pages branch
+description: >-
+  Fails when the gh-pages branch is, or is about to be, too large for GitHub's
+  own Pages build, which then stops with "No space left on device" while the
+  deploy that pushed the branch reports success (gha#2240). Reads the size from
+  the git trees endpoint, so nothing is downloaded. Needs `contents: read`.
+
+inputs:
+  max-mb:
+    description: The budget in megabytes (1 MB = 1,000,000 bytes). `0` turns the check off.
+    required: false
+    default: "6500"
+  replace-path:
+    description: >-
+      A directory of the branch that is about to be replaced, such as
+      `pr-preview/pr-12`. Its present size is not counted.
+    required: false
+    default: ""
+  with-dir:
+    description: The local directory that will take the place of `replace-path`. Its size is counted.
+    required: false
+    default: ""
+  github-token:
+    description: Token that can read the repository's contents.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Measure the gh-pages branch
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        CPZ_MAX_MB: ${{ inputs.max-mb }}
+        CPZ_REPLACE_PATH: ${{ inputs.replace-path }}
+        CPZ_WITH_DIR: ${{ inputs.with-dir }}
+      run: python3 "${{ github.action_path }}/check-pages-size.py"

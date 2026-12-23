@@ -50,6 +50,7 @@ skip the deploy.
 | `pre-render-artifact`      | string  | `''`                                              | Name of a workflow-run artifact to download into the project before rendering, so an earlier job can inject build-time assets. Empty to skip.     |
 | `pre-render-artifact-path` | string  | `''`                                              | Directory in the caller repo to extract `pre-render-artifact` into. Defaults to the workspace root.                                               |
 | `deploy`                   | boolean | `true`                                            | Deploy the rendered site to the `gh-pages` branch. Set false to render only.                                                                      |
+| `max-site-mb` | number | `6500` | Fail when the whole `gh-pages` branch, previews included, is over this many megabytes (gha#2240). `0` turns the check off. See [When the site grows too large](preview-deploy.qmd#when-the-site-grows-too-large). |
 
 ## Secrets
 
