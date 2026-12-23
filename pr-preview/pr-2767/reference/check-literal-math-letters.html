@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -1633,6 +1639,7 @@ cookieconsent.run({
   <ul class="collapse">
   <li><a href="#suggestions-from-the-macros-file" id="toc-suggestions-from-the-macros-file" class="nav-link" data-scroll-target="#suggestions-from-the-macros-file">Suggestions from the macros file</a></li>
   <li><a href="#operators" id="toc-operators" class="nav-link" data-scroll-target="#operators">Operators</a></li>
+  <li><a href="#symbols-whose-role-the-prose-states" id="toc-symbols-whose-role-the-prose-states" class="nav-link" data-scroll-target="#symbols-whose-role-the-prose-states">Symbols whose role the prose states</a></li>
   </ul></li>
   <li><a href="#false-positive-rate" id="toc-false-positive-rate" class="nav-link" data-scroll-target="#false-positive-rate">False-positive rate</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
@@ -1700,7 +1707,7 @@ cookieconsent.run({
 </section>
 <section id="rules-a-caller-turns-on" class="level2">
 <h2 class="anchored" data-anchor-id="rules-a-caller-turns-on">Rules a caller turns on</h2>
-<p>The inputs <code>macros-file</code> and <code>operators</code> are empty by default. Each adds nothing until a caller sets it.</p>
+<p>The inputs <code>macros-file</code> and <code>operators</code> are empty by default, and <code>roles</code> is <code>false</code>. Each adds nothing until a caller sets it.</p>
 <section id="suggestions-from-the-macros-file" class="level3">
 <h3 class="anchored" data-anchor-id="suggestions-from-the-macros-file">Suggestions from the macros file</h3>
 <p>Without <code>macros-file</code>, the check suggests macros from a short list of statistical roles, such as <code>\predvar</code> for <code>x</code>. In a repository about sets or graphs, that advice is wrong (<a href="https://github.com/Morrison-Lab/gha/issues/2562">#2562</a>).</p>
@@ -1712,6 +1719,15 @@ or \predvar [predictor variable, observed value], or ... or 3 more</code></pre>
 <section id="operators" class="level3">
 <h3 class="anchored" data-anchor-id="operators">Operators</h3>
 <p><code>operators: 'H'</code> flags the letter where it is applied to an argument, as in <code>H(p, q)</code>, <code>H\paren{p}</code>, or <code>E_{Y}[X]</code>, and names the macros that print that operator, such as <code>\entropyf{...}</code> and <code>\crossentropyf{...}{...}</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2538">#2538</a>). It applies in every mode, and whatever <code>letters</code> says. Name only letters that stand for one operator in the repository. In a whole-tree run over lds on 2026-12-22, some of the lines found with <code>H</code> wrote the hidden state of a neural network, and in mcs every line found with <code>E</code> wrote a predicate such as <code>E(n)</code>.</p>
+</section>
+<section id="symbols-whose-role-the-prose-states" class="level3">
+<h3 class="anchored" data-anchor-id="symbols-whose-role-the-prose-states">Symbols whose role the prose states</h3>
+<p>With <code>roles: true</code>, the check also warns where the prose says what a symbol is and the symbol is of the wrong kind:</p>
+<ul>
+<li><strong>A parameter written with a Latin letter</strong> (<a href="https://github.com/Morrison-Lab/gha/issues/2336">#2336</a>), as in “the parameter <code>$w$</code>” or “coefficients <code>$a$</code> and <code>$b$</code>”. In a <code>#def-</code> div that speaks of a family, parameters, or coefficients, a letter introduced by “for some” counts too, as in “for some vector <code>$\vec{w}$</code> and number <code>$b$</code>”. Letters that usually count or index something pass (<code>i</code>, <code>j</code>, <code>k</code>, <code>n</code>, <code>p</code>, and the like).</li>
+<li><strong>A prediction written with a model macro</strong> (<a href="https://github.com/Morrison-Lab/gha/issues/2328">#2328</a>): <code>\hfx{\Predvar}</code>, <code>\epredfnf{\Predvar}</code>, <code>\modmemf{\Predvar}</code>, or <code>\fhatf{\Predvar}</code> in a paragraph that says “predict” or “prediction”, or in the display equation after it. Write <code>\predvalf{\Predvar}</code>, or <code>\candpredvalf{\Predvar}</code> for a candidate model.</li>
+</ul>
+<p>Both run in every mode and whatever <code>letters</code> says. They are on trial, so they warn even with <code>fail: true</code>. The skips and the <code>allow</code> comment described before apply to them too.</p>
 </section>
 </section>
 <section id="false-positive-rate" class="level2">
@@ -1822,12 +1838,18 @@ or \predvar [predictor variable, observed value], or ... or 3 more</code></pre>
 <td>Space-separated capital letters (for example <code>H E</code>). A use as an operator, such as <code>H(p, q)</code>, is flagged in every mode. Needs <code>macros-file</code>.</td>
 </tr>
 <tr class="even">
+<td><code>roles</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Also warn about a parameter written with a Latin letter and a prediction written with a model macro. Never fails.</td>
+</tr>
+<tr class="odd">
 <td><code>submodules</code></td>
 <td>string</td>
 <td><code>'false'</code></td>
 <td>Passed to <code>actions/checkout</code>, so a macros submodule is available for <code>deprecated-files</code> and <code>macros-file</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1871,8 +1893,9 @@ or \predvar [predictor variable, observed value], or ... or 3 more</code></pre>
 <span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # wrappers: '\vecf \vec'                 # flag generic wrappers used in place of a semantic macro</span></span>
 <span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # macros-file: 'latex-macros/macros.qmd' # name the macros that print each letter (needs submodules)</span></span>
 <span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # operators: 'H'                         # flag H(p, q) where a macro names the operator</span></span>
-<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="co">      # submodules: 'true'                     # check out latex-macros</span></span>
-<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner               # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="co">      # roles: true                            # warn about Latin parameters and mislabeled predictions</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="co">      # submodules: 'true'                     # check out latex-macros</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner               # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-literal-math-letters.yml"><code>examples/check-literal-math-letters.yml</code></a> for the full caller stub.</p>
 
 
