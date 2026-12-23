@@ -700,13 +700,16 @@ def test_merge_that_moves_the_file_and_drops_the_paragraph_is_reported(tmp_path)
     assert MAIN_LINE in drops[0].lines
 
 
-def test_rename_delete_resolved_as_delete_is_reported(tmp_path):
+@pytest.mark.parametrize("rename_to", ["moved.qmd", "chapter.py"])
+def test_rename_delete_resolved_as_delete_is_reported(tmp_path, rename_to):
     # The documented gap: the renaming side deleted nothing, so the skip
     # does not arm, and main's paragraph is reported.
+    # chapter.py is outside the globs: with them as a pathspec, git would drop
+    # it before pairing renames, and the rename would read as a deletion.
     renamed = RENAME_BASE.replace("Line 1 ", "Line one ")
     base = _modify_delete_merge(tmp_path, base_text=RENAME_BASE,
-                                rename_to="moved.qmd", renamed_text=renamed)
-    _git(tmp_path, "rm", "-qf", "--ignore-unmatch", "chapter.qmd", "moved.qmd")
+                                rename_to=rename_to, renamed_text=renamed)
+    _git(tmp_path, "rm", "-qf", "--ignore-unmatch", "chapter.qmd", rename_to)
     _commit_merge(tmp_path)
     drops, _, _ = _find(tmp_path, base)
     assert "chapter.qmd" in [d.path for d in drops]
@@ -740,6 +743,18 @@ def test_rename_limit_does_not_turn_a_rename_into_a_deletion(tmp_path):
     _drop_the_renamed_file_paragraph(tmp_path, "chapter.qmd", "moved.qmd", renamed)
     drops, _, _ = _find(tmp_path, base)
     assert [d.path for d in drops] == ["chapter.qmd"]
+
+
+@pytest.mark.parametrize("path", [":chapter.qmd", ":(top)chapter.qmd", "chapter[old].qmd"])
+def test_a_name_that_reads_as_a_pathspec_is_found(tmp_path, path):
+    # Without --literal-pathspecs git takes a leading ":" as pathspec magic, so
+    # the file would look absent from the merge and arm the skip.
+    _git(tmp_path, "init", "-q")
+    _write(tmp_path, path, INTRO)
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    assert cmd._exists("HEAD", path, str(tmp_path)) is True
+    assert cmd._exists("HEAD", "x" + path, str(tmp_path)) is False
 
 
 @pytest.mark.parametrize("failing", ["exists", "deletion-list", "moved"])

@@ -23,8 +23,9 @@ lists (a same-page citation, a later-page citation, and a plain mention):
   which turns every earlier mention into a forward reference, is the case
   this catches. Only terms of at least ``mention-min-words`` words (default
   2) are matched, since a one-word term such as "label" or "group" is
-  usually an ordinary word where it appears. A term also defined on a site in ``prior-dirs`` (the sites
-  before this one in the course sequence) counts as already introduced.
+  usually an ordinary word where it appears. A term also defined on a site before this one in the
+  course sequence (``prior-repos``, which the script clones, or ``prior-dirs``)
+  counts as already introduced.
 
 - **Later course.** With ``later-sites`` set, a link to one of those sites
   (``https://morrison-lab.github.io/sds/...``, ``@sds:def-noise``), which come
@@ -50,7 +51,9 @@ Design notes:
   a submodule bump that moves a definition is not seen.
 - **Skip, not fall back.** With no base ref, an unreadable merge base, or no
   sidebar at the merge base, the check skips. ``CFX_WHOLE_TREE=true`` scans
-  everything and prints the total number of findings.
+  everything and prints the total number of findings. The ``content-checks``
+  bundle runs the check in repositories with no sidebar too, so there a skip
+  for want of the default config's sidebar is a log line, not a warning.
 - **Warn-only by default** (``CFX_FAIL`` defaults to false): a term name can be
   an ordinary word, and only a reader can tell.
 
@@ -60,7 +63,8 @@ it. A pragma with no reason exempts nothing.
 Configuration (environment variables, set by the composite action):
   CFX_BASE_REF, CFX_WHOLE_TREE, CFX_CONFIG, CFX_PATHS_IGNORE, CFX_FAIL,
   CFX_DIV_PREFIXES, CFX_MENTIONS, CFX_MENTION_MIN_WORDS, CFX_PRIOR_DIRS,
-  CFX_LATER_SITES.
+  CFX_PRIOR_REPOS, CFX_LATER_SITES. ``content-checks`` sets
+  CONTENT_CHECKS_BUNDLE for every check it runs.
 """
 
 import importlib.util
@@ -84,6 +88,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "check-common"))
 import basetree  # noqa: E402
 import diffscope  # noqa: E402
+import priorsites  # noqa: E402
 
 
 def _load(name: str, path: Path):
@@ -472,6 +477,7 @@ class Report(NamedTuple):
     findings: List[Finding]
     pages: int
     skipped: str
+    no_sidebar: bool = False
 
 
 def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
@@ -525,17 +531,22 @@ def new_findings(head: List[Finding], base: List[Finding]) -> List[Finding]:
 
 def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
               prefixes: Set[str], mentions: bool, prior_dirs: List[str],
-              min_words: int = 2, later_sites: Optional[List[str]] = None) -> Report:
+              min_words: int = 2, later_sites: Optional[List[str]] = None,
+              prior_repos: Optional[List[str]] = None) -> Report:
     root = Path.cwd().resolve()
     if not whole_tree and not base_ref:
         return Report([], 0, "no base-ref given")
+    # Ask before cloning the earlier sites, which a repository with no sidebar never needs.
+    if not site_pages(root / config):
+        return Report([], 0, f"no pages listed in {config}'s sidebar", True)
     prior: Set[str] = set()
-    if mentions and prior_dirs:
-        prior = set(ctl.harvest_dirs(prior_dirs, set()))
+    if mentions:
+        with tempfile.TemporaryDirectory() as clones:
+            dirs = [*prior_dirs, *priorsites.clone_sites(prior_repos or [], Path(clones))]
+            prior = set(ctl.harvest_dirs(dirs, set())) if dirs else prior
     later = later_site_res(later_sites or [])
     head = analyze(root, config, prefixes, mentions, prior, min_words, later)
-    if head is None:
-        return Report([], 0, f"no pages listed in {config}'s sidebar")
+    assert head is not None  # the sidebar lists pages, as read above
     findings, npages = head
     if not whole_tree:
         # Read the site at the merge base too, and keep the findings it does
@@ -549,7 +560,7 @@ def run_check(base_ref: str, whole_tree: bool, config: str, ignores: list,
             base = analyze(base_root, config, prefixes, mentions, prior, min_words, later)
         if base is None:
             return Report([], 0, f"no pages listed in {config}'s sidebar "
-                                 f"at the merge base of '{base_ref}'")
+                                 f"at the merge base of '{base_ref}'", True)
         findings = new_findings(findings, base[0])
 
     # Compare with the base before reporting a term once per page, so a
@@ -593,10 +604,18 @@ def main() -> int:
         return 2
     min_words = int(raw_min)
 
-    report = run_check(base_ref, whole_tree, config, ignores, prefixes, mentions,
-                       prior_dirs, min_words, os.environ.get("CFX_LATER_SITES", "").split())
+    try:
+        report = run_check(base_ref, whole_tree, config, ignores, prefixes, mentions,
+                           prior_dirs, min_words, os.environ.get("CFX_LATER_SITES", "").split(),
+                           os.environ.get("CFX_PRIOR_REPOS", "").split())
+    except ValueError as err:
+        print(f"::error::{err}")
+        return 2
     if report.skipped:
-        level = "::warning::" if base_ref or whole_tree else ""
+        # The bundle runs in repositories that have no sidebar to read.
+        expected = (report.no_sidebar and config == DEFAULT_CONFIG
+                    and diffscope.env_flag("CONTENT_CHECKS_BUNDLE", False))
+        level = "::warning::" if (base_ref or whole_tree) and not expected else ""
         why = ("" if whole_tree else
                "; not falling back to a whole-tree scan, which would report "
                "every forward reference the site already has")

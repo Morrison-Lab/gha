@@ -82,6 +82,7 @@ class Job:
     check: object  # an rcc.Check
     values: dict[str, str]
     notes: list[str]  # what this run lacks that CI's has
+    bundled: bool = False  # run by the content-checks bundle
 
 
 def runs_on_pull_request(workflow: dict) -> bool:
@@ -160,7 +161,7 @@ def plan_jobs(calls: list[Call], checks: dict, tree: Path, base_ref: str,
         for check, values in rcc.plan(checks, config, base_ref, whole_tree, event_inputs, labels):
             if not only or check.name in only:
                 title = check.name if call.name == BUNDLE else f"{check.name} ({call.workflow})"
-                jobs.append(Job(title, check, values, notes))
+                jobs.append(Job(title, check, values, notes, call.name == BUNDLE))
     return jobs, not_run
 
 
@@ -233,6 +234,7 @@ def merged_tree(repo: Path, base_ref: str):
 def run_job(job: Job, tree: Path) -> tuple[Job, int, str]:
     """Run one check in ``tree`` and return its exit status and output."""
     env = [f"{name}={value}" for name, value in job.check.environment(job.values).items()]
+    env += [rcc.BUNDLE_ENV] if job.bundled else []
     done = subprocess.run(
         ["bash", str(rcc.RUN_CHECK), job.check.name, *env, "--", sys.executable, "-u", str(job.check.script)],
         cwd=tree, capture_output=True, text=True, check=False,
