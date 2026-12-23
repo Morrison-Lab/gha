@@ -54,8 +54,11 @@ from workflow_discovery import (  # noqa: E402
 LABEL = "audit-credential-helper"
 DEPLOY_ACTIONS = ("jamesives/github-pages-deploy-action", "rossjrw/pr-preview-action")
 TOKEN_URL = re.compile(r"://x-access-token:")
+WORD = r"(?:\"[^\"]*\"|[^\s\"])+"
+# Each option can be read in one way only, so a long line can't make the search
+# slow: "-c" and "-C" always take the next word, and any other option never does.
 REMOTE_COMMAND = re.compile(
-    r"\bgit(?P<options>(?:\s+(?:-[cC]\s+(?:\"[^\"]*\"|\S+)|--?[\w-]+(?:=\S+)?))*)"
+    rf"\bgit(?P<options>(?:\s+(?:-[cC]\s+{WORD}|(?!-[cC]\s)-{WORD}))*)"
     r"\s+(?P<name>push|fetch|clone|pull|ls-remote)\b"
 )
 RESET_OPTION = re.compile(r"-c\s+\"?credential\.helper=\"?(?=\s|$)")

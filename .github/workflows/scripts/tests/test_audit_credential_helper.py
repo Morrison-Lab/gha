@@ -2,6 +2,7 @@
 
 import pathlib
 import sys
+import time
 
 import pytest
 
@@ -105,6 +106,23 @@ def test_token_url_without_reset_is_reported(script):
 )
 def test_safe_scripts_pass(script):
     assert not problems({"run": script})
+
+
+@pytest.mark.parametrize("options", [
+    '-C "a b" -c x=y', "--no-pager -C dir", '-C "$DIR"/sub', '--git-dir="a b"', "-C -- -p",
+])
+def test_the_command_after_its_options_is_found(options):
+    script = f"git {options} push {URL}"
+    assert audit.unreset_commands(script) == ["push"]
+    assert audit.unreset_commands(script.replace("git", "git -c credential.helper=")) == []
+
+
+@pytest.mark.parametrize("piece", ["-- -", "-C -- ", '"" -C ', "-c ", "- ", '" ', "git -C x "])
+def test_a_long_line_of_options_is_read_quickly(piece):
+    script = "https://x-access-token: git " + piece * 2000 + "!"
+    start = time.perf_counter()
+    audit.unreset_commands(script)
+    assert time.perf_counter() - start < 2
 
 
 def test_token_url_under_a_reset_env_passes():
