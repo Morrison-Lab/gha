@@ -19,7 +19,9 @@ LAB = "https://morrison-lab.github.io"
 MCS = {
     "ids": {"def-function": "chapters/functions.html", "a-heading": "chapters/sets.html",
             "overview": "index.html", "sec-home": "index.html"},
-    "xrefs": {"def-listed": {"page": "chapters/sets.html", "number": "2"}},
+    # A label that several pages hold is in xrefs, with one of them, and not in ids.
+    "xrefs": {"def-listed": {"page": "chapters/sets.html", "number": "2"},
+              "def-function": {"page": "chapters/functions.html", "number": "1"}},
 }
 FULL = f"{LAB}/mcs/chapters/functions.html#def-function"
 
@@ -60,7 +62,7 @@ def test_a_full_address_is_flagged_with_its_replacement(site):
     found, _ = ccsl.scan_file(["", f"A [`f` function]({FULL}) here."], None, "page.qmd")
     assert [(f.line, f.short, f.moved_to) for f in found] == [(2, "@mcs:def-function", "")]
     message = ccsl.format_message(found[0])
-    assert "Write [`f` function](@mcs:def-function), which" in message
+    assert "Replace the address with @mcs:def-function, which" in message
     assert "is now on" not in message
 
 
@@ -74,14 +76,11 @@ def test_a_full_address_is_flagged_with_its_replacement(site):
     (f"[f]({LAB}/mcs/chapters/sets.html#a-heading)", "@mcs:a-heading"),
     (f"[f]({LAB}/mcs/#sec-home)", "@mcs:sec-home"),
     (f"[key]: {FULL}", "@mcs:def-function"),
+    (f"[key]: <{FULL}>", "@mcs:def-function"),
+    (f"[^1]: See [f]({FULL}).", "@mcs:def-function"),
 ])
 def test_forms_that_are_flagged(site, line, short):
     assert shorts(line) == [short]
-
-
-def test_the_message_for_a_reference_definition(site):
-    found, _ = ccsl.scan_file([f"[key]: <{FULL}>"], None, "page.qmd")
-    assert "Write [key]: @mcs:def-function, which" in ccsl.format_message(found[0])
 
 
 def test_two_links_on_a_line_are_two_findings(site):
@@ -101,6 +100,8 @@ def test_a_moved_label_is_flagged_with_its_new_page(site):
     f"[f]({LAB}/mcs/index.html#overview)",               # no hyphen: the filter skips it
     f"[f]({LAB}/mcs/chapters/old.html#a-heading)",       # maybe another page's heading
     f"[f]({LAB}/mcs/chapters/functions.html#def-gone)",  # not in the index
+    f"[f]({LAB}/mcs/chapters/old.html#def-listed)",      # several pages hold it
+    f"[^1]: {FULL}",                                     # a footnote's text, not a link
     f"[f]({LAB}/mcs/chapters/functions-slides.html#def-function)",
     f"[f]({LAB}/mcs/pr-preview/pr-6/chapters/functions.html#def-function)",
     f"[f]({LAB}/rme/x.html#def-function)",               # the site has no index
@@ -131,6 +132,16 @@ def test_an_unread_index_warns_once_and_a_missing_one_does_not(site, capsys):
     assert "::warning" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("index, warns", [
+    ([], True), ({}, True), ({"ids": [1]}, True), ({"xrefs": MCS["xrefs"]}, True),
+    ({"ids": {}, "xrefs": [1]}, False), ({"ids": {}, "xrefs": {"def-function": "a.html"}}, False),
+])
+def test_an_index_of_another_shape_is_not_used(site, monkeypatch, capsys, index, warns):
+    monkeypatch.setattr(ccsl.anchor_index, "fetch", lambda *_args: index)
+    assert shorts(f"[f]({FULL})") == []
+    assert ("::warning::" in capsys.readouterr().out) == warns
+
+
 def test_an_old_link_fetches_no_index(site, fresh):
     assert shorts(f"[f]({FULL})", "New text.", keep={2}) == []
     assert fresh == []
@@ -141,6 +152,13 @@ def test_an_old_link_fetches_no_index(site, fresh):
     ("filters:\n  - quarto\n  - Morrison-Lab/qwx  # shared\n", True),
     ("filters:\n  - path: '_extensions/Morrison-Lab/qwx/cross-site-xrefs.lua'\n", True),
     ("filters: [quarto, qwx]\n", True),
+    ("filters: [\n  quarto,\n  'qwx'\n]\n", True),
+    ("filters:\n- quarto\n- qwx\n", True),
+    ("filters:\n  - at: pre-ast\n    path: cross-site-xrefs.lua\n", True),
+    ("filters:\n  - {path: cross-site-xrefs.lua, at: pre-ast}\n", True),
+    ("format:\n  html:\n    filters:\n      - qwx\n", True),
+    ("filters:\n  - quarto\nresources:\n  - cross-site-xrefs.lua\n", False),
+    ("project:\n  render:\n    - cross-site-xrefs.lua\n", False),
     ("filters:\n  - _extensions/Morrison-Lab/qwx/a11y.lua\n", False),
     ("filters:\n  # - cross-site-xrefs.lua\n  - quarto\n", False),
     ("project:\n  type: website\n", False),
@@ -149,6 +167,12 @@ def test_which_settings_load_the_filter(tmp_path, monkeypatch, settings, loads):
     (tmp_path / "_quarto.yml").write_text(settings)
     monkeypatch.chdir(tmp_path)
     assert bool(shorts(f"[f]({FULL})")) == loads
+
+
+def test_the_yaml_extension_counts_too(tmp_path, monkeypatch):
+    (tmp_path / "_quarto.yaml").write_text("filters: [qwx]\n")
+    monkeypatch.chdir(tmp_path)
+    assert shorts(f"[f]({FULL})") == ["@mcs:def-function"]
 
 
 def test_the_nearest_project_decides(site):
@@ -217,7 +241,8 @@ def test_a_new_link_warns_by_default_and_fails_on_request(tmp_path):
     # The text stays and only its link is new, or repointed: that is new here.
     ({"p.qmd": "See f now.\n"}, {"p.qmd": LINKED}, True),
     ({"p.qmd": LINKED.replace("functions.html", "old.html")}, {"p.qmd": LINKED}, True),
-    # A line moved as it was is not.
+    # A line moved as it was, or with only its spelling changed, is not.
+    ({"p.qmd": "colour " + LINKED}, {"p.qmd": "color " + LINKED}, False),
     ({"p.qmd": LINKED, "q.qmd": "Q.\n"}, {"p.qmd": "P.\n", "q.qmd": "Q.\n" + LINKED}, False),
     # Nor is an old link beside a new line.
     ({"p.qmd": LINKED}, {"p.qmd": LINKED + "More.\n"}, False),

@@ -29,17 +29,21 @@ or of a reference definition (`[key]: https://...`),
 when all of these hold:
 
 - The page's Quarto project loads the filter.
-  The check reads every `_quarto*.yml` file at the project's root,
+  The check reads the `filters:` keys
+  of every `_quarto*.yml` file at the project's root,
   the `_metadata.yml` files between there and the page,
   and the page's own front matter.
   An entry counts when it names `cross-site-xrefs.lua` or the qwx extension.
 - The other site publishes an anchor index, and the index holds the label.
-- The address names the page that the index names,
-  or the label starts with a Quarto prefix such as `def-`, `fig-`, or `sec-`.
-  Two pages can each have a heading with the same automatic id,
-  so for such an id on a different page, the check stays quiet.
+- The index names the page in the address, or it shows that the label moved.
+  A label counts as moved
+  when it starts with a Quarto prefix such as `def-`, `fig-`, or `sec-`
+  and only one page holds it.
+  Otherwise the label on another page may be a different target,
+  as when two pages have a heading with the same automatic id,
+  so the check stays quiet.
 
-Each finding gives the exact replacement.
+Each finding gives the address that replaces the full one.
 When the label has moved, the finding also names its new page.
 
 ## What passes
@@ -50,6 +54,9 @@ When the label has moved, the finding also names its new page.
 - a link to a pull request preview or to a slide deck;
 - an address in a quoted attribute, such as a div's `title=`;
 - code fences, code spans, HTML comments, and YAML front matter;
+- a few rare forms that the check does not read:
+  an address with a `?` query, an address on the line after `[text](`,
+  and a reference definition in a blockquote;
 - a line carrying, or following,
   `<!-- check-cross-site-links: allow: <reason> -->`.
   The reason is required.
@@ -68,15 +75,15 @@ Measured 2026-12-23 with `whole-tree: true`:
 | ---- | ------------- | ----- |
 | lds | 6,223 | 1,349 |
 | csci201 | 1,132 | 97 |
-| sds | 870 | 89 |
+| sds | 867 | 86 |
 | pds | 786 | 192 |
 | vcods | 738 | 166 |
 | mds | 387 | 279 |
-| psw | 330 | 7 |
+| psw | 324 | 1 |
 | lads | 300 | 160 |
 | csci481 | 127 | 0 |
 | dsc | 4 | 0 |
-| Total | 10,897 | 2,339 |
+| Total | 10,888 | 2,330 |
 
 The check flagged nothing in psc,
 and nothing in dds, ids, or rme, which do not load the filter.
@@ -88,14 +95,16 @@ The check warns by default while pull requests try it out.
 ## Scope
 
 Only lines a pull request adds are reported, so existing links are not swept.
-A line moved without a change does not count.
+A line moved without a change does not count,
+and neither does one whose only change is from British to American spelling.
 A line whose only change is to a link does count,
 unlike in the other diff-scoped checks,
 because the link is what this check judges.
 
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
-When another site's index cannot be read, the check says so in a warning.
+When another site's index cannot be read, or has no `ids` table,
+the check says so in a warning.
 A site that publishes no index gets a line in the log and no warning.
 
 ## Inputs

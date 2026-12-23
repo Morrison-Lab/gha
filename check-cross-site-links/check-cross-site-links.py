@@ -17,16 +17,16 @@ the full address of a label on another lab site, when all of these hold:
 - the page's Quarto project loads the filter, by its own name or through the
   qwx extension, or the page's front matter does;
 - the target site publishes an anchor index, and the index holds the label;
-- the address and the index name the same page, or the label is a Quarto one
-  (``def-``, ``fig-``, ...). Two pages can each have a heading with the same
-  automatic id, so for a heading a different page may be a different target.
+- the index names the page in the address, or it shows that the label moved:
+  the label is a Quarto one (``def-``, ``fig-``, ...) and sits on one page
+  only. Otherwise the label on another page may be a different target.
 
 What is not flagged: a link to the site itself; a link with no ``#label``, or
 to a label with no hyphen, which the filter does not read; a pull request
 preview or a slide deck; an address in a quoted attribute (a div's
-``title=``), which may never reach the filter as a link; code, HTML comments and front matter; and a
-line carrying, or following, ``<!-- check-cross-site-links: allow: <reason>
--->``.
+``title=``), which may never reach the filter as a link; code, HTML comments
+and front matter; and a line carrying, or following,
+``<!-- check-cross-site-links: allow: <reason> -->``.
 
 The diff model, masking and skip-not-fall-back come from
 ``check-write-idiom``'s engine. One part differs: a line whose only change is
@@ -67,11 +67,10 @@ ADDRESS = (r"(?P<url>https?://morrison-lab\.github\.io/(?P<site>[^/\s#?]+)/"
 # ``[text](address``. A link's text can start on an earlier line, so the match
 # needs only its closing bracket.
 INLINE_RE = re.compile(r"\]\(\s*<?" + ADDRESS, re.IGNORECASE)
-# ``[key]: address``
-DEFINITION_RE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*<?" + ADDRESS, re.IGNORECASE)
+# ``[key]: address``, but not a footnote (``[^1]: address``), which is no link.
+DEFINITION_RE = re.compile(r"^ {0,3}\[(?!\^)[^\]]+\]:\s*<?" + ADDRESS, re.IGNORECASE)
 # The text before a match, when the match sits inside a quoted attribute.
 IN_ATTRIBUTE_RE = re.compile(r"""[\w.-]+=(?:"[^"]*|'[^']*)$""")
-LINK_TEXT_RE = re.compile(r"\[([^\[\]]+)$")
 
 # What the filter reads: a lower-case site, then a kind, a hyphen and a name.
 SITE_RE = re.compile(r"[a-z][a-z0-9]*")
@@ -79,10 +78,10 @@ ID_RE = re.compile(r"[A-Za-z]+-.+")
 LABEL_KINDS = frozenset(
     "def thm lem cor prp cnj exm exr sol rem alg fig tbl lst eq sec".split())
 
-# A ``filters:`` entry that loads the filter.
+# A ``filters:`` key, and an entry under it that loads the filter.
+FILTERS_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?filters:(.*)$")
 FILTER_RE = re.compile(r"(?:.*/)?(?:cross-site-xrefs\.lua|qwx)")
-ENTRY_RE = re.compile(r"^\s*-\s*(?:path:\s*)?(.+?)\s*$")
-FLOW_LIST_RE = re.compile(r"^\s*filters:\s*\[(.*)\]")
+ENTRY_RE = re.compile(r"""^\s*(?:-\s+)?(?:path:\s*)?["']?(.*?)["']?\s*$""")
 YAML_COMMENT_RE = re.compile(r"(?:^|\s)#.*$")
 SITE_URL_RE = re.compile(
     r"""^\s*site-url:\s*["']?https?://morrison-lab\.github\.io/([\w.-]+)""",
@@ -91,7 +90,6 @@ SITE_URL_RE = re.compile(
 
 class Finding(NamedTuple):
     line: int
-    source: str
     url: str
     short: str
     moved_to: str
@@ -103,14 +101,26 @@ class Project(NamedTuple):
 
 
 def names_filter(lines: List[str]) -> bool:
-    """Whether YAML ``lines`` list the filter, or the qwx extension."""
+    """Whether a ``filters:`` key in YAML ``lines`` lists the filter or qwx."""
+    indent = None  # of the ``filters:`` key whose value is being read
     for raw in lines:
-        line = YAML_COMMENT_RE.sub("", raw)
-        flow = FLOW_LIST_RE.match(line)
-        entry = ENTRY_RE.match(line)
-        items = flow.group(1).split(",") if flow else [entry.group(1)] if entry else []
-        if any(FILTER_RE.fullmatch(item.strip().strip("\"'")) for item in items):
-            return True
+        line = YAML_COMMENT_RE.sub("", raw).rstrip()
+        if not line:
+            continue
+        key = FILTERS_KEY_RE.match(line)
+        if key:
+            indent, line = len(key.group(1)), key.group(2)
+        elif indent is not None:
+            depth = len(line) - len(line.lstrip())
+            if depth < indent or (depth == indent and line[depth] not in "-]"):
+                indent = None
+        if indent is None:
+            continue
+        # Brackets, braces, and commas separate the entries of a flow list.
+        for item in re.split(r"[\[\]{},]", line):
+            entry = ENTRY_RE.match(item)
+            if entry and FILTER_RE.fullmatch(entry.group(1)):
+                return True
     return False
 
 
@@ -135,10 +145,10 @@ def project(directory: str) -> Project:
     loads = False
     own = {os.environ.get("GITHUB_REPOSITORY", "").rpartition("/")[2].lower()} - {""}
     for folder in (here, *here.parents):
-        at_root = (folder / "_quarto.yml").is_file()
-        settings = [folder / "_metadata.yml"]
+        at_root = any((folder / f"_quarto.{end}").is_file() for end in ("yml", "yaml"))
+        settings = [folder / "_metadata.yml", folder / "_metadata.yaml"]
         if at_root:
-            settings += sorted(folder.glob("_quarto*.yml"))
+            settings += [*folder.glob("_quarto*.yml"), *folder.glob("_quarto*.yaml")]
         for path in settings:
             lines = engine.diffscope.read_lines(str(path)) or []
             loads = loads or names_filter(lines)
@@ -160,16 +170,22 @@ def site_index(site: str) -> dict:
     except anchor_index.IndexUnavailable as err:
         print(f"::warning::{err}; links to site '{site}' were not checked.")
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict) or not isinstance(data.get("ids"), dict):
+        # The filter refuses such an index too.
+        print(f"::warning::The anchor index of site '{site}' has no 'ids' table; "
+              "links to it were not checked.")
+        return {}
+    return data
 
 
 def indexed_page(site: str, ident: str) -> Optional[str]:
     """The page the filter would link ``ident`` to, or None."""
     index = site_index(site)
-    entry = (index.get("xrefs") or {}).get(ident)
-    if entry and entry.get("page"):
+    xrefs = index.get("xrefs")
+    entry = xrefs.get(ident) if isinstance(xrefs, dict) else None
+    if isinstance(entry, dict) and entry.get("page"):
         return entry["page"]
-    return (index.get("ids") or {}).get(ident)
+    return index.get("ids", {}).get(ident)
 
 
 def same_page(address: str, indexed: str) -> bool:
@@ -191,7 +207,9 @@ def short_form(site: str, page: str, ident: str) -> Optional[Tuple[str, str]]:
         return None
     if same_page(page, indexed):
         return f"@{site}:{ident}", ""
-    if ident.partition("-")[0] not in LABEL_KINDS:
+    # ``ids`` leaves out a label that several pages hold, while ``xrefs`` keeps
+    # it with one of them, which may not be the one this link means.
+    if ident.partition("-")[0] not in LABEL_KINDS or ident not in site_index(site)["ids"]:
         return None
     return f"@{site}:{ident}", indexed
 
@@ -203,14 +221,6 @@ def find_addresses(masked: str) -> List["re.Match[str]"]:
         return [definition]
     return [m for m in INLINE_RE.finditer(masked)
             if not IN_ATTRIBUTE_RE.search(masked[:m.start()])]
-
-
-def link_opening(raw: str, m: "re.Match[str]") -> str:
-    """What stands before the address: ``[text](`` or ``[key]: ``."""
-    if m.re is DEFINITION_RE:
-        return raw[:m.start("url")].strip().rstrip("<")
-    text = LINK_TEXT_RE.search(raw[:m.start()])
-    return f"[{text.group(1) if text else '...'}]("
 
 
 def scan_file(lines: List[str], keep: Optional[Set[int]], path: str
@@ -227,8 +237,7 @@ def scan_file(lines: List[str], keep: Optional[Set[int]], path: str
             continue
         short = short_form(m.group("site"), m.group("page"), m.group("id"))
         if short:
-            # Masking keeps columns, so the raw line gives the text with its code.
-            found.append(Finding(number, link_opening(lines[number - 1], m), m.group("url"), *short))
+            found.append(Finding(number, m.group("url"), *short))
     return found, examined
 
 
@@ -238,11 +247,10 @@ scan_file.judges_links = True
 
 
 def format_message(finding: Finding) -> str:
-    close = ")" if finding.source.endswith("(") else ""
     moved = (f" The label is now on {finding.moved_to}, where the short form points."
              if finding.moved_to else "")
     return (f"This link to another lab site uses its full address, {finding.url}. "
-            f"Write {finding.source}{finding.short}{close}, which still works after the label "
+            f"Replace the address with {finding.short}, which still works after the label "
             f"moves to another page.{moved} To keep the full address, add "
             f"<!-- check-cross-site-links: allow: <reason> -->.")
 
