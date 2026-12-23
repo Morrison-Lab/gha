@@ -224,6 +224,17 @@ fails the gate whatever the field says.
 | Gray (skipped) | No review was due on this run (draft, fork, bot author, cancellation, or stale head). Does not block merging. |
 | Red | The review failed, produced a non-clean verdict ("Needs more work", "Changes requested", "Blocked", or unaddressed findings), or never ran on this head because the API quota was exhausted or the default-branch workflow restore failed ([gha#1019](https://github.com/Morrison-Lab/gha/issues/1019)). A quota skip is green instead when a clean fallback review of the current head is recorded on the PR: a separate-agent review comment from an owner, member or collaborator that carries the agent-authorship marker and names the head sha in a `Reviewed-Commit:` line ([gha#1163](https://github.com/Morrison-Lab/gha/issues/1163)). Blocks merging when configured as a required check. |
 
+### Get a review after a quota skip
+
+Once the quota resets, choose "Re-run all jobs" on the skipped run,
+or push a new commit.
+"Re-run failed jobs" does not start a new review.
+The skipped review job counts as a success,
+so GitHub repeats only `require-clean-verdict`
+([gha#2268](https://github.com/Morrison-Lab/gha/issues/2268)).
+That gate then passes only if a clean review of the same head,
+of either kind described in the next two sections, has been recorded.
+
 ### Fallback review on a quota skip
 
 When the API quota is exhausted, `require-clean-verdict` goes green

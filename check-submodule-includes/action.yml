@@ -48,6 +48,12 @@ inputs:
       Fail the action when an include reaches into a submodule
       (else non-blocking). Defaults to 'true'.
     default: 'true'
+  orphans:
+    description: >-
+      Also warn about a `_subfiles` page fragment that no page includes,
+      directly or through another subfile, when the diff edits it or removes
+      its include. Never fails the action, whatever `fail` says.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -65,4 +71,5 @@ runs:
         CSI_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CSI_ALLOW_SUBMODULES: ${{ inputs.allow-submodules }}
         CSI_FAIL: ${{ inputs.fail }}
+        CSI_ORPHANS: ${{ inputs.orphans }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-submodule-includes.py"

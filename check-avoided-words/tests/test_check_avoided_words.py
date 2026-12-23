@@ -471,6 +471,10 @@ def test_clipped_stays_fast_on_a_long_line():
     assert time.monotonic() - start < 5
 
 
+def test_random_data_only_warns():
+    assert "random-data" in wi.WARN_ONLY and "random-data" not in wi.ALWAYS_FAIL
+
+
 def test_denial_fails_and_funcname_only_warns():
     assert "denial" not in wi.WARN_ONLY
     assert "funcname" in wi.WARN_ONLY
@@ -506,6 +510,45 @@ def test_nounref_passes_a_crossref_naming_the_definition():
     assert found("Its offset is @eq-offset.") == {}
     assert found("It is [affine](#def-affine-map).") == {}
     assert found("It <!-- check-avoided-words: allow --> is @def-x.") == {}
+
+
+@pytest.mark.parametrize("text, phrase", [
+    ("The error on a random dataset is a random variable.", "random dataset"),
+    ("Each random training set gives another fit.", "random training set"),
+    ("Take a random sample, then fit the model.", "random sample"),
+    ("The random data are noisy.", "random data"),
+    ("We average over random data sets.", "random data sets"),
+    ("- A [random dataset](a.qmd) has $n$ rows. Random test sets vary.", "random dataset"),
+])
+def test_a_dataset_called_random(text, phrase):
+    assert found(text) == {1: ("random-data", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "A random sample of 100 patients from the clinic.",
+    "Let $X_1$ and $X_2$ be a random sample.",
+    "Take a random sample with replacement from the data.",
+    "Take a random sample from the population.",
+    "Take a random sample, drawn from the population.",
+    "A random dataset is one sampled from a data-generating process.",
+    # The source may open the next line.
+    "Take a random sample\nfrom the population.",
+    "Each random data point has its own error.",
+    "The random data-generating process is unknown.",
+    "A random variable is a function.",
+    "This nonrandom sample is biased.",
+    'Do not write "random dataset".',
+    "> \u274c The error on a random dataset is large.",
+    "The error on a random dataset is large. <!-- check-avoided-words: allow -->",
+])
+def test_a_random_dataset_with_a_source_or_another_meaning(text):
+    assert found(text) == {}
+
+
+def test_random_data_is_read_in_linear_time():
+    start = time.monotonic()
+    found("random sample of " * 4000 + "drawn " * 4000)
+    assert time.monotonic() - start < 2
 
 
 def test_nounref_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):
