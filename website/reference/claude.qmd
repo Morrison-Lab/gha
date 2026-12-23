@@ -100,6 +100,34 @@ for a one-word Haiku reply through the Claude Code CLI,
 and the agent runs on the first that answers.
 When none answers, it runs on the first, as it did before.
 
+## What the action limits
+
+The workflow starts Claude with `--permission-mode default`,
+so a tool call that `claude-args` doesn't allow is denied.
+To choose another mode, put your own `--permission-mode` in `claude-args`.
+A `defaultMode` in the repository's `.claude/settings.json` has no effect.
+
+On every pull request,
+[`claude-code-action`](https://github.com/anthropics/claude-code-action)
+takes files that configure Claude, such as `CLAUDE.md`, `AGENTS.md`, and `.claude/`,
+from the base branch.
+On a pull request by a bot or by an author without write access, it goes further
+([#2068](https://github.com/Morrison-Lab/gha/issues/2068)):
+
+- Claude can't run commands that execute the pull request's code,
+  such as `npm`, `python3`, `make`, or `bash`.
+- `.npmrc`, `bunfig.toml`, `node_modules/`, and the commands in `package.json`
+  also come from the base branch.
+
+The workflow puts the pull request's own copies back
+before it commits the work that Claude left uncommitted.
+A replacement can still reach the branch in two ways:
+
+- Claude itself commits every changed file, as `git commit -a` does.
+  The prompt tells it to stage each file by name instead.
+- `claude-args` names a file that only the base branch has.
+  The file would be added to such a pull request.
+
 ## Permissions
 
 Grant `contents: write`, `pull-requests: write`, `issues: write`,

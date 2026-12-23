@@ -85,7 +85,7 @@ jobs:
       - name: Run Claude Dependency Auditor
         id: claude
         if: steps.preflight-quota.outputs.quota_exhausted != 'true' && steps.preflight-credential.outputs.malformed != 'true'
-        uses: anthropics/claude-code-action@61a9c274fa7110a66dfafc1bbbced03833eb25fe  # v1.0.269
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_REPO: ${{ inputs.target-repo }}
@@ -115,7 +115,9 @@ jobs:
           # Bash(tee:*) is allowed so the report can be written to $GITHUB_STEP_SUMMARY.
           # claude-code-action has no `model` input, so the model goes in
           # claude_args (gha#1407).
+          # The mode keeps every tool that is not listed denied (gha#2068).
           claude_args: >-
+            --permission-mode default
             ${{ inputs.model && format('--model {0}', inputs.model) || '' }}
             --allowedTools
             "WebSearch,WebFetch,Read,Glob,Grep,Bash(gh api repos/*/releases/latest*),Bash(gh api repos/*/tags*),Bash(gh api repos/*/commits*),Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh issue create:*),Bash(tee:*)"
