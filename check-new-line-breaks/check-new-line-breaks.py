@@ -1574,7 +1574,7 @@ def main() -> int:
         blocking += blocks
         severity = "error" if blocks else "warning"
         message = _REASON_MESSAGES[violation.reason]
-        print(f"::{severity} file={violation.path},line={violation.line}::"
+        print(f"::{severity} file={diffscope.escape_property(violation.path)},line={violation.line}::"
               f"{message}: {violation.preview}")
 
     print(

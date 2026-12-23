@@ -337,7 +337,7 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, line, style in report.findings:
-        print(f"::{severity} file={rel},line={line}::{format_message(style)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(style)}")
     if not report.findings:
         print("No touched exercise holds more than one part.")
         return 0

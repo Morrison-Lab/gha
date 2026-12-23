@@ -340,7 +340,7 @@ def main() -> int:
           f"{max_math} math expressions, {max_lines} source lines).")
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
-        print(f"::{severity} file={rel},line={f.line}::{format_message(f)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")
     if not report.findings:
         print("No touched page is over the length limits.")
         return 0

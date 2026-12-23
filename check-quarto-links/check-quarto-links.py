@@ -593,7 +593,7 @@ def main() -> int:
     for f in findings:
         if f.fragment and f.base.startswith(("https://", "http://")):
             print(
-                f"::{level} file={f.path},line={f.line},title=Link to a missing anchor::"
+                f"::{level} file={diffscope.escape_property(f.path)},line={f.line},title=Link to a missing anchor::"
                 f"{_escape_annotation(f.target)} points at #{_escape_annotation(f.fragment)}, "
                 f"which the published page {_escape_annotation(f.base)} does not define "
                 "(did the anchor move or get renamed?)"
@@ -607,7 +607,7 @@ def main() -> int:
             title = "Link to a missing page"
             detail = "does not exist"
         print(
-            f"::{level} file={f.path},line={f.line},title={title}::"
+            f"::{level} file={diffscope.escape_property(f.path)},line={f.line},title={title}::"
             f"{_escape_annotation(f.target)} {detail} (resolved from {f.base}/)"
         )
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
