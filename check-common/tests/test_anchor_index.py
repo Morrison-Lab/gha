@@ -33,7 +33,7 @@ def test_fetch_does_not_retry_a_missing_index(monkeypatch):
         raise anchor_index.urllib.error.HTTPError(url, 404, "Not Found", None, None)
 
     monkeypatch.setattr(anchor_index.urllib.request, "urlopen", urlopen)
-    with pytest.raises(anchor_index.IndexUnavailable, match="404"):
+    with pytest.raises(anchor_index.NoIndex, match="404"):
         anchor_index.fetch("rme")
     assert len(urls) == 1
 
@@ -44,5 +44,6 @@ def test_fetch_raises_after_three_failures(monkeypatch):
 
     monkeypatch.setattr(anchor_index.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(anchor_index.time, "sleep", lambda _seconds: None)
-    with pytest.raises(anchor_index.IndexUnavailable, match="down"):
+    with pytest.raises(anchor_index.IndexUnavailable, match="down") as caught:
         anchor_index.fetch("mcs")
+    assert not isinstance(caught.value, anchor_index.NoIndex)

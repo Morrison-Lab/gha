@@ -60,6 +60,10 @@ fi
 #       classify-opencode-run.sh's failure headline (gha#586) and the
 #       missing-key preflight notice opencode-code-review.yml posts; both are
 #       composed by report-opencode-run / the workflow in one place each.
+#   `OpenCode review waived:`
+#       classify-opencode-run.sh's headline when every model reached the
+#       account's usage limit (psw#908). The run succeeds with no review, so
+#       without this marker it would classify as delivered.
 #
 # A marker is matched only inside a comment that names THIS run, so a previous
 # round's failure comment on the same PR cannot decide this round.
@@ -71,6 +75,7 @@ MARKERS=(
   'Gemini CLI failed|gemini-failure'
   'OpenCode review failed:|opencode-failure'
   'OpenCode review skipped|opencode-skipped'
+  'OpenCode review waived:|opencode-waived'
   'No review ran|self-mod-skip'
 )
 

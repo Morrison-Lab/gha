@@ -82,6 +82,16 @@ check "opencode failure headline (non-zero exit)" false opencode-failure \
 check "opencode secret-skip notice" false opencode-skipped \
   "> **OpenCode review skipped — API key unavailable.** No \`OPENCODE_API_KEY\` secret is configured for this repository. [View run]($RUN_URL)"
 
+# psw#908: a run waived at the account's usage limit succeeds with no review,
+# so it must still read as not delivered. The headline comes from the
+# classifier itself rather than being restated here.
+waived_headline="$(bash "$HERE/../classify-opencode-run.sh" 124 0 true | sed -n '2s/^headline=//p')"
+check "opencode usage-limit waiver (generated headline)" false opencode-waived \
+  "> [!NOTE]
+> **$waived_headline**
+
+[View run]($RUN_URL)"
+
 # --- the self-mod and dispatch-guard skips (gha#571, gha#573). The job reports
 #     `success` and every post-guard step reads `skipped`, so nothing
 #     about this looks like a failure -- which is why the marker list omitted
