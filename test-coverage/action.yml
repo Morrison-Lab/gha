@@ -78,6 +78,20 @@ inputs:
       The examples/vignettes reusable-workflow job uses a distinct name so
       the two jobs cannot 409 on the same artifact in one run.
     default: 'coverage-test-failures'
+  setup-python:
+    description: >-
+      Install Python before the coverage run (for reticulate packages). Off by
+      default.
+    default: 'false'
+  python-version:
+    description: Python version to install. Only used when setup-python is true.
+    default: '3.12'
+  not-cran:
+    description: >-
+      Set NOT_CRAN=true for the coverage run and the JUnit report run, so tests
+      guarded by testthat::skip_on_cran() run. Off by default, which leaves
+      NOT_CRAN empty.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -86,6 +100,12 @@ runs:
     - name: Pick a fast apt mirror
       shell: bash
       run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
+
+    - name: Set up Python
+      if: inputs.setup-python == 'true'
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
 
     - name: Set up R
       uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -114,6 +134,7 @@ runs:
         COVERAGE_COMMENT_DONTTEST: ${{ inputs.comment-donttest }}
         COVERAGE_COMMENT_DONTRUN: ${{ inputs.comment-dontrun }}
         MIN_COVERAGE: ${{ inputs.min-coverage }}
+        NOT_CRAN: ${{ inputs.not-cran == 'true' && 'true' || '' }}
       run: |
         set -euo pipefail
         Rscript "$GITHUB_ACTION_PATH/run-coverage.R"
@@ -157,6 +178,7 @@ runs:
       shell: Rscript {0}
       env:
         COVERAGE_PATH: ${{ inputs.path }}
+        NOT_CRAN: ${{ inputs.not-cran == 'true' && 'true' || '' }}
       run: |
         junit_path <- file.path(normalizePath(Sys.getenv("RUNNER_TEMP"), winslash = "/"), "junit.xml")
         testthat::test_local(
