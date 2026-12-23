@@ -43,8 +43,11 @@ Either of these signs shows it:
 
 Hints, comments, code, and a solution inside the exercise are not read.
 An exercise that uses an earlier result is practice, and passes:
-`Use @thm-x with $n = 8$`, `Verify @thm-x for this matrix`,
-`Prove @thm-x when $n = 2$`, or `Prove the converse of @thm-x`.
+
+- `Use @thm-x with $n = 8$`
+- `Verify @thm-x for this matrix`
+- `Prove @thm-x when $n = 2$`
+- `Prove the converse of @thm-x`
 
 The check misses an exercise that restates the result in full
 under another name, and a request worded in another way.
