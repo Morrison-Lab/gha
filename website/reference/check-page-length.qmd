@@ -55,6 +55,11 @@ Neither does one that only writes the path another way,
 such as `/_subfiles/_x.qmd` for `_subfiles/_x.qmd`,
 when both paths name the same file.
 Including a file a second time still counts.
+A line that holds only an HTML comment does not count either,
+nor does a line whose only change is a comment at its end,
+because a comment shows nothing on the page.
+Text beside a comment still counts,
+and so does a comment mark whose change makes hidden text show again.
 `<!-- check-page-length: allow -->` anywhere in the page's own file exempts it.
 
 With no `base-ref`, or when the diff cannot be computed,

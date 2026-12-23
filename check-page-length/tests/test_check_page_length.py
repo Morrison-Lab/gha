@@ -314,6 +314,90 @@ def test_include_of_a_renamed_page_is_read_from_its_old_folder(repo, target, fla
     assert findings_after(repo, edit) == flagged
 
 
+COMMENT_PAGE = """---
+title: "P"
+---
+
+{{< include _sub.qmd >}}
+
+Old text with `code`.
+
+<!-- hidden
+
+Hidden text.
+
+still hidden -->
+
+```r
+x <- 1
+```
+"""
+
+
+def comment_edit(repo, old, new):
+    """Pages flagged once ``old`` becomes ``new`` on a long page."""
+    page, _ = make_page(repo, 20)
+    page.write_text(COMMENT_PAGE)
+    return findings_after(repo, lambda: rewrite(page, old, new))
+
+
+@pytest.mark.parametrize("old, new", [
+    ("Old text", "<!-- check-x: allow: reason -->\nOld text"),
+    ("Old text", "  <!-- one --> <!-- two -->\nOld text"),
+    ("Old text", "<!-- first\nsecond\nthird -->\nOld text"),
+    ("Old text", "<!-- first\n\n```r\nsecond\n\nthird -->\n\nOld text"),
+    ("with `code`.", "with `code`. <!-- check-x: allow: reason -->"),
+    ("with `code`.", "with `code`. <!-- first\nsecond -->"),
+    ("with `code`.", "with `code`. <!-- first\n\nsecond -->"),
+    ("x <- 1\n```\n", "x <- 1\n```\n<!-- first\n\nsecond -->\n"),
+    ("Hidden text.", "Hidden text.\nMore hidden text."),
+    ("still hidden -->", "still hidden, reworded -->"),
+    ("Old text with `code`.", "<!--\nOld text with `code`.\n-->"),
+])
+def test_added_comment_is_not_flagged(repo, old, new):
+    """A comment shows nothing, so it does not lengthen the page (gha#2746)."""
+    assert comment_edit(repo, old, new) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("Old text", "<!-- x --> New text.\nOld text"),
+    ("Old text", "New text. <!-- x -->\nOld text"),
+    ("Old text", "<!-- first\nsecond --> New text.\nOld text"),
+    ("x <- 1", "x <- 1\n<!-- code -->"),
+    ("Old text", "`<!-- code -->`\nOld text"),
+    ("Old text", "<!-- x --> `code`\nOld text"),
+    ("x <- 1\n```\n", "x <- 1\n```\n\n<!-- never closed\n"),
+    ("Hidden text.", "-->\n\nHidden text.\n\n<!--"),
+    ("<!-- hidden", "<!-- hidden -->"),
+])
+def test_text_beside_a_comment_and_text_it_uncovers_are_flagged(repo, old, new):
+    assert comment_edit(repo, old, new) == ["page.qmd"]
+
+
+def test_comment_in_a_new_included_file_is_not_flagged(repo):
+    page, _ = make_page(repo, 20)
+    rewrite(page, "---\n\n", "---\n\n{{< include _new.qmd >}}\n\n")
+    assert findings_after(repo, lambda: (repo / "_new.qmd").write_text(
+        "<!-- a note -->\n")) == []
+
+
+def test_shown_lines_keeps_line_numbers_and_code():
+    text = "a `<!--` b\n<!-- x\ny --> c\n~~~\n<!-- z -->\n~~~"
+    assert [line.strip() for line in cpl.shown_lines(text)] == [
+        "a `<!--` b", "", "c", "~~~", "<!-- z -->", "~~~"]
+
+
+@pytest.mark.parametrize("before, hidden", [
+    ("", True), ("Text.\n", True), ("- item\n", True), ("$$\nx\n$$\n", True),
+    ("<!-- a -->\n", True), ("::: {.x}\n", True), ("> Old quote.\n\n", True),
+    ("> Quote.\n", False), ("> Quote.\nMore.\n", False), ("> ", False),
+    ("Term\n: Meaning.\n", False)])
+def test_blank_line_in_a_comment(before, hidden):
+    """Pandoc 3.6.3 prints the comment only in a quote and in a definition."""
+    shown = cpl.shown_lines(f"{before}<!-- first\n\nlast -->")
+    assert ("last" not in shown[-1]) == hidden
+
+
 def test_allow_marker_exempts_the_page(repo):
     page, sub = make_page(repo, 20, marker="<!-- check-page-length: allow -->\n")
     git(repo, "add", "."); git(repo, "commit", "-qm", "base")
