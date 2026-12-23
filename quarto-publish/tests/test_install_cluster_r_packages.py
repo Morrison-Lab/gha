@@ -118,3 +118,9 @@ def test_a_cran_package_that_cannot_be_installed_fails(tmp_path):
     result = run(tmp_path, "any::gha2011nosuchpkg\n")
     assert result.returncode != 0
     assert "could not install gha2011nosuchpkg" in result.stderr
+
+
+def test_a_version_that_cannot_be_installed_fails(tmp_path):
+    result = run(tmp_path, "gha2011nosuchpkg@1.0\n")
+    assert result.returncode != 0
+    assert "gha2011nosuchpkg" in result.stderr

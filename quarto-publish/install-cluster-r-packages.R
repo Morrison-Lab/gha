@@ -47,7 +47,7 @@ has_version <- function(pkg, version) {
 }
 
 # Sort the entries first, then install, so remotes is fetched only when a
-# deps:: entry or a missing GitHub package needs it.
+# deps:: entry, a missing GitHub package or a pinned version needs it.
 cran <- character()
 pinned <- character()
 deps <- character()
