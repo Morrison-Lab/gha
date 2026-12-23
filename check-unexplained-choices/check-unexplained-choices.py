@@ -120,25 +120,6 @@ class _Unit:
         return found
 
 
-def strip_comment(raw: str, in_comment: bool) -> Tuple[str, bool]:
-    """Drop HTML comment text from one line; say whether one stays open."""
-    out, i = [], 0
-    while i < len(raw):
-        if in_comment:
-            end = raw.find("-->", i)
-            if end < 0:
-                return "".join(out), True
-            i, in_comment = end + 3, False
-        else:
-            start = raw.find("<!--", i)
-            if start < 0:
-                out.append(raw[i:])
-                break
-            out.append(raw[i:start])
-            i, in_comment = start + 4, True
-    return "".join(out), in_comment
-
-
 def scan_choices(lines: List[str], settings: bool = False) -> List[Finding]:
     """Choices in code whose unit (outer div, or section) has no reason prose.
 
@@ -154,7 +135,7 @@ def scan_choices(lines: List[str], settings: bool = False) -> List[Finding]:
     for idx, original in enumerate(lines):
         raw = original
         if fence is None:
-            raw, in_comment = strip_comment(raw, in_comment)
+            raw, in_comment = mdmask.strip_comments(raw, in_comment)
         unit = outer if depth > 0 else section
         m = FENCE_RE.match(raw)
         if fence is not None:

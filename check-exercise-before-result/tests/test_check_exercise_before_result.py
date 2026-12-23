@@ -380,3 +380,30 @@ def test_run_check_flags_only_an_edited_late_exercise(repo, monkeypatch, capsys)
     out = capsys.readouterr().out
     assert "file=_sub/_exr-late.qmd,line=1::This exercise asks for #lem-a" in out
     assert "0 result div(s) without a preceding exercise-solution pair, and 1 exercise(s)" in out
+
+
+@pytest.mark.parametrize("between", ["##", "Next part\n=========", "Next part\n---"])
+def test_every_form_of_heading_breaks_adjacency(tree, between):
+    write(tree, "ch.qmd", f"::: {{#exr-a}}\nX.\n:::\n\n::: {{#sol-a}}\nY.\n:::\n\n{between}\n\n::: {{#thm-a}}\nZ.\n:::\n")
+    assert len(bad(tree)) == 1
+
+
+def test_a_horizontal_rule_is_not_a_heading(tree):
+    write(tree, "ch.qmd", "::: {#exr-a}\nX.\n:::\n\n::: {#sol-a}\nY.\n:::\n\n---\n\n::: {#thm-a}\nZ.\n:::\n")
+    assert bad(tree) == []
+
+
+def test_a_quoted_include_path_may_hold_a_space(tree):
+    write(tree, "_subfiles/_thm-a b.qmd", "::: {#thm-ab}\nZ.\n:::\n")
+    write(tree, "ch.qmd", '{{< include "_subfiles/_thm-a b.qmd" >}}\n')
+    assert len(bad(tree)) == 1
+
+
+def test_a_comment_opener_in_a_code_span_hides_nothing(tree):
+    write(tree, "ch.qmd", "Type `<!--` to open a comment.\n\n::: {#thm-a}\nZ.\n:::\n")
+    assert len(bad(tree)) == 1
+
+
+def test_an_escaped_quote_does_not_end_an_attribute(tree):
+    write(tree, "ch.qmd", '::: {.note title="a \\" #thm-x b"}\nZ.\n:::\n')
+    assert bad(tree) == []
