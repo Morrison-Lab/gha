@@ -3928,16 +3928,32 @@ jobs:
           theme-key: mln-theme
           themes: 'light dark'
           fail: 'true'
+      # With nothing stripped, the preview page's banner and highlight fail
+      # too, which proves the fixture can see them and the inputs arrive.
+      - name: Check accessibility without stripping preview markup (expect more findings)
+        id: check-unstripped
+        continue-on-error: true
+        uses: ./check-accessibility
+        with:
+          site-dir: _ci-a11y-fixture
+          remove-selectors: ''
+          unwrap-selectors: ''
+          fail: 'true'
       - name: Assert only the run without a baseline failed
         shell: bash
         env:
           OUTCOME: ${{ steps.check.outcome }}
           COUNT: ${{ steps.check.outputs.count }}
           BASELINE: ${{ steps.check-baseline.outcome }}
+          UNSTRIPPED: ${{ steps.check-unstripped.outputs.count }}
         run: |
           set -euo pipefail
           if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "1" ]; then
             echo "::error::check-accessibility should have reported the one missing alt text (outcome=$OUTCOME, count=$COUNT)"
+            exit 1
+          fi
+          if [ "${UNSTRIPPED:-0}" -le "$COUNT" ]; then
+            echo "::error::with no preview markup stripped, the preview page should have added findings (count=$UNSTRIPPED)"
             exit 1
           fi
           if [ "$BASELINE" != "success" ]; then
