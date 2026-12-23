@@ -194,6 +194,11 @@ such as when the limit resets.
 as the Claude review does when its quota is exhausted.
 The run emits notices rather than warnings,
 so a caller's annotation gate stays green.
+A model the CLI reports as not found is skipped,
+since the provider sometimes drops one,
+and the note names it
+([gha#2810](https://github.com/Morrison-Lab/gha/issues/2810)).
+A run with a missing model and no usage limit still fails.
 Any other failure still fails both checks:
 a hang, a rate limit, an authorization error,
 or running out of attempts with a fallback model untried.

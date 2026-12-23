@@ -82,6 +82,9 @@ kind=$(sed -n "${n}p" "$state")
 case "$kind" in
   net)  echo "Error: Provider finish_reason: network_error" >&2; exit 1 ;;
   auth) echo "Error: 401 Unauthorized" >&2; exit 1 ;;
+  # gha#2810: the CLI's message for a model the provider dropped.
+  missing) printf '\033[91m\033[1mError: \033[0mModel not found: %s. Did you mean: x?\n' \
+             "$(tail -n 1 "$state.models")" >&2; exit 1 ;;
   # gha#706: the marker appears ONLY in stdout (review text quoting it);
   # the real failure is a different stderr error. Must NOT retry.
   textnet) printf 'The retry greps for finish_reason: network_error here.\n'
@@ -395,6 +398,45 @@ for name in hanglimit netlimit limituntried; do
   fi
 done
 echo "pass [limited-only-by-limits]"
+
+# gha#2810: a model the CLI does not know is skipped. When every other model
+# is at its limit the run is waived, and the reason names the missing one.
+printf 'missing\nok\n' > "$tmp/s-missingfirst.tsv"
+STALL=60 FALLBACK=fb run_scenario missingfirst 3 "$tmp/s-missingfirst.tsv"
+assert_outputs missingfirst 0 2
+if ! grep -q '^::notice::OpenCode attempt 1/3 was not found; retrying with fb\.$' "$tmp/out-missingfirst.txt"; then
+  echo "FAIL [missingfirst]: want a notice naming the cause" >&2
+  sed 's/^/    /' "$tmp/out-missingfirst.txt" >&2
+  exit 1
+fi
+printf 'limit\nmissing\n' > "$tmp/s-missinglast.tsv"
+STALL=60 FALLBACK=fb run_scenario missinglast 3 "$tmp/s-missinglast.tsv"
+assert_outputs missinglast 1 2
+printf 'missing\nlimit\n' > "$tmp/s-missinglimit.tsv"
+STALL=60 FALLBACK=fb run_scenario missinglimit 3 "$tmp/s-missinglimit.tsv"
+assert_outputs missinglimit 124 2
+for pair in missinglast:fb missinglimit:m; do
+  name="${pair%%:*}"
+  if ! grep -qx 'limited=true' "$tmp/gho-$name.txt" ||
+     ! grep -q "^limit-reason=.*usage limit.* Not found: ${pair##*:}\.\$" "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want a waiver naming the missing model, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+# With no limit there is nothing to waive, and a hang still counts.
+printf 'missing\nmissing\n' > "$tmp/s-missingall.tsv"
+STALL=60 FALLBACK=fb run_scenario missingall 3 "$tmp/s-missingall.tsv"
+assert_outputs missingall 1 2
+printf 'limit\nhang\nmissing\n' > "$tmp/s-missinghang.tsv"
+STALL=2 FALLBACK='fb1 fb2' run_scenario missinghang 3 "$tmp/s-missinghang.tsv"
+assert_outputs missinghang 1 3
+for name in missingall missinghang; do
+  if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+echo "pass [missing-model]"
 
 # A fallback equal to opencode-model means never switch.
 printf 'limit\nok\n' > "$tmp/s-limitsame.tsv"

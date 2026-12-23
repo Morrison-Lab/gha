@@ -13,7 +13,8 @@
 # Usage: classify-opencode-run.sh <exit-code> <stdout-bytes> [<limited>]
 #
 # <exit-code> is empty when the run step stopped before it recorded one, as
-# when the job reaches its time limit. That is a failed run (gha#2734).
+# when the job reaches its time limit. That is a failed run (gha#2734),
+# whatever <limited> says.
 #
 # <limited> is 'true' when the run step stopped because its last attempt
 # reached the account's usage limit with no other model to try. A failed
