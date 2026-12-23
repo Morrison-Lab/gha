@@ -700,6 +700,8 @@ jobs:
           Rscript -e 'install.packages("lintr", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("lintr", quietly = TRUE))'
       - name: Run lint-r-scope tests
         run: Rscript lint-changed-files/tests/test-lint-r-scope.R
+      - name: Run install-lint-packages tests
+        run: Rscript .github/workflows/scripts/tests/test-install-lint-packages.R
   lint-changed-files:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -720,6 +722,11 @@ jobs:
           scope: project
           path: _ci-lint-r-clean
           install-package: false
+      # Only the changed-files scope calls gh, which the fixtures don't use, so
+      # a gh that could not be installed went unseen (gha#2721).
+      - name: Assert gh is installed
+        shell: bash
+        run: Rscript -e 'loadNamespace("gh")'
       - name: Lint the dirty project fixture
         id: dirty
         continue-on-error: true
