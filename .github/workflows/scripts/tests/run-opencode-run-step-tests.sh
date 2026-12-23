@@ -96,6 +96,9 @@ case "$kind" in
   # be killed.
   chatty) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mread file\n' >&2; sleep 2
           printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
+  # Silent past the plain stall window, then answers.
+  slow) printf '> plan * model\n' >&2; sleep 3
+        printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
   ok)   printf '# review\n\n### Verdict\nAPPROVE\n' ; exit 0 ;;
   *)    echo "unknown kind '$kind'" >&2; exit 70 ;;
 esac
@@ -120,9 +123,10 @@ run_scenario() {
   (
     export HOME="$tmp/home-$name"
     export PATH="$tmp/bin:$PATH"
-    export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL=m \
+    export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL="${MODEL:-m}" \
       OPENCODE_ATTEMPTS="$attempts" RETRY_SLEEP_SECONDS=0 \
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
+      REPO_IS_PUBLIC="${PUBLIC:-false}" \
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
       RETRY_TEST_STATE="$state_file" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
@@ -281,6 +285,32 @@ if [[ "$got_models" != "m fb1 fb2 fb2 " ]]; then
   echo "FAIL [hanglist]: expected models 'm fb1 fb2 fb2 ', got '$got_models'" >&2
   exit 1
 fi
+
+# The free fallback runs only in a public repository.
+savant=opencode-go/subq-savant-1.4-free
+printf 'limit\nlimit\nok\n' > "$tmp/s-public.tsv"
+PUBLIC=true STALL=60 FALLBACK="fb1 $savant" run_scenario public 3 "$tmp/s-public.tsv"
+assert_outputs public 0 3
+printf 'limit\nlimit\nok\n' > "$tmp/s-private.tsv"
+STALL=60 FALLBACK="fb1 $savant" run_scenario private 3 "$tmp/s-private.tsv"
+assert_outputs private 124 2
+if grep -q savant "$tmp/s-private.tsv.models"; then
+  echo "FAIL [private]: the public-only model ran in a private repository" >&2
+  exit 1
+fi
+printf 'ok\n' > "$tmp/s-privatefirst.tsv"
+MODEL="$savant" run_scenario privatefirst 3 "$tmp/s-privatefirst.tsv"
+assert_outputs privatefirst 2 1
+if ! grep -q 'visibility == .public.' "$workflow"; then
+  echo "FAIL [visibility]: REPO_IS_PUBLIC must test visibility == 'public'" >&2
+  exit 1
+fi
+
+# It is slow, so it gets three times the stall window: a pause
+# longer than the plain window must not kill it.
+printf 'slow\n' > "$tmp/s-slow.tsv"
+PUBLIC=true MODEL="$savant" STALL=2 run_scenario slow 1 "$tmp/s-slow.tsv"
+assert_outputs slow 0 1
 
 # A limit reached after the stall window has passed is caught too.
 printf 'latelimit\nok\n' > "$tmp/s-latelimit.tsv"

@@ -70,10 +70,10 @@ on:
           last one is kept once reached, and opencode-attempts
           counts every attempt. An OpenCode Go subscription covers
           the first default, and the second is free and does not count
-          against that subscription's limits. Private repositories use this
-          default, so list only models whose provider does not train on
-          what it is sent (https://opencode.ai/docs/go). Set it to the
-          opencode-model value to never switch.
+          against that subscription's limits. Its provider keeps requests,
+          so it runs only in a public repository and is dropped from the
+          list anywhere else. Set it to the opencode-model value to never
+          switch.
         type: string
         default: 'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'
     secrets:
@@ -473,6 +473,9 @@ jobs:
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
           OPENCODE_FALLBACK_MODEL: ${{ inputs.opencode-fallback-model }}
+          # Not `private == false`: a missing field is null, and
+          # `null == false` is true.
+          REPO_IS_PUBLIC: ${{ github.event.repository.visibility == 'public' }}
           PROMPT_FILE: ${{ steps.prep-prompt.outputs.prompt-file }}
           DIFF_FILE: ${{ steps.prep-diff.outputs.diff-file }}
         run: |
@@ -482,8 +485,17 @@ jobs:
           attempt=1
           rc=0
           model="$OPENCODE_MODEL"
+          # Its provider keeps requests, so it runs only in public
+          # repositories (Ezra, 2026-12-23, gha#2699).
+          public_only='opencode-go/subq-savant-1.4-free'
           # Fallback models not yet used, in order.
-          read -ra fallbacks <<< "${OPENCODE_FALLBACK_MODEL//$'\n'/ }"
+          read -ra listed <<< "${OPENCODE_FALLBACK_MODEL//$'\n'/ }"
+          fallbacks=()
+          for candidate in "${listed[@]}"; do
+            if [[ "$candidate" != "$public_only" || "$REPO_IS_PUBLIC" == 'true' ]]; then
+              fallbacks+=("$candidate")
+            fi
+          done
           stall_notes=''
           {
             # Deliberately no plain `exit` in here: {} is not a subshell,
@@ -496,6 +508,9 @@ jobs:
               rc=2
             elif [[ ! "$OPENCODE_STALL_SECONDS" =~ ^[0-9]+$ ]]; then
               echo "::error::opencode-stall-seconds must be a whole number; got '$OPENCODE_STALL_SECONDS'." >&2
+              rc=2
+            elif [[ "$model" == "$public_only" && "$REPO_IS_PUBLIC" != 'true' ]]; then
+              echo "::error::$public_only runs only in public repositories (gha#2699)." >&2
               rc=2
             else
               # The installer always writes $HOME/.opencode/bin. Jobs on one
@@ -517,7 +532,12 @@ jobs:
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
               watch_pid=''
-              if [[ "$OPENCODE_STALL_SECONDS" -gt 0 ]]; then
+              stall_seconds="$OPENCODE_STALL_SECONDS"
+              if [[ "$model" == "$public_only" ]]; then
+                # Slow: no review text after 420 s on a 7.6 KB diff.
+                stall_seconds=$((10#$stall_seconds * 3))
+              fi
+              if [[ "$stall_seconds" -gt 0 ]]; then
                 # At a usage limit the CLI waits for the limit to reset and
                 # says so only in its log, so stop at once (gha#2642);
                 # small=false leaves out the session-title request. Otherwise
@@ -530,7 +550,7 @@ jobs:
                     waited=$((waited + 1))
                     if grep -rqsiE 'level=ERROR .*small=false .*usage ?limit' "$log_dir"; then
                       echo limit > stalled.flag
-                    elif [[ "$waited" -eq "$OPENCODE_STALL_SECONDS" && ! -s review-output.md ]] &&
+                    elif [[ "$waited" -eq "$stall_seconds" && ! -s review-output.md ]] &&
                          [[ "$(sed $'s/\x1b\\[[0-9;]*m//g' review-error.log | grep -c '[^[:space:]]' || true)" -le 1 ]]; then
                       echo hung > stalled.flag
                     else
@@ -552,7 +572,7 @@ jobs:
                 stall="$(cat stalled.flag)"
                 case "$stall" in
                   limit) why='reached a usage limit' ;;
-                  *) why="hung with no output for ${OPENCODE_STALL_SECONDS}s" ;;
+                  *) why="hung with no output for ${stall_seconds}s" ;;
                 esac
                 # Each attempt overwrites review-error.log, so the notes of
                 # earlier attempts are kept here: a run whose models are all
