@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -1621,7 +1627,8 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#scope" id="toc-scope" class="nav-link active" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#subfiles-that-no-page-includes" id="toc-subfiles-that-no-page-includes" class="nav-link active" data-scroll-target="#subfiles-that-no-page-includes">Subfiles that no page includes</a></li>
+  <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1655,6 +1662,12 @@ cookieconsent.run({
 <p>A shortcode such as <code>{{&lt; include mcs/_subfiles/sets/_set_def.qmd &gt;}}</code> is reported when the repository’s <code>.gitmodules</code> names <code>mcs</code> as a submodule. The check reads the submodule paths from <code>.gitmodules</code>, so no submodule needs to be checked out.</p>
 <p>A path is resolved the ways Quarto can resolve it: from the project root when it starts with <code>/</code>, and otherwise from the including file’s directory and from each directory above it, since a nested include resolves against the top-level page. The shortcode is reported when any of those resolutions lands inside a submodule that <code>allow-submodules</code> does not name. A shortcode in a code fence or an HTML comment still counts, since Quarto expands shortcodes there too. An escaped shortcode prints rather than expands, so it is not counted.</p>
 <p><code>&lt;!-- check-submodule-includes: allow: &lt;reason&gt; --&gt;</code> on the shortcode’s line, or on the line before it, exempts it. A pragma with no reason exempts nothing.</p>
+<section id="subfiles-that-no-page-includes" class="level2">
+<h2 class="anchored" data-anchor-id="subfiles-that-no-page-includes">Subfiles that no page includes</h2>
+<p>When a page moves to another site, its subfiles can stay behind. Ten subfiles in mcs were shown by no mcs page, while other sites included them through a submodule.</p>
+<p>With <code>orphans: true</code>, the check warns about a <code>.qmd</code> file in a <code>_subfiles</code> directory that no page of the repository includes. An include through another subfile counts. It judges the subfiles that the pull request edits, and those whose include it removes. A manual run with <code>whole-tree: true</code> lists them all. It never fails the run.</p>
+<p>A page is any file with no directory or file name that starts with <code>_</code>, even one that the project’s <code>render:</code> list leaves out. A subfile also counts as shown when a page’s code names it in quotes, as in <code>knit_child("_subfiles/_a.qmd")</code>, or when a config file or a script names it. <code>&lt;!-- check-submodule-includes: allow-orphan: &lt;reason&gt; --&gt;</code> in the subfile keeps it.</p>
+</section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>Only a shortcode on a line a pull request adds is reported, so existing includes are never reflagged. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
@@ -1697,18 +1710,24 @@ cookieconsent.run({
 <td>Fail the workflow when an include reaches into a submodule. Set <code>false</code> for warning annotations only.</td>
 </tr>
 <tr class="odd">
+<td><code>orphans</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Also warn about a subfile that no page includes, when the diff edits it or removes its include. Never fails.</td>
+</tr>
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Scan every tracked file in full instead of only a PR’s added lines.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1749,7 +1768,8 @@ cookieconsent.run({
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.md *.Rmd'               # pathspecs to check (recursive)</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # allow-submodules: 'latex-macros'         # submodules an include may reach into</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                               # set false to warn only (defaults to true)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                               # set false to warn only (defaults to true)</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # orphans: true                            # warn about subfiles that no page includes</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-submodule-includes.yml"><code>examples/check-submodule-includes.yml</code></a> for the full caller stub.</p>
 
 

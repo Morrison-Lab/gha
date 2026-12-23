@@ -789,6 +789,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-ojs-blocks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-ojs-blocks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-citation-placement.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-citation-placement.yml</span></a>
   </div>
@@ -1765,7 +1771,7 @@ cookieconsent.run({
 <td><code>parallel-formats</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Render each entry of <code>formats</code>, and <code>per-file-shards</code> shares of the <code>per-file-formats</code> pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job’s rather than the sum. Where two jobs write the same file, the format listed first in <code>formats</code> wins, so <code>html</code> must come first (the plan job refuses otherwise). With <code>freeze-cache</code>, every job restores the cache and the <code>merge</code> job saves the union of their <code>_freeze</code> directories. Cannot be combined with <code>incremental</code> or <code>incremental-cache</code>.</td>
+<td>Render each entry of <code>formats</code>, and <code>per-file-shards</code> shares of the <code>per-file-formats</code> pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job’s rather than the sum. Where two jobs write the same file, the format listed first in <code>formats</code> wins, so <code>html</code> must come first (the plan job refuses otherwise). With <code>freeze-cache</code>, every job restores the cache and the <code>merge</code> job saves the union of their <code>_freeze</code> directories, also after a failed job when <code>freeze-cache-save-on-failure</code> is true. Cannot be combined with <code>incremental</code> or <code>incremental-cache</code>.</td>
 </tr>
 <tr class="even">
 <td><code>per-file-shards</code></td>
@@ -1898,6 +1904,12 @@ cookieconsent.run({
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Deploy the rendered site to the <code>gh-pages</code> branch. Set false to render only.</td>
+</tr>
+<tr class="even">
+<td><code>max-site-mb</code></td>
+<td>number</td>
+<td><code>6500</code></td>
+<td>Fail when the whole <code>gh-pages</code> branch, previews included, is over this many megabytes (gha#2240). <code>0</code> turns the check off. See <a href="../reference/preview-deploy.html#when-the-site-grows-too-large">When the site grows too large</a>.</td>
 </tr>
 </tbody>
 </table>
