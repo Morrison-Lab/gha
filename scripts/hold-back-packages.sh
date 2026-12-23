@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Hold back R packages whose newest CRAN version puts warnings in the pages of
 # a Quarto render, in an r-packages list. Each hold is temporary: remove it from
-# `holds` once CRAN has a fix, and remove this script and its two calls with the
-# last one. (hold-knitr.R handles a knitr that stops the render, gha#2733.)
+# `holds` once CRAN has a fix, and remove this script and its calls (preview,
+# quarto-publish, check-bibliography-dois) with the last one. (hold-knitr.R handles a knitr that stops the render, gha#2733.)
 #
 # - jsonlite 2.0.0: jsonlite 2.1.0 warns "No method asJSON S3 class: formula"
 #   in the page, once for each formula in a plotly figure, such as `x = ~a`
