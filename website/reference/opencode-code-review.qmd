@@ -43,13 +43,11 @@ and the prompt asks the reviewer to write them in code spans.
 | `pr-number` | string | `''` | Pull request number to review. Required on `workflow_dispatch`; taken from the event on `pull_request`. |
 | `prompt-addendum` | string | `''` | Extra prompt instructions appended to the review prompt. |
 | `checkout-submodules` | boolean | `false` | Check out git submodules. |
-| `opencode-model` | string | `''` | Model passed to `opencode run -m`. Empty means `opencode/big-pickle` in a public repository and `opencode-go/deepseek-v4.1-flash` in any other; see [Data terms of the first model](#data-terms-of-the-first-model). |
+| `opencode-model` | string | `''` | Model passed to `opencode run -m`. Empty means `opencode/big-pickle` in a public repository and `opencode-go/deepseek-v4.1-flash` in any other; the text after this table gives their data terms. |
 | `opencode-version` | string | `'1.18.21'` | opencode CLI release installed at run time. |
 | `opencode-attempts` | string | `'3'` | Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried. |
 | `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns off this check and the usage-limit one. |
 | `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash'` | Model for the attempts after one that hung or reached a usage limit ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642)). The default is covered by an [OpenCode Go](https://opencode.ai/docs/go) subscription. Set it to the `opencode-model` value to never switch. |
-
-### Data terms of the first model
 
 The first model receives the diff and the files the reviewer opens.
 The free `opencode/big-pickle` may use what it is sent to improve the model
