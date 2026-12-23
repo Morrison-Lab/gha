@@ -841,3 +841,37 @@ def test_british_is_not_warn_only():
     assert [h.rule for h in hits] == ["british"]
     assert "british" not in wi.WARN_ONLY
     assert "American spelling" in wi.format_message(hits[0])
+
+
+@pytest.mark.parametrize("text, phrase", [
+    ("The hypothesis class is the set of lines.", "hypothesis class"),
+    ("A larger hypothesis space overfits.", "hypothesis space"),
+    ("Two hypothesis sets differ in size.", "hypothesis sets"),
+    ("Each model hypothesis gives a prediction.", "model hypothesis"),
+    ("Hypothesis functions map inputs to outputs.", "hypothesis functions"),
+    ("We search the [hypothesis class](a.qmd#def-x) for a minimum.", "hypothesis class"),
+])
+def test_hypothesis_for_a_model(text, phrase):
+    assert found(text) == {1: ("ml-hypothesis", phrase)}
+
+
+@pytest.mark.parametrize("text", [
+    "The null hypothesis is that the means are equal.",
+    "A hypothesis test compares two means.",
+    "It is also called the hypothesis class.",
+    "The family is known as the hypothesis space in learning theory.",
+    'Some books write "hypothesis class" for it.',
+    "The hypotheses set the direction of the test.",
+    "`hypothesis_class` is a variable.",
+    "The null hypothesis sets the mean to zero.",
+    "The null hypothesis functions as a default.",
+    "The alternative hypothesis set the direction.",
+    "This hypothesis sets the mean to zero.",
+    "Each hypothesis functions as a guess.",
+])
+def test_these_uses_of_hypothesis_pass(text):
+    assert found(text) == {}
+
+
+def test_the_hypothesis_rule_only_warns():
+    assert "ml-hypothesis" in wi.WARN_ONLY and "ml-hypothesis" not in wi.ALWAYS_FAIL
