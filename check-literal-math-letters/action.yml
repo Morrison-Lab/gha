@@ -97,6 +97,14 @@ inputs:
       (`\entropyf{...}`). Needs `macros-file`. Empty (the default)
       skips the rule.
     default: ''
+  roles:
+    description: >-
+      Also warn, in every mode, where the prose says what a symbol is and the
+      symbol is of the wrong kind: a parameter written with a Latin letter
+      ("the parameter $w$"), and a prediction written with a model macro
+      (`\hfx{\Predvar}` for `\predvalf{\Predvar}`). These rules are on trial,
+      so they never fail the action, whatever `fail` says.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -119,4 +127,5 @@ runs:
         LML_WRAPPERS: ${{ inputs.wrappers }}
         LML_MACROS_FILE: ${{ inputs.macros-file }}
         LML_OPERATORS: ${{ inputs.operators }}
+        LML_ROLES: ${{ inputs.roles }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-literal-math-letters.py"
