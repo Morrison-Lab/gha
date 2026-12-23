@@ -129,7 +129,11 @@ def test_r_packages_add_an_install_step_before_the_render(tmp_path):
     """The image has its own R library, so r-packages are installed in the job (gha#2007)."""
     specs = "any::knitr\nMorrison-Lab/qnp"
     install, render, check = plan(tmp_path, R_PACKAGES=specs)
-    assert install == 'Rscript .gha-install-r-packages.R "$PWD/.gha-rlib" .gha-r-packages.txt'
+    assert install == (
+        'Rscript .gha-install-r-packages.R "$PWD/.gha-rlib" .gha-r-packages.txt && '
+        'Rscript .gha-hold-knitr.R "$PWD/.gha-rlib"'
+    )
+    assert (tmp_path / ".gha-hold-knitr.R").is_file()
     assert (tmp_path / ".gha-r-packages.txt").read_text(encoding="utf-8") == specs + "\n"
     assert (tmp_path / ".gha-install-r-packages.R").is_file()
     assert ' R_LIBS="$PWD/.gha-rlib" ' in render

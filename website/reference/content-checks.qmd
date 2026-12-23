@@ -17,13 +17,14 @@ finds the checks from their `action.yml` files.
 A check is bundled when its composite action has a uniform shape:
 
 - it declares a `base-ref` input, so it is diff-scoped;
-- its steps are an optional `actions/setup-python` step
+- its steps are an optional `actions/setup-python` step,
+  an optional step that installs the bundle's own requirements (PyYAML),
   and one `run:` step whose command is
   `python3 "$GITHUB_ACTION_PATH/<script>.py"`;
 - each `env:` value of that step is one of the action's own inputs.
 
-A check with any other shape, such as one that installs packages,
-renders a site, or reads a second repository,
+A check with any other shape, such as one that installs other packages
+or renders a site,
 still needs its own caller workflow.
 Run `python3 content-checks/run-content-checks.py --list`
 in a clone of this repository to see the bundled checks.
@@ -111,6 +112,20 @@ A `paths-ignore` under `defaults:` adds to a check's own list.
 For example, `check-one-function-per-file` still skips `.github` and `tests`.
 A `paths-ignore` set for one check under `checks:` replaces that check's list.
 
+A site that follows others in the course sequence names them for
+[`check-forward-crossrefs`](check-forward-crossrefs.qmd),
+so a term one of them defines counts as introduced:
+
+```yaml
+checks:
+  check-forward-crossrefs:
+    prior-repos: 'Morrison-Lab/mcs Morrison-Lab/mds'
+```
+
+The check clones each site itself.
+In a repository with no `_quarto-website.yml` sidebar it skips,
+with a log line and no warning.
+
 `exempt-labels:` maps a check to the label that lifts it, in place of its default.
 A check that declares no `exempt` input is an error as well,
 and so is a label that is not a string or is empty.
@@ -193,11 +208,12 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/content-checks.yml@v3
-    # with:
-    #   config: '.github/content-checks.yml'   # where the config file is
-    #   only: 'check-heading-titles'           # run only these checks
-    #   whole-tree: true                       # scan every file, not just a PR's additions
-    #   submodules: false                      # skip a private submodule
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # config: '.github/content-checks.yml'   # where the config file is
+      # only: 'check-heading-titles'           # run only these checks
+      # submodules: false                      # skip a private submodule
 ```
 
 See
