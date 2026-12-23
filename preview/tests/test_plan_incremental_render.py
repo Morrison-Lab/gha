@@ -202,7 +202,7 @@ def knit_child_site(work):
     and page a also includes one of them, so the subfile is reachable (lds#3825)."""
     site(work)
     write(work, "chapters/c.qmd",
-          '# C\n\n```{r}\nknitr::knit_child(file.path("_subfiles", "c", "_fig-x.qmd"))\n```\n')
+          '# C\n\n```{r}\nknitr::knit_child(file.path("_subfiles", "c", paste0("_fig-", "x", ".qmd")))\n```\n')
     write(work, "chapters/_subfiles/c/_fig-x.qmd", "Figure x.\n")
     write(work, "chapters/_subfiles/c/_fig-y.qmd", "Figure y.\n")
     write(work, "chapters/a.qmd",

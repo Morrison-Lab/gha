@@ -246,6 +246,9 @@ jobs:
       - name: Run add-code-link-packages unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-add-code-link-packages-tests.sh
+      - name: Run pick-apt-mirror unit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-pick-apt-mirror-tests.sh
 
   summary-tests:
     runs-on: ubuntu-latest
@@ -298,6 +301,8 @@ jobs:
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py --self-test
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py
           python3 .github/workflows/scripts/tests/run-render-per-file-tests.py
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       # install-cluster-r-packages.R's tests run the script itself.
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
@@ -663,6 +668,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       - name: Set up R dependencies for ghatools
@@ -691,6 +698,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       - name: Install lintr from CRAN
@@ -4158,6 +4167,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       # version-check.yml's live-label exemption cannot be exercised end to
@@ -4651,6 +4662,63 @@ jobs:
       - name: Run test-coverage cluster contract tests
         shell: bash
         run: python3 .github/workflows/scripts/tests/run-test-coverage-cluster-tests.py --self-test
+  # The reusable workflow calls the composite at @v3, so build a fixture site
+  # with the local composite. The cluster build and the deploy cannot run here;
+  # the contract tests read their YAML (gha#2018).
+  pkgdown:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run pkgdown workflow contract tests
+        shell: bash
+        run: |
+          python3 .github/workflows/scripts/tests/run-pkgdown-workflow-tests.py --self-test
+          bash pkgdown/tests/test-check-package-path.sh
+      - name: Generate the R package fixture
+        shell: bash
+        run: bash pkgdown/tests/make-fixture.sh _ci-pkgdown
+      - name: Build the fixture's site
+        id: site
+        uses: ./pkgdown
+        with:
+          path: _ci-pkgdown
+      - name: Assert that the pages were built
+        shell: bash
+        env:
+          SITE: ${{ steps.site.outputs.site }}
+        run: |
+          set -euo pipefail
+          for page in .nojekyll index.html reference/add_one.html articles/start.html; do
+            if [ ! -e "$SITE/$page" ]; then
+              echo "::error::the site has no $page"
+              exit 1
+            fi
+          done
+          grep -q '42' "$SITE/reference/add_one.html" \
+            || { echo "::error::the example did not run"; exit 1; }
+      - name: Generate the same package at a development version
+        shell: bash
+        run: bash pkgdown/tests/make-fixture.sh _ci-pkgdown-dev --dev
+      - name: Build the development site
+        id: dev
+        uses: ./pkgdown
+        with:
+          path: _ci-pkgdown-dev
+      - name: Assert that the development site is under dev/ alone
+        shell: bash
+        env:
+          SITE: ${{ steps.dev.outputs.site }}
+        run: |
+          set -euo pipefail
+          test -f "$SITE/dev/reference/add_one.html"
+          test ! -e "$SITE/index.html"
+      - name: Test the package list the cluster build installs
+        shell: bash
+        run: Rscript pkgdown/tests/test-website-packages.R
   # claude.yml hardcodes a mirror of claude-code-action's SENSITIVE_PATHS list
   # (from src/github/operations/restore-config.ts) so its auto-commit step
   # never reverts a PR's own edits to those files (#39). That mirror can't
@@ -4721,11 +4789,15 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/audit_workflow_action_pins.py
 
-      - name: Run selftest-scope audit unit tests
+      - name: Run selftest-scope and credential-helper audit unit tests
         shell: bash
         run: |
           python3 -m pip install --quiet pytest==9.1.1 pyyaml==6.0.3
-          python3 -m pytest .github/workflows/scripts/tests/test_audit_selftest_scope.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_selftest_scope.py .github/workflows/scripts/tests/test_audit_credential_helper.py -q
+
+      - name: Assert no step lets git hand a token to a shared credential helper
+        shell: bash
+        run: python3 .github/workflows/scripts/audit_credential_helper.py
 
       - name: Assert every whole-tree selftest step is limited to a fixture or says why not
         shell: bash

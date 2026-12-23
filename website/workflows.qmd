@@ -169,6 +169,10 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   Set `min-coverage` to fail the tests job when coverage falls below
   a chosen percent (empty/off by default).
   It does not apply to the examples job.
+- [`pkgdown.yml`](reference/pkgdown.qmd) builds an R package's
+  [pkgdown](https://pkgdown.r-lib.org/) website,
+  and deploys it to the `gh-pages` branch from the default branch or a tag.
+  A pull request only builds the site.
 - `check-extra.yml` runs three R-package checks that `R CMD check` passes
   over: warnings as errors on examples, tests, and vignettes; tests in
   random order with a logged seed; and a `README.Rmd` render that also
