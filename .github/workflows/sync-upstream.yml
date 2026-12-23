@@ -110,7 +110,7 @@ jobs:
           if [ -n "${UPSTREAM_TOKEN:-}" ]; then
             fetch_url="https://x-access-token:${UPSTREAM_TOKEN}@github.com/${UPSTREAM_REPO}.git"
           fi
-          git fetch --no-tags "$fetch_url" \
+          git -c credential.helper= fetch --no-tags "$fetch_url" \
             "+refs/heads/${UPSTREAM_BRANCH}:refs/remotes/upstream/${UPSTREAM_BRANCH}"
 
           upstream_ref="refs/remotes/upstream/${UPSTREAM_BRANCH}"

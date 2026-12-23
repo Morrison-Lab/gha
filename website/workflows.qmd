@@ -58,11 +58,16 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   tell patterns and density.
 - `check-bibliography-dois.yml` confirms BibTeX entries have DOIs that resolve
   and match CrossRef metadata.
+- `check-csv-width.yml` flags a row of a changed CSV file
+  that is not as wide as the header, such as a row with an unquoted comma.
 - `check-junk-files.yml` fails when the repository **tracks** operating-system
   or editor detritus -- a `.DS_Store`, an AppleDouble `._*` sidecar, an
   `.Rhistory` or `.RData`. It reports each file, the `git rm --cached` line
   that clears it, and the per-machine fix that stops it recurring in every
   other repository too.
+- `check-orphaned-submodules.yml` fails when the repository tracks a submodule
+  that `.gitmodules` gives no address for,
+  which stops every checkout with submodules.
 - `check-math-definitions.yml` scans Quarto and Markdown sources for duplicate,
   divergent, or colliding math definitions and theorems across files and
   sibling repositories.
@@ -164,6 +169,10 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   Set `min-coverage` to fail the tests job when coverage falls below
   a chosen percent (empty/off by default).
   It does not apply to the examples job.
+- [`pkgdown.yml`](reference/pkgdown.qmd) builds an R package's
+  [pkgdown](https://pkgdown.r-lib.org/) website,
+  and deploys it to the `gh-pages` branch from the default branch or a tag.
+  A pull request only builds the site.
 - `check-extra.yml` runs three R-package checks that `R CMD check` passes
   over: warnings as errors on examples, tests, and vignettes; tests in
   random order with a logged seed; and a `README.Rmd` render that also

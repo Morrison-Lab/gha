@@ -86,6 +86,39 @@ def test_a_fence_in_a_code_block_is_not_a_div(tmp_path):
     assert scan(tmp_path, page) == []
 
 
+@pytest.mark.parametrize("page", [
+    div("exm-a"),
+    "Prose.\n\n" + div("exm-a"),
+    div("exr-a") + "\n" + div("sol-a") + "\n" + div("exm-a"),
+    # The exercise, not the definition before it, comes last.
+    div("def-a") + "\n" + div("exr-a") + "\n" + div("sol-a") + "\n" + div("exm-a"),
+    # The definition is in another section, or in a sibling subsection.
+    div("def-a") + "\n" + div("exr-b") + "\n## Next\n\n" + div("exm-a"),
+    "## S\n\n### One\n\n" + div("def-a") + "\n" + div("exr-b") + "\n### Two\n\n" + div("exm-a"),
+    # The exercise sits in a tabset.
+    div("def-a") + "\n" + div("exm-b") + "\n:::: {.panel-tabset}\n" + div("exr-a") + "::::\n\n" + div("exm-a"),
+    # Neither a data set nor a remark is something to illustrate.
+    div("dat-a") + "\n" + div("rem-a") + "\n" + div("exm-a"),
+])
+def test_an_example_of_nothing_is_stray(tmp_path, page):
+    assert scan(tmp_path, page) == [("stray-example", "exm-a")]
+
+
+@pytest.mark.parametrize("page", [
+    div("exr-a") + "\n" + div("exm-a", "By @def-elsewhere, yes."),
+    div("exr-a") + "\n" + div("exm-a", "By [it](page.qmd#thm-b), yes."),
+    div("exr-a") + "\n" + ALLOW + "\n" + div("exm-a"),
+    # Prose, a figure, a data set, and another example may come between.
+    div("def-a") + "\n" + div("exm-b") + "\nProse.\n\n" + div("dat-a") + "\n" + div("exm-a"),
+    # A subsection belongs to its parent's definition.
+    "## S\n\n" + div("def-a") + "\n" + div("exm-b") + "\n### Two\n\n" + div("exm-a"),
+    # The definition sits in a tabset or a callout.
+    ":::: {.callout-note}\n" + div("def-a") + "::::\n\n" + div("exm-a"),
+])
+def test_an_example_of_something_is_not_stray(tmp_path, page):
+    assert scan(tmp_path, page) == []
+
+
 def test_the_finding_names_the_subfile_line(tmp_path):
     scan(tmp_path, "{{< include _subfiles/_a.qmd >}}\n", a="\n" + div("def-a"))
     findings = cep.page_findings(cep.read_pages(tmp_path, ["chapters/page.qmd"]), set(cep.RULES))
@@ -248,6 +281,28 @@ def test_a_commented_out_include_strands_its_example(repo):
 def test_a_new_example_led_into_by_prose_is_not_an_orphan(repo):
     commit(repo, "page.qmd", page_text(repo) + "\nProse.\n\n" + div("exm-new"))
     assert "exm-new" not in run(repo, CEP_BASE_REF="HEAD~1")[1]
+
+
+def test_a_new_stray_example_warns_even_with_fail(repo):
+    commit(repo, "page.qmd", page_text(repo) + "\n## More\n\n" + div("exr-b") + "\n" + div("exm-new"))
+    code, out = run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true")
+    assert code == 0
+    assert "::warning file=chapters/page.qmd" in out and "stray-example: #exm-new follows the exercise #exr-b" in out
+
+
+def test_an_example_that_one_page_places_is_not_stray(tmp_path):
+    (tmp_path / "_exm.qmd").write_text(div("exm-a"))
+    include = "\n{{< include _exm.qmd >}}\n"
+    (tmp_path / "a.qmd").write_text(div("def-a") + include)
+    (tmp_path / "b.qmd").write_text(div("exr-b") + include)
+    pages = cep.read_pages(tmp_path, ["a.qmd", "b.qmd"])
+    assert cep.page_findings(pages, set(cep.RULES)) == []
+
+
+def test_an_old_example_behind_a_new_exercise_is_not_stray(repo):
+    commit(repo, "page.qmd", page_text(repo).replace(
+        "{{< include _subfiles/_exm.qmd >}}", div("exr-b") + "\n{{< include _subfiles/_exm.qmd >}}"))
+    assert "stray-example" not in run(repo, CEP_BASE_REF="HEAD~1")[1]
 
 
 def test_a_removed_example_leaves_its_theorem_without_one(repo):

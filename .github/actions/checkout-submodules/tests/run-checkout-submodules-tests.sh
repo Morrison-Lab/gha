@@ -107,6 +107,21 @@ else
   echo "::error::later steps got url=$got submodule=$nested earlier=$earlier"
   fails=$((fails + 1))
 fi
+# git must not hand that token to the runner user's credential helper, which
+# other jobs share (gha#2019). Other hosts keep their helper.
+helper_log="$tmp/helper.log"
+git config --file "$tmp/home-config" credential.helper "!cat >> '$helper_log'; :"
+for host in github.com example.invalid; do
+  printf 'protocol=https\nhost=%s\nusername=x-access-token\npassword=new\n\n' "$host" \
+    | "${later[@]}" git credential approve
+done
+if grep -q 'host=example.invalid' "$helper_log" && ! grep -q 'host=github.com' "$helper_log"; then
+  echo "ok: the github.com token does not reach the runner's credential helper"
+else
+  echo "::error::wrong hosts reached the credential helper:"
+  sed 's/^/    /' "$helper_log"
+  fails=$((fails + 1))
+fi
 # actions/checkout sets include.path without --add, twice in one job, and
 # fails when the global config already holds more than one.
 if "${later[@]}" git config --global include.path "$tmp/creds" \

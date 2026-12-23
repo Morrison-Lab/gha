@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-csv-width.yml in your repo.
+# Diff-scoped check: reads each CSV file a PR changes and flags a row that is
+# not as wide as the header, such as a row with an unquoted comma.
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check CSV row widths
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-csv-width.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'data/*.csv'                     # pathspecs to read (recursive)
+      # paths-ignore: 'data/raw/**'             # skip files with title rows
+      # fail: false                             # warn only (defaults to true)

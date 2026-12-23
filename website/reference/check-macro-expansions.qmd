@@ -42,6 +42,12 @@ and `\tp{X} W X` as `\qform`.
   has two tokens and is never flagged,
   because the same glyphs are often a different concept.
   `\begin{aligned}` is likewise not flagged.
+- A body that is only a sequence of two or more macros
+  is a shorthand for that sequence, and is kept at any size
+  ([gha#2000](https://github.com/Morrison-Lab/gha/issues/2000)).
+  So `\diff \vpredvar` is reported as `\diffvpredvar`.
+  The macros file must define each macro in the sequence,
+  so a body with a command of LaTeX's own, such as `\hat\vx`, stays out.
 - A transpose product is structured enough at any size:
   a body holding `\tp` and two placeholders,
   such as `\soprod` (`#1 \tp{#1}`), `\oprod`, `\tprod`, `\ccprod`, and `\qform`,
