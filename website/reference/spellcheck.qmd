@@ -45,7 +45,7 @@ and commit the result.
 | `additional-options` | string | `'--vanilla'` | Options passed to `Rscript`. Pass `''` to let R read its profiles.   |
 | `install-quarto`     | string | `'false'`     | Whether dependency setup installs Quarto.                            |
 | `runs-on`            | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job.                                          |
-| `preinstalled-toolchain` | boolean | `false` | The runner already provides R with pak and has no sudo, as a self-hosted runner does. Skips the R setup steps (`install-quarto` then has no effect) and installs {spelling} with pak if it is missing. Implied on a self-hosted runner, including one the `CI_RUNNER` variable picks, so a caller rarely sets it. |
+| `preinstalled-toolchain` | boolean | `false` | The runner already provides R with pak and has no sudo, as a self-hosted runner does. Skips the R setup steps (`install-quarto` then has no effect) and installs {spelling} with pak if it is missing. The check looks in every library that R finds there, also with `--vanilla`. Implied on a self-hosted runner, including one the `CI_RUNNER` variable picks, so a caller rarely sets it. |
 
 ## Permissions
 
