@@ -34,6 +34,13 @@ on:
           non-blocking). Defaults to true; false gives warning annotations only.
         type: boolean
         default: true
+      model-settings:
+        description: >-
+          Also warn about a number given to a model setting, as in
+          `LogisticRegression(C=1e6)` or `max_depth=4`, that the prose never
+          explains. It only warns, whatever `fail` says.
+        type: boolean
+        default: false
 
 jobs:
   check-unexplained-choices:
@@ -56,6 +63,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
+          model-settings: ${{ inputs.model-settings }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
           # it was built on (gha#1007). On a push there is no base, so it skips.
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

@@ -13,7 +13,7 @@ what was chosen, what the alternatives were, and why this one.
 The check reads code lines in a fenced chunk for a binning choice:
 `cut()`, `cut_number()`, `cut_interval()`, `cut_width()`, `pd.cut()`, `pd.qcut()`,
 `breaks =`, `bins =`, `binwidth =`, `nbins =` and `n_bins =`.
-Only binning is recognized,
+Only binning is recognized by default,
 so that the check can fail by default without flagging choices that need no reason,
 such as a seed in a plain simulation.
 
@@ -33,6 +33,30 @@ The check does not read:
 Whether an explanation is good is a judgment the author makes;
 the check asks only that one exists.
 Set `fail: false` to get warnings instead of a failing check.
+
+## Model settings
+
+With `model-settings: true`, the check also warns about a number
+given to a model setting, when the prose of its unit holds no reason word.
+For example, `LogisticRegression(C=1e6)` switches off scikit-learn's penalty,
+so a reader needs to know why
+([gha#1428](https://github.com/Morrison-Lab/gha/issues/1428)).
+
+- Names such as `n_estimators`, `max_depth`, `n_neighbors`,
+  `learning_rate`, and `epochs` count in any call.
+- Names with everyday uses, such as `C`, `alpha`, `lambda`, `penalty`, `k`,
+  and `eta`, count only in a call that fits or describes a model,
+  such as `glmnet()` or `Ridge()`.
+  So `geom_point(alpha = 0.5)` passes.
+- A seed, a value the code computes, and a tuned value such as `tune()` pass.
+
+These findings only warn, whatever `fail` says.
+The input is off by default, because no notes repository has been measured.
+
+Writers: say what the number does to the model and why it has this value,
+or leave the software's default.
+Reviewers: the check knows only these names,
+so look for other settings that change the result.
 
 ## Scope
 
@@ -57,6 +81,7 @@ to `.github/workflows/` in your repository.
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
 | `paths-ignore` | empty | Comma- or newline-separated glob patterns to skip |
 | `fail` | `true` | Fail the workflow on a finding; `false` warns instead |
+| `model-settings` | `false` | Also warn about a number given to a model setting with no reason in the prose; never fails |
 | `whole-tree` | `false` | Scan every choice, not only a pull request's additions |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; self-hosted only for a private repository |
 | `python-version` | `3.x` | Python version to set up |

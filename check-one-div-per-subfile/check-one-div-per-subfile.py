@@ -129,28 +129,6 @@ def drop_closed_comments(text: str) -> str:
     return mdmask.replace_comments(text)
 
 
-def strip_comments(raw: str, in_comment: bool) -> Tuple[str, bool]:
-    """Remove HTML comment text from one line; say whether one stays open.
-
-    A ``<!--`` inside an inline code span is prose, not a comment, and text
-    after a closing ``-->`` stays on the line.
-    """
-    if in_comment:
-        end = raw.find("-->")
-        if end < 0:
-            return "", True
-        raw = raw[end + 3:]
-    spans: List[str] = []
-    raw = mdmask.CODE_SPAN_RE.sub(lambda m: spans.append(m.group(0)) or "\0", raw)
-    raw = drop_closed_comments(raw)
-    start = raw.find("<!--")
-    opened = start >= 0
-    if opened:
-        raw = raw[:start]
-    it = iter(spans)
-    return re.sub("\0", lambda _: next(it), raw), opened
-
-
 def scan_divs(lines: List[str]) -> Tuple[List[Div], bool]:
     """Top-level divs outside code fences and HTML comments, minus source
     remarks, and whether the scan ended clean (no div left open, no code
@@ -236,6 +214,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+
+strip_comments = mdmask.strip_comments
 
 _run_git = diffscope.run_git
 _git_paths = diffscope.git_paths
