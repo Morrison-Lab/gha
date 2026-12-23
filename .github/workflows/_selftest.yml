@@ -4742,11 +4742,15 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/audit_workflow_action_pins.py
 
-      - name: Run selftest-scope audit unit tests
+      - name: Run selftest-scope and credential-helper audit unit tests
         shell: bash
         run: |
           python3 -m pip install --quiet pytest==9.1.1 pyyaml==6.0.3
-          python3 -m pytest .github/workflows/scripts/tests/test_audit_selftest_scope.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_selftest_scope.py .github/workflows/scripts/tests/test_audit_credential_helper.py -q
+
+      - name: Assert no step lets git hand a token to a shared credential helper
+        shell: bash
+        run: python3 .github/workflows/scripts/audit_credential_helper.py
 
       - name: Assert every whole-tree selftest step is limited to a fixture or says why not
         shell: bash

@@ -5056,6 +5056,13 @@ Unlike the two audits above, this one deliberately reads `run:` text too:
 GitHub expands `${{ }}` inside a `run:` block, so an interpolation there is a
 real use rather than inert heredoc content.
 
+`audit_credential_helper.py` (gha#2019) runs in the same job, over the workflows and every `action.yml`.
+git hands a token in a URL to every configured credential helper, and the runner user's helper is shared by all jobs on that runner.
+A stale cache daemon also prints `fatal:`, which the gh-pages deploy actions read as a failed push.
+So a job that uses one of those actions sets an empty `credential.helper` through `GIT_CONFIG_COUNT` in its `env:`,
+and a git command that takes a token in a URL is written `git -c credential.helper= push ...`.
+Reviewers: the audit does not read `.sh` files, so check a script that builds such a URL by hand.
+
 **Parsing replaced grepping because a line anchor cannot see either thing that
 matters here.**
 `^\s*uses:` matches the continuation form and not `- uses: ...`, and this repo
