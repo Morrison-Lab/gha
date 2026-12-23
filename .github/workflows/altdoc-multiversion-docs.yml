@@ -99,7 +99,7 @@ on:
       legacy-base-urls:
         description: >-
           Former addresses of this docs site, one per line (e.g.
-          "https://old-owner.github.io/repo/"). Links to one of them in the
+          "https://old-owner.example.org/repo/"). Links to one of them in the
           rendered pages are pointed at the current docs base URL before the
           deploy. Useful when a release tag's sources still name the old
           address, since the tag cannot change. Empty (the default) rewrites

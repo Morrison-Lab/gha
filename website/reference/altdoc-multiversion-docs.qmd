@@ -149,7 +149,11 @@ The pairs are explicit rather than derived from whichever version this build
 deployed, so `/main/` resolves to the same place after a release build as
 after a default-branch build.
 
-## A site that moved
+## Addresses in the pages
+
+The rendered pages name the site's own address in links and in a canonical tag.
+
+### A site that moved
 
 When a site moves to another address, such as a new owner's,
 the sources of its old release tags still name the old one,
@@ -158,13 +162,13 @@ List the old addresses in `legacy-base-urls`, one per line:
 
 ```yaml
 legacy-base-urls: |
-  https://old-owner.github.io/repo/
+  https://old-owner.example.org/repo/
 ```
 
 After the render, each link to one of them in an `*.html` page
 points at the same path under the current docs base URL.
 An address counts only as a whole:
-`https://old-owner.github.io/repo` does not match in `.../repo2/`.
+`https://old-owner.example.org/repo` does not match in `.../repo2/`.
 List the `http://` form too if the pages use it.
 
 The rewrite covers what a build renders.
@@ -175,7 +179,7 @@ until a new build of that version replaces them.
 it redirects old paths on the site's own address,
 and cannot change a link to another address.
 
-## Canonical URLs
+### Canonical URLs
 
 This workflow deploys the same rendered site to several paths --- `/dev/`,
 `/latest-tag/`, `/vX.Y.Z/`, and `/pr-preview/pr-<N>/`.
@@ -273,7 +277,7 @@ jobs:
       dispatch-version: ${{ github.event.inputs.version }}
       dispatch-release-tag: ${{ github.event.inputs.release_tag }}
       # legacy-paths: main=dev     # keep pre-migration /main/ links working
-      # legacy-base-urls: https://old-owner.github.io/repo/
+      # legacy-base-urls: https://old-owner.example.org/repo/
       # root-landing-target: latest-tag  # root redirects to released docs
       # version-dropdown-title-template: 'Version: {version}'
       # version-in-navbar-title: false

@@ -109,7 +109,7 @@ jobs:
           case "$draft" in
             true | false) ;;
             *)
-              echo "::notice::Could not read whether PR #$PR_NUMBER is a draft; using the event's value."
+              echo "Could not read whether PR #$PR_NUMBER is a draft; using the event's value."
               draft="$EVENT_DRAFT"
               ;;
           esac
