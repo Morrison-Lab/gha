@@ -37,6 +37,9 @@ Design notes, in the model of ``check-equation-labels``:
 Configuration (environment variables, set by the composite action):
   CSI_BASE_REF, CSI_GLOBS, CSI_PATHS_IGNORE, CSI_ALLOW_SUBMODULES, CSI_FAIL,
   CSI_WHOLE_TREE.
+  CSI_ORPHANS       "true" => also warn about a subfile that no page includes,
+                    when the diff edits it or removes its include. Never
+                    fails. See ``orphan_subfiles.py``.
 """
 
 import os
@@ -52,9 +55,11 @@ for _stream in (sys.stdout, sys.stderr):
         except Exception:
             pass
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import orphan_subfiles  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd *.md *.Rmd"
 DEFAULT_ALLOW = "latex-macros"
@@ -189,6 +194,25 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
     return Report(findings, files, lines, False)
 
 
+def report_orphans(base_ref: str, ignores: list, whole_tree: bool) -> None:
+    """Warn about each subfile in scope that no page shows."""
+    orphans = [rel for rel in orphan_subfiles.orphan_subfiles()
+               if not diffscope.ignored(rel, ignores)]
+    if not whole_tree:
+        base = (diffscope.run_git(["merge-base", base_ref, "HEAD"]) or "").strip()
+        diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff", base])
+        changed = diffscope.git_paths(["diff", "--name-only", "--diff-filter=d", base])
+        if diff is None or changed is None:
+            print(f"::warning::Skipping the orphan-subfile rule: could not diff against '{base_ref}'.")
+            return
+        _, deleted = diffscope.parse_diff(diff)
+        orphans = orphan_subfiles.touched(orphans, set(changed), deleted)
+    for rel in orphans:
+        print(f"::warning file={diffscope.escape_property(rel)},line=1::"
+              f"{orphan_subfiles.orphan_message(rel)}")
+    print(f"{len(orphans)} subfile(s) in scope that no page includes.")
+
+
 def main() -> int:
     base_ref = os.environ.get("CSI_BASE_REF", "").strip()
     globs = os.environ.get("CSI_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
@@ -219,6 +243,8 @@ def main() -> int:
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.lines} line(s) across {report.files} file(s) "
           f"(scope: {scope}).")
+    if diffscope.env_flag("CSI_ORPHANS", False):
+        report_orphans(base_ref, ignores, whole_tree)
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")
