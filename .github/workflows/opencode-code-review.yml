@@ -321,6 +321,10 @@ jobs:
           need is inside the working directory, and nothing outside it can be
           read.
 
+          You have no shell: there is no bash tool, so you cannot run git, gh,
+          or any other command. Use the read, glob, and grep tools instead.
+          When a tool call fails, do not repeat it unchanged.
+
           Key changed files:
 
           EOF
@@ -422,6 +426,14 @@ jobs:
       # review. A `deny` rule blocks the same read but hands the agent a tool
       # error, and it carries on.
       #
+      # doom_loop also defaults to `ask`, when one message repeats a tool call
+      # three times (gha#2692). It is `allow`, because OpenCode raises it
+      # outside any tool call: a `deny` ends the run with exit 1, as `ask`
+      # does (measured with 1.18.21). With `allow` the agent gets each call's
+      # own result or error and carries on. An agent that never stops
+      # repeating runs until the per-run timeout, and that attempt is not
+      # retried.
+      #
       # The per-run `timeout` gives a cleaner failure than the job-level one
       # alone: the CLI dies with timeout's own status instead of being killed
       # mid-write by Actions.
@@ -462,7 +474,7 @@ jobs:
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
-          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny","external_directory":"deny"}}'
+          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","bash":"deny","external_directory":"deny","doom_loop":"allow"}}'
           OPENCODE_MODEL: ${{ inputs.opencode-model }}
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
