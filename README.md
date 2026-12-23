@@ -403,7 +403,8 @@ that need to write must have the **caller** grant it on the calling job:
 - `opencode-code-review` (read-only OpenCode PR review) → grant `contents: read`,
   `pull-requests: write`, `issues: write`, and set an `OPENCODE_API_KEY`
   secret (an [OpenCode Zen](https://opencode.ai/zen) API key; free-tier
-  models are available).
+  models are available, but a private repository's default model needs an
+  [OpenCode Go](https://opencode.ai/docs/go) subscription).
   Without the secret, reviews skip gracefully with a warning comment on each
   PR.
   The agent runs with edit/bash/webfetch denied, reads the diff as an
