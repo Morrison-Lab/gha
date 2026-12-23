@@ -724,6 +724,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-simulated-data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-simulated-data.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-nested-python-calls.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-nested-python-calls.yml</span></a>
   </div>
@@ -858,6 +864,18 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-duplicate-definitions.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-duplicate-definitions.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-nav-sync.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-nav-sync.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-errata-label.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-errata-label.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1102,6 +1120,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-back-references.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-back-references.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-inline-examples.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-inline-examples.yml</span></a>
   </div>
@@ -1218,6 +1242,12 @@ cookieconsent.run({
   <div class="sidebar-item-container"> 
   <a href="../reference/check-raw-operatorname.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-raw-operatorname.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/check-coef-subscripts.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-coef-subscripts.yml</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -1627,7 +1657,7 @@ cookieconsent.run({
 
 
 <p>Diff-scoped check that fails when a pull request adds a list of three or more items with no comma before the final “and” or “or”. The lab’s rule (Ezra, 2026-11-03; Morrison-Lab/psw grammar chapter) is to write “mean, median, and mode”, so the reader never has to guess whether the last two items form a pair.</p>
-<p>The check joins each paragraph before matching, so a list split across lines by semantic line breaks is still found. It reduces math, code, links, and citations to placeholders, and skips an introductory phrase followed by a pair (“However, x and y”), “such as” and “for example” phrases, code fences, HTML comments, YAML front matter, and table rows. It also skips blockquotes and the words inside quotation marks, since a quotation keeps its source’s punctuation. A quoted word still counts as one list item, so “iff”, “and”, or “or” is a list of three items. A line carrying <code>&lt;!-- check-serial-comma: allow --&gt;</code> is exempt.</p>
+<p>The check joins each paragraph before matching, so a list split across lines by semantic line breaks is still found. It reduces math, code, links, and citations to placeholders, and skips an introductory phrase followed by a pair (“However, x and y”), “such as” and “for example” phrases, code fences, HTML comments, YAML front matter, and table rows. A phrase that opens with “of” is not read as a list item, as in “ages, in weeks, of male and female infants”. It also skips blockquotes and the words inside quotation marks, since a quotation keeps its source’s punctuation. A quoted word still counts as one list item, so “iff”, “and”, or “or” is a list of three items. A line carrying <code>&lt;!-- check-serial-comma: allow --&gt;</code> is exempt.</p>
 <p>An untouched line is never reflagged. With no base ref the check skips instead of scanning the whole tree; <code>whole-tree</code> measures a corpus. The match is a heuristic, not a parser, so the allow marker is the escape hatch.</p>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
