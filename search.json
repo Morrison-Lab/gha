@@ -412,7 +412,7 @@
     "href": "reference/check-quarto-links.html#permissions",
     "title": "check-quarto-links.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -424,7 +424,7 @@
     "href": "reference/check-quarto-links.html#example",
     "title": "check-quarto-links.yml",
     "section": "Example",
-    "text": "Example\nname: Check Quarto links\non:\n  push: { branches: [main] }\n  pull_request:\n  workflow_dispatch:\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-quarto-links.yml@v3\n    # with:\n    #   paths-ignore: 'chapters/outtakes/'\n    #   target-extensions: '.qmd, .md'\n    #   fail: false\n    #   check-fragments: true                 # also verify each link's #anchor\n    #   partial-globs: 'chapters/*/**'        # unrendered include-only files with no _ prefix\n    #   external-targets: 'algebra.qmd'       # pages a Lua filter repoints at render time\n    #   site-urls: 'https://morrison-lab.github.io/pds/'  # verify anchors on a sibling site\n    #   runs-on: private-runner               # self-hosted runner label (private repositories only)\nSee check-quarto-links.yml in examples/ for the full caller stub.",
+    "text": "Example\nname: Check Quarto links\non:\n  push: { branches: [main] }\n  pull_request:\n  workflow_dispatch:\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-quarto-links.yml@v3\n    # with:\n    #   paths-ignore: 'chapters/outtakes/'\n    #   target-extensions: '.qmd, .md'\n    #   fail: false\n    #   check-fragments: true                 # also verify each link's #anchor\n    #   partial-globs: 'chapters/*/**'        # unrendered include-only files with no _ prefix\n    #   external-targets: 'algebra.qmd'       # pages a Lua filter repoints at render time\n    #   site-urls: 'https://morrison-lab.github.io/pds/'  # verify anchors on a sibling site\n    #   runs-on: private-runner               # self-hosted runner label (private repositories only)\nSee check-quarto-links.yml in examples/ for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -1228,7 +1228,7 @@
     "href": "reference/check-recall-links.html#permissions",
     "title": "check-recall-links.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -1240,7 +1240,7 @@
     "href": "reference/check-recall-links.html#example",
     "title": "check-recall-links.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-recall-links.yml in your repo.\n# Diff-scoped check: fails a recall div (`::: {.recall}`) that links to no\n# definition. A recall div restates, in the page's notation, a definition made\n# elsewhere, so it links the original `#def-` div.\n# Blocks by default; existing pages never block, since only recall divs a PR\n# touches count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check recall divs link a definition\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-recall-links.yml@v3\n    # with:\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every recall div, not just a PR's\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-recall-links.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-recall-links.yml in your repo.\n# Diff-scoped check: fails a recall div (`::: {.recall}`) that links to no\n# definition. A recall div restates, in the page's notation, a definition made\n# elsewhere, so it links the original `#def-` div.\n# Blocks by default; existing pages never block, since only recall divs a PR\n# touches count.\n# It needs only contents: read, granted on the job.\nname: Check recall divs link a definition\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-recall-links.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn instead of block (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-recall-links.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -1816,7 +1816,7 @@
     "href": "reference/check-search-shortcut.html#permissions",
     "title": "check-search-shortcut.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -1828,7 +1828,7 @@
     "href": "reference/check-search-shortcut.html#example",
     "title": "check-search-shortcut.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-search-shortcut.yml in your repo.\n# Flags a Quarto site whose search opens on Ctrl/Cmd-F or Ctrl/Cmd-S: a\n# website: or book: with no keyboard-shortcut, or a keyboard-shortcut that\n# lists more than \"/\". Fix: under website: (or book:) add\n#   search:\n#     keyboard-shortcut: [\"/\"]\n# Blocking by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check site search shortcut\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-search-shortcut.yml@v3\n    # with:\n    #   globs: '_quarto*.yml */_quarto*.yml'  # config files to read\n    #   paths-ignore: 'docs/**'               # skip known-noisy paths\n    #   fail: true                            # set false to warn only (defaults to true)\nSee examples/check-search-shortcut.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-search-shortcut.yml in your repo.\n# Flags a Quarto site whose search opens on Ctrl/Cmd-F or Ctrl/Cmd-S: a\n# website: or book: with no keyboard-shortcut, or a keyboard-shortcut that\n# lists more than \"/\". Fix: under website: (or book:) add\n#   search:\n#     keyboard-shortcut: [\"/\"]\n# Blocking by default.\n# It needs only contents: read, granted on the job.\nname: Check site search shortcut\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-search-shortcut.yml@v3\n    # with:\n    #   globs: '_quarto*.yml */_quarto*.yml'  # config files to read\n    #   paths-ignore: 'docs/**'               # skip known-noisy paths\n    #   fail: true                            # set false to warn only (defaults to true)\nSee examples/check-search-shortcut.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2020,7 +2020,7 @@
     "href": "reference/check-raw-operatorname.html#permissions",
     "title": "check-raw-operatorname.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2032,7 +2032,7 @@
     "href": "reference/check-raw-operatorname.html#example",
     "title": "check-raw-operatorname.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-raw-operatorname.yml in your repo.\n# Diff-scoped check: flags a raw `\\operatorname{...}` in math on lines a PR\n# adds, and asks for a named semantic macro from the macros library instead\n# (such as `\\len` and `\\lenf{x}`), so each operator name is written one way.\n# Blocks by default; existing pages never block, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check raw operatorname in math\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-raw-operatorname.yml@v3\n    # with:\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-raw-operatorname.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-raw-operatorname.yml in your repo.\n# Diff-scoped check: flags a raw `\\operatorname{...}` in math on lines a PR\n# adds, and asks for a named semantic macro from the macros library instead\n# (such as `\\len` and `\\lenf{x}`), so each operator name is written one way.\n# Blocks by default; existing pages never block, since only added lines count.\n# It needs only contents: read, granted on the job.\nname: Check raw operatorname in math\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-raw-operatorname.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn instead of block (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-raw-operatorname.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2248,7 +2248,7 @@
     "href": "reference/check-self-contained-captions.html#permissions",
     "title": "check-self-contained-captions.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2260,7 +2260,7 @@
     "href": "reference/check-self-contained-captions.html#example",
     "title": "check-self-contained-captions.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-self-contained-captions.yml in your repo.\n# Diff-scoped check: flags a caption that only points to another div when a PR\n# adds a line to its float. Say what the float shows, or add\n# &lt;!-- caption-ref: reason --&gt; in the div.\n# Blocking by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check self-contained captions\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-self-contained-captions.yml@v3\n    # with:\n    #   globs: '*.qmd'                        # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   fail: true                             # set false to warn only (defaults to true)\n    #   whole-tree: true                       # scan every file, not just a PR's additions\nSee examples/check-self-contained-captions.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-self-contained-captions.yml in your repo.\n# Diff-scoped check: flags a caption that only points to another div when a PR\n# adds a line to its float. Say what the float shows, or add\n# &lt;!-- caption-ref: reason --&gt; in the div.\n# Blocking by default.\n# It needs only contents: read, granted on the job.\nname: Check self-contained captions\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-self-contained-captions.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd'                        # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n      # fail: true                             # set false to warn only (defaults to true)\nSee examples/check-self-contained-captions.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2476,7 +2476,7 @@
     "href": "reference/check-quarto-prose.html#permissions",
     "title": "check-quarto-prose.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -2488,7 +2488,7 @@
     "href": "reference/check-quarto-prose.html#example",
     "title": "check-quarto-prose.yml",
     "section": "Example",
-    "text": "Example\nname: Check Quarto prose\non:\n  push: { branches: [main] }\n  pull_request:\n  workflow_dispatch:\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-quarto-prose.yml@v3\n    # with:\n    #   globs: '*.qmd'\n    #   idioms-file: '.github/idioms.txt'\n    #   allow-file: '.github/prose-allow.txt'\n    #   fail: false\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee check-quarto-prose.yml in examples/ for the full caller stub.",
+    "text": "Example\nname: Check Quarto prose\non:\n  pull_request:\n  workflow_dispatch:\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-quarto-prose.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      base-ref: ${{ github.event_name == 'workflow_dispatch' && 'all' || '' }}\n      # globs: '*.qmd'\n      # idioms-file: '.github/idioms.txt'\n      # allow-file: '.github/prose-allow.txt'\n      # fail: false\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee check-quarto-prose.yml in examples/ for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3268,7 +3268,7 @@
     "href": "reference/check-result-titles.html#permissions",
     "title": "check-result-titles.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3280,7 +3280,7 @@
     "href": "reference/check-result-titles.html#example",
     "title": "check-result-titles.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-result-titles.yml in your repo.\n# Diff-scoped check: flags the title of a theorem, lemma, proposition, corollary,\n# or conjecture div when a PR adds it and it is not a declarative sentence stating the\n# result. A customary name may come first, followed by a colon.\n# Fails by default.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check result titles\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-result-titles.yml@v3\n    # with:\n    #   globs: '*.qmd'                         # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   prefixes: 'thm lem prp cor conj'      # div id prefixes of result divs\n    #   fail: false                            # warn instead of block (defaults to true)\n    #   whole-tree: true                       # scan every page, not just a PR's additions\nSee examples/check-result-titles.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-result-titles.yml in your repo.\n# Diff-scoped check: flags the title of a theorem, lemma, proposition, corollary,\n# or conjecture div when a PR adds it and it is not a declarative sentence stating the\n# result. A customary name may come first, followed by a colon.\n# Fails by default.\n# It needs only contents: read, granted on the job.\nname: Check result titles\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-result-titles.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd'                         # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n      # prefixes: 'thm lem prp cor conj'      # div id prefixes of result divs\n      # fail: false                            # warn instead of block (defaults to true)\nSee examples/check-result-titles.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3412,7 +3412,7 @@
     "href": "reference/check-secrets.html#permissions",
     "title": "check-secrets.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3460,7 +3460,7 @@
     "href": "reference/check-secrets.html#example",
     "title": "check-secrets.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-secrets.yml in your repo.\n# Scans the repository's git HISTORY for committed credentials.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check for secrets\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-secrets.yml@v3\n    # with:\n    #   paths-ignore: 'tests/fixtures/,docs/examples/'  # Go regexes, not globs\n    #   allowlist-file: '.github/secrets-allowlist.txt' # regexes to suppress\n    #   config: '.gitleaks.toml'                        # extra rules\n    #   fail: false                                     # warn instead of failing\nSee check-secrets.yml in examples/ for the full caller stub. (Linked to the directory rather than the file, because a blob/main/... link to a capability’s own example 404s on the pull request that introduces it – the file does not exist on main until that PR merges, and check-links rightly fails it. The sibling pages can use the direct form because their targets already landed.)",
+    "text": "Example\n# Copy to .github/workflows/check-secrets.yml in your repo.\n# Scans the repository's git HISTORY for committed credentials.\n# It needs only contents: read, granted on the job.\nname: Check for secrets\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-secrets.yml@v3\n    # with:\n    #   paths-ignore: 'tests/fixtures/,docs/examples/'  # Go regexes, not globs\n    #   allowlist-file: '.github/secrets-allowlist.txt' # regexes to suppress\n    #   config: '.gitleaks.toml'                        # extra rules\n    #   fail: false                                     # warn instead of failing\nSee check-secrets.yml in examples/ for the full caller stub. (Linked to the directory rather than the file, because a blob/main/... link to a capability’s own example 404s on the pull request that introduces it – the file does not exist on main until that PR merges, and check-links rightly fails it. The sibling pages can use the direct form because their targets already landed.)",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3832,7 +3832,7 @@
     "href": "reference/check-redundant-citations.html#permissions",
     "title": "check-redundant-citations.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3844,7 +3844,7 @@
     "href": "reference/check-redundant-citations.html#example",
     "title": "check-redundant-citations.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-redundant-citations.yml in your repo.\n# Diff-scoped check: flags a source cited twice, with the same locator, in one\n# div or passage on lines a PR adds. Cite a source once per div, at the claim it\n# supports. Warns by default; in-text citations and different locators are\n# never flagged.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check redundant citations\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-redundant-citations.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                    # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n    #   fail: true                             # block instead of warn (defaults to false)\n    #   whole-tree: true                       # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-redundant-citations.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-redundant-citations.yml in your repo.\n# Diff-scoped check: flags a source cited twice, with the same locator, in one\n# div or passage on lines a PR adds. Cite a source once per div, at the claim it\n# supports. Warns by default; in-text citations and different locators are\n# never flagged.\n# It needs only contents: read, granted on the job.\nname: Check redundant citations\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-redundant-citations.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                    # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths\n      # fail: true                             # block instead of warn (defaults to false)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-redundant-citations.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3940,7 +3940,7 @@
     "href": "reference/check-self-credits.html#permissions",
     "title": "check-self-credits.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -4948,7 +4948,7 @@
     "href": "reference/check-r-head.html#permissions",
     "title": "check-r-head.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -4960,7 +4960,7 @@
     "href": "reference/check-r-head.html#example",
     "title": "check-r-head.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-r-head.yml in your repo.\n# Diff-scoped check: flags an R statement that prints a dataset through head(),\n# such as `head(df)` or `df |&gt; head()`, in a data div (a `_dat-*` subfile or a\n# `#dat-` div), on lines a PR adds. The chunk prints the data frame itself, and\n# the format's df-print decides how much each reader sees.\n# Blocks by default; existing pages never block, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check printed head() in data divs\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-r-head.yml@v3\n    # with:\n    #   data-files: '_dat-*'                    # base-name patterns of data subfiles\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-r-head.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-r-head.yml in your repo.\n# Diff-scoped check: flags an R statement that prints a dataset through head(),\n# such as `head(df)` or `df |&gt; head()`, in a data div (a `_dat-*` subfile or a\n# `#dat-` div), on lines a PR adds. The chunk prints the data frame itself, and\n# the format's df-print decides how much each reader sees.\n# Blocks by default; existing pages never block, since only added lines count.\n# It needs only contents: read, granted on the job.\nname: Check printed head() in data divs\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-r-head.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # data-files: '_dat-*'                    # base-name patterns of data subfiles\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn instead of block (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-r-head.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5704,7 +5704,7 @@
     "href": "reference/check-proof-statements.html#permissions",
     "title": "check-proof-statements.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -5716,7 +5716,7 @@
     "href": "reference/check-proof-statements.html#example",
     "title": "check-proof-statements.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-proof-statements.yml in your repo.\nname: Check proof statements\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-proof-statements.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-proof-statements.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-proof-statements.yml in your repo.\nname: Check proof statements\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-proof-statements.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # fail: false                             # warn instead of block (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-proof-statements.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -7351,7 +7351,7 @@
     "href": "reference/check-phi.html#permissions",
     "title": "check-phi.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -7363,7 +7363,7 @@
     "href": "reference/check-phi.html#example",
     "title": "check-phi.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-phi.yml in your repo.\n# Scans pull requests for content that looks like Protected Health Information\n# (SSNs, medical record numbers, dates of birth, study/participant identifier\n# literals, PHI column headers in data\n# files). On PRs only the added lines are scanned; on push the whole tree is.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check for PHI\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-phi.yml@v3\n    # with:\n    #   detectors: 'ssn,mrn,dob,csv_phi_header,study_id,phone,email'  # add phone/email\n    #   paths-ignore: 'tests/testthat/fixtures/*,docs/*'      # skip known-safe paths\n    #   allowlist-file: '.github/phi-allowlist.txt'           # regexes to suppress\n    #   fail: false                                           # warn instead of failing\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\n#\n# Suppressing false positives:\n#   - Add a `phi-allow` comment on the offending line, or\n#   - List a regex matching the synthetic value in the allowlist file\n#     (defaults to .github/phi-allowlist.txt when present).\nSee examples/check-phi.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-phi.yml in your repo.\n# Scans pull requests for content that looks like Protected Health Information\n# (SSNs, medical record numbers, dates of birth, study/participant identifier\n# literals, PHI column headers in data\n# files). On PRs only the added lines are scanned; on push the whole tree is.\n# It needs only contents: read, granted on the job.\nname: Check for PHI\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-phi.yml@v3\n    # with:\n    #   detectors: 'ssn,mrn,dob,csv_phi_header,study_id,phone,email'  # add phone/email\n    #   paths-ignore: 'tests/testthat/fixtures/*,docs/*'      # skip known-safe paths\n    #   allowlist-file: '.github/phi-allowlist.txt'           # regexes to suppress\n    #   fail: false                                           # warn instead of failing\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\n#\n# Suppressing false positives:\n#   - Add a `phi-allow` comment on the offending line, or\n#   - List a regex matching the synthetic value in the allowlist file\n#     (defaults to .github/phi-allowlist.txt when present).\nSee examples/check-phi.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -7555,7 +7555,7 @@
     "href": "reference/check-prose-math-relations.html#permissions",
     "title": "check-prose-math-relations.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -7567,7 +7567,7 @@
     "href": "reference/check-prose-math-relations.html#example",
     "title": "check-prose-math-relations.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-prose-math-relations.yml in your repo.\n# Diff-scoped check: flags a sentence whose relation word disagrees with the\n# display it introduces, such as \"proportional to\" before a display with no\n# \\propto, or \"approximately\" before one with no \\approx.\n# Warns by default; existing pages never warn, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check that prose names the relation its math shows\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-prose-math-relations.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths\n    #   macros-file: latex-macros/macros.qmd    # relation macros such as \\dsim\n    #   submodule-paths: latex-macros           # only this submodule, beside a private one\n    #   fail: true                              # block instead of warn (defaults to false)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-prose-math-relations.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-prose-math-relations.yml in your repo.\n# Diff-scoped check: flags a sentence whose relation word disagrees with the\n# display it introduces, such as \"proportional to\" before a display with no\n# \\propto, or \"approximately\" before one with no \\approx.\n# Warns by default; existing pages never warn, since only added lines count.\n# It needs only contents: read, granted on the job.\nname: Check that prose names the relation its math shows\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-prose-math-relations.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths\n      # macros-file: latex-macros/macros.qmd    # relation macros such as \\dsim\n      # submodule-paths: latex-macros           # only this submodule, beside a private one\n      # fail: true                              # block instead of warn (defaults to false)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-prose-math-relations.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -7999,7 +7999,7 @@
     "href": "reference/check-prose-symbols.html#permissions",
     "title": "check-prose-symbols.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -8011,7 +8011,7 @@
     "href": "reference/check-prose-symbols.html#example",
     "title": "check-prose-symbols.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-prose-symbols.yml in your repo.\n# Diff-scoped check: flags a quantity named in prose with no symbol\n# (the prediction, the fitted model, the variance, ...) in a definition or\n# result div, on lines a PR adds (psw: pair each term with its symbol).\n# Warn-only by default; existing pages never warn, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check prose quantity names paired with symbols\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-prose-symbols.yml@v3\n    # with:\n    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n    #   prefixes: 'def thm lem prp cor exm'     # div id prefixes to examine\n    #   fail: true                              # block instead of warn (defaults to false)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-prose-symbols.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-prose-symbols.yml in your repo.\n# Diff-scoped check: flags a quantity named in prose with no symbol\n# (the prediction, the fitted model, the variance, ...) in a definition or\n# result div, on lines a PR adds (psw: pair each term with its symbol).\n# Warn-only by default; existing pages never warn, since only added lines count.\n# It needs only contents: read, granted on the job.\nname: Check prose quantity names paired with symbols\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-prose-symbols.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths\n      # prefixes: 'def thm lem prp cor exm'     # div id prefixes to examine\n      # fail: true                              # block instead of warn (defaults to false)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-prose-symbols.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11035,7 +11035,7 @@
     "href": "reference/check-precedence-parens.html#permissions",
     "title": "check-precedence-parens.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read (the default), so no permissions: block is needed.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -11047,7 +11047,7 @@
     "href": "reference/check-precedence-parens.html#example",
     "title": "check-precedence-parens.yml",
     "section": "Example",
-    "text": "Example\n# Copy to .github/workflows/check-precedence-parens.yml in your repo.\n# Diff-scoped check: flags math on lines a PR adds that leaves the precedence\n# of a logical connective implicit, such as `x \\in A \\lor x \\in B` (write\n# `(x \\in A) \\lor (x \\in B)`) or `P \\land Q \\lor R`.\n# Blocks by default; existing pages never block, since only added lines count.\n# Only contents:read is needed (the default), so no permissions block is required.\nname: Check that math parenthesizes around logical connectives\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\njobs:\n  check:\n    uses: Morrison-Lab/gha/.github/workflows/check-precedence-parens.yml@v3\n    # with:\n    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n    #   paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths\n    #   fail: false                             # warn instead of block (defaults to true)\n    #   whole-tree: true                        # scan every line, not just a PR's additions\n    #   runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-precedence-parens.yml for the full caller stub.",
+    "text": "Example\n# Copy to .github/workflows/check-precedence-parens.yml in your repo.\n# Diff-scoped check: flags math on lines a PR adds that leaves the precedence\n# of a logical connective implicit, such as `x \\in A \\lor x \\in B` (write\n# `(x \\in A) \\lor (x \\in B)`) or `P \\land Q \\lor R`.\n# Blocks by default; existing pages never block, since only added lines count.\n# It needs only contents: read, granted on the job.\nname: Check that math parenthesizes around logical connectives\n\non:\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  check:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/check-precedence-parens.yml@v3\n    with:\n      # A manual run has no PR to diff against; make it report the whole tree.\n      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}\n      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)\n      # paths-ignore: 'mds/**,notes/**'         # skip submodules and known-noisy paths\n      # fail: false                             # warn instead of block (defaults to true)\n      # runs-on: private-runner                # self-hosted runner label (private repositories only)\nSee examples/check-precedence-parens.yml for the full caller stub.",
     "crumbs": [
       "Overview",
       "Reference",
