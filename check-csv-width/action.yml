@@ -1,0 +1,60 @@
+name: Check CSV row widths
+description: >-
+  Diff-scoped check that reads each CSV file a pull request changes and flags
+  a row whose field count differs from the header's, such as a row with an
+  unquoted comma (gha#1801). Blocks by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only files changed since this ref are read.
+      On a pull request the reusable workflow passes `HEAD^1`, the base tip
+      GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      report files the pull request left alone.
+    default: ''
+  whole-tree:
+    description: >-
+      Read every CSV file the globs match, instead of only those changed since
+      base-ref. Use it to measure a repository; `base-ref` is ignored when
+      this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of the files to read. Git pathspecs match
+      at any depth, so this is recursive by default. A matching file whose
+      name does not end in `.csv` is not read.
+    default: '*.csv'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip, such as
+      an export that starts with title rows. Supports `*`, `?`, and recursive
+      `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a row is not as wide as its header (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check CSV row widths
+      shell: bash
+      env:
+        CSVW_BASE_REF: ${{ inputs.base-ref }}
+        CSVW_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CSVW_GLOBS: ${{ inputs.globs }}
+        CSVW_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CSVW_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-csv-width.py"

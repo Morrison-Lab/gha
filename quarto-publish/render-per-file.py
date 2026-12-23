@@ -27,6 +27,10 @@ PER_FILE_SHARD, of the form `I/N`, renders only shard I of N (gha#1420):
 the files that declare a wanted format are dealt out in turn, so N jobs
 running the same command with I = 1 .. N render each file once between them.
 A shard that is dealt no file renders nothing and succeeds.
+
+PER_FILE_PAGES names a file listing the pages, relative to PROJECT_DIR and one
+per line, that an incremental publish renders (gha#1989). Only those render,
+and it is no error when none of them declares a wanted format.
 """
 import importlib.util
 import os
@@ -61,6 +65,10 @@ def main(argv):
     else:
         config = project_config(project)
         inputs = project_inputs(project, config)
+    pages_file = os.environ.get("PER_FILE_PAGES", "").strip()
+    if pages_file:
+        planned = set(pathlib.Path(pages_file).read_text(encoding="utf-8").splitlines())
+        inputs = [path for path in inputs if os.path.relpath(path, project) in planned]
     shard_text = os.environ.get("PER_FILE_SHARD", "").strip()
     shard, shards = 1, 1
     if shard_text:
@@ -128,6 +136,9 @@ def main(argv):
                 handle.write(summary)
     if rendered == 0 and skipped and matched == set(wanted):
         print(f"Skipped {skipped} redirect-stub render(s); nothing else matched.")
+        return 0
+    if rendered == 0 and pages_file:
+        print("No changed page declares these formats; nothing to render.")
         return 0
     if rendered == 0:
         print("::error::per-file-formats matched no file; check the format names.")

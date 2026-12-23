@@ -129,6 +129,69 @@ inputs:
       the same `render-profile` as the preview. Saved only on success, since
       a failed render leaves a mixed output directory.
     default: 'false'
+  incremental:
+    description: >-
+      Render only the pages that changed since the last publish, onto that
+      publish's output directory, `_freeze` and `.quarto` (gha#1989). Implies
+      `incremental-cache`, which saves them. The whole site renders on a
+      `schedule` or `workflow_dispatch` event, when no cache is found, and
+      when `preview/plan-incremental-render.py` finds a change that reaches
+      other pages: configuration or another of `incremental-full-render-paths`,
+      a new or deleted page, a changed front matter or title, a book, a file no
+      page is known to read, or more than `incremental-max-pages` pages.
+      Between full renders, the number inside an unchanged page's link to
+      another page can be old, so give the caller a weekly `schedule`. The
+      project's `pre-render` and `post-render` scripts run once for each page.
+      Cannot be combined with `skip-project-render`.
+    default: 'false'
+  incremental-full-render-paths:
+    description: >-
+      Newline-separated globs (against the repo-relative path; a trailing `/`
+      matches a directory) that force the full render when `incremental` sees
+      them change. The same default as the preview's.
+    default: |
+      _quarto*.yml
+      _extensions/
+      filters/
+      *.scss
+      *.css
+      *.lua
+      *.bib
+      *.csl
+      renv.lock
+      latex-macros
+      macros/
+      tools/
+      .gitmodules
+  incremental-ignore-paths:
+    description: >-
+      Newline-separated globs for changed paths that affect no page, so
+      `incremental` skips them instead of falling back to a full render. The
+      same default as the preview's.
+    default: |
+      .github/
+      .claude/
+      .gitignore
+      AGENTS.md
+      CLAUDE.md
+      README.md
+      LICENSE*
+  incremental-max-pages:
+    description: >-
+      Changed-page count above which `incremental` renders the whole site,
+      since one `quarto render` per page costs more than one of everything.
+    default: '15'
+  incremental-xref-index-command:
+    description: >-
+      Shell command that writes an index of the page each id lives on to the
+      path in `$XREF_INDEX_OUT`, as in the preview: `incremental` then also
+      renders each page that refers to an id that moved (gha#2143).
+    default: ''
+  incremental-xref-index:
+    description: >-
+      Path, relative to `path`, of the index that the site's own render
+      writes, used with `incremental-xref-index-command`.
+    default: '.quarto/site-xrefs.json'
   freeze-cache-save-on-failure:
     description: >-
       Also save the _freeze directory when the render step fails, so a re-run
@@ -478,9 +541,28 @@ runs:
           echo "::notice::setup-julia is true but the R package JuliaCall is not installed, so knitr cannot run {julia} chunks; add it to r-packages (any::JuliaCall) if pages need that."
         fi
 
+    # The last publish's freeze, site and project state, one cache so they
+    # come from one commit. A scheduled or hand-started run restores nothing
+    # here, so it renders the whole site and clears any drift (gha#1989).
+    - name: Restore incremental render cache
+      id: restore-incremental
+      if: >-
+        inputs.incremental == 'true' && github.event_name != 'schedule' &&
+        github.event_name != 'workflow_dispatch'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: |
+          ${{ inputs.path }}/_freeze
+          ${{ inputs.path }}/${{ inputs.output-dir }}
+          ${{ inputs.path }}/.quarto
+        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
+        restore-keys: |
+          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-
+          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
+
     - name: Restore Quarto freeze
       id: restore-freeze
-      if: inputs.freeze-cache == 'true'
+      if: inputs.freeze-cache == 'true' && steps.restore-incremental.outputs.cache-matched-key == ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
@@ -493,14 +575,37 @@ runs:
     # pages whose own file, included subfiles or data files changed since the
     # restored cache was rendered, so the published site never serves them.
     - name: Prune frozen results of changed pages
-      if: steps.restore-freeze.outputs.cache-matched-key != ''
+      if: steps.restore-freeze.outputs.cache-matched-key != '' || steps.restore-incremental.outputs.cache-matched-key != ''
       shell: bash
       env:
         PROJECT_DIR: ${{ inputs.path }}
-        MATCHED_KEY: ${{ steps.restore-freeze.outputs.cache-matched-key }}
+        MATCHED_KEY: ${{ steps.restore-freeze.outputs.cache-matched-key || steps.restore-incremental.outputs.cache-matched-key }}
         PAGE_DEPENDENCIES: ${{ inputs.page-dependencies }}
         SCRIPT: ${{ github.action_path }}/../preview/prune-stale-freeze.py
       run: python3 "$SCRIPT"
+
+    # The preview's planner, with the checks a published site needs on top.
+    - name: Plan the incremental render
+      id: plan-incremental
+      if: inputs.incremental == 'true'
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        MATCHED_KEY: ${{ steps.restore-incremental.outputs.cache-matched-key }}
+        RENDER_PROFILE: ${{ inputs.render-profile }}
+        FULL_PATTERNS: ${{ inputs.incremental-full-render-paths }}
+        IGNORE_PATTERNS: ${{ inputs.incremental-ignore-paths }}
+        PAGE_DEPENDENCIES: ${{ inputs.page-dependencies }}
+        XREF_INDEX_COMMAND: ${{ inputs.incremental-xref-index-command }}
+        XREF_INDEX: ${{ inputs.incremental-xref-index }}
+        MAX_PAGES: ${{ inputs.incremental-max-pages }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        WHOLE_SITE: 'true'
+        # The caller's workflow file holds the formats and packages, so a
+        # change to it renders everything, though `.github/` is ignored.
+        CALLER_WORKFLOW: ${{ github.workflow_ref }}
+        SCRIPT: ${{ github.action_path }}/../preview/plan-incremental-render.sh
+      run: bash "$SCRIPT"
 
     - name: Use reticulate's managed uv environment
       shell: bash
@@ -551,6 +656,8 @@ runs:
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
         PER_FILE_SHARD: ${{ inputs.per-file-shard }}
         SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
+        INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
+        INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         PER_FILE_SCRIPT: ${{ github.action_path }}/render-per-file.py
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/redirect-stubs.py
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
@@ -575,6 +682,8 @@ runs:
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
         PER_FILE_SHARD: ${{ inputs.per-file-shard }}
         SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
+        INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
+        INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         FAIL_ON_WARN: ${{ inputs.fail-on-render-warning }}
         ALLOW_PATTERNS: ${{ inputs.allow-render-warnings }}
         FORBID_PATTERNS: ${{ inputs.forbid-log-patterns }}
@@ -603,7 +712,7 @@ runs:
         key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.sha }}-${{ github.run_attempt }}
 
     - name: Save incremental render cache
-      if: success() && inputs.incremental-cache == 'true'
+      if: success() && (inputs.incremental-cache == 'true' || inputs.incremental == 'true')
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: |
