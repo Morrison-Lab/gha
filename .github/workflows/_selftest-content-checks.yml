@@ -4944,6 +4944,179 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-fng || true
           rm -rf _ci-fng
+  # check-nav-sync is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-nav-sync@v3` does not resolve until the tag
+  # slides past the merge. Exercise the local composite directly. The unit
+  # tests cover the comparison; the composite calls below prove action.yml
+  # wires each input through to the script.
+  nav-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-nav-sync unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 -r content-checks/requirements.txt
+          python3 -m pytest check-nav-sync/tests/ -v
+      # This repository's site has no menus, so stage one whose sidebar has a
+      # page that its menu lacks.
+      - name: Stage a site whose lists differ
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-nav-sync
+          printf '%s\n' 'website:' '  navbar:' '    left:' '      - text: Sets' '        menu: [a.qmd]' \
+            '  sidebar:' '    contents:' '      - section: Sets' '        contents: [a.qmd, b.qmd]' \
+            > _ci-nav-sync/_quarto.yml
+      - name: Check the staged site with the default fail, expecting a failure
+        id: nav-sync-expected-failure
+        continue-on-error: true
+        uses: ./check-nav-sync
+        with:
+          config: '_ci-nav-sync/_quarto.yml'
+      - name: Assert the failing call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.nav-sync-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-nav-sync on a staged site to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no config the default files are read, and the repository's root has
+      # neither, so the call must fail rather than pass over nothing.
+      - name: Check with the default config, expecting a failure
+        id: nav-sync-no-config
+        continue-on-error: true
+        uses: ./check-nav-sync
+      - name: Assert the call with no config file failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.nav-sync-no-config.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-nav-sync with no config file to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # Each of these must pass over the same staged site, so each proves its
+      # input reached the script.
+      - name: Check again with the page ignored
+        uses: ./check-nav-sync
+        with:
+          config: '_ci-nav-sync/_quarto.yml'
+          ignore: 'b.qmd'
+      - name: Check the staged site warn-only
+        uses: ./check-nav-sync
+        with:
+          config: '_ci-nav-sync/_quarto.yml'
+          fail: 'false'
+      - name: Remove the staged site
+        if: always()
+        shell: bash
+        run: rm -rf _ci-nav-sync
+  # check-errata-label is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-errata-label@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly. The unit
+  # tests cover the rules; the composite calls below prove action.yml wires
+  # each input through to the script.
+  errata-label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-errata-label unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-errata-label/tests/ -v
+      # Diff-scoped against HEAD, this edit is an uncommitted change.
+      - name: Edit a page
+        shell: bash
+        run: printf '\nAn added sentence.\n' >> website/reference/check-errata-label.qmd
+      - name: Check with no line, expecting a failure
+        id: errata-no-line
+        continue-on-error: true
+        uses: ./check-errata-label
+        with:
+          base-ref: HEAD
+          content-paths: 'website/reference/check-errata-label.qmd'
+      - name: Assert that call failed (errata-no-line)
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.errata-no-line.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-errata-label to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check with a correction and no label, expecting a failure
+        id: errata-no-label
+        continue-on-error: true
+        uses: ./check-errata-label
+        with:
+          base-ref: HEAD
+          content-paths: 'website/reference/check-errata-label.qmd'
+          pr-body: 'Errata: [Page](https://example.org/a.html): a fixed sign.'
+      - name: Assert that call failed (errata-no-label)
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.errata-no-label.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-errata-label to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # Each of these must pass over the same edit, so each proves its input
+      # reached the script.
+      - name: Check with a correction and another label
+        uses: ./check-errata-label
+        with:
+          base-ref: HEAD
+          content-paths: 'website/reference/check-errata-label.qmd'
+          pr-body: 'Errata: [Page](https://example.org/a.html): a fixed sign.'
+          pr-labels: '["corrected"]'
+          label: corrected
+      - name: Check with the page skipped by the default content-paths
+        uses: ./check-errata-label
+        with:
+          base-ref: HEAD
+      - name: Check with the page ignored
+        uses: ./check-errata-label
+        with:
+          base-ref: HEAD
+          content-paths: 'website/reference/check-errata-label.qmd'
+          paths-ignore: 'website/**'
+      - name: Check warn-only
+        uses: ./check-errata-label
+        with:
+          base-ref: HEAD
+          content-paths: 'website/reference/check-errata-label.qmd'
+          fail: 'false'
+      - name: Check with no base, expecting a skip
+        uses: ./check-errata-label
+        with:
+          content-paths: 'website/reference/check-errata-label.qmd'
   # check-search-shortcut is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-search-shortcut@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The

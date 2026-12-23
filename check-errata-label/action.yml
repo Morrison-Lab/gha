@@ -1,0 +1,62 @@
+name: Check that corrections carry the errata label
+description: >-
+  Fails a pull request that edits a published page and does not say whether
+  it corrects an error. A correction needs the `errata` label and an
+  `Errata: [Page](https://...): what changed.` line in the description, which
+  a site's Corrections page is built from. Any other edit needs
+  `Errata: none: <reason>` (gha#2527). A new page, moved text, and a change to
+  links or line breaks alone are not edits. Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against. On a pull request the reusable workflow
+      passes `HEAD^1`. Needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed the check is skipped
+      with a warning.
+    default: ''
+  pr-body:
+    description: The pull request's description, read for the `Errata:` lines.
+    default: ''
+  pr-labels:
+    description: The names of the pull request's labels, as a JSON list.
+    default: '[]'
+  label:
+    description: The label of a pull request that corrects an error.
+    default: errata
+  content-paths:
+    description: >-
+      Comma/newline-separated globs of the published pages and the subfiles
+      they include.
+    default: 'chapters/**/*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when the label or the line is missing (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check that corrections carry the errata label
+      shell: bash
+      env:
+        ERRL_BASE_REF: ${{ inputs.base-ref }}
+        ERRL_PR_BODY: ${{ inputs.pr-body }}
+        ERRL_PR_LABELS: ${{ inputs.pr-labels }}
+        ERRL_LABEL: ${{ inputs.label }}
+        ERRL_CONTENT_PATHS: ${{ inputs.content-paths }}
+        ERRL_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        ERRL_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-errata-label.py"

@@ -1,0 +1,120 @@
+---
+title: "check-errata-label.yml"
+---
+
+Blocking check that fails a pull request
+which edits a published page
+and does not say whether it corrects an error.
+It is for a course site with a Corrections page,
+which lists the merged pull requests that carry the `errata` label,
+such as the page that
+[csci201#204](https://github.com/Morrison-Lab/csci201/pull/204) adds.
+A fix merged without the label never reaches that page
+([gha#2527](https://github.com/Morrison-Lab/gha/issues/2527)).
+
+## What to write
+
+A pull request that corrects an error in a published page
+carries the `errata` label,
+and has one line in its description for each corrected page:
+
+```markdown
+Errata: [Sets](https://morrison-lab.github.io/mcs/chapters/sets.html): the sign in the last step was wrong.
+```
+
+Any other pull request that edits a page says why it corrects nothing,
+and has no label:
+
+```markdown
+Errata: none: an added example
+```
+
+The reason is required.
+The label and a correction line go together,
+so the check fails a pull request that has only one of them,
+even when it edits no page.
+A line inside an HTML comment or a code block does not count.
+
+Reviewers: read the reason after `Errata: none`,
+since the check cannot tell a correction from a rewording.
+
+## What counts as an edit
+
+A file that matches `content-paths` is edited
+when the pull request changes its words,
+or a line of its code, where order and indentation count too.
+A subfile, whose name starts with `_`, is part of a page.
+So a new or deleted subfile counts, and so does an include of another file.
+These changes do not count:
+
+- a new page, or a deleted one;
+- text that moves from one file to another in the same pull request,
+  with the include that brings it in;
+- a renamed file;
+- a link whose text stays the same, so correct a wrong link by hand
+  with the label and the line;
+- an HTML comment;
+- a change to the line breaks or spaces of prose.
+
+## Scope
+
+The check compares the pull request with its merge base.
+With no `base-ref` it skips, and when the diff cannot be computed
+(a shallow clone, an unresolvable ref) it skips with a warning.
+It reads the description and the labels as they are now,
+so a re-run sees an edit made after the run started.
+
+[`content-checks`](content-checks.qmd) does not run this check.
+A site opts in with its own caller.
+
+## Inputs
+
+| Input          | Type    | Default           | Description |
+| -------------- | ------- | ----------------- | ----------- |
+| `label`        | string  | `errata`          | The label of a pull request that corrects an error. |
+| `content-paths` | string | `'chapters/**/*.qmd'` | Comma- or newline-separated globs of the published pages and the subfiles they include. |
+| `paths-ignore` | string  | `''`              | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `true`            | Fail the workflow when the label or the line is missing. Set `false` for warning annotations only. |
+| `python-version` | string | `'3.x'`          | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+`contents: read`, and `pull-requests: read` for the current description
+and labels.
+Both are granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-errata-label.yml in a course site that has a
+# Corrections page. Blocking check: a PR that edits a published page either
+# has the `errata` label and an "Errata: [Page](https://...): what changed."
+# line in its description, or says "Errata: none: <reason>" there.
+# `edited`, `labeled` and `unlabeled` run it again when those change.
+# Needs contents: read and pull-requests: read.
+name: Check that corrections carry the errata label
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: Morrison-Lab/gha/.github/workflows/check-errata-label.yml@v3
+    # with:
+    #   content-paths: 'chapters/**/*.qmd'  # published pages and their subfiles
+    #   paths-ignore: 'chapters/drafts/**'  # pages that no reader sees yet
+    #   label: errata                       # the label of a correction
+    #   fail: false                         # warn only (defaults to true)
+```
+
+See
+[`examples/check-errata-label.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-errata-label.yml)
+for the full caller stub.
