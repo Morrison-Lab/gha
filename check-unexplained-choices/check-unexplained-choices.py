@@ -24,8 +24,13 @@ What is not flagged:
 - a code line starting with ``#`` (a comment or a ``#|`` chunk option);
 - a line carrying ``<!-- check-unexplained-choices: allow -->``.
 
-Only binning is recognized, because a choice that needs no reason (a seed in a
-plain simulation) would make a failing check noisy.
+Only binning is recognized by default, because a choice that needs no reason (a
+seed in a plain simulation) would make a failing check noisy.
+
+``UAC_MODEL_SETTINGS=true`` also reads a number given to a model setting, as in
+``LogisticRegression(C=1e6)`` (gha#1428; ``model_settings.py`` lists the names).
+Those findings only warn, whatever ``UAC_FAIL`` says, since the notes
+repositories have not been measured.
 
 Design notes, in the model of ``check-unexplained-contrasts``:
 
@@ -45,6 +50,7 @@ Configuration (environment variables, set by the composite action):
   UAC_FAIL          "true" => error annotations and a failing exit
                     (the default); "false" => warnings only.
   UAC_WHOLE_TREE    "true" => scan every tracked matching file in full.
+  UAC_MODEL_SETTINGS  "true" => also warn about unexplained model settings.
 """
 
 import os
@@ -56,6 +62,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import model_settings  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -96,6 +104,7 @@ HEADING_RE = re.compile(r"^#{1,6}\s")
 class Finding(NamedTuple):
     line: int
     phrase: str
+    model_setting: bool = False
 
 
 class _Unit:
@@ -130,14 +139,18 @@ def strip_comment(raw: str, in_comment: bool) -> Tuple[str, bool]:
     return "".join(out), in_comment
 
 
-def scan_choices(lines: List[str]) -> List[Finding]:
-    """Choices in code whose unit (outer div, or section) has no reason prose."""
+def scan_choices(lines: List[str], settings: bool = False) -> List[Finding]:
+    """Choices in code whose unit (outer div, or section) has no reason prose.
+
+    ``settings`` also reads the numbers given to model settings.
+    """
     findings: List[Finding] = []
     section = _Unit()
     depth = 0
     outer = _Unit()
     fence: Optional[Tuple[str, int]] = None
     in_math = in_comment = False
+    chunk = model_settings.Settings()
     for idx, original in enumerate(lines):
         raw = original
         if fence is None:
@@ -150,13 +163,16 @@ def scan_choices(lines: List[str]) -> List[Finding]:
                 fence = None
                 continue
             code = raw.strip()
+            named = chunk.read(code) if settings else []
             if code and not code.startswith("#") and ALLOW_MARKER not in original:
                 hit = CHOICE_RE.search(code)
                 if hit:
                     unit.hits.append(Finding(idx + 1, hit.group(1).strip("( =")))
+                unit.hits += [Finding(idx + 1, name, True) for name in dict.fromkeys(n for _, n in named)]
             continue
         if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence = (m.group(1)[0], len(m.group(1)))
+            chunk = model_settings.Settings()
             continue
         if raw.count("$$") % 2 == 1:
             in_math = not in_math
@@ -184,8 +200,9 @@ def scan_choices(lines: List[str]) -> List[Finding]:
     return sorted(findings)
 
 
-def format_message(phrase: str) -> str:
-    return (f"Analysis choice (`{phrase}`) with no reason in the prose of its "
+def format_message(phrase: str, model_setting: bool = False) -> str:
+    kind = "Model setting" if model_setting else "Analysis choice"
+    return (f"{kind} (`{phrase}`) with no reason in the prose of its "
             f"figure, example or section. Fix: {ADVICE}")
 
 
@@ -201,7 +218,7 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool) -> Report:
+              whole_tree: bool, settings: bool = False) -> Report:
     """Scan files with an added line since ``base_ref``, or all when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
@@ -236,7 +253,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             continue
         files += 1
         keep = wanted[rel]
-        for found in scan_choices(content):
+        for found in scan_choices(content, settings):
             if keep is None or found.line in keep:
                 findings.append((rel, found))
     return Report(findings, files, False)
@@ -250,7 +267,9 @@ def main() -> int:
     fail = diffscope.env_flag("UAC_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("UAC_WHOLE_TREE", False)
 
-    report = run_check(base_ref, globs, ignores, whole_tree)
+    settings = diffscope.env_flag("UAC_MODEL_SETTINGS", False)
+
+    report = run_check(base_ref, globs, ignores, whole_tree, settings)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -262,14 +281,15 @@ def main() -> int:
 
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.files} file(s) (scope: {scope}).")
-    severity = "error" if fail else "warning"
+    blocking = [found for _, found in report.findings if fail and not found.model_setting]
     for rel, found in report.findings:
-        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase)}")
+        severity = "error" if found in blocking else "warning"
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase, found.model_setting)}")
     if not report.findings:
         print("No unexplained analysis choice found.")
         return 0
     print(f"\n{len(report.findings)} unexplained analysis choice(s).")
-    return 1 if fail else 0
+    return 1 if blocking else 0
 
 
 if __name__ == "__main__":
