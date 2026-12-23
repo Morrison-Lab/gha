@@ -2788,6 +2788,9 @@ jobs:
       - name: Run prep-diff workspace tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-opencode-prep-diff-tests.sh
+      - name: Run head commit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-opencode-head-sha-tests.sh
       - name: Run verdict support tests
         shell: bash
         run: |

@@ -171,6 +171,7 @@ website:
           - reference/check-definition-equations.qmd
           - reference/check-hybrid-sentences.qmd
           - reference/check-joined-clauses.qmd
+          - reference/check-back-references.qmd
           - reference/check-inline-examples.qmd
           - reference/check-equation-runs.qmd
           - reference/check-hardcoded-values.qmd

@@ -7,6 +7,7 @@ The script's name has a hyphen, so load it by path.
 """
 
 import importlib.util
+import subprocess
 from pathlib import Path
 
 _DIR = Path(__file__).resolve().parent.parent
@@ -71,6 +72,15 @@ def test_short_side_passes():
 def test_min_words_is_configurable():
     assert len(msgs("Proofs are hard; they take practice.")) == 1
     assert msgs("Proofs are hard; they take practice.", min_words=4) == []
+
+
+def test_min_words_reaches_the_files(tmp_path, monkeypatch):
+    (tmp_path / "p.qmd").write_text("Proofs are hard; they take practice.\n")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+    assert len(jc.run_check("", ["*.qmd"], [], True, 3).findings) == 1
+    assert jc.run_check("", ["*.qmd"], [], True, 4).findings == []
 
 
 def test_two_sentences_pass():
