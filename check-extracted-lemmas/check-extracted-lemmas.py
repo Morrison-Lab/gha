@@ -27,8 +27,8 @@ The check follows ``{{< include ... >}}`` lines, so a page is read in the order 
 reader sees it. It is a heuristic that blocks by default (gha#1480), and
 ``<!-- lemma-ok: reason -->`` in the body exempts it.
 
-A body is checked when the diff adds a line inside it, or always with
-``EL_WHOLE_TREE=true``. No base-ref means the run is skipped.
+A body is checked when the diff adds a line inside it that was not moved there
+from elsewhere, or always with ``EL_WHOLE_TREE=true``. No base-ref means the run is skipped.
 
 Configuration (environment variables, set by the composite action):
   EL_BASE_REF      Git ref/SHA to diff against; empty and not whole-tree => skip.
@@ -269,10 +269,8 @@ def check_page(stream: Stream, touched: Optional[Dict[str, Set[int]]]) -> List[F
 # -- Git plumbing ------------------------------------------------------------
 
 def added_nonblank(diff: str) -> Dict[str, Set[int]]:
-    """Added, non-blank line numbers per path."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: {n for n, text in lines.items() if text.strip()}
-            for path, lines in added.items()}
+    """New line numbers per path, blank and moved ones left out."""
+    return diffscope.new_lines(diff)
 
 
 class Report(NamedTuple):

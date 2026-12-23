@@ -31,7 +31,7 @@ Configuration (environment variables, set by the composite action):
 import os
 import re
 import sys
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -99,14 +99,20 @@ def bare_answers(lines: List[str]) -> List[Tuple[int, str]]:
     return found
 
 
-def added_lines(diff: str) -> Dict[str, Set[int]]:
-    """Added line numbers per path from ``git diff -U0`` output."""
-    added, _deleted = diffscope.parse_diff(diff)
-    return {path: set(numbered) for path, numbered in added.items()}
+def is_moved(lines: List[str], number: int, keep: diffscope.AddedLines) -> bool:
+    """Whether the diff moves line ``number`` together with the line above it.
+
+    "Yes." reads the same in every solution, so its own text being deleted
+    elsewhere says nothing.
+    """
+    above = number - 1
+    while above > 1 and not lines[above - 1].strip():
+        above -= 1
+    return keep.moved(lines, max(above, 1), number)
 
 
 def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
-                 ) -> Optional[Dict[str, Optional[Set[int]]]]:
+                 ) -> Optional[Dict[str, Optional[diffscope.AddedLines]]]:
     """Files to scan, each with its added lines (None = every line)."""
     if whole_tree:
         paths = diffscope.git_paths(["ls-files", "--", *globs])
@@ -118,7 +124,7 @@ def wanted_lines(base_ref: str, globs: List[str], whole_tree: bool
         return None
     diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
                               base.strip(), "--", *globs])
-    return None if diff is None else added_lines(diff)
+    return None if diff is None else diffscope.added_blocks(diff)
 
 
 _flag = diffscope.env_flag
@@ -146,7 +152,7 @@ def main() -> int:
             continue
         keep = wanted[rel]
         for number, text in bare_answers(lines):
-            if keep is None or number in keep:
+            if keep is None or (number in keep and not is_moved(lines, number, keep)):
                 findings += 1
                 print(f"::{severity} file={diffscope.escape_property(rel)},line={number}::Solution opens with "
                       f"a bare yes or no ('{text[:40]}'). Fix: {ADVICE}")
