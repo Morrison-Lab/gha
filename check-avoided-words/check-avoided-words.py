@@ -3,7 +3,7 @@
 r"""
 Flag words and phrases that a style source advises against, in prose.
 
-Fifteen rules; the first three each have a source that was read (psw#418),
+The first three rules each have a source that was read (psw#418),
 and the rest are psw's own (psw#427, psw#442) or a lab reviewer's (gha#1402,
 gha#1568):
 
@@ -154,7 +154,7 @@ import importlib.util
 import re
 import sys
 from pathlib import Path
-from typing import List, NamedTuple, Tuple
+from typing import List, NamedTuple, Set, Tuple
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -348,27 +348,37 @@ FUNCNAME_RE = re.compile(
 # "the loss of 0.3" and "the cost of each mistake" are right as they are. So
 # the noun counts only beside words that fit the function and not one value:
 # "minimizer of the loss", "the cost is convex", "the penalty has contours".
-_FUNCTION_NOUN = r"(?:loss|objective|cost|penalty|density)"
-_THE_NOUN = r"the [*_]{0,2}" + _FUNCTION_NOUN + r"[*_]{0,2}(?![\w'\u2019-])"
-# What a function has and a number does not.
+_THE_NOUN = r"the [*_]{0,2}(?:loss|objective|cost|penalty|density)[*_]{0,2}"
+# What a function has and a number does not. "Minimum" and "maximum" are left
+# out: "the loss has reached its minimum" is about a value.
 _FUNCTION_PART = (
     r"(?:gradients?|(?:partial )?derivatives?|Hessians?|minimizers?|maximizers?"
-    r"|minimum|minima|maximum|maxima|contours?|level sets?|graph|domain"
-    r"|convexity|curvature|kernel|integral)"
+    r"|contours?|level sets?|graph|domain|convexity|curvature|kernel|integral)"
+)
+_FUNCTION_TRAIT = (
+    # Not "the cost is quadratic in the number of layers", a computing cost.
+    r"(?:(?:non-?)?convex|concave|differentiable|continuous|smooth|unimodal"
+    r"|paraboloid|quadratic(?! (?:in|when)\b)"
+    # Not "the penalty is defined for each day late".
+    r"|defined (?:everywhere|(?:for|on|at|over) (?:(?:all|every|any) )?"
+    r"(?:M|real|positive|negative|nonnegative)))"
 )
 CLIPPED_RE = re.compile(
     r"(?i)(?<![\"\u201c\w])(?P<phrase>"
-    r"(?:" + _FUNCTION_PART + r" of|definitions? of|links? to"
-    r"|differentiat(?:es?|ed|ing)|integrat(?:es?|ed|ing)) " + _THE_NOUN +
+    r"(?:" + _FUNCTION_PART + r" of|differentiat(?:es?|ed|ing)"
+    r"|integrat(?:es?|ed|ing)(?= the [*_]{0,2}density)"
+    # Not "the definition of the penalty for late work".
+    r"|(?:definitions? of|links? to)(?! " + _THE_NOUN + r" for\b)) " + _THE_NOUN +
     # Not "the loss function", "the penalty term", or "the loss of one row".
     r"(?=\s*(?:$|[.,;:)]|M\b|of @|(?:is|are|was|has|and|or|at|to|that|which"
-    r"|with|as|by|for|in|on|over|alone|itself)\b))"
+    r"|with|as|by|for|in|on|over|alone|itself|vanishes|equals)\b))"
     r"|" + _THE_NOUN + r"(?: M)? (?:"
-    r"(?:is|was|stays|remains) (?:(?:not|also|always|strictly|strongly|a|an) )*"
-    r"(?:convex|concave|differentiable|continuous|smooth|unimodal|paraboloid"
-    r"|quadratic(?! (?:in the number|when))|defined (?:for|on|at|over|everywhere))"
+    r"(?:is|was|stays|remains) (?:(?:not|also|always|therefore|thus|then|twice"
+    r"|both|strictly|strongly|a|an) )*" + _FUNCTION_TRAIT +
     r"|has (?:[\w-]+ ){0,3}" + _FUNCTION_PART + r")\b)"
 )
+# A quoted phrase is about the words, so "the cost is convex" in quotes passes.
+_QUOTED_RE = re.compile(r"[\"\u201c][^\"\u201c\u201d]{1,200}[\"\u201d]")
 
 
 def _mask_counterexample(masked: str) -> str:
@@ -379,6 +389,11 @@ def _mask_counterexample(masked: str) -> str:
 def _plain_sentence(masked: str) -> str:
     """The line with each link read as its text and each formula as one word."""
     return _MATH_RE.sub("M", _LINK_RE.sub(r"\1", _mask_counterexample(masked)))
+
+
+def _mask_quoted(masked: str) -> str:
+    """The plain sentence with each quoted phrase read as one word."""
+    return _QUOTED_RE.sub("Q", _plain_sentence(masked))
 
 
 # Rules that fail the run whatever CAW_FAIL says (gha#1402: Ezra asked for a
@@ -487,7 +502,7 @@ RULES = (
 # Rule-specific masking applied before a rule's pattern runs.
 _PREMASK = {"british": _mask_british, "intercept": _mask_intercept,
             "denial": _plain_sentence, "funcname": _mask_counterexample,
-            "clipped": _plain_sentence}
+            "clipped": _mask_quoted}
 
 
 class Finding(NamedTuple):
@@ -507,6 +522,30 @@ def _find(masked: str) -> List[Tuple[str, str]]:
     return out
 
 
+# Rules that a counterexample may break on purpose.
+_COUNTEREXAMPLE_RULES = frozenset({"denial", "funcname", "clipped"})
+_COUNTEREXAMPLE_START_RE = re.compile(r"^[\s>]*(?:[-*+]\s+)?\u274c")
+_QUOTE_PREFIX_RE = re.compile(r"^[\s>]*")
+
+
+def _counterexample_lines(lines: List[str]) -> Set[int]:
+    """Line numbers of each paragraph that a cross mark opens.
+
+    The notes put one sentence on each line, so a counterexample can run past
+    the line that holds its mark.
+    """
+    inside, numbers = False, set()
+    for number, line in enumerate(lines, 1):
+        text = _QUOTE_PREFIX_RE.sub("", line)
+        if _COUNTEREXAMPLE_START_RE.match(line):
+            inside = True
+        elif not text.strip() or text.startswith("\u2705") or BLOCK_START_RE.match(text):
+            inside = False
+        if inside:
+            numbers.add(number)
+    return numbers
+
+
 def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     hits, examined = engine.scan_markdown(lines, _find, ALLOW_RE)
@@ -523,6 +562,8 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
         hit = DENIAL_RE.search(f"{before.rstrip()} {line.lstrip()}")
         if hit:
             found.append(Finding(number, "denial", hit.group("phrase").strip()))
+    shown = _counterexample_lines(lines)
+    found = [f for f in found if f.line not in shown or f.rule not in _COUNTEREXAMPLE_RULES]
     return sorted(found), examined
 
 

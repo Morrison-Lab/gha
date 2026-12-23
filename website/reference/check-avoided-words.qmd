@@ -71,7 +71,8 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   or `is not a convention but an identity`.
   State the claim, and add the contrast only if a reader needs it.
   The claim may start the next line.
-  A line with the ❌ mark is a counterexample and passes.
+  A line with the ❌ mark is a counterexample and passes,
+  and so does the rest of a paragraph that the mark opens.
   So does a denial inside a condition,
   as in `When the matrix is not invertible, it is singular`.
   Runs with `whole-tree: true` on 2026-12-22 found seven such sentences:
@@ -96,9 +97,10 @@ This is [psw#418](https://github.com/Morrison-Lab/psw/pull/418).
   `the loss of one observation` names a value and passes.
   So does `the penalty shrinks every coefficient`,
   since many such lines are about a value.
+  A quoted phrase passes too, and so does a paragraph that opens with the ❌ mark.
   This rule only warns, whatever `fail` says, while it is in trial:
-  runs with `whole-tree: true` on 2026-12-23 found 57 uses,
-  44 in lds, 12 in pds, 1 in sds, and none in psw.
+  runs with `whole-tree: true` on 2026-12-23 found 56 uses,
+  44 in lds, 11 in pds, 1 in sds, and none in psw.
   [Writing and reviewing function names](#writing-and-reviewing-function-names)
   says what it misses.
   Source: psw,
@@ -224,6 +226,10 @@ so read each bare noun it passes.
 It cannot judge these forms:
 
 - a verb that fits both readings, as in `minimizes the loss`;
+- a minimum or a maximum, as in `the minimum of the loss`,
+  since it can be the lowest of several values;
+- a power, as in `the cost is quadratic in $n$`,
+  since it can be a computing cost;
 - a name with no function word near it, as in `names the objective once`;
 - a phrase split over two lines, as in `a minimizer of` and then `the loss`;
 - another article, as in `an objective` or `its penalty`.
