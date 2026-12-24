@@ -3,7 +3,9 @@ description: >-
   Diff-scoped check that flags a heading a pull request adds to a group of more
   than 7 sibling headings (same level, same parent heading, with includes
   expanded), so a reader scanning the headings can hold them in mind, and a
-  lone numbered subheading (a 1.1 with no 1.2), and a sidebar section or
+  lone numbered subheading (a 1.1 with no 1.2), a long changed page with
+  fewer than two sections or a long stretch before the first one, and a
+  sidebar section or
   navbar menu with one entry. Fails by default.
 inputs:
   python-version:
@@ -34,6 +36,12 @@ inputs:
       Fewest top-level headings a page that has any may carry; a page with
       fewer is flagged when the diff adds its heading. Set '0' to turn it off.
     default: '2'
+  section-words:
+    description: >-
+      Flag a changed page that runs past this many words with fewer than two
+      sections (no headings, or only one), or before its first section. Set
+      '0' to turn both off.
+    default: '500'
   lone:
     description: >-
       Flag a numbered heading that is the only numbered heading at its level
@@ -71,6 +79,7 @@ runs:
         CHS_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CHS_MAX: ${{ inputs.max }}
         CHS_MIN: ${{ inputs.min }}
+        CHS_SECTION_WORDS: ${{ inputs.section-words }}
         CHS_LONE: ${{ inputs.lone }}
         CHS_SIDEBAR: ${{ inputs.sidebar }}
         CHS_SIDEBAR_GLOBS: ${{ inputs.sidebar-globs }}

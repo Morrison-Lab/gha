@@ -1996,10 +1996,43 @@ jobs:
         with:
           base-ref: ''
           fail: 'true'
+      # A page of eight words with no headings: over a limit of 5, so the call
+      # fails only if action.yml passes section-words through.
+      - name: Stage a page with no headings
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-heading-siblings-none
+          printf '%s\n' '---' 'title: "T"' '---' '' 'one two three four five six seven eight' > _ci-heading-siblings-none/page.qmd
+          git add -f _ci-heading-siblings-none/page.qmd
+      - name: Check the page with no headings, expecting a failure
+        id: heading-siblings-no-sections
+        continue-on-error: true
+        uses: ./check-heading-siblings
+        with:
+          whole-tree: 'true'
+          globs: '_ci-heading-siblings-none/*.qmd'
+          section-words: '5'
+      - name: Assert the page with no headings failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.heading-siblings-no-sections.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-heading-siblings to fail on a page with no sections, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check the page with no headings with the rule off
+        uses: ./check-heading-siblings
+        with:
+          whole-tree: 'true'
+          globs: '_ci-heading-siblings-none/*.qmd'
+          section-words: '0'
       - name: Remove the staged page
         if: always()
         shell: bash
-        run: git rm -rf --cached -q _ci-heading-siblings || true
+        run: git rm -rf --cached -q _ci-heading-siblings _ci-heading-siblings-none || true
   # check-figure-placement is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-figure-placement@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly. The
