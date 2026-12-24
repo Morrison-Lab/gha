@@ -1751,7 +1751,7 @@ cookieconsent.run({
 <td><code>opencode-attempts</code></td>
 <td>string</td>
 <td><code>'3'</code></td>
-<td>Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (<code>finish_reason: network_error</code>, <a href="https://github.com/Morrison-Lab/gha/issues/600">gha#600</a>), when it hangs (see <code>opencode-stall-seconds</code>), when a rate limit keeps it silent for a minute, or three minutes for the slower free fallback (<a href="https://github.com/Morrison-Lab/gha/issues/2804">gha#2804</a>), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried.</td>
+<td>Total run attempts per review (1-5). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (<code>finish_reason: network_error</code>, <a href="https://github.com/Morrison-Lab/gha/issues/600">gha#600</a>), when it hangs (see <code>opencode-stall-seconds</code>), when a rate limit keeps it silent for a minute, or three minutes for the free fallback (<a href="https://github.com/Morrison-Lab/gha/issues/2804">gha#2804</a>), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried.</td>
 </tr>
 <tr class="odd">
 <td><code>opencode-stall-seconds</code></td>
@@ -1762,7 +1762,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>opencode-fallback-model</code></td>
 <td>string</td>
-<td><code>'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'</code></td>
+<td><code>'opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free'</code></td>
 <td>Models to move to, in order and separated by spaces, after an attempt that hung, was rate-limited, or reached a usage limit (<a href="https://github.com/Morrison-Lab/gha/issues/2642">gha#2642</a>, <a href="https://github.com/Morrison-Lab/gha/issues/2699">gha#2699</a>). The last one is kept once reached, and <code>opencode-attempts</code> counts every attempt, so allow at least one more attempt than there are models here. A run where every model is at its limit fails and names each one. An <a href="https://opencode.ai/docs/go">OpenCode Go</a> subscription covers the first default, and the second is free and does not count against that subscription’s limits, but runs only in a public repository. Set it to the <code>opencode-model</code> value to never switch.</td>
 </tr>
 </tbody>
@@ -1771,11 +1771,11 @@ cookieconsent.run({
 <h3 class="anchored" data-anchor-id="data-terms-of-the-models">Data terms of the models</h3>
 <p>Each model the workflow runs receives the diff and the files the reviewer opens.</p>
 <p>The free <code>opencode/big-pickle</code> may use what it is sent to improve the model (<a href="https://opencode.ai/docs/zen">OpenCode Zen documentation</a>, checked 2026-12-23), so only a public repository starts on it by default. Any other repository starts on <code>opencode-go/deepseek-v4.1-flash</code>, whose provider does not train on requests and does not keep them (<a href="https://opencode.ai/docs/go">OpenCode Go documentation</a>, checked 2026-12-23). A caller that names a model in <code>opencode-model</code> gets that model, whether its repository is public or private.</p>
-<p>The default fallback models are that same <code>opencode-go/deepseek-v4.1-flash</code> and the free <code>opencode-go/subq-savant-1.4-free</code>. The second one’s provider does not train on requests either, but it does keep them, and may review them to detect misuse. Some free models, such as the “contributor” ones, do train on requests, so do not list one for a private repository.</p>
+<p>The default fallback models are that same <code>opencode-go/deepseek-v4.1-flash</code> and the free <code>opencode-go/iceman-contributor-free</code>. The second one is a “contributor” model: its provider may use the requests it gets to improve the model (<a href="https://opencode.ai/docs/go">OpenCode Go documentation</a>, checked 2026-12-24), so do not list it, or another contributor model, for a private repository.</p>
 </section>
 <section id="limits-on-the-free-model" class="level3">
 <h3 class="anchored" data-anchor-id="limits-on-the-free-model">Limits on the free model</h3>
-<p>The workflow runs <code>opencode-go/subq-savant-1.4-free</code> only where <code>github.event.repository.visibility</code> is <code>public</code>, because its provider keeps requests. Anywhere else it is dropped from <code>opencode-fallback-model</code>, and naming it as <code>opencode-model</code> is an error. It is slow, so its stall window is three times <code>opencode-stall-seconds</code>.</p>
+<p>The workflow runs <code>opencode-go/iceman-contributor-free</code> only where <code>github.event.repository.visibility</code> is <code>public</code>, because its provider trains on requests. Anywhere else it is dropped from <code>opencode-fallback-model</code>, and naming it as <code>opencode-model</code> is an error. It may be slow, so its stall window is three times <code>opencode-stall-seconds</code>.</p>
 <p>In a repository that is not public, the default first model and the only default fallback model left are the same one, so the review fails without an OpenCode Go subscription, or while its limit is used up. Set <code>opencode-fallback-model</code> to another model whose data terms you accept, or name a free model in <code>opencode-model</code> and accept its terms.</p>
 </section>
 </section>
@@ -1875,7 +1875,7 @@ cookieconsent.run({
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-model: opencode/big-pickle   # the default in a public repository only</span></span>
 <span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-attempts: '3'</span></span>
 <span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-stall-seconds: '300'</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free   # models to move to, in order, after a hung attempt or a limit</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free   # models to move to, in order, after a hung attempt or a limit</span></span>
 <span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prompt-addendum: |</span></span>
 <span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="co">    #     Repo-specific review guidance.</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub (<code>opencode-code-review.yml</code>).</p>
