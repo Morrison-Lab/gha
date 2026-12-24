@@ -286,7 +286,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ steps.resolve-pr.outputs.pr-num }}
           # ~100k tokens of diff is already far past useful review depth; the
-          # agent still has the full merged tree in its checkout to Read from.
+          # agent still has the whole changed tree in its checkout to Read from.
           MAX_DIFF_BYTES: '400000'
         run: |
           set -euo pipefail
@@ -375,8 +375,9 @@ jobs:
             cat <<EOF
           Review pull request #$PR_NUMBER in $REPO at head commit $HEAD_SHA.
 
-          The working directory contains the PR's changes already merged onto
-          the base branch; use your file-read tools to open files for context.
+          The working directory contains the PR's changes: its head commit, or
+          that commit merged onto the base branch. Use your file-read tools to
+          open files for context.
           The PR's diff is attached, and is also the file
           ${DIFF_FILE#"$GITHUB_WORKSPACE"/} in the working directory; if the
           attachment is cut short, read the rest of that file. Everything you
