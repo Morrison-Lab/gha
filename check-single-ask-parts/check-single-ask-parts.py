@@ -17,11 +17,13 @@ use (Compute, Find, Show, Compare, Plot, Explain, ...). A part is flagged
 when it holds two or more asks: two such sentences, or one sentence whose
 clauses after ", and", ", then", ";", "and then", "and also", or a bare
 "and" before such a verb open with such a verb. One verb can also ask for
-several things (Morrison-Lab/mlg#382): a clause that opens with Compute, Find,
-Give or a similar verb counts each object it lists ("Compute its precision,
-recall and accuracy" is three asks), and a question counts each question word
-that opens a clause ("How many fits does that take, and how many points does
-each use?" is two). Only objects listed before the first preposition count,
+several things (Morrison-Lab/mlg#382): a sentence that opens with Compute,
+Find, Give or a similar verb (``OBJECT_VERB_RE``) counts each object it lists
+("Compute its precision, recall and accuracy" is three asks), and a question
+counts each how, what, which, where or who that opens a clause ("How many fits
+does that take, and how many points does each use?" is two). Of exactly two
+objects, the second must start with the, its or their, so "the training and
+test errors" is one. Only objects listed before the first preposition count,
 so "the distance between the point and its projection" is one ask, and a
 reason asked beside a decision ("Which ..., and why?") adds none. The finding
 sits on the first line of the part.
@@ -52,6 +54,7 @@ Configuration (environment variables, set by the composite action):
   SAP_WHOLE_TREE    "true" => scan every tracked matching file in full.
 """
 
+import itertools
 import os
 import re
 import sys
@@ -123,7 +126,7 @@ SECOND_OBJECT_RE = re.compile(r"(?:the|its|their)\s+", re.IGNORECASE)
 # The object list stops at the first of these, so "of A and B" is one object.
 OBJECT_STOP_RE = re.compile(
     r"[;:(?!]|\.(?:\s|$)|\b(?:of|or|without|for|from|between|among|at|with|within|in|on|to|by|under|over|"
-    r"after|before|when|where|if|as|using|that|which|who|whose|such|so|"
+    r"through|against|along|about|across|into|onto|toward|towards|say|after|before|when|where|if|as|using|that|which|who|whose|such|so|"
     r"is|are|was|were|has|have|whether|how|what|why|needed|per)\b",
     re.IGNORECASE,
 )
@@ -131,8 +134,13 @@ OBJECT_SPLIT_RE = re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+", re.IGNORECASE)
 # "when" is left out: "... and x < 1 when the loop stops" opens no question.
 QUESTION_WORD = r"(?:how|what|which|where|who)"
 # "Which are scalars, and which are not?" sorts one list, so it is one ask.
-COMPLEMENT_RE = re.compile(r"which(?:\s+ones)?\s+(?:do|does|are|is|did|were|was)\s+not\s*\?",
-                           re.IGNORECASE)
+COMPLEMENT_RE = re.compile(
+    r"which(?:\s+ones)?\s+(?:do|does|are|is|did|were|was)(?:\s+not|n['\u2019]t)\b[^,?]*\?",
+    re.IGNORECASE)
+# "the difference between what you expect and what you see" is one thing.
+BETWEEN_RE = re.compile(
+    r"\bbetween\s+" + QUESTION_WORD + r"\b[^,?]*?\s+and\s+(?=" + QUESTION_WORD + r"\b)",
+    re.IGNORECASE)
 QUESTION_JOIN_RE = re.compile(
     r"(?:,\s+|\s+)and\s+(?:[a-z]+\s+)?(?=" + QUESTION_WORD + r"\b)", re.IGNORECASE)
 QUESTION_OPEN_RE = re.compile(r"(?:^|,\s+)" + QUESTION_WORD + r"\b", re.IGNORECASE)
@@ -301,6 +309,8 @@ def count_objects(sentence: str) -> int:
     listed = rest[:stop.start()] if stop else rest
     items = [item for item in OBJECT_SPLIT_RE.split(listed.rstrip(" ."))
              if re.search(r"\w", item) and item.strip().lower() != "and"]
+    # A clause with its own verb ends the list; count_asks counts it as a verb.
+    items = list(itertools.takewhile(lambda item: not ASK_RE.match(item), items))
     if len(items) == 2 and not SECOND_OBJECT_RE.match(items[1]):
         # "the training and test errors" is one plural noun phrase.
         return 1
@@ -311,6 +321,7 @@ def count_questions(sentence: str) -> int:
     """Number of question clauses in a sentence that ends in a question mark."""
     if not sentence.rstrip().endswith("?"):
         return 0
+    sentence = BETWEEN_RE.sub("between ", sentence)
     clauses = [c for c in QUESTION_JOIN_RE.split(sentence) if not COMPLEMENT_RE.match(c)]
     if not QUESTION_OPEN_RE.search(clauses[0]):
         return 0

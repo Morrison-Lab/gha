@@ -284,6 +284,9 @@ def test_an_exemption_comment_before_a_part_is_not_its_first_line():
     ("How many fits does that take, and how many training points does each fit use?", 2),
     ("What is the base case, and what is its cost there?", 2),
     ("What does the penalty achieve, and at what cost?", 2),
+    ("Find the mean and the variance, and plot the data.", 3),
+    ("Find the mean and the variance, then plot the data.", 3),
+    ("Find the mean and the variance and interpret them.", 3),
 ])
 def test_listed_objects_and_questions_are_asks(text, asks):
     assert sap.count_asks(text) == asks
@@ -299,6 +302,12 @@ def test_listed_objects_and_questions_are_asks(text, asks):
     "Find the numbers  ,   and   with this property.",
     "Which model fits better, and why?",
     "Which entries depend on the sample size, and which do not?",
+    "Which of these are linear, and which are not linear?",
+    "Which are even, and which aren't?",
+    "What is the difference between what you expect and what you see?",
+    "Find the line through the origin and the point P.",
+    "Compute the flux into the plane and the line.",
+    "Find the slope, say, the first one.",
     "Which statements hold, that is, that r is small and   when the loop stops?",
 ])
 def test_one_thing_asked_is_not_flagged(text):

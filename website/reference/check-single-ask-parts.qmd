@@ -20,14 +20,17 @@ or after a bare "and" that is followed by such a verb.
 One verb or one question can also ask for several things
 ([mlg#382](https://github.com/Morrison-Lab/mlg/issues/382)):
 
-- a sentence that opens with Compute, Find, Give, or a similar verb
+- a sentence that opens with Calculate, Compute, Determine, Estimate, Find, Give, Name, Report, or State
   counts each object it lists,
   so "Compute its precision, recall and accuracy" is three asks;
-- a question counts each question word that opens a clause after "and",
+- when such a sentence lists exactly two objects,
+  the second counts only if it starts with "the", "its" or "their",
+  so "the training and test errors" is one ask;
+- a question counts each how, what, which, where, or who that opens a clause after "and",
   so "How many fits does that take, and how many points does each use?" is two asks.
 
 A reason asked beside a decision ("Which ..., and why?") adds none,
-nor does the other half of a sort ("Which are scalars, and which are not?").
+nor does the other half of a sort when it says "not" ("Which are scalars, and which are not?").
 
 The check does not count:
 
@@ -52,6 +55,10 @@ Known limits of the heuristic:
   such as "Why does ...?", is not counted;
 - objects after the first preposition are not counted,
   so "Give the value of the slope and its standard error" passes;
+- "its precision and recall" counts as one object,
+  because "recall" has no "the", "its" or "their" of its own;
+- a phrase that renames an object ("Compute the gradient, a vector, ...") counts as another object;
+- a sort that never says "not" ("Which converge, and which diverge?") counts as two asks;
 - "a point and a vector" is read as one pair,
   since such objects are usually found together;
 - a line that holds only an HTML comment ends a part, as a blank line does;
