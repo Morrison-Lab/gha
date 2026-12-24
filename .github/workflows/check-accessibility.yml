@@ -67,10 +67,11 @@ on:
       remove-selectors:
         description: >-
           CSS selector list of elements to remove before axe runs. The default
-          removes the banners gha's preview adds, which the published site
+          removes the banners gha's preview adds, and the banner the
+          qwt-based sites' add-page-banners.py adds, which the published site
           never has. Empty removes nothing.
         type: string
-        default: '.preview-page-changes-banner, .preview-home-changes-banner'
+        default: '.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner'
       unwrap-selectors:
         description: >-
           CSS selector list of elements to replace with their children before
