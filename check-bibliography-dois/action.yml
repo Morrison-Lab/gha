@@ -48,9 +48,14 @@ runs:
       shell: bash
       env:
         GITHUB_PAT: ${{ github.token }}
+        R_PACKAGES: bib2df httr jsonlite stringr
       run: |
         set -euo pipefail
-        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'pak::pkg_install(c("bib2df", "httr", "jsonlite", "stringr"))'
+        # The site builds install into the same library, so hold back the same
+        # packages they do. Otherwise each job undoes the other's (gha#2807).
+        R_PACKAGES="$(bash "$GITHUB_ACTION_PATH/../scripts/hold-back-packages.sh")"
+        export R_PACKAGES
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'pak::pkg_install(scan(text = Sys.getenv("R_PACKAGES"), what = "", quiet = TRUE))'
 
     - name: Set up R dependencies
       if: inputs.preinstalled-toolchain != 'true'

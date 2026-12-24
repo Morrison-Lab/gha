@@ -41,6 +41,12 @@ on:
           the lone-heading rule off).
         type: string
         default: '2'
+      section-words:
+        description: >-
+          Flag a changed page that runs past this many words with fewer than
+          two sections, or before its first section (0 turns both off).
+        type: string
+        default: '500'
       lone:
         description: >-
           Flag a numbered heading that is the only numbered heading at its
@@ -86,6 +92,7 @@ jobs:
           paths-ignore: ${{ inputs.paths-ignore }}
           max: ${{ inputs.max }}
           min: ${{ inputs.min }}
+          section-words: ${{ inputs.section-words }}
           lone: ${{ inputs.lone }}
           sidebar: ${{ inputs.sidebar }}
           sidebar-globs: ${{ inputs.sidebar-globs }}

@@ -2,9 +2,13 @@
 title: "check-heading-siblings.yml"
 ---
 
-Diff-scoped, failing-by-default check that flags a heading a pull request adds
-to a group of too many sibling headings,
-and a heading or a site navigation group with no sibling.
+Diff-scoped, failing-by-default check that flags:
+
+- a heading a pull request adds to a group of too many sibling headings;
+- a heading or a site navigation group with no sibling;
+- a long changed page with fewer than two sections;
+- a changed page with a long stretch before its first section.
+
 Sibling headings are headings of the same level under the same parent heading;
 the top-level headings of a page are siblings under the page.
 The lab's guideline (Ezra, 2026-11-02) is to aim for at most about five
@@ -24,6 +28,9 @@ The check counts headings on the *expanded* page,
 the page's own text with each `{{< include >}}` shortcode
 replaced by the file it names,
 since a chapter's headings are often split across subfiles.
+An include path that begins with `/` starts at the project root,
+and a subfile reached through a symlink to the site itself (`lads -> .`)
+is matched to the path the diff gives it.
 Headings inside fenced code blocks and HTML comments do not count.
 Nor do headings inside fenced divs,
 which title the div (the `####` of a definition or exercise) or a tab,
@@ -67,6 +74,64 @@ Set `lone: false` to turn it off.
 Measured 2026-11-20 with `whole-tree: true` over lds:
 18 lone subheadings on 12 pages.
 
+A long page with fewer than two sections:
+a page that runs past `section-words` words (500 by default)
+and has no headings, or only one,
+when the pull request adds a line to the page or to a file it includes,
+or deletes a heading from one of them
+(Ezra, 2026-12-23: check for top-level headings in each changed page).
+Its table of contents has at most one entry.
+The sections are the page's shallowest headings,
+or the headings under the only one when that one has several.
+Unnumbered headings count, except "References".
+Unlisted headings do not, since the table of contents omits them.
+The finding sits on line 1 of the page,
+and it covers any changed page rather than only an added heading,
+since a page that never had a heading has no line to flag.
+Set `section-words: '0'` to turn off this rule and the next one.
+Words in front matter, code, comments, display math, tables, link targets, div fences,
+shortcodes, and macro definitions do not count,
+and an inline formula counts as one word.
+A line whose only change is to its links or its spelling does not count as added,
+so repointing a link does not ask for a restructure.
+The table below holds its measurement on the notes sites.
+
+A long stretch before the first section:
+a changed page that has two or more sections
+but runs past `section-words` words before the first of them
+([gha#2818](https://github.com/Morrison-Lab/gha/issues/2818)).
+For both rules, a level-1 heading that repeats the page title is not a section,
+since it names no topic and lads and mds drop it from the render
+(`split-page-headings.lua`).
+An unnumbered heading does end the stretch, since a reader can jump to it.
+The finding sits on line 1, as for the rule above.
+
+Measured 2026-12-23 with `whole-tree: true` on each site's `main`,
+the two rules flag 63 of 356 pages (18%):
+
+| Site    | Pages | Fewer than two sections | Long stretch first |
+| ------- | ----: | ----------------------: | -----------------: |
+| lads    |    34 |                      14 |                  2 |
+| dsc     |    24 |                       9 |                  3 |
+| vcods   |    18 |                      11 |                  0 |
+| lds     |   105 |                       9 |                  1 |
+| mds     |    73 |                       8 |                  0 |
+| pds     |    18 |                       4 |                  0 |
+| mcs     |    43 |                       1 |                  1 |
+| sds     |    33 |                       0 |                  0 |
+| data571 |     8 |                       0 |                  0 |
+
+Both rules fail rather than warn.
+The notes sites' annotation gate already fails a pull request on a warning,
+so a warning would block it too, with a less direct message.
+
+**Writer**: break a long page into sections whose headings name their topics.
+Add at least two headings of the same level.
+Do not add an empty or filler heading to pass the check.
+
+**Reviewer**: when a page changes, check that its first section comes early
+and that each heading names what its section covers.
+
 A navigation group with one member:
 a sidebar `section:` whose `contents` list holds one entry,
 or a navbar item whose `menu:` list holds one entry,
@@ -105,10 +170,11 @@ Set `whole-tree: true` to measure every tracked page in full.
 | `globs`        | string  | `'*.qmd'`  | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`       | Comma- or newline-separated glob patterns (relative paths) to skip. |
 | `max`          | string  | `'7'`      | Largest number of sibling headings under one parent. |
+| `section-words` | string | `'500'`    | Words a changed page may run with fewer than two sections, or before its first section. `'0'` turns both rules off. |
 | `lone`         | boolean | `true`     | Flag a lone numbered subheading (a 1.1 with no 1.2). |
 | `sidebar`      | boolean | `true`     | Flag a sidebar section or navbar menu with one entry. |
 | `sidebar-globs` | string | `'_quarto*.yml */_quarto*.yml'` | Space-separated git pathspecs of Quarto config files. |
-| `fail`         | boolean | `true`     | Fail the workflow when a touched group is over the limit. Set `false` for warning annotations only. |
+| `fail`         | boolean | `true`     | Fail the workflow on a finding. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`    | Measure every tracked page in full instead of only touched pages. |
 
 ## Usage
