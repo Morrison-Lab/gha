@@ -41,6 +41,7 @@ RENDER_ENV = {
     "INCREMENTAL_PAGES": "./_incremental_pages.txt",
     "PER_FILE_FORMATS": "",
     "PER_FILE_PAGES": "",
+    "PER_FILE_UNDECLARED": "",
 }
 
 

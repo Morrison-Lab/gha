@@ -63,7 +63,7 @@ def changed_pages(project_dir, inputs, changed, repo_root, pruner, page_deps=())
     """The rendered pages that a changed path reaches."""
     changed_abs = {(repo_root / path).resolve() for path in changed}
     changed_names = pruner.stale_names(changed, repo_root)
-    candidates = list_named_candidates(repo_root, pruner)
+    candidates = list_named_candidates(repo_root, pruner, changed)
     declared = set()
     for path in changed:
         declared |= declared_pages(path, page_deps, project_dir)
@@ -86,6 +86,9 @@ def main():
         planner.read_inspected(os.getenv("INSPECT_JSON", "")),
         os.getenv("RENDER_PROFILE", "").strip(),
     ) or []
+    if not inputs:
+        print("::warning::the project's pages could not be listed, "
+              "so the per-file formats build only the sample pages")
     repo_root = Path(pruner.git("rev-parse", "--show-toplevel", cwd=project_dir) or project_dir).resolve()
     base = base_commit(pruner.git, repo_root, os.getenv("BASE_SHA", "").strip())
     changed = pruner.changed_paths(base, repo_root) if base else None

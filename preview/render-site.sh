@@ -193,14 +193,11 @@ for fmt in ${PER_FILE_FORMATS:-}; do
   fi
 done
 
-# Render one page in each wanted per-file format: one file per process.
+# With PER_FILE_PAGES set, it renders the pages that file lists, and no others.
 render_per_file_formats() {
-  local page="$1" fmt
-  for fmt in "${PER_FILE_LIST[@]}"; do
-    if skip_stub_target "$PROJECT_PATH/$page" "$fmt"; then continue; fi
-    quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
-    stage_site_libs
-  done
+  [ ${#PER_FILE_LIST[@]} -gt 0 ] || return 0
+  QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" "${PER_FILE_LIST[@]}" 2>&1 | tee -a "$LOG_FILE"
+  stage_site_libs
 }
 
 if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
@@ -209,7 +206,14 @@ if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
   while IFS= read -r page || [ -n "$page" ]; do
     [ -n "$page" ] || continue
     render_target "$PROJECT_PATH/$page" false
-    [ -n "${PER_FILE_PAGES:-}" ] || render_per_file_formats "$page"
+    # Rendering one page is already one file per process.
+    for fmt in "${PER_FILE_LIST[@]}"; do
+      # The listed pages render after this loop.
+      [ -z "${PER_FILE_PAGES:-}" ] || break
+      if skip_stub_target "$PROJECT_PATH/$page" "$fmt"; then continue; fi
+      quarto render "$PROJECT_PATH/$page" "${PROFILE_ARG[@]}" --to "$fmt" --no-clean --output-dir "$OUTPUT_DIR" 2>&1 | tee -a "$LOG_FILE"
+      stage_site_libs
+    done
     # Quarto files a page's frozen result by output extension, so html and
     # revealjs share `execute-results/html.json`. A project render executes
     # the page once and reuses that result, but a one-page render executes
@@ -218,17 +222,10 @@ if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
     # render (gha#2539). Drop the result, so that render executes the page.
     rm -rf "${PROJECT_PATH:?}/_freeze/${page%.*}"
   done < "$INCREMENTAL_PAGES"
+  # The pages list-per-file-pages.py listed, for `per-file-sample-pages`.
+  if [ -n "${PER_FILE_PAGES:-}" ]; then render_per_file_formats; fi
 else
   render_target "$PROJECT_PATH" true
-  if [ ${#PER_FILE_LIST[@]} -gt 0 ] && [ -z "${PER_FILE_PAGES:-}" ]; then
-    QUARTO_PROFILE="${RENDER_PROFILE:-}" python3 "$PER_FILE_SCRIPT" "$PROJECT_PATH" "$OUTPUT_DIR" "${PER_FILE_LIST[@]}" 2>&1 | tee -a "$LOG_FILE"
-    stage_site_libs
-  fi
-fi
-# `per-file-sample-pages` names the pages itself (list-per-file-pages.py).
-if [ -n "${PER_FILE_PAGES:-}" ] && [ ${#PER_FILE_LIST[@]} -gt 0 ]; then
-  while IFS= read -r page || [ -n "$page" ]; do
-    [ -z "$page" ] || render_per_file_formats "$page"
-  done < "$PER_FILE_PAGES"
+  render_per_file_formats
 fi
 restore_site_libs

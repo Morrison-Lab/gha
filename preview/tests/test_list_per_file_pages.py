@@ -107,3 +107,20 @@ def test_a_misspelled_sample_page_fails(repo_factory, tmp_path):
     result, listed = list_pages(clone, SAMPLE_PAGES="chapters/smaple.qmd")
     assert result.returncode == 1 and listed is None
     assert "chapters/smaple.qmd" in result.stdout
+
+
+def test_a_deleted_page_type_file_lists_the_page_that_reads_it(repo_factory, tmp_path):
+    def before(work):
+        write(work, "chapters/a.qmd", '# A\n\n```{r}\nreadLines("../NEWS.md")\n```\n')
+        write(work, "NEWS.md", "news\n")
+    clone = merge_checkout(
+        repo_factory, tmp_path, lambda work: (work / "NEWS.md").unlink(), before)
+    assert list_pages(clone)[1] == ["chapters/a.qmd", "chapters/sample.qmd"]
+
+
+def test_an_unreadable_page_list_warns(repo_factory, tmp_path):
+    clone = merge_checkout(
+        repo_factory, tmp_path, lambda work: write(work, "chapters/a.qmd", "# A, edited\n"))
+    result, listed = list_pages(clone, INSPECT_JSON=str(tmp_path / "missing.json"))
+    assert listed == ["chapters/sample.qmd"]
+    assert "::warning::the project's pages could not be listed" in result.stdout
