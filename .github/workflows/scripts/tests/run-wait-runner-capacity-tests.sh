@@ -17,6 +17,9 @@ fail() { echo "::error::$1"; failures=$((failures + 1)); }
 
 # Memory and load limits that always pass, so only the I/O limit decides.
 export WAIT_MIN_MEM_GB=0 WAIT_MAX_LOAD_PER_CORE=100000
+# No cluster waits, whatever else runs on this host; the cases below that need
+# some set their own count or unset this one.
+export WAIT_CLUSTER_COUNT=0
 printf 'cpu 1 1 1 1\nprocs_blocked 5\n' > "$work/busy"
 printf 'cpu 1 1 1 1\nprocs_blocked 0\n' > "$work/idle"
 
@@ -104,6 +107,39 @@ case "$out" in
   *) fail "the hold message should count ${expected} running jobs (two stand-in workers, decoy excluded): $out" ;;
 esac
 kill "$fake1" "$fake2" "$decoy" 2> /dev/null
+
+# A job that waits for the cluster is not a running job (gha#1507): of 8
+# workers besides this one, 6 waiting leave 2 running under a cap of 3, and 4
+# waiting leave 4.
+rm -f "$WAIT_HOLD_DIR"/*
+out=$(WAIT_MAX_WORKERS=3 WAIT_WORKER_COUNT=9 WAIT_CLUSTER_COUNT=6 bash "$script") || fail "jobs waiting on the cluster should not fail"
+case "$out" in *holding*) fail "jobs waiting on the cluster should not count as running: $out" ;; esac
+
+out=$(WAIT_MAX_WORKERS=3 WAIT_WORKER_COUNT=9 WAIT_CLUSTER_COUNT=4 WAIT_MAX_MINUTES=1 timeout 8 bash "$script")
+status=$?
+[ "$status" = 124 ] || fail "4 jobs running beside 4 waiting ones should hold at a cap of 3 (exit $status): $out"
+case "$out" in *" 4 running jobs"*) ;; *) fail "the message should count 4 running jobs: $out" ;; esac
+
+# The live count finds condor-batch.sh's own wait. The stand-in's arguments are
+# the ones that script passes to ssh, read from its source, so a change there that
+# the pattern misses fails here. An ssh without them, such as a probe of the
+# head, does not count.
+wait_args=$(grep -o 'ServerAliveInterval=[0-9]* -o ServerAliveCountMax=[0-9]* "$head_host" bash -s --' "$repo_root/condor-batch/condor-batch.sh")
+[ "$(grep -c 'ssh .*ServerAliveCountMax' "$repo_root/condor-batch/condor-batch.sh")" = 1 ] || fail "exactly one ssh in condor-batch.sh should set ServerAliveCountMax"
+# shellcheck disable=SC2086
+fake_ssh() { exec -a ssh python3 -c 'import time; time.sleep(60)' -o BatchMode=yes "$@"; }
+on_cluster=$(pgrep -fc '^ssh .*ServerAliveCountMax=.* bash -s -- ' || true)
+# shellcheck disable=SC2086
+(fake_ssh -o ${wait_args//\"/} /ci/1 4) &
+waiting=$!
+(fake_ssh -o ConnectTimeout=15 head bash -s -- /ci/1) &
+probe=$!
+trap 'kill "$other" "$waiting" "$probe" 2> /dev/null; rm -rf "$work"' EXIT
+sleep 1
+out=$(unset WAIT_CLUSTER_COUNT; WAIT_MAX_WORKERS=1 WAIT_WORKER_COUNT=$((on_cluster + 5)) WAIT_MAX_MINUTES=1 timeout 8 bash "$script")
+# Five workers less this job's own ticket and the one waiting on the cluster.
+case "$out" in *" 3 running jobs"*) ;; *) fail "one of two stand-in ssh processes should count as a cluster wait, leaving 3 running jobs: $out" ;; esac
+kill "$waiting" "$probe" 2> /dev/null
 
 # A second held job starts once the first finishes (gha#1553). The older ticket
 # belongs to a live process, so the newer job waits; when that process exits its

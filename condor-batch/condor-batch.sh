@@ -966,6 +966,9 @@ job_since=$SECONDS elapsed=. part=$remote_submit drops=0
 while :; do
   rc=0
   # The head runs sweep_runs's definition, then the parts.
+  # scripts/wait-runner-capacity.sh finds the jobs waiting on the cluster by this
+  # ssh's ServerAliveCountMax, so change its pattern with this line, and set that
+  # option on no other ssh here (gha#1507).
   ssh "${ssh_opts[@]}" -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" "$resubmits" "$resubmit_secs" "$elapsed" \
     < <(printf '%s\n' "$sweep_fn" "$remote_start" "$part" "$remote_wait") || rc=$?
   [ "$rc" -eq 255 ] && [ "$drops" -lt 5 ] && [ "$((10#$reconnect_min))" -gt 0 ] || break
