@@ -19,8 +19,7 @@ two such sentences,
 or one sentence whose clauses open with such a verb
 after ", and", ", then", ";", "and then" or "and also",
 or after a bare "and" that is followed by such a verb.
-One verb or one question can also ask for several things
-([mlg#382](https://github.com/Morrison-Lab/mlg/issues/382)):
+One verb or one question can also ask for several things:
 
 - a sentence that opens with Calculate, Compute, Determine, Estimate,
   Find, Give, Name, Report, or State counts each object it lists,
