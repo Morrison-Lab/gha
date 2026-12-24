@@ -54,3 +54,10 @@ The fixture now puts a commit SHA into the dropped line, so its text exists
 only in the fixture.
 The same holds for a consumer: a changelog or review note that quotes a
 dropped line hides that drop.
+
+**A heading that changes level is not a drop, in either direction.**
+A section moved to a page of its own goes up a level.
+`## T` is part of `### T`, so a heading that moved down always passed,
+while one that moved up was reported as lost (Morrison-Lab/rme#1632).
+`heading_as_level_one` makes both directions pass.
+`test_heading_text_in_a_sentence_does_not_hide_a_dropped_heading` pins that prose with the same words does not stand in for the heading.

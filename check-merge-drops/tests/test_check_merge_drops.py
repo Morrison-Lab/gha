@@ -552,6 +552,52 @@ def test_paragraph_split_into_bullets_is_not_reported(tmp_path):
     assert drops == []
 
 
+HEADED = "## Residuals under a canonical link\n"
+
+
+def _moved_heading_merge(repo: Path, page: str) -> str:
+    """Feature adds the HEADED section; the merge moves it out to ``page``."""
+    _git(repo, "init", "-q", "-b", "main")
+    _write(repo, "chapter.qmd", INTRO)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+
+    _git(repo, "checkout", "-qb", "feature")
+    _write(repo, "chapter.qmd", INTRO + "\n" + HEADED)
+    _git(repo, "commit", "-qam", "add section")
+
+    _git(repo, "checkout", "-q", "main")
+    _write(repo, "other.md", "# Other\n\nUnrelated main change.\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "main update")
+
+    _git(repo, "checkout", "-q", "feature")
+    _git(repo, "merge", "-q", "--no-commit", "main")
+    _write(repo, "chapter.qmd", INTRO)
+    _write(repo, "page.qmd", page)
+    _git(repo, "add", "-A")
+    _commit_merge(repo)
+    return base
+
+
+@pytest.mark.parametrize("marks", ["#", "##", "####"])
+def test_heading_moved_to_another_level_is_not_reported(tmp_path, marks):
+    """A section moved to its own page changes level, and nothing is lost (rme#1632)."""
+    base = _moved_heading_merge(tmp_path, f"{marks} Residuals under a canonical link\n")
+    drops, examined, unreadable = _find(tmp_path, base)
+    assert examined == 1 and unreadable == []
+    assert drops == []
+
+
+def test_heading_text_in_a_sentence_does_not_hide_a_dropped_heading(tmp_path):
+    """Only a heading stands in for a heading: the same words in prose do not."""
+    base = _moved_heading_merge(tmp_path, "Residuals under a canonical link sum to zero.\n")
+    drops, examined, unreadable = _find(tmp_path, base)
+    assert examined == 1 and unreadable == []
+    assert [d.lines for d in drops] == [[HEADED.strip()]]
+
+
 # ── a kept deletion (modify/delete resolved as delete) ───────────────────────
 
 RENAME_BASE = "".join(
