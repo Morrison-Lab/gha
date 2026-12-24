@@ -308,7 +308,7 @@ INTERCEPT_RE = re.compile(
     r"(?!\s+(?:terms?|of)\b)"
 )
 # A link whose target is either definition already says which concept it is.
-_INTERCEPT_LINK_RE = re.compile(r"\[[^\]]*\]\([^)]*#def-intercept(?:-term)?\)")
+_INTERCEPT_LINK_RE = re.compile(r"\[[^\]]*\]\([^)]*(?:#|@(?:[A-Za-z][\w-]*:)?)def-intercept(?:-term)?\)")
 
 
 def _mask_intercept(masked: str) -> str:

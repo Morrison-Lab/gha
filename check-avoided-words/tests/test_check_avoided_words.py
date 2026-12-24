@@ -156,6 +156,7 @@ def test_bare_intercept_forms(text, phrase):
     "By @exr-rss-deriv-intercept, the gradient is zero.",
     "See [the intercept](https://x.org/mds/algebra.html#def-intercept).",
     "Its [intercept](algebra.qmd#def-intercept-term) is $\\beta_0$.",
+    "Its [intercept](@mds:def-intercept) is $\\beta_0$.",
     "Set `fit_intercept=False` in scikit-learn.",
     "R labels it `(Intercept)`.",
     "Use $\\text{intercept}$ as the label.",
