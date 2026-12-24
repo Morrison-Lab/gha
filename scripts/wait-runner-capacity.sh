@@ -19,6 +19,8 @@
 # oldest first (see the tickets below). A Quarto render takes minutes to grow to
 # its full memory, so jobs that start close together all pass the memory check
 # and the host runs out of memory later (gha#1546, gha#1549).
+# A job whose step is waiting for the cluster is not counted either: its worker,
+# shell and ssh sit idle, at about 60 MB together and no CPU (gha#1507).
 # A fifth limit is off by default: WAIT_GB_PER_JOB, when above 0, caps the
 # running jobs at the host's total memory divided by that many GB, rounded down
 # and at least 1, so the job cap follows the host's memory instead of a number
@@ -144,6 +146,11 @@ while :; do
   # so an editor or shell whose arguments name the file does not count (gha#1551).
   workers="${WAIT_WORKER_COUNT:-$(pgrep -fc '^[^ ]*Runner[.]Worker( |$)' 2> /dev/null)}"
   running="${workers:-0}"
+  # condor-batch.sh keeps one ssh open while its job is queued or running on the
+  # cluster, and only that ssh sets ServerAliveCountMax. WAIT_CLUSTER_COUNT stands
+  # in for the count in the tests.
+  on_cluster="${WAIT_CLUSTER_COUNT:-$(pgrep -fc '^ssh .*ServerAliveCountMax=.* bash -s -- ' 2> /dev/null)}"
+  running=$((running > ${on_cluster:-0} ? running - ${on_cluster:-0} : 0))
   if [ -n "$ticket" ]; then
     read -r holders rank <<< "$(ticket_state)"
     # Held jobs, this one included, are workers that are not running anything.
