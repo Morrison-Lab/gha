@@ -124,6 +124,7 @@ case "$out" in *" 4 running jobs"*) ;; *) fail "the message should count 4 runni
 # the ones that script passes to ssh, read from its source, so a change there that
 # the pattern misses fails here. An ssh without them, such as a probe of the
 # head, does not count.
+# shellcheck disable=SC2016
 wait_args=$(grep -o 'ServerAliveInterval=[0-9]* -o ServerAliveCountMax=[0-9]* "$head_host" bash -s --' "$repo_root/condor-batch/condor-batch.sh")
 [ "$(grep -c 'ssh .*ServerAliveCountMax' "$repo_root/condor-batch/condor-batch.sh")" = 1 ] || fail "exactly one ssh in condor-batch.sh should set ServerAliveCountMax"
 # shellcheck disable=SC2086

@@ -19,8 +19,8 @@
 # oldest first (see the tickets below). A Quarto render takes minutes to grow to
 # its full memory, so jobs that start close together all pass the memory check
 # and the host runs out of memory later (gha#1546, gha#1549).
-# A job whose step is waiting for the cluster is not counted either: it holds
-# only an idle ssh connection, about 60 MB and no CPU (gha#1507).
+# A job whose step is waiting for the cluster is not counted either: its worker,
+# shell and ssh sit idle, at about 60 MB together and no CPU (gha#1507).
 # A fifth limit is off by default: WAIT_GB_PER_JOB, when above 0, caps the
 # running jobs at the host's total memory divided by that many GB, rounded down
 # and at least 1, so the job cap follows the host's memory instead of a number
