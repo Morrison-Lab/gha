@@ -32,7 +32,7 @@ def checkout(tmp_path: Path) -> Path:
         (tmp_path / name).write_text("x\n")
     quarto = tmp_path / "bin" / "quarto"
     quarto.parent.mkdir()
-    quarto.write_text('#!/bin/sh\necho "$*" >> "$QUARTO_LOG"\n')
+    quarto.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$QUARTO_LOG"\n')
     quarto.chmod(quarto.stat().st_mode | stat.S_IEXEC)
     return tmp_path
 
@@ -73,7 +73,7 @@ def test_empty_lists_render_nothing(checkout: Path) -> None:
 def test_failures_fail_the_line(checkout: Path) -> None:
     # A glob that matches nothing is a mistake, not a pass.
     assert run_line(checkout, steps(checkout, SC_FRAGMENT_GLOB="nowhere/*.qmd")[2])[0] != 0
-    (checkout / "bin" / "quarto").write_text("#!/bin/sh\necho \"$*\" >> \"$QUARTO_LOG\"; exit 3\n")
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$QUARTO_LOG"; exit 3\n')
     assert run_line(checkout, steps(checkout)[2])[0] != 0
     # A listed name starting with - (even after a CR), or a missing list.
     (checkout / "dash.txt").write_text("a.qmd\n\r--output=/tmp/x\n")
@@ -123,7 +123,7 @@ def test_action_defaults_match_the_script() -> None:
 def failing_quarto(checkout: Path, word: str) -> None:
     """Make the stub quarto log each render, and fail the ones whose arguments hold `word`."""
     (checkout / "bin" / "quarto").write_text(
-        f'#!/bin/sh\necho "$*" >> "$QUARTO_LOG"\ncase "$*" in *{word}*) exit 3;; esac\n')
+        f'#!/bin/sh\nprintf "%s\\n" "$*" >> "$QUARTO_LOG"\ncase "$*" in *{word}*) exit 3;; esac\n')
 
 
 def test_parallel_reaches_xargs(checkout: Path) -> None:
@@ -162,7 +162,7 @@ def test_all_documents_lines_run_under_bash(checkout: Path) -> None:
 
 def test_a_glob_match_with_a_space_is_one_argument(checkout: Path) -> None:
     # The stub writes one argument per line, since "$*" would hide a split name.
-    (checkout / "bin" / "quarto").write_text('#!/bin/sh\necho "$(printf "<%s>" "$@")" >> "$QUARTO_LOG"\n')
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\nprintf "%s\\n" "$(printf "<%s>" "$@")" >> "$QUARTO_LOG"\n')
     for name in ("_exr-a one.qmd", "_exr-z two.qmd"):  # one that renders through xargs, one in another folder
         (checkout / "exercises/logic" / name).write_text("x\n")
     rc, calls = run_line(checkout, steps(checkout)[2])
@@ -172,7 +172,7 @@ def test_a_glob_match_with_a_space_is_one_argument(checkout: Path) -> None:
 
 
 def test_a_first_match_with_a_space_is_one_argument(checkout: Path) -> None:
-    (checkout / "bin" / "quarto").write_text('#!/bin/sh\necho "$(printf "<%s>" "$@")" >> "$QUARTO_LOG"\n')
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\nprintf "%s\\n" "$(printf "<%s>" "$@")" >> "$QUARTO_LOG"\n')
     (checkout / "exercises/logic/_exr- a.qmd").write_text("x\n")
     rc, calls = run_line(checkout, steps(checkout, SC_PARALLEL="1")[2])
     assert rc == 0 and calls[0] == "<render><exercises/logic/_exr- a.qmd><--to><html>"
