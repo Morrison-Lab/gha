@@ -42,9 +42,52 @@ class AuditAgentContext(unittest.TestCase):
         self.assertNotIn("docs/a.md has no link", out)
 
     def test_link_inside_code_does_not_count(self):
-        for text in ("`[notes](docs/a.md)`\n", "```\n[notes](docs/a.md)\n```\n", "~~~\n[notes](docs/a.md)\n~~~\n"):
-            code, out = self.audit({"CLAUDE.md": text, "docs/a.md": "x\n"})
-            self.assertEqual(code, 1, out)
+        for text in (
+            "`[notes](docs/a.md)`\n",
+            "```\n[notes](docs/a.md)\n```\n",
+            "~~~\n[notes](docs/a.md)\n~~~\n",
+            "- x\n\n  ```\n  [notes](docs/a.md)\n  ```\n",
+            "````\n```\n[notes](docs/a.md)\n```\n````\n",
+            "```\n```text\n[notes](docs/a.md)\n```\n",
+            "<!--\n[notes](docs/a.md)\n-->\n",
+        ):
+            with self.subTest(text=text):
+                code, out = self.audit({"CLAUDE.md": text, "docs/a.md": "x\n"})
+                self.assertEqual(code, 1, out)
+
+    def test_stray_backticks_hide_no_later_link(self):
+        # A run in prose must not pair with a later one and swallow the text between.
+        for stray in ("A ``` run in prose.\n", "``` `x` ``` opens a line.\n", "One ` alone.\n"):
+            with self.subTest(stray=stray):
+                code, out = self.audit({"CLAUDE.md": f"{stray}\n[gone](missing.md)\n\nAnother `x`.\n"})
+                self.assertEqual(code, 1, out)
+
+    def test_link_after_a_fence_is_read(self):
+        code, out = self.audit({"CLAUDE.md": "```\nx\n```\n[gone](missing.md)\n"})
+        self.assertEqual(code, 1, out)
+
+    def test_every_link_form_is_read(self):
+        forms = {
+            '[x](docs/a.md "Title")\n': "docs/a.md",
+            "[x][ref]\n\n[ref]: docs/a.md\n": "docs/a.md",
+            "[x][ref]\n\n[ref]: <docs/a.md>\n": "docs/a.md",
+            "[x](<docs/a b.md>)\n": "docs/a b.md",
+            "[x](docs/a%20b.md)\n": "docs/a b.md",
+            "[x](docs/a_(b).md)\n": "docs/a_(b).md",
+            "[x](docs/a.md?plain=1#L2)\n": "docs/a.md",
+            "[x](/docs/a.md)\n": "docs/a.md",
+        }
+        for text, name in forms.items():
+            with self.subTest(text=text):
+                code, out = self.audit({"CLAUDE.md": text, name: "x\n"})
+                self.assertEqual(code, 0, out)
+                code, out = self.audit({"CLAUDE.md": text})
+                self.assertEqual(code, 1, out)
+
+    def test_a_leading_slash_is_the_repository_root(self):
+        code, out = self.audit({"CLAUDE.md": "[x](/etc/hosts)\n"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("links to /etc/hosts", out)
 
     def test_link_whose_text_is_code_counts(self):
         code, out = self.audit({"CLAUDE.md": "[`docs/a.md`](docs/a.md#top)\n", "docs/a.md": "x\n"})

@@ -9,7 +9,7 @@ a session had open, so three things fail here:
 - a Markdown file under ``docs/`` has no link from CLAUDE.md,
   so no reader of CLAUDE.md would find it;
 - a relative link in CLAUDE.md, a ``docs/`` file, or a ``NOTES.md``
-  names a file that does not exist.
+  names a file that does not exist (its ``#anchor`` is not checked).
 
 Usage: ``audit_agent_context.py [root]`` (the current directory by default).
 Exits 0 when all three hold, 1 with one ``::error`` line per problem,
@@ -19,22 +19,53 @@ and 2 when CLAUDE.md is missing.
 import pathlib
 import re
 import sys
+import urllib.parse
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "check-common"))
+
+import diffscope
+import mdmask
 
 MAX_CHARS = 40_000
 
-# A code span or fence can show a link without making one.
-CODE_RE = re.compile(r"^(```|~~~).*?^\1|(`+)(?!`).+?(?<!`)\2(?!`)", re.M | re.S)
-LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
+# An inline link's target, up to a title: a bare one may hold one level of parentheses.
+INLINE_RE = re.compile(r"\]\(\s*(?:<([^>]+)>|((?:[^()\s]|\([^()\s]*\))+))")
+# A reference definition, such as ``[notes]: docs/a.md``.
+DEFINITION_RE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))")
 SCHEME_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//|#)", re.I)
 SKIP_DIRS = {".git", "node_modules"}
 
 
-def relative_links(path: pathlib.Path) -> list[pathlib.Path]:
-    """Return the files that ``path`` links to by relative path."""
-    # Keep link text that holds a code span: only the backticks' content goes.
-    text = CODE_RE.sub("", path.read_text(encoding="utf-8"))
-    targets = [target for target in LINK_RE.findall(text) if not SCHEME_RE.match(target)]
-    return [path.parent / target.split("#")[0] for target in targets]
+def prose_lines(text: str) -> list[str]:
+    """Return the lines outside code fences, with code spans and comments blanked."""
+    lines, fence, in_comment = [], "", False
+    for raw in text.splitlines():
+        marker = mdmask.FENCE_RE.match(raw)
+        if fence:
+            # Only a bare run of the opening character, at least as long, closes it.
+            if marker and marker[1].startswith(fence) and not raw.strip().strip(fence[0]):
+                fence = ""
+            continue
+        if marker and not in_comment and "`" not in raw[marker.end(1):]:
+            fence = marker[1]
+            continue
+        line, in_comment = mdmask.mask_markdown_line(raw, in_comment)
+        lines.append(line)
+    return lines
+
+
+def relative_links(path: pathlib.Path, root: pathlib.Path) -> dict[str, pathlib.Path]:
+    """Map each relative link target in ``path``, as written, to the file it names."""
+    links = {}
+    for line in prose_lines(path.read_text(encoding="utf-8")):
+        for angled, bare in INLINE_RE.findall(line) + DEFINITION_RE.findall(line):
+            target = angled or bare
+            if SCHEME_RE.match(target):
+                continue
+            name = urllib.parse.unquote(re.split("[?#]", target)[0])
+            # GitHub reads a leading slash as the repository's root.
+            links[target] = root / name.lstrip("/") if name.startswith("/") else path.parent / name
+    return links
 
 
 def notes_files(root: pathlib.Path) -> list[pathlib.Path]:
@@ -56,17 +87,17 @@ def audit(root: pathlib.Path) -> list[str]:
             "Move notes to the capability's NOTES.md or to docs/, and leave a pointer."
         )
 
-    linked = {target.resolve() for target in relative_links(manual)}
+    linked = {target.resolve() for target in relative_links(manual, root).values()}
     for doc in docs:
         if doc.resolve() not in linked:
             name = doc.relative_to(root)
-            problems.append(f"::error file={name}::{name} has no link from CLAUDE.md, so no agent will find it.")
+            problems.append(f"::error file={diffscope.escape_property(name)}::{name} has no link from CLAUDE.md, so no agent will find it.")
 
     for source in [manual, *docs, *notes_files(root)]:
-        for target in relative_links(source):
-            if not target.exists():
+        for target, file in relative_links(source, root).items():
+            if not file.exists():
                 name = source.relative_to(root)
-                problems.append(f"::error file={name}::{name} links to {target.name}, which does not exist at that path.")
+                problems.append(f"::error file={diffscope.escape_property(name)}::{name} links to {target}, which does not exist.")
     return problems
 
 

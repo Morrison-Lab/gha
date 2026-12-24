@@ -421,3 +421,13 @@ paragraph -- present in `website/workflows.qmd`'s equivalent, so the drift
 had already happened silently -- plus `small-model-agent.yml` missing from
 the `### Pinning third-party actions` subsection; both are fixed in the
 same PR.
+
+`.github/workflows/scripts/audit_agent_context.py` (gha#1861) keeps `CLAUDE.md` under 40,000 characters and the notes moved out of it reachable.
+The `agent-context` job in `_selftest.yml` runs its unit tests, then the audit on this repository.
+It reads inline links and reference definitions outside code and HTML comments,
+and masks both with `check-common/mdmask.py`.
+Its first version used one regex over the whole file,
+which paired a stray run of three backticks in a `NOTES.md` with a later one and skipped the links between them.
+`test_stray_backticks_hide_no_later_link` covers that case, so keep it.
+Reviewers: the audit does not check that a link's `#anchor` exists,
+so check a new anchor by hand.
