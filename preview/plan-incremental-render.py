@@ -126,7 +126,7 @@ TITLE_RE = re.compile(r"^#[ \t].*$", re.MULTILINE)
 LISTING_RE = re.compile(r"^listing[ \t]*:", re.MULTILINE)
 
 
-def _load_pruner():
+def load_pruner():
     """Import the freeze pruner, whose hyphenated file name is not importable."""
     spec = importlib.util.spec_from_file_location(
         "prune_stale_freeze", HERE / "prune-stale-freeze.py"
@@ -164,6 +164,22 @@ def render_list_pages(project_dir, profile):
     included = set().union(*[expand(e) for e in entries if not e.startswith("!")])
     excluded = set().union(*[expand(e[1:]) for e in entries if e.startswith("!")])
     return sorted(included - excluded) or None
+
+
+def rendered_pages(project_dir, inspected, profile):
+    """The project's pages from `quarto inspect`'s output, or from its `render` list."""
+    try:
+        return [Path(p).resolve() for p in inspected["files"]["input"]]
+    except (KeyError, TypeError):
+        return render_list_pages(project_dir, profile)
+
+
+def read_inspected(inspect_json):
+    """`quarto inspect`'s output, or None when it is missing or not JSON."""
+    try:
+        return json.loads(Path(inspect_json).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def read_text(path):
@@ -322,14 +338,10 @@ def decide(project_dir, matched_key, inspect_json, full_globs, ignore_globs,
     if changed is None:
         return "full", f"commit {match.group(1)} could not be fetched", []
 
-    inspected = None
-    try:
-        inspected = json.loads(Path(inspect_json).read_text(encoding="utf-8"))
-        inputs = [Path(p).resolve() for p in inspected["files"]["input"]]
-    except (OSError, ValueError, KeyError, TypeError):
-        inputs = render_list_pages(project_dir, profile)
-        if inputs is None:
-            return "full", "`quarto inspect` did not list the project's pages", []
+    inspected = read_inspected(inspect_json)
+    inputs = rendered_pages(project_dir, inspected, profile)
+    if inputs is None:
+        return "full", "`quarto inspect` did not list the project's pages", []
 
     if whole_site:
         if project_type(inspected, project_dir) == "book":
@@ -468,7 +480,7 @@ def main():
     output_dir = os.getenv("OUTPUT_DIR", "").strip() or "_site"
     whole_site = os.getenv("WHOLE_SITE", "").strip().lower() == "true"
     caller = caller_workflow_path(os.getenv("CALLER_WORKFLOW", "").strip())
-    pruner = _load_pruner()
+    pruner = load_pruner()
     mode, reason, pages = decide(
         project_dir,
         matched_key,

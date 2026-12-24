@@ -128,6 +128,22 @@ on:
           (default) renders none.
         type: string
         default: ''
+      per-file-sample-pages:
+        description: >-
+          Whitespace-separated project-relative pages. When set, the
+          `per-file-formats` pass builds only the pages the PR changes, up to
+          `incremental-max-pages` of them, plus these pages. A page does not need
+          to declare the format if it is pdf, typst, docx, odt, pptx or epub, so a
+          site that publishes no PDF can still preview one with `preview:pdf`
+          (lds#4155). Such a page that does not build gives a warning, but a
+          warning in its render log still counts for `fail-on-render-warning`.
+          The output file sits beside the page's html in
+          the preview, as `page.pdf` beside `page.html`, and the page links it
+          only if it declares the format. The sample pages show the effect of a
+          changed filter or style, which changes no page. Empty (default) builds
+          every page that declares the format.
+        type: string
+        default: ''
       incremental:
         description: >-
           Render only the pages a PR can affect, from a cached `_site` and
@@ -427,6 +443,7 @@ jobs:
           skip-docx: ${{ inputs.skip-docx }}
           skip-formats: ${{ inputs.skip-formats }}
           per-file-formats: ${{ inputs.per-file-formats }}
+          per-file-sample-pages: ${{ inputs.per-file-sample-pages }}
           incremental: ${{ inputs.incremental }}
           incremental-page-dependencies: ${{ inputs.incremental-page-dependencies }}
           incremental-xref-index-command: ${{ inputs.incremental-xref-index-command }}

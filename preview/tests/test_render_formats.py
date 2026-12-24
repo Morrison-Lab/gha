@@ -257,6 +257,48 @@ def test_incremental_plan_renders_per_file_formats_per_page(tmp_path, render_scr
     assert per_file_calls(record) == []
 
 
+def listed_pages(tmp_path):
+    listed = tmp_path / "listed.txt"
+    listed.write_text("chapters/a.qmd\nchapters/sample.qmd\n", encoding="utf-8")
+    return str(listed)
+
+
+def test_listed_pages_reach_the_per_file_script(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="default", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script), HAS_LABEL_PDF="true",
+        PER_FILE_PAGES=listed_pages(tmp_path),
+    )
+    assert to_formats(renders) == [None]
+    assert per_file_calls(record) == ["|. _site pdf"]
+
+
+def test_listed_pages_need_the_label(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="default", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script), PER_FILE_PAGES=listed_pages(tmp_path),
+    )
+    assert to_formats(renders) == [None]
+    assert per_file_calls(record) == []
+
+
+@pytest.mark.parametrize("stale", ["", "chapters/a.qmd\n"])
+def test_listed_pages_render_once_after_the_incremental_pages(tmp_path, render_script, stale):
+    """A label added with no new commit leaves the incremental plan empty."""
+    script, record = stub_per_file(tmp_path)
+    pages = tmp_path / "pages.txt"
+    pages.write_text(stale, encoding="utf-8")
+    renders, _ = run_render(
+        tmp_path, render_script, FORMATS="html", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script), HAS_LABEL_PDF="true", INCREMENTAL_MODE="incremental",
+        INCREMENTAL_PAGES=str(pages), PER_FILE_PAGES=listed_pages(tmp_path),
+    )
+    assert to_formats(renders) == ["html"] * bool(stale)
+    assert per_file_calls(record) == ["|. _site pdf"]
+
+
 # Like Quarto, each format's render writes its own libraries under
 # `site_libs` and deletes the ones it does not use.
 PRUNING_QUARTO = STUB_QUARTO + """

@@ -31,6 +31,12 @@ A shard that is dealt no file renders nothing and succeeds.
 PER_FILE_PAGES names a file listing the pages, relative to PROJECT_DIR and one
 per line, that an incremental publish renders (gha#1989). Only those render,
 and it is no error when none of them declares a wanted format.
+
+PER_FILE_UNDECLARED=true renders the listed pages in a wanted format that they
+do not declare too, for a preview of a site that publishes no PDF (lds#4155).
+That holds for the formats in FILE_FORMATS only: slides or another html format
+would overwrite the page's html. A page nobody planned for a format may not
+build in it, so such a failure is a warning and does not fail the run.
 """
 import importlib.util
 import os
@@ -53,6 +59,9 @@ _spec = importlib.util.spec_from_file_location(
 redirect_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(redirect_stubs)
 
+# Formats whose output file cannot take the place of a page's html.
+FILE_FORMATS = {"pdf", "typst", "docx", "odt", "pptx", "epub"}
+
 
 def main(argv):
     if len(argv) < 4:
@@ -69,6 +78,7 @@ def main(argv):
     if pages_file:
         planned = set(pathlib.Path(pages_file).read_text(encoding="utf-8").splitlines())
         inputs = [path for path in inputs if os.path.relpath(path, project) in planned]
+    undeclared = bool(pages_file) and os.environ.get("PER_FILE_UNDECLARED", "").strip() == "true"
     shard_text = os.environ.get("PER_FILE_SHARD", "").strip()
     shard, shards = 1, 1
     if shard_text:
@@ -79,6 +89,7 @@ def main(argv):
             return 1
         shard, shards = int(parts[0]), int(parts[1])
     failures = []
+    warnings = []
     timings = []
     rendered = 0
     skipped = 0
@@ -92,10 +103,11 @@ def main(argv):
         else:
             config = config if config is not None else project_config(project)
             have = front_matter_formats(path, config)
-        formats = [fmt for fmt in wanted if fmt in have]
+        formats = [fmt for fmt in wanted
+                   if fmt in have or (undeclared and fmt in FILE_FORMATS)]
         if formats:
             matched.update(formats)
-            candidates.append((path, rel, formats))
+            candidates.append((path, rel, formats, have))
     mine = candidates[shard - 1::shards]
     if shards > 1:
         print(f"Shard {shard}/{shards}: {len(mine)} of {len(candidates)} file(s).", flush=True)
@@ -104,7 +116,7 @@ def main(argv):
             os.makedirs(os.path.join(project, output_dir), exist_ok=True)
             print("This shard was dealt no file; nothing to render.")
             return 0
-    for path, rel, formats in mine:
+    for path, rel, formats, have in mine:
         stub = os.path.isfile(path) and redirect_stubs.is_stub(path)
         for fmt in formats:
             if stub and fmt != "html":
@@ -125,7 +137,7 @@ def main(argv):
             timings.append((rel, fmt, seconds))
             rendered += 1
             if code != 0:
-                failures.append(f"{rel} ({fmt})")
+                (failures if fmt in have else warnings).append(f"{rel} ({fmt})")
     print(f"Rendered {rendered} file/format pairs one file at a time.")
     if timings:
         summary = timing_summary(timings)
@@ -143,6 +155,8 @@ def main(argv):
     if rendered == 0:
         print("::error::per-file-formats matched no file; check the format names.")
         return 1
+    for item in warnings:
+        print(f"::warning::{item} did not build; the page does not declare that format.")
     if failures:
         for item in failures:
             print(f"::error::per-file render failed: {item}")
