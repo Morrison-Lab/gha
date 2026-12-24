@@ -574,6 +574,10 @@ jobs:
           # Models the CLI no longer knows. They could not be tried, so they
           # do not count against `only_limits` (gha#2810).
           missing=''
+          # Models whose provider refused the conversation itself, such as
+          # "cannot preserve this message field across protocols". Like a
+          # missing model they say nothing about the PR (gha#2836).
+          refused=''
           # Its provider trains on requests, so it runs only in public
           # repositories (Ezra, 2026-12-24, gha#2810).
           public_only='opencode-go/iceman-contributor-free'
@@ -679,14 +683,22 @@ jobs:
                    grep -F -- "Error: Model not found: $model" > /dev/null; then
                 echo missing > stalled.flag
               fi
+              # A provider that cannot carry the conversation across its
+              # protocol fails the same way on every retry (gha#2836).
+              if [[ "$rc" -ne 0 && ! -f stalled.flag ]] &&
+                 sed $'s/\x1b\\[[0-9;]*m//g' review-error.log |
+                   grep -F -- "cannot preserve this message field across protocols" > /dev/null; then
+                echo refused > stalled.flag
+              fi
               spent=false
               if [[ -f stalled.flag ]]; then
                 stall="$(cat stalled.flag)"
-                [[ "$stall" == missing ]] || rc=124
+                [[ "$stall" == missing || "$stall" == refused ]] || rc=124
                 case "$stall" in
                   limit) why='reached a usage limit' ;;
                   rate) why='was rate-limited' ;;
                   missing) why='was not found' ;;
+                  refused) why='was refused by its provider' ;;
                   *) why="hung with no output for ${stall_seconds}s" ;;
                 esac
                 # Each attempt overwrites review-error.log, so the notes of
@@ -705,8 +717,10 @@ jobs:
                   limit_reason="$reason"
                 elif [[ "$stall" == missing ]]; then
                   missing+="${missing:+, }$model"
+                elif [[ "$stall" == refused ]]; then
+                  refused+="${refused:+, }$model"
                 fi
-                if [[ "$stall" == limit || "$stall" == missing ]]; then
+                if [[ "$stall" == limit || "$stall" == missing || "$stall" == refused ]]; then
                   # Neither clears within a run, so the same model again
                   # would only repeat it.
                   spent=true
@@ -778,7 +792,7 @@ jobs:
           if [[ "$rc" -ne 0 && -n "$limit_reason" && "$only_limits" == true &&
                 "${#fallbacks[@]}" -eq 0 ]]; then
             echo "limited=true" >> "$GITHUB_OUTPUT"
-            echo "limit-reason=$limit_reason${missing:+ Not found: $missing.}" >> "$GITHUB_OUTPUT"
+            echo "limit-reason=$limit_reason${missing:+ Not found: $missing.}${refused:+ Refused by its provider: $refused.}" >> "$GITHUB_OUTPUT"
           else
             echo "limited=false" >> "$GITHUB_OUTPUT"
           fi

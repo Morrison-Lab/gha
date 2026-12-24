@@ -85,6 +85,10 @@ case "$kind" in
   # gha#2810: the CLI's message for a model the provider dropped.
   missing) printf '\033[91m\033[1mError: \033[0mModel not found: %s. Did you mean: x?\n' \
              "$(tail -n 1 "$state.models")" >&2; exit 1 ;;
+  # gha#2836: the provider refuses the conversation after the model has read files.
+  refused) printf '\033[0m\n> plan * model\n\033[0m\n\033[0mRead README.md\n' >&2
+           printf '\033[91m\033[1mError: \033[0mmessages[2].reasoning_details: cannot preserve this message field across protocols; stateful assistant history requires matching provider_metadata\n' >&2
+           exit 1 ;;
   # gha#706: the marker appears ONLY in stdout (review text quoting it);
   # the real failure is a different stderr error. Must NOT retry.
   textnet) printf 'The retry greps for finish_reason: network_error here.\n'
@@ -437,6 +441,33 @@ for name in missingall missinghang; do
   fi
 done
 echo "pass [missing-model]"
+
+# gha#2836: a provider that refuses the conversation is skipped like a missing
+# model. After two limits the run is waived and names it; with no limit it fails.
+printf 'limit\nlimit\nrefused\n' > "$tmp/s-refusedlast.tsv"
+STALL=60 FALLBACK='fb1 fb2' run_scenario refusedlast 3 "$tmp/s-refusedlast.tsv"
+assert_outputs refusedlast 1 3
+if ! grep -qx 'limited=true' "$tmp/gho-refusedlast.txt" ||
+   ! grep -q '^limit-reason=.*usage limit.* Refused by its provider: fb2\.$' "$tmp/gho-refusedlast.txt"; then
+  echo "FAIL [refusedlast]: want a waiver naming the refused model, got: $(cat "$tmp/gho-refusedlast.txt")" >&2
+  exit 1
+fi
+printf 'refused\nok\n' > "$tmp/s-refusedfirst.tsv"
+STALL=60 FALLBACK=fb run_scenario refusedfirst 3 "$tmp/s-refusedfirst.tsv"
+assert_outputs refusedfirst 0 2
+if ! grep -q '^::notice::OpenCode attempt 1/3 was refused by its provider; retrying with fb\.$' "$tmp/out-refusedfirst.txt"; then
+  echo "FAIL [refusedfirst]: want a notice naming the cause" >&2
+  sed 's/^/    /' "$tmp/out-refusedfirst.txt" >&2
+  exit 1
+fi
+printf 'refused\nrefused\n' > "$tmp/s-refusedall.tsv"
+STALL=60 FALLBACK=fb run_scenario refusedall 3 "$tmp/s-refusedall.tsv"
+assert_outputs refusedall 1 2
+if ! grep -qx 'limited=false' "$tmp/gho-refusedall.txt"; then
+  echo "FAIL [refusedall]: want limited=false, got: $(cat "$tmp/gho-refusedall.txt")" >&2
+  exit 1
+fi
+echo "pass [refused-by-provider]"
 
 # A fallback equal to opencode-model means never switch.
 printf 'limit\nok\n' > "$tmp/s-limitsame.tsv"
