@@ -2,10 +2,13 @@
 title: "check-heading-siblings.yml"
 ---
 
-Diff-scoped, failing-by-default check that flags a heading a pull request adds
-to a group of too many sibling headings,
-a heading or a site navigation group with no sibling,
-and a long changed page with fewer than two sections or a long stretch before the first one.
+Diff-scoped, failing-by-default check that flags:
+
+- a heading a pull request adds to a group of too many sibling headings;
+- a heading or a site navigation group with no sibling;
+- a long changed page with fewer than two sections;
+- a changed page with a long stretch before its first section.
+
 Sibling headings are headings of the same level under the same parent heading;
 the top-level headings of a page are siblings under the page.
 The lab's guideline (Ezra, 2026-11-02) is to aim for at most about five
@@ -91,9 +94,7 @@ shortcodes, and macro definitions do not count,
 and an inline formula counts as one word.
 A line whose only change is to its links or its spelling does not count as added,
 so repointing a link does not ask for a restructure.
-Measured 2026-12-23 with `whole-tree: true` on each site's `main`:
-14 pages in lads, 11 in vcods, 9 in dsc and in lds, 8 in mds, 4 in pds, 1 in mcs,
-and none in sds or data571.
+The table below holds its measurement on the notes sites.
 
 A long stretch before the first section:
 a changed page that has two or more sections
@@ -104,10 +105,21 @@ since it names no topic and lads and mds drop it from the render
 (`split-page-headings.lua`).
 An unnumbered heading does end the stretch, since a reader can jump to it.
 The finding sits on line 1, as for the rule above.
-Measured 2026-12-23 with `whole-tree: true` on each site's `main`:
-3 more pages in dsc, 2 in lads, 1 each in lds and mcs,
-and none in mds, vcods, pds, sds, or data571.
-With the 56 pages above, the two rules flag 63 of the 356 pages (18%) on the nine sites.
+
+Measured 2026-12-23 with `whole-tree: true` on each site's `main`,
+the two rules flag 63 of 356 pages (18%):
+
+| Site    | Pages | Fewer than two sections | Long stretch first |
+| ------- | ----: | ----------------------: | -----------------: |
+| lads    |    34 |                      14 |                  2 |
+| dsc     |    24 |                       9 |                  3 |
+| vcods   |    18 |                      11 |                  0 |
+| lds     |   105 |                       9 |                  1 |
+| mds     |    73 |                       8 |                  0 |
+| pds     |    18 |                       4 |                  0 |
+| mcs     |    43 |                       1 |                  1 |
+| sds     |    33 |                       0 |                  0 |
+| data571 |     8 |                       0 |                  0 |
 
 Both rules fail rather than warn.
 The notes sites' annotation gate already fails a pull request on a warning,
