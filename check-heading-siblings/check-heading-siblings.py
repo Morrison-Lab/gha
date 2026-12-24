@@ -116,7 +116,7 @@ DEFAULT_SECTION_WORDS = 500
 ALLOW_MARKER = "check-heading-siblings: allow"
 
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
-ONE_LINE_COMMENT_RE = re.compile(r"<!--.*?-->")
+COMMENT_RE = re.compile(r"<!--.*?--!?>", re.DOTALL)
 SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(\S.*?)[ \t]*#*[ \t]*$")
@@ -191,6 +191,7 @@ def resolve_include(target: str, current: str, root: str) -> Optional[str]:
         cand = os.path.normpath(os.path.join(base, target.lstrip("/")))
         if not os.path.isfile(cand):
             continue
+        # An absolute page path (the unit tests) keeps absolute names.
         if os.path.isabs(current):
             return cand
         inside = os.path.relpath(os.path.realpath(cand), real_root)
@@ -213,7 +214,7 @@ def expand(path: str, root: str, seen: Tuple[str, ...] = (),
         files.add(os.path.normpath(path))
     out: List[Source] = []
     for number, line in enumerate(text.split("\n"), start=1):
-        m = INCLUDE_RE.search(ONE_LINE_COMMENT_RE.sub("", line))
+        m = INCLUDE_RE.search(COMMENT_RE.sub("", line))
         target = resolve_include(m.group(1), path, root) if m else None
         if target:
             out.extend(expand(target, root, seen + (real,), files))
@@ -365,6 +366,7 @@ def word_count(lines: List[Source]) -> int:
     """
     text: List[str] = []
     fence: Optional[Tuple[str, int]] = None
+    in_comment = False
     in_front_matter: Dict[str, bool] = {}
     for src in lines:
         line = src.text
@@ -374,6 +376,11 @@ def word_count(lines: List[Source]) -> int:
         if in_front_matter.get(src.path):
             in_front_matter[src.path] = line.strip() not in ("---", "...")
             continue
+        if in_comment:
+            _, closed, line = line.partition("-->")
+            if not closed:
+                continue
+            in_comment = False
         m = FENCE_RE.match(line)
         if fence is not None:
             if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
@@ -383,9 +390,11 @@ def word_count(lines: List[Source]) -> int:
         if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence = (m.group(1)[0], len(m.group(1)))
             continue
+        line, opened, _ = COMMENT_RE.sub(" ", line).partition("<!--")
+        in_comment = bool(opened)
         if not MACRO_RE.match(line) and not DIV_RE.match(line):
             text.append(SHORTCODE_RE.sub(" ", line))
-    return len(re.sub(r"<!--.*?-->", " ", "\n".join(text), flags=re.S).split())
+    return len(" ".join(text).split())
 
 
 class NavGroup(NamedTuple):

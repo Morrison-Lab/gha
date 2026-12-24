@@ -6,3 +6,4 @@
 - `check-heading-siblings`: an include written from the project root (`/lads/_subfiles/...`)
   is now expanded, and a subfile included through a site's symlink to itself is matched to its path in the diff,
   so headings a pull request adds in such subfiles are checked.
+  An include inside a one-line HTML comment is no longer expanded, since a reader does not see it.

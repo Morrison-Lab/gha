@@ -443,8 +443,8 @@ def test_section_count():
 
 
 def test_word_count_skips_what_a_reader_does_not_see():
-    text = '---\ntitle: "A long title"\n---\n\n\\newcommand{\\a}[1]{b c}\n\\def\\ba{\\begin{aligned} x}\none two\n\n```{r}\nx y z\n```\n<!-- not\nthis -->\n::: notes\n{{< slidebreak >}}\n:::\nthree\n'
-    assert chs.word_count(lines(text)) == 3
+    text = '---\ntitle: "A long title"\n---\n\n\\newcommand{\\a}[1]{b c}\n\\def\\ba{\\begin{aligned} x}\none two\n\n```{r}\nx y z\n```\n<!-- not\n```\nthis --> four\n::: notes\n{{< slidebreak >}}\n:::\nthree\n'
+    assert chs.word_count(lines(text)) == 4
 
 
 def test_root_includes_through_a_self_symlink_map_to_the_diff_path(tmp_path, monkeypatch):
