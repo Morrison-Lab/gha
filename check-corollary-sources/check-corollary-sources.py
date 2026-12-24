@@ -82,8 +82,12 @@ ADVICE = (
 ID_RE = re.compile(r"#(cor-[A-Za-z0-9_-]+)")
 # The pragma counts only with a reason after "allow:".
 ALLOW_RE = re.compile(r"<!--\s*check-corollary-sources:\s*allow\s*:\s*(?!-->)\S", re.IGNORECASE)
-RESULT_REF_RE = re.compile(r"(?<![\w/.#-])@((?:thm|lem|cor|prp)-[A-Za-z0-9_-]*[A-Za-z0-9_])")
-RESULT_LINK_RE = re.compile(r"\]\([^)\s]*#((?:thm|lem|cor|prp)-[A-Za-z0-9_-]*[A-Za-z0-9_])[^)]*\)")
+# An optional site name (`@mds:thm-x`) is a cross-site reference, the form
+# check-cross-site-links asks for (gha#2806). Group 1 is the site, if any,
+# and group 2 the id, so a result on another site is never the corollary itself.
+RESULT_REF_RE = re.compile(r"(?<![\w/.#-])@(?:([A-Za-z][\w-]*):)?((?:thm|lem|cor|prp)-[A-Za-z0-9_-]*[A-Za-z0-9_])")
+RESULT_LINK_RE = re.compile(
+    r"\]\([^)\s]*(?:#|@(?:([A-Za-z][\w-]*):)?)((?:thm|lem|cor|prp)-[A-Za-z0-9_-]*[A-Za-z0-9_])[^)]*\)")
 PROOF_OPEN_RE = re.compile(r"(?:^|[\s{])\.?proof\b")
 
 
@@ -145,7 +149,7 @@ def cites_result(text: str, own: str) -> bool:
     """Whether the text cites a result other than ``own``."""
     for rx in (RESULT_REF_RE, RESULT_LINK_RE):
         for m in rx.finditer(text):
-            if m.group(1) != own:
+            if m.group(1) or m.group(2) != own:
                 return True
     return False
 

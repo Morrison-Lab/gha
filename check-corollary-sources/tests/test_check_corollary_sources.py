@@ -42,6 +42,21 @@ def test_link_to_a_result_anchor_counts(target):
     assert run(cor(body=f"By [the rule]({target}), it holds.")) == []
 
 
+@pytest.mark.parametrize("body", [
+    "By [the rule](@mds:thm-x), it holds.",
+    "By @mds:thm-x, it holds.",
+    "By [@mds:lem-x], it holds.",
+    "By @mds:cor-a, the same id on another site, it holds.",
+])
+def test_cross_site_reference_to_a_result_counts(body):
+    # check-cross-site-links asks for exactly this form (gha#2806).
+    assert run(cor(body=body)) == []
+
+
+def test_email_with_a_site_like_part_is_not_a_reference():
+    assert len(run(cor(body="Mail a@mds:thm-x or name@thm-x."))) == 1
+
+
 def test_corollary_citing_nothing_is_flagged():
     findings = run(cor(body="The diagonal of a unit square is $\\sqrt{2}$."))
     assert len(findings) == 1

@@ -43,6 +43,20 @@ def test_link_to_a_definition_anchor_counts(target):
     assert run(div(body=f"The [variance]({target}) is nonnegative.")) == []
 
 
+@pytest.mark.parametrize("body", [
+    "The [subspace](@mds:def-subspace) is closed under addition.",
+    "Every @mds:def-subspace is closed under addition.",
+    "Every subspace [@mds:def-subspace] is closed under addition.",
+])
+def test_cross_site_reference_counts(body):
+    # check-cross-site-links asks for exactly this form (gha#2806).
+    assert run(div(body=body)) == []
+
+
+def test_email_with_a_site_like_part_is_not_a_reference():
+    assert len(run(div(body="Write to a@mds:def-x or name@def-x."))) == 1
+
+
 def test_result_with_no_definition_link_is_flagged():
     findings = run(div(body="The variance is nonnegative."))
     assert len(findings) == 1

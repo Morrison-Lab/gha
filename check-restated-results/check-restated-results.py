@@ -85,7 +85,8 @@ DERIVE_RE = re.compile(
     r"\b(?:derive|derivation|prove|show\s+that|show\s+how|solve\s+for|simplify|"
     r"express|closed\s+form|(?:find|obtain|give|write\s+down)\s+(?:an?\s+|the\s+)?"
     r"(?:expression|formula|equation|form))\b", re.IGNORECASE)
-CITES_RESULT_RE = re.compile(r"@(?:thm|lem|cor|prp)-")
+# An optional site name (`@mds:thm-x`) is a cross-site citation (gha#2806).
+CITES_RESULT_RE = re.compile(r"@(?:[A-Za-z][\w-]*:)?(?:thm|lem|cor|prp)-")
 
 
 class Div(NamedTuple):

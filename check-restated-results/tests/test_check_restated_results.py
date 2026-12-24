@@ -67,6 +67,11 @@ def test_exercise_citing_a_stated_result_is_a_proof_not_a_derivation():
     assert msgs(div("exr-a", "Prove @thm-mean.") + div("sol-a", EQ)) == []
 
 
+def test_exercise_citing_a_result_on_another_site_is_a_proof_not_a_derivation():
+    # A cross-site citation (gha#2806) cites a stated result just as @thm-mean does.
+    assert msgs(div("exr-a", "Prove @mds:thm-mean.") + div("sol-a", EQ)) == []
+
+
 def test_allow_comment_exempts():
     assert msgs(div("exr-a", "Derive it.")
                 + div("sol-a", "<!-- restated-ok: stated above -->\n" + EQ)) == []

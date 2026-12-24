@@ -69,8 +69,10 @@ ID_RE = re.compile(r"#((?:thm|lem|cor|prp)-[A-Za-z0-9_-]+)")
 ALLOW_RE = re.compile(r"<!--\s*check-result-definition-links:\s*allow\b", re.IGNORECASE)
 # A definition link: a cross-reference `@def-id` (also `[@def-id]`), or a
 # Markdown link whose target ends in `#def-id`, on this site or a prerequisite one.
-DEF_REF_RE = re.compile(r"(?<![\w/.#-])@def-[A-Za-z0-9_-]+")
-DEF_LINK_RE = re.compile(r"\]\([^)\s]*#def-[A-Za-z0-9_-]+[^)]*\)")
+# An optional site name (`@mds:def-x`) is a cross-site reference, the form
+# check-cross-site-links asks for, so it counts as a link too (gha#2806).
+DEF_REF_RE = re.compile(r"(?<![\w/.#-])@(?:[A-Za-z][\w-]*:)?def-[A-Za-z0-9_-]+")
+DEF_LINK_RE = re.compile(r"\]\([^)\s]*(?:#|@(?:[A-Za-z][\w-]*:)?)def-[A-Za-z0-9_-]+[^)]*\)")
 
 
 class Finding(NamedTuple):
