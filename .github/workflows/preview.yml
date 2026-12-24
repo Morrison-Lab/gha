@@ -137,7 +137,7 @@ on:
           site that publishes no PDF can still preview one with `preview:pdf`
           (lds#4155). Such a page that does not build gives a warning, but a
           warning in its render log still counts for `fail-on-render-warning`.
-          The file sits beside the page in
+          The output file sits beside the page's html in
           the preview, as `page.pdf` beside `page.html`, and the page links it
           only if it declares the format. The sample pages show the effect of a
           changed filter or style, which changes no page. Empty (default) builds
