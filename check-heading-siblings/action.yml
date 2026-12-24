@@ -38,7 +38,8 @@ inputs:
   section-words:
     description: >-
       Flag a changed page that runs past this many words with fewer than two
-      sections (no headings, or only one). Set '0' to turn it off.
+      sections (no headings, or only one), or before its first section. Set
+      '0' to turn both off.
     default: '500'
   lone:
     description: >-

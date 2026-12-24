@@ -483,6 +483,29 @@ def test_adding_an_include_or_deleting_a_heading_changes_the_page(tmp_path, monk
     assert sorted(f.path for f in report.findings) == ["a.qmd", "b.qmd"]
 
 
+def test_long_stretch_before_the_first_section_is_flagged(tmp_path):
+    page = tmp_path / "page.qmd"
+    path = str(page)
+
+    def flagged(body, limit=500):
+        page.write_text(f'---\ntitle: "Matrices"\n---\n\n{body}')
+        return [(f.line, f.count, f.words) for f in
+                chs.scan_page(path, str(tmp_path), {path: [5]}, 7, 2, True, limit)
+                if f.words]
+    tail = "\n\n# Transpose\n\nx\n\n# Inverse\n\nx\n"
+    assert flagged(LONG + tail) == [(1, 2, 600)]
+    assert flagged(LONG + tail, 0) == []
+    assert flagged("# Definition\n\n" + LONG + tail) == []
+    assert flagged("# Preface {.unlisted}\n\n" + LONG + tail)
+    assert flagged("::: {#def-a}\n#### Name\n" + LONG + "\n:::" + tail)
+    # A heading that repeats the title is dropped from the render (lads#30).
+    out = flagged("# Matrices\n\n" + LONG + "\n\n## Transpose\n\nx\n\n## Inverse\n\nx\n")
+    assert [(line, count) for line, count, _ in out] == [(1, 2)]
+    page.write_text(f'---\ntitle: "Matrices"\n---\n\n{LONG}{tail}')
+    found = chs.scan_page(path, str(tmp_path), {path: [5]}, 7, 2, True, 500)
+    assert "before its first section heading" in chs.format_message(found[0])
+
+
 def test_section_words_default_is_the_same_everywhere():
     root = Path(__file__).resolve().parent.parent
     action = (root / "action.yml").read_text()

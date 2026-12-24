@@ -34,7 +34,10 @@ no parent heading.
 Also flagged: a changed page that runs past ``CHS_SECTION_WORDS`` words
 (default 500) with fewer than two sections (Ezra, 2026-12-23: check for
 top-level headings in each changed page), so its table of contents has at most
-one entry. A page is changed when the diff adds a line to its own file or to a
+one entry, and a changed page that runs past the same number of words before
+its first section (gha#2818), so a reader has no heading to jump to there. A
+heading that repeats the page title names no section, so it does not end that
+stretch. A page is changed when the diff adds a line to its own file or to a
 file it includes, or deletes a heading from one. Its sections are its
 shallowest headings, or the headings under the only one when that one has
 several. Unnumbered headings count, except "References"; unlisted ones do not,
@@ -83,8 +86,9 @@ Configuration (environment variables, set by the composite action):
   CHS_WHOLE_TREE    "true" => scan every tracked matching page in full.
   CHS_MAX           Largest number of sibling headings (default 7).
   CHS_MIN           Fewest top-level headings a page with any may have (default 2).
-  CHS_SECTION_WORDS Words past which a changed page needs at least two sections
-                    (default 500; 0 turns the rule off).
+  CHS_SECTION_WORDS Words a changed page may run with fewer than two sections,
+                    or before its first section (default 500; 0 turns both
+                    rules off).
   CHS_LONE          "true" => flag a lone numbered subheading; default "true".
   CHS_SIDEBAR       "true" => flag a one-member sidebar section or navbar
                     menu; default "true".
@@ -121,6 +125,7 @@ SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(\S.*?)[ \t]*#*[ \t]*$")
 TITLE_RE = re.compile(r"^title:", re.MULTILINE)
+TITLE_TEXT_RE = re.compile(r"^title:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
 CALLOUT_RE = re.compile(r"^[ \t]*:::+[ \t]*\{[^}]*\.callout")
 UNNUMBERED_RE = re.compile(r"\{[^}]*\.unnumbered[^}]*\}")
 UNLISTED_RE = re.compile(r"\{[^}]*\.unlisted[^}]*\}")
@@ -358,6 +363,29 @@ def section_count(found: List[Heading]) -> int:
     return max(1, sum(1 for _, h in shown if h.parent == top[0]))
 
 
+def lead_in(lines: List[Source], found: List[Heading], title: str
+            ) -> List[Source]:
+    """The lines of the expanded page before its first section heading.
+
+    A heading that repeats the page title does not count as one: it tells a
+    reader nothing new, and ``split-page-headings.lua`` drops it from the
+    render. Without a section heading, the whole page is the lead-in.
+    """
+    skipped = {"references", title.lower()}
+    for h in found:
+        if h.listed and h.title.lower() not in skipped:
+            end = next(i for i, src in enumerate(lines)
+                       if (src.path, src.line) == (h.path, h.line))
+            return lines[:end]
+    return lines
+
+
+def page_title(text: str) -> str:
+    """The ``title:`` in the page's front matter, without its quotes."""
+    m = TITLE_TEXT_RE.search(text)
+    return m.group(1).strip("\"'") if m else ""
+
+
 def word_count(lines: List[Source]) -> int:
     """Words of the expanded page a reader sees.
 
@@ -574,6 +602,13 @@ def format_message(f: Finding) -> str:
                 f"reader a click. Fix: link the page directly at this level "
                 f"(a 'text:' and 'href:' entry, keeping the label) instead "
                 f"of a group with one member")
+    if f.words and f.count > 1:
+        return (f"This page runs about {f.words} words before its first "
+                f"section heading, over the {f.limit} words a changed page may "
+                f"run without one, so a reader has nothing to jump to there. "
+                f"Fix: put a heading of the same level before each group of "
+                f"related content in that stretch; move content, do not "
+                f"delete it")
     if f.words:
         have = "no section headings" if not f.count else "one section heading"
         return (f"This page runs about {f.words} words with {have}, over the "
@@ -649,26 +684,29 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
               section_words: int = 0,
               losing: Set[str] = frozenset()) -> List[Finding]:
     """Findings for ``path``: crowded and lone groups the diff added a heading
-    to, and a long page it changed that has fewer than two sections.
+    to, and a long page it changed that has fewer than two sections or a
+    long stretch before its first one.
     ``losing`` holds the files the diff deletes a heading from.
 
     ``touched`` maps a file to its added lines; None means scan regardless
     (whole-tree), reporting on the first heading of each crowded group.
     """
-    if ALLOW_MARKER in (read_text(path) or ""):
+    text = read_text(path) or ""
+    if ALLOW_MARKER in text:
         return []
     files: Set[str] = set()
     source = expand(path, root, files=files)
     found = headings(source, outline=True)
     findings: List[Finding] = []
-    if section_words and section_count(found) < 2 and (
+    if section_words and (
             touched is None
             or any(touched.get(name) or name in losing for name in files)):
-        words = word_count(source)
+        sections = section_count(found)
+        words = word_count(source if sections < 2
+                           else lead_in(source, found, page_title(text)))
         if words > section_words:
             findings.append(Finding(os.path.normpath(path), 1, 0, "",
-                                    section_count(found), section_words,
-                                    words=words))
+                                    sections, section_words, words=words))
     for parent, members in crowded_groups(found, limit):
         if touched is None:
             anchor = members[0]
@@ -787,8 +825,8 @@ def main() -> int:
     for f in report.findings:
         print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{format_message(f)}")
     if not report.findings:
-        print("No touched heading group is over the limit or lone, no long "
-              "changed page lacks sections, and no touched sidebar section or "
+        print("No touched heading group is over the limit or lone, no "
+              "changed page runs long without a section, and no touched sidebar section or "
               "navbar menu has one member.")
         return 0
     print(f"\n{len(report.findings)} heading or navigation problem(s) found.")

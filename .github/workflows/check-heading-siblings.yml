@@ -44,7 +44,7 @@ on:
       section-words:
         description: >-
           Flag a changed page that runs past this many words with fewer than
-          two sections (0 turns the rule off).
+          two sections, or before its first section (0 turns both off).
         type: string
         default: '500'
       lone:
