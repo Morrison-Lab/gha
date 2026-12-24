@@ -99,7 +99,7 @@ def main():
 
     # A preview of listed pages (lds#4155): c.qmd declares html only. It still
     # builds a pdf, but no slides, which would overwrite its html.
-    code, calls, _ = run(["pdf", "revealjs"], listed=["a.qmd", "c.qmd"])
+    code, calls, _ = run(["pdf", "revealjs", "slidy"], listed=["a.qmd", "c.qmd"])
     expected = ["render a.qmd --to pdf --output-dir _site",
                 "render c.qmd --to pdf --output-dir _site"]
     if code != 0 or calls != expected:

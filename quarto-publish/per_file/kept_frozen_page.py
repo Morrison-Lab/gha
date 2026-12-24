@@ -4,8 +4,6 @@ import pathlib
 import shutil
 import tempfile
 
-from per_file.is_slides import is_slides
-
 
 @contextlib.contextmanager
 def kept_frozen_page(project, rel, fmt):
@@ -19,7 +17,7 @@ def kept_frozen_page(project, rel, fmt):
     page. Dropping the slides' result loses nothing: a one-page render never
     reads one.
     """
-    if not is_slides(fmt):
+    if not (fmt == "revealjs" or fmt.endswith("-revealjs")):
         yield
         return
     frozen = pathlib.Path(project, "_freeze", rel).with_suffix("")

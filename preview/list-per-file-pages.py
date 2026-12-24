@@ -111,7 +111,9 @@ def main():
         if inputs and page not in rendered:
             print(f"::error::sample page {page} is not a page this project renders")
             return 1
-    listed = sorted({*sorted(pages)[:limit], *samples})
+    # The pages whose own file changed come first, so the cap drops the others.
+    pages.sort(key=lambda page: (not (project_dir / page).relative_to(repo_root).as_posix() in changed, page))
+    listed = sorted({*pages[:limit], *samples})
     pages_file = Path(os.getenv("PAGES_FILE") or project_dir / "_per_file_pages.txt")
     pages_file.write_text("".join(f"{page}\n" for page in listed), encoding="utf-8")
     print(f"Pages for the per-file formats ({len(listed)}):")

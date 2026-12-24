@@ -72,6 +72,12 @@ def test_two_steps_are_planned_and_the_scripts_are_copied(tmp_path):
     assert "PER_FILE_SCRIPT=.gha-stubs/render-per-file.py" in lines[0]
 
 
+def test_listed_pages_reach_the_cluster_render(tmp_path):
+    lines = plan(tmp_path, PER_FILE_PAGES="./_per_file_pages.txt", PER_FILE_UNDECLARED="true")
+    assert "PER_FILE_PAGES=./_per_file_pages.txt" in lines[0]
+    assert "PER_FILE_UNDECLARED=true" in lines[0]
+
+
 def test_per_file_formats_reach_the_cluster_render(tmp_path):
     lines = plan(tmp_path, PER_FILE_FORMATS="pdf docx")
     assert "PER_FILE_FORMATS=pdf\\ docx" in lines[0]

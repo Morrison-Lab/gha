@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 
+import yaml
 from conftest import REPO_ROOT, git, write
 
 SCRIPT = REPO_ROOT / "preview" / "list-per-file-pages.py"
@@ -124,3 +125,22 @@ def test_an_unreadable_page_list_warns(repo_factory, tmp_path):
     result, listed = list_pages(clone, INSPECT_JSON=str(tmp_path / "missing.json"))
     assert listed == ["chapters/sample.qmd"]
     assert "::warning::the project's pages could not be listed" in result.stdout
+
+
+def test_the_cap_keeps_the_pages_whose_own_file_changed(repo_factory, tmp_path):
+    def change(work):
+        write(work, "chapters/_subfiles/_part.qmd", "Part, edited.\n")
+        write(work, "chapters/sample.qmd", "# Sample, edited\n")
+    clone = merge_checkout(repo_factory, tmp_path, change)
+    assert list_pages(clone, MAX_PAGES="1", SAMPLE_PAGES="")[1] == ["chapters/sample.qmd"]
+
+
+def test_the_action_passes_the_list_to_both_renders():
+    action = yaml.safe_load((REPO_ROOT / "preview" / "action.yml").read_text(encoding="utf-8"))
+    steps = action["runs"]["steps"]
+    lists = [i for i, step in enumerate(steps) if "list-per-file-pages.py" in step.get("run", "")]
+    renders = [i for i, step in enumerate(steps) if "PER_FILE_FORMATS" in step.get("env", {})]
+    assert len(lists) == 1 and len(renders) == 2 and lists[0] < min(renders)
+    for i in renders:
+        assert "_per_file_pages.txt" in steps[i]["env"]["PER_FILE_PAGES"]
+        assert "'true'" in steps[i]["env"]["PER_FILE_UNDECLARED"]

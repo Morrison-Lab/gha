@@ -34,9 +34,9 @@ and it is no error when none of them declares a wanted format.
 
 PER_FILE_UNDECLARED=true renders the listed pages in a wanted format that they
 do not declare too, for a preview of a site that publishes no PDF (lds#4155).
-Slides are the exception: without a declared `output-file`, they would overwrite
-the page's html. A page nobody planned for a format may not build in it, so such
-a failure is a warning and leaves the rest of the preview standing.
+That holds for the formats in FILE_FORMATS only: slides or another html format
+would overwrite the page's html. A page nobody planned for a format may not
+build in it, so such a failure is a warning and does not fail the run.
 """
 import importlib.util
 import os
@@ -48,7 +48,6 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from per_file.front_matter_formats import front_matter_formats  # noqa: E402
-from per_file.is_slides import is_slides  # noqa: E402
 from per_file.kept_frozen_page import kept_frozen_page  # noqa: E402
 from per_file.project_config import project_config  # noqa: E402
 from per_file.project_inputs import project_inputs  # noqa: E402
@@ -59,6 +58,9 @@ _spec = importlib.util.spec_from_file_location(
     "redirect_stubs", pathlib.Path(__file__).resolve().parent / "redirect-stubs.py")
 redirect_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(redirect_stubs)
+
+# Formats whose output file cannot take the place of a page's html.
+FILE_FORMATS = {"pdf", "typst", "docx", "odt", "pptx", "epub"}
 
 
 def main(argv):
@@ -102,7 +104,7 @@ def main(argv):
             config = config if config is not None else project_config(project)
             have = front_matter_formats(path, config)
         formats = [fmt for fmt in wanted
-                   if fmt in have or (undeclared and not is_slides(fmt))]
+                   if fmt in have or (undeclared and fmt in FILE_FORMATS)]
         if formats:
             matched.update(formats)
             candidates.append((path, rel, formats, have))
