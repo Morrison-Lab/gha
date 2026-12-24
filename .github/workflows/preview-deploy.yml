@@ -69,15 +69,18 @@ concurrency:
 
 jobs:
   # Cheap gate: verify the build job actually ran (vs. being skipped due to an
-  # unrecognized label). When all jobs in a workflow are skipped GitHub still
-  # reports conclusion == 'success', which would otherwise cause the deploy job
-  # to fire and fail on artifact download.
+  # unrecognized label), so the deploy job does not fire and fail on artifact
+  # download. A build run whose only job was skipped concludes `skipped`, not
+  # `success` (measured on mcs, gha#2847), and that is how a closed same-repo
+  # PR's build ends, so the gate runs for both and lets the artifact count decide.
   gate:
     runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
       actions: read
-    if: github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' ||
+      github.event.workflow_run.conclusion == 'skipped'
     outputs:
       has-artifact: ${{ steps.check.outputs.found }}
       remove-pr: ${{ steps.check.outputs.remove-pr }}
@@ -88,6 +91,9 @@ jobs:
       # which a fork cannot forge), pass it to the deploy job, which holds the
       # `pull-requests` grant this gate lacks and checks whether the PR is
       # closed; an open PR means an unrecognized label, which needs nothing.
+      # The event's pull_requests list is often empty (it was for every mcs
+      # build run read for gha#2847), so with no number the gate passes
+      # `lookup`, and the deploy job finds the PR from the head the run built.
       - name: Check artifact exists
         id: check
         env:
@@ -103,7 +109,7 @@ jobs:
           remove_pr=""
           if [ "$count" -eq 0 ]; then
             case "${RUN_PR:-}" in
-              '' | *[!0-9]*) ;;
+              '' | *[!0-9]*) remove_pr="lookup" ;;
               *) remove_pr="$RUN_PR" ;;
             esac
           fi
@@ -180,6 +186,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HAS_ARTIFACT: ${{ needs.gate.outputs.has-artifact }}
           REMOVE_PR: ${{ needs.gate.outputs.remove-pr }}
         run: |
@@ -188,6 +195,20 @@ jobs:
             # No artifact: a skipped build. Remove the run's own PR's preview
             # only if that PR is closed (gha#1528); otherwise do nothing, and
             # no later step runs for action=none.
+            if [ "$REMOVE_PR" = "lookup" ]; then
+              # The event named no PR (gha#2847): take the closed PR whose head
+              # is the repository, branch and commit the run built, all from the
+              # workflow_run event, which a fork cannot forge.
+              REMOVE_PR=$(gh api -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
+                -f state=closed -f per_page=100 -f "head=${HEAD_REPO%%/*}:${HEAD_BRANCH}" \
+                --jq "[.[] | select(.head.sha == \"${HEAD_SHA}\" and .head.repo.full_name == \"${HEAD_REPO}\") | .number][0] // empty") || REMOVE_PR=""
+            fi
+            case "$REMOVE_PR" in
+              '' | *[!0-9]*)
+                echo "action=none" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
             state=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${REMOVE_PR}" --jq .state) || state=""
             if [ "$state" = "closed" ]; then
               echo "pr-number=$REMOVE_PR" >> "$GITHUB_OUTPUT"
