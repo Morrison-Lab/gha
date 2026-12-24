@@ -216,6 +216,14 @@ def test_moving_an_unlabeled_equation_does_not_flag_it(repo):
     assert _run("HEAD").findings == []
 
 
+def test_changing_a_link_to_an_equation_does_not_flag_a_moved_one(repo):
+    link = "See [the score](one.qmd#eq-score).\n"
+    _commit(repo, "a.qmd", link + "\n" + UNLABELED)
+    _write(repo, "a.qmd", link.replace("one.qmd", "two.qmd"))
+    _write(repo, "b.qmd", UNLABELED)
+    assert _run("HEAD").findings == []
+
+
 def test_no_base_ref_skips_instead_of_scanning_the_tree(repo):
     _commit(repo, "old.qmd", UNLABELED)
     assert _run("").skipped

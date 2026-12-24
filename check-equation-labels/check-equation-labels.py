@@ -61,6 +61,9 @@ _DEFAULT_FAIL = True
 
 # A label in the attribute block right after the closing $$.
 LABEL_RE = re.compile(r"^[ \t]*\{[^}]*#eq-[\w:.-]+")
+# The same label anywhere in a line, after its closing $$. A link to an equation
+# (`page.qmd#eq-x`) or a cross-reference (`@eq-x`) is not a label.
+LABELED_CLOSER_RE = re.compile(r"\$\$" + LABEL_RE.pattern.lstrip("^"))
 ALLOW_RE = re.compile(r"<!--\s*check-equation-labels:\s*allow:\s*(\S[^>]*?)\s*-->")
 
 
@@ -205,7 +208,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         # diff deletes a labeled line that it does not add back, the label was
         # removed rather than moved, and added closing lines count as new.
         added_texts = {t for numbered in added.values() for t in numbered.values()}
-        label_removed = any("#eq-" in t and t not in added_texts
+        label_removed = any(LABELED_CLOSER_RE.search(t) and t not in added_texts
                             for t in _deleted_lines(diff))
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
