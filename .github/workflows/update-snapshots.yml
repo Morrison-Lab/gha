@@ -227,8 +227,9 @@ jobs:
           set -euo pipefail
           # Keep pak when the runner has it; otherwise remotes::install_deps
           # (Suggests included) into the per-job library from the detect step.
+          # Neither upgrades what is installed: other jobs share the library (gha#2807).
           if Rscript -e 'quit(status = !requireNamespace("pak", quietly = TRUE))' 2> /dev/null; then
-            Rscript -e 'extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; pak::local_install_dev_deps(dependencies = TRUE); if (length(extra)) pak::pkg_install(extra)'
+            Rscript -e 'extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; pak::local_install_dev_deps(upgrade = FALSE, dependencies = TRUE); if (length(extra)) pak::pkg_install(extra)'
           else
             Rscript -e 'repos <- "https://cloud.r-project.org"; if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes", repos = repos); extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; remotes::install_deps(dependencies = TRUE, upgrade = "never", repos = repos); if (length(extra)) remotes::install_cran(extra, repos = repos, upgrade = "never")'
           fi

@@ -190,7 +190,9 @@ runs:
           install.packages("remotes", repos = "https://cloud.r-project.org")
         }
         remotes::install_github(
-          paste0("Morrison-Lab/psc/lms@", Sys.getenv("LMS_REF"))
+          paste0("Morrison-Lab/psc/lms@", Sys.getenv("LMS_REF")),
+          # Other jobs share the library, so leave installed packages as they are.
+          upgrade = "never"
         )
         EOF_R
 

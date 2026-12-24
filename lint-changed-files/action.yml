@@ -136,7 +136,9 @@ runs:
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
       run: |
         set -euo pipefail
-        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; pak::local_install_dev_deps(dependencies = c("all", "Config/Needs/lint")); pak::pkg_install(c("gh", "lintr", extra))'
+        # upgrade = FALSE: the site builds use the same library, and upgrading
+        # it here would undo the versions they hold back (gha#2807).
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; pak::local_install_dev_deps(upgrade = FALSE, dependencies = c("all", "Config/Needs/lint")); pak::pkg_install(c("gh", "lintr", extra))'
 
     - name: Set up R dependencies (DESCRIPTION)
       if: inputs.preinstalled-toolchain != 'true' && inputs.use-renv != 'true' && steps.desc.outputs.present == 'true'

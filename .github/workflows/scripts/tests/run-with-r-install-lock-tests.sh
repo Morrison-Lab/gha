@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests for scripts/with-r-install-lock.sh (gha#1311, gha#1409):
-# stale 00LOCK* are removed, fresh ones kept, and concurrent runs never overlap.
+# Tests for scripts/with-r-install-lock.sh (gha#1311, gha#1409, gha#2807):
+# stale 00LOCK* are removed, fresh ones kept, concurrent runs never overlap,
+# and the remains of a package replaced while in use do not block an install.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -20,6 +21,52 @@ bash "$script" true
 
 # The command's exit status passes through.
 if bash "$script" false; then echo "FAIL: exit status lost"; exit 1; fi
+
+# The remains of a package deleted while in use (only .nfs* files) are moved
+# away before the command runs. Other folders stay, whatever they hold.
+lib="$tmp/lib"
+mkdir -p "$lib/gone/libs" "$lib/used/libs" "$lib/mixed"
+touch "$lib/gone/libs/.nfs01" "$lib/used/DESCRIPTION" "$lib/used/libs/.nfs02" "$lib/mixed/.nfs03" "$lib/mixed/notes.txt"
+bash "$script" bash -c "ls '$lib' >'$tmp/seen'"
+if grep -qx gone "$tmp/seen"; then echo "FAIL: remains not moved before the command"; exit 1; fi
+[ -n "$(find "$lib/_gha-removed" -name .nfs01)" ] || { echo "FAIL: the file in use was deleted"; exit 1; }
+[ -e "$lib/used/libs/.nfs02" ] || { echo "FAIL: an installed package was moved"; exit 1; }
+[ -e "$lib/mixed/notes.txt" ] || { echo "FAIL: a folder with other files was moved"; exit 1; }
+[ -d "$lib/keep" ] || { echo "FAIL: an empty folder was moved"; exit 1; }
+
+# Once the process that held the file ends, the next run clears the folder.
+find "$lib/_gha-removed" -name .nfs01 -delete
+bash "$script" true
+[ -z "$(ls "$lib/_gha-removed")" ] || { echo "FAIL: empty remains kept"; exit 1; }
+
+# An install that fails because it left such remains runs once more.
+cat >"$tmp/install" <<'EOF'
+#!/usr/bin/env bash
+# Deletes the old package, leaving a file in use, then renames the new one in.
+echo run >>"$2"
+if [ -e "$1/pkg/DESCRIPTION" ]; then rm "$1/pkg/DESCRIPTION"; touch "$1/pkg/libs/.nfs04"; fi
+mkdir -p "$1/_new"
+touch "$1/_new/DESCRIPTION"
+mv -T "$1/_new" "$1/pkg"
+EOF
+mkdir -p "$lib/pkg/libs"
+touch "$lib/pkg/DESCRIPTION"
+bash "$script" bash "$tmp/install" "$lib" "$tmp/runs" >"$tmp/output" || { echo "FAIL: install not run again"; exit 1; }
+[ "$(wc -l <"$tmp/runs")" -eq 2 ] || { echo "FAIL: expected two runs"; exit 1; }
+grep -q 'libs/.nfs04' "$tmp/output" || { echo "FAIL: the folder left behind was not listed"; exit 1; }
+[ -e "$lib/pkg/DESCRIPTION" ] || { echo "FAIL: new package not installed"; exit 1; }
+
+# A script on standard input cannot run twice, so its failure is reported.
+mkdir -p "$lib/pkg/libs"
+if bash "$script" bash -s - "$lib" "$tmp/runs2" <"$tmp/install"; then
+  echo "FAIL: a script on standard input was run again"; exit 1
+fi
+[ "$(wc -l <"$tmp/runs2")" -eq 1 ] || { echo "FAIL: expected one run"; exit 1; }
+
+# A failure that leaves no remains is not tried again.
+: >"$tmp/plain"
+if bash "$script" bash -c "echo run >>'$tmp/plain'; exit 3"; then echo "FAIL: failure hidden"; exit 1; fi
+[ "$(wc -l <"$tmp/plain")" -eq 1 ] || { echo "FAIL: plain failure run again"; exit 1; }
 
 # Concurrent runs are serialized: no two critical sections overlap.
 log="$tmp/log"
