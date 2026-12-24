@@ -30,7 +30,9 @@ Everything else is one read away:
 
 Write a new note in the file it belongs to, never here.
 Add a line here only for a rule every session needs, or for the pointer to a new file under `docs/`.
-Keep this file under 40,000 characters (gha#1861).
+`audit_agent_context.py` fails CI when this file passes 40,000 characters,
+when a file under `docs/` has no link from here,
+and when a relative link in this file or the notes is broken (gha#1861).
 
 ## Standing tag-slide policy
 
