@@ -326,8 +326,8 @@ dropped (the empty-workflows-dir case); and the live block's own restore
 skip dropped (the live cases, run with `GHA_WORKFLOWS_RESTORED=1`).
 Each mutation was applied to a COMMITTED file, confirmed applied with
 `git diff --quiet` before the suite ran, and restored with
-`git checkout --` afterwards, per this repo's own mis-aimed-mutation rule.
-Two mis-aimed mutations turned up along the way, and both read as an absent
+`git checkout --` afterwards, per this repo's own misaimed-mutation rule.
+Two misaimed mutations turned up along the way, and both read as an absent
 test rather than as a bad mutation.
 The call-count one reworded the clause without removing the number.
 The live-block one set `GHA_WORKFLOWS_RESTORED=1` while `run_live` was

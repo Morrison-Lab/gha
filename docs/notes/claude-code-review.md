@@ -116,7 +116,7 @@ The `unmapped-reads` fixture keeps an `id:` on both of its steps and points
 their `uses:` at third-party actions.
 Deleting the ids instead would trip the dangling-read check first, and the
 case would go red without ever reaching the zero-pairs guard it exists to
-pin -- this repo's own mis-aimed-mutation lesson, met while writing the
+pin -- this repo's own misaimed-mutation lesson, met while writing the
 fixture rather than while mutating it.
 CI runs the workflow-split assertions and the self-test suite, plus a real
 `uses: ./` call to `pack-review-payload` with

@@ -13,7 +13,8 @@
   once before failing the check for real. Keeping the `claude-code-action`
   call itself in one place (rather than duplicating its ~100-line `with:`
   block between two near-identical steps) follows this repo's own DRY
-  guidance. `claude-code-review.yml`'s "Resolve final review outcome"
+  guidance.
+  `claude-code-review.yml`'s "Resolve final review outcome"
   step is the single point that decides which attempt's output to use and the
   only step that actually fails the job when neither attempt produces a
   usable review -- both "Fail the check" steps are `continue-on-error: true`

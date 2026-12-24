@@ -57,7 +57,7 @@ already fails.
 Case 12 is killed by removing both together, which is the defect as it
 actually shipped.
 Read a survivor here as "the other gate still holds", not as missing
-coverage -- and note that this is the opposite reading from the mis-aimed
+coverage -- and note that this is the opposite reading from the misaimed
 mutations recorded above, so the two are told apart by whether a second
 mechanism covers the same outcome.
 
@@ -123,7 +123,7 @@ The tool-unavailable arm and the script-absent arm both end in "this check did
 not run", so mutating the second felt like covering both; it does not, and the
 suite stayed fully green while the wrapper returned 0 over a check that never
 ran.
-That is this repo's own mis-aimed-mutation lesson, committed against the
+That is this repo's own misaimed-mutation lesson, committed against the
 paragraph that states it (gha#745 review).
 
 **The harness absolutizes `SCRIPT` deliberately.**

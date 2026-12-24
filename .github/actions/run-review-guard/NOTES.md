@@ -554,7 +554,7 @@ conflation invisible to a reader of that code, and what the gha#540 reporting
 then inherited by writing its own guard as `denials != 0`.
 The two gates ask "may this be trusted?", where erring toward no is free.
 A log line asserts something *about* the run, and there erring is not free:
-an unparseable count says nothing about whether any denial occurred, so
+an unparsable count says nothing about whether any denial occurred, so
 reporting it as the no-array case told a **clean passing run** it had denials
 (`is-error-success-with-verdict.json`, whose count is JSON `null`).
 So knownness is tracked as its own `denials_known` flag rather than
@@ -738,7 +738,8 @@ the composite action's `github.action_path`-relative resolution of that
 script, and its output passthrough wiring, actually work -- a gap that let
 gha#191's `job_workflow_ref` regression (gha#196) go unnoticed: the
 sed-parsing logic was unit-tested, but nothing exercised the real `uses:`
-call end-to-end. `run-claude-review-attempt` (see its own notes) has no
+call end-to-end.
+`run-claude-review-attempt` (see its own notes) has no
 equivalent selftest coverage -- it wraps a live `anthropics/claude-code-action`
 call, which isn't something a selftest job can exercise offline; it's
 validated the same way the inline step it replaced always was, by real PR

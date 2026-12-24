@@ -36,7 +36,7 @@ A similarity check that could not run prints no findings, which is
 indistinguishable from a check that ran and found none --- so a missing
 corpus, an empty corpus, a corpus of loose files rather than submission
 directories, a JPlag crash, a missing `results.csv`, an empty one, a missing
-column, an unparseable similarity, and a digest mismatch are each an error
+column, an unparsable similarity, and a digest mismatch are each an error
 rather than a quiet pass.
 Two of them are less obvious and were found by review rather than by writing
 the script: two roots sharing a directory **name** are ambiguous, because
