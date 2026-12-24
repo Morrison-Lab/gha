@@ -58,6 +58,8 @@ FOOTER_ZONE = 0.85  # a page-number line starts below this fraction of the page 
 HEADING_SCALE = 1.25
 CAPACITY_SLACK = 36.0  # points left for a section heading above a question on a fresh page
 TOLERANCE = 1.0  # points of rounding allowed in a comparison
+SECTION_INTRO = 3  # lines a section heading may sit above a question, its introduction between
+FRAME_REACH = 12.0  # points a question's frame (a callout border) may rise above its heading
 
 
 class UsageError(Exception):
@@ -199,6 +201,30 @@ def stop_lines(pages: list[Page], stops: set[str]) -> list[tuple[int, float]]:
     return sorted(found)
 
 
+def section_heading(above: list[Line], labels: set[str], median: float) -> Line | None:
+    """Return the section heading among the lines just above a question, or None.
+
+    `above` holds the lines right above the question, nearest last.
+    A section heading is a line whose median word is HEADING_SCALE times
+    the document's; the lines between it and the question are the
+    section's introduction ("Show your work"), so they belong to the
+    section and not to the question before it.
+    A question heading among them ends the search, and so does a tall line
+    that overlaps the line below it, such as a large sum sign set apart from
+    the rest of its line of math.
+    """
+    below = None
+    for line in reversed(above):
+        if heading_number(line, labels) is not None:
+            return None
+        if line.word_height > HEADING_SCALE * median:
+            if below is not None and line.y1 > below.y0:
+                return None
+            return line
+        below = line
+    return None
+
+
 def find_questions(
     pages: list[Page], labels: set[str]
 ) -> tuple[list[Question], list[list[tuple[float, float]]], list[float]]:
@@ -222,11 +248,11 @@ def find_questions(
             if number is None or number in seen:
                 continue
             seen.add(number)
-            above = ordered[pos - 1] if pos > 0 else None
             top = line.y0
-            if above and above.word_height > HEADING_SCALE * median and heading_number(above, labels) is None:
-                mask.append((above.y0, above.y1))
-                top = above.y0
+            heading = section_heading(ordered[max(0, pos - SECTION_INTRO) : pos], labels, median)
+            if heading is not None:
+                mask.append((heading.y0, heading.y1))
+                top = heading.y0
             questions.append(Question(number, index, line.y0, top))
         masks.append(mask)
         bottoms.append(bottom)
@@ -253,6 +279,21 @@ class InkMap:
 
     def last(self, page: int, lo: float, hi: float) -> int | None:
         return next((r for r in reversed(self.rows(page, lo, hi)) if self.inked(page, r)), None)
+
+    def frame_top(self, page: int, top: float) -> float:
+        """Raise a question's top through the ink touching it from above.
+
+        A question boxed in a frame (a callout's border) has ink a few
+        points above its heading; without this, that border reads as the
+        last line of the question before, leaving it no room.
+        Only ink with no blank row between it and the heading counts, up
+        to FRAME_REACH points.
+        """
+        row = int(top)
+        limit = max(0, int(top - FRAME_REACH))
+        while row - 1 >= limit and self.inked(page, row - 1):
+            row -= 1
+        return min(top, float(row))
 
 
 def measure(pdf: Path, q: Question, end: tuple[int, float], ink: InkMap, bottoms: list[float], margin: float) -> None:
@@ -289,6 +330,8 @@ def analyze(pdf: Path, labels: set[str], stops: set[str] | None = None) -> dict[
     ink = InkMap(read_ink(pdf, len(pages)), masks)
     tops = [ink.first(p, 0, bottoms[p]) for p in range(len(pages))]
     margin = min((t for t in tops if t is not None), default=0)
+    for q in questions:
+        q.top = ink.frame_top(q.page, q.top)
     for i, q in enumerate(questions):
         if i + 1 < len(questions):
             end = (questions[i + 1].page, questions[i + 1].top)

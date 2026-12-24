@@ -167,6 +167,35 @@ def test_a_section_heading_ends_the_room(tmp_path, monkeypatch, capsys):
     assert got["1"].content == pytest.approx(26, abs=4)
 
 
+def test_a_section_s_introduction_is_not_the_last_question_s(tmp_path):
+    # Question 2 opens a section on page 2, with an introduction line between
+    # the section heading and the question; Question 1 keeps page 1's room.
+    page = [
+        [text(100, "Question 1 (Two points). Find the slope."), footer(1)],
+        [
+            text(72, "Written exercises", size=18),
+            text(96, "Show your work."),
+            text(120, "Question 2 (One point). Name the method."),
+            footer(2),
+        ],
+    ]
+    got = cas.analyze(write_pdf(tmp_path / "s.pdf", page), {"Question"})
+    assert got["1"].end_page == 0
+    assert got["1"].room == pytest.approx(740 - 112, abs=4)
+
+
+def test_a_question_heading_ends_the_search_for_a_section(tmp_path):
+    # A tall line above Question 1 belongs to no section of Question 2.
+    page = [[
+        text(72, "Model selection", size=18),
+        text(100, "Question 1 (Two points). Find the slope."),
+        text(300, "Question 2 (One point). Name the method."),
+        footer(1),
+    ]]
+    got = cas.analyze(write_pdf(tmp_path / "s.pdf", page), {"Question"})
+    assert got["1"].room == pytest.approx(300 - 112, abs=4)
+
+
 def test_a_tall_math_line_is_not_a_section_heading(tmp_path):
     # A line of body text with one large glyph (a sum sign) is tall, but its
     # median word is body-sized; on the final it ended Question 29's room at 0.
@@ -193,6 +222,38 @@ def test_the_page_number_is_not_content(tmp_path, monkeypatch, capsys):
     assert got["1"].room == pytest.approx(740 - 112, abs=4)
     code, out = run(tmp_path, page, page, monkeypatch, capsys)
     assert code == 0, out
+
+
+def frame(y: float, h: float) -> str:
+    """A callout's left border: a thin bar from y to y + h points from the page top."""
+    return f"0 g 60 {HEIGHT - y - h:.1f} 3 {h:.1f} re f"
+
+
+def test_the_next_question_s_frame_is_not_content(tmp_path, monkeypatch, capsys):
+    # Each question sits in a callout whose border starts 5 points above its
+    # heading; Question 2's border on page 2 must not end Question 1's room.
+    page = [
+        [frame(95, 30), text(100, "Question 1 (Two points). Find the slope."), footer(1)],
+        [frame(95, 30), text(100, "Question 2 (One point). Name the method."), footer(2)],
+    ]
+    student, key = pair(tmp_path, page, page)
+    got = cas.analyze(student, {"Question"})
+    assert got["1"].end_page == 0
+    assert got["1"].room == pytest.approx(740 - 125, abs=4)
+    code, out = run(tmp_path, page, page, monkeypatch, capsys)
+    assert code == 0, out
+
+
+def test_ink_above_a_gap_is_still_content(tmp_path, monkeypatch, capsys):
+    # A figure ending 10 points above Question 2 is Question 1's, not a frame.
+    page = [
+        [text(100, "Question 1 (Two points). Read the figure."), footer(1)],
+        [box(72, 18), text(100, "Question 2 (One point). Name the method."), footer(2)],
+    ]
+    student, _ = pair(tmp_path, page, page)
+    got = cas.analyze(student, {"Question"})
+    assert got["1"].end_page == 1
+    assert got["1"].room == pytest.approx(10, abs=3)
 
 
 def test_a_long_answer_is_capped_at_a_page(tmp_path, monkeypatch, capsys):
