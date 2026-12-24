@@ -30,8 +30,13 @@ For each question in it:
   and the question's last inked row is found,
   so a figure counts as content;
 - the room is the blank space from that row to the next question,
-  or the section heading right above it, on the same page,
+  or the section heading above it, on the same page,
   or else to the page's foot, above the page number;
+  a section heading counts when up to three lines of introduction
+  ("Show your work") sit between it and the question,
+  and a frame drawn around the next question,
+  such as a callout's border up to 12pt above its heading,
+  counts as part of that question, not of the room;
 - the answer's length is the question's inked height in the key,
   minus its inked height in the student copy,
   where the key's question ends at a line opening with a `key-stop` word,
