@@ -413,3 +413,80 @@ def test_sidebar_rule_is_on_by_default():
     assert "default: 'true'" in action.split("  sidebar:")[1].split("  sidebar-globs:")[0]
     assert "default: true" in workflow.split("      sidebar:")[1].split("      sidebar-globs:")[0]
     assert 'diffscope.env_flag("CHS_SIDEBAR", True)' in (root / "check-heading-siblings.py").read_text()
+
+
+LONG = "word " * 600
+
+
+def test_long_page_with_no_headings_is_flagged_when_any_line_is_touched(tmp_path):
+    page = tmp_path / "page.qmd"
+    page.write_text(f'---\ntitle: "P"\n---\n\n{LONG}\n')
+    path = str(page)
+    assert chs.scan_page(path, str(tmp_path), {}, 7, 2, True, 500) == []
+    out = chs.scan_page(path, str(tmp_path), {path: [5]}, 7, 2, True, 500)
+    assert [(f.line, f.count, f.words) for f in out] == [(1, 0, 600)]
+    assert "no section headings" in chs.format_message(out[0])
+    assert chs.scan_page(path, str(tmp_path), {path: [5]}, 7, 2, True, 0) == []
+
+
+def test_section_count():
+    def count(text):
+        return chs.section_count(outline(text))
+    assert count("text") == 0
+    assert count("# One\n\n# References {.unnumbered}\n") == 1
+    assert count("# One\n\n## A\n\n## B\n") == 2
+    assert count("# One\n\n# Two\n") == 2
+    assert count("# One\n\n## A\n\n## References\n") == 1
+    assert count("# A {.unlisted}\n\n# B {.unlisted}\n") == 0
+    assert count("### Aside\n\n# Only\n") == 1
+    assert count("# Welcome {.unnumbered}\n\n# Use {.unnumbered}\n") == 2
+
+
+def test_word_count_skips_what_a_reader_does_not_see():
+    text = '---\ntitle: "A long title"\n---\n\n\\newcommand{\\a}[1]{b c}\n\\def\\ba{\\begin{aligned} x}\none two\n\n```{r}\nx y z\n```\n<!-- not\nthis -->\n::: notes\n{{< slidebreak >}}\n:::\nthree\n'
+    assert chs.word_count(lines(text)) == 3
+
+
+def test_root_includes_through_a_self_symlink_map_to_the_diff_path(tmp_path, monkeypatch):
+    (tmp_path / "_sub").mkdir()
+    (tmp_path / "_sub" / "_a.qmd").write_text("{{< include /site/_sub/_b.qmd >}}\n")
+    (tmp_path / "_sub" / "_b.qmd").write_text(LONG + "\n")
+    (tmp_path / "site").symlink_to(".")
+    (tmp_path / "p.qmd").write_text('---\ntitle: "P"\n---\n\n{{< include site/_sub/_a.qmd >}}\n')
+    monkeypatch.chdir(tmp_path)
+    paths = {s.path for s in chs.expand("p.qmd", str(tmp_path))}
+    assert "_sub/_b.qmd" in paths
+    out = chs.scan_page("p.qmd", str(tmp_path), {"_sub/_b.qmd": [1]}, 7, 2, True, 500)
+    assert [f.path for f in out] == ["p.qmd"]
+
+
+def test_adding_an_include_or_deleting_a_heading_changes_the_page(tmp_path, monkeypatch):
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       cwd=tmp_path, check=True, capture_output=True)
+    front = '---\ntitle: "P"\n---\n\n'
+    (tmp_path / "_l.qmd").write_text(LONG + "\n")
+    (tmp_path / "a.qmd").write_text(front + "Short.\n")
+    (tmp_path / "b.qmd").write_text(front + f"# A\n\n{LONG}\n\n# B\n\nEnd.\n")
+    (tmp_path / "c.qmd").write_text(front + LONG + "\n")
+    (tmp_path / "d.qmd").write_text(front + "Short.\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    git("tag", "base")
+    (tmp_path / "a.qmd").write_text(front + "Short.\n\n{{< include _l.qmd >}}\n")
+    (tmp_path / "b.qmd").write_text(front + f"{LONG}\n\nEnd.\n")
+    (tmp_path / "d.qmd").write_text(front + "Short.\n\n<!-- {{< include _l.qmd >}} -->\n")
+    git("commit", "-qam", "change")
+    monkeypatch.chdir(tmp_path)
+    report = chs.run_check("base", ["*.qmd"], [], False, 7, 2, True, None, 500)
+    assert sorted(f.path for f in report.findings) == ["a.qmd", "b.qmd"]
+
+
+def test_section_words_default_is_the_same_everywhere():
+    root = Path(__file__).resolve().parent.parent
+    action = (root / "action.yml").read_text()
+    workflow = (root.parent / ".github" / "workflows" / "check-heading-siblings.yml").read_text()
+    assert chs.DEFAULT_SECTION_WORDS == 500
+    assert "default: '500'" in action.split("  section-words:")[1].split("  lone:")[0]
+    assert "default: '500'" in workflow.split("      section-words:")[1].split("      lone:")[0]

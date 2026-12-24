@@ -29,7 +29,17 @@ Also flagged: a page whose top level holds a single heading (fewer than
 ``CHS_MIN``, default 2) when the diff adds that heading. The table of contents
 then has one entry, which usually restates the page title above about a
 hundred included files (lds#1893). The top level is the shallowest level with
-no parent heading; a page with no headings is not flagged.
+no parent heading.
+
+Also flagged: a changed page that runs past ``CHS_SECTION_WORDS`` words
+(default 500) with fewer than two sections (Ezra, 2026-12-23: check for
+top-level headings in each changed page), so its table of contents has at most
+one entry. A page is changed when the diff adds a line to its own file or to a
+file it includes, or deletes a heading from one. Its sections are its
+shallowest headings, or the headings under the only one when that one has
+several. Unnumbered headings count, except "References"; unlisted ones do not,
+since the table of contents omits them. The finding sits on line 1 of the
+page. ``CHS_SECTION_WORDS=0`` turns this rule off.
 
 Also flagged: a numbered heading that is the only numbered heading at its
 level under its parent heading, such as a lone "1.1" under "1" (lone
@@ -53,7 +63,7 @@ is known only at render time. The finding is reported when the diff adds,
 changes, or deletes a line of the group. ``CHS_SIDEBAR=false`` turns this
 rule off.
 
-What is not flagged: a group the diff did not add a heading to, and a page
+What is not flagged: a crowded or lone group the diff did not add a heading to, and a page
 carrying ``<!-- check-heading-siblings: allow -->`` anywhere in its own file.
 
 Design notes, in the model of ``check-page-length``:
@@ -73,6 +83,8 @@ Configuration (environment variables, set by the composite action):
   CHS_WHOLE_TREE    "true" => scan every tracked matching page in full.
   CHS_MAX           Largest number of sibling headings (default 7).
   CHS_MIN           Fewest top-level headings a page with any may have (default 2).
+  CHS_SECTION_WORDS Words past which a changed page needs at least two sections
+                    (default 500; 0 turns the rule off).
   CHS_LONE          "true" => flag a lone numbered subheading; default "true".
   CHS_SIDEBAR       "true" => flag a one-member sidebar section or navbar
                     menu; default "true".
@@ -100,9 +112,12 @@ DEFAULT_GLOBS = "*.qmd"
 DEFAULT_SIDEBAR_GLOBS = "_quarto*.yml */_quarto*.yml"
 DEFAULT_MAX = 7
 DEFAULT_MIN = 2
+DEFAULT_SECTION_WORDS = 500
 ALLOW_MARKER = "check-heading-siblings: allow"
 
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
+ONE_LINE_COMMENT_RE = re.compile(r"<!--.*?-->")
+SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(\S.*?)[ \t]*#*[ \t]*$")
 TITLE_RE = re.compile(r"^title:", re.MULTILINE)
@@ -111,6 +126,7 @@ UNNUMBERED_RE = re.compile(r"\{[^}]*\.unnumbered[^}]*\}")
 UNLISTED_RE = re.compile(r"\{[^}]*\.unlisted[^}]*\}")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ATTR_RE = re.compile(r"[ \t]*\{[^}]*\}[ \t]*$")
+MACRO_RE = re.compile(r"^\s*\\(?:re)?(?:newcommand|providecommand|def|let|DeclareMathOperator)(?![a-z])")
 LIST_ITEM_RE = re.compile(r"^(\s*)-(\s+)(.*)$")
 KEY_RE = re.compile(r"^([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$")
 
@@ -129,6 +145,7 @@ class Heading(NamedTuple):
     path: str
     line: int
     numbered: bool = True
+    listed: bool = True
 
 
 class Finding(NamedTuple):
@@ -141,6 +158,7 @@ class Finding(NamedTuple):
     lone: bool = False
     subheading: bool = False
     nav: str = ""
+    words: int = 0
 
 
 def read_text(path: str) -> Optional[str]:
@@ -160,26 +178,45 @@ def is_page(text: str) -> bool:
 
 
 def resolve_include(target: str, current: str, root: str) -> Optional[str]:
-    """An include's file: beside the includer, or at the root."""
-    for base in (os.path.dirname(current), root):
-        cand = os.path.normpath(os.path.join(base, target))
-        if os.path.isfile(cand):
+    """An include's file: beside the includer, or at the root.
+
+    A leading ``/`` means the project root, as in Quarto. The notes sites
+    write their includes through a symlink to the site itself (``lads -> .``),
+    so a file inside the root is named by its real path from the root, which
+    is the path a diff gives it.
+    """
+    bases = [root] if target.startswith("/") else [os.path.dirname(current), root]
+    real_root = os.path.realpath(root)
+    for base in bases:
+        cand = os.path.normpath(os.path.join(base, target.lstrip("/")))
+        if not os.path.isfile(cand):
+            continue
+        if os.path.isabs(current):
             return cand
+        inside = os.path.relpath(os.path.realpath(cand), real_root)
+        return cand if inside.startswith(os.pardir) else inside
     return None
 
 
-def expand(path: str, root: str, seen: Tuple[str, ...] = ()) -> List[Source]:
-    """The page's lines with includes inlined, each with its origin."""
+def expand(path: str, root: str, seen: Tuple[str, ...] = (),
+           files: Optional[Set[str]] = None) -> List[Source]:
+    """The page's lines with includes inlined, each with its origin.
+
+    ``files``, when given, collects the path of every file the page is made
+    of, since an include line itself leaves no line in the result.
+    """
     real = os.path.realpath(path)
     text = read_text(path)
     if text is None or real in seen:
         return []
+    if files is not None:
+        files.add(os.path.normpath(path))
     out: List[Source] = []
     for number, line in enumerate(text.split("\n"), start=1):
-        m = INCLUDE_RE.search(line)
+        m = INCLUDE_RE.search(ONE_LINE_COMMENT_RE.sub("", line))
         target = resolve_include(m.group(1), path, root) if m else None
         if target:
-            out.extend(expand(target, root, seen + (real,)))
+            out.extend(expand(target, root, seen + (real,), files))
         else:
             out.append(Source(os.path.normpath(path), number, line))
     return out
@@ -255,7 +292,8 @@ def headings(lines: List[Source], outline: bool = False
                 break
         title = ATTR_RE.sub("", h.group(2)).strip()
         found.append(Heading(level, title, parent, src.path, src.line,
-                             numbered))
+                             numbered,
+                             not UNLISTED_RE.search(h.group(2))))
     return found
 
 
@@ -298,6 +336,56 @@ def lone_subheadings(found: List[Heading]) -> List[Tuple[int, Heading]]:
             groups.setdefault((h.level, h.parent), []).append(h)
     return [(parent, members[0]) for (_, parent), members in groups.items()
             if len(members) == 1]
+
+
+def section_count(found: List[Heading]) -> int:
+    """How many sections a reader sees in the page's table of contents.
+
+    ``found`` should come from ``headings(..., outline=True)``. The sections
+    are the shallowest listed headings other than "References". When there is
+    only one and it has headings under it, those are the sections: a lone
+    top-level heading is ``lone_top_heading``'s concern, not this rule's.
+    """
+    shown = [(i, h) for i, h in enumerate(found)
+             if h.listed and h.title.lower() != "references"]
+    if not shown:
+        return 0
+    shallowest = min(h.level for _, h in shown)
+    top = [i for i, h in shown if h.level == shallowest]
+    if len(top) > 1:
+        return len(top)
+    return max(1, sum(1 for _, h in shown if h.parent == top[0]))
+
+
+def word_count(lines: List[Source]) -> int:
+    """Words of the expanded page a reader sees.
+
+    Front matter, code, comments, div fences, shortcodes, and the macro
+    definitions a page includes do not count.
+    """
+    text: List[str] = []
+    fence: Optional[Tuple[str, int]] = None
+    in_front_matter: Dict[str, bool] = {}
+    for src in lines:
+        line = src.text
+        if src.line == 1 and line.strip() == "---":
+            in_front_matter[src.path] = True
+            continue
+        if in_front_matter.get(src.path):
+            in_front_matter[src.path] = line.strip() not in ("---", "...")
+            continue
+        m = FENCE_RE.match(line)
+        if fence is not None:
+            if (m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1]
+                    and not m.group(2).strip()):
+                fence = None
+            continue
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = (m.group(1)[0], len(m.group(1)))
+            continue
+        if not MACRO_RE.match(line) and not DIV_RE.match(line):
+            text.append(SHORTCODE_RE.sub(" ", line))
+    return len(re.sub(r"<!--.*?-->", " ", "\n".join(text), flags=re.S).split())
 
 
 class NavGroup(NamedTuple):
@@ -477,6 +565,14 @@ def format_message(f: Finding) -> str:
                 f"reader a click. Fix: link the page directly at this level "
                 f"(a 'text:' and 'href:' entry, keeping the label) instead "
                 f"of a group with one member")
+    if f.words:
+        have = "no section headings" if not f.count else "one section heading"
+        return (f"This page runs about {f.words} words with {have}, over the "
+                f"{f.limit} words a changed page may run without at least two "
+                f"sections, so its table of contents shows a reader nothing. "
+                f"Fix: put a top-level heading before each group of related "
+                f"content (about five on a page); move content, do not delete "
+                f"it")
     if f.subheading:
         return (f"This level-{f.level} heading is the only numbered heading at "
                 f"its level under '{f.parent}', so the section is numbered "
@@ -511,6 +607,28 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def files_losing_headings(diff: str) -> Set[str]:
+    """Files a ``-U0`` diff deletes a heading line from.
+
+    Deleting headings can leave a page without sections and adds no line.
+    """
+    losing: Set[str] = set()
+    path: Optional[str] = None
+    in_hunk = False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            in_hunk = False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif not in_hunk and line.startswith("+++ "):
+            target = diffscope.unquote_git_path(line[4:].rstrip("\t"))
+            path = (None if target == "/dev/null"
+                    else target[2:] if target.startswith("b/") else target)
+        elif in_hunk and path and line.startswith("-") and HEADING_RE.match(line[1:]):
+            losing.add(os.path.normpath(path))
+    return losing
+
+
 class Report(NamedTuple):
     findings: List[Finding]
     pages: int
@@ -518,17 +636,30 @@ class Report(NamedTuple):
 
 
 def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
-              limit: int, minimum: int = 0, lone_subs: bool = False
-              ) -> List[Finding]:
-    """Findings for the crowded groups of ``path`` the diff added a heading to.
+              limit: int, minimum: int = 0, lone_subs: bool = False,
+              section_words: int = 0,
+              losing: Set[str] = frozenset()) -> List[Finding]:
+    """Findings for ``path``: crowded and lone groups the diff added a heading
+    to, and a long page it changed that has fewer than two sections.
+    ``losing`` holds the files the diff deletes a heading from.
 
     ``touched`` maps a file to its added lines; None means scan regardless
     (whole-tree), reporting on the first heading of each crowded group.
     """
     if ALLOW_MARKER in (read_text(path) or ""):
         return []
-    found = headings(expand(path, root), outline=True)
+    files: Set[str] = set()
+    source = expand(path, root, files=files)
+    found = headings(source, outline=True)
     findings: List[Finding] = []
+    if section_words and section_count(found) < 2 and (
+            touched is None
+            or any(touched.get(name) or name in losing for name in files)):
+        words = word_count(source)
+        if words > section_words:
+            findings.append(Finding(os.path.normpath(path), 1, 0, "",
+                                    section_count(found), section_words,
+                                    words=words))
     for parent, members in crowded_groups(found, limit):
         if touched is None:
             anchor = members[0]
@@ -560,9 +691,11 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool, limit: int, minimum: int = 0,
               lone_subs: bool = False,
-              sidebar_globs: Optional[List[str]] = None) -> Report:
+              sidebar_globs: Optional[List[str]] = None,
+              section_words: int = 0) -> Report:
     root = os.getcwd()
     touched: Optional[Dict[str, List[int]]] = None
+    losing: Set[str] = set()
     if whole_tree:
         paths = diffscope.git_paths(["ls-files", "--", *globs])
         if paths is None:
@@ -579,6 +712,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], 0, True)
         touched = {os.path.normpath(k): v for k, v in parse_diff(diff).items()}
+        losing = files_losing_headings(diff)
         if sidebar_globs:
             config_diff = diffscope.run_git(
                 ["diff", "-U0", "--no-color", "--no-ext-diff", base.strip(),
@@ -597,7 +731,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if text is None or not is_page(text):
             continue
         pages += 1
-        for f in scan_page(rel, root, touched, limit, minimum, lone_subs):
+        for f in scan_page(rel, root, touched, limit, minimum, lone_subs,
+                           section_words, losing):
             if (f.path, f.line) not in seen:
                 seen.add((f.path, f.line))
                 findings.append(f)
@@ -620,6 +755,7 @@ def main() -> int:
     limit = _env_int("CHS_MAX", DEFAULT_MAX)
 
     minimum = _env_int("CHS_MIN", DEFAULT_MIN)
+    section_words = _env_int("CHS_SECTION_WORDS", DEFAULT_SECTION_WORDS)
     lone_subs = diffscope.env_flag("CHS_LONE", True)
     sidebar_globs: Optional[List[str]] = None
     if diffscope.env_flag("CHS_SIDEBAR", True):
@@ -627,7 +763,7 @@ def main() -> int:
                          or DEFAULT_SIDEBAR_GLOBS.split())
 
     report = run_check(base_ref, globs, ignores, whole_tree, limit, minimum,
-                       lone_subs, sidebar_globs)
+                       lone_subs, sidebar_globs, section_words)
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         level = "::warning::" if base_ref else ""
@@ -642,11 +778,11 @@ def main() -> int:
     for f in report.findings:
         print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{format_message(f)}")
     if not report.findings:
-        print("No touched heading group is over the limit or lone, and no "
-              "touched sidebar section or navbar menu has one member.")
+        print("No touched heading group is over the limit or lone, no long "
+              "changed page lacks sections, and no touched sidebar section or "
+              "navbar menu has one member.")
         return 0
-    print(f"\n{len(report.findings)} heading or navigation group(s) are over "
-          f"the limit or lone.")
+    print(f"\n{len(report.findings)} heading or navigation problem(s) found.")
     return 1 if fail else 0
 
 

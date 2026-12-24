@@ -1,0 +1,8 @@
+- `check-heading-siblings`:
+  also flag a page a pull request changes that runs past 500 words with fewer than two sections,
+  that is, with no headings or with only one (Ezra, 2026-12-23).
+  Consumers on the reusable workflow get the new rule without opting in.
+  Pass `section-words: '0'` to turn it off.
+- `check-heading-siblings`: an include written from the project root (`/lads/_subfiles/...`)
+  is now expanded, and a subfile included through a site's symlink to itself is matched to its path in the diff,
+  so headings a pull request adds in such subfiles are checked.

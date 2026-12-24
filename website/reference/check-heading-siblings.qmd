@@ -4,7 +4,8 @@ title: "check-heading-siblings.yml"
 
 Diff-scoped, failing-by-default check that flags a heading a pull request adds
 to a group of too many sibling headings,
-and a heading or a site navigation group with no sibling.
+a heading or a site navigation group with no sibling,
+and a long changed page with fewer than two sections.
 Sibling headings are headings of the same level under the same parent heading;
 the top-level headings of a page are siblings under the page.
 The lab's guideline (Ezra, 2026-11-02) is to aim for at most about five
@@ -24,6 +25,9 @@ The check counts headings on the *expanded* page,
 the page's own text with each `{{< include >}}` shortcode
 replaced by the file it names,
 since a chapter's headings are often split across subfiles.
+An include path that begins with `/` starts at the project root,
+and a subfile reached through a symlink to the site itself (`lads -> .`)
+is matched to the path the diff gives it.
 Headings inside fenced code blocks and HTML comments do not count.
 Nor do headings inside fenced divs,
 which title the div (the `####` of a definition or exercise) or a tab,
@@ -67,6 +71,26 @@ Set `lone: false` to turn it off.
 Measured 2026-11-20 with `whole-tree: true` over lds:
 18 lone subheadings on 12 pages.
 
+A long page with fewer than two sections:
+a page that runs past `section-words` words (500 by default)
+and has no headings, or only one,
+when the pull request adds a line to the page or to a file it includes,
+or deletes a heading from one of them
+(Ezra, 2026-12-23: check for top-level headings in each changed page).
+Its table of contents has at most one entry.
+The sections are the page's shallowest headings,
+or the headings under the only one when that one has several.
+Unnumbered headings count, except "References".
+Unlisted headings do not, since the table of contents omits them.
+The finding sits on line 1 of the page,
+and it covers any changed page rather than only an added heading,
+since a page that never had a heading has no line to flag.
+Set `section-words: '0'` to turn it off.
+Words in front matter, code, comments, div fences, shortcodes, and macro definitions do not count.
+Measured 2026-12-23 with `whole-tree: true` on each site's `main`:
+14 pages in lads, 11 in vcods, 7 in mds and in dsc, 6 in lds, 4 in pds, 3 in data571,
+and none in sds or mcs.
+
 A navigation group with one member:
 a sidebar `section:` whose `contents` list holds one entry,
 or a navbar item whose `menu:` list holds one entry,
@@ -105,10 +129,11 @@ Set `whole-tree: true` to measure every tracked page in full.
 | `globs`        | string  | `'*.qmd'`  | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`       | Comma- or newline-separated glob patterns (relative paths) to skip. |
 | `max`          | string  | `'7'`      | Largest number of sibling headings under one parent. |
+| `section-words` | string | `'500'`    | Words past which a changed page needs at least two sections. `'0'` turns the rule off. |
 | `lone`         | boolean | `true`     | Flag a lone numbered subheading (a 1.1 with no 1.2). |
 | `sidebar`      | boolean | `true`     | Flag a sidebar section or navbar menu with one entry. |
 | `sidebar-globs` | string | `'_quarto*.yml */_quarto*.yml'` | Space-separated git pathspecs of Quarto config files. |
-| `fail`         | boolean | `true`     | Fail the workflow when a touched group is over the limit. Set `false` for warning annotations only. |
+| `fail`         | boolean | `true`     | Fail the workflow on a finding. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`    | Measure every tracked page in full instead of only touched pages. |
 
 ## Usage
