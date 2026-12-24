@@ -685,6 +685,10 @@ jobs:
               fi
               # A provider that cannot carry the conversation across its
               # protocol fails the same way on every retry (gha#2836).
+              # Unlike the missing-model test this has no empty-output guard:
+              # the refusal comes after the model has started reading files,
+              # so the run can already have written partial text. The match
+              # reads stderr alone, which the model's text never reaches.
               if [[ "$rc" -ne 0 && ! -f stalled.flag ]] &&
                  sed $'s/\x1b\\[[0-9;]*m//g' review-error.log |
                    grep -F -- "cannot preserve this message field across protocols" > /dev/null; then
