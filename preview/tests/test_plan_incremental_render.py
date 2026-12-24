@@ -46,7 +46,7 @@ def plan(planner, work, sha, max_pages=15, key=None, page_deps=(), **xref):
               if (work / f"chapters/{n}.qmd").exists()]
     inspect = work.parent / f"{work.name}-inspect.json"
     inspect.write_text(json.dumps({"files": {"input": inputs}}), encoding="utf-8")
-    pruner = planner._load_pruner()
+    pruner = planner.load_pruner()
     mode, reason, pages = planner.decide(
         work, key if key is not None else f"quarto-incremental-v2-Linux--{sha}-1",
         inspect, planner.patterns(FULL), planner.patterns(IGNORE),
@@ -145,7 +145,7 @@ def plan_without_inspect(planner, work, sha, profile="website"):
     return planner.decide(
         work, f"quarto-incremental-v2-Linux--{sha}-1", inspect,
         planner.patterns(FULL), planner.patterns(IGNORE), 15,
-        planner._load_pruner(), profile,
+        planner.load_pruner(), profile,
     )
 
 

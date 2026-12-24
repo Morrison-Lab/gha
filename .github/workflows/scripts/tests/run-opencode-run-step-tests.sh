@@ -492,35 +492,35 @@ if [[ "$got_models" != "m fb1 fb2 fb2 " ]]; then
 fi
 
 # The free fallback runs only in a public repository.
-savant=opencode-go/subq-savant-1.4-free
+free=opencode-go/iceman-contributor-free
 printf 'limit\nlimit\nok\n' > "$tmp/s-public.tsv"
-PUBLIC=true STALL=60 FALLBACK="fb1 $savant" run_scenario public 3 "$tmp/s-public.tsv"
+PUBLIC=true STALL=60 FALLBACK="fb1 $free" run_scenario public 3 "$tmp/s-public.tsv"
 assert_outputs public 0 3
 printf 'limit\nlimit\nok\n' > "$tmp/s-private.tsv"
-STALL=60 FALLBACK="fb1 $savant" run_scenario private 3 "$tmp/s-private.tsv"
+STALL=60 FALLBACK="fb1 $free" run_scenario private 3 "$tmp/s-private.tsv"
 assert_outputs private 124 2
-if grep -q savant "$tmp/s-private.tsv.models"; then
+if grep -qF "$free" "$tmp/s-private.tsv.models"; then
   echo "FAIL [private]: the public-only model ran in a private repository" >&2
   exit 1
 fi
 printf 'ok\n' > "$tmp/s-privatefirst.tsv"
-MODEL="$savant" run_scenario privatefirst 3 "$tmp/s-privatefirst.tsv"
+MODEL="$free" run_scenario privatefirst 3 "$tmp/s-privatefirst.tsv"
 assert_outputs privatefirst 2 1
 if ! grep -q 'visibility == .public.' "$workflow"; then
   echo "FAIL [visibility]: REPO_IS_PUBLIC must test visibility == 'public'" >&2
   exit 1
 fi
 
-# It is slow, so it gets three times the stall window: a pause
+# It may be slow, so it gets three times the stall window: a pause
 # longer than the plain window must not kill it.
 printf 'slow\n' > "$tmp/s-slow.tsv"
-PUBLIC=true MODEL="$savant" STALL=2 run_scenario slow 1 "$tmp/s-slow.tsv"
+PUBLIC=true MODEL="$free" STALL=2 run_scenario slow 1 "$tmp/s-slow.tsv"
 assert_outputs slow 0 1
 
 # Its rate-limit window is three times as long too (gha#2804): the answer
 # comes after the plain window and inside the longer one.
 printf 'rateclears\n' > "$tmp/s-slowrate.tsv"
-PUBLIC=true MODEL="$savant" STALL=60 RATE=2 run_scenario slowrate 1 "$tmp/s-slowrate.tsv"
+PUBLIC=true MODEL="$free" STALL=60 RATE=2 run_scenario slowrate 1 "$tmp/s-slowrate.tsv"
 assert_outputs slowrate 0 1
 
 # A limit reached after the stall window has passed is caught too.

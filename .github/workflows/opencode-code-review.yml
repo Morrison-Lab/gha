@@ -75,12 +75,12 @@ on:
           last one is kept once reached, and opencode-attempts
           counts every attempt. An OpenCode Go subscription covers
           the first default, and the second is free and does not count
-          against that subscription's limits. Its provider keeps requests,
+          against that subscription's limits. Its provider trains on requests,
           so it runs only in a public repository and is dropped from the
           list anywhere else. Set it to the opencode-model value to never
           switch.
         type: string
-        default: 'opencode-go/deepseek-v4.1-flash opencode-go/subq-savant-1.4-free'
+        default: 'opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free'
     secrets:
       OPENCODE_API_KEY:
         required: false
@@ -574,9 +574,9 @@ jobs:
           # Models the CLI no longer knows. They could not be tried, so they
           # do not count against `only_limits` (gha#2810).
           missing=''
-          # Its provider keeps requests, so it runs only in public
-          # repositories (Ezra, 2026-12-23, gha#2699).
-          public_only='opencode-go/subq-savant-1.4-free'
+          # Its provider trains on requests, so it runs only in public
+          # repositories (Ezra, 2026-12-24, gha#2810).
+          public_only='opencode-go/iceman-contributor-free'
           # Fallback models not yet used, in order.
           read -ra listed <<< "${OPENCODE_FALLBACK_MODEL//$'\n'/ }"
           fallbacks=()
@@ -599,7 +599,7 @@ jobs:
               echo "::error::opencode-stall-seconds must be a whole number; got '$OPENCODE_STALL_SECONDS'." >&2
               rc=2
             elif [[ "$model" == "$public_only" && "$REPO_IS_PUBLIC" != 'true' ]]; then
-              echo "::error::$public_only runs only in public repositories (gha#2699)." >&2
+              echo "::error::$public_only runs only in public repositories (gha#2810)." >&2
               rc=2
             else
               # The installer always writes $HOME/.opencode/bin. Jobs on one
@@ -625,7 +625,8 @@ jobs:
               stall_seconds="$OPENCODE_STALL_SECONDS"
               rate_seconds="${RATE_LIMIT_SECONDS:-60}"
               if [[ "$model" == "$public_only" ]]; then
-                # Slow: no review text after 420 s on a 7.6 KB diff.
+                # Its speed is not measured yet, and the free model before
+                # it was slow, so it gets a longer wait.
                 stall_seconds=$((10#$stall_seconds * 3))
                 rate_seconds=$((rate_seconds * 3))
               fi

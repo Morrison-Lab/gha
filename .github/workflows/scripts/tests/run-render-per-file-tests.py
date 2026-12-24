@@ -37,7 +37,7 @@ else:
 
 
 def run(formats, fail_on="", inspect_fails=False, files=None, config="",
-        extra_configs=None, links=None,
+        extra_configs=None, links=None, listed=None,
         stderr="ERROR: NotFound: readfile self/sub/self/sub/x.qmd"):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
@@ -66,6 +66,10 @@ def run(formats, fail_on="", inspect_fails=False, files=None, config="",
             FAKE_QUARTO_INSPECT_FAIL="1" if inspect_fails else "",
             FAKE_QUARTO_STDERR=stderr.replace("PROJECT", str(project)),
         )
+        if listed is not None:
+            pages = tmp / "pages.txt"
+            pages.write_text("".join(f"{page}\n" for page in listed), encoding="utf-8")
+            env.update(PER_FILE_PAGES=str(pages), PER_FILE_UNDECLARED="true")
         result = subprocess.run(
             [sys.executable, str(SCRIPT), str(project), "_site", *formats],
             env=env, capture_output=True, text=True, check=False,
@@ -92,6 +96,22 @@ def main():
     code, calls, _ = run(["nonesuch"])
     if code == 0 or calls:
         errors.append("an unmatched format must fail, not pass vacuously")
+
+    # A preview of listed pages (lds#4155): c.qmd declares html only. It still
+    # builds a pdf, but no slides, which would overwrite its html.
+    code, calls, _ = run(["pdf", "revealjs", "slidy"], listed=["a.qmd", "c.qmd"])
+    expected = ["render a.qmd --to pdf --output-dir _site",
+                "render c.qmd --to pdf --output-dir _site"]
+    if code != 0 or calls != expected:
+        errors.append(f"listed pages render in an undeclared format, got {code} {calls}")
+
+    # A page that never declared the format may fail in it; a declared one may not.
+    code, calls, out = run(["pdf"], fail_on="c.qmd", listed=["c.qmd", "a.qmd"])
+    if code != 0 or len(calls) != 2 or "::warning::c.qmd (pdf) did not build" not in out:
+        errors.append(f"an undeclared format's failure must only warn, got {code} {calls} {out}")
+    code, calls, _ = run(["pdf"], fail_on="a.qmd", listed=["c.qmd", "a.qmd"])
+    if code == 0 or len(calls) != 2:
+        errors.append(f"a declared format's failure must fail a listed run, got {code} {calls}")
 
     code, calls, _ = run(["pdf"], fail_on="a.qmd")
     if code == 0 or len(calls) != 2:
