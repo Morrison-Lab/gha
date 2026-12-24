@@ -77,8 +77,8 @@
   And a code span is closed by a backtick run of *equal* length, so the scan
   measures runs rather than matching `` `[^`]*` `` -- that pattern matches the
   empty span between the two opening backticks of a ```` ``...`` ```` span
-  and leaks the contents through, the same bug the Tests section records for
-  `check-new-line-breaks`'s `strip_inline_markup`.
+  and leaks the contents through, the same bug
+  [the `check-new-line-breaks` notes](../../../check-new-line-breaks/NOTES.md) record for `strip_inline_markup`.
   Third, the span scan runs over the **whole body at once**, not per line,
   because a span may contain a line break -- CommonMark closes it on the next
   run of matching length wherever that appears.

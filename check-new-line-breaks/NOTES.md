@@ -2,10 +2,10 @@
 
 ## Design
 
-- Per-capability composite-action directories at the repo root, each with an
-  `action.yml` and, for R/Python capabilities, a language-specific helper
-  script -- e.g. `check-bibliography-dois/` (R), `check-extra/` (R), `check-non-standard-chars/`,
-  `check-phi/`, and `check-new-line-breaks/` (Python; it imports
+- `check-new-line-breaks/` is one of the per-capability composite-action directories at the repo root,
+  each with an `action.yml` and, for R/Python capabilities, a language-specific helper
+  script (`check-bibliography-dois/` and `check-extra/` use R).
+  This one is Python (it imports
   `check-common/diffscope.py` for its git calls, path decoding, and
   path-ignore helpers, so a copy of the script needs that directory beside it;
   it keeps its own diff parser, which counts deleted lines as a multiset for

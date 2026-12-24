@@ -19,7 +19,7 @@ so open it with an alert naming this PR as the one to merge first, and re-run it
 sds uses `workflows: ["*"]`.
 The pds, mds, and mcs repos have no gate.
 
-Ship a new check in one PR, with every piece above.
+Ship a new check in one PR, with every piece that `CLAUDE.md` lists under "Adding a new check".
 A stack that splits it to fit the push size cap fails review on each partial part,
 and a part that adds the workflow before the README list fails `lint-qmd` (gha#2182, folded into gha#2184).
 Cite an issue in a private repository, such as Morrison-Lab/lds, as text rather than a link:

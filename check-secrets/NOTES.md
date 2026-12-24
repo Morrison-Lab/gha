@@ -49,7 +49,7 @@ measurement, so it always takes the zero-findings early return -- meaning the
 never execute in CI.
 Round 1 of gha#385's review found a fail-open `fail` bug in exactly that region
 while both selftest jobs stayed green, which is the same shape as the
-`check-new-line-breaks` lesson two paragraphs up: a step that cannot fail
+lesson in [the `check-new-line-breaks` notes](../check-new-line-breaks/NOTES.md): a step that cannot fail
 proves nothing about the code past the point it returns.
 
 The fix is a **stub `gitleaks`** on `GITLEAKS_BIN_DIR` that writes a canned
@@ -63,7 +63,7 @@ assumed.
 **Its fixtures carry no credential-shaped strings, deliberately.** The
 `secrets` job scans this repo's own history, so a realistic dummy token in a
 committed fixture would trip it forever after -- the committed-fixture trap
-the paragraph below describes, in the one form no runtime generation can
+the Tests section of `CLAUDE.md` describes, in the one form no runtime generation can
 undo, since the commit that added it stays in history.
 The canned report the stub writes carries only `RuleID`, `File`, `StartLine`,
 `Commit`, and `Fingerprint`, never `Match` or `Secret`, for the same reason.

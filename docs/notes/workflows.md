@@ -38,6 +38,6 @@
   state so `open-sync-pr`'s `git switch -C` works -- then lets `open-sync-pr`
   commit the merge and open the PR);
   `request-dependabot-review.yml` similarly calls the internal
-  `build-reviewer-args` composite (see below) for its reviewer-list
+  `build-reviewer-args` composite ([notes](../../.github/actions/build-reviewer-args/NOTES.md)) for its reviewer-list
   split/trim logic; `slide-major-tag.yml` runs on dispatch, after a
   selftest workflow finishes on `main`, and on a schedule, only in this repo.

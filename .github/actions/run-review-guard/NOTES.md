@@ -622,7 +622,7 @@ destroying what gha#540 added the names for.
 **The redaction mutation is the one whose fixture cannot be committed**, so
 `run-fixture-tests.sh` builds that one at run time and assembles the token from
 a literal prefix plus a generated body.
-The committed-fixture rule two paragraphs down is the reason, in the form that
+The committed-fixture rule in `CLAUDE.md` is the reason, in the form that
 has no undo: `check-secrets` scans this repo's own **history**, so a
 credential-shaped string in a committed file trips that scan for good, and
 deleting the file later does not reach the commit that introduced it.

@@ -58,7 +58,7 @@ Case 12 is killed by removing both together, which is the defect as it
 actually shipped.
 Read a survivor here as "the other gate still holds", not as missing
 coverage -- and note that this is the opposite reading from the misaimed
-mutations recorded above, so the two are told apart by whether a second
+mutations [the `run-review-guard` notes](../../.github/actions/run-review-guard/NOTES.md) record, so the two are told apart by whether a second
 mechanism covers the same outcome.
 
 The `.gitignore` case is the one keep-if-trimmed assertion pointing the

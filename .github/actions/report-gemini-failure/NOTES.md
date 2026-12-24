@@ -48,7 +48,7 @@
   `claude-code-review.yml`'s own header documents. Its `review` job shares a
   `cancel-in-progress` concurrency group across the automatic `pull_request`
   trigger and `gemini.yml`'s `@gemini review` dispatch, the same race
-  CLAUDE.md's "A canceled review skips require-review gracefully" documents for
+  [the review verdict lessons](../../../docs/lessons/review-verdicts.md) document for
   `claude-code-review.yml` (gha#585). (Added after the "Default
   Gemini Project" API-key suspension incident, 2026-07-30, gha#379 -- see the
   Tests section of this file for the offline coverage and the `_selftest.yml`

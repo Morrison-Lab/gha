@@ -37,7 +37,7 @@ any step runs and before any step-level `if:` is evaluated, so a reference to
 even when the step is gated on `failure()` and would never have run.
 
 [The `build-reviewer-args` notes](../.github/actions/build-reviewer-args/NOTES.md) record the same
-bootstrapping gap, and treats it as a coverage limitation: that workflow's
+bootstrapping gap, and treat it as a coverage limitation: that workflow's
 own reusable layer cannot be exercised end to end until the tag advances.
 That reading is right there, because `request-dependabot-review.yml` only
 runs on Dependabot PRs, so nothing goes red in the meantime. When the new caller

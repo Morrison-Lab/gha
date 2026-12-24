@@ -97,8 +97,8 @@ That last one is pinned by a single POSITIVE assertion.
 A negative counterpart was written and removed: a needle naming the substituted
 result is either the bare username, which may legitimately appear elsewhere in
 a report, or a marker string no version of the script can emit -- and the
-marker form passes under every mutation, which is the same vacuous shape this
-file records two paragraphs down for `must_not_log`.
+marker form passes under every mutation, which is the same vacuous shape
+[the `run-review-guard` notes](../run-review-guard/NOTES.md) record for `must_not_log`.
 CI runs it as the `review-failure-report` job in `_selftest.yml`, kept separate
 from `review-fail-check` so a failure is attributable at a glance -- the same
 one-capability-per-job split `phi-tests` and `gemini-review-fail-check` use.
