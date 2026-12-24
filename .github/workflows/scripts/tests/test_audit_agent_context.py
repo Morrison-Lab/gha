@@ -42,7 +42,7 @@ class AuditAgentContext(unittest.TestCase):
         self.assertNotIn("docs/a.md has no link", out)
 
     def test_link_inside_code_does_not_count(self):
-        for text in ("`[notes](docs/a.md)`\n", "```\n[notes](docs/a.md)\n```\n"):
+        for text in ("`[notes](docs/a.md)`\n", "```\n[notes](docs/a.md)\n```\n", "~~~\n[notes](docs/a.md)\n~~~\n"):
             code, out = self.audit({"CLAUDE.md": text, "docs/a.md": "x\n"})
             self.assertEqual(code, 1, out)
 
@@ -57,6 +57,11 @@ class AuditAgentContext(unittest.TestCase):
             code, out = self.audit(files)
             self.assertEqual(code, 1, out)
             self.assertIn(f"{name} links to missing.md", out)
+
+    def test_vendored_notes_are_skipped(self):
+        files = {"CLAUDE.md": LINKS, "docs/a.md": "x\n", "node_modules/p/NOTES.md": "[gone](missing.md)\n"}
+        code, out = self.audit(files)
+        self.assertEqual(code, 0, out)
 
     def test_links_resolve_from_the_file_that_holds_them(self):
         files = {"CLAUDE.md": LINKS, "docs/a.md": "[up](../README.md)\n", "README.md": "x\n"}
