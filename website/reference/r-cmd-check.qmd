@@ -104,8 +104,8 @@ job for the condition it exists to tolerate.
 [`rpt`](https://github.com/Morrison-Lab/rpt)'s bespoke
 `.github/workflows/R-CMD-check.yaml` is not a drop-in for this
 workflow's defaults.
-Each of its steps has an equivalent or an input; none is silently
-dropped.
+Each of its steps has an equivalent or an input.
+None is silently dropped.
 This table is the feature-by-feature diff
 `docs/changing-a-capability.md` asks for before
 calling a reusable capability drop-in.
