@@ -58,6 +58,13 @@ if [[ "$(jq -r '.permission.doom_loop' <<< "$config")" != allow ]]; then
   echo "FAIL [permissions]: doom_loop is not allowed in OPENCODE_CONFIG_CONTENT: '$config'" >&2
   exit 1
 fi
+# gha#2836: with the catalog's `reasoning_details`, the free model's provider
+# rejects every request after the first tool call.
+if [[ "$(jq -r '.provider["opencode-go"].models["iceman-contributor-free"].interleaved' <<< "$config")" \
+      != reasoning_content ]]; then
+  echo "FAIL [free-model]: earlier reasoning is not sent as reasoning_content: '$config'" >&2
+  exit 1
+fi
 echo "pass [permissions]"
 
 # --- stubs --------------------------------------------------------------
