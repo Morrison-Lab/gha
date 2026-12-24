@@ -34,7 +34,9 @@ const VIEWPORT = { width: 1280, height: 900 };
 // are removed. The change highlights are unwrapped rather than removed, so the
 // page's own text inside them is still checked, in the page's own colors.
 // Without this, every violation on that markup reads as new on every PR.
-const DEFAULT_REMOVE_SELECTORS = '.preview-page-changes-banner, .preview-home-changes-banner';
+// `.preview-changes-banner` is the banner that the qwt-based sites add with
+// their own .github/scripts/add-page-banners.py (gha#2827).
+const DEFAULT_REMOVE_SELECTORS = '.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner';
 const DEFAULT_UNWRAP_SELECTORS = 'mark.preview-text-changed, mark.preview-text-added, mark.preview-element-added';
 
 function parseArgs(argv) {

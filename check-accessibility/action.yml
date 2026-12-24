@@ -52,9 +52,11 @@ inputs:
     description: >-
       CSS selector list of elements to remove from each page before axe runs.
       The default removes the banners that gha's preview adds to a pull
-      request's preview, which the published site never has (gha#2545).
+      request's preview, which the published site never has (gha#2545),
+      and the banner that the qwt-based sites' own add-page-banners.py
+      adds (gha#2827).
       Empty removes nothing.
-    default: '.preview-page-changes-banner, .preview-home-changes-banner'
+    default: '.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner'
   unwrap-selectors:
     description: >-
       CSS selector list of elements to replace with their children before axe
