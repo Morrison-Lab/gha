@@ -184,7 +184,7 @@ fi
 #
 # No interval expression ({m,n}) appears below: mawk is Debian's and Ubuntu's
 # default awk and aborts the whole process on one, turning every verdict into
-# a silent failure (see CLAUDE.md's strip-non-invoking-markup note).
+# a silent failure (see .github/actions/detect-review-request/NOTES.md).
 opens_list_item_awk='
   function is_blank(l) { return l ~ /^[[:space:]]*$/ }
   function opens_item(l, in_list_context) {

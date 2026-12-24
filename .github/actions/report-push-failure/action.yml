@@ -220,7 +220,7 @@ runs:
 
         if [[ -n "$patch" ]]; then
           # A comment body caps at 65,536 CHARACTERS (see the
-          # detect-review-request paragraph in CLAUDE.md); this budget is in
+          # NOTES.md of detect-review-request); this budget is in
           # bytes, so it is conservative for any multibyte content.
           #
           # The patch takes what the prose and the log left, rather than a

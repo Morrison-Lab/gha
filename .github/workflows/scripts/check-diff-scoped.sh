@@ -7,7 +7,7 @@
 # check-new-line-breaks, check-phi and check-typos. Each diffs against a base
 # ref, so a staged or untracked file is invisible to every one of them -- and
 # each then prints "no findings" over content it never examined, which is
-# indistinguishable from a genuine pass. CLAUDE.md's Tests section records the
+# indistinguishable from a genuine pass. docs/notes/check-diff-scoped.md has the
 # measured case and the recurrence that motivated this wrapper (gha#740).
 #
 # Two guards, both refusing rather than degrading:
@@ -170,7 +170,7 @@ run_check() {
   # print each violation with up to 77 characters of the offending line, so a
   # substring scan reclassifies a real finding whenever the flagged line
   # happens to quote the phrase -- which this repo's own prose does, in this
-  # script's header and in CLAUDE.md. A guard against an unearned clean
+  # script's header and in its notes. A guard against an unearned clean
   # verdict that produces one on the docs describing it is worse than none.
   if [ "$rc" -eq 0 ] \
     && printf '%s' "$out" | grep -qE '^::warning::(Skipping the |Could not diff against )'; then
