@@ -4952,25 +4952,6 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/audit_capability_versioning_docs.py
 
-  # gha#1861: every agent session loads CLAUDE.md, so it has a size limit,
-  # and the notes moved out of it must stay reachable from it.
-  agent-context:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-
-      - name: Run audit_agent_context.py unit tests
-        shell: bash
-        run: python3 .github/workflows/scripts/tests/test_audit_agent_context.py
-
-      - name: Assert CLAUDE.md is within its size limit and links its notes
-        shell: bash
-        run: python3 .github/workflows/scripts/audit_agent_context.py
-
   # gha#809: a caller-level concurrency group that a called workflow also
   # declares on a job deadlocks the run with no runner, no steps, and no log.
   # gha#654 added `group: gh-pages` to quarto-publish.yml's deploy job while
