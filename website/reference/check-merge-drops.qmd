@@ -28,6 +28,9 @@ Deliberately not reported:
   so a paragraph the resolution moved to another file,
   rewrapped at different line breaks,
   or split into a bulleted list passes.
+  A heading moved to another level passes too,
+  as when a section becomes a page of its own.
+  Only another heading counts, not a sentence with the same words.
 - **Reworded lines.**
   When both sides edited the same line and the resolution
   wrote a third version combining them,

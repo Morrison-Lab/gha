@@ -25,6 +25,10 @@ Design notes:
   reported only when its normalised text occurs nowhere in ``M``'s tree. So a
   paragraph the resolution moved to another file, rewrapped at different line
   breaks, or split into bullet items, passes.
+- **A heading moved to another level is not a drop.** A section that becomes a
+  page of its own usually goes up a level (``## T`` to ``# T``), so a heading
+  is compared by its text, but only with other headings: the same words in a
+  plain sentence do not count.
 - **A reworded line is not a drop.** When both sides edited the same line
   and the resolution wrote a third version combining them, neither side's
   line survives verbatim, yet nothing was lost. So a line is reported only
@@ -239,6 +243,15 @@ def _counterparts(own: List[Hunk], others: List[Hunk], kept: FrozenSet[str]) -> 
 def unbullet_line(line: str) -> str:
     """Strip line-leading markdown list item markers (-, *, +, 1.)."""
     return re.sub(r"^\s*(?:[-*+]|\d+\.)\s+", "", line).strip()
+
+
+def heading_as_level_one(line: str) -> str:
+    """Return a Markdown heading with one ``#``, and any other line unchanged.
+
+    ``# T`` is part of ``## T`` and of every deeper level, so finding the
+    result in a tree finds the heading at any level.
+    """
+    return re.sub(r"^#{1,6} ", "# ", line)
 
 
 def _unbullet_text(text: str) -> str:
@@ -547,7 +560,7 @@ def _check_merge(
                 if j != i:
                     removed_elsewhere |= _removed_on(other, base, path, index, cwd)
             missing = [c for c in missing
-                       if c not in anywhere
+                       if heading_as_level_one(c) not in anywhere
                        and c not in removed_elsewhere
                        and unbullet_line(c) not in anywhere_unbulleted
                        and not has_near_twin(c, resolution_lines, similarity)
