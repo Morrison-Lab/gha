@@ -548,7 +548,11 @@ jobs:
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
-          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","websearch":"deny","bash":"deny","external_directory":"deny","read":{"*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"doom_loop":"allow"}}'
+          # `interleaved` names the field that carries a model's earlier
+          # reasoning back to it. The catalog says `reasoning_details` for this
+          # model, but the CLI fills it with plain text, which the provider
+          # rejects after the first tool call (gha#2836).
+          OPENCODE_CONFIG_CONTENT: '{"permission":{"edit":"deny","webfetch":"deny","websearch":"deny","bash":"deny","external_directory":"deny","read":{"*.env":"deny","*.env.*":"deny","*.env.example":"allow"},"doom_loop":"allow"},"provider":{"opencode-go":{"models":{"iceman-contributor-free":{"interleaved":"reasoning_content"}}}}}'
           # Only a public repository starts on a model that may be trained on
           # what it is sent (gha#2709). REPO_IS_PUBLIC below has the same test.
           OPENCODE_MODEL: ${{ inputs.opencode-model || (github.event.repository.visibility == 'public' && 'opencode/big-pickle' || 'opencode-go/deepseek-v4.1-flash') }}
