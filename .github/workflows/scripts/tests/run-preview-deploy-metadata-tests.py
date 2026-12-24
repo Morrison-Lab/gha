@@ -35,7 +35,20 @@ PULLS = {
 }
 
 STUB_GH = """#!/usr/bin/env bash
-# Answers `gh api repos/<repo>/pulls/<n> --jq ...` from STUB_PULLS.
+# Answers `gh api repos/<repo>/pulls/<n> --jq ...` from STUB_PULLS, and the
+# closed-PR list query (`gh api -X GET repos/<repo>/pulls -f ... --jq ...`) by
+# running its --jq filter over STUB_LIST, so the filter itself is tested.
+if [ "$2" = "-X" ]; then
+  printf '%s\\n' "$*" >> "$STUB_LOG"
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = "--jq" ]; then
+      printf '%s' "$STUB_LIST" | jq -r "$2"
+      exit $?
+    fi
+    shift
+  done
+  exit 1
+fi
 url="$2"
 n="${url##*/}"
 case "$*" in
@@ -70,7 +83,8 @@ def step_script() -> str:
 
 
 def run_case(script: str, pr_number: str, action: str, head_repo: str, head_branch: str,
-             has_artifact: str = "true", remove_pr: str = ""):
+             has_artifact: str = "true", remove_pr: str = "", head_sha: str = "",
+             pull_list: str = "[]"):
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = pathlib.Path(tmp)
         meta = tmp_path / "_preview_download" / "meta"
@@ -93,8 +107,11 @@ def run_case(script: str, pr_number: str, action: str, head_repo: str, head_bran
             "HEAD_BRANCH": head_branch,
             "HAS_ARTIFACT": has_artifact,
             "REMOVE_PR": remove_pr,
+            "HEAD_SHA": head_sha,
             "STUB_PULLS": "\n".join(f"{k}={v}" for k, v in PULLS.items()),
             "STUB_STATES": "7=closed\n8=open",
+            "STUB_LIST": pull_list,
+            "STUB_LOG": str(tmp_path / "gh-list.log"),
         }
         result = subprocess.run(
             ["bash", "-c", script],
@@ -152,10 +169,35 @@ def main() -> int:
             failures += 1
             print(f"::error::FAIL: {desc}")
             print(f"  exit={result.returncode} outputs={outputs!r} stderr={result.stderr!r}")
+    # The event named no PR (gha#2847): the deploy job finds it by the head the
+    # run built, and must not take a PR with another commit or from a fork.
+    closed_list = (
+        '[{"number": 5, "head": {"sha": "old", "repo": {"full_name": "octo/site"}}},'
+        ' {"number": 6, "head": {"sha": "abc", "repo": {"full_name": "fork/site"}}},'
+        ' {"number": 7, "head": {"sha": "abc", "repo": {"full_name": "octo/site"}}}]'
+    )
+    for desc, sha, pulls, outputs_expected in (
+        ("a closed PR found by its head commit is removed", "abc", closed_list,
+         "pr-number=7\naction=remove\n"),
+        ("no closed PR with the run's head commit does nothing", "zzz", closed_list,
+         "action=none\n"),
+        ("a fork PR with the same commit is not taken", "abc",
+         '[{"number": 6, "head": {"sha": "abc", "repo": {"full_name": "fork/site"}}}]',
+         "action=none\n"),
+        ("an empty closed-PR list does nothing", "abc", "[]", "action=none\n"),
+    ):
+        result, outputs = run_case(script, "", "", "octo/site", "feature", has_artifact="false",
+                                   remove_pr="lookup", head_sha=sha, pull_list=pulls)
+        if result.returncode == 0 and outputs == outputs_expected:
+            print(f"ok: {desc}")
+        else:
+            failures += 1
+            print(f"::error::FAIL: {desc}")
+            print(f"  exit={result.returncode} outputs={outputs!r} stderr={result.stderr!r}")
     if failures:
-        print(f"::error::{failures} of {len(CASES) + 3} cases failed")
+        print(f"::error::{failures} of {len(CASES) + 7} cases failed")
         return 1
-    print(f"All {len(CASES)} cases passed.")
+    print(f"All {len(CASES) + 7} cases passed.")
     return 0
 
 
