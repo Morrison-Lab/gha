@@ -12319,7 +12319,31 @@
     "href": "reference/check-single-ask-parts.html",
     "title": "check-single-ask-parts.yml",
     "section": "",
-    "text": "Diff-scoped check that warns when a pull request adds or revises an exercise part that asks for more than one thing. The lab’s rule (Ezra, 2026-10-27) is that each exercise part asks for one thing, and a part that asks for several things is split into several parts, with the solution split the same way.\nA part is a list item or a paragraph in the body of an exercise div (#exr-), outside any nested .sol or .solution div. An ask is a clause that opens with an imperative verb the exercises use, such as Compute, Find, Show, Compare, Plot or Explain. The check reports a part with two or more asks: two such sentences, or one sentence whose clauses open with such a verb after “, and”, “, then”, “;”, “and then” or “and also”, or after a bare “and” that is followed by such a verb.\nThe check does not count:\nA part the pull request does not touch is never reported. With no base to diff against, the check skips instead of scanning the whole tree. It is a heuristic, so it warns by default; fail: true makes it block.\nKnown limits of the heuristic:",
+    "text": "Diff-scoped check that warns when a pull request adds or revises an exercise part that asks for more than one thing. The lab’s rule (Ezra, 2026-10-27) is that each exercise part asks for one thing, and a part that asks for several things is split into several parts, with the solution split the same way.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-single-ask-parts.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-single-ask-parts.html#what-counts-as-an-ask",
+    "href": "reference/check-single-ask-parts.html#what-counts-as-an-ask",
+    "title": "check-single-ask-parts.yml",
+    "section": "What counts as an ask",
+    "text": "What counts as an ask\nA part is a list item or a paragraph in the body of an exercise div (#exr-), outside any nested .sol or .solution div. An ask is a clause that opens with an imperative verb the exercises use, such as Compute, Find, Show, Compare, Plot or Explain. The check reports a part with two or more asks: two such sentences, or one sentence whose clauses open with such a verb after “, and”, “, then”, “;”, “and then” or “and also”, or after a bare “and” that is followed by such a verb. One verb or one question can also ask for several things:\n\na sentence that opens with Calculate, Compute, Determine, Estimate, Find, Give, Name, Report, or State counts each object it lists, so “Compute its precision, recall and accuracy” is three asks;\nwhen such a sentence lists exactly two objects, the second counts only if it starts with “the”, “its”, or “their”, so “the training and test errors” is one ask;\na question counts each how, what, which, where, or who that opens a clause after “and”, so “How many fits does that take, and how many points does each use?” is two asks.\n\nA reason asked beside a decision (“Which …, and why?”) adds none, nor does the other half of a sort when it says “not” (“Which are scalars, and which are not?”).\nThe check does not count:\n\nanything inside a code fence, a code span, an HTML comment, display math or inline math;\na part that carries &lt;!-- single-ask-ok: reason --&gt; on its first line or the line before it, or an exercise that carries it on its opening fence or on the line just before the fence.\n\nA part the pull request does not touch is never reported. With no base to diff against, the check skips instead of scanning the whole tree. It is a heuristic, so it warns by default; fail: true makes it block.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-single-ask-parts.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-single-ask-parts.html#known-limits",
+    "href": "reference/check-single-ask-parts.html#known-limits",
+    "title": "check-single-ask-parts.yml",
+    "section": "Known limits",
+    "text": "Known limits\nThe heuristic misses or miscounts some wording:\n\na blank line inside a list item splits the item into two parts, as Markdown does for a paragraph;\nan ask phrased without one of the listed verbs, such as “Why does …?”, is not counted;\nobjects after the first preposition are not counted, so “Give the value of the slope and its standard error” passes;\n“its precision and recall” counts as one object, because “recall” has no “the”, “its”, or “their” of its own;\na phrase that renames an object (“Compute the gradient, a vector, …”) counts as another object;\na sort that never says “not” (“Which converge, and which diverge?”) counts as two asks;\n“a point and a vector” is read as one pair, since such objects are usually found together;\na line that holds only an HTML comment ends a part, as a blank line does;\na display-math block with no blank line around it belongs to the paragraph next to it, as in Markdown, so that paragraph’s asks count together;\nthe verb list is English only.",
     "crumbs": [
       "Overview",
       "Reference",

@@ -1628,7 +1628,9 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
+  <li><a href="#what-counts-as-an-ask" id="toc-what-counts-as-an-ask" class="nav-link active" data-scroll-target="#what-counts-as-an-ask">What counts as an ask</a></li>
+  <li><a href="#known-limits" id="toc-known-limits" class="nav-link" data-scroll-target="#known-limits">Known limits</a></li>
+  <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/Morrison-Lab/gha/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/Morrison-Lab/gha/edit/main/website/reference/check-single-ask-parts.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
@@ -1657,21 +1659,38 @@ cookieconsent.run({
 
 
 <p>Diff-scoped check that warns when a pull request adds or revises an exercise part that asks for more than one thing. The lab’s rule (Ezra, 2026-10-27) is that each exercise part asks for one thing, and a part that asks for several things is split into several parts, with the solution split the same way.</p>
-<p>A part is a list item or a paragraph in the body of an exercise div (<code>#exr-</code>), outside any nested <code>.sol</code> or <code>.solution</code> div. An ask is a clause that opens with an imperative verb the exercises use, such as Compute, Find, Show, Compare, Plot or Explain. The check reports a part with two or more asks: two such sentences, or one sentence whose clauses open with such a verb after “, and”, “, then”, “;”, “and then” or “and also”, or after a bare “and” that is followed by such a verb.</p>
+<section id="what-counts-as-an-ask" class="level2">
+<h2 class="anchored" data-anchor-id="what-counts-as-an-ask">What counts as an ask</h2>
+<p>A part is a list item or a paragraph in the body of an exercise div (<code>#exr-</code>), outside any nested <code>.sol</code> or <code>.solution</code> div. An ask is a clause that opens with an imperative verb the exercises use, such as Compute, Find, Show, Compare, Plot or Explain. The check reports a part with two or more asks: two such sentences, or one sentence whose clauses open with such a verb after “, and”, “, then”, “;”, “and then” or “and also”, or after a bare “and” that is followed by such a verb. One verb or one question can also ask for several things:</p>
+<ul>
+<li>a sentence that opens with Calculate, Compute, Determine, Estimate, Find, Give, Name, Report, or State counts each object it lists, so “Compute its precision, recall and accuracy” is three asks;</li>
+<li>when such a sentence lists exactly two objects, the second counts only if it starts with “the”, “its”, or “their”, so “the training and test errors” is one ask;</li>
+<li>a question counts each how, what, which, where, or who that opens a clause after “and”, so “How many fits does that take, and how many points does each use?” is two asks.</li>
+</ul>
+<p>A reason asked beside a decision (“Which …, and why?”) adds none, nor does the other half of a sort when it says “not” (“Which are scalars, and which are not?”).</p>
 <p>The check does not count:</p>
 <ul>
 <li>anything inside a code fence, a code span, an HTML comment, display math or inline math;</li>
 <li>a part that carries <code>&lt;!-- single-ask-ok: reason --&gt;</code> on its first line or the line before it, or an exercise that carries it on its opening fence or on the line just before the fence.</li>
 </ul>
 <p>A part the pull request does not touch is never reported. With no base to diff against, the check skips instead of scanning the whole tree. It is a heuristic, so it warns by default; <code>fail: true</code> makes it block.</p>
-<p>Known limits of the heuristic:</p>
+</section>
+<section id="known-limits" class="level2">
+<h2 class="anchored" data-anchor-id="known-limits">Known limits</h2>
+<p>The heuristic misses or miscounts some wording:</p>
 <ul>
 <li>a blank line inside a list item splits the item into two parts, as Markdown does for a paragraph;</li>
 <li>an ask phrased without one of the listed verbs, such as “Why does …?”, is not counted;</li>
+<li>objects after the first preposition are not counted, so “Give the value of the slope and its standard error” passes;</li>
+<li>“its precision and recall” counts as one object, because “recall” has no “the”, “its”, or “their” of its own;</li>
+<li>a phrase that renames an object (“Compute the gradient, a vector, …”) counts as another object;</li>
+<li>a sort that never says “not” (“Which converge, and which diverge?”) counts as two asks;</li>
+<li>“a point and a vector” is read as one pair, since such objects are usually found together;</li>
 <li>a line that holds only an HTML comment ends a part, as a blank line does;</li>
 <li>a display-math block with no blank line around it belongs to the paragraph next to it, as in Markdown, so that paragraph’s asks count together;</li>
 <li>the verb list is English only.</li>
 </ul>
+</section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
