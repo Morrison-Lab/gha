@@ -1,0 +1,53 @@
+# Notes: `check-common`
+
+## Design
+
+- `check-common/` (Python, stdlib only, gha#1856) is not a check: it holds `diffscope.py`, the one copy of the diff-scoping helpers.
+  Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
+  `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
+  for `check-duplicate-definitions`, `check-title-references`, and `check-cross-site-links`.
+  `includes.py` beside it resolves the path an `include` shortcode names, trying each directory above the including file,
+  for `check-geometric-figures`, `check-function-graphs`, and `check-contour-3d`.
+  `basetree.py` beside it writes the tree at the merge base into a directory,
+  for a check that reads whole pages at both ends (`check-forward-crossrefs`, `check-example-placement`).
+  `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):
+  `check-avoided-words` flags the list, and `parse_diff` adds each deleted line's American respellings to the deleted set,
+  so a line whose only change is a spelling fix reads as moved in every check that uses the moved-line test.
+  The deleted set is a `DeletedTexts`, whose `in` also passes a line whose only change is to its inline links (gha#2133).
+  A page split repoints `old.qmd#id` links across many lines of old prose,
+  and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
+  Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
+  `diffscope.new_lines` gives a check of what a line says its added lines, moved ones left out,
+  and `diffscope.placed_lines` gives a check of where a line stands (a heading's level, the order of two divs) the moved ones too, without those whose links or spelling alone changed (gha#2469).
+  `diffscope.added_blocks` is for a line too plain to identify itself, such as "Yes." or a chunk option: its `moved` asks that the lines around it moved too.
+  `check-common/tests/test_moved_lines.py` runs these checks over a moved, a relinked, and a new sample.
+  Add a new diff-scoped check to its `SAYS` or `STANDS` table.
+  `check-definition-equations` and the four checks that load it (`check-definition-expectation`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`) judge a line moved into another div,
+  and pass over a faulty div that moved whole, through `diffscope.CarriedOver`.
+  It counts each faulty block's text in the changed files at the merge base and now, so a copy, a trimmed block, and a block that was not faulty before are still reported.
+  Prefer it to `AddedLines.moved` in a new check of whole blocks: git keeps some lines of a moved block as context, and `moved` then reads the block as new.
+  An annotation's `file=` value goes through `diffscope.escape_property`, or `escapeProperty` of `annotations.mjs` beside it in JavaScript,
+  because a comma or a colon in a file name otherwise breaks the annotation (gha#1931).
+  `check-common/tests/test_annotations.py` fails a script that writes the name unescaped.
+  `prbody.py` beside it reads the pull request's current body with the job token the reusable workflows pass as `PR_BODY_TOKEN` (gha#2462);
+  a check that reads the body calls `prbody.current_body`, because the event's copy is frozen on a re-run.
+  `mdmask.py` beside it holds the Markdown masking (code spans, HTML comments, and the fence pattern) that `check-write-idiom`, `check-fform-paren`, `check-macro-expansions`, and `check-local-macros` share.
+  Each of those keeps its own fence state.
+  Its code-span pattern, `CODE_SPAN_RE`, closes a span only on a backtick run of the same length.
+  A check that masks code spans uses it rather than a pattern of its own;
+  `grep -rln 'mdmask' --include=*.py .` lists the checks that do.
+  `check-term-links` masks comments and code spans with `mask_markdown_line`.
+  `PARAGRAPH_CODE_SPAN_RE` is the same pattern over one paragraph or body, where a span may cross a line break;
+  `check-extracted-lemmas` and `check-exercise-question-paragraph` use it.
+  `replace_comments` removes or replaces each closed HTML comment, and with `bang=True` closes one on `--!>` too.
+  It scans with `find`, because CodeQL flags a `<!--.*?-->` regex as bad HTML filtering.
+  A check that strips comments uses it rather than a pattern of its own.
+  A check puts the directory on `sys.path` and imports it.
+  A composite action runs from a checkout of the whole repository, so `../check-common` is always beside it.
+  Fix a diff-scoping bug there, and in any copy a check still carries until it moves onto the module.
+  List files with `diffscope.git_paths`, which adds `-z` to a listing command such as `ls-files`.
+  Without it git quotes a name holding `"`, a backslash, or a tab even under `core.quotepath=false`, and only `-z` avoids it (gha#1923).
+  `git status --porcelain` also quotes a name holding a space (git 2.43.0, gha#1930), so decode every status path with `diffscope.unquote_git_path`.
+  `check-one-div-per-subfile` re-exports the helpers under their old underscore names for the checks that load it, until each moves onto the module directly.
+  Before removing a helper from a check, find the checks that load its script (`grep -rl '<name>.py' --include=*.py .`, because a loader may build the path from `Path` segments) and keep each name they call as an alias, since only their tests notice the removal (gha#1947).
+  `check-write-idiom` keeps `parse_diff`, `compile_globs`, and `GIT_DIFF_ARGS` as names for the checks that load it as their engine, and takes the code behind them from the module.

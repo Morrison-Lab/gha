@@ -210,7 +210,7 @@ check_contains "two denials are plural" '2 denied tool calls' "$out"
 # username (which can legitimately appear elsewhere in a report) or a marker
 # string that no version of the script could ever emit -- and the marker form
 # passes under every mutation including the one it was written for, which is
-# the vacuous-negative shape CLAUDE.md already records for `must_not_log`.
+# the vacuous-negative shape run-review-guard/NOTES.md records for `must_not_log`.
 # The positive check is what actually pins this: under an `eval` regression the
 # literal `$(id -un)` is replaced by its output, so the verbatim match fails.
 # Confirmed by mutation rather than assumed (gha#548 review, finding 3).

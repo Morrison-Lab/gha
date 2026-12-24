@@ -950,7 +950,7 @@ rm -f "$output_file"
 # from fragments rather than written out, because `check-secrets` scans this
 # repo's own history -- a realistic dummy token in a committed file would trip
 # that scan forever after, and no amount of later deletion undoes the commit
-# that introduced it (see CLAUDE.md's "Its fixtures carry no credential-shaped
+# that introduced it (see check-secrets/NOTES.md, "Its fixtures carry no credential-shaped
 # strings, deliberately"). Generating it at test time is the same rule the
 # `test-coverage` R-package fixture follows, applied to the one input that
 # cannot be committed at all.
@@ -1043,7 +1043,7 @@ done
 
 # gha#804: the quota message takes the same path to a PR comment, and the
 # door-rejection branch is exactly where the SDK quotes credential context
-# (CLAUDE.md's gha#686 entry records a real one). Built at run time for the
+# (the gha#686 entry in check-credential-shape/NOTES.md records a real one). Built at run time for the
 # same reason the cases above are: nothing credential-shaped is committed.
 # Both destinations are asserted -- the ::warning:: line in the log and the
 # quota_message output -- since the comment is composed from the second.

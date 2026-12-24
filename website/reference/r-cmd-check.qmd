@@ -106,7 +106,8 @@ job for the condition it exists to tolerate.
 workflow's defaults.
 Each of its steps has an equivalent or an input; none is silently
 dropped.
-This table is the feature-by-feature diff `CLAUDE.md` asks for before
+This table is the feature-by-feature diff
+`docs/changing-a-capability.md` asks for before
 calling a reusable capability drop-in.
 Do not migrate `rpt` until a follow-up actually passes these through.
 

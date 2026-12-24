@@ -1,0 +1,14 @@
+# Notes: `check-cross-site-links`
+
+## Design
+
+- `check-cross-site-links/` (Python, stdlib only, gha#2758, from Ezra's question of 2026-12-23 in the CSCI 481 project) flags a link to a label on another lab site that uses the full address, on a line a PR adds, and suggests the short form `[text](@site:id)` that qwx's `cross-site-xrefs.lua` reads.
+  It is quiet where the page's Quarto project does not load the filter, where the other site publishes no `anchor-index.json`, and where the index does not hold the label.
+  A label on another page than the address names counts only when it has a Quarto prefix and sits on one page, since two pages can share an id.
+  Measured 2026-12-23 with `whole-tree: true` over 14 sites: 10,888 hits in ten of them (6,223 in lds), of which 2,330 name a page the label has since left.
+  It loads `check-write-idiom`'s engine like `check-title-references`, with `judges_links` set, so a line whose only change is to a link counts as new.
+  Keep `check-write-idiom` and `check-common` beside it.
+  It is warn-only by default (`fail: false`) while pull requests try it out.
+  The allow comment needs a reason: `<!-- check-cross-site-links: allow: <reason> -->`.
+  Its reference page holds the writer and reviewer instructions.
+  Its env vars use the `CCSL_` prefix.

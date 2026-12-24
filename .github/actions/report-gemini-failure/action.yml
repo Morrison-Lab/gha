@@ -87,7 +87,7 @@ runs:
         FENCE_TRUNCATE_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/fence-and-truncate.sh
         # A quota/auth error's JSON body is short; this is generous headroom
         # while still keeping the comment well under GitHub's 65,536-CHARACTER
-        # cap (see the detect-review-request paragraph in CLAUDE.md).
+        # cap (see the detect-review-request NOTES.md).
         MAX_ERROR_BYTES: '4000'
       run: |
         set -euo pipefail

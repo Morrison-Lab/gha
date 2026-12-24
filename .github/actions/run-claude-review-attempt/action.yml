@@ -479,12 +479,12 @@ runs:
         # there. A denial we engineered is not evidence the reviewer was
         # starved, which is what that threshold infers.
         #
-        # CLAUDE.md's "A prompt instruction is a request; a permission rule is
+        # docs/lessons/prompts-and-permissions.md, "A prompt instruction is a request; a permission rule is
         # a constraint" carries the docs citations, the deny-not-allow
         # correction, and the CLI verification (with its negative control) --
         # kept there rather than restated here, matching how
-        # compose-review-failure-report.sh stays terse beside its own CLAUDE.md
-        # section.
+        # compose-review-failure-report.sh stays terse beside
+        # report-review-failure/NOTES.md.
         #
         # A fourth stub-review cause, gha#541, needs no new tool grant —
         # `Bash(gh pr diff:*)` above already covers it; the failure was in HOW

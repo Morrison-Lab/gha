@@ -1,0 +1,46 @@
+# Adding a new check: the details
+
+`.github/dependabot.yml` covers every `check-*` directory by glob, so a check named `check-...` needs no line there.
+A capability with another name and an external `uses:` still does.
+
+A check with no caller does not run, so the PR that adds a check also files its wiring issue (gha#1606).
+The issue lists the `v3` slide (the thread that merged the check slides it) and one caller PR per notes repo, copied from the example stub, opened after the slide.
+The thread that adds the check opens the caller PRs for its own project's repositories itself, after the slide,
+and leaves only other projects' repositories to the issue (ai-config `skills/post-merge/SKILL.md`).
+Until the slide, a caller PR pinned at `@v3` fails `check-caller-permissions` with a 404, because the new workflow does not exist at that tag yet.
+A run that failed that way at startup cannot be re-run after the slide:
+the rerun endpoint answers 403 "This workflow run cannot be retried"
+(measured 2026-11-19 on [pds run 44626577900](https://github.com/Morrison-Lab/pds/actions/runs/44626577900), a gha#2135 caller).
+The agent rules forbid an empty commit or a close and reopen to kick CI,
+so open the caller PRs after the slide, or plan a real follow-up commit for each.
+In lds, a new caller workflow must also be listed under `workflows:` in `annotation-gate.yml`, or `check-orphans` fails.
+A psw PR that states the check's rule and links its reference page fails psw's `link-checker` with a 404 until this PR merges and the site publishes the page,
+so open it with an alert naming this PR as the one to merge first, and re-run its link check after the merge (psw#736).
+sds uses `workflows: ["*"]`.
+The pds, mds, and mcs repos have no gate.
+
+Ship a new check in one PR, with every piece that `CLAUDE.md` lists under "Adding a new check".
+A stack that splits it to fit the push size cap fails review on each partial part,
+and a part that adds the workflow before the README list fails `lint-qmd` (gha#2182, folded into gha#2184).
+Cite an issue in a private repository, such as Morrison-Lab/lds, as text rather than a link:
+`links / link-checker` gets a 404 for it.
+Run `bash .github/workflows/scripts/check-diff-scoped.sh origin/main` before the first push,
+since `serial-comma` reads the new docs too.
+A synthetic email address in a test needs a `# phi-allow` comment.
+`lint-qmd` fails a prose line with whitespace after column 80 (MD013), and the lists of check names in `website/*.qmd` are where a new check hits it.
+Wrap prose lines at a comma.
+Table rows and code fences are exempt, so leave them alone.
+Run `LINT_QMD_GLOBS='*.qmd' LINT_QMD_MAX_LINE_LENGTH=80 node lint-qmd/run_lint_qmd.mjs` before the first push (gha#2048).
+In a fresh clone it needs `npm install` in `lint-qmd/` first, or it stops on a missing markdownlint package.
+Write a math example in the docs as a code span (`` `$x$` ``), never bare `$x$`:
+`check-literal-math-letters` reads the reference page and CLAUDE.md, and flags each literal letter (gha#2304 cost a commit).
+`check-diff-scoped.sh` does not run `check-term-links`, which CI's `term-links` job runs on the new reference page.
+It reads a bold list label, such as a form the check flags, as a term with no definition div,
+so write list labels in plain text.
+Run `TERM_LINKS_BASE_REF=origin/main TERM_LINKS_GLOBS='*.qmd' TERM_LINKS_FAIL=true python3 check-term-links/check-term-links.py` before the first push (gha#2225).
+For a change to `website/` pages, also run these two before the push, since `check-diff-scoped.sh` does not (gha#2766):
+`ODA_BASE_REF=origin/main ODA_GLOBS='*.qmd' ODA_FAIL=true python3 check-definite-antecedents/check-definite-antecedents.py` and
+`CHS_BASE_REF=origin/main CHS_FAIL=true CHS_LONE=true python3 check-heading-siblings/check-heading-siblings.py`.
+On those pages, write an example chunk as `{{r}}`, not `{r}`, even inside a longer fence:
+Quarto takes a line that opens an R chunk as a reason to run knitr, and the site's build has no R.
+When a check fails within seconds, read its `##[error]` lines with a log tail of 120 lines or more before calling it an infrastructure failure.

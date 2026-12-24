@@ -263,7 +263,7 @@ def main() -> int:
     # The population includes *.yaml, which no other case and no live run can
     # pin -- this repo's examples/ holds only *.yml, so reverting the glob to
     # *.yml alone leaves every other case and the live audit green. Verbatim
-    # the class CLAUDE.md documents for workflow_discovery.
+    # the class docs/notes/workflow-audits.md documents for workflow_discovery.
     expect("a .yaml stub is in the population", run(STUB.format(top=TOP_GH, callee="quarto-publish.yml"),
                                                      WORKFLOW.format(conc=JOB_GH),
                                                      stub_name="quarto-publish.yaml"), 1, "deadlock")

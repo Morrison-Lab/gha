@@ -5,8 +5,9 @@ This file defines standardized, vendor-neutral instructions for AI coding agents
 ## Instruction layering
 
 `AGENTS.md` is the compact cross-agent policy contract defining standardized instructions across Morrison-Lab repositories.
-In `Morrison-Lab/gha`, `CLAUDE.md` serves as the primary repository operator manual (documenting composite action architectures, test recipes, review guards, and versioning rules).
-Load and consult `CLAUDE.md` for repo-specific implementation details;
+In `Morrison-Lab/gha`, `CLAUDE.md` is the repository manual: its standing policies, versioning rules, layout, and review guidelines.
+It links the notes it leaves out: each capability's `NOTES.md`, and the lessons and procedures in `docs/`.
+Read `CLAUDE.md` first, then the notes for what you are changing;
 `AGENTS.md` provides the cross-agent baseline that must not contradict it (such as standing `mwc`).
 
 ## Generalize instructions to every AI agent by default
@@ -95,7 +96,7 @@ In every session --- at session start, and again periodically during long sessio
 
 No compiled app gates this repo.
 CI ([`.github/workflows/_selftest.yml`](.github/workflows/_selftest.yml)) runs the end-to-end composite checks and standalone test suites directly.
-Consult `CLAUDE.md` ("Tests") for capability-specific test recipes.
+Read `CLAUDE.md` ("Tests") for the rules every suite follows, and the capability's `NOTES.md` for its test recipe.
 Common local unit tests include:
 
 ```sh

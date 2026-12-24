@@ -2266,7 +2266,7 @@ runs:
         # the changed-text check inside expect (a needle the mutated run must
         # mention) -- a replacement whose old string drifts from the template
         # produces an identical file, and an identical file passes, which is
-        # the vacuous-mutation shape gha#702's own CLAUDE.md paragraph records.
+        # the vacuous-mutation shape gha#702 met.
         def mutate(label: str, old: str, new: str, needle: str) -> int:
             mutated = root / (label.replace(" ", "-") + ".yml")
             text = good_wf.read_text()
