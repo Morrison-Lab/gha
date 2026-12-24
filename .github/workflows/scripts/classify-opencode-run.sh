@@ -12,6 +12,9 @@
 #
 # Usage: classify-opencode-run.sh <exit-code> <stdout-bytes> [<limited>]
 #
+# <exit-code> is empty when the run step stopped before it recorded one, as
+# when the job reaches its time limit. That is a failed run (gha#2734).
+#
 # <limited> is 'true' when the run step stopped because its last attempt
 # reached the account's usage limit with no other model to try. A failed
 # run with it set is `waived`, not `failed` (psw#908): the limit is the
@@ -45,12 +48,24 @@ if [[ "$limited" != true && "$limited" != false ]]; then
   echo "$0: <limited> must be 'true' or 'false', got '$limited'" >&2
   exit 2
 fi
-for value in "$exit_code" "$stdout_bytes"; do
+for value in "${exit_code:-0}" "$stdout_bytes"; do
   if [[ ! $value =~ ^[0-9]+$ ]]; then
     echo "$0: expected non-negative integers, got '$value'" >&2
     exit 2
   fi
 done
+
+if [[ -z "$exit_code" ]]; then
+  echo 'kind=failed'
+  echo 'headline=OpenCode review failed: the run stopped before the CLI finished.'
+  echo
+  cat <<'EOF'
+The run step recorded no exit code, so the job was cancelled or reached its
+time limit while the CLI was still running. Any output below is partial.
+Check the job log, then re-run the review.
+EOF
+  exit 0
+fi
 
 if [[ "$exit_code" -eq 0 ]]; then
   if [[ "$stdout_bytes" -gt 0 ]]; then

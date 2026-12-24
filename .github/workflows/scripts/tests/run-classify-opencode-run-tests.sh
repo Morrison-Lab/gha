@@ -107,6 +107,11 @@ else
   pass=$((pass + 1))
 fi
 
+# gha#2734: a run step that never recorded an exit code is a failed run, even
+# with partial output, so that the comment is still posted.
+limited_case '' 0 false 'failed' '^OpenCode review failed: the run stopped before the CLI finished'
+limited_case '' 5000 false 'failed' '^OpenCode review failed: the run stopped before the CLI finished'
+
 # --- bad arguments are refused, not classified ---------------------------
 if bash "$CLASSIFY" >/dev/null 2>&1; then
   echo "FAIL: missing arguments should be rejected with a non-zero exit" >&2

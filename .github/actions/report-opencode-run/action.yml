@@ -17,7 +17,9 @@ description: >-
 
 inputs:
   exit-code:
-    description: The `opencode run` step's exit code.
+    description: >-
+      The `opencode run` step's exit code. Empty means the step stopped
+      before it recorded one, which is reported as a failed run.
     required: true
   review-file:
     description: >-
