@@ -38,6 +38,21 @@ extract 'Resolve the PR head commit' "$tmp/resolve"
 extract 'Compose prompt file' "$tmp/prompt"
 extract 'Check that the PR head has not moved' "$tmp/recheck"
 
+# A dispatched run must check out the head it reviews, so the head is resolved
+# first and the checkout names it (Morrison-Lab/ai-config#7207).
+line_of() { grep -nFx "      - name: $1" "$workflow" | head -1 | cut -d: -f1; }
+resolve_line="$(line_of 'Resolve the PR head commit')"
+checkout_line="$(line_of 'Checkout repository')"
+[[ -n "$resolve_line" && -n "$checkout_line" && "$resolve_line" -lt "$checkout_line" ]] \
+  || fail "the PR head is not resolved before the checkout"
+awk -v want='      - name: Checkout repository' '
+  /^      - name: / { in_step = ($0 == want) } in_step { print }' "$workflow" > "$tmp/checkout.yml"
+grep -qF "ref: \${{ github.event_name == 'workflow_dispatch' && steps.resolve-head.outputs.head-sha || '' }}" \
+  "$tmp/checkout.yml" || fail "a dispatched run does not check out the PR head"
+grep -qF 'preflight-secret' "$tmp/resolve.yml" \
+  && fail "the head step runs before the key check, so it cannot depend on it"
+echo "ok: a dispatched run checks out the PR head"
+
 old=1111111111111111111111111111111111111111
 new=2222222222222222222222222222222222222222
 

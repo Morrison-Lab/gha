@@ -186,9 +186,42 @@ jobs:
             echo "blocked=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Read before the checkout and the diff, never after: a push between would
+      # otherwise put the new head's name on a review of the old diff, which
+      # reads as a review of the new head (gha#2559). The re-read before
+      # posting catches a push that lands later than this.
+      - name: Resolve the PR head commit
+        id: resolve-head
+        if: success() && steps.dispatch-guard.outputs.blocked != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr-num }}
+          # The PR head, never github.sha: on pull_request that is GitHub's
+          # ephemeral merge ref, which no reader can match to the PR (gha#852).
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$EVENT_HEAD_SHA"
+          if [ -z "$HEAD_SHA" ]; then
+            HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          fi
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve PR #$PR_NUMBER's head commit; got '$HEAD_SHA'."
+            exit 1
+          fi
+          echo "head-sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      # A dispatched run starts on the ref it was dispatched from, usually the
+      # default branch, where the PR's new files are missing: such a review
+      # contradicted the PR's own head (Morrison-Lab/ai-config#7207). So it
+      # checks out the head it names. On pull_request `ref` stays empty, which
+      # is GitHub's merge of the PR.
       - name: Checkout repository
         if: success() && steps.dispatch-guard.outputs.blocked != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && steps.resolve-head.outputs.head-sha || '' }}
 
       - name: Checkout submodules
         if: success() && steps.dispatch-guard.outputs.blocked != 'true' && inputs.checkout-submodules
@@ -241,35 +274,6 @@ jobs:
         run: |
           rm -rf .opencode
           rm -f opencode.json opencode.jsonc
-
-      # Read before the diff, never after it: a push between the two would
-      # otherwise put the new head's name on a review of the old diff, which
-      # reads as a review of the new head (gha#2559). The re-read before
-      # posting catches a push that lands later than this.
-      - name: Resolve the PR head commit
-        id: resolve-head
-        if: >-
-          success() &&
-          steps.dispatch-guard.outputs.blocked != 'true' &&
-          steps.preflight-secret.outputs.secret_skip != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr-num }}
-          # The PR head, never github.sha: on pull_request that is GitHub's
-          # ephemeral merge ref, which no reader can match to the PR (gha#852).
-          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          HEAD_SHA="$EVENT_HEAD_SHA"
-          if [ -z "$HEAD_SHA" ]; then
-            HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid)
-          fi
-          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Could not resolve PR #$PR_NUMBER's head commit; got '$HEAD_SHA'."
-            exit 1
-          fi
-          echo "head-sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Capture diff and changed-file list
         id: prep-diff
