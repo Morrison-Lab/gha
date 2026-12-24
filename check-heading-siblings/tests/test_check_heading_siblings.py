@@ -443,8 +443,8 @@ def test_section_count():
 
 
 def test_word_count_skips_what_a_reader_does_not_see():
-    text = '---\ntitle: "A long title"\n---\n\n\\newcommand{\\a}[1]{b c}\n\\def\\ba{\\begin{aligned} x}\none two\n\n```{r}\nx y z\n```\n<!-- not\n```\nthis --> four\n::: notes\n{{< slidebreak >}}\n:::\nthree\n'
-    assert chs.word_count(lines(text)) == 4
+    text = '---\ntitle: "A long title"\n---\n\n\\newcommand{\\a}[1]{b c}\n\\def\\ba{\\begin{aligned} x}\none two\n\n```{r}\nx y z\n```\n<!-- not\n```\nthis --> four\n::: notes\n{{< slidebreak >}}\n:::\nthree\n$$\na + b\n$$ {#eq-a}\n| a | b |\n[five](#def b) $x + y$\n'
+    assert chs.word_count(lines(text)) == 6
 
 
 def test_root_includes_through_a_self_symlink_map_to_the_diff_path(tmp_path, monkeypatch):
@@ -504,6 +504,48 @@ def test_long_stretch_before_the_first_section_is_flagged(tmp_path):
     page.write_text(f'---\ntitle: "Matrices"\n---\n\n{LONG}{tail}')
     found = chs.scan_page(path, str(tmp_path), {path: [5]}, 7, 2, True, 500)
     assert "before its first section heading" in chs.format_message(found[0])
+    # Only a level-1 heading is dropped, and "References" is no section.
+    assert flagged("## Matrices\n\n" + LONG + "\n\n## B\n\nx\n") == []
+    assert flagged("# References\n\n" + LONG + tail)
+    assert flagged("# Preface {.unnumbered}\n\n" + LONG + tail) == []
+    # The dropped heading is not one of the two sections either.
+    assert [count for _, count, _ in
+            flagged("# Matrices\n\nx\n\n# Further reading\n\n" + LONG)] == [1]
+
+
+def test_stretch_ends_at_the_heading_a_reader_sees(tmp_path):
+    """Not at an earlier copy of the same subfile inside a div, nor at the
+    same line number of another file."""
+    (tmp_path / "_s.qmd").write_text("# Section\n\nx\n")
+    page = tmp_path / "page.qmd"
+    page.write_text('---\ntitle: P\n---\n\n::: {#def-a}\n{{< include _s.qmd >}}\n:::\n\n'
+                    + LONG + "\n\n{{< include /_s.qmd >}}\n\n# B\n")
+    out = chs.scan_page(str(page), str(tmp_path), None, 7, 2, True, 500)
+    assert [f.words for f in out if f.words] == [603]
+
+
+def test_page_title_and_heading_are_compared_as_read():
+    def title(value):
+        return chs.page_title(f"---\n{value}\nformat: html\n---\n")
+    assert title("title: Matrices") == "Matrices"
+    assert title("title: Matrices # note") == "Matrices"
+    assert title('title: "Matrices" # note') == "Matrices"
+    assert title("title: >-\n  Matrices\n  and vectors") == "Matrices and vectors"
+    assert title("title: 'Bayes'' rule'") == "Bayes' rule"
+    assert title("title: 'What is \"risk\"'") == 'What is "risk"'
+    assert chs.plain_text("The `lm` *function*") == "the lm function"
+    assert chs.plain_text("Bayes\u2019 rule") == "bayes' rule"
+
+
+def test_pages_that_prompted_the_rules_are_flagged():
+    """The Transposes and Matrices pages of lads#30 at 9b27bac, expanded,
+    without blank lines,
+    and with Matrices cut to its opening and its section headings."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    for name, sections in (("lads-30-transposes.txt", 0), ("lads-30-matrices.txt", 4)):
+        path = str(fixtures / name)
+        out = chs.scan_page(path, str(fixtures), None, 7, 2, True, 500)
+        assert [f.count for f in out if f.words] == [sections], name
 
 
 def test_section_words_default_is_the_same_everywhere():

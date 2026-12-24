@@ -36,8 +36,7 @@ Also flagged: a changed page that runs past ``CHS_SECTION_WORDS`` words
 top-level headings in each changed page), so its table of contents has at most
 one entry, and a changed page that runs past the same number of words before
 its first section (gha#2818), so a reader has no heading to jump to there. A
-heading that repeats the page title names no section, so it does not end that
-stretch. A page is changed when the diff adds a line to its own file or to a
+level-1 heading that repeats the page title names no section. A page is changed when the diff adds a line to its own file or to a
 file it includes, or deletes a heading from one. Its sections are its
 shallowest headings, or the headings under the only one when that one has
 several. Unnumbered headings count, except "References"; unlisted ones do not,
@@ -132,6 +131,10 @@ UNLISTED_RE = re.compile(r"\{[^}]*\.unlisted[^}]*\}")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ATTR_RE = re.compile(r"[ \t]*\{[^}]*\}[ \t]*$")
 MACRO_RE = re.compile(r"^\s*\\(?:re)?(?:newcommand|providecommand|def|let|DeclareMathOperator)(?![a-z])")
+TABLE_RE = re.compile(r"^\s*\|")
+DISPLAY_RE = re.compile(r"\$\$.+?\$\$(?:[ \t]*\{[^}]*\})?", re.DOTALL)
+INLINE_RE = re.compile(r"(?<![\\$])\$(?!\$)[^$\n]+?(?<!\\)\$")
+LINK_TARGET_RE = re.compile(r"\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)")
 LIST_ITEM_RE = re.compile(r"^(\s*)-(\s+)(.*)$")
 KEY_RE = re.compile(r"^([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$")
 
@@ -151,6 +154,7 @@ class Heading(NamedTuple):
     line: int
     numbered: bool = True
     listed: bool = True
+    at: int = -1  # index of its line in the expanded page
 
 
 class Finding(NamedTuple):
@@ -248,7 +252,7 @@ def headings(lines: List[Source], outline: bool = False
     prev_line = ""
     depth = 0
     in_front_matter: Dict[str, bool] = {}
-    for src in lines:
+    for at, src in enumerate(lines):
         line = src.text
         if src.line == 1 and line.strip() == "---":
             in_front_matter[src.path] = True
@@ -299,7 +303,7 @@ def headings(lines: List[Source], outline: bool = False
         title = ATTR_RE.sub("", h.group(2)).strip()
         found.append(Heading(level, title, parent, src.path, src.line,
                              numbered,
-                             not UNLISTED_RE.search(h.group(2))))
+                             not UNLISTED_RE.search(h.group(2)), at))
     return found
 
 
@@ -344,16 +348,29 @@ def lone_subheadings(found: List[Heading]) -> List[Tuple[int, Heading]]:
             if len(members) == 1]
 
 
-def section_count(found: List[Heading]) -> int:
+def shown_sections(found: List[Heading], title: str = ""
+                   ) -> List[Tuple[int, Heading]]:
+    """The headings that name a section for a reader, each with its index.
+
+    ``found`` should come from ``headings(..., outline=True)``. Left out are
+    unlisted headings, "References", and a level-1 heading that repeats the
+    page title: it tells a reader nothing new, and the notes sites'
+    ``split-page-headings.lua`` drops it from the render.
+    """
+    own = plain_text(title)
+    return [(i, h) for i, h in enumerate(found)
+            if h.listed and h.title.lower() != "references"
+            and not (h.level == 1 and plain_text(h.title) == own)]
+
+
+def section_count(found: List[Heading], title: str = "") -> int:
     """How many sections a reader sees in the page's table of contents.
 
-    ``found`` should come from ``headings(..., outline=True)``. The sections
-    are the shallowest listed headings other than "References". When there is
-    only one and it has headings under it, those are the sections: a lone
-    top-level heading is ``lone_top_heading``'s concern, not this rule's.
+    The sections are the shallowest of ``shown_sections``. When there is only
+    one and it has headings under it, those are the sections: a lone top-level
+    heading is ``lone_top_heading``'s concern, not this rule's.
     """
-    shown = [(i, h) for i, h in enumerate(found)
-             if h.listed and h.title.lower() != "references"]
+    shown = shown_sections(found, title)
     if not shown:
         return 0
     shallowest = min(h.level for _, h in shown)
@@ -365,32 +382,42 @@ def section_count(found: List[Heading]) -> int:
 
 def lead_in(lines: List[Source], found: List[Heading], title: str
             ) -> List[Source]:
-    """The lines of the expanded page before its first section heading.
+    """The lines of the expanded page before its first section heading, or
+    the whole page when it has none."""
+    shown = shown_sections(found, title)
+    return lines[:shown[0][1].at] if shown else lines
 
-    A heading that repeats the page title does not count as one: it tells a
-    reader nothing new, and ``split-page-headings.lua`` drops it from the
-    render. Without a section heading, the whole page is the lead-in.
-    """
-    skipped = {"references", title.lower()}
-    for h in found:
-        if h.listed and h.title.lower() not in skipped:
-            end = next(i for i, src in enumerate(lines)
-                       if (src.path, src.line) == (h.path, h.line))
-            return lines[:end]
-    return lines
+
+def plain_text(text: str) -> str:
+    """``text`` as a reader sees it, in lower case: no code, emphasis or
+    escape marks, and straight quotes."""
+    straight = text.translate({0x2018: "'", 0x2019: "'", 0x201c: '"', 0x201d: '"'})
+    return " ".join(re.sub(r"[`*_\\]", "", straight).lower().split())
 
 
 def page_title(text: str) -> str:
-    """The ``title:`` in the page's front matter, without its quotes."""
+    """The ``title:`` in the page's front matter, as plain YAML text."""
     m = TITLE_TEXT_RE.search(text)
-    return m.group(1).strip("\"'") if m else ""
+    if not m:
+        return ""
+    value = m.group(1)
+    if re.match(r"[>|][-+]?\d*\s*(?:#.*)?$", value):
+        block = re.match(r"(?:\n[ \t]+\S.*)*", text[m.end():])
+        return " ".join(block.group(0).split())
+    quoted = re.match(r"'((?:[^']|'')*)'|\"((?:[^\"\\]|\\.)*)\"", value)
+    if not quoted:
+        return re.sub(r"\s+#.*$", "", value)
+    if quoted.group(1) is not None:
+        return quoted.group(1).replace("''", "'")
+    return re.sub(r"\\(.)", r"\1", quoted.group(2))
 
 
 def word_count(lines: List[Source]) -> int:
     """Words of the expanded page a reader sees.
 
-    Front matter, code, comments, div fences, shortcodes, and the macro
-    definitions a page includes do not count.
+    Front matter, code, comments, display math, tables, link targets, div
+    fences, shortcodes, and the macro definitions a page includes do not
+    count. An inline formula counts as one word.
     """
     text: List[str] = []
     fence: Optional[Tuple[str, int]] = None
@@ -420,9 +447,11 @@ def word_count(lines: List[Source]) -> int:
             continue
         line, opened, _ = COMMENT_RE.sub(" ", line).partition("<!--")
         in_comment = bool(opened)
-        if not MACRO_RE.match(line) and not DIV_RE.match(line):
+        if not (MACRO_RE.match(line) or DIV_RE.match(line) or TABLE_RE.match(line)):
             text.append(SHORTCODE_RE.sub(" ", line))
-    return len(" ".join(text).split())
+    prose = DISPLAY_RE.sub(" ", "\n".join(text))
+    prose = LINK_TARGET_RE.sub("]", INLINE_RE.sub("x", prose))
+    return len(prose.split())
 
 
 class NavGroup(NamedTuple):
@@ -701,9 +730,10 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
     if section_words and (
             touched is None
             or any(touched.get(name) or name in losing for name in files)):
-        sections = section_count(found)
+        title = page_title(text)
+        sections = section_count(found, title)
         words = word_count(source if sections < 2
-                           else lead_in(source, found, page_title(text)))
+                           else lead_in(source, found, title))
         if words > section_words:
             findings.append(Finding(os.path.normpath(path), 1, 0, "",
                                     sections, section_words, words=words))

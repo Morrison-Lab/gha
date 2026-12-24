@@ -4,7 +4,8 @@ description: >-
   than 7 sibling headings (same level, same parent heading, with includes
   expanded), so a reader scanning the headings can hold them in mind, and a
   lone numbered subheading (a 1.1 with no 1.2), a long changed page with
-  fewer than two sections, and a sidebar section or
+  fewer than two sections or a long stretch before the first one, and a
+  sidebar section or
   navbar menu with one entry. Fails by default.
 inputs:
   python-version:

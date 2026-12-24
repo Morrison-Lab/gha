@@ -2,7 +2,8 @@
 # Diff-scoped check: flags a heading a PR adds to a group of more than 7
 # sibling headings (same level, same parent, includes expanded), and a lone
 # numbered subheading (a 1.1 with no 1.2) a PR adds or changes.
-# It also flags a long changed page with fewer than two sections.
+# It also flags a long changed page with fewer than two sections, or with a
+# long stretch before the first one.
 # Fails by default.
 # It needs only contents: read, granted on the job.
 name: Check heading siblings

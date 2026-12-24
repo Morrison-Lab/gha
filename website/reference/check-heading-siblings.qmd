@@ -85,26 +85,29 @@ Unlisted headings do not, since the table of contents omits them.
 The finding sits on line 1 of the page,
 and it covers any changed page rather than only an added heading,
 since a page that never had a heading has no line to flag.
-Set `section-words: '0'` to turn it off.
-Words in front matter, code, comments, div fences, shortcodes, and macro definitions do not count.
+Set `section-words: '0'` to turn off this rule and the next one.
+Words in front matter, code, comments, display math, tables, link targets, div fences,
+shortcodes, and macro definitions do not count,
+and an inline formula counts as one word.
 A line whose only change is to its links or its spelling does not count as added,
 so repointing a link does not ask for a restructure.
 Measured 2026-12-23 with `whole-tree: true` on each site's `main`:
-14 pages in lads, 11 in vcods, 7 in mds and in dsc, 6 in lds, 4 in pds, 3 in data571,
-and none in sds or mcs.
+14 pages in lads, 11 in vcods, 9 in dsc and in lds, 8 in mds, 4 in pds, 1 in mcs,
+and none in sds or data571.
 
 A long stretch before the first section:
 a changed page that has two or more sections
 but runs past `section-words` words before the first of them
 ([gha#2818](https://github.com/Morrison-Lab/gha/issues/2818)).
-A top-level heading that repeats the page title does not end the stretch,
+For both rules, a level-1 heading that repeats the page title is not a section,
 since it names no topic and lads and mds drop it from the render
 (`split-page-headings.lua`).
-"References" does not end it either.
+An unnumbered heading does end the stretch, since a reader can jump to it.
+The finding sits on line 1, as for the rule above.
 Measured 2026-12-23 with `whole-tree: true` on each site's `main`:
-5 more pages in dsc, 2 each in lds, lads, and mcs, 1 in mds,
-and none in vcods, pds, sds, or data571.
-With the 52 pages above, the two rules flag 64 of the 356 pages (18%) on the nine sites.
+3 more pages in dsc, 2 in lads, 1 each in lds and mcs,
+and none in mds, vcods, pds, sds, or data571.
+With the 56 pages above, the two rules flag 63 of the 356 pages (18%) on the nine sites.
 
 Both rules fail rather than warn.
 The notes sites' annotation gate already fails a pull request on a warning,
