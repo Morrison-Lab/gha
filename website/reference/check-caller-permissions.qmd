@@ -48,7 +48,8 @@ In a public repository the check also fails
 on a job that names a self-hosted runner,
 because a pull request from a fork can run any code there
 ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)).
-It reads each job's own `runs-on` and the `runs-on` input a job passes to a reusable workflow.
+It reads each job's own `runs-on`,
+and the `runs-on` input a job passes to a reusable workflow.
 
 - A plain label fails unless it is one of GitHub's, such as `ubuntu-latest` or `macos-15`.
 - An expression fails when it names `self-hosted` or a `vars.CI_RUNNER` variable.
@@ -62,7 +63,8 @@ drop its `runs-on` line.
 The default already picks the right runner for each.
 
 **Reviewers:** on a pull request to a public repository that adds a workflow,
-read what a `matrix` or another expression in `runs-on` can hold, since the check does not.
+read what a `matrix` or another expression in `runs-on` can hold,
+since the check does not.
 
 ## Inputs
 
