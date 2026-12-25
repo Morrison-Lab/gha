@@ -137,8 +137,9 @@ def excluded_pages(root):
         project = read_config(root / name, "the graph keeps pages that it excludes").get("project")
         render = project.get("render") if isinstance(project, dict) else None
         for item in render if isinstance(render, list) else []:
-            if isinstance(item, str) and item.startswith("!"):
-                out.update(p.resolve() for p in root.glob(item[1:].strip().lstrip("/")))
+            pattern = item[1:].strip().lstrip("/") if isinstance(item, str) and item.startswith("!") else ""
+            if pattern:  # Path.glob raises on an empty pattern
+                out.update(p.resolve() for p in root.glob(pattern))
     return out
 
 

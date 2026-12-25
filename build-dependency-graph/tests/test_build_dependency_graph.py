@@ -193,7 +193,7 @@ def main() -> int:
         (root / "_quarto-website.yml").write_text(
             'project:\n  render:\n    - "chapters/*.qmd"\n    - "!chapters/old.qmd"\n')
         kept_nodes, kept_edges, _, _ = bdg.build(root, "t")
-        (root / "_quarto-website.yml").write_text('project:\n  render:\n    - "!chapters/ol*.qmd"\n')
+        (root / "_quarto-website.yml").write_text('project:\n  render:\n    - "!"\n    - "!chapters/ol*.qmd"\n')
         wild_nodes = bdg.build(root, "t")[0]
         (root / "_quarto-website.yml").rename(root / "_quarto.yml")
         base_nodes = bdg.build(root, "t")[0]
