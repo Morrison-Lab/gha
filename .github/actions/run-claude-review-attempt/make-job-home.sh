@@ -20,11 +20,13 @@
 # The path goes to GITHUB_OUTPUT as `path`, and the action step sets HOME to
 # it for that step only.
 #
-# It does this only on a self-hosted runner. Anywhere else, or if building or
+# It does this only on a self-hosted runner where the action found its pinned
+# Claude Code binary (CLAUDE_BIN_PATH). Anywhere else, or if building or
 # copying fails, it prints the real home unchanged, so the step behaves as
 # before. When a git config file it cannot move with HOME stays shared
 # (GIT_CONFIG_GLOBAL, XDG_CONFIG_HOME, an absolute include path into the real
-# home, or every include when git cannot list them), it says so in a plain
+# home, an include path with a .., or every include when git cannot list
+# them), it says so in a plain
 # log line and goes on; a ::notice:: would fail
 # the callers' annotation gate, which is what this script exists to avoid.
 set -uo pipefail
@@ -127,7 +129,7 @@ while IFS= read -r origin; do
   [ -n "$origin" ] || continue
   case "$origin" in
     */../*)
-      log_shared "The git config file $origin has a .. in its path, so the review leaves it as it is"
+      log_shared "The git config file $origin has a .. in its path, so the review leaves it as it is and may share it with other jobs"
       ;;
     "$job_home"/*)
       own_path "${origin#"$job_home"/}" || fall_back "could not copy the included file $origin"

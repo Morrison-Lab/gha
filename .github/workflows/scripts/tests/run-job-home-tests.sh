@@ -19,10 +19,14 @@
 #      an absolute include into the home stays a link, logged once, and the
 #      checkout's own .git/config is not logged;
 #   9. a home with no git config, and one whose .config is a link, work;
-#  10. action.yml hands the path to the claude-code-action step as HOME.
+#  10. action.yml hands the path to the claude-code-action step as HOME, and
+#      the pinned Claude Code path from the claude-bin step to the home step;
 #  11. a failed copy of ~/.gitconfig or of an included file falls back to the
 #      real home;
-#  12. when git cannot list the includes, it logs that and keeps the job home.
+#  12. when git cannot list the includes, it logs that and keeps the job home;
+#  13. with no pinned Claude Code binary it keeps the real home and builds
+#      nothing;
+#  14. an include whose path has a .. is left alone, with a log line.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -158,6 +162,18 @@ print("yes" if ok else "no")
 PY
 )
 check '[ "$wired" = yes ]' "action.yml: the claude-code-action step does not take HOME from steps.home.outputs.path"
+# The home step gets the pinned binary's path from the claude-bin step, which
+# runs before it. Without it the script would always keep the real home.
+bin_wired=$(python3 - "$action" << 'PY'
+import sys, yaml
+steps = yaml.safe_load(open(sys.argv[1]))["runs"]["steps"]
+ids = [s.get("id") for s in steps]
+home = steps[ids.index("home")] if "home" in ids else {}
+ok = "claude-bin" in ids and ids.index("claude-bin") < ids.index("home") and (home.get("env") or {}).get("CLAUDE_BIN_PATH") == "${{ steps.claude-bin.outputs.path }}"
+print("yes" if ok else "no")
+PY
+)
+check '[ "$bin_wired" = yes ]' "action.yml: the home step does not take CLAUDE_BIN_PATH from an earlier claude-bin step"
 
 # 11. A failed copy falls back to the real home: ~/.gitconfig, and an
 #     included file. A cp shim fails only on the named path.
