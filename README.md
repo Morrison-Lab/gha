@@ -252,7 +252,7 @@ not reference `@main` from consumers.
 | `update-quarto-extensions.yml` | Update vendored Quarto extensions in-place to upstream semver tags and open a PR when newer versions are available | `extension-repos`, `extensions-dir`, `base-branch`, `pr-branch`, `labels`, `dry-run`, `allow-local-edits` |
 | `sync-shared-fragments.yml` | Vendor files from an upstream repo (pinned to a commit, recorded in a manifest) and open a PR when they change -- avoids a recursive mutual submodule | `source-repo`, `source-ref`, `source-paths`, `dest-dir`, `dest-files`, `manifest-path` |
 | `sync-upstream.yml` | Merge an upstream repo's branch into a fork and open a PR when the merge brings changes -- keeps a fork current while preserving its own changes | `upstream-repo`, `upstream-branch`, `base-branch`, `pr-branch`, `fail-on-conflict` |
-| `bump-dev-version.yml` | Bump an R package's `DESCRIPTION` dev-version counter after every merge to `main`, and open/auto-merge a PR to carry it in -- so PRs never need to touch `Version:` themselves | `description-path`, `base-branch`, `pr-branch`, `auto-merge`, `dry-run`, `pr-labels` |
+| `bump-dev-version.yml` | Bump an R package's `DESCRIPTION` dev-version counter after every merge to `main`, and open/auto-merge a PR to carry it in -- so PRs never need to touch `Version:` themselves | `runs-on`, `description-path`, `base-branch`, `pr-branch`, `auto-merge`, `dry-run`, `pr-labels` |
 | `version-check.yml` | Fail a PR whose `DESCRIPTION` `Version:` differs from the base branch's -- pairs with `bump-dev-version.yml` | `description-path`, `no-version-increment-label`, `bump-branch`, `preinstalled-toolchain` |
 
 **Choosing the runner.**
@@ -923,6 +923,7 @@ no fixes since -- including non-breaking ones, like `cleanup-pr-previews`'s
 ([gha#2367](https://github.com/Morrison-Lab/gha/issues/2367)).
 The following workflows pin `@v3`, because `@v2` lacks inputs their stubs or reference pages show:
 `altdoc-multiversion-docs.yml`,
+`bump-dev-version.yml`,
 `check-ai-tells.yml`,
 `check-bibliography-dois.yml`,
 `check-extra.yml`,
@@ -989,7 +990,7 @@ does `sync-upstream.yml` (added after the freeze -- see
 [gha#325](https://github.com/Morrison-Lab/gha/issues/325)).
 `bump-dev-version.yml` postdates the freeze too (added
 in [gha#388](https://github.com/Morrison-Lab/gha/issues/388)); pin to
-`@v2`.
+`@v3`.
 `small-model-agent.yml` postdates the freeze too
 (added in [gha#436](https://github.com/Morrison-Lab/gha/issues/436));
 pin to `@v2`.
@@ -1072,11 +1073,12 @@ templates intentionally track the moving major tag (currently `@v1`, except
 `request-dependabot-review.yml`,
 `sync-upstream.yml`,
 `report-failure.yml`, `gemini.yml`, `gemini-code-review.yml`,
-`antigravity-code-review.yml`, `cursor-code-review.yml`, `ai-code-review.yml`, `bump-dev-version.yml`,
+`antigravity-code-review.yml`, `cursor-code-review.yml`, `ai-code-review.yml`,
 `small-model-agent.yml`,
 `claude-manage-project.yml`, and
 `check-code-similarity.yml` at `@v2`, and
 `altdoc-multiversion-docs.yml`,
+`bump-dev-version.yml`,
 `check-ai-tells.yml`,
 `check-bibliography-dois.yml`,
 `check-extra.yml`,
