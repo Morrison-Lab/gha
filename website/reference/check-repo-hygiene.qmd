@@ -55,6 +55,7 @@ turn it off instead.
 | `check-secrets` | boolean | `true` | Enable gitleaks secrets scan. |
 | `secrets-config` | string | `''` | Custom gitleaks config file path. |
 | `secrets-paths-ignore` | string | `''` | Regex paths to exempt from secrets scan. |
+| `secrets-log-opts` | string | `''` | `git log` options that narrow the commits the secrets scan reads, such as `'--max-count=200'`; empty scans the whole history. |
 | `check-non-standard-chars` | boolean | `true` | Enable non-standard character check. |
 | `non-standard-chars-extensions` | string | `'.qmd, .R, .md'` | File extensions to check for non-standard characters. |
 | `check-new-line-breaks` | boolean | `true` | Enable semantic line break check. |
