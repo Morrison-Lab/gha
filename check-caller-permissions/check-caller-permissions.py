@@ -55,7 +55,7 @@ USES_RE = re.compile(
 RAW_URL = "https://raw.githubusercontent.com/Morrison-Lab/gha/{ref}/.github/workflows/{name}"
 # Seconds to wait before each retry of a failed download.
 RETRY_DELAYS = (2, 5, 15)
-# A response cut off part way raises an HTTPException, which is not an OSError.
+# A response cut off part way can raise an HTTPException, which is not an OSError.
 DOWNLOAD_ERRORS = (OSError, http.client.HTTPException)
 
 
@@ -63,8 +63,8 @@ def is_transient(err: Exception) -> bool:
     """Whether a failed download may succeed if tried again.
 
     An HTTP status counts only when it is a 429 or a 5xx: a 404 means that the
-    ref or the workflow name is wrong. So does an address that cannot be
-    requested at all, such as one with a space in the ref.
+    ref or the workflow name is wrong. An address that cannot be requested at
+    all, such as one with a space in the ref, does not count either.
     """
     if isinstance(err, urllib.error.HTTPError):
         return err.code == 429 or err.code >= 500
