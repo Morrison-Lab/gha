@@ -14,6 +14,8 @@ begins with who, whom, whose, what, when, where, why, how or which.
 Nor is it only a prepositional phrase (Ezra, 2026-12-09).
 The rule text is in psw, "Subsection headings".
 
+## Reported mistakes
+
 The check reports five mistakes:
 
 - **Question.**
@@ -66,6 +68,41 @@ The check reports five mistakes:
   An extension can still add a link to a title when the page renders:
   racket-doc-links leaves titles alone since v0.2.2.
 
+## Review list of titles with a conjunction
+
+The check also lists each heading and div title that holds the word "and",
+which often means that the section covers two topics
+(psw, ["Give each heading one topic"][and-rule]).
+The list never fails the check,
+because only a reader can tell whether a pair is one unit.
+It goes to the job summary and the log, not to an annotation,
+because `annotation-gate` fails a pull request on a notice.
+So the pull request page does not show the list,
+and a reader opens the run to see it.
+Strong cases come first:
+
+- a comma before the "and" in a title of two parts,
+  as in "Entailment, and its failure";
+- a preposition after the "and", as in "In papers and in talks";
+- a word such as "how", "what", or "why" after the "and",
+  as in "Say what changed and why";
+- two actions, as in "Fitting and scoring models".
+
+Every other "and", such as one between two nouns, is a weak case.
+The test classifies a title by its first "and" only,
+so it lists "Bias and variance, and how to trade them" as weak.
+It reads words, not grammar,
+so it lists "Fit the model and score it" as weak.
+It finds two actions when the title's first word and the word after the "and"
+both end in "ing" with at least three letters before it,
+so it lists "Missing completely at random and missing at random" as strong.
+Put `<!-- check-and-in-titles: allow: <reason> -->` on a title's line
+to leave it out of this list and keep the other rules on it.
+
+[and-rule]: https://morrison-lab.github.io/psw/chapters/paper-organization.html#and-in-headings
+
+## Titles read
+
 The check also reads the title of a fenced div or callout:
 the `####` heading inside a definition, example or exercise div,
 or a `title="..."` attribute on the div's opening fence.
@@ -111,6 +148,7 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # where, why, how or which; or a heading that is only a prepositional phrase.
 # Also flags a theorem-type div's title that breaks the PDF build,
 # and a link in the title of a theorem-type div, data div, proof or callout.
+# Lists each title that holds the word "and" in the job summary, without failing.
 # Fails by default.
 # It needs only contents: read, granted on the job.
 name: Check heading titles

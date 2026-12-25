@@ -70,9 +70,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -300,11 +302,32 @@ def parse_inputs(pairs: list[str], file_pairs: list[str]) -> dict[str, str]:
     return out
 
 
-def run(check: Check, values: dict[str, str]) -> int:
+def run(check: Check, values: dict[str, str], env: dict[str, str] | None = None) -> int:
     env_args = [f"{k}={v}" for k, v in check.environment(values).items()]
     cmd = ["bash", str(RUN_CHECK), check.name, *env_args, BUNDLE_ENV, "--",
            sys.executable, "-u", str(check.script)]
-    return subprocess.run(cmd, check=False).returncode
+    return subprocess.run(cmd, check=False, env=env).returncode
+
+
+def run_all(runs: list[tuple[Check, dict[str, str]]]) -> list[str]:
+    """Run every check, and return the names of those that failed.
+
+    run-check.sh writes one table row per check to the job summary, so a check
+    that wrote its own section there would cut the table in two. Each check
+    writes to a separate file instead, which goes after the finished table.
+    """
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return [c.name for c, v in runs if run(c, v) != 0]
+    with tempfile.TemporaryDirectory() as folder:
+        sections = Path(folder) / "sections.md"
+        env = {**os.environ, "GITHUB_STEP_SUMMARY": str(sections),
+               "RUN_CHECK_SUMMARY": os.environ.get("RUN_CHECK_SUMMARY") or summary}
+        failed = [c.name for c, v in runs if run(c, v, env) != 0]
+        if sections.exists():
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write("\n" + sections.read_text(encoding="utf-8"))
+    return failed
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -349,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         for check, _ in runs:
             print(check.name)
         return 0
-    failed = [c.name for c, v in runs if run(c, v) != 0]
+    failed = run_all(runs)
     if failed:
         print(f"::error title=content-checks::{len(failed)} check(s) failed: "
               + ", ".join(failed))
