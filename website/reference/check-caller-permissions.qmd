@@ -24,6 +24,11 @@ cannot see) or when a callee job has no block (what it needs is unknown).
 Local `./` calls and other owners' workflows are not examined.
 An unparsable workflow, an unreachable callee or an empty workflows directory
 exits 2 instead of passing.
+A download that fails with a 429, a 5xx, or a connection error is tried up to
+three more times, after 2, 5, and 15 seconds, before the callee counts as
+unreachable.
+A 404 is not retried, because it means that the ref or the workflow name is
+wrong.
 
 The callee is read at the ref the caller pins, so the result is only as good as
 that pin.

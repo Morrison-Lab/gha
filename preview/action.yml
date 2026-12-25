@@ -561,20 +561,15 @@ runs:
     # (cran.rstudio.com, source only). An lds preview resolved every package
     # to a CRAN source tarball and built 207 of them, 31 minutes of a
     # 45-minute run (gha#1174). Leaving only RSPM stops pak from resolving a
-    # source tarball. Skipped when RSPM is unset, e.g. use-public-rspm off.
+    # source tarball. The script also sets it where a project's own .Rprofile
+    # cannot hide it. Skipped when RSPM is unset, e.g. use-public-rspm off.
     - name: Prefer Posit Package Manager binaries
       if: >-
         github.event.action != 'closed' && runner.os == 'Linux' &&
         inputs.use-renv != 'true' && inputs.r-packages != '' &&
         inputs.preinstalled-toolchain != 'true'
       shell: bash
-      run: |
-        set -euo pipefail
-        if [ -z "${RSPM:-}" ]; then
-          echo "RSPM is unset, so R keeps its default repositories."
-          exit 0
-        fi
-        printf '%s\n' 'options(repos = c(CRAN = Sys.getenv("RSPM")))' >> "$HOME/.Rprofile"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/prefer-posit-binaries.sh"
 
     # `cache: always` saves the package library even when the job fails or is
     # cancelled. The default (`true`) saves only on success, and a preview

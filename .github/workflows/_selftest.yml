@@ -5762,6 +5762,11 @@ jobs:
           # Not '3.x': that resolved to 3.15 on 2026-11-29, where lxml (a
           # python-docx dependency) has no wheel and fails to build (gha#2229).
           python-version: '3.14'
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
+      # test_prefer_posit_binaries.py asks R which repository it uses.
+      - name: Set up R
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
       - name: Run the changed-chapters unit tests
         shell: bash
         # PyYAML is for test_action_wiring.py, which parses the composite and

@@ -146,6 +146,9 @@ report="$(sed -n '/^      - name: Classify and report OpenCode review result$/,/
   fail 'the review is posted without checking that the head is unchanged'
 grep -qF "!fromJSON(needs.review.outputs.stale || 'false')" "$workflow" ||
   fail 'require-review passes on a review that was not posted'
+# A review that a newer run cancelled skips require-review (gha#2813).
+grep -qF "needs.review.result != 'cancelled' &&" "$workflow" ||
+  fail 'require-review fails on a review that a newer run cancelled'
 grep -qF "stale: \${{ steps.head-check.outputs.stale == 'true' }}" "$workflow" ||
   fail 'the review job does not output stale'
 
