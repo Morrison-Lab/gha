@@ -15,7 +15,7 @@ another word and a second action written in the imperative.
 """
 
 import re
-from typing import List, NamedTuple, Optional, Tuple
+from typing import List, NamedTuple, Optional, Sequence, Tuple
 
 from title_words import INTERROGATIVES, PREPOSITIONS
 
@@ -67,7 +67,7 @@ def classify(title: str) -> Optional[Tuple[str, str]]:
     return WEAK, 'the "and" joins two phrases'
 
 
-def report_lines(titles: List[AndTitle]) -> List[str]:
+def report_lines(titles: Sequence[AndTitle]) -> List[str]:
     """The log's lines, strong cases first. None starts a workflow command."""
     if not titles:
         return []
@@ -78,7 +78,7 @@ def report_lines(titles: List[AndTitle]) -> List[str]:
         for t in in_order(titles)]
 
 
-def summary_section(titles: List[AndTitle]) -> str:
+def summary_section(titles: Sequence[AndTitle]) -> str:
     """The job summary's section, or an empty string with nothing to list.
 
     A list, not a table, so a ``|`` in a title needs no escape.
@@ -94,6 +94,6 @@ def summary_section(titles: List[AndTitle]) -> str:
         *items]) + "\n\n"
 
 
-def in_order(titles: List[AndTitle]) -> List[AndTitle]:
+def in_order(titles: Sequence[AndTitle]) -> List[AndTitle]:
     """Strong cases first, then by file and line."""
     return sorted(titles, key=lambda t: (t.strength != STRONG, t.path, t.line))

@@ -86,7 +86,7 @@ import importlib.util
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -403,7 +403,7 @@ class Report(NamedTuple):
     findings: List[Finding]
     files: int
     skipped: bool
-    with_and: List[and_titles.AndTitle] = []
+    with_and: Sequence[and_titles.AndTitle] = ()
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
@@ -447,7 +447,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     return Report(kept, len(files), False, with_and)
 
 
-def list_titles_with_and(titles: List[and_titles.AndTitle]) -> None:
+def list_titles_with_and(titles: Sequence[and_titles.AndTitle]) -> None:
     """Write the review list to the log and, in a workflow, the job summary."""
     for line in and_titles.report_lines(titles):
         print(line)
