@@ -43,3 +43,10 @@ def test_the_known_workflows_are_covered():
 @pytest.mark.parametrize("name, use", CASES, ids=[name for name, _ in CASES])
 def test_the_input_is_implied_on_a_self_hosted_runner(name, use):
     assert "runner.environment == 'self-hosted'" in use
+
+
+def test_the_version_bump_uses_the_runners_own_r_on_a_self_hosted_runner():
+    workflow = yaml.safe_load((WORKFLOWS / "bump-dev-version.yml").read_text(encoding="utf-8"))
+    setup = [step for step in workflow["jobs"]["bump"]["steps"]
+             if str(step.get("uses")).startswith("r-lib/actions/setup-r@")]
+    assert [step.get("if") for step in setup] == ["runner.environment != 'self-hosted'"]
