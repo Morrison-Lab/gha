@@ -1644,11 +1644,23 @@
     ]
   },
   {
+    "objectID": "reference/check-caller-permissions.html#self-hosted-runners-in-a-public-repository",
+    "href": "reference/check-caller-permissions.html#self-hosted-runners-in-a-public-repository",
+    "title": "check-caller-permissions.yml",
+    "section": "Self-hosted runners in a public repository",
+    "text": "Self-hosted runners in a public repository\nIn a public repository the check also fails on a job that names a self-hosted runner, because a pull request from a fork can run any code there (#1167). It reads each job’s own runs-on, and the runs-on input a job passes to a reusable workflow.\n\nA plain label fails unless it is one of GitHub’s, such as ubuntu-latest or macos-15.\nAn expression fails when it names self-hosted or a vars.CI_RUNNER variable. It passes when it also tests github.event.repository.private or .visibility, as gha’s own workflows do.\nAn expression whose value the check cannot see, such as ${{ matrix.os }}, passes.\n\nWriters: when you copy a caller from a private repository into a public one, drop its runs-on line. The default already picks the right runner for each.\nReviewers: on a pull request to a public repository that adds a workflow, read what a matrix or another expression in runs-on can hold, since the check does not. Read a visibility test for its direction too: the check passes !github.event.repository.private && vars.CI_RUNNER, which picks the wrong runner.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-caller-permissions.yml"
+    ]
+  },
+  {
     "objectID": "reference/check-caller-permissions.html#inputs",
     "href": "reference/check-caller-permissions.html#inputs",
     "title": "check-caller-permissions.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nworkflows-dir\nstring\n'.github/workflows'\nDirectory holding the caller workflows.\n\n\nfail\nboolean\ntrue\nFail the workflow when a caller lacks a required grant. Set false for warning annotations only.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it.",
+    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nworkflows-dir\nstring\n'.github/workflows'\nDirectory holding the caller workflows.\n\n\nfail\nboolean\ntrue\nFail the workflow when a caller lacks a required grant, or a public repository names a self-hosted runner. Set false for warning annotations only.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it.",
     "crumbs": [
       "Overview",
       "Reference",
