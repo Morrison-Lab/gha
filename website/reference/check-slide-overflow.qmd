@@ -27,7 +27,8 @@ runs past the slide's right edge
 ([gha#2879](https://github.com/Morrison-Lab/gha/issues/2879)).
 In a deck that sets `scrollable: true`,
 the slide cuts off everything past that edge.
-In other decks, the space beside the slide can still show some of it.
+In other decks, reveal.js centers the slide in the window,
+so the space beside the slide can still show some of it.
 A formula, table, or image in a box that scrolls sideways,
 such as a Quarto column, is measured against the edge of that box.
 A long line of code in a box that scrolls, which is Quarto's default,
@@ -35,8 +36,10 @@ is not reported.
 Neither is content that a box hides with `overflow: hidden`,
 such as a cropped image.
 
-The check waits up to 20 seconds for MathJax or KaTeX to typeset the formulas.
-A deck where none is typeset is listed as not measured.
+In a deck that loads MathJax or KaTeX,
+the check waits about 20 seconds at most for the formulas to be typeset.
+A deck where none is typeset, or where MathJax has not finished,
+is listed as not measured.
 A deck where some are left as TeX is measured,
 and the comment lists it as partly checked.
 

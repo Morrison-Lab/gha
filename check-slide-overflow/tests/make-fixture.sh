@@ -15,8 +15,9 @@
 #
 # With "$2", also writes there a site whose decks load a math library that is
 # missing: mathjax-slides.html and katex-slides.html, where no formula is ever
-# typeset, and partial-slides.html, where one of two is not. Its
-# plain-slides.html loads no math library, so its formula is as it should be.
+# typeset, and partial-slides.html, where one of two is not. In its
+# stuck-slides.html, MathJax 2's queue never finishes. Its plain-slides.html
+# loads no math library, so its formula is as it should be.
 set -euo pipefail
 out="${1:?usage: make-fixture.sh <dir> [<untypeset-dir>]}"
 mkdir -p "$out/chapters"
@@ -110,6 +111,11 @@ if [ -n "${2:-}" ]; then
   # Pandoc writes no delimiters for KaTeX.
   deck "$(slide 'KaTeX' '<span class="math display">x</span>')$(missing katex)" > "$2/katex-slides.html"
   deck "$(slide 'Plain' '<span class="math inline">1</span>')" > "$2/plain-slides.html"
+  stuck="<script>
+document.getElementById('begun').innerHTML = '$(mathjax4 100)';
+window.MathJax = { Hub: { Queue: () => {} } };
+</script>"
+  deck "$(slide 'Stuck' '<span class="math display" id="begun">\[x\]</span>')$stuck" > "$2/stuck-slides.html"
   half="<script>document.getElementById('done').innerHTML = '$(mathjax4 100)';</script>"
   deck "$(slide 'Half typeset' '<span class="math display" id="done">\[y\]</span><span class="math inline">\(x\)</span>')$(missing mathjax)$half" \
     > "$2/partial-slides.html"
