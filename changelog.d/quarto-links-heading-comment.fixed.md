@@ -1,0 +1,1 @@
+- `check-quarto-links`: a heading with an HTML comment, such as `## Title <!-- note -->`, gets the id Pandoc gives it, without the comment's words, so links to it no longer fail (gha#2852).
