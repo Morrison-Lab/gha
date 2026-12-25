@@ -873,7 +873,8 @@ jobs:
   # Dependabot / draft, via the job `if:` above) or blocked before it could
   # run for a reason not reflected in the job's own result (missing API key,
   # dispatch-guard block, the review waived at a usage limit, or a head that
-  # moved during the review). Passes on a clean review, fails when the review
+  # moved during the review), and when a newer run cancelled the review
+  # (gha#2813). Passes on a clean review, fails when the review
   # job failed for a real reason. Mirrors gemini-code-review.yml's own
   # require-review job -- see its comment for why a second job is the only
   # way to produce a "skipped" (rather than misleadingly green) conclusion.
