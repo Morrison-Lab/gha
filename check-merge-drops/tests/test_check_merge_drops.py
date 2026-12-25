@@ -240,6 +240,20 @@ def test_deleted_file_contributes_no_added_lines():
     assert cmd.parse_added_lines(diff) == {}
 
 
+@pytest.mark.parametrize("name", ["my notes.md", 'q"a.md'])
+def test_a_name_git_marks_in_the_header_is_read_as_it_is(tmp_path, name):
+    # git ends the header of a name with a space in a tab, and quotes one
+    # that holds a double quotation mark (gha#2892).
+    _git(tmp_path, "init", "-q")
+    _write(tmp_path, name, INTRO)
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "base")
+    _write(tmp_path, name, INTRO + BRANCH_PARA)
+    _git(tmp_path, "commit", "-qam", "add a paragraph")
+    diff = cmd._git(["diff", "-U0", "HEAD~1", "HEAD"], cwd=str(tmp_path))
+    assert cmd.parse_added_lines(diff) == {name: BRANCH_PARA.splitlines()}
+
+
 # ── defaults agree across the script and both YAML files ─────────────────────
 
 def _yaml_default(path: Path, name: str) -> str:
@@ -655,6 +669,7 @@ def _drop_the_renamed_file_paragraph(repo: Path, path: str, rename_to: str,
 @pytest.mark.parametrize("path, deleter", [
     ("chapter.qmd", "feature"),  # lds#2678: the merge kept the branch's deletion
     ("chapters/_subfiles/chapter.qmd", "main"),  # main (parent 2) deletes
+    ("my chapter.qmd", "feature"),  # gha#2892: the name in the diff ended in a tab
 ])
 def test_kept_deletion_is_not_reported(tmp_path, path, deleter):
     base = _modify_delete_merge(tmp_path, path=path, deleter=deleter)

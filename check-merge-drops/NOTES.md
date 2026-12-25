@@ -10,7 +10,7 @@
   Warn-only by default, since a merge may legitimately drop a line the other
   side superseded.
 
-- `check-merge-drops/` (Python) takes its path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
+- `check-merge-drops/` (Python) takes its path-ignore helpers and its decoding of quoted file names from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
   It keeps its own git helper, because that runs in the `-C` directory, and its own boolean flag reader, because that warns on a value other than `true` or `false`.
 
 ## Tests

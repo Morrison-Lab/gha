@@ -279,6 +279,26 @@ def test_diff_scoped_decodes_a_quoted_file_name(repo):
     assert [(p, f.line) for p, f in res.findings] == [(name, 4)]
 
 
+def test_diff_scoped_reads_a_file_name_with_a_space(repo):
+    # git ends the diff header of such a name with a tab (gha#2892).
+    name = "my page.qmd"
+    _commit(repo, name, "# Page\n")
+    _git(repo, "checkout", "-qb", "feature")
+    _commit(repo, name, LEGACY)
+    res = _run(diff_scoped=True, base_ref="main")
+    assert [(p, f.line) for p, f in res.findings] == [(name, 4)]
+
+
+def test_deletion_from_an_ignored_path_with_a_space_is_not_a_move(repo):
+    # The tab after the old name must not hide it from paths-ignore (gha#2892).
+    _commit(repo, "my draft.qmd", LEGACY)
+    _git(repo, "checkout", "-qb", "feature")
+    _commit(repo, "my draft.qmd", "# Page\n")
+    _commit(repo, "a.qmd", LEGACY)
+    res = _run(diff_scoped=True, base_ref="main", ignore=["my draft.qmd"])
+    assert [(p, f.line) for p, f in res.findings] == [("a.qmd", 4)]
+
+
 def test_diff_scoped_flags_block_when_only_its_body_is_added(repo):
     base = f"{FENCE}python\nprint(1)\n{FENCE}\n\n{FENCE}text\n1\n{FENCE}\n"
     _commit(repo, "a.qmd", base)

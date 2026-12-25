@@ -206,6 +206,16 @@ def git_diff_cases(root: Path, corpus: Path):
     r = diff_run(repo, corpus, "--fail")
     assert r.returncode == 0 and "examined 0" in r.stdout, ("deletion-only change", r.stdout, r.stderr)
 
+    # git ends the diff header of a name with a space in a tab, and quotes a name with a
+    # double quotation mark or a letter outside ASCII (gha#2892)
+    for name in ("my page.qmd", 'q"a.qmd', "\u00e9t\u00e9.qmd"):
+        git(repo, "tag", "-f", "base", "HEAD")
+        (repo / name).write_text("Note that " + SOURCE.lower() + " That is the point.\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "add a page")
+        r = diff_run(repo, corpus, "--fail")
+        assert r.returncode == 1 and f"{name}:" in r.stdout, ("file name", name, r.stdout, r.stderr)
+
 
 if __name__ == "__main__":
     sys.exit(main())

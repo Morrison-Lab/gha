@@ -200,7 +200,8 @@ def parse_added_hunks(diff: str) -> Dict[str, List[Hunk]]:
             continue
         if in_header:
             if line.startswith("+++ "):
-                target = line[4:]
+                # git ends the header of a name with a space in a tab (gha#2892).
+                target = diffscope.unquote_git_path(line[4:].rstrip("\t"))
                 path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
             if not line.startswith("@@"):
                 continue

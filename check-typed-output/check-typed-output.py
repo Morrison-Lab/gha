@@ -334,12 +334,12 @@ def added_lines(
             run_open = False
             continue
         if not in_hunk and raw.startswith("--- "):
-            source = raw[4:]
-            source = diffscope.unquote_git_path(source)
+            # git ends the header of a name with a space in a tab (gha#2892).
+            source = diffscope.unquote_git_path(raw[4:].rstrip("\t"))
             old_ignored = source != "/dev/null" and diffscope.ignored(source[2:], ignores or [])
             continue
         if not in_hunk and raw.startswith("+++ "):
-            target_path = diffscope.unquote_git_path(raw[4:])
+            target_path = diffscope.unquote_git_path(raw[4:].rstrip("\t"))
             cur = None if target_path == "/dev/null" else target_path[2:]
             if cur is not None:
                 result.setdefault(cur, set())
