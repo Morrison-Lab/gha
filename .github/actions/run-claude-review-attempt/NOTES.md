@@ -35,6 +35,14 @@
   Off a self-hosted runner, or when building the home or copying a file fails, the script prints the real home unchanged.
   When git cannot list the includes, it logs that they stay shared and still uses the job home.
   It skips a relative origin such as `.git/config`, which is the checkout's own config, not a file in the home.
+  It logs and leaves alone an origin with `..` in its path, so it never replaces a link outside the job home.
+- It keeps the real home when the action found no pinned Claude Code binary.
+  The action then installs Claude Code under `HOME` and links `~/.local/bin/claude` to it,
+  and `~/.local` is a link to the shared home, so that launcher would point into a deleted job home.
+- Anything else that writes an absolute `$HOME` path into a linked directory records the job home's path in shared state.
+  Plugin installs do: `~/.claude/plugins/installed_plugins.json` and `known_marketplaces.json` record `<job home>/.claude/plugins/...`.
+  Claude Code 2.1.316 still loads those plugins, because it derives the path from the current home,
+  but a tool that reads `installPath` directly finds a deleted directory until a later install rewrites it.
 - It cannot move a file named by `GIT_CONFIG_GLOBAL`, by `XDG_CONFIG_HOME`, or by an absolute include path into the home.
   For each it prints a plain log line (not a `::notice::`, which would fail the callers' annotation gate) and leaves that file shared.
   The include pass runs `git config` in the job's working directory, the checkout the review reads,

@@ -289,6 +289,8 @@ runs:
     - name: Give the review session its own git config
       id: home
       shell: bash
+      env:
+        CLAUDE_BIN_PATH: ${{ steps.claude-bin.outputs.path }}
       run: bash "$GITHUB_ACTION_PATH/make-job-home.sh"
 
     - name: Run Claude Code Review

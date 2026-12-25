@@ -38,6 +38,8 @@ check() {
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# The action passes the pinned Claude Code path; every case but 13 has one.
+export CLAUDE_BIN_PATH=/usr/bin/true
 
 make_home() {
   local home=$1
@@ -202,6 +204,27 @@ check 'grep -q "could not list the files" "$tmp/faillist-stderr"' "failed includ
 out=$(HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/missing" bash "$script" 2> "$tmp/stderr")
 check '[ "$out" = "$home" ]' "missing RUNNER_TEMP: expected the real home, got $out"
 check 'grep -q "gha#2824" "$tmp/stderr"' "missing RUNNER_TEMP: no log line"
+
+# 13. No pinned Claude Code binary: the action would install one under HOME,
+#     so the session keeps the real home and nothing is built.
+mkdir -p "$tmp/temp-nobin"
+out=$(env -u XDG_CONFIG_HOME CLAUDE_BIN_PATH= HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-nobin" bash "$script" 2> "$tmp/nobin-stderr")
+check '[ "$out" = "$home" ]' "no Claude Code binary: expected the real home, got $out"
+check '[ -z "$(ls -A "$tmp/temp-nobin")" ]' "no Claude Code binary: built something in RUNNER_TEMP"
+check 'grep -q "no pinned Claude Code binary" "$tmp/nobin-stderr"' "no Claude Code binary: no log line"
+
+# 14. An include whose path climbs out of the home with .. is left alone:
+#     the link it names outside the job home stays a link.
+home="$tmp/dotdot-home"
+make_home "$home"
+mkdir -p "$tmp/temp-dotdot"
+printf '[core]\n\teditor = vi\n' > "$tmp/dotdot-target"
+ln -s "$tmp/dotdot-target" "$tmp/temp-dotdot/outside-inc"
+printf '[include]\n\tpath = ~/../outside-inc\n' >> "$home/.gitconfig"
+out=$(cd "$tmp" && env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-dotdot" bash "$script" 2> "$tmp/dotdot-stderr")
+check '[[ "$out" == "$tmp/temp-dotdot/"* ]]' "dotdot include: expected the job home, got $out"
+check '[ -L "$tmp/temp-dotdot/outside-inc" ]' "dotdot include: the link outside the job home was replaced"
+check 'grep -q "has a .. in its path" "$tmp/dotdot-stderr"' "dotdot include: no log line"
 
 echo "make-job-home tests: $ran checks, $failures failed"
 [ "$failures" -eq 0 ]

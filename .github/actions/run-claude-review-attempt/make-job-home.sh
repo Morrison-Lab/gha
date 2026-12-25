@@ -92,6 +92,10 @@ if [ "${RUNNER_ENVIRONMENT:-}" != "self-hosted" ]; then
   emit "$real_home"
   exit 0
 fi
+# Without a pinned Claude Code binary the action installs one under HOME and
+# links ~/.local/bin/claude to it. ~/.local is a link to the shared home, so
+# that launcher would point into this job's home once the job ends.
+[ -n "${CLAUDE_BIN_PATH:-}" ] || fall_back "no pinned Claude Code binary, so the action would install one under HOME"
 [ -n "$real_home" ] && [ -d "$real_home" ] || fall_back "HOME is not a directory"
 [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || fall_back "RUNNER_TEMP is not a directory"
 real_home=$(cd -- "$real_home" && pwd -P) || fall_back "could not resolve HOME"
@@ -122,6 +126,9 @@ fi
 while IFS= read -r origin; do
   [ -n "$origin" ] || continue
   case "$origin" in
+    */../*)
+      log_shared "The git config file $origin has a .. in its path, so the review leaves it as it is"
+      ;;
     "$job_home"/*)
       own_path "${origin#"$job_home"/}" || fall_back "could not copy the included file $origin"
       ;;
