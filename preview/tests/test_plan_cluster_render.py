@@ -40,6 +40,8 @@ RENDER_ENV = {
     "INCREMENTAL_MODE": "",
     "INCREMENTAL_PAGES": "./_incremental_pages.txt",
     "PER_FILE_FORMATS": "",
+    "PER_FILE_JOBS": "1",
+    "PER_FILE_WITHOUT_LABEL": "false",
     "PER_FILE_PAGES": "",
     "PER_FILE_UNDECLARED": "",
 }
@@ -106,6 +108,12 @@ def test_the_planned_render_runs_with_every_input_intact(tmp_path):
     assert [r.split("--to ")[1].split()[0] for r in renders] == ["html", "docx"]
     assert all("--profile website,fast" in r for r in renders)
     assert (tmp_path / ".texvar").is_dir()
+
+
+def test_the_per_file_options_reach_the_job(tmp_path):
+    lines = plan(tmp_path, PER_FILE_JOBS="4", PER_FILE_WITHOUT_LABEL="true")
+    assert "PER_FILE_JOBS=4" in lines[0]
+    assert "PER_FILE_WITHOUT_LABEL=true" in lines[0]
 
 
 def test_a_value_with_a_space_and_a_quote_survives(tmp_path):

@@ -44,6 +44,8 @@ EXPECTED_COMPOSITE_INPUTS = (
     "render-profile",
     "output-dir",
     "formats",
+    "per-file-jobs",
+    "per-file-without-label",
     "fail-on-render-warning",
     "allow-render-warnings",
     "forbid-log-patterns",
@@ -185,7 +187,9 @@ def check_preview(
     setup_tinytex_marker = (
         "tinytex: ${{ inputs.tinytex == 'true' || "
         "contains(github.event.pull_request.labels.*.name, 'preview:pdf') || "
-        "contains(inputs.formats, 'pdf') }}"
+        "contains(inputs.formats, 'pdf') || "
+        "(inputs.per-file-without-label == 'true' && "
+        "contains(inputs.per-file-formats, 'pdf')) }}"
     )
     if setup_tinytex_marker not in composite_text:
         errors.append(
@@ -370,6 +374,17 @@ def run_self_test() -> int:
                 "",
                 baseline_workflow,
             ),
+        ),
+        (
+            "drop per-file-without-label from the Quarto setup's tinytex condition",
+            DEFAULT_COMPOSITE,
+            baseline_composite.replace(
+                "contains(inputs.formats, 'pdf') || (inputs.per-file-without-label == 'true' && "
+                "contains(inputs.per-file-formats, 'pdf')) }}",
+                "contains(inputs.formats, 'pdf') }}",
+            ),
+            DEFAULT_WORKFLOW,
+            baseline_workflow,
         ),
         (
             "drop tinytex forwarding in preview.yml",

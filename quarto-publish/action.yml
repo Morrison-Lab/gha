@@ -86,6 +86,22 @@ inputs:
       pass does not render these formats too. A format listed in both
       renders only in this pass (mds#964).
     default: ''
+  per-file-jobs:
+    description: >-
+      Number of pages the `per-file-formats` pass renders at once on the
+      runner, each in its own copy of the project (gha#2869). A GitHub-hosted
+      Linux runner for a public repository has 4 cores, and one Quarto process
+      uses about one. The first page with a PDF renders alone, because TinyTeX
+      updates itself and installs the packages that page lacks then; install
+      beforehand any LaTeX package that only later pages need. A page that
+      fails beside others renders again alone, and the job summary shows its
+      first log. Pre-render and post-render scripts run in each copy, so they
+      must read `QUARTO_PROJECT_OUTPUT_DIR` and not a fixed folder. Only
+      document files and frozen results come back from a copy, so `keep-tex`
+      files do not. Memory and disk use grow with the number, so set a lower
+      one on a self-hosted or cluster machine sized for one render. Above 1,
+      `per-file-formats` may name only pdf, typst, docx, odt, pptx and epub.
+    default: '1'
   per-file-shard:
     description: >-
       Render only shard I of N of the `per-file-formats` pass, given as `I/N`
@@ -666,6 +682,7 @@ runs:
         RENDER_PROFILE: ${{ inputs.render-profile }}
         FORMATS: ${{ inputs.formats }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_JOBS: ${{ inputs.per-file-jobs }}
         PER_FILE_SHARD: ${{ inputs.per-file-shard }}
         SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
@@ -692,6 +709,7 @@ runs:
         RENDER_PROFILE: ${{ inputs.render-profile }}
         FORMATS: ${{ inputs.formats }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_JOBS: ${{ inputs.per-file-jobs }}
         PER_FILE_SHARD: ${{ inputs.per-file-shard }}
         SKIP_PROJECT_RENDER: ${{ inputs.skip-project-render }}
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}

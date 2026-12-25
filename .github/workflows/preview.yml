@@ -128,6 +128,33 @@ on:
           (default) renders none.
         type: string
         default: ''
+      per-file-jobs:
+        description: >-
+          Number of pages the `per-file-formats` pass renders at once on the
+          runner, each in its own copy of the project (gha#2869). A
+          GitHub-hosted Linux runner for a public repository has 4 cores, and
+          one Quarto process uses about one. The first page with a PDF renders
+          alone, because TinyTeX updates itself and installs the packages that
+          page lacks then; install beforehand any LaTeX package that only
+          later pages need. A page that fails beside others renders again
+          alone, and the job summary shows its first log. Pre-render and
+          post-render scripts run in each copy, so they must read
+          `QUARTO_PROJECT_OUTPUT_DIR` and not a fixed folder. Only document
+          files and frozen results come back from a copy, so `keep-tex` files
+          do not. Memory and disk use grow with the number, so set a lower one
+          on a self-hosted or cluster machine sized for one render. Above 1,
+          `per-file-formats` may name only pdf, typst, docx, odt, pptx and
+          epub. An incremental preview without `per-file-sample-pages` renders
+          its pages one at a time.
+        type: number
+        default: 1
+      per-file-without-label:
+        description: >-
+          Render the `per-file-formats` pass in every preview, without the
+          `preview:` label that pdf and revealjs otherwise need (gha#2869).
+          docx still follows `skip-docx`.
+        type: boolean
+        default: false
       per-file-sample-pages:
         description: >-
           Whitespace-separated project-relative pages. When set, the
@@ -443,6 +470,8 @@ jobs:
           skip-docx: ${{ inputs.skip-docx }}
           skip-formats: ${{ inputs.skip-formats }}
           per-file-formats: ${{ inputs.per-file-formats }}
+          per-file-jobs: ${{ inputs.per-file-jobs }}
+          per-file-without-label: ${{ inputs.per-file-without-label }}
           per-file-sample-pages: ${{ inputs.per-file-sample-pages }}
           incremental: ${{ inputs.incremental }}
           incremental-page-dependencies: ${{ inputs.incremental-page-dependencies }}

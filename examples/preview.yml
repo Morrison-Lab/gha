@@ -65,5 +65,8 @@ jobs:
       # max-elements-for-pairwise: '500'   # cap candidate elements to avoid quadratic diffing
       # prune-unchanged-pages: true        # upload only the pages that differ from the published site
       # prune-keep-pages: chapters/dependency-tree.html   # keep a page whose data file changed but whose HTML did not
+      # per-file-formats: pdf              # render each PDF in its own process, when labelled preview:pdf
+      # per-file-jobs: 4                   # render 4 of them at once
+      # per-file-without-label: true       # render them in every preview, with no preview:pdf label
       # docx-tracked-changes: true        # generate Word DOCX with tracked changes against published render
       # docx-tracked-changes-glob: 'chapters/*.docx'

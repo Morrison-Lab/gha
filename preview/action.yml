@@ -42,7 +42,8 @@ inputs:
   tinytex:
     description: >-
       Install TinyTeX and enable PDF rendering. When false (default), TinyTeX
-      is installed and PDF is rendered only when the PR is labeled `preview:pdf`.
+      is installed and PDF is rendered only when the PR is labeled `preview:pdf`,
+      `formats` names pdf, or `per-file-without-label` renders pdf.
     default: 'false'
   setup-julia:
     description: >-
@@ -120,6 +121,30 @@ inputs:
       `preview:docx` or `skip-docx: false`. An incremental preview renders
       each changed page in these formats. Empty (default) renders none.
     default: ''
+  per-file-jobs:
+    description: >-
+      Number of pages the `per-file-formats` pass renders at once on the
+      runner, each in its own copy of the project (gha#2869). A GitHub-hosted
+      Linux runner for a public repository has 4 cores, and one Quarto process
+      uses about one. The first page with a PDF renders alone, because TinyTeX
+      updates itself and installs the packages that page lacks then; install
+      beforehand any LaTeX package that only later pages need. A page that
+      fails beside others renders again alone, and the job summary shows its
+      first log. Pre-render and post-render scripts run in each copy, so they
+      must read `QUARTO_PROJECT_OUTPUT_DIR` and not a fixed folder. Only
+      document files and frozen results come back from a copy, so `keep-tex`
+      files do not. Memory and disk use grow with the number, so set a lower
+      one on a self-hosted or cluster machine sized for one render. Above 1,
+      `per-file-formats` may name only pdf, typst, docx, odt, pptx and epub.
+      An incremental preview without `per-file-sample-pages` renders its pages
+      one at a time.
+    default: '1'
+  per-file-without-label:
+    description: >-
+      Render the `per-file-formats` pass in every preview, without the
+      `preview:` label that pdf and revealjs otherwise need (gha#2869). docx
+      still follows `skip-docx`.
+    default: 'false'
   per-file-sample-pages:
     description: >-
       Whitespace-separated project-relative pages. When set, the
@@ -469,8 +494,8 @@ runs:
       with:
         # Install TinyTeX in the same setup only when a PDF render is requested;
         # composite actions can't vary `with:` conditionally, so gate it on the
-        # label expression, tinytex input, or formats containing 'pdf'.
-        tinytex: ${{ inputs.tinytex == 'true' || contains(github.event.pull_request.labels.*.name, 'preview:pdf') || contains(inputs.formats, 'pdf') }}
+        # label expression, tinytex input, or a format list whose PDFs need no label.
+        tinytex: ${{ inputs.tinytex == 'true' || contains(github.event.pull_request.labels.*.name, 'preview:pdf') || contains(inputs.formats, 'pdf') || (inputs.per-file-without-label == 'true' && contains(inputs.per-file-formats, 'pdf')) }}
 
     # setup-r installs system packages, which stall when the
     # runner's default Ubuntu mirror is slow (gha#2626).
@@ -711,7 +736,8 @@ runs:
         github.event.action != 'closed' &&
         (contains(github.event.pull_request.labels.*.name, 'preview:pdf') ||
          (!contains(inputs.skip-formats, 'pdf') &&
-          (inputs.tinytex == 'true' || contains(inputs.formats, 'pdf'))))
+          (inputs.tinytex == 'true' || contains(inputs.formats, 'pdf') ||
+           (inputs.per-file-without-label == 'true' && contains(inputs.per-file-formats, 'pdf')))))
       shell: bash
       run: |
         set -euo pipefail
@@ -918,6 +944,8 @@ runs:
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/../quarto-publish/redirect-stubs.py
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_JOBS: ${{ inputs.per-file-jobs }}
+        PER_FILE_WITHOUT_LABEL: ${{ inputs.per-file-without-label }}
         PER_FILE_PAGES: ${{ inputs.per-file-sample-pages != '' && format('{0}/_per_file_pages.txt', inputs.path) || '' }}
         PER_FILE_UNDECLARED: ${{ inputs.per-file-sample-pages != '' && 'true' || '' }}
         PER_FILE_SCRIPT: ${{ github.action_path }}/../quarto-publish/render-per-file.py
@@ -947,6 +975,8 @@ runs:
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+        PER_FILE_JOBS: ${{ inputs.per-file-jobs }}
+        PER_FILE_WITHOUT_LABEL: ${{ inputs.per-file-without-label }}
         PER_FILE_PAGES: ${{ inputs.per-file-sample-pages != '' && format('{0}/_per_file_pages.txt', inputs.path) || '' }}
         PER_FILE_UNDECLARED: ${{ inputs.per-file-sample-pages != '' && 'true' || '' }}
         R_PACKAGES: ${{ inputs.use-renv != 'true' && steps.r-packages.outputs.packages || '' }}

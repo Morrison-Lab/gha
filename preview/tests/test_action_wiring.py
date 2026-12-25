@@ -366,6 +366,13 @@ def test_r_package_cache_is_saved_even_when_the_job_fails(steps):
     assert step_named(steps, INSTALL_STEP)["with"]["cache"] == "always"
 
 
+def test_pdfs_rendered_without_a_label_get_latex(action):
+    steps = {step.get("name"): step for step in action["runs"]["steps"]}
+    wanted = "(inputs.per-file-without-label == 'true' && contains(inputs.per-file-formats, 'pdf'))"
+    assert wanted in steps["Set up Quarto"]["with"]["tinytex"]
+    assert wanted in steps["Install TinyTeX packages required for PDF rendering"]["if"]
+
+
 def test_the_binary_step_runs_its_script_when_the_install_does(steps):
     step = step_named(steps, BINARY_STEP)
     assert step["run"].endswith("/scripts/prefer-posit-binaries.sh\"")
