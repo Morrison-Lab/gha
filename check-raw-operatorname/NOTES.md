@@ -16,6 +16,7 @@
   A name the file does not define passes, because no macro can replace it.
   A lowercase name (`log`, `rank`) is a common word too, so it counts only when an argument follows it.
   A name that is a whole subscript or superscript is a label, and passes.
+  A blackboard-bold letter is flagged with or without an argument, so `\mathbb{R}` is flagged when the file defines a macro for the reals.
   `\mathbb{N}` is left to `check-number-sets`, which asks for a different set.
   Measured 2026-12-25 with `whole-tree: true` on rme: 108 hits, 69 of them `RSS`, and no false one among the hits read.
 

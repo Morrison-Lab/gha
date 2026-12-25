@@ -27,8 +27,10 @@ When that file defines a macro that prints an operator name,
 the check flags the same name typed in a font,
 and the finding lists the macros:
 
-- an upright name, such as `\text{Var}(Y)`, `\mathrm{RSS}`, or `\text{log}(y)`;
-- a blackboard-bold letter, such as `\mathbb{E}[Y]`.
+- a name in an upright or italic font,
+  such as `\text{Var}(Y)`, `\mathrm{RSS}`, or `\mathit{log}(y)`;
+- a blackboard-bold letter, with or without an argument,
+  such as `\mathbb{E}[Y]` or `\mathbb{R}`.
 
 A lowercase name such as `log` or `rank` is a common word too,
 so it is flagged only when an argument follows it.
@@ -45,7 +47,8 @@ The check does not flag:
 
 - a longer command that shares the prefix, such as `\operatornamewithlimits`;
 - a name in a font that no macro in the macros file prints;
-- a name that is a whole subscript or superscript, such as `x_{\text{SE}}`, which is a label;
+- a name that is a whole subscript or superscript,
+  such as `x_{\text{SE}}`, which is a label;
 - `\mathbb{N}`, which [`check-number-sets`](check-number-sets.qmd) flags;
 - a line that defines a macro,
   with `\def`, `\newcommand`, or `\providecommand`,

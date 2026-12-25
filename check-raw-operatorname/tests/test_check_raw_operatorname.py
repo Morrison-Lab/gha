@@ -34,6 +34,7 @@ MACROS = [
     r"\def\logf{\operatorname{log}}",
     r"\providecommand{\E}[1]{\mathbb{E}\sb{#1}}",
     r"\def\naturals{\mathbb{N}}",
+    r"\def\reals{\mathbb{R}}",
     r"\providecommand{\wald}[1]{\text{Wald}_{#1}}",
 ]
 
@@ -51,6 +52,8 @@ def operators(tmp_path):
     (r"\textrm{RSS} / n", r"\textrm{RSS}", r"\rss"),
     (r"\text{log}(y)", r"\text{log}", r"\logf"),
     (r"\text{log}_2\left(y\right)", r"\text{log}", r"\logf"),
+    (r"\mathit{log}(y)", r"\mathit{log}", r"\logf"),
+    (r"x \in \mathbb{R}", r"\mathbb{R}", r"\reals"),
     (r"\mathbb{E}[Y]", r"\mathbb{E}", r"\E{...}"),
     (r"\mathbb E[Y]", r"\mathbb E", r"\E{...}"),
 ])
@@ -65,7 +68,7 @@ def test_a_name_in_a_font_is_flagged_with_its_macro(operators, math, text, macro
     r"\text{Cov}(X, Y)",        # no macro prints it
     r"\text{Wald}",             # its macro prints more than the name
     r"\mathbb{N}",              # check-number-sets
-    r"\mathbb{R}",
+    r"\mathbb{Q}",
     r"\Var{Y}",
 ])
 def test_these_font_uses_pass(operators, math):

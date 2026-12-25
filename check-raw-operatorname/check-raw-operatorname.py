@@ -17,12 +17,13 @@ math, with any spacing before the brace.
 
 Also flagged, when the macros file (``CRO_MACROS_FILE``) names the operator:
 
-- its name in an upright font, as in ``\text{Var}(Y)``, ``\mathrm{RSS}`` or
+- its name in an upright or italic text font, as in ``\text{Var}(Y)``, ``\mathrm{RSS}`` or
   ``\text{log}(y)``. A name in lower case is a common word too, so it counts
   only when an argument follows it, and a name that is a whole subscript or
   superscript is a label and passes;
-- its letter in blackboard bold, as in ``\mathbb{E}[Y]``. ``\mathbb{N}`` is
-  left to ``check-number-sets``.
+- its letter in blackboard bold, as in ``\mathbb{E}[Y]`` or ``\mathbb{R}``,
+  with or without an argument, since such a letter is never a common word.
+  ``\mathbb{N}`` is left to ``check-number-sets``.
 
 Ezra asked on 2026-12-25 whether raw math that has a macro is checked (rme#1800);
 these forms passed every check until then (gha#1159). A name the file does not
@@ -95,7 +96,7 @@ NAMED_BODY_RE = re.compile(
 OPEN_BRACKET = (r"\s*(?:\\(?:[bB]igg?l?|left)\s*)?"
                 r"(?:[(\[]|\\\{|\\(?:paren|sb|cb|pt)(?![A-Za-z]))")
 OPEN_BRACKET_RE = re.compile(OPEN_BRACKET)
-# A name typed in an upright or a blackboard-bold font.
+# A name typed in a text font, or a letter in blackboard bold.
 UPRIGHT_RE = re.compile(r"\\(?:text|textrm|textup|mathrm|mathit)\s*\{\s*([A-Za-z0-9-]+)\s*\}")
 BLACKBOARD_RE = re.compile(r"\\mathbb\s*(?:\{\s*([A-Z0-9])\s*\}|([A-Z0-9])(?![A-Za-z]))")
 SCRIPTS = r"(?:[_^](?:\{[^{}]*\}|\\[A-Za-z]+|\w))*"
