@@ -1055,6 +1055,9 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.x'
+      # Case 19 runs the real lint-qmd, which needs its markdownlint (gha#2882).
+      - name: Install lint-qmd's packages
+        run: npm ci --prefix lint-qmd --no-audit --no-fund
       # The suite builds throwaway git repos and stubs each wrapped check, so
       # it needs no network, no typos binary, and no fixture in this tree.
       - name: Run check-diff-scoped unit tests
