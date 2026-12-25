@@ -655,6 +655,25 @@ jobs:
               timeout --kill-after="${KILL_AFTER_SECONDS:-30}" "$run_limit" opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
+              # Hosted runners sometimes shut down during an attempt, and
+              # nothing in the log said why (gha#2904). These lines reach the
+              # log as they happen, so the last one shows the state just
+              # before a shutdown. Linux only.
+              memory_pid=''
+              if [[ -r /proc/meminfo ]]; then
+                (
+                  # A failed reading is only a missing line.
+                  set +e
+                  while :; do
+                    available="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
+                    disk="$(df -Pm . | awk 'NR == 2 { print $4 }')"
+                    largest="$(ps -eo rss=,comm= | sort -rn | awk 'NR <= 3 { printf "%s%s %d MB", (NR > 1 ? ", " : ""), $2, $1 / 1024 }')"
+                    echo "Runner at $(date -u +%T): $available MB memory available, $disk MB disk free; largest processes: $largest"
+                    sleep "${MEMORY_LOG_SECONDS:-5}" > /dev/null 2>&1
+                  done
+                ) &
+                memory_pid=$!
+              fi
               watch_pid=''
               stall_seconds="$OPENCODE_STALL_SECONDS"
               rate_seconds="${RATE_LIMIT_SECONDS:-60}"
@@ -702,6 +721,10 @@ jobs:
                 watch_pid=$!
               fi
               wait "$run_pid" || rc=$?
+              if [[ -n "$memory_pid" ]]; then
+                kill "$memory_pid" 2>/dev/null || true
+                wait "$memory_pid" 2>/dev/null || true
+              fi
               if [[ -n "$watch_pid" ]]; then
                 kill "$watch_pid" 2>/dev/null || true
                 wait "$watch_pid" 2>/dev/null || true

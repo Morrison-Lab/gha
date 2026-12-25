@@ -588,4 +588,21 @@ if [[ "$(cat "$tmp/s-latedeadline.tsv.count")" != 1 ]]; then
   exit 1
 fi
 
+# gha#2904: each attempt logs the runner's memory while it runs, and the
+# logging ends with the attempt.
+if [[ -r /proc/meminfo ]]; then
+  printf 'slow\n' > "$tmp/s-memory.tsv"
+  MEMORY_LOG_SECONDS=1 run_scenario memory 3 "$tmp/s-memory.tsv"
+  assert_outputs memory 0 1
+  readings="$(grep -cE '^Runner at [0-9:]{8}: [0-9]+ MB memory available, [0-9]+ MB disk free; largest processes: .+ [0-9]+ MB$' "$tmp/out-memory.txt" || true)"
+  sleep 2
+  later="$(grep -c '^Runner at ' "$tmp/out-memory.txt" || true)"
+  if [[ "$readings" -lt 2 || "$later" != "$readings" ]]; then
+    echo "FAIL [memory]: $readings readings during the attempt, $later two seconds after it" >&2
+    sed 's/^/    /' "$tmp/out-memory.txt" >&2
+    exit 1
+  fi
+  echo "pass [memory] $readings readings"
+fi
+
 echo "All opencode run-step retry scenarios passed."
