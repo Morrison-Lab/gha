@@ -4811,7 +4811,7 @@ jobs:
           # closing line) would make the range run past the intended block.
           # That can only produce a false *failure* here, never a false pass,
           # so a red run from this cause is debuggable by fetching $url by hand.
-          upstream=$(curl -fsSL "$url" | sed -n '/const SENSITIVE_PATHS/,/];/p' | grep -oP '"\K[^"]+(?=")' | sort)
+          upstream=$(curl -fsSL --retry 5 --retry-all-errors "$url" | sed -n '/const SENSITIVE_PATHS/,/];/p' | grep -oP '"\K[^"]+(?=")' | sort)
           local=$(grep -oP 'for cfg in \K.*(?=; do)' .github/workflows/claude.yml | tr ' ' '\n' | sort)
           if [ "$upstream" != "$local" ]; then
             echo "::error::claude.yml's SENSITIVE_PATHS mirror is out of sync with claude-code-action@${sha}."
