@@ -38,6 +38,9 @@ def run(tmp_path, monkeypatch, before, after, body="", extra=None):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("RCO_BASE_REF", "HEAD~1")
     monkeypatch.setenv("RCO_PR_BODY", body)
+    # With a token set, current_body() fetches the running PR's own body
+    # instead of ``body`` (gha#2822), so a case must never see one.
+    monkeypatch.delenv("PR_BODY_TOKEN", raising=False)
     for key, val in (extra or {}).items():
         monkeypatch.setenv(key, val)
     return rco.main()
