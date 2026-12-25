@@ -1703,8 +1703,8 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="names-typed-in-a-font">Names typed in a font</h2>
 <p>The check also reads the macros file that <code>macros-file</code> names, <code>latex-macros/macros.qmd</code> by default. When that file defines a macro that prints an operator name, the check flags the same name typed in a font, and the finding lists the macros:</p>
 <ul>
-<li>an upright name, such as <code>\text{Var}(Y)</code>, <code>\mathrm{RSS}</code>, or <code>\text{log}(y)</code>;</li>
-<li>a blackboard-bold letter, such as <code>\mathbb{E}[Y]</code>.</li>
+<li>a name in an upright or italic font, such as <code>\text{Var}(Y)</code>, <code>\mathrm{RSS}</code>, or <code>\mathit{log}(y)</code>;</li>
+<li>a blackboard-bold letter, with or without an argument, such as <code>\mathbb{E}[Y]</code> or <code>\mathbb{R}</code>.</li>
 </ul>
 <p>A lowercase name such as <code>log</code> or <code>rank</code> is a common word too, so it is flagged only when an argument follows it. When the file is in a submodule, set <code>submodules: 'true'</code> too. The <a href="../reference/content-checks.html"><code>content-checks</code></a> bundle checks submodules out by default. When the default file does not exist, the check flags only <code>\operatorname</code>. When a file you name does not exist, the check also warns.</p>
 </section>
