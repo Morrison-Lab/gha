@@ -59,7 +59,8 @@ def edit(repo):
 @pytest.mark.parametrize("body, labels, code, message", [
     ("Fixes a sign.", [], 1, "edits published pages (chapters/sets.qmd)"),
     (f"Fixes a sign.\n\n{FIX}\n", ["errata"], 0, "lists 1 correction(s)"),
-    (f"- **Errata:** {FIX[8:]}\r\n- {FIX}\r\n", ["Errata"], 0, "lists 2 correction(s)"),
+    (f"{FIX}\r\n  {FIX}  \r\n", ["Errata"], 0, "lists 2 correction(s)"),
+    (f"{FIX} <!-- checked -->", ["errata"], 0, "lists 1 correction(s)"),
     (FIX, [], 1, "has no 'errata' label"),
     ("Fixes a sign.", ["errata"], 1, "lists no correction"),
     (NONE, [], 0, "lists 0 correction(s)"),
@@ -71,6 +72,19 @@ def edit(repo):
     ("Errata: none.", [], 1, "Cannot read this line"),
     ("Errata: the sign was wrong", ["errata"], 1, "Cannot read this line"),
     ("Errata: [Sets](https://<site>/<page>.html): what changed.", ["errata"], 1, "Cannot read this line"),
+    # Forms that csci201's tools/errata.py rejects (gha#2860).
+    (f"- {FIX}", ["errata"], 1, "Cannot read this line of the description: '- Errata: [Sets]"),
+    (f"**Errata:** {FIX[8:]}", ["errata"], 1, "Cannot read this line"),
+    (f"errata: {FIX[8:]}", ["errata"], 1, "Cannot read this line"),
+    (f"<!-- a note --> {FIX}", ["errata"], 1, "Cannot read this line"),
+    ("Errata: [Sets](https://example.org/sets.html): the sign was wrong.", ["errata"], 1, "Cannot read this line"),
+    (FIX.replace("https", "http"), ["errata"], 1, "Cannot read this line"),
+    (FIX.replace("[Sets]", "[Sets [1]]"), ["errata"], 1, "Cannot read this line"),
+    (FIX.replace(" the sign was wrong.", ""), ["errata"], 1, "Cannot read this line"),
+    # It reads a comment or a code block too, but not a line that opens one.
+    (f"{FIX}\n<!--\nErrata: [Page](url): what changed.\n-->", ["errata"], 1, "in a comment or a code block"),
+    (f"{FIX}\n```\n{FIX}\n```", ["errata"], 1, "in a comment or a code block"),
+    (f"{FIX}\n<!-- Errata: an example -->", ["errata"], 0, "lists 1 correction(s)"),
     # An example in a template's comment, or in a code block, says nothing.
     (f"<!-- {FIX} -->\n<!--\n{NONE}\n-->", [], 1, "edits published pages"),
     (f"```\n{NONE}\n```", [], 1, "edits published pages"),

@@ -22,6 +22,14 @@ and has one line in its description for each corrected page:
 Errata: [Sets](https://morrison-lab.github.io/mcs/chapters/sets.html): the sign in the last step was wrong.
 ```
 
+The line starts with `Errata:`, with no bullet and no bold,
+and links a page on `https://morrison-lab.github.io/`.
+The script that builds the Corrections page,
+csci201's [`tools/errata.py`](https://github.com/Morrison-Lab/csci201/blob/main/tools/errata.py),
+reads only that form,
+and one line that it cannot read stops the update for every site
+([gha#2860](https://github.com/Morrison-Lab/gha/issues/2860)).
+
 Any other pull request that edits a page says why it corrects nothing,
 and has no label:
 
@@ -33,7 +41,10 @@ The reason is required.
 The label and a correction line go together,
 so the check fails a pull request that has only one of them,
 even when it edits no page.
-A line inside an HTML comment or a code block does not count.
+A line inside an HTML comment or a code block does not count here,
+but the script reads that line too.
+So the check fails a labeled pull request
+with a line inside a comment or a code block that starts with `Errata:`.
 
 Reviewers: read the reason after `Errata: none`,
 since the check cannot tell a correction from a rewording.
