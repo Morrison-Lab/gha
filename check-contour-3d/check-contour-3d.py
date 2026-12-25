@@ -31,8 +31,9 @@ another 3D type, ``go.Surface``, ``go.Scatter3d``, or another 3D class,
 ``px.scatter_3d``, ``px.line_3d``). A trace that names no type, as in
 ``plot_ly(x = ~a, y = ~b, z = ~c)``, is not seen. The chunk must set
 ``aspectmode`` or ``aspectratio``. Plotly's default,
-``"auto"``, scales each axis to its data unless one range is more than four
-times the others, so the box can draw tall and thin. The comment
+``"auto"``, scales each axis to its data, so the box can draw up to four times
+as tall as it is wide; when the longest range is over four times the
+shortest, it draws a cube instead. The comment
 ``<!-- aspectmode-ok: reason -->`` anywhere in the file exempts the file.
 
 Whole paths are exempt through ``paths-ignore``.
