@@ -249,6 +249,12 @@ def ceiling_report(open_count: int, ceiling: int) -> str:
     return f"open issues at the start of this run: {open_count}, within the ceiling of {ceiling}"
 
 
+# The last line of each closing comment. The comment is posted under a person's
+# account, so it has to say that a person did not write it
+# (shared/workflow/disclose-agent-authorship.md).
+AUTHORSHIP = "_Posted by Claude Code (AI agent) --- not written by a human._"
+
+
 def apply_plan(
     plan: list[dict],
     repo: str | None,
@@ -278,7 +284,7 @@ def apply_plan(
         elif disp in CLOSE_DISPOSITIONS:
             why = (f"Duplicate of #{row['duplicate_of']}." if disp == "duplicate"
                    else f"Closed by the triage pass: {row['reason']}.")
-            calls = [(f"{issue}/comments", "-X", "POST", "-f", f"body={why}"),
+            calls = [(f"{issue}/comments", "-X", "POST", "-f", f"body={why}\n\n{AUTHORSHIP}"),
                      (issue, "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=not_planned")]
         else:
             raise ValueError(f"unknown disposition {disp!r} on #{n}")

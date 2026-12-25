@@ -1,0 +1,1 @@
+- `triage-backlog`: each comment the script posts before closing an issue now ends with a line saying an AI agent wrote it.

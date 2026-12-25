@@ -3,13 +3,17 @@
 Covers the motivating case (a caller lacking ``actions: read``, lds#1468),
 the passes that must stay passes (a sufficient grant, a wider grant, the
 workflow-level block, a narrower-than-required ``none``), the calls reported
-as unchecked rather than clean, the non-calls (local refs, other owners), and
-that an unreadable callee or caller fails closed.
+as unchecked rather than clean, the non-calls (local refs, other owners),
+that an unreadable callee or caller fails closed, and that a failed download
+is retried only when trying again can help (gha#2858).
 
 The script's name has a hyphen, so load it by path.
 """
 
+import http.client
 import importlib.util
+import io
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -187,6 +191,49 @@ def test_source_label_names_the_pinned_ref_when_fetching():
     assert ccp.source_label("v3", None) == "v3 on raw.githubusercontent.com"
 
 
+@pytest.mark.parametrize("runs_on, want", [
+    ("ubuntu-latest", []),
+    ("ubuntu-24.04-arm", []),
+    (["macos-15"], []),
+    ("macos-latest-xlarge", []),
+    ("windows-11-arm", []),
+    ("private-runner", ["private-runner"]),
+    ("macos-mini", ["macos-mini"]),
+    (["self-hosted", "linux"], ["self-hosted", "linux"]),
+    ({"group": "big", "labels": "self-hosted"}, ["self-hosted"]),
+    ({"group": "big"}, []),
+    ("${{ vars.CI_RUNNER || 'ubuntu-latest' }}", ["vars.CI_RUNNER"]),
+    ("${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}", ["vars.CI_RUNNER_HEAVY"]),
+    ("${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}", []),
+    ("${{ fromJSON('[\"self-hosted\"]') }}", ["self-hosted"]),
+    ("${{ matrix.os }}", []),
+    ("${{ inputs.runs-on }}", []),
+    (None, []),
+])
+def test_self_hosted(runs_on, want):
+    assert ccp.self_hosted(runs_on) == want
+
+
+# The caller Morrison-Lab/ai-config#4744 reports: copied from a private repository.
+COPIED = caller(FULL) + "    with:\n      runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}\n"
+
+
+@pytest.mark.parametrize("public, fail, want", [
+    ("true", "true", 1), ("true", "false", 0), ("false", "true", 0), ("", "true", 0),
+])
+def test_main_flags_a_copied_runner_only_in_a_public_repository(monkeypatch, tree, capsys, public, fail, want):
+    monkeypatch.setenv("CCP_PUBLIC", public)
+    assert _main(monkeypatch, tree, COPIED, CCP_FAIL=fail) == want
+    assert ("vars.CI_RUNNER" in capsys.readouterr().err) == (public == "true")
+
+
+def test_a_job_level_label_is_read_too(monkeypatch, tree, capsys):
+    monkeypatch.setenv("CCP_PUBLIC", "true")
+    text = "on: push\njobs:\n  build:\n    runs-on: private-runner\n    steps: []\n"
+    assert _main(monkeypatch, tree, text) == 1
+    assert "job 'build'" in capsys.readouterr().err
+
+
 def test_main_missing_callee_fails_closed(monkeypatch, tree):
     gha, _ = tree
     (gha / ".github" / "workflows" / "c.yml").unlink()
@@ -208,3 +255,87 @@ def test_fail_default_agrees_across_action_and_workflow():
     assert re.search(r"fail:\n(?:.|\n)*?default: true", wf)
     script = (_DIR / "check-caller-permissions.py").read_text()
     assert 'CCP_FAIL", "true"' in script
+
+
+def http_error(code):
+    return urllib.error.HTTPError("https://example.org", code, "reason", {}, None)
+
+
+class CutOff(io.BytesIO):
+    """A response whose connection closes before the whole body arrives."""
+
+    def read(self, *args):
+        raise http.client.IncompleteRead(b"on:")
+
+
+@pytest.fixture
+def web(monkeypatch, tree):
+    """Run main() on a good caller whose downloads give these outcomes in turn.
+
+    Returns the exit code and the delays that were slept. An unused outcome
+    fails the test, and so does a download past the last one.
+    """
+    _, wf = tree
+    (wf / "caller.yml").write_text(caller(FULL))
+    monkeypatch.setenv("CCP_WORKFLOWS_DIR", str(wf))
+    monkeypatch.delenv("CCP_GHA_DIR", raising=False)
+
+    def go(*outcomes):
+        left, slept = list(outcomes), []
+
+        def urlopen(url, timeout):
+            assert left, f"unexpected extra download of {url}"
+            outcome = left.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        monkeypatch.setattr(ccp.urllib.request, "urlopen", urlopen)
+        monkeypatch.setattr(ccp.time, "sleep", slept.append)
+        ccp.download.cache_clear()
+        code = ccp.main()
+        assert not left, f"{len(left)} outcome(s) never downloaded"
+        return code, slept
+
+    return go
+
+
+def body():
+    return io.BytesIO(CALLEE.encode())
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [http_error(503), http_error(500), http_error(429), urllib.error.URLError("refused"),
+     TimeoutError("timed out"), ConnectionResetError("reset"), CutOff()],
+    ids=["503", "500", "429", "refused", "timeout", "reset", "cut-off"],
+)
+def test_transient_failure_then_success_passes(web, capsys, failure):
+    assert web(failure, body()) == (0, [2])
+    out = capsys.readouterr().out
+    assert "trying again in 2 s" in out
+    assert "::" not in out  # an annotation would fail a caller's annotation-gate
+
+
+def test_repeated_503_fails_after_the_last_retry(web, capsys):
+    assert web(*[http_error(503)] * 4) == (2, [2, 5, 15])
+    assert "HTTP Error 503" in capsys.readouterr().err
+
+
+def test_repeated_cut_off_download_fails_closed(web):
+    assert web(*[CutOff() for _ in range(4)]) == (2, [2, 5, 15])
+
+
+@pytest.mark.parametrize("code", [404, 403])
+def test_client_error_is_not_retried(web, code):
+    assert web(http_error(code)) == (2, [])
+
+
+def test_unrequestable_address_is_not_retried(web):
+    assert web(http.client.InvalidURL("URL can't contain control characters")) == (2, [])
+
+
+def test_jobs_with_the_same_callee_download_it_once(web, tree):
+    _, wf = tree
+    (wf / "second.yml").write_text(caller(FULL))
+    assert web(body()) == (0, [])

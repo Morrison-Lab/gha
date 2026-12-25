@@ -5109,7 +5109,7 @@ jobs:
         with:
           base-ref: HEAD
           content-paths: 'website/reference/check-errata-label.qmd'
-          pr-body: 'Errata: [Page](https://example.org/a.html): a fixed sign.'
+          pr-body: 'Errata: [Page](https://morrison-lab.github.io/a.html): a fixed sign.'
       - name: Assert that call failed (errata-no-label)
         shell: bash
         env:
@@ -5127,7 +5127,7 @@ jobs:
         with:
           base-ref: HEAD
           content-paths: 'website/reference/check-errata-label.qmd'
-          pr-body: 'Errata: [Page](https://example.org/a.html): a fixed sign.'
+          pr-body: 'Errata: [Page](https://morrison-lab.github.io/a.html): a fixed sign.'
           pr-labels: '["corrected"]'
           label: corrected
       - name: Check with the page skipped by the default content-paths

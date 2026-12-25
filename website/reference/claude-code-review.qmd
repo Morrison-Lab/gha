@@ -152,7 +152,7 @@ Read its result as follows.
 
 The gate skips gray whenever no review was attempted. That covers anything that
 made the `claude-review` job's own `if:` false --- a draft, fork, or
-bot-authored PR, a dispatch blocked by the fork/Dependabot guard, or the
+bot-authored PR, a dispatch blocked by the fork guard, or the
 context-gathering job having been cancelled (or, on a dispatched review,
 failed --- an ordinary PR event keeps its event-pinned head, so a failed
 context-gather does not suppress its review) --- plus a

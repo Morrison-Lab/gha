@@ -100,7 +100,9 @@ case "$kind" in
   # The real CLI (1.18.21) puts a color-reset code alone on the line before
   # and after the banner (gha#2634).
   hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2
-        sleep 4; exit 1 ;;
+        # Far longer than any stall window here: on a slow runner a 4 s hang
+        # ended by itself before the watchdog looked.
+        sleep "${HANG_SECONDS:-20}"; exit 1 ;;
   # gha#2734: a hang that ignores SIGTERM.
   stubborn) printf '> plan * model\n' >&2
         trap '' TERM; echo "$$" > "$state.pid"; exec sleep 40 ;;
@@ -162,12 +164,14 @@ run_scenario() {
     export HOME="$tmp/home-$name"
     export PATH="$tmp/bin:$PATH"
     export OPENCODE_API_KEY=test-key OPENCODE_VERSION=0 OPENCODE_MODEL="${MODEL:-m}" \
-      OPENCODE_ATTEMPTS="$attempts" RETRY_SLEEP_SECONDS=0 \
+      OPENCODE_ATTEMPTS="$attempts" RETRY_SLEEP_SECONDS="${RETRY_SLEEP:-0}" \
+      JOB_START="${JOB_START:-$(date +%s)}" JOB_MINUTES="${JOB_MINUTES:-30}" \
+      RESERVE_SECONDS="${RESERVE:-240}" \
       RATE_LIMIT_SECONDS="${RATE:-60}" KILL_AFTER_SECONDS=2 \
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
       REPO_IS_PUBLIC="${PUBLIC:-false}" \
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
-      RETRY_TEST_STATE="$state_file" \
+      RETRY_TEST_STATE="$state_file" HANG_SECONDS="${HANG_SECONDS:-20}" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
     work="$(mktemp -d "$tmp/work.XXXXXX")"
     echo "$work" > "$tmp/work-$name.txt"
@@ -551,11 +555,37 @@ assert_outputs chatty 0 1
 
 # opencode-stall-seconds 0 turns the watchdog off: the hang fails once.
 printf 'hang\nok\n' > "$tmp/s-nostall.tsv"
-STALL=0 run_scenario nostall 3 "$tmp/s-nostall.tsv"
+HANG_SECONDS=2 STALL=0 run_scenario nostall 3 "$tmp/s-nostall.tsv"
 assert_outputs nostall 1 1
 
 printf 'ok\n' > "$tmp/s-badstall.tsv"
 STALL=x run_scenario badstall 3 "$tmp/s-badstall.tsv"
 assert_outputs badstall 2 1
+
+# gha#2873: with under a minute of the job left, no attempt starts, and the
+# review fails (124) instead of running into the job timeout.
+printf 'ok\n' > "$tmp/s-nodeadline.tsv"
+JOB_START=$(( $(date +%s) - 3600 )) run_scenario nodeadline 3 "$tmp/s-nodeadline.tsv"
+assert_outputs nodeadline 124 1
+if [[ -e "$tmp/s-nodeadline.tsv.count" ]]; then
+  echo "FAIL [nodeadline]: an attempt started with no time left" >&2
+  exit 1
+fi
+if ! grep -q 'gha#2873' "$(cat "$tmp/work-nodeadline.txt")/review-error.log"; then
+  echo "FAIL [nodeadline]: review-error.log does not say why no attempt ran" >&2
+  exit 1
+fi
+
+# gha#2873: the deadline is checked before each retry too. 70 seconds are
+# left at the start and the retry sleep spends 15, so attempt 2 never
+# starts. Each side has about 10 seconds of slack for a slow runner.
+printf 'net\nok\n' > "$tmp/s-latedeadline.tsv"
+JOB_START=$(( $(date +%s) + 10 )) JOB_MINUTES=1 RESERVE=0 RETRY_SLEEP=15 \
+  run_scenario latedeadline 3 "$tmp/s-latedeadline.tsv"
+assert_outputs latedeadline 124 2
+if [[ "$(cat "$tmp/s-latedeadline.tsv.count")" != 1 ]]; then
+  echo "FAIL [latedeadline]: expected one attempt to run" >&2
+  exit 1
+fi
 
 echo "All opencode run-step retry scenarios passed."

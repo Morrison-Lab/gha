@@ -108,10 +108,11 @@ jobs:
       issues: write
     # Grouped per PR across both entry points --- the automatic pull_request
     # run and any dispatch --- so they cancel each other rather than both
-    # posting. Same require-review caveat as gemini-code-review.yml's own
-    # concurrency block documents: a CANCELED run here makes require-review
-    # fail outright; check whether this job's conclusion is `cancelled`
-    # before troubleshooting the PR's content.
+    # posting. The newer run cancels the older one's review, and the older
+    # run's require-review then skips rather than failing, as
+    # claude-code-review.yml's does (gha#585, gha#2813): the newer run
+    # reports for the PR. require-review cannot tell that cancel from the job
+    # timeout or a manual cancel, which skip it too.
     concurrency:
       group: opencode-review-${{ (github.event_name == 'workflow_dispatch' && (github.ref_name == github.event.repository.default_branch || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) && 'default-' || '' }}${{ inputs.pr-number || github.event.pull_request.number }}
       cancel-in-progress: true
@@ -121,6 +122,12 @@ jobs:
       quota_skip: ${{ steps.classify.outputs.kind == 'waived' }}
       stale: ${{ steps.head-check.outputs.stale == 'true' }}
     steps:
+      # gha#2873: the review step's attempt loop stops before the job's
+      # timeout-minutes, counted from here.
+      - name: Record when the review job started
+        id: job-start
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       # Passed via env rather than interpolated into the script body: an
       # `${{ }}` expression is substituted before bash parses the line, so a
       # workflow_dispatch input could otherwise close the quoting and run as
@@ -147,9 +154,13 @@ jobs:
       # The same defense-in-depth claude-code-review.yml and
       # gemini-code-review.yml apply to their dispatch paths (gha#235): only
       # workflow_dispatch runs reach this guard, failing a mistaken manual
-      # dispatch of a fork or Dependabot PR fast instead of reviewing an
+      # dispatch of a fork PR fast instead of reviewing an
       # unexpected PR. Fail closed when the lookup itself fails.
-      - name: Guard dispatched reviews against fork / Dependabot PRs
+      # A Dependabot PR is not blocked (gha#2840): a dispatched review is how
+      # it gets the clean review of its head that merging needs. The old test
+      # compared `gh`'s author login to `dependabot[bot]`, but `gh` prints a
+      # bot's login as `app/dependabot`, so it never matched.
+      - name: Guard dispatched reviews against fork PRs
         id: dispatch-guard
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -176,9 +187,9 @@ jobs:
           AUTHOR_LOGIN=$(jq -r '.author.login' <<< "$PR_JSON")
           PR_STATE=$(jq -r '.state' <<< "$PR_JSON")
           IS_CLOSED=$(jq -r '.closed' <<< "$PR_JSON")
-          if [[ "$IS_CROSS_REPO" == "true" || "$AUTHOR_LOGIN" == "dependabot[bot]" ]]; then
+          if [[ "$IS_CROSS_REPO" == "true" ]]; then
             echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- fork or Dependabot PR (isCrossRepository=$IS_CROSS_REPO, author=$AUTHOR_LOGIN)."
+            echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- fork PR (isCrossRepository=$IS_CROSS_REPO, author=$AUTHOR_LOGIN)."
           elif [[ "$PR_STATE" == "CLOSED" || "$PR_STATE" == "MERGED" || "$IS_CLOSED" == "true" ]]; then
             echo "blocked=true" >> "$GITHUB_OUTPUT"
             echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- PR is closed or merged (state=$PR_STATE, closed=$IS_CLOSED)."
@@ -559,6 +570,12 @@ jobs:
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
           OPENCODE_FALLBACK_MODEL: ${{ inputs.opencode-fallback-model }}
+          # gha#2873: JOB_MINUTES must equal the review job's timeout-minutes.
+          # RESERVE_SECONDS leaves room for the head check, the classification
+          # and the comment after this step.
+          JOB_START: ${{ steps.job-start.outputs.epoch }}
+          JOB_MINUTES: '30'
+          RESERVE_SECONDS: '240'
           # Not `private == false`: a missing field is null, and
           # `null == false` is true.
           REPO_IS_PUBLIC: ${{ github.event.repository.visibility == 'public' }}
@@ -621,8 +638,21 @@ jobs:
               while :; do
               rc=0
               stall=''
+              # gha#2873: stop before the job's own timeout. A job that hits
+              # timeout-minutes ends `cancelled`, which require-review reads
+              # as a superseded run and skips; ending here fails the review.
+              left=$(( JOB_MINUTES * 60 - ($(date +%s) - JOB_START) - RESERVE_SECONDS ))
+              if [[ "$left" -lt 60 ]]; then
+                rc=124
+                only_limits=false
+                stall_notes+="OpenCode attempt $attempt/$OPENCODE_ATTEMPTS was not started: under a minute of the job's $JOB_MINUTES minutes was left (gha#2873)."$'\n'
+                { printf '%s' "$stall_notes"; cat review-error.log 2>/dev/null || true; } > review-error.tmp
+                mv review-error.tmp review-error.log
+                break
+              fi
+              run_limit=$(( left < 1500 ? left : 1500 ))
               rm -rf stalled.flag "$log_dir"
-              timeout --kill-after="${KILL_AFTER_SECONDS:-30}" 1500 opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
+              timeout --kill-after="${KILL_AFTER_SECONDS:-30}" "$run_limit" opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
               watch_pid=''
@@ -873,10 +903,13 @@ jobs:
   # Dependabot / draft, via the job `if:` above) or blocked before it could
   # run for a reason not reflected in the job's own result (missing API key,
   # dispatch-guard block, the review waived at a usage limit, or a head that
-  # moved during the review). Passes on a clean review, fails when the review
-  # job failed for a real reason. Mirrors gemini-code-review.yml's own
-  # require-review job -- see its comment for why a second job is the only
-  # way to produce a "skipped" (rather than misleadingly green) conclusion.
+  # moved during the review), and when the review was cancelled for any
+  # reason (a newer run, the job timeout, a manual cancel), as
+  # claude-code-review.yml's gate does (gha#585, gha#2813). Passes on a clean
+  # review, fails when the review job failed for a real reason. Otherwise
+  # mirrors gemini-code-review.yml's own require-review job, which still fails
+  # on a cancel -- see its comment for why a second job is the only way to
+  # produce a "skipped" (rather than misleadingly green) conclusion.
   #
   # Consumers gating merges on this workflow should use THIS job's name
   # (`review / require-review`) in branch protection required-checks.
@@ -885,6 +918,7 @@ jobs:
     if: >-
       always() &&
       needs.review.result != 'skipped' &&
+      needs.review.result != 'cancelled' &&
       !fromJSON(needs.review.outputs.secret_skip || 'false') &&
       !fromJSON(needs.review.outputs.dispatch_guard_blocked || 'false') &&
       !fromJSON(needs.review.outputs.quota_skip || 'false') &&
