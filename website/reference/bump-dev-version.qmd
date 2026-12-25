@@ -112,4 +112,5 @@ the file does not exist on `main` until that PR merges, and `check-links`
 rightly fails it. The sibling pages can use the direct form because their
 targets already landed.)
 
-Pin `@v3`: `v2` no longer moves, and it lacks the `runs-on` input. See [Versioning](../versioning.qmd).
+Pin `@v3`: `v2` no longer moves, and it lacks the `runs-on` input.
+See [Versioning](../versioning.qmd).
