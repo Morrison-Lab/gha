@@ -89,7 +89,7 @@ notice, because CI rendering is banned on the self-hosted runners
 | `theme-key` | string | empty | `localStorage` key the site's theme picker reads. Give it with `themes`. |
 | `themes` | string | empty | Theme values to check each page in, such as `light dark`. |
 | `exclude-suffixes` | string | `'-slides.html'` | File-name endings of pages to skip. |
-| `remove-selectors` | string | `'.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner'` | CSS selector list of elements removed before axe runs: by default the banners gha's preview adds and the banner the qwt-based sites' `add-page-banners.py` adds, which the published site never has. |
+| `remove-selectors` | string | `'.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner, .preview-page-formats-banner'` | CSS selector list of elements removed before axe runs: by default the banners gha's preview adds and the two banners the qwt-based sites' `add-page-banners.py` adds, which the published site never has. |
 | `unwrap-selectors` | string | `'mark.preview-text-changed, mark.preview-text-added, mark.preview-element-added'` | CSS selector list of elements replaced with their children before axe runs: by default the preview's change highlights, so the text inside them is still checked. |
 
 ## Permissions
