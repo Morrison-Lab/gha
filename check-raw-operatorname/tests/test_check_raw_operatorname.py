@@ -28,6 +28,50 @@ def test_flags(math, text, name):
     assert cro.operatorname_hits(math) == [(text, name)]
 
 
+MACROS = [
+    r"\providecommand{\Var}[1]{\operatorname{Var}\paren{#1}}",
+    r"\def\rss{\operatorname{RSS}}",
+    r"\def\logf{\operatorname{log}}",
+    r"\providecommand{\E}[1]{\mathbb{E}\sb{#1}}",
+    r"\def\naturals{\mathbb{N}}",
+    r"\providecommand{\wald}[1]{\text{Wald}_{#1}}",
+]
+
+
+@pytest.fixture
+def operators(tmp_path):
+    path = tmp_path / "macros.qmd"
+    path.write_text("\n".join(MACROS) + "\n")
+    return cro.load_operators(str(path))
+
+
+@pytest.mark.parametrize("math, text, macro", [
+    (r"\text{Var}(Y)", r"\text{Var}", r"\Var{...}"),
+    (r"\mathrm{Var}", r"\mathrm{Var}", r"\Var{...}"),
+    (r"\textrm{RSS} / n", r"\textrm{RSS}", r"\rss"),
+    (r"\text{log}(y)", r"\text{log}", r"\logf"),
+    (r"\text{log}_2\left(y\right)", r"\text{log}", r"\logf"),
+    (r"\mathbb{E}[Y]", r"\mathbb{E}", r"\E{...}"),
+    (r"\mathbb E[Y]", r"\mathbb E", r"\E{...}"),
+])
+def test_a_name_in_a_font_is_flagged_with_its_macro(operators, math, text, macro):
+    assert [(hit[0], hit[2]) for hit in cro.font_hits(math, operators)] == [(text, (macro,))]
+
+
+@pytest.mark.parametrize("math", [
+    r"\text{ log }",            # a lowercase word with no argument
+    r"\sigma_{\text{RSS}}",     # a label
+    r"x^\text{RSS}",
+    r"\text{Cov}(X, Y)",        # no macro prints it
+    r"\text{Wald}",             # its macro prints more than the name
+    r"\mathbb{N}",              # check-number-sets
+    r"\mathbb{R}",
+    r"\Var{Y}",
+])
+def test_these_font_uses_pass(operators, math):
+    assert cro.font_hits(math, operators) == []
+
+
 def test_two_in_one_span_keep_their_order():
     hits = cro.operatorname_hits(r"\operatorname{len}(\operatorname{rev}(xs))")
     assert [name for _, name in hits] == ["len", "rev"]
@@ -158,6 +202,24 @@ def test_whole_tree(repo):
     assert "line=1" in result.stdout
 
 
+@pytest.mark.parametrize("macros_file, warns", [(None, False), ("other/macros.qmd", True)])
+def test_a_missing_macros_file_checks_operatorname_only(repo, macros_file, warns):
+    env = {} if macros_file is None else {"CRO_MACROS_FILE": macros_file}
+    result = run_main(repo, CRO_WHOLE_TREE="true", **env)
+    assert "only \\operatorname is checked" in result.stdout
+    assert ("::warning::No macros file" in result.stdout) is warns
+
+
+def test_the_macros_file_reaches_the_scan(repo):
+    (repo / "latex-macros").mkdir()
+    (repo / "latex-macros" / "macros.qmd").write_text("\n".join(MACROS) + "\n")
+    (repo / "fonts.qmd").write_text("The spread $\\text{Var}(Y)$.\n")
+    subprocess.run(["git", "add", "fonts.qmd"], cwd=repo, check=True)
+    result = run_main(repo, CRO_WHOLE_TREE="true", CRO_GLOBS="fonts.qmd")
+    assert result.returncode == 1
+    assert r"from Morrison-Lab/macros that prints it: \Var{...}." in result.stdout
+
+
 def test_defaults_agree():
     """The script, action.yml and the reusable workflow declare one default."""
     root = HERE.parent.parent
@@ -165,6 +227,7 @@ def test_defaults_agree():
     workflow = (root / ".github" / "workflows" / "check-raw-operatorname.yml").read_text()
     for text in (action, workflow):
         assert f"default: '{cro.DEFAULT_GLOBS}'" in text
+        assert f"default: '{cro.DEFAULT_MACROS_FILE}'" in text
     assert cro._DEFAULT_FAIL is True
     assert "default: 'true'" in action.split("fail:", 1)[1]
     assert "default: true" in workflow.split("fail:", 1)[1]
