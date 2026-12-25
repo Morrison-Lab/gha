@@ -226,7 +226,13 @@ if [ "${INCREMENTAL_MODE:-}" = "incremental" ]; then
   # The pages list-per-file-pages.py listed, for `per-file-sample-pages`.
   if [ -n "${PER_FILE_PAGES:-}" ]; then render_per_file_formats; fi
 else
-  render_target "$PROJECT_PATH" true
+  # Under parallel-formats, another job renders the whole-project formats
+  # (gha#2907). With no page in a per-file format there is no output directory.
+  if [ "${SKIP_PROJECT_RENDER:-}" = "true" ]; then
+    mkdir -p "$PROJECT_PATH/$OUTPUT_DIR"
+  else
+    render_target "$PROJECT_PATH" true
+  fi
   render_per_file_formats
 fi
 restore_site_libs

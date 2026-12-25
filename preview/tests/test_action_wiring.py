@@ -433,3 +433,30 @@ def test_page_dependencies_reach_the_freeze_pruner(capability, name):
         pytest.skip("workflows were restored from the default branch")
     text = (REPO_ROOT / ".github" / "workflows" / f"{capability}.yml").read_text(encoding="utf-8")
     assert f"{name}: ${{{{ inputs.{name} }}}}" in text
+
+
+PART_PREFIX = "${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}"
+
+
+def test_a_part_has_its_own_artifact_and_freeze_cache(steps, action):
+    # gha#2907: the jobs of one preview run side by side, so a shared artifact
+    # name or cache key would keep only one job's files.
+    assert action["inputs"]["part"]["default"] == ""
+    upload = step_named(steps, "Upload preview artifact")["with"]
+    assert upload["name"] == (
+        "${{ inputs.part != '' && format('pr-preview-part-{0}', inputs.part) || 'pr-preview-site' }}"
+    )
+    restore = step_named(steps, "Restore Quarto freeze")["with"]
+    save = step_named(steps, "Save Quarto freeze")["with"]
+    assert restore["key"] == save["key"]
+    assert save["key"].startswith("quarto-freezer-" + PART_PREFIX)
+    # Its own caches first, then the ones that an unsplit preview saved.
+    keys = restore["restore-keys"].split("\n")[:-1]
+    own, shared = keys[:3], keys[3:]
+    assert [key.replace(PART_PREFIX, "") for key in own] == shared
+    assert all(PART_PREFIX in key for key in own)
+
+
+@pytest.mark.parametrize("step_name", [RENDER_STEP, "Plan the cluster render"])
+def test_only_the_per_file_part_skips_the_project_render(steps, step_name):
+    assert step_named(steps, step_name)["env"]["SKIP_PROJECT_RENDER"] == "${{ inputs.part == 'per-file' }}"

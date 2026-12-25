@@ -39,6 +39,7 @@ RENDER_ENV = {
     "SETUP_JULIA": "false",
     "INCREMENTAL_MODE": "",
     "INCREMENTAL_PAGES": "./_incremental_pages.txt",
+    "SKIP_PROJECT_RENDER": "false",
     "PER_FILE_FORMATS": "",
     "PER_FILE_JOBS": "1",
     "PER_FILE_WITHOUT_LABEL": "false",
@@ -83,6 +84,11 @@ def test_listed_pages_reach_the_cluster_render(tmp_path):
 def test_per_file_formats_reach_the_cluster_render(tmp_path):
     lines = plan(tmp_path, PER_FILE_FORMATS="pdf docx")
     assert "PER_FILE_FORMATS=pdf\\ docx" in lines[0]
+
+
+def test_a_per_file_part_skips_the_project_render_on_the_cluster(tmp_path):
+    lines = plan(tmp_path, SKIP_PROJECT_RENDER="true")
+    assert "SKIP_PROJECT_RENDER=true" in lines[0]
 
 
 def test_the_planned_render_runs_with_every_input_intact(tmp_path):

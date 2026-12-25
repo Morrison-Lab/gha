@@ -68,5 +68,6 @@ jobs:
       # per-file-formats: pdf              # render each PDF in its own process, when labelled preview:pdf
       # per-file-jobs: 4                   # render 4 of them at once
       # per-file-without-label: true       # render them in every preview, with no preview:pdf label
+      # parallel-formats: true             # one job per format, merged before the deploy (list html first in formats)
       # docx-tracked-changes: true        # generate Word DOCX with tracked changes against published render
       # docx-tracked-changes-glob: 'chapters/*.docx'

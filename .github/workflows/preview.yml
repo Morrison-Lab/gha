@@ -155,6 +155,17 @@ on:
           docx still follows `skip-docx`.
         type: boolean
         default: false
+      parallel-formats:
+        description: >-
+          Render each entry of `formats` in a job of its own, and the
+          `per-file-formats` pass in another, then merge their files into one
+          preview (gha#2907). The build then takes about as long as its slowest
+          job. List html first: its job also renders docx, and runs the
+          banner, highlight and tracked-changes steps. Labels and `skip-docx`
+          choose formats as they do in one job. Cannot be combined with
+          `incremental`.
+        type: boolean
+        default: false
       per-file-sample-pages:
         description: >-
           Whitespace-separated project-relative pages. When set, the
@@ -459,17 +470,18 @@ jobs:
           r-packages: ${{ inputs.r-packages }}
           install-package: ${{ inputs.install-package }}
           setup-chrome: ${{ inputs.setup-chrome }}
-          tinytex: ${{ inputs.tinytex }}
+          tinytex: ${{ inputs.tinytex && !inputs.parallel-formats }}
           setup-julia: ${{ inputs.setup-julia }}
           preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || ((inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner'))) && runner.environment == 'self-hosted') }}
           julia-version: ${{ inputs.julia-version }}
           submodules: ${{ inputs.submodules }}
           render-profile: ${{ inputs.render-profile }}
           output-dir: ${{ inputs.output-dir }}
-          formats: ${{ inputs.formats }}
+          # Under parallel-formats, the `parts` jobs render the other formats.
+          formats: ${{ inputs.parallel-formats && (contains(inputs.formats, 'docx') && 'html docx' || 'html') || inputs.formats }}
           skip-docx: ${{ inputs.skip-docx }}
           skip-formats: ${{ inputs.skip-formats }}
-          per-file-formats: ${{ inputs.per-file-formats }}
+          per-file-formats: ${{ !inputs.parallel-formats && inputs.per-file-formats || '' }}
           per-file-jobs: ${{ inputs.per-file-jobs }}
           per-file-without-label: ${{ inputs.per-file-without-label }}
           per-file-sample-pages: ${{ inputs.per-file-sample-pages }}
@@ -509,3 +521,209 @@ jobs:
           POST_BUILD_COMMAND: ${{ inputs.post-build-command }}
           OUTPUT_DIR: ${{ inputs.output-dir }}
         run: bash -euo pipefail -c "$POST_BUILD_COMMAND"
+
+  # With parallel-formats, list the jobs that render beside `build` (gha#2907):
+  # one per entry of `formats` other than html and docx, and one for the
+  # per-file pass. The `if:` is the `build` job's, so an event that builds no
+  # preview plans none; run-preview-workflow-tests.py pins that.
+  plan:
+    if: >-
+      inputs.parallel-formats && github.event.action != 'closed' &&
+      (github.event.pull_request.head.repo.full_name == github.repository ||
+      !github.event.repository.private) &&
+      (github.event.action != 'closed' ||
+      github.event.pull_request.head.repo.full_name != github.repository) &&
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+      contains(fromJSON('["clear freezer", "preview:pdf", "preview:docx", "preview:revealjs", "preview:runner"]'), github.event.label.name) ||
+      (inputs.extra-preview-labels != '' && inputs.extra-preview-labels != '[]' && contains(fromJSON(inputs.extra-preview-labels), github.event.label.name)))
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Plan the parallel render jobs
+        id: plan
+        shell: bash
+        env:
+          FORMATS: ${{ inputs.formats }}
+          PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
+          WITHOUT_LABEL: ${{ inputs.per-file-without-label }}
+          SKIP_DOCX: ${{ inputs.skip-docx }}
+          SKIP_FORMATS: ${{ inputs.skip-formats }}
+          INCREMENTAL: ${{ inputs.incremental }}
+          DOCX_TRACKED_CHANGES: ${{ inputs.docx-tracked-changes }}
+          HAS_LABEL_PDF: ${{ contains(github.event.pull_request.labels.*.name, 'preview:pdf') }}
+          HAS_LABEL_DOCX: ${{ contains(github.event.pull_request.labels.*.name, 'preview:docx') }}
+          HAS_LABEL_REVEALJS: ${{ contains(github.event.pull_request.labels.*.name, 'preview:revealjs') }}
+        run: |
+          set -euo pipefail
+          # The incremental cache holds one job's whole output directory.
+          if [ "$INCREMENTAL" = "true" ]; then
+            echo "::error::parallel-formats cannot be combined with incremental."
+            exit 1
+          fi
+          if [ -n "$SKIP_FORMATS" ]; then
+            echo "::error::parallel-formats takes an explicit formats list; leave a format out of it instead of naming it in skip-formats."
+            exit 1
+          fi
+          read -r -a format_list <<< "$(tr -s '[:space:]' ' ' <<< "$FORMATS")"
+          read -r -a per_file_list <<< "$(tr -s '[:space:]' ' ' <<< "$PER_FILE_FORMATS")"
+          repeated=$(printf '%s\n' "${format_list[@]}" | sort | uniq -d)
+          if [ "${format_list[0]:-}" != "html" ] || [ -n "$repeated" ]; then
+            echo "::error::parallel-formats needs an explicit formats list with html first and each format once, such as 'html revealjs'; got '$FORMATS'."
+            exit 1
+          fi
+          entries=()
+          for fmt in "${format_list[@]:1}"; do
+            case "$fmt" in
+              docx) continue ;; # the build job renders it, for its tracked changes
+              default)
+                echo "::error::parallel-formats cannot split 'default'; name the formats."
+                exit 1
+                ;;
+            esac
+            entries+=("$(jq -cn --arg fmt "$fmt" \
+              '{name: $fmt, formats: $fmt, "per-file-formats": "", tinytex: ($fmt == "pdf")}')")
+          done
+          # The same choice as per_file_wanted in preview/render-site.sh, made
+          # here so that a PR without the label starts no job for the pass.
+          wanted=()
+          for fmt in "${per_file_list[@]}"; do
+            if [ "$fmt" = "docx" ] && [ "$DOCX_TRACKED_CHANGES" = "true" ]; then
+              echo "::error::Under parallel-formats, docx-tracked-changes reads the build job's Word files; list docx in formats, not per-file-formats."
+              exit 1
+            fi
+            case "$fmt" in
+              pdf) [ "$HAS_LABEL_PDF" = "true" ] || [ "$WITHOUT_LABEL" = "true" ] || continue ;;
+              docx) [ "$HAS_LABEL_DOCX" = "true" ] || [ "$SKIP_DOCX" != "true" ] || continue ;;
+              revealjs) [ "$HAS_LABEL_REVEALJS" = "true" ] || [ "$WITHOUT_LABEL" = "true" ] || continue ;;
+              html)
+                echo "::error::Under parallel-formats, html renders in the build job; take it out of per-file-formats."
+                exit 1
+                ;;
+            esac
+            wanted+=("$fmt")
+          done
+          if [ "${#wanted[@]}" -gt 0 ]; then
+            entries+=("$(jq -cn --arg pf "${wanted[*]}" \
+              '{name: "per-file", formats: "", "per-file-formats": $pf,
+                tinytex: ($pf | split(" ") | any(. == "pdf"))}')")
+          fi
+          matrix=$(printf '%s\n' "${entries[@]}" | jq -cs .)
+          echo "$matrix" | jq .
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  # The inputs repeat the `build` job's, less those of the steps that read the
+  # html and Word files; run-preview-workflow-tests.py pins that they agree.
+  parts:
+    name: build (${{ matrix.part.name }})
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner') && vars.CI_RUNNER_CLUSTER) || (github.event.repository.private && vars.CI_RUNNER_HEAVY) || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    concurrency:
+      group: preview-${{ github.ref }}-part-${{ matrix.part.name }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    strategy:
+      # Let the other jobs finish when one fails, so a re-run of the failed job
+      # alone can complete the preview.
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Build one part of the preview
+        uses: Morrison-Lab/gha/preview@v3
+        with:
+          path: ${{ inputs.path }}
+          r-version: ${{ inputs.r-version }}
+          apt-packages: ${{ inputs.apt-packages }}
+          use-renv: ${{ inputs.use-renv }}
+          r-packages: ${{ inputs.r-packages }}
+          install-package: ${{ inputs.install-package }}
+          setup-chrome: ${{ inputs.setup-chrome }}
+          tinytex: ${{ matrix.part.tinytex }}
+          setup-julia: ${{ inputs.setup-julia }}
+          preinstalled-toolchain: ${{ inputs.preinstalled-toolchain || ((inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner'))) && runner.environment == 'self-hosted') }}
+          julia-version: ${{ inputs.julia-version }}
+          submodules: ${{ inputs.submodules }}
+          render-profile: ${{ inputs.render-profile }}
+          output-dir: ${{ inputs.output-dir }}
+          formats: ${{ matrix.part.formats }}
+          skip-docx: ${{ inputs.skip-docx }}
+          part: ${{ matrix.part.name }}
+          per-file-formats: ${{ matrix.part.per-file-formats }}
+          per-file-jobs: ${{ inputs.per-file-jobs }}
+          per-file-without-label: ${{ inputs.per-file-without-label }}
+          per-file-sample-pages: ${{ inputs.per-file-sample-pages }}
+          incremental-page-dependencies: ${{ inputs.incremental-page-dependencies }}
+          cluster-render: ${{ inputs.cluster-render || (github.event.repository.private && vars.CI_CLUSTER_RENDER == 'true' && !inputs.use-renv && !inputs.setup-chrome && !contains(github.event.pull_request.labels.*.name, 'preview:runner')) }}
+          cluster-head: ${{ inputs.cluster-head }}
+          cluster-image: ${{ inputs.cluster-image || vars.CI_CLUSTER_IMAGE }}
+          cluster-image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_IMAGE_FILE }}
+          cluster-idle-minutes: ${{ inputs.cluster-idle-minutes }}
+          fail-on-render-warning: ${{ inputs.fail-on-render-warning }}
+          allow-render-warnings: ${{ inputs.allow-render-warnings }}
+          forbid-log-patterns: ${{ inputs.forbid-log-patterns }}
+          timezone: ${{ inputs.timezone }}
+          deployed-branch: ${{ inputs.deployed-branch }}
+          deployed-subdir: ${{ inputs.deployed-subdir }}
+          changed-chapters-normalize-patterns: ${{ inputs.changed-chapters-normalize-patterns }}
+          prune-unchanged-pages: ${{ inputs.prune-unchanged-pages }}
+          prune-keep-pages: ${{ inputs.prune-keep-pages }}
+
+  # Add the other jobs' files to the preview that `build` uploaded. Where two
+  # jobs wrote the same file (`search.json`, `sitemap.xml`), the html job's copy
+  # stays. preview-deploy.yml starts after this whole run, so it sees the result.
+  merge:
+    needs: [plan, build, parts]
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Download the parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: pr-preview-part-*
+          path: _preview_parts
+
+      - name: Download the preview
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: pr-preview-site
+          path: _preview_build
+
+      - name: Merge the parts into the preview
+        shell: bash
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          mkdir -p _preview_merged/site
+          # The first-listed format is copied last of the parts, and the build
+          # job's files after all of them.
+          while IFS= read -r name; do
+            part="_preview_parts/pr-preview-part-$name"
+            if [ ! -d "$part" ]; then
+              echo "::error::The job for $name uploaded no preview part."
+              exit 1
+            fi
+            # An artifact holds no empty directory, so a part with no page in
+            # its formats has no site/.
+            [ -d "$part/site" ] || { echo "No files from $name."; continue; }
+            echo "Copying $name ($(find "$part/site" -type f | wc -l) files)"
+            cp -a "$part/site/." _preview_merged/site/
+          done < <(jq -r 'reverse | .[].name' <<< "$MATRIX")
+          cp -a _preview_build/. _preview_merged/
+          echo "Merged preview: $(find _preview_merged/site -type f | wc -l) files"
+
+      - name: Upload the merged preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pr-preview-site
+          path: _preview_merged/
+          retention-days: 1
+          overwrite: true

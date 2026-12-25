@@ -243,6 +243,19 @@ def test_per_file_formats_without_a_label_when_the_caller_asks(tmp_path, render_
     assert per_file_calls(record) == ["|. _site pdf revealjs"]
 
 
+def test_a_per_file_part_renders_only_the_per_file_formats(tmp_path, render_script):
+    # gha#2907: under parallel-formats, other jobs render the whole project.
+    script, record = stub_per_file(tmp_path)
+    renders, _ = run_render(
+        tmp_path, render_script, SKIP_PROJECT_RENDER="true", PER_FILE_FORMATS="pdf",
+        PER_FILE_SCRIPT=str(script), PER_FILE_WITHOUT_LABEL="true",
+    )
+    assert renders == []
+    assert per_file_calls(record) == ["|. _site pdf"]
+    # The staging step copies this directory even when no page has the format.
+    assert (tmp_path / "_site").is_dir()
+
+
 def test_per_file_docx_follows_skip_docx(tmp_path, render_script):
     script, record = stub_per_file(tmp_path)
     run_render(
