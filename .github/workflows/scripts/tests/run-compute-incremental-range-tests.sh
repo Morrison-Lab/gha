@@ -703,6 +703,35 @@ masf="$tmp/mshas-after.txt"
 ( cd "$tmp/mclone-take-side" && bash "$script" "$tmp/comments-m-take-side.json" "$MA_HEAD" "$macf" main main "$masf" ) >/dev/null
 check "flagged merge then own commit: count holds the merge and the commit" "2" "$(cat "$macf")"
 check "flagged merge then own commit: shas file is empty (gha#2871)" "" "$(cat "$masf")"
+# 31c. A clean merge of main, then a commit of the PR's own, with the base
+#      given: the shas file holds only that commit, not main's commit and not
+#      the merge, and its length equals the count (gha#2871). A write of
+#      PRIOR..HEAD without the base exclusion would list main's commit too.
+cmorigin="$tmp/cmorigin"
+mkdir -p "$cmorigin"
+( cd "$cmorigin"
+  $GIT init -q
+  echo b0 > b.txt; $GIT add b.txt; $GIT commit -q -m "subject-base0"
+  $GIT checkout -q -b feature
+  echo p1 > p1.txt; $GIT add p1.txt; $GIT commit -q -m "subject-pr-own-1"
+  $GIT checkout -q main
+  echo m1 > m1.txt; $GIT add m1.txt; $GIT commit -q -m "subject-main-1"
+  $GIT checkout -q feature
+  $GIT merge -q --no-ff main -m "Merge branch 'main' into feature"
+  echo p2 > p2.txt; $GIT add p2.txt; $GIT commit -q -m "subject-pr-own-2"
+  $GIT checkout -q main
+)
+S_PRIOR=$( cd "$cmorigin" && $GIT rev-parse feature~2 )
+S_HEAD=$( cd "$cmorigin" && $GIT rev-parse feature )
+comments_for "$S_PRIOR" "$tmp/comments-c-clean.json"
+cmclone="$tmp/cmclone"
+$GIT clone -q "file://$cmorigin" "$cmclone"
+( cd "$cmclone" && $GIT checkout -q --detach "$S_HEAD" )
+cccf="$tmp/ccount-clean.txt"
+ccsf="$tmp/cshas-clean.txt"
+( cd "$cmclone" && bash "$script" "$tmp/comments-c-clean.json" "$S_HEAD" "$cccf" main main "$ccsf" ) >/dev/null
+check "clean main merge then own commit: count is 1" "1" "$(cat "$cccf")"
+check "clean main merge then own commit: shas file holds only the own commit" "$S_HEAD" "$(cat "$ccsf")"
 
 # 32. MINOR 2: DEEPEN_MAX reached with a shallow boundary still inside the
 #     range (12 merged main commits, cap 1). Only part of the range is

@@ -28,6 +28,8 @@ declare -A expected=(
   [structured-output-clean-agrees-with-prose.json]=pass
   [structured-output-overrides-prose-payload.json]=pass
   [structured-output-malformed-ignored.json]=pass
+  [structured-output-cannot-add-non-code.json]=pass
+  [structured-output-keeps-prose-non-code.json]=pass
   [genuine-finished-review.json]=pass
   [stub-pr171-waiting-background-agents.json]=fail-stub
   [stub-pr171-remaining-review-agents.json]=fail-stub
@@ -254,6 +256,9 @@ declare -A must_contain=(
   # gha#2494: the schema-checked structured_output is appended as the last
   # review-data payload, so it outranks the prose payload's CLEAN.
   [structured-output-overrides-prose-payload.json]='"source":"json-schema"'
+  # gha#2871: the appended payload carries the text's own NON_CODE claim, in
+  # jq's compact form (the prose payload has spaces), not the structured CODE.
+  [structured-output-keeps-prose-non-code.json]='"source":"json-schema","new_commits":"NON_CODE","new_commits_read":["abcdef1"]'
   # gha#857 review, finding 4: this was the LAST pass fixture with no content
   # assertion at all (verdict-label-format.json, the other one on origin/main,
   # gained its needle earlier in this branch), which made it the only one the
@@ -397,6 +402,8 @@ declare -A expected_verdict=(
   # A structured_output that is not an object is not appended, so the
   # prose payload decides as before.
   [structured-output-malformed-ignored.json]='clean=true verdict=ready-for-merge'
+  [structured-output-cannot-add-non-code.json]='clean=true verdict=ready-for-merge'
+  [structured-output-keeps-prose-non-code.json]='clean=true verdict=ready-for-merge'
   # gha#862: its correction quotes the payload marker in an inline code span.
   # Pre-#862, strip_machine_payloads saw the unterminated `<!--` inside that
   # span and blanked the body. With spans stripped first, it correctly classifies clean.
@@ -435,6 +442,9 @@ declare -A must_not_contain=(
   [structured-output-clean-cannot-override-rejection.json]='json-schema'
   [structured-output-clean-cannot-override-retraction.json]='json-schema'
   [structured-output-malformed-ignored.json]='json-schema'
+  # gha#2871: the structured output may not add a NON_CODE claim the text
+  # does not make (tighten-only, gha#2494).
+  [structured-output-cannot-add-non-code.json]='NON_CODE'
   # gha#857 review round 7: at EXACTLY half the later block supersedes, so the
   # first draft must not be posted. With `>` instead of `>=` it is kept and
   # this needle appears.
@@ -546,6 +556,8 @@ declare -A expected_cost=(
   [structured-output-clean-agrees-with-prose.json]=0.5
   [structured-output-overrides-prose-payload.json]=0.5
   [structured-output-malformed-ignored.json]=0.5
+  [structured-output-cannot-add-non-code.json]=0.5
+  [structured-output-keeps-prose-non-code.json]=0.5
   [genuine-finished-review.json]=0.42
   [spawn-denials-only-retryable.json]=4.21
   [verdict-split-across-blocks.json]=1.11

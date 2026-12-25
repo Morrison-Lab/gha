@@ -1,0 +1,35 @@
+[
+  {
+    "type": "system",
+    "subtype": "init"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "content": [
+        {
+          "type": "text",
+          "text": "## Code review\n\nThe keeps-prose-non-code fixture diff reads cleanly.\n\n### Verdict\n\n**Ready for merge.**\n\n<!-- review-data:\n{\"schema_version\": \"1.1\", \"reviewer\": \"claude\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"abcdef1\"]}\n-->\n"
+        }
+      ]
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 6,
+    "total_cost_usd": 0.5,
+    "permission_denials_count": 0,
+    "structured_output": {
+      "schema_version": "1.1",
+      "reviewer": "claude",
+      "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+      "verdict": "CLEAN",
+      "findings": [],
+      "detailed_assessment": "The changed script keeps its exit status on every path.",
+      "holistic_assessment": "The regression risk stays covered by the existing fixture suite.",
+      "new_commits": "CODE"
+    }
+  }
+]
