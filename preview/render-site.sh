@@ -175,12 +175,13 @@ fi
 # so a long PDF build cannot exhaust one process's heap (gha#2241). A
 # preview leaves it out unless the PR asks for it, as it does the
 # whole-project formats: pdf and revealjs need their `preview:` label, and
-# docx needs its label or `skip-docx: false`.
+# docx needs its label or `skip-docx: false`. A caller whose previews always
+# hold the PDFs sets `per-file-without-label` (gha#2869).
 per_file_wanted() {
   case "$1" in
-    pdf) [ "$HAS_LABEL_PDF" = "true" ] ;;
+    pdf) [ "$HAS_LABEL_PDF" = "true" ] || [ "${PER_FILE_WITHOUT_LABEL:-}" = "true" ] ;;
     docx) [ "$HAS_LABEL_DOCX" = "true" ] || [ "$SKIP_DOCX" != "true" ] ;;
-    revealjs) [ "$HAS_LABEL_REVEALJS" = "true" ] ;;
+    revealjs) [ "$HAS_LABEL_REVEALJS" = "true" ] || [ "${PER_FILE_WITHOUT_LABEL:-}" = "true" ] ;;
     *) true ;;
   esac
 }

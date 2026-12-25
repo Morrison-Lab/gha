@@ -65,6 +65,10 @@ def run_render(tmp_path, line):
     return result, calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
 
 
+def test_the_number_of_jobs_reaches_the_render(tmp_path):
+    assert " PER_FILE_JOBS=4 " in plan(tmp_path, PER_FILE_JOBS="4")[0]
+
+
 def test_two_steps_are_planned_and_the_helpers_are_copied(tmp_path):
     lines = plan(tmp_path)
     assert len(lines) == 2

@@ -233,6 +233,16 @@ def test_per_file_pdf_is_skipped_without_its_label(tmp_path, render_script):
     assert "Skipping the per-file pdf render" in stdout
 
 
+def test_per_file_formats_without_a_label_when_the_caller_asks(tmp_path, render_script):
+    script, record = stub_per_file(tmp_path)
+    run_render(
+        tmp_path, render_script, FORMATS="html", PER_FILE_FORMATS="pdf revealjs docx",
+        PER_FILE_SCRIPT=str(script), PER_FILE_WITHOUT_LABEL="true",
+    )
+    # docx still follows skip-docx.
+    assert per_file_calls(record) == ["|. _site pdf revealjs"]
+
+
 def test_per_file_docx_follows_skip_docx(tmp_path, render_script):
     script, record = stub_per_file(tmp_path)
     run_render(

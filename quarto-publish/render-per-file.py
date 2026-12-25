@@ -37,30 +37,31 @@ do not declare too, for a preview of a site that publishes no PDF (lds#4155).
 That holds for the formats in FILE_FORMATS only: slides or another html format
 would overwrite the page's html. A page nobody planned for a format may not
 build in it, so such a failure is a warning and does not fail the run.
+
+PER_FILE_JOBS renders that many pages at once, each in its own copy of the
+project (gha#2869). It allows only the formats in FILE_FORMATS: a page's html
+is written together with files the whole site shares.
 """
 import importlib.util
 import os
 import pathlib
-import subprocess
 import sys
-import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+from per_file.file_formats import FILE_FORMATS  # noqa: E402
 from per_file.front_matter_formats import front_matter_formats  # noqa: E402
-from per_file.kept_frozen_page import kept_frozen_page  # noqa: E402
 from per_file.project_config import project_config  # noqa: E402
 from per_file.project_inputs import project_inputs  # noqa: E402
 from per_file.quarto_inspect import quarto_inspect  # noqa: E402
+from per_file.render_page import render_page  # noqa: E402
+from per_file.render_side_by_side import render_side_by_side  # noqa: E402
 from per_file.timing_summary import timing_summary  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     "redirect_stubs", pathlib.Path(__file__).resolve().parent / "redirect-stubs.py")
 redirect_stubs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(redirect_stubs)
-
-# Formats whose output file cannot take the place of a page's html.
-FILE_FORMATS = {"pdf", "typst", "docx", "odt", "pptx", "epub"}
 
 
 def main(argv):
@@ -79,6 +80,15 @@ def main(argv):
         planned = set(pathlib.Path(pages_file).read_text(encoding="utf-8").splitlines())
         inputs = [path for path in inputs if os.path.relpath(path, project) in planned]
     undeclared = bool(pages_file) and os.environ.get("PER_FILE_UNDECLARED", "").strip() == "true"
+    jobs_text = os.environ.get("PER_FILE_JOBS", "").strip() or "1"
+    if not jobs_text.isdigit() or int(jobs_text) < 1:
+        print(f"::error::PER_FILE_JOBS must be a whole number of at least 1, got {jobs_text!r}")
+        return 1
+    jobs = int(jobs_text)
+    if jobs > 1 and not set(wanted) <= FILE_FORMATS:
+        print(f"::error::PER_FILE_JOBS renders only {', '.join(sorted(FILE_FORMATS))} side by side, "
+              f"not {', '.join(sorted(set(wanted) - FILE_FORMATS))}.")
+        return 1
     shard_text = os.environ.get("PER_FILE_SHARD", "").strip()
     shard, shards = 1, 1
     if shard_text:
@@ -116,29 +126,31 @@ def main(argv):
             os.makedirs(os.path.join(project, output_dir), exist_ok=True)
             print("This shard was dealt no file; nothing to render.")
             return 0
-    for path, rel, formats, have in mine:
-        stub = os.path.isfile(path) and redirect_stubs.is_stub(path)
-        for fmt in formats:
-            if stub and fmt != "html":
-                print(f"Skipping {rel} --to {fmt}: it is a redirect stub.", flush=True)
-                skipped += 1
-                continue
-            print(f"::group::quarto render {rel} --to {fmt}", flush=True)
-            started = time.monotonic()
-            with kept_frozen_page(project, rel, fmt):
-                code = subprocess.run(
-                    ["quarto", "render", rel, "--to", fmt,
-                     "--output-dir", output_dir],
-                    cwd=project, check=False,
-                ).returncode
-            seconds = time.monotonic() - started
-            print(f"Rendered {rel} --to {fmt} in {seconds:.0f} s", flush=True)
-            print("::endgroup::", flush=True)
+    declared = {rel: have for _, rel, _, have in mine}
+
+    def tasks():
+        nonlocal skipped
+        for path, rel, formats, _ in mine:
+            stub = os.path.isfile(path) and redirect_stubs.is_stub(path)
+            kept = [fmt for fmt in formats if fmt == "html" or not stub]
+            for fmt in formats:
+                if fmt not in kept:
+                    print(f"Skipping {rel} --to {fmt}: it is a redirect stub.", flush=True)
+                    skipped += 1
+            if kept:
+                yield rel, kept
+
+    if jobs > 1:
+        pages = render_side_by_side(project, output_dir, list(tasks()), jobs)
+    else:
+        pages = ((rel, render_page(project, output_dir, rel, formats)) for rel, formats in tasks())
+    for rel, results in pages:
+        for fmt, seconds, code, _ in results:
             timings.append((rel, fmt, seconds))
             rendered += 1
             if code != 0:
-                (failures if fmt in have else warnings).append(f"{rel} ({fmt})")
-    print(f"Rendered {rendered} file/format pairs one file at a time.")
+                (failures if fmt in declared[rel] else warnings).append(f"{rel} ({fmt})")
+    print(f"Rendered {rendered} file/format pairs, each in its own process.")
     if timings:
         summary = timing_summary(timings)
         print(summary)
