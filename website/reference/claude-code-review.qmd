@@ -221,9 +221,13 @@ fails the gate whatever the field says.
 A clean verdict that says "no code changed"
 while commits since the last review are unreviewed also fails the gate,
 unless the review data sets `new_commits` to `NON_CODE`
-and lists in `new_commits_read` one SHA for each unreviewed commit, the head among them
+and lists in `new_commits_read` exactly the unreviewed commits that the workflow computed with git
 ([gha#2871](https://github.com/Morrison-Lab/gha/issues/2871)).
-The gate checks only that list against the commit count and the head.
+The workflow passes that set to the gate only when it knows the range exactly,
+so the exception never applies after a force-push,
+on a range cut short by a shallow fetch,
+when the last review cannot be found,
+or when a merge in the range differs from git's own merge of its parents.
 That each listed commit changes only comments, documentation, prose, or whitespace
 is the reviewer's own claim, which the gate cannot check.
 

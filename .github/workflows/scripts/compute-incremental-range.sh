@@ -78,13 +78,15 @@
 # carrying backticks cannot close the block early.
 set -euo pipefail
 
-COMMENTS_FILE="${1:?usage: compute-incremental-range.sh <comments-json-file> [head-sha] [count-file] [base-ref] [default-branch]}"
+COMMENTS_FILE="${1:?usage: compute-incremental-range.sh <comments-json-file> [head-sha] [count-file] [base-ref] [default-branch] [shas-file]}"
 HEAD_PARAM="${2:-}"
 COUNT_FILE="${3:-}"
 BASE_REF="${4:-${BASE_REF:-}}"
 DEFAULT_BRANCH="${5:-${DEFAULT_BRANCH:-}}"
 DEEPEN_STEP="${DEEPEN_STEP:-50}"
 DEEPEN_MAX="${DEEPEN_MAX:-500}"
+
+SHAS_FILE="${6:-${SHAS_FILE:-}}"
 
 write_count() {
   if [ -n "$COUNT_FILE" ]; then
@@ -93,6 +95,13 @@ write_count() {
 }
 
 write_count 0
+# The counted commits' full SHAs, one per line, written only when the range is
+# known exactly (gha#2871). classify-review-verdict.sh lets a reviewer's
+# new_commits_read excuse "no code changed" only when it names exactly these
+# commits, so every fail-closed path below leaves the file empty.
+if [ -n "$SHAS_FILE" ]; then
+  : > "$SHAS_FILE"
+fi
 
 # No usable review boundary on a PR that may already have had a review
 # round (gha#1032): fail closed, as an unreachable prior does (gha#1010).
@@ -509,6 +518,14 @@ if [ -n "$INCOMPLETE" ] && [ "$COMMIT_COUNT" -lt 1 ]; then
   COMMIT_COUNT=1
 fi
 write_count "$COMMIT_COUNT"
+# The exact set exists only for a complete range whose merges all match git's
+# own re-merge: the counted commits are then exactly the non-merge commits of
+# RANGE. A rev-list that fails leaves the file empty (fail closed).
+if [ -n "$SHAS_FILE" ] && [ -z "$INCOMPLETE" ] && [ -n "$MERGES_OK" ] && [ "$MERGE_FLAGGED" = "0" ]; then
+  if ! git rev-list --no-merges "${RANGE[@]}" > "$SHAS_FILE" 2>/dev/null; then
+    : > "$SHAS_FILE"
+  fi
+fi
 
 # A branch name may hold backticks; a code span fenced by a backtick run
 # longer than any run in the name, padded with spaces, keeps them inside.
