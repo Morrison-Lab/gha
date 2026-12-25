@@ -6,7 +6,8 @@ URL edge (with an external stub node), an edge from a subfile, a forward
 reference, a cycle, that a reference to an example div adds no edge, and that
 reference syntax inside a code block adds no edge and follows no include,
 that a proof right after its result counts toward that result,
-and that a proof after other text does not.
+that a proof after other text does not,
+and that a page the `render:` list excludes is left out.
 
 Run it directly with ``python3`` (from the repository root, giving its path). Needs no pytest.
 """
@@ -181,6 +182,21 @@ def main() -> int:
         (root / "_subfiles" / "x" / "_outer.qmd").write_text("{{< include /_subfiles/x/_def-inner.qmd >}}\n")
         (root / "_subfiles" / "x" / "_def-inner.qmd").write_text("::: {#def-inner}\nInner.\n:::\n")
         slash_nodes = bdg.build(root, "t", ".")[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        # rme's form: a published page includes an old page that the config excludes.
+        root = Path(tmp)
+        (root / "chapters").mkdir()
+        (root / "chapters" / "new.qmd").write_text("{{< include old.qmd >}}\n")
+        (root / "chapters" / "old.qmd").write_text("::: {#def-moved}\nMoved.\n:::\n")
+        (root / "chapters" / "user.qmd").write_text("::: {#def-user}\nUses @def-moved.\n:::\n")
+        both_nodes = bdg.build(root, "t")[0]
+        (root / "_quarto-website.yml").write_text(
+            'project:\n  render:\n    - "chapters/*.qmd"\n    - "!chapters/old.qmd"\n')
+        kept_nodes, kept_edges, _, _ = bdg.build(root, "t")
+        (root / "_quarto-website.yml").write_text('project:\n  render:\n    - "!chapters/ol*.qmd"\n')
+        wild_nodes = bdg.build(root, "t")[0]
+        (root / "_quarto-website.yml").rename(root / "_quarto.yml")
+        base_nodes = bdg.build(root, "t")[0]
     edge_set = set(edges)
 
     def check(name, ok):
@@ -223,6 +239,12 @@ def main() -> int:
     check("cycle", cycles == [["t/a#def-early", "t/a#def-late"]])
     check("pages at the root with --pages .", set(root_nodes) == set(nodes))
     check("a nested include starting with / resolves against the project root", "t/p#def-inner" in slash_nodes)
+    check("a page no config excludes keeps its results", "t/old#def-moved" in both_nodes)
+    check("a page that render: excludes is no page, and its results belong to the page that includes it",
+          set(kept_nodes) == {"t/new#def-moved", "t/user#def-user"}
+          and kept_edges == [("t/user#def-user", "t/new#def-moved")])
+    check("an excluded pattern may hold a wildcard, and may sit in _quarto.yml",
+          set(wild_nodes) == set(kept_nodes) and set(base_nodes) == set(kept_nodes))
     check("an underscore-prefixed file is an include, not a page", not any("_include" in k or "hidden" in k for k in nodes))
     for f in failures:
         print("FAIL:", f)

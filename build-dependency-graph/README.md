@@ -23,6 +23,10 @@ Lean `leanblueprint` and KnowTeX build the same kind of graph from hand-written 
    Pages that sit at the repository root instead of `chapters/` need `pages-dir: .` and `out-dir: .`
    (the script's flag is `--pages .`).
 
+   A page that the `render:` list of `_quarto.yml` or `_quarto-website.yml` excludes with `"!path.qmd"` is left out,
+   since the site does not publish it.
+   Its results then belong only to the page that includes it.
+
 2. List `chapters/dependency-graph.js` and `chapters/dependency-graph.json` under `resources:`.
 
 3. Add `- text: '<script src="dependency-graph.js" defer></script>'` to the HTML format's `include-after-body` list.
