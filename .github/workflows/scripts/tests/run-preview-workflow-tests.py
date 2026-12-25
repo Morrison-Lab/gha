@@ -9,8 +9,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -63,7 +66,163 @@ EXPECTED_COMPOSITE_INPUTS = (
 
 EXPECTED_WORKFLOW_INPUTS = EXPECTED_COMPOSITE_INPUTS + (
     "extra-preview-labels",
+    "parallel-formats",
 )
+
+# The build job's inputs that a part leaves out: those of the steps that read
+# the html and Word files, and those the plan job refuses.
+BUILD_ONLY_INPUTS = {
+    "detect-changed-chapters", "changed-chapters-banner", "highlight-changes",
+    "changed-chapters-glob", "max-elements-for-pairwise", "banner-index",
+    "docx-tracked-changes", "docx-tracked-changes-glob", "skip-formats",
+    "incremental", "incremental-xref-index-command", "incremental-xref-index",
+}
+# The inputs whose value differs between the build job and a part.
+SPLIT_INPUTS = {"tinytex", "formats", "per-file-formats"}
+
+
+def run_plan(plan_run: str, formats: str, per_file: str = "", **env: str) -> tuple[int, list]:
+    """Run the plan job's script; return (exit code, parsed matrix or [])."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out = pathlib.Path(tmpdir) / "out"
+        out.write_text("", encoding="utf-8")
+        full_env = {
+            **os.environ, "FORMATS": formats, "PER_FILE_FORMATS": per_file,
+            "WITHOUT_LABEL": "false", "SKIP_DOCX": "true", "SKIP_FORMATS": "",
+            "INCREMENTAL": "false", "DOCX_TRACKED_CHANGES": "false",
+            "HAS_LABEL_PDF": "false", "HAS_LABEL_DOCX": "false",
+            "HAS_LABEL_REVEALJS": "false", "GITHUB_OUTPUT": str(out), **env,
+        }
+        result = subprocess.run(["bash", "-c", plan_run], env=full_env,
+                                capture_output=True, text=True, check=False)
+        line = next((ln for ln in out.read_text(encoding="utf-8").splitlines()
+                     if ln.startswith("matrix=")), "")
+        return result.returncode, json.loads(line[len("matrix="):]) if line else []
+
+
+def part(name: str, formats: str = "", per_file: str = "", tinytex: bool = False) -> dict:
+    return {"name": name, "formats": formats, "per-file-formats": per_file, "tinytex": tinytex}
+
+
+def check_plan(plan_run: str) -> list[str]:
+    """Pin which jobs each formats list, label and option plans."""
+    slides = part("revealjs", "revealjs")
+    pdfs = part("per-file", per_file="pdf", tinytex=True)
+    planned = [
+        ("html docx revealjs", "pdf", {"WITHOUT_LABEL": "true"}, [slides, pdfs]),
+        ("html docx revealjs", "pdf", {"HAS_LABEL_PDF": "true"}, [slides, pdfs]),
+        ("html docx revealjs", "pdf", {}, [slides]),
+        ("html\n  pdf\n", "", {}, [part("pdf", "pdf", tinytex=True)]),
+        ("html", "revealjs", {"HAS_LABEL_REVEALJS": "true"}, [part("per-file", per_file="revealjs")]),
+        ("html", "docx", {}, []),
+        ("html", "docx pdf", {"SKIP_DOCX": "false"}, [part("per-file", per_file="docx")]),
+        ("html", "docx", {"HAS_LABEL_DOCX": "true"}, [part("per-file", per_file="docx")]),
+        ("html docx", "", {}, []),
+    ]
+    errors = []
+    for formats, per_file, env, want in planned:
+        code, got = run_plan(plan_run, formats, per_file, **env)
+        if code != 0 or got != want:
+            errors.append(f"plan for formats={formats!r} per-file={per_file!r} {env}: exit {code}, {got}")
+    refused = [
+        ("", "", {}), ("default", "", {}), ("revealjs html", "", {}), ("html default", "", {}),
+        ("html revealjs revealjs", "", {}), ("html", "html", {}),
+        ("html revealjs", "", {"INCREMENTAL": "true"}), ("html revealjs", "", {"SKIP_FORMATS": "pdf"}),
+        ("html", "docx", {"DOCX_TRACKED_CHANGES": "true"}),
+    ]
+    for formats, per_file, env in refused:
+        if run_plan(plan_run, formats, per_file, **env)[0] == 0:
+            errors.append(f"plan must refuse formats={formats!r} per-file={per_file!r} {env}")
+    return errors
+
+
+def run_merge(merge_run: str, matrix: list, artifacts: dict) -> tuple[int, dict]:
+    """Run the merge script over `artifacts` ({directory: {path: text}}); return (exit code, merged files)."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = pathlib.Path(tmpdir)
+        for directory, files in artifacts.items():
+            for rel, text in files.items():
+                path = root / directory / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+        result = subprocess.run(["bash", "-c", merge_run], cwd=root,
+                                env={**os.environ, "MATRIX": json.dumps(matrix)},
+                                capture_output=True, text=True, check=False)
+        merged = root / "_preview_merged"
+        return result.returncode, {
+            p.relative_to(merged).as_posix(): p.read_text(encoding="utf-8")
+            for p in merged.rglob("*") if p.is_file()
+        }
+
+
+def check_merge(merge_run: str) -> list[str]:
+    """Pin the merge: html's copy wins, then the first-listed part's; metadata comes from the build."""
+    matrix = [part("revealjs", "revealjs"), part("typst", "typst"), part("per-file", per_file="pdf")]
+    slides, typst = ("_preview_parts/pr-preview-part-" + n for n in ("revealjs", "typst"))
+    artifacts = {
+        "_preview_build": {"site/a.html": "page", "site/search.json": "html", "meta/number": "7"},
+        slides: {"site/a-slides.html": "deck", "site/search.json": "slides", "site/x.css": "slides",
+                 "meta/number": "part"},
+        typst: {"site/a.pdf": "pdf", "site/x.css": "typst"},
+        # A part whose pages declare none of its formats holds metadata only.
+        "_preview_parts/pr-preview-part-per-file": {"meta/number": "part"},
+    }
+    want = {"site/a.html": "page", "site/search.json": "html", "site/a-slides.html": "deck",
+            "site/a.pdf": "pdf", "site/x.css": "slides", "meta/number": "7"}
+    errors = []
+    code, got = run_merge(merge_run, matrix, artifacts)
+    if code != 0 or got != want:
+        errors.append(f"merge kept the wrong files: exit {code}, {got}")
+    without_slides = {k: v for k, v in artifacts.items() if k != slides}
+    if run_merge(merge_run, matrix, without_slides)[0] == 0:
+        errors.append("merge must fail when a planned part is missing")
+    return errors
+
+
+def check_parallel(jobs: dict) -> list[str]:
+    """Pin the jobs that `parallel-formats` adds beside `build` (gha#2907)."""
+    missing = {"plan", "parts", "merge"} - set(jobs)
+    if missing:
+        return [f".github/workflows/preview.yml is missing the jobs {sorted(missing)}"]
+    build, plan, parts, merge = (jobs[n] for n in ("build", "plan", "parts", "merge"))
+    errors = []
+    build_if = " ".join(str(build.get("if", "")).split())
+    plan_if = " ".join(str(plan.get("if", "")).split())
+    if plan_if != f"inputs.parallel-formats && github.event.action != 'closed' && {build_if}":
+        errors.append("the plan job's `if` must be parallel-formats, an open PR, and the build job's `if`")
+    if "needs" in build:
+        errors.append("the build job must not wait for the plan job, which most callers skip")
+    if parts.get("needs") != "plan" or parts.get("if") != "needs.plan.outputs.matrix != '[]'":
+        errors.append("the parts job must run only when the plan job lists a part")
+    if merge.get("needs") != ["plan", "build", "parts"] or "if" in merge:
+        errors.append("the merge job must need every render job to pass")
+    for key in ("runs-on", "timeout-minutes", "permissions"):
+        if parts.get(key) != build.get(key):
+            errors.append(f"the parts job's {key} differs from the build job's")
+    build_with = build["steps"][0]["with"]
+    parts_with = parts["steps"][0]["with"]
+    if set(parts_with) != (set(build_with) - BUILD_ONLY_INPUTS) | {"part"}:
+        errors.append(
+            "the parts job forwards other inputs than the build job, less BUILD_ONLY_INPUTS: "
+            f"{sorted(set(parts_with) ^ ((set(build_with) - BUILD_ONLY_INPUTS) | {'part'}))}")
+    for name in set(parts_with) & set(build_with) - SPLIT_INPUTS:
+        if parts_with[name] != build_with[name]:
+            errors.append(f"the parts job forwards a different {name} than the build job")
+    want = {
+        "tinytex": "${{ inputs.tinytex && !inputs.parallel-formats }}",
+        "formats": "${{ inputs.parallel-formats && (contains(inputs.formats, 'docx') && 'html docx' || 'html') "
+                   "|| inputs.formats }}",
+        "per-file-formats": "${{ !inputs.parallel-formats && inputs.per-file-formats || '' }}",
+    }
+    for name, value in want.items():
+        if build_with.get(name) != value:
+            errors.append(f"the build job must pass {name} as {value}")
+    upload = merge["steps"][-1]["with"]
+    if upload.get("name") != "pr-preview-site" or upload.get("overwrite") is not True:
+        errors.append("the merge job must replace the pr-preview-site artifact")
+    plan_run = next(s["run"] for s in plan["steps"] if s.get("id") == "plan")
+    merge_run = next(s["run"] for s in merge["steps"] if "run" in s)
+    return errors + check_plan(plan_run) + check_merge(merge_run)
 
 
 def load_yaml(path: pathlib.Path) -> dict:
@@ -264,6 +423,9 @@ def check_preview(
             ".github/workflows/preview.yml build concurrency group gives an unrelated label no group of its own"
         )
 
+    # 7c. The parallel jobs (gha#2907)
+    errors.extend(check_parallel(workflow_doc.get("jobs", {})))
+
     # 8. Ensure TinyTeX repository is not repointed via tlmgr_repo (gha#907)
     if "tlmgr_repo" in composite_text:
         errors.append(
@@ -321,6 +483,13 @@ def check_preview(
         )
 
     return errors
+
+
+def replaced(text: str, old: str, new: str) -> str:
+    """Replace `old`, failing when the workflow no longer holds it once."""
+    if text.count(old) != 1:
+        raise ValueError(f"expected one {old!r}, found {text.count(old)}")
+    return text.replace(old, new)
 
 
 def run_self_test() -> int:
@@ -391,7 +560,7 @@ def run_self_test() -> int:
             DEFAULT_COMPOSITE,
             baseline_composite,
             DEFAULT_WORKFLOW,
-            baseline_workflow.replace("tinytex: ${{ inputs.tinytex }}", ""),
+            baseline_workflow.replace("tinytex: ${{ inputs.tinytex && !inputs.parallel-formats }}", ""),
         ),
         (
             "break tinytex default in action.yml",
@@ -510,6 +679,76 @@ def run_self_test() -> int:
             baseline_composite.replace("github.event.action != 'closed'", "true"),
             DEFAULT_WORKFLOW,
             baseline_workflow,
+        ),
+        (
+            'give the plan job a narrower label list than the build job',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, 'contains(fromJSON(\'["clear freezer", "preview:pdf", "preview:docx", "preview:revealjs", "preview:runner"]\'), github.event.label.name) ||\n      (inputs.extra-preview-labels != \'\' && inputs.extra-preview-labels != \'[]\' && contains(fromJSON(inputs.extra-preview-labels), github.event.label.name)))\n    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) ||', 'false)\n    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) ||'),
+        ),
+        (
+            'render every format in the build job under parallel-formats',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, "formats: ${{ inputs.parallel-formats && (contains(inputs.formats, 'docx') && 'html docx' || 'html') || inputs.formats }}", 'formats: ${{ inputs.formats }}'),
+        ),
+        (
+            'drop skip-docx from the parts job',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, 'formats: ${{ matrix.part.formats }}\n          skip-docx: ${{ inputs.skip-docx }}\n', 'formats: ${{ matrix.part.formats }}\n'),
+        ),
+        (
+            'accept parallel-formats with incremental',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '[ "$INCREMENTAL" = "true" ]', 'false'),
+        ),
+        (
+            'accept a repeated format',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '|| [ -n "$repeated" ]', ''),
+        ),
+        (
+            'plan the per-file PDFs without their label',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '[ "$WITHOUT_LABEL" = "true" ] || continue ;;\n              docx', 'true ;;\n              docx'),
+        ),
+        (
+            'let the last-listed part win a shared file',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, "jq -r 'reverse | .[].name'", "jq -r '.[].name'"),
+        ),
+        (
+            "let a part's files replace the build job's",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '          cp -a _preview_build/. _preview_merged/\n', '          cp -an _preview_build/. _preview_merged/\n'),
+        ),
+        (
+            'merge without a missing part',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, 'echo "::error::The job for $name uploaded no preview part."\n              exit 1', 'continue'),
+        ),
+        (
+            'upload the merged preview beside the old one',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, 'retention-days: 1\n          overwrite: true', 'retention-days: 1'),
         ),
     ]
 

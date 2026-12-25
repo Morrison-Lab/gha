@@ -145,6 +145,14 @@ inputs:
       `preview:` label that pdf and revealjs otherwise need (gha#2869). docx
       still follows `skip-docx`.
     default: 'false'
+  part:
+    description: >-
+      Set by `preview.yml` under `parallel-formats` (gha#2907); leave it empty
+      otherwise. The name of the part of the preview this job renders. The job
+      then uploads the artifact `pr-preview-part-<part>` and keeps a freeze
+      cache of its own. The part `per-file` renders only the `per-file-formats`
+      pass.
+    default: ''
   per-file-sample-pages:
     description: >-
       Whitespace-separated project-relative pages. When set, the
@@ -743,6 +751,8 @@ runs:
         set -euo pipefail
         Rscript -e "tinytex::tlmgr_install(c('luacolor', 'lua-ul'))"
 
+    # Quarto keeps execute results per format, so under `parallel-formats` each
+    # part saves its own cache, and starts from the shared one when it has none.
     - name: Restore Quarto freeze
       id: restore-freeze
       if: >-
@@ -751,8 +761,11 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
-        key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
         restore-keys: |
+          quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
+          quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.base.ref }}-
+          quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
           quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
           quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.base.ref }}-
           quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
@@ -943,6 +956,7 @@ runs:
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
         REDIRECT_STUBS_SCRIPT: ${{ github.action_path }}/../quarto-publish/redirect-stubs.py
+        SKIP_PROJECT_RENDER: ${{ inputs.part == 'per-file' }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
         PER_FILE_JOBS: ${{ inputs.per-file-jobs }}
         PER_FILE_WITHOUT_LABEL: ${{ inputs.per-file-without-label }}
@@ -974,6 +988,7 @@ runs:
         SETUP_JULIA: ${{ inputs.setup-julia }}
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
+        SKIP_PROJECT_RENDER: ${{ inputs.part == 'per-file' }}
         PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
         PER_FILE_JOBS: ${{ inputs.per-file-jobs }}
         PER_FILE_WITHOUT_LABEL: ${{ inputs.per-file-without-label }}
@@ -1149,7 +1164,7 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
-        key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
 
     - name: Stage site for upload
       if: github.event.action != 'closed'
@@ -1180,6 +1195,8 @@ runs:
     - name: Upload preview artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
-        name: pr-preview-site
+        name: ${{ inputs.part != '' && format('pr-preview-part-{0}', inputs.part) || 'pr-preview-site' }}
         path: _preview_upload/
         retention-days: 1
+        # A re-run of one part uploads under the same name again.
+        overwrite: ${{ inputs.part != '' }}
