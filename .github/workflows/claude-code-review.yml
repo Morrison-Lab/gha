@@ -373,7 +373,7 @@ jobs:
       # automatic pull_request path already gates on same-repo/non-draft/
       # non-bot via the job `if:` below, using the event payload directly.
       # workflow_dispatch carries no such payload (only inputs.pr-number), so
-      # a manual dispatch against a fork or Dependabot PR number would
+      # a manual dispatch against a fork PR number would
       # otherwise run unconditionally. Both real dispatch entry points
       # (claude.yml's trusted-author gate, and the /review-comment path's
       # OWNER/MEMBER/COLLABORATOR check) are already trust-gated upstream of
@@ -381,7 +381,11 @@ jobs:
       # than executing checked-out fork code -- so this isn't closing an
       # active hole, just failing a mistaken manual dispatch fast with a
       # clear message instead of running a review against an unexpected PR.
-      - name: Guard dispatched reviews against fork / Dependabot PRs
+      # A Dependabot PR is not blocked (gha#2840): a dispatched review is how
+      # it gets the clean review of its head that merging needs. The old test
+      # compared `gh`'s author login to `dependabot[bot]`, but `gh` prints a
+      # bot's login as `app/dependabot`, so it never matched.
+      - name: Guard dispatched reviews against fork PRs
         id: dispatch-guard
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -421,9 +425,9 @@ jobs:
           AUTHOR_LOGIN=$(jq -r '.author.login' <<< "$PR_JSON")
           PR_STATE=$(jq -r '.state' <<< "$PR_JSON")
           IS_CLOSED=$(jq -r '.closed' <<< "$PR_JSON")
-          if [[ "$IS_CROSS_REPO" == "true" || "$AUTHOR_LOGIN" == "dependabot[bot]" ]]; then
+          if [[ "$IS_CROSS_REPO" == "true" ]]; then
             echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- fork or Dependabot PR (isCrossRepository=$IS_CROSS_REPO, author=$AUTHOR_LOGIN)."
+            echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- fork PR (isCrossRepository=$IS_CROSS_REPO, author=$AUTHOR_LOGIN)."
           elif [[ "$PR_STATE" == "CLOSED" || "$PR_STATE" == "MERGED" || "$IS_CLOSED" == "true" ]]; then
             echo "blocked=true" >> "$GITHUB_OUTPUT"
             echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- PR is closed or merged (state=$PR_STATE, closed=$IS_CLOSED)."
@@ -2409,7 +2413,7 @@ jobs:
     # Skip (gray) when:
     #   - claude-review was skipped, whatever made its own `if:` false --- a
     #     draft, fork, or bot-authored PR; a dispatch blocked by the
-    #     fork/Dependabot guard; or gather-context having been cancelled
+    #     fork guard; or gather-context having been cancelled
     #   - claude-review was cancelled (the cancel-in-progress race, gha#585)
     #   - quota_exhausted=true (the API rejected the request, either before
     #     any work or part-way through the review -- gha#520)

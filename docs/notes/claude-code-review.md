@@ -228,7 +228,7 @@ of `success` with every post-guard step `skipped`, so nothing about them looks l
 a failure, and their skip notices carry the run URL without matching failure wording.
 The pre-fix classification was `delivered=true reason=no-failure-marker`, which
 is the green-check-no-verdict case the capability exists to close.
-`gemini-code-review.yml`'s dispatch guard posts a skip notice on fork/Dependabot
+`gemini-code-review.yml`'s dispatch guard posts a skip notice on fork
 PRs so delivery classification matches it as well (gha#573).
 CI runs the suite as the `review-delivery` job in `_selftest.yml`, which also
 calls `install-gha-scripts` through two real `uses: ./...` steps: one

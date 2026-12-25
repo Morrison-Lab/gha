@@ -416,6 +416,27 @@ def check_declared_outputs(
     )
 
 
+def check_no_gh_bot_login_compare(workflow_path: pathlib.Path) -> None:
+    """gha#2840: `gh` prints a bot's login as `app/<name>`, never `<name>[bot]`.
+
+    The dispatch guards read the author with `gh pr view --json author`, so a
+    test of that value against `dependabot[bot]` can never be true. No review
+    workflow's script may compare the gh-read login to a `[bot]` name.
+    """
+    paths = sorted(workflow_path.parent.glob("*-code-review.yml"))
+    hits = [
+        f"{path.name}:{lineno}"
+        for path in paths
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if not line.lstrip().startswith("#") and "AUTHOR_LOGIN" in line and "[bot]" in line
+    ]
+    check(
+        bool(paths) and not hits,
+        f"no *-code-review.yml compares gh's author login to a '[bot]' name "
+        f"(gh prints 'app/<name>'); examined {len(paths)} file(s), hits: {hits or 'none'}",
+    )
+
+
 def check_attempt_time_limits(review: dict, workflow_path: pathlib.Path) -> None:
     """gha#2873: a review that hangs must end red, not cancelled.
 
@@ -1346,6 +1367,7 @@ def check_workflow(
     # so only the real workflow is held to this.
     if time_limits:
         check_attempt_time_limits(review, workflow_path)
+        check_no_gh_bot_login_compare(workflow_path)
 
     if FAILURES:
         print(
