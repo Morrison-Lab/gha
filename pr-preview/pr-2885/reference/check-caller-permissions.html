@@ -1706,7 +1706,7 @@ cookieconsent.run({
 <li>An expression whose value the check cannot see, such as <code>${{ matrix.os }}</code>, passes.</li>
 </ul>
 <p><strong>Writers:</strong> when you copy a caller from a private repository into a public one, drop its <code>runs-on</code> line. The default already picks the right runner for each.</p>
-<p><strong>Reviewers:</strong> on a pull request to a public repository that adds a workflow, read what a <code>matrix</code> or another expression in <code>runs-on</code> can hold, since the check does not.</p>
+<p><strong>Reviewers:</strong> on a pull request to a public repository that adds a workflow, read what a <code>matrix</code> or another expression in <code>runs-on</code> can hold, since the check does not. Read a visibility test for its direction too: the check passes <code>!github.event.repository.private &amp;&amp; vars.CI_RUNNER</code>, which picks the wrong runner.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
