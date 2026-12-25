@@ -1144,6 +1144,11 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # The PR body, as check-removed-content.yml passes it to its callers, so a
+    # `removed-content-ok:` line in this repo's own PRs is read (gha#2822).
+    # The token lets a re-run read the current body (gha#2462).
+    env:
+      PR_BODY_TOKEN: ${{ github.token }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -1163,6 +1168,7 @@ jobs:
         uses: ./check-removed-content
         with:
           fail: 'false'
+          pr-body: ${{ github.event.pull_request.body }}
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
   # check-source-credits is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-source-credits@v3` does not resolve until
