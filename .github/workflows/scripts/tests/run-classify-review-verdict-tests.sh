@@ -2296,6 +2296,50 @@ run_test "Unreviewed commits (0) with 'no code changed' remains clean (gha#1010)
 No code changed since the last review; the prior verdict still stands." \
 "true" "ready-for-merge" "0"
 
+# gha#2871: a review of a comment-only commit says "no code changed" about the
+# commit it read. Set aside only when the review names the kind of non-code
+# change and its payload names the head; reviews that saw no diff still fail.
+LDS4310_HEAD="401fa2cdcb3094e97eff3f6e6c2d9cc2dac0f5db"
+LDS4310_PAYLOAD="<!-- review-data: {\"schema_version\": \"1.0\", \"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": []} -->"
+run_test "Comment-only commit described as 'no code changed' stays clean (gha#2871, lds#4310)" "### Prior findings
+
+None. The prior CLEAN verdict still stands, because this commit changes only a comment and the comment is accurate.
+
+### Verdict
+
+**No blocking issues.** I did not rerun the tests, because no code changed. I did not check mergeability.
+
+$LDS4310_PAYLOAD" \
+"true" "ready-for-merge" "1" "$LDS4310_HEAD"
+
+run_test "'no code changed' with no description of the commit still fails closed (gha#2871)" "### Verdict
+
+**No blocking issues.** I did not rerun the tests, because no code changed.
+
+$LDS4310_PAYLOAD" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "Comment-only description without a head to match still fails closed (gha#2871)" "### Verdict
+
+**No blocking issues.** This commit changes only a comment, and no code changed.
+
+$LDS4310_PAYLOAD" \
+"false" "unreviewed-commits-skipped" "1" ""
+
+run_test "Comment-only description does not excuse 'no new diff' (gha#2871)" "### Verdict
+
+**No blocking issues.** This commit changes only a comment. No new diff exists since the last round.
+
+$LDS4310_PAYLOAD" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "Docs-only commit described with 'no code has changed' stays clean (gha#2871)" "### Verdict
+
+**Ready for merge.** The new commit is a docs-only change; no code has changed, so the earlier test run still applies.
+
+$LDS4310_PAYLOAD" \
+"true" "ready-for-merge" "1" "$LDS4310_HEAD"
+
 run_test "Unreviewed commits with payload CLEAN but text 'no new diff' fails closed (gha#965)" "### Verdict
 
 **Ready for merge**

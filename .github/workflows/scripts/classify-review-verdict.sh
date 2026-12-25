@@ -72,7 +72,7 @@ _CORE_PATTERNS = (
     r"no\s+new\s+diff|"
     r"no\s+new\s+content\s+(?:exists|versus|since|in\s+this\s+pr)|"
     r"no\s+new\s+commits|"
-    r"no\s+code\s+(?:has\s+)?changed|"
+    r"(?P<nocode>no\s+code\s+(?:has\s+)?changed)|"
     r"no\s+substantive\s+(?:logic\s+)?changes|"
     r"head\s+has\s+not\s+moved|"
     r"unchanged\s+head|"
@@ -100,7 +100,34 @@ def strip_quoted_strings(src_lines):
 
 _VERDICT_HEADING_RE = re.compile(r'^[ \t]*#{1,6}[ \t]+(\*\*)?verdict\b', re.IGNORECASE)
 
-def _has_no_diff_claim():
+# gha#2871: on Morrison-Lab/lds#4310 a review of one comment-only commit said
+# "I did not rerun the tests, because no code changed" beside "this commit
+# changes only a comment", and its payload named the head. "No code changed"
+# there describes the commit it read, not an empty range. So that one pattern
+# is set aside when the review says what kind of non-code change the commit
+# made and its payload names the head commit; every other no-diff pattern,
+# and "no code changed" in a review without both, still fails closed.
+_NON_CODE_KINDS = (
+    r"(?:comments?|docs?|documentation|prose|wording|whitespace|typos?|"
+    r"changelog(?:\s+fragment)?s?|readme|notes?)"
+)
+_NON_CODE_COMMIT_RE = re.compile(
+    r"(?i)\b(?:"
+    rf"(?:changes|changed|edits|edited|touches|touched|modifies|modified)\s+only\s+(?:a\s+|an\s+|the\s+|one\s+)?{_NON_CODE_KINDS}\b|"
+    rf"only\s+(?:changes|changed|edits|edited|touches|touched|modifies|modified)\s+(?:a\s+|an\s+|the\s+|one\s+)?{_NON_CODE_KINDS}\b|"
+    rf"{_NON_CODE_KINDS}-only\s+(?:commit|change|edit)s?\b"
+    r")"
+)
+
+
+def _non_code_commit_described(head_named):
+    if not head_named:
+        return False
+    stripped = "\n".join(strip_machine_payloads(strip_quoted_strings(strip_code_spans(text.splitlines()))))
+    return bool(_NON_CODE_COMMIT_RE.search(stripped))
+
+
+def _has_no_diff_claim(head_named=False):
     if not text:
         return False
     # Strip fences, blockquotes, HTML comments, code spans, and quoted strings
@@ -118,6 +145,8 @@ def _has_no_diff_claim():
     stripped = "\n".join(target_lines)
     for m in _NO_DIFF_CANDIDATE_RE.finditer(stripped):
         if m.group("determiner") or m.group("noun"):
+            continue
+        if m.group("nocode") and _non_code_commit_described(head_named):
             continue
         return True
     return False
@@ -270,7 +299,7 @@ def record(clean, slug):
             if head_clean and claimed_commit and not (head_clean.lower().startswith(claimed_commit.lower()) or claimed_commit.lower().startswith(head_clean.lower())):
                 # If claimed commit does not match head, fail closed to unreviewed-commits-skipped.
                 clean, slug = "false", "unreviewed-commits-skipped"
-            elif _has_no_diff_claim():
+            elif _has_no_diff_claim(head_named=bool(head_clean and claimed_commit)):
                 # Even if claimed commit matches head_clean (or head_sha/claimed_commit is missing),
                 # fail closed if the verdict section explicitly claims no new diff while unreviewed commits exist (gha#965).
                 clean, slug = "false", "unreviewed-commits-skipped"
