@@ -2340,6 +2340,20 @@ run_test "Docs-only commit described with 'no code has changed' stays clean (gha
 $LDS4310_PAYLOAD" \
 "true" "ready-for-merge" "1" "$LDS4310_HEAD"
 
+run_test "Whitespace-only commit with mixed-case 'No Code Changed' stays clean (gha#2871)" "### Verdict
+
+**No blocking issues.** The commit touches only whitespace. No Code Changed, so the earlier run still applies.
+
+$LDS4310_PAYLOAD" \
+"true" "ready-for-merge" "1" "$LDS4310_HEAD"
+
+run_test "Comment-only description with a payload naming another commit still fails closed (gha#2871)" "### Verdict
+
+**No blocking issues.** This commit changes only a comment, and no code changed.
+
+<!-- review-data: {\"schema_version\": \"1.0\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": []} -->" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
 run_test "Unreviewed commits with payload CLEAN but text 'no new diff' fails closed (gha#965)" "### Verdict
 
 **Ready for merge**
