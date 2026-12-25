@@ -81,6 +81,7 @@ def edit(repo):
     (FIX.replace("https", "http"), ["errata"], 1, "Cannot read this line"),
     (FIX.replace("[Sets]", "[Sets [1]]"), ["errata"], 1, "Cannot read this line"),
     (FIX.replace(" the sign was wrong.", ""), ["errata"], 1, "Cannot read this line"),
+    (f"{FIX}\nx\u2028Errata: junk", ["errata"], 1, "Cannot read this line"),
     # It reads a comment or a code block too, but not a line that opens one.
     (f"{FIX}\n<!--\nErrata: [Page](url): what changed.\n-->", ["errata"], 1, "in a comment or a code block"),
     (f"{FIX}\n```\n{FIX}\n```", ["errata"], 1, "in a comment or a code block"),

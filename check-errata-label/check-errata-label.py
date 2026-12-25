@@ -86,7 +86,8 @@ class Lines(NamedTuple):
 
 def errata_lines(body: str) -> Lines:
     """The description's ``Errata:`` lines, with those in comments and code apart."""
-    body = body.replace("\r\n", "\n")
+    # splitlines, as in errata.py, ends a line at a lone carriage return too.
+    body = "\n".join(body.splitlines())
     shown = mdmask.replace_comments(body, lambda comment: "\n" * comment.count("\n"))
     found, fence = Lines([], [], [], []), ""
     for raw, line in zip(body.split("\n"), shown.split("\n")):

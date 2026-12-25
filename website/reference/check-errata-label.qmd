@@ -101,7 +101,8 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 ```yaml
 # Copy to .github/workflows/check-errata-label.yml in a course site that has a
 # Corrections page. Blocking check: a PR that edits a published page either
-# has the `errata` label and an "Errata: [Page](https://...): what changed."
+# has the `errata` label and an
+# "Errata: [Page](https://morrison-lab.github.io/...): what changed."
 # line in its description, or says "Errata: none: <reason>" there.
 # `edited`, `labeled` and `unlabeled` run it again when those change.
 # Needs contents: read and pull-requests: read.
