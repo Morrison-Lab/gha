@@ -72,16 +72,20 @@ The check reports five mistakes:
 
 The check also lists each heading and div title that holds the word "and",
 which often means that the section covers two topics
-(psw, ["Give each heading one topic"](https://morrison-lab.github.io/psw/chapters/paper-organization.html#and-in-headings)).
-The list never fails the check, because only a reader can tell whether a pair is one unit.
+(psw, ["Give each heading one topic"][and-rule]).
+The list never fails the check,
+because only a reader can tell whether a pair is one unit.
 It goes to the job summary and the log, not to an annotation,
 because `annotation-gate` fails a pull request on a notice.
-So the pull request page does not show the list, and a reader opens the run to see it.
+So the pull request page does not show the list,
+and a reader opens the run to see it.
 Strong cases come first:
 
-- a comma before the "and" in a title of two parts, as in "Entailment, and its failure";
+- a comma before the "and" in a title of two parts,
+  as in "Entailment, and its failure";
 - a preposition after the "and", as in "In papers and in talks";
-- a word such as "how", "what", or "why" after the "and", as in "Say what changed and why";
+- a word such as "how", "what", or "why" after the "and",
+  as in "Say what changed and why";
 - two actions, as in "Fitting and scoring models".
 
 Every other "and", such as one between two nouns, is a weak case.
@@ -94,6 +98,8 @@ both end in "ing" with at least three letters before it,
 so it lists "Missing completely at random and missing at random" as strong.
 Put `<!-- check-and-in-titles: allow: <reason> -->` on a title's line
 to leave it out of this list and keep the other rules on it.
+
+[and-rule]: https://morrison-lab.github.io/psw/chapters/paper-organization.html#and-in-headings
 
 ## Titles read
 
