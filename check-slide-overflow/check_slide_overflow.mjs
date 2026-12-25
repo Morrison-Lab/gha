@@ -83,7 +83,7 @@ async function findDecks(dir, suffix, root = dir) {
 }
 
 // Measures every slide of one deck. Returns { slides, untypeset } or { error },
-// where `untypeset` is { total, left }, the counts from waitForMath.
+// where `untypeset` holds the counts from waitForMath.
 async function measureDeck(browser, baseUrl, relPath) {
   const page = await browser.newPage({ viewport: VIEWPORT });
   try {
@@ -94,6 +94,7 @@ async function measureDeck(browser, baseUrl, relPath) {
       .catch(() => false);
     if (!ready) return { error: 'reveal.js never became ready, so the slides could not be measured' };
     const untypeset = await waitForMath(page);
+    if (untypeset.stuck) return { error: 'MathJax did not finish typesetting in time, so the slides could not be measured' };
     if (untypeset.left > 0 && untypeset.left === untypeset.total) {
       return { error: `none of its ${untypeset.total} formula(s) was typeset, so the slides could not be measured` };
     }
@@ -108,28 +109,38 @@ async function measureDeck(browser, baseUrl, relPath) {
 }
 
 // reveal.js is ready before its math plugin has loaded MathJax or KaTeX, and a
-// formula that is not typeset yet has no width to measure. Pandoc writes each
-// formula as `\(...\)` or `\[...\]` in a `span.math`, and MathJax and KaTeX
-// replace that text, also for a formula they cannot read. So wait until none is
-// left. MathJax 2 replaces the text before it typesets, so wait for its queue
-// too. Returns how many formulas the deck has, and how many are left as TeX.
+// formula that is not typeset yet has no width to measure. Pandoc puts each
+// formula in a `span.math`, and either library changes what is inside, also for
+// a formula it cannot read. So a formula that still reads as it does in the
+// deck's file is not typeset, whichever library the deck uses. A deck that
+// loads neither has nothing to wait for. MathJax 2 changes a formula before it
+// typesets it, so wait for its queue too.
+// Returns how many formulas the deck has, how many are left as TeX, and whether
+// MathJax 2's queue is still running.
 async function waitForMath(page) {
-  const count = () => {
+  const deadline = Date.now() + MATH_TIMEOUT_MS;
+  const source = await page.evaluate(async () => {
+    const file = new DOMParser().parseFromString(await (await fetch(location.href)).text(), 'text/html');
+    const loadsMath = [...file.scripts].some((script) => /\b(mathjax|katex)\b/i.test(`${script.src} ${script.text}`));
+    return loadsMath ? [...file.querySelectorAll('span.math:is(.inline, .display)')].map((f) => f.innerHTML) : [];
+  });
+  if (source.length === 0) return { total: 0, left: 0, stuck: false };
+  const count = (raw) => {
     const formulas = [...document.querySelectorAll('.slides span.math:is(.inline, .display)')];
-    const isTex = (node) => node.nodeType === Node.TEXT_NODE && /^\s*\\[([]/.test(node.data);
-    return { total: formulas.length, left: formulas.filter((f) => [...f.childNodes].some(isTex)).length };
+    return { total: formulas.length, left: formulas.filter((f) => raw.includes(f.innerHTML)).length };
   };
-  await page.waitForFunction(`(${count})().left === 0`, null, { timeout: MATH_TIMEOUT_MS }).catch(() => {});
-  const queueDone = await page.evaluate((timeout) => {
+  await page
+    .waitForFunction(`(${count})(${JSON.stringify(source)}).left === 0`, null, { timeout: MATH_TIMEOUT_MS })
+    .catch(() => {});
+  const stuck = await page.evaluate((timeout) => {
     const hub = window.MathJax?.Hub;
-    if (!hub) return true;
+    if (!hub) return false;
     return Promise.race([
-      new Promise((resolve) => hub.Queue(() => resolve(true))),
-      new Promise((resolve) => setTimeout(resolve, timeout, false)),
+      new Promise((resolve) => hub.Queue(() => resolve(false))),
+      new Promise((resolve) => setTimeout(resolve, timeout, true)),
     ]);
-  }, MATH_TIMEOUT_MS);
-  const { total, left } = await page.evaluate(count);
-  return { total, left: queueDone ? left : total };
+  }, Math.max(deadline - Date.now(), 1000));
+  return { ...(await page.evaluate(count, source)), stuck };
 }
 
 // Runs in the page.
@@ -240,7 +251,8 @@ async function measureSite(browser, siteDir, decks) {
       if (result.error) errors.push({ deck, message: result.error });
       else {
         measured[deck] = result.slides;
-        if (result.untypeset.left > 0) partial.push({ deck, ...result.untypeset });
+        const { left, total } = result.untypeset;
+        if (left > 0) partial.push({ deck, left, total });
       }
     }
   } finally {
@@ -249,7 +261,7 @@ async function measureSite(browser, siteDir, decks) {
   return { measured, errors, partial };
 }
 
-async function writeSummary(findings, deckCount, slideCount, baselineDir) {
+async function writeSummary(findings, { errors, partial }, deckCount, slideCount, baselineDir) {
   const path = process.env.GITHUB_STEP_SUMMARY;
   if (!path) return;
   const scope = baselineDir ? ' new or larger than on the published site' : '';
@@ -273,6 +285,11 @@ async function writeSummary(findings, deckCount, slideCount, baselineDir) {
       const block = escapeCell(f.tallestBlock ?? '');
       lines.push(`| ${where} | ${title} | ${f.height}px / ${f.limit}px | ${was} | ${block} ${f.tallest}px |`);
     }
+  }
+  if (findings.length > 0) lines.push('');
+  for (const { deck, message } of errors) lines.push(`- Not checked: ${escapeCell(deck)}: ${escapeCell(message, 300)}`);
+  for (const { deck, left, total } of partial) {
+    lines.push(`- Partly checked: ${escapeCell(deck)}: ${left} of ${total} formula(s) not typeset`);
   }
   await appendFile(path, `${lines.join('\n')}\n`);
 }
@@ -321,6 +338,9 @@ async function main() {
   for (const { deck, left, total } of current.partial) {
     console.log(`check-slide-overflow: ${left} of ${total} formula(s) in ${deck} were not typeset, so their width was not checked`);
   }
+  for (const { deck, left, total } of baseline?.partial ?? []) {
+    console.log(`check-slide-overflow: ${left} of ${total} formula(s) in the baseline of ${deck} were not typeset, so an old overflow can be reported as new`);
+  }
 
   // A baseline deck that could not be measured has nothing to compare against;
   // left in, every overflowing slide of it would read as new. Skip it instead.
@@ -342,7 +362,7 @@ async function main() {
     `check-slide-overflow: measured ${slideCount} slide(s) in ${Object.keys(current.measured).length} deck(s); ` +
       `${findings.length} finding(s)${args.baselineDir ? ' newly or by more than before' : ''}.`,
   );
-  await writeSummary(findings, Object.keys(current.measured).length, slideCount, args.baselineDir);
+  await writeSummary(findings, current, Object.keys(current.measured).length, slideCount, args.baselineDir);
   if (args.report) {
     const skipped = (baseline?.errors ?? []).map(({ deck }) => deck);
     await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, partial: current.partial, skipped, growth: args.growth, baseline: Boolean(args.baselineDir) }, null, 2));

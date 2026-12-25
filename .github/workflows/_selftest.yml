@@ -4026,7 +4026,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jq -e '[.errors[].deck] == ["untypeset-slides.html"]
+          jq -e '[.errors[].deck] == ["katex-slides.html", "mathjax-slides.html"]
             and .partial == [{"deck": "partial-slides.html", "total": 2, "left": 1}]' \
             "$RUNNER_TEMP/slide-overflow.json"
       - name: Check slide overflow against itself as baseline (expect success)

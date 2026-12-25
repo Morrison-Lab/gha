@@ -1,8 +1,8 @@
 // The body of check-slide-overflow's pull request comment: a table of
-// findings, then the decks that could not be measured, in full or in part, or compared. The
-// all-clear line is written only when there is none of these, and says only what
-// the check compared: newly overflowing slides when there was a baseline, and
-// every overflowing slide when there was not.
+// findings, then the decks that could not be measured, in full or in part, or
+// compared. The all-clear line is written only when there is none of these, and
+// says only what the check compared: newly overflowing slides when there was a
+// baseline, and every overflowing slide when there was not.
 import { escapeCell } from '../check-common/escape_cell.mjs';
 
 export const MARKER = '<!-- check-slide-overflow -->';
