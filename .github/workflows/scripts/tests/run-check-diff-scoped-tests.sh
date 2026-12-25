@@ -343,7 +343,70 @@ d=$(make_real_clean_repo)
 rc=$(run "$d" origin/main)
 [ "$rc" = 1 ] && ok "a second function in one file is a finding (1)" \
               || bad "one-function check" "expected 1, got $rc"
+# The branch changed pair.sh and no .qmd, so lint-qmd has nothing to lint.
+grep -q 'lint-qmd .*OK (no .qmd file changed)' /tmp/dsout \
+  && ok "lint-qmd ignores a changed file that is not .qmd" \
+  || bad "lint-qmd filter" "expected the no-.qmd OK line: $(grep lint-qmd /tmp/dsout | head -1)"
 rm -rf "$d"
+
+# 17. lint-qmd (gha#2882): with no .qmd changed it passes without the tool,
+#     since there is nothing to lint.
+d=$(make_real_clean_repo)
+rc=$(run "$d" origin/main)
+grep -q 'lint-qmd .*OK (no .qmd file changed)' /tmp/dsout \
+  && ok "lint-qmd passes with no .qmd changed" \
+  || bad "lint-qmd no qmd" "expected the no-.qmd OK line: $(grep lint-qmd /tmp/dsout | head -1)"
+rm -rf "$d"
+
+# 18. A changed .qmd with no lint-qmd in the tree is unavailable, never a pass.
+d=$(make_real_clean_repo)
+( cd "$d"; printf 'Short line.\n' > page.qmd; git add -A; git commit -qm page ) >/dev/null 2>&1
+rc=$(run "$d" origin/main)
+grep -q 'lint-qmd .*SKIP' /tmp/dsout && [ "$rc" = 3 ] \
+  && ok "a changed .qmd without lint-qmd is unavailable (3)" \
+  || bad "lint-qmd absent" "expected SKIP and 3, got $rc: $(grep lint-qmd /tmp/dsout | head -1)"
+rm -rf "$d"
+
+# 20. lint-qmd present but its packages not installed is unavailable too.
+d=$(make_real_clean_repo)
+(
+  cd "$d"
+  mkdir -p lint-qmd
+  cp "$REPO_ROOT"/lint-qmd/*.mjs "$REPO_ROOT"/lint-qmd/package.json lint-qmd/
+  printf 'Short line.\n' > page.qmd
+  git add -A; git commit -qm page
+) >/dev/null 2>&1
+rc=$(run "$d" origin/main)
+grep -q 'lint-qmd .*UNAVAILABLE' /tmp/dsout && [ "$rc" = 3 ] \
+  && ok "lint-qmd without its packages is unavailable (3)" \
+  || bad "lint-qmd no packages" "expected UNAVAILABLE and 3, got $rc: $(grep lint-qmd /tmp/dsout | head -1)"
+rm -rf "$d"
+
+# 19. A changed .qmd with a line past 80 columns is a finding (1), as CI's
+#     lint-qmd job reports it. Needs node and lint-qmd's own node_modules;
+#     the selftest job installs them, and a local run without them says so.
+if command -v node >/dev/null 2>&1 && [ -d "$REPO_ROOT/lint-qmd/node_modules/markdownlint" ]; then
+  d=$(make_real_clean_repo)
+  (
+    cd "$d"
+    mkdir -p lint-qmd
+    cp "$REPO_ROOT"/lint-qmd/*.mjs "$REPO_ROOT"/lint-qmd/package.json lint-qmd/
+    cp "$REPO_ROOT"/lint-qmd/.markdownlint* lint-qmd/ 2>/dev/null || true
+    ln -s "$REPO_ROOT/lint-qmd/node_modules" lint-qmd/node_modules
+    printf 'lint-qmd/node_modules\n' >> .gitignore
+    # MD013 skips a line with no space past column 80, so this one has several.
+    long="This sentence runs well past eighty columns so that markdownlint reports MD013 here and then keeps going on for a while."
+    printf '# Page\n\n%s\n' "$long" > page.qmd
+    git add -A; git commit -qm long
+  ) >/dev/null 2>&1
+  rc=$(run "$d" origin/main)
+  grep -q 'MD013' /tmp/dsout && [ "$rc" = 1 ] \
+    && ok "a long .qmd line is a lint-qmd finding (1)" \
+    || bad "lint-qmd finding" "expected MD013 and 1, got $rc: $(grep -E 'lint-qmd|MD013' /tmp/dsout | head -3)"
+  rm -rf "$d"
+else
+  printf 'NOTE: case 19 not run: needs node and npm install in lint-qmd/\n'
+fi
 
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

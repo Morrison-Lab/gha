@@ -53,6 +53,20 @@ These cases are left out on purpose:
   and the inserted run must hold no negation such as `not`.
   A missing line of fewer than four words is always reported,
   since a short run of words turns up inside unrelated longer lines by chance.
+- **Lines that combine both sides' edits.**
+  When both sides rewrote the same line,
+  the merge's line can hold both edits and match neither side's version.
+  For example, one side changes a link in a line
+  and the other side replaces the typed number in that line with inline code.
+  The check merges the two versions itself, word by word,
+  starting from the merge base's line.
+  It leaves the line out when the merge's version of that line
+  is exactly the result.
+  The check pairs old and new lines by position,
+  so it may still report a combined line in three cases:
+  - no unchanged word stands between the two edits;
+  - a side also added or removed a line directly next to that line;
+  - a side renamed the file.
 
 ## Where findings go
 
@@ -69,6 +83,22 @@ A merge whose objects git cannot read,
 such as a file blob or tree missing from an incomplete clone,
 is skipped with a warning rather than read as empty,
 since an empty file would make every line either side added there look dropped.
+
+## Allowing a drop
+
+If a drop is intended,
+write its reason in the message of a later commit on the branch,
+on a line of its own:
+
+```text
+merge-drop-ok: 1a2b3c4d5e6f The other side removed the paragraph this link was in.
+```
+
+The commit ID is the merge's, as the report prints it, with at least seven characters.
+A marker with no ID, or with no reason, is ignored.
+The drops of that merge stay in the job summary, with the reason,
+and no longer raise a warning or fail the check.
+Drops from other merges are still reported.
 
 ## Inputs
 

@@ -17,8 +17,8 @@ inputs:
   ignore:
     description: >-
       Comma/newline-separated pages, menu names, or section names that only
-      one of the two lists has by design. An entry outside every menu and
-      section, such as Home, is never compared.
+      one of the two lists has by design. A page outside every menu and
+      section is compared as a top-level page; Home never is.
     default: ''
   fail:
     description: >-

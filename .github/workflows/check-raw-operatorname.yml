@@ -31,9 +31,23 @@ on:
           Comma/newline-separated glob patterns (relative paths) to skip.
         type: string
         default: ''
+      macros-file:
+        description: >-
+          Path of the macros file that names the operators, for the names
+          typed in a font, such as `\text{Var}`. When the default path does
+          not exist, only `\operatorname` is checked.
+        type: string
+        default: 'latex-macros/macros.qmd'
+      submodules:
+        description: >-
+          Passed to actions/checkout as its submodules input ('true',
+          'recursive' or 'false'), so a macros submodule is available for
+          `macros-file`.
+        type: string
+        default: 'false'
       fail:
         description: >-
-          Fail the workflow when a raw operatorname is found in math (else
+          Fail the workflow when a raw operator name is found in math (else
           non-blocking). Defaults to true.
         type: boolean
         default: true
@@ -50,6 +64,7 @@ jobs:
         with:
           # Full history so PR runs can diff added lines against the base.
           fetch-depth: 0
+          submodules: ${{ inputs.submodules }}
 
       - name: Check raw operatorname in math
         uses: Morrison-Lab/gha/check-raw-operatorname@v3
@@ -58,6 +73,7 @@ jobs:
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
+          macros-file: ${{ inputs.macros-file }}
           fail: ${{ inputs.fail }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.

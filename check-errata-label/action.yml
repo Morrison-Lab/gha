@@ -2,8 +2,8 @@ name: Check that corrections carry the errata label
 description: >-
   Fails a pull request that edits a published page and does not say whether
   it corrects an error. A correction needs the `errata` label and an
-  `Errata: [Page](https://...): what changed.` line in the description, which
-  a site's Corrections page is built from. Any other edit needs
+  `Errata: [Page](https://morrison-lab.github.io/...): what changed.`
+  line in the description, which a site's Corrections page is built from. Any other edit needs
   `Errata: none: <reason>` (gha#2527). A new page, moved text, and a change to
   links or line breaks alone are not edits. Blocking by default.
 inputs:

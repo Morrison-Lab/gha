@@ -194,10 +194,27 @@ def main() -> int:
             failures += 1
             print(f"::error::FAIL: {desc}")
             print(f"  exit={result.returncode} outputs={outputs!r} stderr={result.stderr!r}")
+    # gha#2855: a link comment that fails to post must fail the job, after
+    # the steps that follow it have run.
+    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["deploy"]["steps"]
+    ids = [s.get("id") for s in steps]
+    gate = next((s for s in steps if "steps.link-comment.outcome == 'failure'" in str(s.get("if", ""))), None)
+    link_ok = (
+        "link-comment" in ids
+        and gate is not None
+        and steps.index(gate) > ids.index("link-comment")
+        and "always()" in str(gate.get("if"))
+        and "exit 1" in str(gate.get("run", ""))
+    )
+    if link_ok:
+        print("ok: a link comment that fails to post fails the job")
+    else:
+        failures += 1
+        print("::error::FAIL: no later step fails the job when the link comment fails")
     if failures:
-        print(f"::error::{failures} of {len(CASES) + 7} cases failed")
+        print(f"::error::{failures} of {len(CASES) + 8} cases failed")
         return 1
-    print(f"All {len(CASES) + 7} cases passed.")
+    print(f"All {len(CASES) + 8} cases passed.")
     return 0
 
 

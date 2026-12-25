@@ -1055,6 +1055,9 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.x'
+      # Case 19 runs the real lint-qmd, which needs its markdownlint (gha#2882).
+      - name: Install lint-qmd's packages
+        run: npm ci --prefix lint-qmd --no-audit --no-fund
       # The suite builds throwaway git repos and stubs each wrapped check, so
       # it needs no network, no typos binary, and no fixture in this tree.
       - name: Run check-diff-scoped unit tests
@@ -1333,6 +1336,9 @@ jobs:
       - name: Run structured-verdict schema tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-structured-verdict-tests.sh
+      - name: Run review-session home tests (gha#2824)
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-job-home-tests.sh
       - name: Run parse-workflow-ref fixture tests
         shell: bash
         run: bash .github/actions/parse-workflow-ref/tests/run-tests.sh
@@ -4808,7 +4814,7 @@ jobs:
           # closing line) would make the range run past the intended block.
           # That can only produce a false *failure* here, never a false pass,
           # so a red run from this cause is debuggable by fetching $url by hand.
-          upstream=$(curl -fsSL "$url" | sed -n '/const SENSITIVE_PATHS/,/];/p' | grep -oP '"\K[^"]+(?=")' | sort)
+          upstream=$(curl -fsSL --retry 5 --retry-all-errors "$url" | sed -n '/const SENSITIVE_PATHS/,/];/p' | grep -oP '"\K[^"]+(?=")' | sort)
           local=$(grep -oP 'for cfg in \K.*(?=; do)' .github/workflows/claude.yml | tr ' ' '\n' | sort)
           if [ "$upstream" != "$local" ]; then
             echo "::error::claude.yml's SENSITIVE_PATHS mirror is out of sync with claude-code-action@${sha}."

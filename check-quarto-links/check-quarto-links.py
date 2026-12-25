@@ -26,6 +26,12 @@ Design notes:
   it, however deeply nested, and not from the subfile's own directory. A
   link must resolve from every page that renders it: the file itself unless
   it is ``_``-prefixed, plus each page that includes it.
+- **Includes too.** A rendered page, or a file it includes, that includes a
+  file git does not hold is reported. Quarto reads includes before the
+  ``pre-render`` scripts run, so a page that includes a generated, git-ignored
+  file renders where the generator has run once, and fails on a fresh checkout
+  (Morrison-Lab/ai-config#4848). An include that reaches into a submodule is
+  not checked, since the submodule may not be checked out.
 - **Root-relative links** (``/about.qmd``) resolve against the Quarto
   project directory: the nearest ancestor holding ``_quarto.yml`` (or
   ``_quarto.yaml``), else the repository root.
@@ -258,6 +264,9 @@ _HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M
 
 def heading_auto_id(title: str) -> str:
     """Pandoc's auto identifier for a heading (an approximation: the word class is Unicode-aware)."""
+    # Pandoc leaves an HTML comment out of the id (gha#2852). A heading is one
+    # line, but DOTALL keeps the pattern right for a comment with a newline.
+    title = re.sub(r"<!--.*?-->", "", title, flags=re.DOTALL)
     title = re.sub(r"\{[^{}]*\}\s*$", "", title)
     title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)
     title = re.sub(r"[*`$]", "", title).lower()
@@ -394,6 +403,55 @@ def render_contexts(
                     seen.add(inc)
                     stack.append(inc)
     return contexts
+
+
+# Quarto expands includes in these; a plain .md may only quote one.
+INCLUDING_EXTENSIONS = (".qmd", ".rmd")
+_SUBMODULE_PATH_RE = re.compile(r"^\s*path\s*=\s*(.+?)\s*$", re.M)
+
+
+def find_missing_includes(
+    root: Path,
+    files: Sequence[str],
+    all_tracked: Set[str],
+    partials: Sequence["re.Pattern[str]"] = (),
+) -> List[Finding]:
+    """Includes, in what a page renders, of a file git does not hold."""
+    texts: Dict[str, str] = {}
+    for rel in files:
+        try:
+            texts[os.path.normpath(rel)] = (root / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+    try:
+        gitmodules = (root / ".gitmodules").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        gitmodules = ""
+    submodules = tuple(p + "/" for p in _SUBMODULE_PATH_RE.findall(gitmodules))
+    base = os.path.realpath(root)
+
+    def in_git(inc: str) -> bool:
+        """Whether git holds ``inc``, through a symbolic link such as ``acc -> .`` too."""
+        real = os.path.relpath(os.path.realpath(root / inc), base).replace(os.sep, "/")
+        return any(p in all_tracked or p.startswith(submodules + ("..",)) for p in (inc, real))
+
+    pages = {f: t for f, t in texts.items() if f.lower().endswith(INCLUDING_EXTENSIONS)}
+    contexts = render_contexts(pages, root, partials)
+    findings = []
+    for rel, text in pages.items():
+        for number, line in enumerate(text.split("\n"), start=1):
+            # Quarto expands an include only where it is alone on its line, and there it
+            # expands one inside a code fence or an HTML comment too: a missing file
+            # named there stops the render (measured 2026-12-25). So neither is masked.
+            if not _INCLUDE_RE.fullmatch(line.strip()):
+                continue
+            for doc_dir in sorted(contexts.get(rel, ())):
+                missing = [inc for inc in include_targets(rel, line, doc_dir, root, all_tracked)
+                           if not in_git(inc)]
+                findings += [Finding(rel, number, inc, doc_dir.as_posix()) for inc in missing]
+                if missing:
+                    break
+    return findings
 
 
 def find_dead_links(
@@ -590,6 +648,13 @@ def main() -> int:
             "includes, since Quarto never renders them: " + ", ".join(skipped)
         )
     level = "error" if fail else "warning"
+    missing = find_missing_includes(Path("."), files, all_tracked, partials)
+    for f in missing:
+        print(
+            f"::{level} file={diffscope.escape_property(f.path)},line={f.line},title=Include of a file not in git::"
+            f"{_escape_annotation(f.target)} is missing or git-ignored, so the page fails to render on a fresh "
+            "checkout. Commit the file. If a script writes it, keep the script as a pre-render refresh."
+        )
     for f in findings:
         if f.fragment and f.base.startswith(("https://", "http://")):
             print(
@@ -620,6 +685,10 @@ def main() -> int:
                     fh.write(f"| `{f.path}` | {f.line} | `{f.target}` |\n")
             else:
                 fh.write(f"None found in {len(files)} file(s).\n")
+    if missing:
+        print(f"{len(missing)} include(s) of a file that git does not hold.")
+        if not findings:
+            return 1 if fail else 0
     if findings:
         print(
             f"{len(findings)} link(s) to missing pages. Point each at the page's "
@@ -627,7 +696,7 @@ def main() -> int:
             "('Unable to resolve link target'), so the render stays green."
         )
         return 1 if fail else 0
-    print("No links to missing pages.")
+    print("No links to missing pages, and no include of a file that git does not hold.")
     return 0
 
 

@@ -10,12 +10,18 @@ merged without either never reaches that page (gha#2527).
 
 A PR that edits a page needs one of these in its description:
 
-- ``Errata: [Page title](https://.../page.html): what changed.`` for each
-  corrected page, with the label;
+- ``Errata: [Page title](https://morrison-lab.github.io/<site>/<page>.html):
+  what changed.`` for each corrected page, with the label;
 - ``Errata: none: <reason>``, such as "none: a reworded explanation", without it.
 
 The label and an ``Errata:`` line go together, so a PR with only one of them
 fails whatever it changes.
+
+csci201's ``tools/errata.py`` builds the Corrections page, and one line that it
+cannot read stops the update for every site (gha#2860). So a correction has to
+have the one form that script reads: no bullet, no bold, and a page on
+``morrison-lab.github.io``. The script also reads comments and code blocks, so a
+labeled PR cannot have an ``Errata:`` line in one.
 
 What is not an edit: a new page, a deleted page, text that moves to another
 file, a link whose text stays, a comment, and a change in the line breaks or
@@ -57,13 +63,16 @@ DEFAULT_CONTENT_PATHS = "chapters/**/*.qmd"
 DEFAULT_LABEL = "errata"
 _DEFAULT_FAIL = True
 
-ERRATA_RE = re.compile(r"^\s*(?:[-*]\s+)?(?:\*\*)?Errata(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$", re.I | re.M)
-CORRECTION_RE = re.compile(r"\[.+?\]\(https?://[^)\s<>]+\):\s*\S")
+ERRATA_RE = re.compile(r"\s*(?:[-*]\s+)?(?:\*\*)?Errata(?:\*\*)?:(?:\*\*)?\s*(.*)", re.I)
+# The lines that csci201's tools/errata.py reads (BARE_RE there), and the only
+# form it accepts (LINE_RE there), less a URL that still has a placeholder.
+READ_RE = re.compile(r"Errata:", re.I)
+CORRECTION_RE = re.compile(r"Errata:\s*\[[^\]]+\]\(https://morrison-lab\.github\.io/[^\s)<>]+\):\s*\S")
 NONE_RE = re.compile(r"none\b[\s:;,.()–—-]*(.*)", re.I)
 # A slide or page break changes the layout, not what the page says.
 BREAK_RE = re.compile(r"\{\{<\s*(?:slide|page)break\s*>\}\}")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s>\"']+)[^>]*>\}\}")
-FORM = "Errata: [Page title](https://<site>/<page>.html): what changed."
+FORM = "Errata: [Page title](https://morrison-lab.github.io/<site>/<page>.html): what changed."
 
 
 class Lines(NamedTuple):
@@ -72,30 +81,35 @@ class Lines(NamedTuple):
     corrections: List[str]
     reasons: List[str]
     unclear: List[str]
+    hidden: List[str]  # in a comment or code, where the Corrections page still reads it
 
 
 def errata_lines(body: str) -> Lines:
-    """The description's ``Errata:`` lines, without those in comments and code."""
-    kept, fence = [], ""
-    for line in mdmask.replace_comments(body.replace("\r\n", "\n")).split("\n"):
+    """The description's ``Errata:`` lines, with those in comments and code apart."""
+    # splitlines, as in errata.py, ends a line at a lone carriage return too.
+    body = "\n".join(body.splitlines())
+    shown = mdmask.replace_comments(body, lambda comment: "\n" * comment.count("\n"))
+    found, fence = Lines([], [], [], []), ""
+    for raw, line in zip(body.split("\n"), shown.split("\n")):
+        raw = raw.strip()
         mark = mdmask.FENCE_RE.match(line)
+        match = None if fence or mark else ERRATA_RE.match(line)
         if fence:
             if mark and mark.group(1).startswith(fence):
                 fence = ""
         elif mark:
             fence = mark.group(1)
-        else:
-            kept.append(line)
-    found = Lines([], [], [])
-    for text in ERRATA_RE.findall("\n".join(kept)):
-        text = text.strip()
-        none = NONE_RE.match(text)
-        if CORRECTION_RE.match(text):
-            found.corrections.append(text)
+        if not match:
+            if READ_RE.match(raw):
+                found.hidden.append(raw)
+            continue
+        none = NONE_RE.match(match.group(1))
+        if CORRECTION_RE.match(raw):
+            found.corrections.append(raw)
         elif none and re.search(r"[A-Za-z]{3}", none.group(1)):
-            found.reasons.append(text)
+            found.reasons.append(raw)
         else:
-            found.unclear.append(text)
+            found.unclear.append(raw)
     return found
 
 
@@ -195,8 +209,8 @@ def edited_pages(base: str, content: list, ignores: list) -> Optional[List[str]]
 def problem(pages: List[str], lines: Lines, labeled: bool, label: str) -> str:
     """What the PR lacks, or "" when the label and the description agree."""
     if lines.unclear:
-        return (f"Cannot read this line of the description: 'Errata: {lines.unclear[0]}'. Write "
-                f"'{FORM}' for a corrected error, or 'Errata: none: <reason>'")
+        return (f"Cannot read this line of the description: '{lines.unclear[0]}'. Write "
+                f"'{FORM}', with no bullet or bold, for a corrected error, or 'Errata: none: <reason>'")
     if lines.corrections and lines.reasons:
         return "The description both lists a correction and says 'Errata: none'. Keep the one that is true"
     if lines.corrections and not labeled:
@@ -204,6 +218,9 @@ def problem(pages: List[str], lines: Lines, labeled: bool, label: str) -> str:
     if labeled and not lines.corrections:
         return (f"The PR has the '{label}' label, but its description lists no correction. Add '{FORM}' "
                 "for each corrected page, or take the label off")
+    if labeled and lines.hidden:
+        return (f"The Corrections page reads this line of the description too, though it is in a comment or "
+                f"a code block: '{lines.hidden[0]}'. Remove it")
     if pages and not lines.corrections and not lines.reasons:
         shown = ", ".join(pages[:3]) + (f" and {len(pages) - 3} more" if len(pages) > 3 else "")
         return (f"This PR edits published pages ({shown}) and does not say whether it corrects an error. "

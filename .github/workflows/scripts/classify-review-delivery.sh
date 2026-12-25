@@ -80,7 +80,7 @@ MARKERS=(
 )
 
 # That last marker is the self-mod and dispatch-guard skip (including Gemini's
-# dispatch-guard skip on fork/Dependabot PRs, gha#573), and it is the one this list
+# dispatch-guard skip on fork PRs, gha#573), and it is the one this list
 # most easily omits, because nothing about it looks like a failure: the job reports
 # `success` and every step after the guard simply reads `skipped`.
 # `build-self-review-skip-notice.sh` and `gemini-code-review.yml` post it when a

@@ -203,10 +203,51 @@ run_check serial-comma    check-serial-comma/check-serial-comma.py       python_
 run_check one-function    check-one-function-per-file/check-one-function-per-file.py python_available \
   "INPUT_BASE_REF=$base_ref" "INPUT_FAIL=true"
 
+# CI's lint-qmd job lints every tracked .qmd with markdownlint, MD013 at 80
+# columns, and this wrapper used to leave it to CI (gha#2882). It is a
+# whole-file lint rather than a diff-scoped check, so it runs here on the .qmd
+# files the branch changes; main is already clean under CI, so those are the
+# only files that can newly fail. With no .qmd changed there is nothing to lint,
+# which is a pass, not a skip, and needs neither node nor markdownlint.
+run_lint_qmd() {
+  local label=lint-qmd
+  local changed
+  changed="$(git diff --name-only --diff-filter=ACMR "$(git merge-base "$base_ref" HEAD)" HEAD -- '*.qmd')"
+  if [ -z "$changed" ]; then
+    printf 'check-diff-scoped: %-18s OK (no .qmd file changed)\n\n' "$label"
+    return
+  fi
+  if [ ! -f lint-qmd/run_lint_qmd.mjs ]; then
+    printf 'check-diff-scoped: %-18s SKIP (lint-qmd/run_lint_qmd.mjs not present)\n' "$label"
+    note_unavailable "$label (script absent)"
+    return
+  fi
+  if ! command -v node >/dev/null 2>&1 || [ ! -d lint-qmd/node_modules/markdownlint ]; then
+    printf 'check-diff-scoped: %-18s UNAVAILABLE (needs node and npm install in lint-qmd/)\n' "$label"
+    note_unavailable "$label (run npm install in lint-qmd/)"
+    return
+  fi
+  printf 'check-diff-scoped: %-18s running on %s changed .qmd file(s)\n' \
+    "$label" "$(printf '%s\n' "$changed" | wc -l | tr -d '[:space:]')"
+  local rc=0
+  # Pathspecs are space-separated, so a path holding a space would split and
+  # go unlinted here (CI still lints it); no .qmd in this repo has one.
+  LINT_QMD_GLOBS="$(printf '%s\n' "$changed" | tr '\n' ' ')" \
+    LINT_QMD_MAX_LINE_LENGTH="${LINT_QMD_MAX_LINE_LENGTH:-80}" LINT_QMD_FAIL=true \
+    node lint-qmd/run_lint_qmd.mjs || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf 'check-diff-scoped: %-18s OK\n\n' "$label"
+  else
+    printf 'check-diff-scoped: %-18s FAILED\n\n' "$label" >&2
+    status=1
+  fi
+}
+run_lint_qmd
+
 if [ "$unavailable_count" -gt 0 ]; then
   printf 'check-diff-scoped: %s check(s) did not run: %s\n' \
     "$unavailable_count" "$unavailable_list" >&2
-  printf 'Install typos with check-typos/install-typos.sh, or run the missing check in CI.\n' >&2
+  printf 'Install typos with check-typos/install-typos.sh, run npm install in lint-qmd/ for lint-qmd, or run the missing check in CI.\n' >&2
   # Written as a full if rather than `[ ... ] && exit 3`: as the last command
   # of this block, a failing && list would terminate the script through set -e
   # instead of reaching the exit below. The value coincides today, which is
