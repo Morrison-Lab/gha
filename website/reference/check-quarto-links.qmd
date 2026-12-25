@@ -61,7 +61,9 @@ and stops the render on a fresh checkout
 ([ai-config#4848](https://github.com/Morrison-Lab/ai-config/issues/4848)).
 The check reports each such include with its file and line.
 
-It reads an include that is alone on its line, the only place Quarto expands one,
+It reads an include that is alone on its line, the only place Quarto expands one
+(inside a code fence and an HTML comment too, so escape an example there as
+`{{</* include file.qmd */>}}`),
 in a rendered `.qmd` or `.Rmd` page and in every file that page includes.
 An include that reaches into a git submodule is not checked.
 

@@ -359,6 +359,14 @@ def test_what_is_not_a_missing_include(tmp_path, monkeypatch, files):
     assert _missing(tmp_path, monkeypatch, files) == []
 
 
+@pytest.mark.parametrize("text, line", [
+    ("```\n{{< include _gone.qmd >}}\n```\n", 2),
+    ("<!--\n{{< include _gone.qmd >}}\n-->\n", 2),
+])
+def test_quarto_expands_an_include_in_a_fence_or_a_comment(tmp_path, monkeypatch, text, line):
+    assert _missing(tmp_path, monkeypatch, {"a.qmd": text}) == [("a.qmd", line, "_gone.qmd")]
+
+
 def test_an_include_through_a_symbolic_link_is_in_git(tmp_path, monkeypatch):
     # acc, lads and vcods include their own files as `acc/_subfiles/...`.
     (tmp_path / "acc").symlink_to(".")

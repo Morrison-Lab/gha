@@ -440,7 +440,9 @@ def find_missing_includes(
     findings = []
     for rel, text in pages.items():
         for number, line in enumerate(text.split("\n"), start=1):
-            # Quarto expands an include only where it is alone on its line.
+            # Quarto expands an include only where it is alone on its line, and there it
+            # expands one inside a code fence or an HTML comment too: a missing file
+            # named there stops the render (measured 2026-12-25). So neither is masked.
             if not _INCLUDE_RE.fullmatch(line.strip()):
                 continue
             for doc_dir in sorted(contexts.get(rel, ())):
