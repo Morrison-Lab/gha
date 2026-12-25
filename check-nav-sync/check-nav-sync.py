@@ -66,6 +66,7 @@ class Entry(NamedTuple):
     shown: str  # the page as the file writes it
     group: str  # the name of its menu or top section
     line: int
+    also: Optional[str] = None  # the menu header it sits under, which may name it too
 
 
 def key_nodes(node: Optional[yaml.Node]) -> Dict[str, yaml.Node]:
@@ -117,19 +118,45 @@ def repeated_keys(root: yaml.Node) -> Iterator[Finding]:
             lines.setdefault(name, key.start_mark.line + 1)
 
 
+def header_of(node: yaml.Node) -> Optional[str]:
+    """The text of a menu header: an item with text and no link or list.
+
+    ``---`` is a divider, which this returns as "".
+    """
+    parts = key_nodes(node)
+    if set(parts) != {"text"}:
+        return None
+    text = scalar(parts["text"])
+    return "" if text.strip("-") == "" else text
+
+
 def entries(children: Optional[yaml.Node], group: str, found: List[Entry],
-            unread: List[Finding]) -> None:
-    """Add the pages listed under one menu or section to ``found``."""
+            unread: List[Finding], headers: bool = False, also: Optional[str] = None) -> None:
+    """Add the pages listed under one menu or section to ``found``.
+
+    With ``headers``, a menu that holds a header (gha#2902) also files each
+    page after a header under that header's text, up to the next divider or
+    header, and a page outside every header as standing alone, as a module
+    with one page stands alone in the sidebar.
+    Either name then matches the sidebar.
+    """
     if isinstance(children, yaml.ScalarNode):  # contents: auto, or a glob
         unread.append(Finding(children.start_mark.line + 1,
                               f"'{group}' lists its pages with '{scalar(children)}', which this "
                               "check cannot compare; write the pages out"))
         return
+    grouping = headers and any(header_of(node) for node in items(children))
+    if grouping:
+        also = TOP_LEVEL
     for node in items(children):
         line = node.start_mark.line + 1
         parts = key_nodes(node)
+        header = header_of(node) if grouping else None
+        if header is not None:
+            also = header or TOP_LEVEL
+            continue
         if "auto" in parts:
-            entries(parts["auto"], group, found, unread)
+            entries(parts["auto"], group, found, unread, also=also)
             continue
         target = scalar(node) or scalar(parts.get("href")) or scalar(parts.get("file"))
         section = scalar(parts.get("section"))
@@ -137,14 +164,14 @@ def entries(children: Optional[yaml.Node], group: str, found: List[Entry],
             target = section  # a section may be named by its page
         if "*" in target:
             entries(node if not parts else parts.get("href") or parts.get("file"),
-                    group, found, unread)
+                    group, found, unread, also=also)
             continue
         page = page_of(target) if target.strip("-") else ""
         if page:
-            found.append(Entry(page, target, group, line))
+            found.append(Entry(page, target, group, line, also))
         for key in ("contents", "menu"):
             if key in parts:
-                entries(parts[key], group, found, unread)
+                entries(parts[key], group, found, unread, also=also)
 
 
 def grouped(tops: List[yaml.Node], list_key: str, ignore: Set[str]) -> Tuple[List[Entry], List[Finding]]:
@@ -175,7 +202,7 @@ def grouped(tops: List[yaml.Node], list_key: str, ignore: Set[str]) -> Tuple[Lis
             target = name if EXTENSION_RE.search(name) else scalar(parts["href"])
             if page_of(target):
                 found.append(Entry(page_of(target), target, name, node.start_mark.line + 1))
-        entries(parts.get(list_key), name, found, unread)
+        entries(parts.get(list_key), name, found, unread, headers=list_key == "menu")
     pages = {page_of(name) for name in ignore}
     return [e for e in found if e.page not in pages], unread
 
@@ -213,6 +240,8 @@ def compare(menus: List[Entry], sections: List[Entry]) -> Iterator[Finding]:
     names: Dict[str, Set[str]] = {}
     for entry in menus:
         names.setdefault(entry.page, set()).add(entry.group)
+        if entry.also is not None:
+            names[entry.page].add(entry.also)
     told: Set[Tuple[str, str]] = set()
     for entry in sections:
         groups = names.get(entry.page, set())

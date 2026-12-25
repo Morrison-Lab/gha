@@ -1,0 +1,1 @@
+- `check-nav-sync` reads a navbar menu's header items (text with no link) as section names: a page under a header matches a sidebar section of that name, and a page above every header matches the sidebar's top level, while the menu's own name still matches too (gha#2902).
