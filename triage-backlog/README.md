@@ -8,7 +8,7 @@ so a change to the script lands here first.
 `tests/test_triage_backlog.py` started as a copy of ai-config's `scripts/test_triage_backlog.py` (gha#1900).
 No job compares the two test files.
 
-The script's docstring keeps the source's wording.
+The script's docstring is shared with ai-config, so it names paths as they are there.
 Its usage lines say `scripts/triage-backlog.py`; here the path is `triage-backlog/triage-backlog.py`.
 It also cites `shared/workflow/triage-backlog.md` and `skills/triage/SKILL.md`, which are files in `Morrison-Lab/ai-config`.
 
