@@ -848,3 +848,190 @@ def test_a_submodule_entry_is_not_an_unreadable_blob(tmp_path):
     _git(tmp_path, "commit", "-qm", "Merge main into feature")
     drops, _, unreadable = _find(tmp_path, base)
     assert drops == [] and unreadable == []
+
+
+# ── both sides rewrote one line, and the merge combined the edits (#2844) ────
+
+RATIO_BASE = "  the [ratio statistic](old.qmd#def-ratio) is 8.0,"
+RATIO_MAIN = "  the [ratio statistic](new.qmd#def-ratio) is 8.0,"
+RATIO_FEATURE = '  the [ratio statistic](old.qmd#def-ratio) is `r sprintf("%.1f", 2 * (fit[2] - fit[1]))`,'
+RATIO_BOTH = RATIO_FEATURE.replace("old.qmd", "new.qmd")
+
+
+def _line_merge(repo: Path, base: str, main: str, feature: str, merged: str) -> str:
+    """Each side has its own version of one line; the merge writes ``merged``."""
+    head = "# Notes\n\nThe opening line, shared by both sides.\n\n"
+    sha = _keep_feature_merge(repo, head + base + "\n", head + main + "\n", head + feature + "\n")
+    _write(repo, "notes.md", head + merged + "\n")
+    _git(repo, "commit", "-qa", "--amend", "--no-edit")
+    return sha
+
+
+def _dropped(repo: Path, base: str, **kw):
+    return [line for drop in _find(repo, base, **kw)[0] for line in drop.lines]
+
+
+def test_line_holding_both_sides_edits_is_not_reported(tmp_path):
+    """Feature computes a typed number, main moves the link, the merge does both."""
+    base = _line_merge(tmp_path, RATIO_BASE, RATIO_MAIN, RATIO_FEATURE, RATIO_BOTH)
+    # Too different for the rewording test, so only the edit comparison can pass it.
+    assert not cmd.has_near_twin(cmd.normalise(RATIO_MAIN), {cmd.normalise(RATIO_BOTH)}, 0.6)
+    assert _dropped(tmp_path, base) == []
+
+
+def test_line_that_lost_one_sides_edit_is_reported(tmp_path):
+    """Control: the merge keeps feature's line, so main's new link is gone."""
+    base = _line_merge(tmp_path, RATIO_BASE, RATIO_MAIN, RATIO_FEATURE, RATIO_FEATURE)
+    assert _dropped(tmp_path, base) == [cmd.normalise(RATIO_MAIN)]
+
+
+def test_word_that_only_the_merge_removed_is_reported(tmp_path):
+    """Main's edit is there, but the merge dropped a word neither side touched."""
+    base = _line_merge(tmp_path, RATIO_BASE, RATIO_MAIN, RATIO_FEATURE,
+                       RATIO_BOTH.replace(") is ", ") "))
+    assert _dropped(tmp_path, base) == [cmd.normalise(RATIO_MAIN)]
+
+
+def test_line_that_only_one_side_rewrote_is_reported(tmp_path):
+    """Feature left the line alone and added its own version below, so only the merge lost 8.0."""
+    below = "\nThe closing line, edited on the feature side.\n" + RATIO_FEATURE
+    following = "\nThe closing line, shared by both sides."
+    base = _line_merge(tmp_path, RATIO_BASE + following, RATIO_MAIN + following,
+                       RATIO_BASE + below, RATIO_BOTH + below)
+    assert _dropped(tmp_path, base) == [cmd.normalise(RATIO_MAIN)]
+
+
+@pytest.mark.parametrize("base_line, main_line, feature_line", [
+    ("Retry 5 times on failure, and wait 30 seconds between calls.",
+     "Retry 30 times on failure, and wait 30 seconds between calls.",
+     "Retry 5 times on failure, and then `r backoff_policy(kind)` Retry 30 ms later."),
+    ("Results are reported for every cohort in the study",
+     "Results are reported for every cohort in the trial",
+     "Results from the trial `r tag(x)` are reported for every cohort in the study `r y(x)`"),
+    ("Workers may restart the queue after a crash has been logged.",
+     "Workers may not restart the queue after a crash has been logged.",
+     "Workers may restart the queue after a crash; you may not `r verb(queue)` it twice."),
+    ("You must delete the cache; you must not delete the source files.",
+     "You must delete the cache; you must delete the source files.",
+     "You must delete the cache; you must not delete the source `data/` directory tree at all."),
+])
+def test_keeping_one_side_whole_is_reported(tmp_path, base_line, main_line, feature_line):
+    """Main's new words also stand elsewhere in the kept line, but its edit is gone."""
+    base = _line_merge(tmp_path, base_line, main_line, feature_line, feature_line)
+    assert _dropped(tmp_path, base) == [main_line]
+
+
+def test_similar_neighboring_rows_are_not_paired(tmp_path):
+    """Main's first row equals the merge of the second rows, but its own edit is gone."""
+    feature = ("Use fifteen entries on each screen of the report instead.\n"
+               "Set the maximum to 20 items per screen.")
+    main = ["Set the limit to 20 items per screen.", "Set the limit to 40 items per screen."]
+    base = _line_merge(
+        tmp_path, "Set the limit to 10 items per page.\nSet the limit to 20 items per page.",
+        "\n".join(main), feature, feature)
+    assert _dropped(tmp_path, base) == main
+
+
+def test_line_lost_in_one_of_two_places_is_reported(tmp_path):
+    """The same line stands twice, and the merge combined the edits only once."""
+    def twice(first, second):
+        return f"{first}\n\nA paragraph between them.\n\n{second}"
+    base = _line_merge(tmp_path, twice(RATIO_BASE, RATIO_BASE), twice(RATIO_MAIN, RATIO_MAIN),
+                       twice(RATIO_FEATURE, RATIO_FEATURE), twice(RATIO_BOTH, RATIO_FEATURE))
+    assert _dropped(tmp_path, base) == [cmd.normalise(RATIO_MAIN)]
+
+
+def test_combined_lines_reads_any_other_parent(monkeypatch):
+    """The other edit of an octopus merge may come from any other parent."""
+    def rewrite(*new):
+        return [cmd.Hunk(3, 4, list(new), ["a b c d e", "f g h i"])]
+    own, merged = rewrite("a b x c d e", "f g h Z"), rewrite("a b x c d F", "f g h i")
+    others = [[], rewrite("a b c d F", "f g h i")]
+    line = "a b x c d e"
+    assert cmd.combined_lines(own, others, merged, [line]) == [line]
+    assert cmd.combined_lines(own, [[], []], merged, [line]) == []
+    # A line nobody asked about costs no `git merge-file` run.
+    monkeypatch.setattr(cmd, "combine_edits", lambda *_: pytest.fail("ran git merge-file"))
+    assert cmd.combined_lines(own, others, merged, []) == []
+
+
+def test_copy_of_a_line_added_where_no_line_stood_is_reported(tmp_path):
+    """One copy was combined, but the merge lost the one that main added below."""
+    closing = "\n\nThe closing line, shared by both sides."
+    base = _line_merge(tmp_path, RATIO_BASE + closing, f"{RATIO_MAIN}{closing}\n{RATIO_MAIN}",
+                       RATIO_FEATURE + closing, RATIO_BOTH + closing)
+    assert _dropped(tmp_path, base) == [cmd.normalise(RATIO_MAIN)]
+
+
+def test_line_edits_skips_a_hunk_that_changes_the_number_of_lines():
+    hunks = [cmd.Hunk(2, 3, ["a", "b"], ["c", "d"]), cmd.Hunk(7, 7, ["e", "f"], ["g"])]
+    assert cmd.line_edits(hunks) == {2: (["c"], ["a"]), 3: (["d"], ["b"])}
+
+
+@pytest.mark.parametrize("new, other, merged", [
+    ("a b x c d e", "a b c d F", "a b x c d F"),
+    ("x a b c d e", "a b c d F", "x a b c d F"),  # an edit at the start
+    ("a b c d e x", "F b c d e", "F b c d e x"),  # an edit at the end
+    ("a c d e", "a b c d F", "a c d F"),          # a deletion
+    ("a b x c d e", "a b y c d e", None),         # two edits at one place
+    ("a B c d e", "a b C d e", None),             # no unchanged word between
+    ("a B c d e", "a b c D e", "a B c D e"),      # one unchanged word between
+])
+def test_combine_edits(new, other, merged):
+    combined = cmd.combine_edits("a b c d e".split(), new.split(), other.split())
+    assert combined == (merged and merged.split())
+
+
+# ── opting a merge out in a commit message (#2844) ───────────────────────────
+
+REASON = "the link pointed at a page that is gone"
+
+
+def _main_on_one_sided_merge(repo: Path, monkeypatch, marker: str) -> int:
+    """Exit code with ``--fail`` when ``marker`` stands in the merge and in a later commit."""
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    base = _line_merge(repo, RATIO_BASE, RATIO_MAIN, RATIO_FEATURE, RATIO_FEATURE)
+    _git(repo, "commit", "-q", "--amend", "-m", f"Merge\n\n{marker}")
+    marker = marker.replace("SHA", _git(repo, "rev-parse", "--short=12", "HEAD"))
+    _git(repo, "commit", "-q", "--allow-empty", "-m", f"Subject\n\n{marker}")
+    return cmd.main(["--base", base, "-C", str(repo), "--fail"])
+
+
+def test_named_merge_is_allowed_and_listed(tmp_path, monkeypatch, capsys):
+    assert _main_on_one_sided_merge(tmp_path, monkeypatch, f"merge-drop-ok: SHA {REASON}") == 0
+    out = capsys.readouterr().out
+    assert "::error" not in out and "::warning" not in out
+    assert f"Allowed by `merge-drop-ok`: {REASON}" in out
+    assert cmd.normalise(RATIO_MAIN) in out
+
+
+@pytest.mark.parametrize("marker", [
+    f"merge-drop-ok: {REASON}",               # names no merge
+    f"merge-drop-ok: 0123456789ab {REASON}",  # names another commit
+    "merge-drop-ok: SHA",                     # gives no reason
+    "merge-drop-ok: <merge sha> <reason>",    # the template itself
+    "merge-drop-ok: SHA <reason>",            # the warning's template, copied
+    f"Write merge-drop-ok: SHA {REASON}",     # quoted inside a sentence
+])
+def test_marker_that_does_not_name_the_merge_and_a_reason_is_ignored(
+        tmp_path, monkeypatch, capsys, marker):
+    assert _main_on_one_sided_merge(tmp_path, monkeypatch, marker) == 1
+    assert "merge-drop-ok: " in capsys.readouterr().out.split("::error", 1)[1]
+
+
+def test_marker_covers_only_the_merge_it_names(tmp_path, monkeypatch, capsys):
+    """A later merge that drops something else still fails."""
+    assert _main_on_one_sided_merge(tmp_path, monkeypatch, f"merge-drop-ok: SHA {REASON}") == 0
+    first = _git(tmp_path, "rev-parse", "HEAD^{/Subject}^1")
+    lost = "A second paragraph that main adds after the first merge."
+    _git(tmp_path, "checkout", "-q", "main")
+    with (tmp_path / "notes.md").open("a", encoding="utf-8") as notes:
+        notes.write(f"\n{lost}\n")
+    _git(tmp_path, "commit", "-qam", "second main edit")
+    _git(tmp_path, "checkout", "-q", "feature")
+    _git(tmp_path, "merge", "-q", "-s", "ours", "main", "-m", "second merge")
+    capsys.readouterr()
+    base = _git(tmp_path, "merge-base", f"{first}^1", f"{first}^2")
+    assert cmd.main(["--base", base, "-C", str(tmp_path), "--fail"]) == 1
+    errors = [line for line in capsys.readouterr().out.splitlines() if line.startswith("::error")]
+    assert len(errors) == 1 and "(second merge)" in errors[0]

@@ -29,7 +29,7 @@ includes nothing, an unresolvable `base-ref` skips rather than widening, and
 each way a source names an image counts as a use.
 Each also pins its long-line cost, because the first draft of the image
 tokenizer used a lazy pattern that went quadratic on an inlined data URI.
-CI runs both as the `quarto-links-orphaned-images` job in `_selftest.yml`,
+CI runs both as the `quarto-links-orphaned-images` job in `_selftest-content-checks-2.yml`,
 then calls both composites over this repo's own tree and over a staged dead
 link and unused image.
 

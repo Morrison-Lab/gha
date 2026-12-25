@@ -42,6 +42,18 @@ Design notes:
   parent's hunk at the same place in ``B`` added that line with one run of
   words inserted (a list extended by one item) and the run holds no
   negation. Lines of fewer than four words are never exempt this way.
+- **A line whose edit the merge combined with another is not a drop.** When
+  this parent and another both rewrote the same line of ``B``, a merge that
+  keeps both edits holds neither version (gha#2844). The line is exempt when
+  the merge's version of that line is exactly the three-way merge of the two,
+  word by word. Old and new lines are paired by position, so the exemption
+  covers no hunk that changes the number of lines and no file that a side
+  renamed. It also covers no two edits without an unchanged word between
+  them, which git calls a conflict.
+- **A drop someone meant is opted out by name.** A line
+  ``merge-drop-ok: <merge sha> <reason>`` in the message of any commit in the
+  range lists that merge's drops in the report with the reason instead of
+  warning about them.
 - **A kept deletion is not a drop.** When another parent deleted a file
   outright since ``B`` and the file is absent from ``M``, the merge resolved
   a modify/delete conflict by keeping the deletion, so the lines this parent
@@ -91,6 +103,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from typing import Dict, FrozenSet, List, NamedTuple, Optional, Sequence, Set, Tuple, Union
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -165,6 +178,7 @@ class Hunk(NamedTuple):
     old_start: int  # first replaced pre-image line (or the line before an insertion)
     old_end: int    # last replaced pre-image line (== old_start for an insertion)
     added: List[str]
+    removed: List[str]
 
 
 def parse_added_hunks(diff: str) -> Dict[str, List[Hunk]]:
@@ -197,11 +211,13 @@ def parse_added_hunks(diff: str) -> Dict[str, List[Hunk]]:
             if match and path is not None:
                 start = int(match.group(1))
                 count = 1 if match.group(2) is None else int(match.group(2))
-                current = Hunk(start, start + max(count, 1) - 1, [])
+                current = Hunk(start, start + max(count, 1) - 1, [], [])
                 hunks.setdefault(path, []).append(current)
             continue
         if current is not None and line.startswith("+"):
             current.added.append(line[1:])
+        elif current is not None and line.startswith("-"):
+            current.removed.append(line[1:])
     return hunks
 
 
@@ -400,6 +416,59 @@ def _negates(word: str) -> bool:
     return word in _NEGATIONS or bare in _NEGATIONS or bare.endswith("n't")
 
 
+def combine_edits(old: List[str], new: List[str], other: List[str]) -> Optional[List[str]]:
+    """The three-way merge, word by word, of ``old -> new`` and ``old -> other``.
+
+    None when the two edits touch, since git then calls them a conflict.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        paths = [os.path.join(folder, name) for name in ("new", "old", "other")]
+        for path, words in zip(paths, (new, old, other)):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.writelines(f"{word}\n" for word in words)
+        merged = _git(["merge-file", "-p", *paths])
+    return None if merged is None else merged.split()
+
+
+def line_edits(hunks: Sequence[Hunk]) -> Dict[int, Tuple[List[str], List[str]]]:
+    """Map a base line's number to its words before and after, line for line.
+
+    Only hunks that replace lines with as many lines are read: in any other
+    hunk, which new line replaced which old one would be a guess.
+    """
+    return {hunk.old_start + k: (old.split(), new.split())
+            for hunk in hunks if len(hunk.removed) == len(hunk.added)
+            for k, (old, new) in enumerate(zip(hunk.removed, hunk.added))}
+
+
+def combined_lines(own: List[Hunk], others: List[List[Hunk]], merged: List[Hunk],
+                   wanted: Sequence[str]) -> List[str]:
+    """The ``wanted`` lines ``own`` added whose edit the merge combined with another's.
+
+    ``own`` are this parent's hunks, ``others`` each other parent's and
+    ``merged`` the merge's, all in one file and against one merge base. A line
+    is listed once for each place where the merge combined it.
+    """
+    in_merge = line_edits(merged)
+    in_others = [line_edits(hunks) for hunks in others]
+    return [" ".join(new) for n, (old, new) in line_edits(own).items()
+            if " ".join(new) in wanted and n in in_merge and any(
+                n in edits and combine_edits(old, new, edits[n][1]) == in_merge[n][1]
+                for edits in in_others)]
+
+
+def _hunks_since(base: str, commit: str, globs: List[str],
+                 cwd: Optional[str]) -> Dict[str, List[Hunk]]:
+    """The hunks ``commit`` added since ``base``, by path."""
+    diff = _git(
+        ["diff", "--no-color", "--no-ext-diff", "-U0", "-M", base, commit, "--", *globs],
+        cwd=cwd,
+    )
+    if diff is None:
+        raise _Unreadable(f"{base}..{commit}")
+    return parse_added_hunks(diff)
+
+
 def _exists(commit: str, path: str, cwd: Optional[str]) -> Optional[bool]:
     """Whether ``path`` is in ``commit``'s tree, or None when git fails.
 
@@ -496,15 +565,8 @@ def _check_merge(
     # Hunks each parent added since the base, by path. A dropped line's
     # superseding version must come from another parent's hunk at the same
     # place in the base, so every parent's hunks are read before any check.
-    hunks_by: List[Dict[str, List[Hunk]]] = []
-    for parent in parents:
-        diff = _git(
-            ["diff", "--no-color", "--no-ext-diff", "-U0", "-M", base, parent, "--", *globs],
-            cwd=cwd,
-        )
-        if diff is None:
-            return None
-        hunks_by.append(parse_added_hunks(diff))
+    hunks_by = [_hunks_since(base, parent, globs, cwd) for parent in parents]
+    merge_hunks: Optional[Dict[str, List[Hunk]]] = None
 
     drops: List[Drop] = []
     resolution_cache: Dict[str, Set[str]] = {}
@@ -553,8 +615,9 @@ def _check_merge(
                     parent_lines.update(index.at_path(p, path).lines)
                 resolution_cache[path] = same_file.lines - parent_lines
             resolution_lines = resolution_cache[path]
-            other_hunks = [h for j, by_path in enumerate(hunks_by, start=1)
-                           if j != i for h in by_path.get(path, ())]
+            hunks_by_other = [by_path.get(path, []) for j, by_path in enumerate(hunks_by, start=1)
+                              if j != i]
+            other_hunks = [h for hunks in hunks_by_other for h in hunks]
             removed_elsewhere: Set[str] = set()
             for j, other in enumerate(parents, start=1):
                 if j != i:
@@ -566,6 +629,13 @@ def _check_merge(
                        and not has_near_twin(c, resolution_lines, similarity)
                        and not has_superset(
                            c, _counterparts(hunks_of[c], other_hunks, same_file.lines))]
+            if missing:
+                if merge_hunks is None:
+                    merge_hunks = _hunks_since(base, merge, globs, cwd)
+                combined = combined_lines(
+                    own_hunks, hunks_by_other, merge_hunks.get(path, []), missing)
+                # Every copy of the line this parent added must have been combined.
+                missing = [c for c in missing if combined.count(c) < len(hunks_of[c])]
             if missing:
                 drops.append(Drop(merge, subject, i, parent, path, missing))
     return drops
@@ -599,13 +669,32 @@ def find_drops(
     return drops, len(merges), unreadable
 
 
+# ── opting out ──────────────────────────────────────────────────────────────
+
+_OK_RE = re.compile(r"^merge-drop-ok:[ \t]*([0-9a-f]{7,40})[ \t]+([^\s<].*)$", re.I | re.M)
+
+
+def allowed_merges(base: str, head: str, merges: Set[str],
+                   cwd: Optional[str] = None) -> Dict[str, str]:
+    """Map each of ``merges`` that a commit message opts out to the reason given.
+
+    A marker must name its merge by SHA, so it never covers another one. A
+    reason that starts with ``<`` is the report's own template, not a reason.
+    """
+    messages = _git(["log", "--reverse", "--format=%B", f"{base}..{head}"], cwd=cwd) or ""
+    return {merge: reason.strip() for sha, reason in _OK_RE.findall(messages)
+            for merge in merges if merge.startswith(sha.lower())}
+
+
 # ── reporting ───────────────────────────────────────────────────────────────
 
 def _md_escape(text: str) -> str:
     return text.replace("`", "'")
 
 
-def render_report(drops: List[Drop], merges_examined: int, base: str, head: str) -> str:
+def render_report(drops: List[Drop], merges_examined: int, base: str, head: str,
+                  allowed: Optional[Dict[str, str]] = None) -> str:
+    allowed = allowed or {}
     total = sum(len(d.lines) for d in drops)
     merges_hit = len({d.merge for d in drops})
     out = [
@@ -623,12 +712,20 @@ def render_report(drops: List[Drop], merges_examined: int, base: str, head: str)
         "This is what resolving a conflict by keeping one side of a whole file "
         "looks like. Check each file below: restore what was lost, or confirm "
         "the other side deliberately superseded it.",
+        "",
+        "When both sides edited a line, look for this side's edit in the "
+        "merge's version of it: the check could not confirm that the merge "
+        "kept both edits. "
+        "If the drop is meant, write `merge-drop-ok: <merge sha> <reason>` on a "
+        "line of its own in the message of a later commit on the branch.",
     ]
     current = None
     for d in drops:
         if d.merge != current:
             current = d.merge
             out += ["", f"### `{d.merge[:12]}` {_md_escape(d.subject)}"]
+            if d.merge in allowed:
+                out += ["", f"Allowed by `merge-drop-ok`: {_md_escape(allowed[d.merge])}"]
         out += ["", f"From parent {d.parent_index} (`{d.parent[:12]}`), "
                     f"`{d.path}`: {len(d.lines)} line(s)", "", "```text"]
         for line in d.lines[:_MAX_LINES_SHOWN_PER_FILE]:
@@ -722,10 +819,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"::warning::Could not examine merge {sha[:12]} (no merge base found, "
               f"or a parent is missing from this clone); it was skipped.")
 
-    report = render_report(drops, merges_examined, base, args.head)
+    allowed = allowed_merges(base, args.head, {d.merge for d in drops}, cwd=args.cwd)
+    report = render_report(drops, merges_examined, base, args.head, allowed)
     print(report)
     _write_summary(report)
 
+    drops = [d for d in drops if d.merge not in allowed]
     if not drops:
         return 0
     severity = "error" if args.fail else "warning"
@@ -737,7 +836,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         count = sum(len(d.lines) for d in ds)
         print(f"::{severity} title=Merge dropped content::Merge {merge[:12]} "
               f"({ds[0].subject}) dropped {count} line(s) one side added, in: {files}. "
-              f"See the job summary.")
+              f"Restore them, or write 'merge-drop-ok: {merge[:12]} <reason>' in a later "
+              f"commit's message. See the job summary.")
     return 1 if args.fail else 0
 
 

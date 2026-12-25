@@ -415,6 +415,21 @@ def test_a_redirect_is_settled_by_the_article_itself_or_the_wrong_sense_note():
     assert msgs and "redirects to" not in msgs[0]
 
 
+def test_names_that_redirect_to_a_cited_article_need_no_citation_of_their_own():
+    # gha#2812, from lds#4268: "Validation set" and "Dev set" both redirect to
+    # one article, and citing it covers both names, a section anchor included.
+    pages = {"wikipedia:Validation set": "Training, validation, and test data sets#Validation data set",
+             "wikipedia:Dev set": "Training, validation, and test data sets",
+             "wikipedia:Training, validation, and test data sets": True}
+    look = lambda title: pages.get(title, False)  # noqa: E731
+    bib = {"tvt": "https://en.wikipedia.org/wiki/Training%2C_validation%2C_and_test_data_sets"}
+    body = "A **validation set**, or **dev set**, is the data held out to tune a model [@tvt]."
+    assert run("Validation set, dev set", body, look=look, bib=bib) == []
+    # Without the citation, each name is asked for: the case is not vacuous.
+    msgs = run("Validation set, dev set", body.replace(" [@tvt]", ""), look=look, bib=bib)
+    assert msgs and "validation set" in msgs[0]
+
+
 def test_a_redirect_that_shares_a_word_is_an_ordinary_entry():
     for text, target in (("orthogonal", "Orthogonality"), ("k-means", "K-means clustering"),
                          ("big O", "Big O notation"), ("recall", "Precision and recall#Recall"),

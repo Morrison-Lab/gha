@@ -40,7 +40,7 @@ Six mutations were confirmed to turn a named case red: closing a fence on any
 fence line, matching a closing div fence by innermost-only, disabling the
 allow comment, defaulting an empty base-ref to `all`, dropping diff scoping,
 and disabling the first-line test.
-CI runs it in the `quarto-prose` job in `_selftest.yml`, which then calls the
+CI runs it in the `quarto-prose` job in `_selftest-content-checks-2.yml`, which then calls the
 local composite over a fixture staged into the index: a clean page, a page
 with a banned phrase and a page with an example in a notes div (the last two
 must fail), then one call per input a wiring typo would silently drop

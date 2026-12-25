@@ -908,6 +908,7 @@ def test_chunk_allow_text_inside_a_string_does_not_exempt():
 MACROS = r"""
 \providecommand{\distop}[1]{\mathbbm{#1}}
 \def\setelem{x}
+\def\pdf{\distop{f}}
 \def\predvar{x}
 \def\oldvar{x}
 \def\param{\theta}
@@ -980,6 +981,14 @@ def test_these_are_no_operator_use(tmp_path, monkeypatch, capsys, math):
 def test_a_macro_that_prints_its_operator_itself_is_named(tmp_path, monkeypatch, capsys):
     _, out = _macros_run(tmp_path, monkeypatch, capsys, "By $E[X]$.", LML_LETTERS="J", LML_OPERATORS="E")
     assert r"E(...) -> \E{...}." in out
+
+
+@pytest.mark.parametrize("math", ["f(y)", r"f_Z\paren{z}"])
+def test_a_lowercase_operator_names_its_argument_free_macros(tmp_path, monkeypatch, capsys, math):
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, f"By ${math}$.",
+                            LML_LETTERS="J", LML_OPERATORS="f")
+    assert code == 1
+    assert r"f(...) -> \pdf" in out
 
 
 def test_an_operator_no_macro_prints_is_a_warning(tmp_path, monkeypatch, capsys):

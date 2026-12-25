@@ -1,0 +1,129 @@
+---
+title: "check-silent-chunks.yml"
+---
+
+Diff-scoped, warn-only check that flags an R or Python code chunk
+readers can see but that shows no result.
+The lab's rule is that every visible code chunk
+produces a figure, a table, or console output
+([ai-config#4280](https://github.com/Morrison-Lab/ai-config/issues/4280)).
+A chunk that only assigns shows code,
+and nothing on the page says what the code made.
+
+A chunk is flagged when it holds code
+and each of its top-level statements is known to print nothing:
+
+| Language | Statements that show nothing |
+| -------- | ---------------------------- |
+| R | an assignment, a loop with no printing call, and a call that returns invisibly, such as `library()`, `set.seed()`, or `theme_set()` |
+| Python | an assignment, an import, a definition, a loop with no printing call, and a call such as `np.random.seed()` or `items.append()` |
+
+A statement the check cannot place counts as showing a result.
+
+These chunks are not flagged:
+
+- one that readers never see,
+  because `include`, `echo`, or `eval` is false
+  in the chunk or in the page's front matter
+- one whose `include`, `echo`, or `eval` is set by an expression,
+  which the check cannot evaluate
+- one with no code of its own, such as a chunk with a `file` option
+- a Python chunk that does not parse, such as one with a notebook magic
+
+## For writers
+
+End the chunk with an expression that shows what it made:
+
+````markdown
+```{{r}}
+fit <- lm(dist ~ speed, data = cars)
+coef(fit)
+```
+````
+
+Or merge the chunk into the one that displays the result,
+or hide a setup chunk with `#| include: false`.
+When readers need to see code that shows nothing,
+such as a function definition the text goes on to discuss,
+put `<!-- check-silent-chunks: allow: <reason> -->`
+on the line before the opening fence.
+A comment with no reason exempts nothing.
+
+## For reviewers
+
+The check sees only whether a chunk shows something,
+not whether what it shows is useful.
+Ask whether the output helps the reader:
+a chunk that ends by printing a whole data frame passes the check
+and can still be the wrong thing to show.
+Read the pages the check cannot judge:
+
+- a chunk whose only output is hidden by `output: false` or `results: hide`
+- a call to the page's own function that returns invisibly
+- a Julia chunk
+
+Question an allow comment
+whose reason would fit any assignment.
+
+## Scope
+
+Only a chunk that holds a line a pull request adds is reported:
+any line from its opening fence through its closing one.
+So existing chunks are never reflagged.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+Options set for a whole project, in `_quarto.yml`, are not read.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose,
+to measure a corpus.
+Measured 2026-12-25 with `whole-tree: true`:
+200 findings in lds, 4 in win, 2 in pdv, and 1 in vcods,
+and none in acc, psc, lads, data571, or wai.
+All 35 of those read by hand were true.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `false`       | Fail the workflow when a shown chunk shows no result. Leave `false` for warning annotations only. |
+| `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-silent-chunks.yml in your repo.
+name: Check silent chunks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-silent-chunks.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.Rmd'                  # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set true to block (defaults to false)
+```
+
+See
+[`examples/check-silent-chunks.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-silent-chunks.yml)
+for the full caller stub.

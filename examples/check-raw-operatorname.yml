@@ -1,6 +1,7 @@
 # Copy to .github/workflows/check-raw-operatorname.yml in your repo.
 # Diff-scoped check: flags a raw `\operatorname{...}` in math on lines a PR
-# adds, and asks for a named semantic macro from the macros library instead
+# adds, and a name the macros file defines typed in a font (`\text{Var}`,
+# `\mathbb{E}`), and asks for the semantic macro from the macros library instead
 # (such as `\len` and `\lenf{x}`), so each operator name is written one way.
 # Blocks by default; existing pages never block, since only added lines count.
 # It needs only contents: read, granted on the job.
@@ -21,5 +22,7 @@ jobs:
       # A manual run has no PR to diff against; make it report the whole tree.
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # submodules: 'true'                     # check out latex-macros, for the names typed in a font
+      # macros-file: macros/macros.qmd         # where the macros file is, if not latex-macros/
       # fail: false                             # warn instead of block (defaults to true)
       # runs-on: private-runner                # self-hosted runner label (private repositories only)
