@@ -327,6 +327,30 @@ printf '{"state":"%s","mergedAt":null,"mergeCommit":null,"baseRefName":"main","u
 """
 
 
+# PRs 1 and 2 are merged, and their own publish runs were cancelled.
+# A later push published PR 1's commit (m1) but not PR 2's (m2).
+# An unfiltered run list holds only other workflows, as in a busy repository.
+GH_PUBLISH_STUB = """#!/bin/sh
+case "$*" in
+  "pr view "*)
+    printf '{"state":"MERGED","mergedAt":"2026-12-24","mergeCommit":{"oid":"m%s"},"baseRefName":"main","updatedAt":null}\\n' "$3" ;;
+  "api --paginate "*)
+    if [ -n "$FAIL_LIST" ]; then echo "HTTP 503" >&2; exit 1; fi
+    printf '{"id":7,"name":"Quarto Publish"}\\n{"id":8,"name":"Lint"}\\n{"id":9,"name":"Quarto Preview Deploy"}\\n' ;;
+  "run list "*" --workflow 7 "*)
+    echo x >> "$HOME/listed"
+    echo '[{"headSha":"later","conclusion":"success","status":"completed","name":"Quarto Publish","workflowName":"Quarto Publish"}]' ;;
+  "run list "*" --commit "*)
+    echo '[{"headSha":"m","conclusion":"cancelled","status":"completed","name":"Quarto Publish","workflowName":"Quarto Publish"}]' ;;
+  "run list "*)
+    echo '[{"headSha":"later","conclusion":"success","status":"completed","name":"Lint","workflowName":"Lint"}]' ;;
+  "api repos/o/r/compare/m1...later "*) echo ahead ;;
+  "api repos/o/r/compare/m2...later "*) echo behind ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+"""
+
+
 class TestCleanupEndToEnd(unittest.TestCase):
     """Run the whole cleanup step in a workdir an earlier job left dirty (gha#2029).
 
@@ -386,7 +410,7 @@ class TestCleanupEndToEnd(unittest.TestCase):
             cwd=cwd, env=self.env, check=True, capture_output=True, text=True,
         ).stdout
 
-    def run_cleanup(self, compact):
+    def run_cleanup(self, compact, wait="false", **extra_env):
         output = self.tmp / "output"
         output.write_text("")
         env = {
@@ -396,8 +420,9 @@ class TestCleanupEndToEnd(unittest.TestCase):
             "PREVIEW_DIR": "pr-preview",
             "COMPACT": compact,
             "PUBLISH_WORKFLOW": "",
-            "WAIT_FOR_PUBLISH": "false",
+            "WAIT_FOR_PUBLISH": wait,
             "IDLE_DAYS": "0",
+            **extra_env,
         }
         proc = subprocess.run(
             ["bash", "-e", "-c", extract_cleanup_script(DEFAULT_WORKFLOW)],
@@ -411,6 +436,21 @@ class TestCleanupEndToEnd(unittest.TestCase):
 
     def commits(self):
         return int(self.git(self.origin, "rev-list", "--count", "gh-pages"))
+
+    def test_later_publish_is_found_among_many_other_runs(self):
+        (self.tmp / "bin" / "gh").write_text(GH_PUBLISH_STUB)
+        output, log = self.run_cleanup("false", wait="true")
+        self.assertEqual(output, "removed=1\n", log)
+        self.assertEqual(self.published(), ["index.html", "pr-preview/pr-2/index.html"])
+        self.assertIn("PR #2 merged at m2 (publish workflow on main has not succeeded yet)", log)
+        # The list is fetched once for the base branch, not once per PR.
+        self.assertEqual((self.tmp / "listed").read_text(), "x\n")
+
+    def test_failed_run_list_keeps_the_previews(self):
+        (self.tmp / "bin" / "gh").write_text(GH_PUBLISH_STUB)
+        output, log = self.run_cleanup("false", wait="true", FAIL_LIST="1")
+        self.assertEqual(output, "removed=0\n")
+        self.assertIn("::warning::Could not list the publish runs on main", log)
 
     def test_prune_publishes_only_the_pages(self):
         output, _ = self.run_cleanup("false")

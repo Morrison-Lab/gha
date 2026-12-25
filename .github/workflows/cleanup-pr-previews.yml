@@ -122,6 +122,7 @@ jobs:
           IDLE_DAYS=$((10#${IDLE_DAYS:-0}))
 
           declare -A PR_ACTION=()
+          declare -A BASE_RUNS=()
 
           TARGET_WORKFLOW="$PUBLISH_WORKFLOW"
           if [ -n "$TARGET_WORKFLOW" ] && [ "$TARGET_WORKFLOW" != "none" ] && [ "$TARGET_WORKFLOW" != "false" ]; then
@@ -325,9 +326,32 @@ jobs:
               fi
 
               # Check push runs on the base branch
+              # List each publish workflow's own runs: a list of all push runs
+              # is mostly other workflows, and in a repository with 17 of them
+              # 100 runs covered only 6 pushes, so successful publishes went
+              # unseen and 88 merged previews were kept (rme, 2026-12-25).
               local base_runs_json base_runs_match subsequent_success
-              base_runs_json=$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$check_base" --event push \
-                -L 100 --json headSha,conclusion,status,name,workflowName,createdAt 2>/dev/null || echo "[]")
+              if [ -z "${BASE_RUNS[$check_base]:-}" ]; then
+                local wf_ids wf_id wf_runs list_failed=""
+                base_runs_json="[]"
+                wf_ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+                  --jq '.workflows[] | {id, name}' | jq -r --arg pat "$TARGET_WORKFLOW" "$jq_filter"'
+                    select(is_preview | not) | select(matches(.name // ""; $pat)) | .id
+                  ') || list_failed=1
+                for wf_id in $wf_ids; do
+                  wf_runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf_id" \
+                    --branch "$check_base" --event push -L 100 \
+                    --json headSha,conclusion,status,name,workflowName,createdAt) || { list_failed=1; break; }
+                  base_runs_json=$(jq -c --argjson more "$wf_runs" '. + $more' <<< "$base_runs_json")
+                done
+                if [ -n "$list_failed" ]; then
+                  PR_ACTION["$pr_number"]="keep"
+                  echo "::warning::Could not list the publish runs on ${check_base}. Keeping the preview of PR #${pr_number} at ${dir}."
+                  continue
+                fi
+                BASE_RUNS["$check_base"]="$base_runs_json"
+              fi
+              base_runs_json="${BASE_RUNS[$check_base]}"
 
               base_runs_match=$(jq -r --arg pat "$TARGET_WORKFLOW" "$jq_filter"'
                 .[]
