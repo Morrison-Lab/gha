@@ -23,9 +23,11 @@ def write(folder, name, size):
     (folder / name).write_bytes(b"#" * size)
 
 
-def test_a_file_at_the_limit_passes(tmp_path):
+def test_a_file_at_the_limit_passes(tmp_path, capsys):
     write(tmp_path, "a.yml", audit.LIMIT_BYTES)
+    write(tmp_path, "b.yml", 10)
     assert run(tmp_path) == 0
+    assert "examined 2 file(s); the largest is a.yml, 512,000 bytes" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("name", ["a.yml", "a.yaml"])
