@@ -143,11 +143,13 @@ append_structured_payload() {
     | . + {source: "json-schema"}
   ' <<< "$result" 2>/dev/null || true)"
   [[ -n "$payload" ]] || return 0
-  # gha#2871: new_commits and new_commits_read can loosen a no-diff claim, and
-  # prose_clean below runs with no unreviewed count, so it cannot see that.
-  # Keep tighten-only by replacing both fields with what the text's own last
-  # payload says (absent when it says nothing), so the structured output can
-  # never add a NON_CODE claim the posted text does not make.
+  # gha#2871: new_commits and new_commits_read can loosen a no-diff claim.
+  # Two guards keep this tighten-only. prose_clean below classifies the text
+  # with UNREVIEWED_COMMITS and UNREVIEWED_SHAS, which claude-code-review.yml
+  # sets on the guard step, so a structured CLEAN is appended only when the
+  # text alone passes the same no-diff gate as the final verdict. And both
+  # fields are replaced with what the text's last payload says (absent when it
+  # says nothing), so the structured output never brings its own claim.
   local prose_fields
   prose_fields="$(python3 -c '
 import json, re, sys

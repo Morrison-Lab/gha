@@ -29,6 +29,7 @@ declare -A expected=(
   [structured-output-overrides-prose-payload.json]=pass
   [structured-output-malformed-ignored.json]=pass
   [structured-output-cannot-add-non-code.json]=pass
+  [structured-output-superseded-non-code-not-relayed.json]=pass
   [structured-output-keeps-prose-non-code.json]=pass
   [genuine-finished-review.json]=pass
   [stub-pr171-waiting-background-agents.json]=fail-stub
@@ -360,6 +361,8 @@ declare -A must_also_contain=(
 # correction. Keyed by a per-fixture ceiling, so one concatenated extra
 # draft still fails the gha#805 invariant for each of them.
 declare -A max_verdict_headings=(
+  # gha#2871: a NON_CODE payload, then a later verdict heading that supersedes it.
+  [structured-output-superseded-non-code-not-relayed.json]=2
   # gha#2494: the review and its retracting correction both carry a heading.
   [structured-output-clean-cannot-override-retraction.json]=2
   [verdict-then-appended-correction.json]=3
@@ -403,6 +406,9 @@ declare -A expected_verdict=(
   # prose payload decides as before.
   [structured-output-malformed-ignored.json]='clean=true verdict=ready-for-merge'
   [structured-output-cannot-add-non-code.json]='clean=true verdict=ready-for-merge'
+  # Classified here with no unreviewed count, the posted text (no appended
+  # payload) states Ready for merge; the run's real count is what refused it.
+  [structured-output-superseded-non-code-not-relayed.json]='clean=true verdict=ready-for-merge'
   [structured-output-keeps-prose-non-code.json]='clean=true verdict=ready-for-merge'
   # gha#862: its correction quotes the payload marker in an inline code span.
   # Pre-#862, strip_machine_payloads saw the unterminated `<!--` inside that
@@ -445,6 +451,10 @@ declare -A must_not_contain=(
   # gha#2871: the structured output may not add a NON_CODE claim the text
   # does not make (tighten-only, gha#2494).
   [structured-output-cannot-add-non-code.json]='NON_CODE'
+  # gha#2871: a later verdict heading supersedes the NON_CODE payload, so with
+  # the real unreviewed count the text alone is not clean and the structured
+  # CLEAN is not appended. Classified with no count, the text would pass.
+  [structured-output-superseded-non-code-not-relayed.json]='json-schema'
   # gha#857 review round 7: at EXACTLY half the later block supersedes, so the
   # first draft must not be posted. With `>` instead of `>=` it is kept and
   # this needle appears.
@@ -557,6 +567,7 @@ declare -A expected_cost=(
   [structured-output-overrides-prose-payload.json]=0.5
   [structured-output-malformed-ignored.json]=0.5
   [structured-output-cannot-add-non-code.json]=0.5
+  [structured-output-superseded-non-code-not-relayed.json]=0.5
   [structured-output-keeps-prose-non-code.json]=0.5
   [genuine-finished-review.json]=0.42
   [spawn-denials-only-retryable.json]=4.21
@@ -878,6 +889,15 @@ assert_no_stale_quota_reason() {
   ! grep -q '^quota_reason=' "$output_file"
 }
 
+# gha#2871: the unreviewed range a fixture's run sees, as claude-code-review.yml
+# passes it to the guard step. Unset means none, as before.
+declare -A fixture_unreviewed_commits=(
+  [structured-output-superseded-non-code-not-relayed.json]=1
+)
+declare -A fixture_unreviewed_shas=(
+  [structured-output-superseded-non-code-not-relayed.json]=abcdef1000000000000000000000000000000000
+)
+
 failures=0
 for fixture in "${!expected[@]}"; do
   want="${expected[$fixture]}"
@@ -885,7 +905,9 @@ for fixture in "${!expected[@]}"; do
   log_file="$(mktemp)"
 
   set +e
-  GITHUB_OUTPUT="$output_file" bash "$check_script" "$fixtures_dir/$fixture" >"$log_file" 2>&1
+  UNREVIEWED_COMMITS="${fixture_unreviewed_commits[$fixture]:-0}" \
+    UNREVIEWED_SHAS="${fixture_unreviewed_shas[$fixture]:-}" \
+    GITHUB_OUTPUT="$output_file" bash "$check_script" "$fixtures_dir/$fixture" >"$log_file" 2>&1
   exit_code=$?
   set -e
 

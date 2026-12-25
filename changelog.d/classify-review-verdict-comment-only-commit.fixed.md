@@ -7,7 +7,8 @@
   and `claude-code-review.yml` passes them to the gate as `UNREVIEWED_SHAS`.
   The reviewer prompt and schema now describe both fields.
   `check-review-execution.sh` takes both fields from the posted text's own payload,
-  so the structured output cannot add a `NON_CODE` claim.
+  and the workflow passes it the same unreviewed count and SHAs,
+  so a structured `CLEAN` is appended only when the text alone passes the gate.
   Such a review is still not a boundary for the next round's range.
   Every other no-diff phrase still fails closed,
   and so does "no code changed" in any other review.

@@ -1453,6 +1453,13 @@ jobs:
         if: always() && steps.exec-file.outcome == 'success'
         continue-on-error: true
         uses: Morrison-Lab/gha/.github/actions/run-review-guard@v3
+        # gha#2871: the guard's tighten-only check (append_structured_payload)
+        # classifies the text with the same no-diff gate as the final verdict,
+        # so a structured CLEAN is appended only when the text alone passes it.
+        # Step env, not inputs, for the bootstrapping gap (the composite is @v3).
+        env:
+          UNREVIEWED_COMMITS: ${{ steps.increment.outputs.unreviewed_commits || '0' }}
+          UNREVIEWED_SHAS: ${{ steps.increment.outputs.unreviewed_shas }}
         with:
           execution-file: ${{ steps.exec-file.outputs.path }}
 
@@ -1549,6 +1556,10 @@ jobs:
         if: always() && steps.exec-file-retry.outcome == 'success'
         continue-on-error: true
         uses: Morrison-Lab/gha/.github/actions/run-review-guard@v3
+        # gha#2871: as for attempt 1.
+        env:
+          UNREVIEWED_COMMITS: ${{ steps.increment.outputs.unreviewed_commits || '0' }}
+          UNREVIEWED_SHAS: ${{ steps.increment.outputs.unreviewed_shas }}
         with:
           execution-file: ${{ steps.exec-file-retry.outputs.path }}
 

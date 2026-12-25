@@ -231,7 +231,7 @@ or when a merge in the range differs from git's own merge of its parents.
 That each listed commit changes only comments, documentation, prose, or whitespace
 is the reviewer's own claim, which the gate cannot check.
 The commits to list are the PR's own, under the computed section's `git log --oneline --no-merges` command,
-not the default branch's commits that a merge brought in.
+not the commits that section lists as already on the default branch.
 Such a review still does not become the boundary for the next round,
 because the range script reads any "no code changed" claim as no review of the range.
 So the next round reviews those commits again with any newer ones,
