@@ -5,6 +5,7 @@ import { escapeCell } from '../../check-common/escape_cell.mjs';
 import { formatFinding } from '../format_finding.mjs';
 import { newOverflows } from '../new_overflows.mjs';
 import { overflows } from '../overflows.mjs';
+import { overflowsRight } from '../overflows_right.mjs';
 import { renderComment } from '../render_comment.mjs';
 import { slideKeys } from '../slide_keys.mjs';
 
@@ -54,6 +55,37 @@ test('a deck missing from the baseline reports every overflowing slide', () => {
   assert.equal(newOverflows(current, baseline).length, 1);
 });
 
+test('a slide past the right edge is its own finding, compared by how far past it runs', () => {
+  const wide = (pastRight) => ({ 'a-slides.html': [slide('A', 300, { pastRight, widestBlock: 'mjx-container' })] });
+  assert.equal(overflowsRight(slide('a', 300, { pastRight: 2 })), false);
+  assert.equal(overflowsRight(slide('a', 300)), false);
+  assert.deepEqual(newOverflows(wide(300), null).map((f) => [f.kind, f.previousPastRight]), [['width', null]]);
+  assert.deepEqual(newOverflows(wide(300), wide(0)).map((f) => f.previousPastRight), [0]);
+  assert.deepEqual(newOverflows(wide(320), wide(300)), []);
+  assert.equal(newOverflows(wide(350), wide(300)).length, 1);
+});
+
+test('the comment says what the right-edge findings were compared with', () => {
+  const f = { kind: 'width', deck: 'a-slides.html', ...slide('A', 300, { pastRight: 60, widestBlock: 'table' }), previousPastRight: 0 };
+  assert.match(renderComment({ findings: [f] }), /1 slide\(s\) newly run past the right edge of the slide or of a column, or run at least 50px farther/);
+  assert.match(renderComment({ findings: [f], baseline: false }), /1 slide\(s\) run past the right edge of the slide or of a column\./);
+  assert.match(renderComment({ findings: [f] }), /\| 60px \|/);
+  assert.match(renderComment({ findings: [{ ...f, pastBox: 'div.column' }] }), /\| 60px \(of div\.column\) \|/);
+});
+
+test('a slide past both edges is reported once for each', () => {
+  const both = { 'a-slides.html': [slide('A', 900, { pastRight: 40, widestBlock: 'pre' })] };
+  const found = newOverflows(both, null);
+  assert.deepEqual(found.map((f) => f.kind), ['height', 'width']);
+  assert.match(formatFinding(found[1]), /runs 40px past the right edge of the slide, at pre\./);
+  assert.match(formatFinding({ ...found[1], pastBox: 'div.column' }), /runs 40px past the right edge of div\.column, at pre\./);
+  const body = renderComment({ findings: found, baseline: false });
+  assert.ok(body.includes('| a-slides.html#/0 (A) | 900px of 700px | new |'), body);
+  assert.ok(body.includes('| a-slides.html#/0 (A) | 40px | new | pre |'), body);
+  const onlyWide = renderComment({ findings: [found[1]] });
+  assert.ok(!onlyWide.includes('Tallest block') && !onlyWide.includes('no slide newly'), onlyWide);
+});
+
 test('the finding names the slide, its height and the block to split', () => {
   const text = formatFinding({ deck: 'c/x-slides.html', ...slide('Intro', 900, { h: 2, v: 1 }), previousHeight: null });
   assert.match(text, /c\/x-slides\.html#\/2\/1 "Intro" is 900px tall, taller than the 700px frame/);
@@ -86,8 +118,15 @@ test('a deck path cannot end the link target or start a mention', () => {
 test('the all-clear names what was compared', () => {
   assert.match(renderComment({ baseline: true }), /newly runs past/);
   const noBase = renderComment({ baseline: false });
-  assert.ok(noBase.includes('no slide runs past the bottom of the screen.'));
+  assert.ok(noBase.includes('no slide runs past its bottom or right edge.'));
   assert.ok(!noBase.includes('already ran past'));
+});
+
+test('a deck with formulas left as TeX withholds the all-clear', () => {
+  const body = renderComment({ partial: [{ deck: 'a.html', left: 1, total: 3 }] });
+  assert.match(body, /Partly checked:\*\* 1 deck/);
+  assert.match(body, /- a\.html: 1 of 3 formula/);
+  assert.ok(!body.includes('no slide'));
 });
 
 test('errors and skipped decks withhold the all-clear', () => {

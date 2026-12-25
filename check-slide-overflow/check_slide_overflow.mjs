@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // check-one-function-per-file: allow-multiple
 // Open each reveal.js deck of a built Quarto site in a headless browser, show
-// each slide, and report the slides whose content is taller than the frame.
+// each slide, and report the slides whose content is taller than the frame or
+// runs past the slide's right edge.
 //
 // A deck with `scrollable: true` lets such a slide scroll, so nothing in the
 // build or in the static HTML shows that it runs past the screen: only a
@@ -11,9 +12,17 @@
 //
 // A slide's height is the bottom of its lowest child block minus the top of
 // the slide, divided by reveal.js's scale, so it is in the same units as the
-// deck's configured `height`. With `--baseline-dir`, a deck is also measured
-// in that directory (the published site), and only slides that newly overflow,
-// or grew by at least `--growth` pixels, are reported, so a pull request is
+// deck's configured `height`.
+//
+// A formula wider than the slide sits in a block only as wide as the slide, so
+// the right edge is read from the elements inside each formula and code block,
+// and from each table and image (gha#2879). A formula, table, or image in a box
+// that scrolls sideways, such as a Quarto column, is measured against that box,
+// because the audience does not see the rest of it.
+//
+// With `--baseline-dir`, a deck is also measured in that directory (the
+// published site), and only slides that newly run past an edge, or run at least
+// `--growth` pixels farther past it, are reported, so a pull request is
 // answerable for what it changed and not for the backlog.
 
 import { chromium } from 'playwright';
@@ -27,6 +36,7 @@ import { escapeProperty } from "../check-common/annotations.mjs";
 
 const READY_TIMEOUT_MS = 20_000;
 const PAGE_LOAD_TIMEOUT_MS = 30_000;
+const MATH_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 500;
 const VIEWPORT = { width: 1280, height: 720 };
 
@@ -72,7 +82,8 @@ async function findDecks(dir, suffix, root = dir) {
   return files.sort();
 }
 
-// Measures every slide of one deck. Returns { slides } or { error }.
+// Measures every slide of one deck. Returns { slides, untypeset } or { error },
+// where `untypeset` holds the counts from waitForMath.
 async function measureDeck(browser, baseUrl, relPath) {
   const page = await browser.newPage({ viewport: VIEWPORT });
   try {
@@ -82,14 +93,54 @@ async function measureDeck(browser, baseUrl, relPath) {
       .then(() => true)
       .catch(() => false);
     if (!ready) return { error: 'reveal.js never became ready, so the slides could not be measured' };
+    const untypeset = await waitForMath(page);
+    if (untypeset.stuck) return { error: 'MathJax did not finish typesetting in time, so the slides could not be measured' };
+    if (untypeset.left > 0 && untypeset.left === untypeset.total) {
+      return { error: `none of its ${untypeset.total} formula(s) was typeset, so the slides could not be measured` };
+    }
     await page.waitForTimeout(SETTLE_MS);
     const slides = await page.evaluate(measureAllSlides);
-    return { slides };
+    return { slides, untypeset };
   } catch (err) {
     return { error: `deck failed to load: ${err.message.split('\n')[0]}` };
   } finally {
     await page.close();
   }
+}
+
+// reveal.js is ready before its math plugin has loaded MathJax or KaTeX, and a
+// formula that is not typeset yet has no width to measure. Pandoc puts each
+// formula in a `span.math`, and either library changes what is inside, also for
+// a formula it cannot read. So a formula that still reads as it does in the
+// deck's file is not typeset, whichever library the deck uses. A deck that
+// loads neither has nothing to wait for. MathJax 2 changes a formula before it
+// typesets it, so wait for its queue too.
+// Returns how many formulas the deck has, how many are left as TeX, and whether
+// MathJax 2's queue is still running.
+async function waitForMath(page) {
+  const deadline = Date.now() + MATH_TIMEOUT_MS;
+  const source = await page.evaluate(async () => {
+    const file = new DOMParser().parseFromString(await (await fetch(location.href)).text(), 'text/html');
+    const loadsMath = [...file.scripts].some((script) => /\b(mathjax|katex)\b/i.test(`${script.src} ${script.text}`));
+    return loadsMath ? [...file.querySelectorAll('span.math:is(.inline, .display)')].map((f) => f.innerHTML) : [];
+  });
+  if (source.length === 0) return { total: 0, left: 0, stuck: false };
+  const count = (raw) => {
+    const formulas = [...document.querySelectorAll('.slides span.math:is(.inline, .display)')];
+    return { total: formulas.length, left: formulas.filter((f) => raw.includes(f.innerHTML)).length };
+  };
+  await page
+    .waitForFunction(`(${count})(${JSON.stringify(source)}).left === 0`, null, { timeout: MATH_TIMEOUT_MS })
+    .catch(() => {});
+  const stuck = await page.evaluate((timeout) => {
+    const hub = window.MathJax?.Hub;
+    if (!hub) return false;
+    return Promise.race([
+      new Promise((resolve) => hub.Queue(() => resolve(false))),
+      new Promise((resolve) => setTimeout(resolve, timeout, true)),
+    ]);
+  }, Math.max(deadline - Date.now(), 1000));
+  return { ...(await page.evaluate(count, source)), stuck };
 }
 
 // Runs in the page.
@@ -100,6 +151,16 @@ async function measureAllSlides() {
     return `${el.tagName.toLowerCase()}${cls}${id}`;
   };
   const limit = Reveal.getConfig().height;
+  // reveal.js holds these fragments aside, or shrinks them, until they are
+  // shown, so lay them out as the audience sees them.
+  const still = document.createElement('style');
+  still.textContent = '.fragment:is(.fade-up, .fade-down, .fade-left, .fade-right, .zoom-in) { transform: none !important; transition: none !important; }';
+  document.head.append(still);
+  // MathJax 3 and 4, MathJax 2 (Quarto's default for reveal.js), and KaTeX.
+  const math = 'mjx-container, .MathJax, .katex';
+  const wideParts = 'mjx-container *, .MathJax *, .katex *, pre, pre *, table, img, svg';
+  // Copies for screen readers are laid out, but never shown.
+  const unseen = '.notes, mjx-assistive-mml, .MJX_Assistive_MathML, .katex-mathml';
   const out = [];
   for (const slide of Reveal.getSlides()) {
     const { h, v } = Reveal.getIndices(slide);
@@ -120,6 +181,41 @@ async function measureAllSlides() {
         tallestBlock = describe(child);
       }
     }
+    const edge = slide.getBoundingClientRect().right;
+    let pastRight = 0;
+    let widestBlock = '';
+    let pastBox = '';
+    for (const el of slide.querySelectorAll(`${math}, ${wideParts}`)) {
+      if (el.closest(unseen)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const block = el.closest(`${math}, pre`) ?? el;
+      let right = rect.right;
+      let past = 0;
+      let pastEdgeOf = '';
+      for (let box = el.parentElement; box && box !== slide; box = box.parentElement) {
+        const overflow = getComputedStyle(box).overflowX;
+        if (overflow === 'visible') continue;
+        const boxRight = box.getBoundingClientRect().right;
+        // Code that scrolls is left alone, and so is what a box hides on
+        // purpose, such as a cropped image or the inside of a formula.
+        const scrolls = overflow === 'auto' || overflow === 'scroll';
+        if (scrolls && !block.matches('pre') && !block.contains(box) && right - boxRight > past) {
+          past = right - boxRight;
+          pastEdgeOf = describe(box);
+        }
+        right = Math.min(right, boxRight);
+      }
+      if (right - edge > past) {
+        past = right - edge;
+        pastEdgeOf = '';
+      }
+      if (past > pastRight) {
+        pastRight = past;
+        widestBlock = describe(block);
+        pastBox = pastEdgeOf;
+      }
+    }
     // A continuation slide has no heading, so it is named by the first block
     // with an id (a div's label), else by the start of its text; the name is
     // what matches a slide between the pull request's render and the baseline.
@@ -135,6 +231,9 @@ async function measureAllSlides() {
       limit,
       tallest: Math.round(tallest / scale),
       tallestBlock,
+      pastRight: Math.round(pastRight / scale),
+      widestBlock,
+      pastBox,
     });
   }
   return out;
@@ -145,37 +244,52 @@ async function measureSite(browser, siteDir, decks) {
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const measured = {};
   const errors = [];
+  const partial = [];
   try {
     for (const deck of decks) {
       const result = await measureDeck(browser, baseUrl, deck);
       if (result.error) errors.push({ deck, message: result.error });
-      else measured[deck] = result.slides;
+      else {
+        measured[deck] = result.slides;
+        const { left, total } = result.untypeset;
+        if (left > 0) partial.push({ deck, left, total });
+      }
     }
   } finally {
     server.close();
   }
-  return { measured, errors };
+  return { measured, errors, partial };
 }
 
-async function writeSummary(findings, deckCount, slideCount, baselineDir) {
+async function writeSummary(findings, { errors, partial }, deckCount, slideCount, baselineDir) {
   const path = process.env.GITHUB_STEP_SUMMARY;
   if (!path) return;
-  const scope = baselineDir ? ' that are new or taller than on the published site' : '';
+  const scope = baselineDir ? ' new or larger than on the published site' : '';
   const lines = [
     '## Slide overflow',
     '',
-    `Measured ${slideCount} slide(s) in ${deckCount} deck(s); ${findings.length} run past the frame${scope}.`,
+    `Measured ${slideCount} slide(s) in ${deckCount} deck(s); ${findings.length} finding(s)${scope}.`,
     '',
   ];
   if (findings.length > 0) {
-    lines.push('| Slide | Title | Height | Was | Tallest block |', '| --- | --- | --- | --- | --- |');
+    lines.push('| Slide | Title | Size | Was | Largest block |', '| --- | --- | --- | --- | --- |');
     for (const f of findings) {
       const where = escapeCell(`${f.deck}#/${f.h}${f.v ? `/${f.v}` : ''}`);
-      const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
       const title = escapeCell(f.title ?? '');
+      if (f.kind === 'width') {
+        const before = f.previousPastRight === null ? '' : `${f.previousPastRight}px`;
+        lines.push(`| ${where} | ${title} | ${f.pastRight}px past the right edge${f.pastBox ? ` of ${escapeCell(f.pastBox)}` : ''} | ${before} | ${escapeCell(f.widestBlock)} |`);
+        continue;
+      }
+      const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
       const block = escapeCell(f.tallestBlock ?? '');
       lines.push(`| ${where} | ${title} | ${f.height}px / ${f.limit}px | ${was} | ${block} ${f.tallest}px |`);
     }
+  }
+  if (findings.length > 0) lines.push('');
+  for (const { deck, message } of errors) lines.push(`- Not checked: ${escapeCell(deck)}: ${escapeCell(message, 300)}`);
+  for (const { deck, left, total } of partial) {
+    lines.push(`- Partly checked: ${escapeCell(deck)}: ${left} of ${total} formula(s) not typeset`);
   }
   await appendFile(path, `${lines.join('\n')}\n`);
 }
@@ -221,6 +335,13 @@ async function main() {
     console.log(`::${level} file=${escapeProperty(deck)}::check-slide-overflow could not measure ${deck}: ${message}`);
   }
 
+  for (const { deck, left, total } of current.partial) {
+    console.log(`check-slide-overflow: ${left} of ${total} formula(s) in ${deck} were not typeset, so their width was not checked`);
+  }
+  for (const { deck, left, total } of baseline?.partial ?? []) {
+    console.log(`check-slide-overflow: ${left} of ${total} formula(s) in the baseline of ${deck} were not typeset, so an old overflow can be reported as new`);
+  }
+
   // A baseline deck that could not be measured has nothing to compare against;
   // left in, every overflowing slide of it would read as new. Skip it instead.
   const compared = { ...current.measured };
@@ -233,18 +354,18 @@ async function main() {
     growth: args.growth,
   });
   for (const f of findings) {
-    console.log(`::${level} file=${escapeProperty(f.deck)},title=Slide taller than the screen::${formatFinding(f)}`);
+    console.log(`::${level} file=${escapeProperty(f.deck)},title=Slide ${f.kind === 'width' ? 'content past the right edge' : 'taller than the screen'}::${formatFinding(f)}`);
   }
 
   const slideCount = Object.values(current.measured).reduce((n, s) => n + s.length, 0);
   console.log(
     `check-slide-overflow: measured ${slideCount} slide(s) in ${Object.keys(current.measured).length} deck(s); ` +
-      `${findings.length} overflow${args.baselineDir ? ' newly or by more than before' : ''}.`,
+      `${findings.length} finding(s)${args.baselineDir ? ' newly or by more than before' : ''}.`,
   );
-  await writeSummary(findings, Object.keys(current.measured).length, slideCount, args.baselineDir);
+  await writeSummary(findings, current, Object.keys(current.measured).length, slideCount, args.baselineDir);
   if (args.report) {
     const skipped = (baseline?.errors ?? []).map(({ deck }) => deck);
-    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, skipped, growth: args.growth, baseline: Boolean(args.baselineDir) }, null, 2));
+    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, partial: current.partial, skipped, growth: args.growth, baseline: Boolean(args.baselineDir) }, null, 2));
   }
   if (process.env.GITHUB_OUTPUT) {
     await appendFile(process.env.GITHUB_OUTPUT, `count=${findings.length}\n`);

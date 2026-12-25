@@ -8,7 +8,8 @@ Triggered when the build workflow finishes,
 it downloads the same `pr-preview-site` artifact,
 opens each reveal.js deck (`*-slides.html`) in a headless browser,
 shows each slide in turn,
-and reports the slides whose content is taller than the frame.
+and reports the slides whose content is taller than the frame
+or runs past the slide's right edge.
 
 A deck that sets `scrollable: true` lets such a slide scroll,
 so neither the Quarto build log nor the static HTML shows the problem.
@@ -21,6 +22,27 @@ lowest block, in the deck's own pixels, and compared with the deck's
 configured `height` (700 in the lab's Quarto sites).
 Speaker notes are not counted.
 
+The check also reports how far a formula, table, image, or code block
+runs past the slide's right edge
+([gha#2879](https://github.com/Morrison-Lab/gha/issues/2879)).
+In a deck that sets `scrollable: true`,
+the slide cuts off everything past that edge.
+In other decks, reveal.js centers the slide in the window,
+so the space beside the slide can still show some of it.
+A formula, table, or image in a box that scrolls sideways,
+such as a Quarto column, is measured against the edge of that box.
+A long line of code in a box that scrolls, which is Quarto's default,
+is not reported.
+Neither is content that a box hides with `overflow: hidden`,
+such as a cropped image.
+
+In a deck that loads MathJax or KaTeX,
+the check waits about 20 seconds at most for the formulas to be typeset.
+A deck where none is typeset, or where MathJax has not finished,
+is listed as not measured.
+A deck where some are left as TeX is measured,
+and the comment lists it as partly checked.
+
 ## What it reports
 
 Most existing decks already hold slides that scroll,
@@ -29,16 +51,20 @@ so the check compares the preview with the published site on
 and reports a slide only when:
 
 - it overflows in the preview and did not overflow on the published site, or
-- it overflowed on both, and the preview is at least `growth` pixels taller.
+- it overflowed on both, and the preview is at least `growth` pixels taller,
+  or runs at least `growth` pixels farther past the right edge.
 
 Slides are matched by deck path and slide title, not by position,
 so adding a slide earlier in a deck does not report every slide after it.
 A deck with no published copy has all its overflowing slides reported.
 
-Each finding names the slide, its height, the frame height,
+A finding about height names the slide, its height, the frame height,
 and its tallest block with that block's height,
 because one block taller than the frame cannot be fixed by a slide break
 between blocks and needs to be split itself.
+A finding about the right edge names the slide, the widest block,
+how many pixels that block runs past the edge,
+and the column when the edge is a column's.
 
 Annotations from a `workflow_run` job attach to the default branch rather than
 the pull request, so the workflow also posts one pull request comment
@@ -56,6 +82,8 @@ notice, because CI rendering is banned on the self-hosted runners
 - When the tallest block is itself taller than the frame,
   split that block: a long remark or list becomes two,
   or its commentary moves into speaker notes.
+- Break a formula that runs past the right edge over several lines,
+  and narrow a table or image that does.
 - Do not shrink the font or set `smaller: true` to make a slide fit.
 
 ## Reviewer instructions
@@ -75,7 +103,7 @@ notice, because CI rendering is banned on the self-hosted runners
 | `baseline-branch` | string | `gh-pages` | Branch holding the published site to compare against. Empty reports every overflowing slide in the preview. |
 | `comment` | boolean | `true` | Comment the findings on the pull request. |
 | `pages-base-url` | string | empty (`https://<owner>.github.io/<repo>`) | Root URL of the published site, used to link each slide in its preview. |
-| `growth` | string | `'50'` | How many pixels taller a slide that already overflowed must get to be reported again. |
+| `growth` | string | `'50'` | How many pixels taller or wider a slide that already overflowed must get to be reported again. |
 
 ## Permissions
 
