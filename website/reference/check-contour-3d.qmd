@@ -107,6 +107,9 @@ Plotly's default, `"auto"`, scales each axis to its data,
 so the box can draw up to four times as tall as it is wide.
 When the longest range is more than four times the shortest, it draws a cube instead,
 so a small change in the data can change the shape of the box.
+[Plotly's code divides the largest range by the smallest](https://github.com/plotly/plotly.js/blob/v3.0.0/src/plots/gl3d/scene.js#L794-L798).
+Its attribute reference says that one axis must be over four times both others,
+but plotly 4.1.1 also draws a cube for ranges of 1, 5, and 5.
 Set the mode to `"cube"`, or to `"data"` when the axes share a unit:
 
 - R: `layout(scene = list(aspectmode = "cube"))`;
