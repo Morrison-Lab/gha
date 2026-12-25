@@ -25,7 +25,8 @@ Speaker notes are not counted.
 The check also reports how far a formula, table, or image
 runs past the slide's right edge
 ([gha#2879](https://github.com/Morrison-Lab/gha/issues/2879)).
-The screen shows a margin beside the slide, so content a few pixels past the edge can still be visible,
+The screen shows a margin beside the slide,
+so content a few pixels past the edge can still be visible,
 and content far past it is cut off.
 A long line in a code block is not reported,
 since Quarto puts code in a box that scrolls sideways.
