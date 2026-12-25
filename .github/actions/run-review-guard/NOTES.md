@@ -15,6 +15,13 @@
   action's own files are always reachable through it regardless of how the
   calling reusable workflow was invoked, the same reasoning `parse-workflow-ref`
   itself relies on.
+- The guard also reads `UNREVIEWED_COMMITS` and `UNREVIEWED_SHAS` from the calling step's env,
+  which `claude-code-review.yml` sets from the `increment` step's outputs (gha#2871).
+  They are step env, not inputs, because the caller pins this composite at `@v3`,
+  so a new input would not reach it until the tag slides (the bootstrapping gap).
+  `check-review-execution.sh` passes them to the classifier, so a structured `CLEAN`
+  is appended only when the text alone passes the same no-diff gate as the final verdict.
+  Unset, they mean no unreviewed commits, the behaviour before gha#2871.
 
 ## Tests
 

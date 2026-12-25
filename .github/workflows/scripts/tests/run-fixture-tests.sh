@@ -30,6 +30,8 @@ declare -A expected=(
   [structured-output-malformed-ignored.json]=pass
   [structured-output-cannot-add-non-code.json]=pass
   [structured-output-superseded-non-code-not-relayed.json]=pass
+  [structured-output-non-code-range-relayed.json]=pass
+  [structured-output-non-code-range-mismatch-not-relayed.json]=pass
   [structured-output-keeps-prose-non-code.json]=pass
   [genuine-finished-review.json]=pass
   [stub-pr171-waiting-background-agents.json]=fail-stub
@@ -260,6 +262,10 @@ declare -A must_contain=(
   # gha#2871: the appended payload carries the text's own NON_CODE claim, in
   # jq's compact form (the prose payload has spaces), not the structured CODE.
   [structured-output-keeps-prose-non-code.json]='"source":"json-schema","new_commits":"NON_CODE","new_commits_read":["abcdef1"]'
+  # gha#2871: with one unreviewed commit, "no code changed" in the verdict and a
+  # NON_CODE list that matches the computed range, the guard still appends; it
+  # fails if UNREVIEWED_SHAS stops reaching the guard's classifier call.
+  [structured-output-non-code-range-relayed.json]='"source":"json-schema"'
   # gha#857 review, finding 4: this was the LAST pass fixture with no content
   # assertion at all (verdict-label-format.json, the other one on origin/main,
   # gained its needle earlier in this branch), which made it the only one the
@@ -409,6 +415,7 @@ declare -A expected_verdict=(
   # Classified here with no unreviewed count, the posted text (no appended
   # payload) states Ready for merge; the run's real count is what refused it.
   [structured-output-superseded-non-code-not-relayed.json]='clean=true verdict=ready-for-merge'
+  [structured-output-non-code-range-relayed.json]='clean=true verdict=ready-for-merge'
   [structured-output-keeps-prose-non-code.json]='clean=true verdict=ready-for-merge'
   # gha#862: its correction quotes the payload marker in an inline code span.
   # Pre-#862, strip_machine_payloads saw the unterminated `<!--` inside that
@@ -455,6 +462,7 @@ declare -A must_not_contain=(
   # the real unreviewed count the text alone is not clean and the structured
   # CLEAN is not appended. Classified with no count, the text would pass.
   [structured-output-superseded-non-code-not-relayed.json]='json-schema'
+  [structured-output-non-code-range-mismatch-not-relayed.json]='json-schema'
   # gha#857 review round 7: at EXACTLY half the later block supersedes, so the
   # first draft must not be posted. With `>` instead of `>=` it is kept and
   # this needle appears.
@@ -568,6 +576,8 @@ declare -A expected_cost=(
   [structured-output-malformed-ignored.json]=0.5
   [structured-output-cannot-add-non-code.json]=0.5
   [structured-output-superseded-non-code-not-relayed.json]=0.5
+  [structured-output-non-code-range-relayed.json]=0.5
+  [structured-output-non-code-range-mismatch-not-relayed.json]=0.5
   [structured-output-keeps-prose-non-code.json]=0.5
   [genuine-finished-review.json]=0.42
   [spawn-denials-only-retryable.json]=4.21
@@ -893,9 +903,14 @@ assert_no_stale_quota_reason() {
 # passes it to the guard step. Unset means none, as before.
 declare -A fixture_unreviewed_commits=(
   [structured-output-superseded-non-code-not-relayed.json]=1
+  [structured-output-non-code-range-relayed.json]=1
+  [structured-output-non-code-range-mismatch-not-relayed.json]=1
 )
 declare -A fixture_unreviewed_shas=(
   [structured-output-superseded-non-code-not-relayed.json]=abcdef1000000000000000000000000000000000
+  [structured-output-non-code-range-relayed.json]=abcdef1000000000000000000000000000000000
+  # The text names abcdef1, but the computed range holds another commit.
+  [structured-output-non-code-range-mismatch-not-relayed.json]=fedcba9000000000000000000000000000000000
 )
 
 failures=0

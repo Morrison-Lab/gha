@@ -21,3 +21,10 @@
   `clean` alone is a boolean that a composite hardcoding its outputs would
   also satisfy, so the second call is what proves the passthrough carries the
   script's real answer (gha#813 review).
+- The script also reads `UNREVIEWED_SHAS` from the calling step's env:
+  the full SHAs of the unreviewed non-merge commits, one per line, which
+  `compute-incremental-range.sh` writes and `claude-code-review.yml` sets on this step (gha#2871).
+  A "no code changed" claim over unreviewed commits counts only when the review-data payload's
+  `new_commits_read` matches that list one to one.
+  It is step env, not an input, because the caller pins this composite at `@v3` (the bootstrapping gap).
+  Unset or empty, the claim never counts, which is the behaviour before gha#2871.
