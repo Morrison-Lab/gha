@@ -1,0 +1,1 @@
+- `opencode-code-review.yml`: a review run that a newer run on the same pull request cancels now makes `require-review` skip instead of failing, as `claude-code-review.yml` already does (gha#2813).

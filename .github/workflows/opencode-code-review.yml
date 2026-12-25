@@ -108,10 +108,11 @@ jobs:
       issues: write
     # Grouped per PR across both entry points --- the automatic pull_request
     # run and any dispatch --- so they cancel each other rather than both
-    # posting. Same require-review caveat as gemini-code-review.yml's own
-    # concurrency block documents: a CANCELED run here makes require-review
-    # fail outright; check whether this job's conclusion is `cancelled`
-    # before troubleshooting the PR's content.
+    # posting. The newer run cancels the older one's review, and the older
+    # run's require-review then skips rather than failing, as
+    # claude-code-review.yml's does (gha#585, gha#2813): the newer run
+    # reports for the PR. require-review cannot tell that cancel from the job
+    # timeout or a manual cancel, which skip it too.
     concurrency:
       group: opencode-review-${{ (github.event_name == 'workflow_dispatch' && (github.ref_name == github.event.repository.default_branch || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) && 'default-' || '' }}${{ inputs.pr-number || github.event.pull_request.number }}
       cancel-in-progress: true
@@ -873,10 +874,13 @@ jobs:
   # Dependabot / draft, via the job `if:` above) or blocked before it could
   # run for a reason not reflected in the job's own result (missing API key,
   # dispatch-guard block, the review waived at a usage limit, or a head that
-  # moved during the review). Passes on a clean review, fails when the review
-  # job failed for a real reason. Mirrors gemini-code-review.yml's own
-  # require-review job -- see its comment for why a second job is the only
-  # way to produce a "skipped" (rather than misleadingly green) conclusion.
+  # moved during the review), and when the review was cancelled for any
+  # reason (a newer run, the job timeout, a manual cancel), as
+  # claude-code-review.yml's gate does (gha#585, gha#2813). Passes on a clean
+  # review, fails when the review job failed for a real reason. Otherwise
+  # mirrors gemini-code-review.yml's own require-review job, which still fails
+  # on a cancel -- see its comment for why a second job is the only way to
+  # produce a "skipped" (rather than misleadingly green) conclusion.
   #
   # Consumers gating merges on this workflow should use THIS job's name
   # (`review / require-review`) in branch protection required-checks.
@@ -885,6 +889,7 @@ jobs:
     if: >-
       always() &&
       needs.review.result != 'skipped' &&
+      needs.review.result != 'cancelled' &&
       !fromJSON(needs.review.outputs.secret_skip || 'false') &&
       !fromJSON(needs.review.outputs.dispatch_guard_blocked || 'false') &&
       !fromJSON(needs.review.outputs.quota_skip || 'false') &&

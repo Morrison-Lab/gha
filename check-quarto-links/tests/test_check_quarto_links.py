@@ -428,6 +428,15 @@ def test_underscore_and_repeated_headings_define_their_ids(tmp_path, monkeypatch
     assert got == [("a.qmd", 1, "examples-2")]
 
 
+def test_heading_html_comment_is_left_out_of_its_id(tmp_path, monkeypatch):
+    # Pandoc ids these headings plain-and-simple and two-words (gha#2852).
+    got = _fragment_findings(tmp_path, monkeypatch, {
+        "a.qmd": "[1](b.qmd#plain-and-simple) [2](b.qmd#two-words) [3](b.qmd#plain-and-simple-a-comment)\n",
+        "b.qmd": "## Plain and simple <!-- a comment -->\n\n## Two <!-- x --> words\n",
+    })
+    assert got == [("a.qmd", 1, "plain-and-simple-a-comment")]
+
+
 def test_id_in_an_attribute_block_spanning_lines_is_defined(tmp_path, monkeypatch):
     got = _fragment_findings(tmp_path, monkeypatch, {
         "a.qmd": "[1](b.qmd#fig-x) [2](b.qmd#sec-y)\n",

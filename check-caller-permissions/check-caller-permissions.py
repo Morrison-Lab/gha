@@ -25,10 +25,13 @@ and setting CCP_GHA_DIR prints a warning that the pinned refs are ignored.
 
 from __future__ import annotations
 
+import functools
+import http.client
 import os
 import pathlib
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -50,15 +53,52 @@ USES_RE = re.compile(
     re.IGNORECASE,
 )
 RAW_URL = "https://raw.githubusercontent.com/Morrison-Lab/gha/{ref}/.github/workflows/{name}"
+# Seconds to wait before each retry of a failed download.
+RETRY_DELAYS = (2, 5, 15)
+# A response cut off part way can raise an HTTPException, which is not an OSError.
+DOWNLOAD_ERRORS = (OSError, http.client.HTTPException)
+
+
+def is_transient(err: Exception) -> bool:
+    """Whether a failed download may succeed if tried again.
+
+    An HTTP status counts only when it is a 429 or a 5xx: a 404 means that the
+    ref or the workflow name is wrong. An address that cannot be requested at
+    all, such as one with a space in the ref, does not count either.
+    """
+    if isinstance(err, urllib.error.HTTPError):
+        return err.code == 429 or err.code >= 500
+    return not isinstance(err, http.client.InvalidURL)
+
+
+def read_url(url: str) -> str:
+    """Return the text at ``url``, in one attempt."""
+    with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310
+        return resp.read().decode("utf-8")
+
+
+@functools.cache
+def download(url: str) -> str:
+    """Return the text at ``url``, retrying a transient failure.
+
+    Cached, so jobs that call the same callee at the same ref download it once.
+    """
+    for delay in RETRY_DELAYS:
+        try:
+            return read_url(url)
+        except DOWNLOAD_ERRORS as err:
+            if not is_transient(err):
+                raise
+            print(f"Could not download {url} ({err}); trying again in {delay} s.")
+        time.sleep(delay)
+    return read_url(url)
 
 
 def fetch_callee(name: str, ref: str, gha_dir: str | None) -> str:
     """Return the callee's text at ``ref``, from a local checkout or the web."""
     if gha_dir:
         return (pathlib.Path(gha_dir) / ".github" / "workflows" / name).read_text()
-    url = RAW_URL.format(ref=ref, name=name)
-    with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310
-        return resp.read().decode("utf-8")
+    return download(RAW_URL.format(ref=ref, name=name))
 
 
 def source_label(ref: str, gha_dir: str | None) -> str:
@@ -136,7 +176,7 @@ def main() -> int:
                     print(f"::warning::{line}")
                 else:
                     print(line)
-    except (Discovery, Unparsable, OSError, urllib.error.URLError) as exc:
+    except (Discovery, Unparsable, *DOWNLOAD_ERRORS) as exc:
         print(f"::error::check-caller-permissions could not finish: {exc}", file=sys.stderr)
         return 2
     print(

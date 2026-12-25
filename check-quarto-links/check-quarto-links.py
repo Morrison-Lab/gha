@@ -258,6 +258,9 @@ _HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M
 
 def heading_auto_id(title: str) -> str:
     """Pandoc's auto identifier for a heading (an approximation: the word class is Unicode-aware)."""
+    # Pandoc leaves an HTML comment out of the id (gha#2852). A heading is one
+    # line, but DOTALL keeps the pattern right for a comment with a newline.
+    title = re.sub(r"<!--.*?-->", "", title, flags=re.DOTALL)
     title = re.sub(r"\{[^{}]*\}\s*$", "", title)
     title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)
     title = re.sub(r"[*`$]", "", title).lower()

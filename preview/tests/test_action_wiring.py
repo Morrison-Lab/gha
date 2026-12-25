@@ -366,11 +366,9 @@ def test_r_package_cache_is_saved_even_when_the_job_fails(steps):
     assert step_named(steps, INSTALL_STEP)["with"]["cache"] == "always"
 
 
-def test_the_binary_step_makes_posit_the_only_repository_and_guards_on_rspm(steps):
+def test_the_binary_step_runs_its_script_when_the_install_does(steps):
     step = step_named(steps, BINARY_STEP)
-    assert 'options(repos = c(CRAN = Sys.getenv("RSPM")))' in step["run"]
-    assert 'if [ -z "${RSPM:-}" ]' in step["run"]
-    assert ">> \"$HOME/.Rprofile\"" in step["run"]
+    assert step["run"].endswith("/scripts/prefer-posit-binaries.sh\"")
     install = step_named(steps, INSTALL_STEP)
     assert "runner.os == 'Linux'" in step["if"]
     # Same gating as the install it prepares, so a renv or no-package caller is untouched.
