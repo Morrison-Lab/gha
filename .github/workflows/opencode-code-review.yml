@@ -121,6 +121,8 @@ jobs:
       dispatch_guard_blocked: ${{ steps.dispatch-guard.outputs.blocked == 'true' }}
       quota_skip: ${{ steps.classify.outputs.kind == 'waived' }}
       stale: ${{ steps.head-check.outputs.stale == 'true' }}
+      # Empty when the job ended before it could report on the PR.
+      kind: ${{ steps.classify.outputs.kind }}
     steps:
       # gha#2873: the review step's attempt loop stops before the job's
       # timeout-minutes, counted from here.
@@ -948,8 +950,25 @@ jobs:
       !fromJSON(needs.review.outputs.stale || 'false')
     runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 10
-    permissions: {}
+    permissions:
+      pull-requests: write
     steps:
+      # The review job cannot report its own end when its runner is shut down
+      # (gha#2904), so this job does. A comment that cannot be posted only
+      # warns, so the assertion below stays this job's one failing step, as
+      # ai-config's check-pr-fully-clean.py expects.
+      - name: Say on the PR that the review job ended without a result
+        if: needs.review.result == 'failure' && needs.review.outputs.kind == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr-number || github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$REPO/issues/$PR_NUMBER/comments" --silent -f body="> [!CAUTION]
+          > **OpenCode review failed: the review job ended before it could report a result.** A setup step may have failed, or GitHub may have shut the runner down. Open the run to see which, then re-run its failed jobs or request another review. [View run]($RUN_URL)" ||
+            echo "::warning::Could not post the notice to #$PR_NUMBER."
+
       - name: Assert OpenCode review succeeded
         run: |
           if [[ "${{ needs.review.result }}" != "success" ]]; then
