@@ -16,5 +16,5 @@ the flagged forms (list markers, labels, the three phrases), the unflagged ones
 matter, the `allow` comment), the diff scoping with moved lines, `main()`'s warn
 and fail modes, and the defaults the script, `action.yml` and the reusable
 workflow must agree on.
-CI runs it in the `write-idiom` job in `_selftest.yml`, followed by real
+CI runs it in the `write-idiom` job in `_selftest-content-checks-2.yml`, followed by real
 `uses: ./check-write-idiom` calls over a staged page.
