@@ -32,6 +32,29 @@ def test_escaped_dollar_is_not_math():
     assert cpl.count_math(r"costs \$5 and \$6") == 0
 
 
+@pytest.mark.parametrize("line", [
+    r"\newcommand{\E}[1]{\mathbb{E}[#1]}",
+    r"\renewcommand{\sb}[1]{[#1]}",
+    r"  \providecommand{\est}{\hat}",
+    r"\DeclareMathOperator{\Var}{Var}",
+    r"\def\nobs{n}",
+    r"\gdef\nobs{n}",
+    r"\let\eps\varepsilon",
+])
+def test_macro_definitions_are_not_counted_as_lines(line):
+    assert cpl.count_lines(f"Text.\n{line}\nMore text.\n") == 2
+
+
+@pytest.mark.parametrize("text", [
+    r"\left(x\right)",
+    r"\default",
+    r"Use `\def` to define a macro.",
+    "```tex\n\\def\\nobs{n}\n```",
+])
+def test_shown_lines_that_look_like_macro_definitions_are_counted(text):
+    assert cpl.count_lines(text) == len(text.splitlines())
+
+
 def test_over_limit_reports_math_first():
     assert cpl.over_limit(601, 6000, 600, 5000) == ("math", 601, 600)
     assert cpl.over_limit(10, 5001, 600, 5000) == ("lines", 5001, 5000)
