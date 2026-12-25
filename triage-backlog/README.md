@@ -1,13 +1,12 @@
 # triage-backlog
 
-`triage-backlog.py` is a copy of `scripts/triage-backlog.py` from
-[`Morrison-Lab/ai-config`](https://github.com/Morrison-Lab/ai-config),
-taken at commit `a70fbf68d2f147b53728077124480c15943dafeb` (gha#1900).
-The copy differs from the source in one line:
-the `check-one-function-per-file: allow-multiple` comment on line 2.
+`triage-backlog.py` must be identical to `scripts/triage-backlog.py` in
+[`Morrison-Lab/ai-config`](https://github.com/Morrison-Lab/ai-config).
+ai-config's `script-drift` job compares that file with this one at the `v3` tag,
+so a change to the script lands here first.
 
-`tests/test_triage_backlog.py` is a copy of `scripts/test_triage_backlog.py` at the same commit.
-It differs in the two lines that locate the script, which now sits one directory up.
+`tests/test_triage_backlog.py` started as a copy of ai-config's `scripts/test_triage_backlog.py` (gha#1900).
+No job compares the two test files.
 
 The script's docstring keeps the source's wording.
 Its usage lines say `scripts/triage-backlog.py`; here the path is `triage-backlog/triage-backlog.py`.
