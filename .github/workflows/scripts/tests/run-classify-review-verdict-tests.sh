@@ -2364,6 +2364,13 @@ run_test "new_commits NON_CODE in data with no schema_version still fails closed
 <!-- review-data: {\"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
+run_test "new_commits NON_CODE naming another commit still fails closed (gha#2871)" "### Verdict
+
+**No blocking issues.** No code changed.
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
 run_test "Unreviewed commits with payload CLEAN but text 'no new diff' fails closed (gha#965)" "### Verdict
 
 **Ready for merge**
