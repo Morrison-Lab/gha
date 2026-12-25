@@ -29,9 +29,12 @@
   and the annotation gate failed a clean review on it (lds#4261, lds#4299).
 - `make-job-home.sh` builds a home in `RUNNER_TEMP` that links every entry of the real home,
   then turns the links to those git config files, and to any file they include from the home, into copies.
-  The guard tracks every file `git config --list --includes --show-origin` names, so an include left as a link would still be shared.
+  claude-code-action's session guard (`src/github/operations/session-guard.ts`) tracks every file `git config --list --includes --show-origin` names,
+  so an include left as a link would still be shared.
   The `Run Claude Code Review` step sets `HOME` to it for that step only.
-  Off a self-hosted runner, or when any step fails, the script prints the real home unchanged.
+  Off a self-hosted runner, or when building the home or copying a file fails, the script prints the real home unchanged.
+  When git cannot list the includes, it logs that they stay shared and still uses the job home.
+  It skips a relative origin such as `.git/config`, which is the checkout's own config, not a file in the home.
 - It cannot move a file named by `GIT_CONFIG_GLOBAL`, by `XDG_CONFIG_HOME`, or by an absolute include path into the home.
   For each it prints a plain log line (not a `::notice::`, which would fail the callers' annotation gate) and leaves that file shared.
   The include pass runs `git config` in the job's working directory, the checkout the review reads,

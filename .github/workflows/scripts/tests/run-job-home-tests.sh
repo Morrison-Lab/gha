@@ -16,6 +16,8 @@
 #   7. it writes the chosen path to GITHUB_OUTPUT as `path=`;
 #   8. files that ~/.gitconfig includes from the home (relative or ~/) are
 #      copies too, even under a linked directory, and git reads no shared file;
+#      an absolute include into the home stays a link, logged once, and the
+#      checkout's own .git/config is not logged;
 #   9. a home with no git config, and one whose .config is a link, work;
 #  10. action.yml hands the path to the claude-code-action step as HOME.
 set -euo pipefail
@@ -109,6 +111,22 @@ check '[ -L "$out/dots/other" ]' "include: a sibling of the included file should
 check '[ "$(cd "$tmp" && HOME="$out" git config --global --includes core.pager)" = less ]' "include: git does not read the copied include"
 shared=$(cd "$tmp" && HOME="$out" git config --list --includes --show-origin --name-only -z | tr "\0" "\n" | sed -n "s/^file://p" | while IFS= read -r f; do case "$(readlink -f "$f")" in "$home"/*) echo "$f";; esac; done)
 check '[ -z "$shared" ]' "include: git still reads shared files: $shared"
+
+# 8b. An absolute include into the real home stays a link, with one log line.
+#     The checkout's own .git/config, printed as a relative origin, gets none,
+#     even when the checkout sits inside the real home.
+home="$tmp/abs-home"
+make_home "$home"
+printf '[core]\n\teditor = vi\n\tpager = less\n' > "$home/abs-inc"
+printf '[include]\n\tpath = %s/abs-inc\n' "$home" >> "$home/.gitconfig"
+git init -q "$home/work/repo"
+git -C "$home/work/repo" config core.filemode false
+git -C "$home/work/repo" config core.bare false
+mkdir -p "$tmp/temp-abs"
+out=$(cd "$home/work/repo" && env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-abs" bash "$script" 2> "$tmp/abs-stderr")
+check '[ -L "$out/abs-inc" ]' "absolute include: abs-inc should stay a link"
+check '[ "$(grep -c "abs-inc is in the shared home" "$tmp/abs-stderr")" = 1 ]' "absolute include: expected one log line, got: $(cat "$tmp/abs-stderr")"
+check '! grep -q "\.git/config" "$tmp/abs-stderr"' "absolute include: the checkout's .git/config was logged as shared"
 
 # 9. A home with no .gitconfig and no .config, and one whose .config is a link.
 home="$tmp/bare-home"

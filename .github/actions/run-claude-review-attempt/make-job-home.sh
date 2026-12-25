@@ -20,11 +20,12 @@
 # The path goes to GITHUB_OUTPUT as `path`, and the action step sets HOME to
 # it for that step only.
 #
-# It does this only on a self-hosted runner. Anywhere else, or if any step
-# fails, it prints the real home unchanged, so the step behaves as before.
-# When a git config file it cannot move with HOME stays shared
+# It does this only on a self-hosted runner. Anywhere else, or if building or
+# copying fails, it prints the real home unchanged, so the step behaves as
+# before. When a git config file it cannot move with HOME stays shared
 # (GIT_CONFIG_GLOBAL, XDG_CONFIG_HOME, an absolute include path into the real
-# home), it says so in a plain log line and goes on; a ::notice:: would fail
+# home, or every include when git cannot list them), it says so in a plain
+# log line and goes on; a ::notice:: would fail
 # the callers' annotation gate, which is what this script exists to avoid.
 set -uo pipefail
 
@@ -112,14 +113,19 @@ fi
 
 # Files the copies include from the real home: a relative or ~/ include now
 # names a path under the job's home, which still links to the shared file.
-origins=$(HOME="$job_home" git config --list --includes --show-origin --name-only -z 2> /dev/null | tr '\0' '\n' | sed -n 's/^file://p') || origins=""
+# git prints one origin per key, so sort -u lists each file once. A relative
+# origin (file:.git/config) is the checkout's own config, not the home's.
+if ! origins=$(HOME="$job_home" git config --list --includes --show-origin --name-only -z 2> /dev/null | tr '\0' '\n' | sed -n 's/^file://p' | sort -u); then
+  log_shared "could not list the files ~/.gitconfig includes, so any it includes from the home stay shared"
+  origins=""
+fi
 while IFS= read -r origin; do
   [ -n "$origin" ] || continue
   case "$origin" in
     "$job_home"/*)
       own_path "${origin#"$job_home"/}" || fall_back "could not copy the included file $origin"
       ;;
-    *)
+    /*)
       resolved=$(readlink -f -- "$origin" 2> /dev/null) || continue
       case "$resolved" in
         "$real_home"/*) log_shared "The git config file $origin is in the shared home under an absolute path, so the review shares it with other jobs" ;;
