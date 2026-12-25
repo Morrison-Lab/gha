@@ -190,6 +190,12 @@ gives "(none)" as its active and blocked work.
 
 A missing API key skips with an `OpenCode review skipped` notice instead.
 
+A review job can also end before it reports anything,
+as when GitHub shuts its runner down
+([gha#2904](https://github.com/Morrison-Lab/gha/issues/2904)).
+`review / require-review` then posts an `OpenCode review failed:` comment
+that links the run, and fails.
+
 A run whose every attempt reaches the account's usage limit,
 with no fallback model left to try,
 is waived rather than failed
