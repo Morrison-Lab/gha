@@ -20,8 +20,9 @@ on:
         default: '.github/workflows'
       fail:
         description: >-
-          Fail the workflow when a caller lacks a required grant
-          (else non-blocking). Defaults to true.
+          Fail the workflow when a caller lacks a required grant, or a
+          public repository names a self-hosted runner (else non-blocking).
+          Defaults to true.
         type: boolean
         default: true
 

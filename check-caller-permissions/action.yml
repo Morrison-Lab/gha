@@ -8,7 +8,8 @@ description: >-
   time. It fetches each callee at the ref the caller pins and compares the
   union of its jobs' permissions with the calling job's grant (or the
   workflow-level block). A call with no block at either level is reported as
-  unchecked, since the repository default is not visible here.
+  unchecked, since the repository default is not visible here. In a public
+  repository it also fails on a job that names a self-hosted runner.
 inputs:
   python-version:
     description: Python version to set up.
@@ -18,8 +19,9 @@ inputs:
     default: '.github/workflows'
   fail:
     description: >-
-      Fail the action when a caller lacks a required grant (else
-      non-blocking). Defaults to 'true'.
+      Fail the action when a caller lacks a required grant, or a public
+      repository names a self-hosted runner (else non-blocking). Defaults
+      to 'true'.
     default: 'true'
 runs:
   using: composite
@@ -38,4 +40,6 @@ runs:
       env:
         CCP_WORKFLOWS_DIR: ${{ inputs.workflows-dir }}
         CCP_FAIL: ${{ inputs.fail }}
+        # An event with no repository payload reads as not public.
+        CCP_PUBLIC: ${{ github.event.repository.visibility == 'public' }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-caller-permissions.py"

@@ -100,7 +100,9 @@ case "$kind" in
   # The real CLI (1.18.21) puts a color-reset code alone on the line before
   # and after the banner (gha#2634).
   hang) printf '\033[0m\n> plan * model\n\033[0m\n' >&2
-        sleep 4; exit 1 ;;
+        # Far longer than any stall window here: on a slow runner a 4 s hang
+        # ended by itself before the watchdog looked.
+        sleep "${HANG_SECONDS:-20}"; exit 1 ;;
   # gha#2734: a hang that ignores SIGTERM.
   stubborn) printf '> plan * model\n' >&2
         trap '' TERM; echo "$$" > "$state.pid"; exec sleep 40 ;;
@@ -169,7 +171,7 @@ run_scenario() {
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
       REPO_IS_PUBLIC="${PUBLIC:-false}" \
       PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
-      RETRY_TEST_STATE="$state_file" \
+      RETRY_TEST_STATE="$state_file" HANG_SECONDS="${HANG_SECONDS:-20}" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
     work="$(mktemp -d "$tmp/work.XXXXXX")"
     echo "$work" > "$tmp/work-$name.txt"
@@ -553,7 +555,7 @@ assert_outputs chatty 0 1
 
 # opencode-stall-seconds 0 turns the watchdog off: the hang fails once.
 printf 'hang\nok\n' > "$tmp/s-nostall.tsv"
-STALL=0 run_scenario nostall 3 "$tmp/s-nostall.tsv"
+HANG_SECONDS=2 STALL=0 run_scenario nostall 3 "$tmp/s-nostall.tsv"
 assert_outputs nostall 1 1
 
 printf 'ok\n' > "$tmp/s-badstall.tsv"
