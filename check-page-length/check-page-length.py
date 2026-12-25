@@ -345,10 +345,11 @@ def comment_only_changes(lines: Dict[int, str], path: str, deleted: Set[str],
     of the file is excused.
     """
     shown = shown_lines(read_text(os.path.join(root, path)) or "")
+    trimmed = diffscope.DeletedTexts(old.rstrip() for old in deleted)
     found: Set[int] = set()
     for n, text in lines.items():
         left = shown[n - 1] if n <= len(shown) else text
-        if not left.strip() or left.rstrip() in deleted:
+        if not left.strip() or left.rstrip() in trimmed:
             found.add(n)
     if not found:
         return found
