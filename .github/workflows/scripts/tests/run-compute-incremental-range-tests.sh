@@ -142,9 +142,12 @@ jq -n '[{"user": {"login": "github-actions[bot]"},
         "body": "**Claude finished review**\n### Verdict\nReady for merge"}]' \
   > "$tmp/comments-nosha.json"
 nosha_count="$tmp/nosha-count.txt"
-out=$(cd "$full" && bash "$script" "$tmp/comments-nosha.json" "" "$nosha_count")
+nosha_shas="$tmp/nosha-shas.txt"
+echo stale > "$nosha_shas"
+out=$(cd "$full" && bash "$script" "$tmp/comments-nosha.json" "" "$nosha_count" "" "" "$nosha_shas")
 check "no Reviewed-commit line: says there is no usable boundary" "yes" "$(grep -q 'No usable review boundary' <<<"$out" && echo yes || echo no)"
 check "no Reviewed-commit line: count is nonzero (fail closed)" "1" "$(cat "$nosha_count")"
+check "no Reviewed-commit line: shas file is empty, so no exact range (gha#2871)" "" "$(cat "$nosha_shas")"
 
 # 7. Non-bot author: excluded from the population, so nothing is emitted --
 #    a human quoting a Reviewed-commit line must not steer the range.
@@ -180,9 +183,12 @@ $GIT clone -q "file://$origin" "$fp"
 FP_HEAD=$(cd "$fp" && git rev-parse HEAD)
 comments_for "$C5" "$tmp/comments-fp.json"
 fp_count="$tmp/fp-count.txt"
-out=$(cd "$fp" && bash "$script" "$tmp/comments-fp.json" "$FP_HEAD" "$fp_count")
+fp_shas="$tmp/fp-shas.txt"
+echo stale > "$fp_shas"
+out=$(cd "$fp" && bash "$script" "$tmp/comments-fp.json" "$FP_HEAD" "$fp_count" "" "" "$fp_shas")
 check "force-pushed prior (present but not an ancestor): says the boundary is unreachable" "yes" "$(grep -q 'Previous review boundary unreachable' <<<"$out" && echo yes || echo no)"
 check "force-pushed prior: count is nonzero (fail closed)" "1" "$(cat "$fp_count")"
+check "force-pushed prior: shas file is empty, so no exact range (gha#2871)" "" "$(cat "$fp_shas")"
 
 # 9. The review history is unknown (gha#1032): a missing file, an empty
 #    one (what the workflow writes when fetching the comments failed), and
@@ -258,9 +264,12 @@ check "explicit head-sha: does not list subject-c5" "no" "$(grep -q 'subject-c5'
 
 # 12. Count-file passed as argument 3 records the commit count.
 count_file="$tmp/commit-count.txt"
-( cd "$full" && bash "$script" "$tmp/comments-c3.json" "$C5" "$count_file" ) >/dev/null
+shas_file="$tmp/commit-shas.txt"
+( cd "$full" && bash "$script" "$tmp/comments-c3.json" "$C5" "$count_file" "" "" "$shas_file" ) >/dev/null
 count_val=$(cat "$count_file" 2>/dev/null || echo "")
 check "count-file records commit count 2" "2" "$count_val"
+# 12b. The shas file (argument 6) lists exactly the counted commits (gha#2871).
+check "shas-file lists c4 and c5, the counted commits" "$(printf '%s\n' "$C4" "$C5" | sort)" "$(sort "$shas_file")"
 
 # 13. Merge commit excluded from log and count via --no-merges (gha#965).
 mergerepo="$tmp/mergerepo"
@@ -281,6 +290,12 @@ check "merge commit not listed in log" "no" "$(grep -q 'Merge branch side' <<<"$
 check "clean merge listed only in the merge check, as matching git's merge" "yes" \
   "$(grep -A1 'Merge branch side' <<<"$out" | grep -qF "(matches git's automatic merge of its parents)" && echo yes || echo no)"
 check "merge count excludes merge commit (c4, c5, side = 3)" "3" "$(cat "$merge_count_file")"
+# 13b. A clean merge leaves the range exact: the shas file lists the three
+#      counted non-merge commits and not the merge (gha#2871).
+merge_shas_file="$tmp/merge-shas.txt"
+( cd "$mergerepo" && bash "$script" "$tmp/comments-c3.json" "$HEAD_MERGE" "" "" "" "$merge_shas_file" ) >/dev/null
+check "clean merge: shas file holds the 3 counted commits" "3" "$(wc -l < "$merge_shas_file" | tr -d ' ')"
+check "clean merge: shas file leaves out the merge commit" "no" "$(grep -qx "$HEAD_MERGE" "$merge_shas_file" && echo yes || echo no)"
 
 # 14. Skipped review comment with structured payload skipped (gha#965).
 jq -n --arg c3 "$C3" --arg c4 "$C4" '[
@@ -667,14 +682,56 @@ for mode in take-side revert-base; do
   ( cd "$mclone" && $GIT checkout -q --detach "$M_HEAD" )
   if [ "$mode" = take-side ]; then want_file="s.txt"; else want_file="k.txt"; fi
   cf="$tmp/mcount-$mode.txt"
-  out=$(cd "$mclone" && bash "$script" "$tmp/comments-m-$mode.json" "$M_HEAD" "$cf" main main)
+  msf="$tmp/mshas-$mode.txt"
+  out=$(cd "$mclone" && bash "$script" "$tmp/comments-m-$mode.json" "$M_HEAD" "$cf" main main "$msf")
   check "$mode merge: base commits still excluded" "yes" "$(has "already on \`main\`" "$out")"
   check "$mode merge: merge kept in the unreviewed count" "1" "$(cat "$cf")"
+  check "$mode merge: a flagged merge leaves the shas file empty (gha#2871)" "" "$(cat "$msf")"
   check "$mode merge: demands review" "yes" "$(has 'Mandatory review requirement:** 1 unreviewed' "$out")"
   check "$mode merge: lists $want_file under the merge" "yes" \
     "$(grep -A3 "Merge branch 'main' into feature" <<<"$out" | grep -qx "        $want_file" && echo yes || echo no)"
   check "$mode merge: never claims the range holds nothing" "no" "$(has 'holds no commit of this PR' "$out")"
 done
+# 31b. A flagged merge followed by a commit of the PR's own: the range has a
+#      non-merge commit to list, so only the flagged-merge guard keeps the
+#      shas file empty (gha#2871). Without the commit the file is empty anyway.
+( cd "$tmp/mclone-take-side"
+  echo after > after.txt; $GIT add after.txt; $GIT commit -q -m "subject-after-merge" )
+MA_HEAD=$( cd "$tmp/mclone-take-side" && $GIT rev-parse HEAD )
+macf="$tmp/mcount-after.txt"
+masf="$tmp/mshas-after.txt"
+( cd "$tmp/mclone-take-side" && bash "$script" "$tmp/comments-m-take-side.json" "$MA_HEAD" "$macf" main main "$masf" ) >/dev/null
+check "flagged merge then own commit: count holds the merge and the commit" "2" "$(cat "$macf")"
+check "flagged merge then own commit: shas file is empty (gha#2871)" "" "$(cat "$masf")"
+# 31c. A clean merge of main, then a commit of the PR's own, with the base
+#      given: the shas file holds only that commit, not main's commit and not
+#      the merge, and its length equals the count (gha#2871). A write of
+#      PRIOR..HEAD without the base exclusion would list main's commit too.
+cmorigin="$tmp/cmorigin"
+mkdir -p "$cmorigin"
+( cd "$cmorigin"
+  $GIT init -q
+  echo b0 > b.txt; $GIT add b.txt; $GIT commit -q -m "subject-base0"
+  $GIT checkout -q -b feature
+  echo p1 > p1.txt; $GIT add p1.txt; $GIT commit -q -m "subject-pr-own-1"
+  $GIT checkout -q main
+  echo m1 > m1.txt; $GIT add m1.txt; $GIT commit -q -m "subject-main-1"
+  $GIT checkout -q feature
+  $GIT merge -q --no-ff main -m "Merge branch 'main' into feature"
+  echo p2 > p2.txt; $GIT add p2.txt; $GIT commit -q -m "subject-pr-own-2"
+  $GIT checkout -q main
+)
+S_PRIOR=$( cd "$cmorigin" && $GIT rev-parse feature~2 )
+S_HEAD=$( cd "$cmorigin" && $GIT rev-parse feature )
+comments_for "$S_PRIOR" "$tmp/comments-c-clean.json"
+cmclone="$tmp/cmclone"
+$GIT clone -q "file://$cmorigin" "$cmclone"
+( cd "$cmclone" && $GIT checkout -q --detach "$S_HEAD" )
+cccf="$tmp/ccount-clean.txt"
+ccsf="$tmp/cshas-clean.txt"
+( cd "$cmclone" && bash "$script" "$tmp/comments-c-clean.json" "$S_HEAD" "$cccf" main main "$ccsf" ) >/dev/null
+check "clean main merge then own commit: count is 1" "1" "$(cat "$cccf")"
+check "clean main merge then own commit: shas file holds only the own commit" "$S_HEAD" "$(cat "$ccsf")"
 
 # 32. MINOR 2: DEEPEN_MAX reached with a shallow boundary still inside the
 #     range (12 merged main commits, cap 1). Only part of the range is
@@ -690,8 +747,10 @@ mkdir -p "$linc"
   $GIT checkout -q --detach refs/remotes/pull/3/head
 )
 cf="$tmp/lcount-inc.txt"
-out=$( cd "$linc" && DEEPEN_STEP=1 DEEPEN_MAX=1 bash "$script" "$tmp/comments-lprior.json" "$L_HEAD" "$cf" main main )
+lsf="$tmp/lshas-inc.txt"
+out=$( cd "$linc" && DEEPEN_STEP=1 DEEPEN_MAX=1 bash "$script" "$tmp/comments-lprior.json" "$L_HEAD" "$cf" main main "$lsf" )
 check "incomplete range at cap: count stays nonzero" "yes" "$([ "$(cat "$cf")" -ge 1 ] && echo yes || echo no)"
+check "incomplete range at cap: shas file is empty, since the range is partial (gha#2871)" "" "$(cat "$lsf")"
 check "incomplete range at cap: says the range is incomplete" "yes" "$(has 'Range incomplete' "$out")"
 check "incomplete range at cap: excludes nothing" "no" "$(has 'already on' "$out")"
 

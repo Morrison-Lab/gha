@@ -72,7 +72,7 @@ _CORE_PATTERNS = (
     r"no\s+new\s+diff|"
     r"no\s+new\s+content\s+(?:exists|versus|since|in\s+this\s+pr)|"
     r"no\s+new\s+commits|"
-    r"no\s+code\s+(?:has\s+)?changed|"
+    r"(?P<nocode>no\s+code\s+(?:has\s+)?changed)|"
     r"no\s+substantive\s+(?:logic\s+)?changes|"
     r"head\s+has\s+not\s+moved|"
     r"unchanged\s+head|"
@@ -100,7 +100,61 @@ def strip_quoted_strings(src_lines):
 
 _VERDICT_HEADING_RE = re.compile(r'^[ \t]*#{1,6}[ \t]+(\*\*)?verdict\b', re.IGNORECASE)
 
-def _has_no_diff_claim():
+# gha#2871: on Morrison-Lab/lds#4310 a review of one comment-only commit said
+# "I did not rerun the tests, because no code changed" beside "this commit
+# changes only a comment", and its payload named the head. "No code changed"
+# there describes the commit it read, not an empty range.
+# Whether a sentence describes the commit cannot be decided from its wording:
+# a regex over the text let a description of any commit, a negated one, or a
+# "comment-stripping function" excuse it. So the reviewer states the answer in
+# the review-data payload, as for prior_findings (gha#2528), and git checks it:
+# only a payload that sets new_commits to NON_CODE and lists, in
+# new_commits_read, exactly the unreviewed commits that
+# compute-incremental-range.sh computed (UNREVIEWED_SHAS, one listed sha per
+# commit) sets that one pattern aside. That range is empty whenever it could
+# not be computed exactly (no boundary, a force-push, a shallow range, a merge
+# unlike git's own), so the excuse never holds there. What the commits change
+# stays the reviewer's claim; the gate checks only that it names them all.
+# Every other no-diff pattern, and "no code changed" in any other review,
+# still fails closed.
+_SHA_RE = re.compile(r"[0-9a-f]{7,40}")
+_FULL_SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
+def _computed_range():
+    shas = (os.environ.get("UNREVIEWED_SHAS") or "").lower().split()
+    if not shas or not all(_FULL_SHA_RE.fullmatch(s) for s in shas):
+        return []
+    if len(shas) != unreviewed_commits:
+        return []
+    return shas
+
+
+def _payload_declares_non_code_range():
+    if not isinstance(payload, dict) or "schema_version" not in payload:
+        return False
+    declared = payload.get("new_commits")
+    if not isinstance(declared, str) or declared.strip().upper() != "NON_CODE":
+        return False
+    read = payload.get("new_commits_read")
+    if not isinstance(read, list) or not all(isinstance(s, str) for s in read):
+        return False
+    listed = [s.strip().lower() for s in read]
+    if not all(_SHA_RE.fullmatch(s) for s in listed):
+        return False
+    computed = _computed_range()
+    if not computed:
+        return False
+    # Each computed commit is named by exactly one listed sha and each listed
+    # sha names exactly one computed commit, so the two lists match one to one:
+    # a sha listed twice (even at two lengths), one naming no unreviewed
+    # commit, a prefix shared by two, or a commit left out each fails.
+    return all(sum(c.startswith(s) for s in listed) == 1 for c in computed) and all(
+        sum(c.startswith(s) for c in computed) == 1 for s in listed
+    )
+
+
+def _has_no_diff_claim(non_code_range=False):
     if not text:
         return False
     # Strip fences, blockquotes, HTML comments, code spans, and quoted strings
@@ -118,6 +172,8 @@ def _has_no_diff_claim():
     stripped = "\n".join(target_lines)
     for m in _NO_DIFF_CANDIDATE_RE.finditer(stripped):
         if m.group("determiner") or m.group("noun"):
+            continue
+        if m.group("nocode") and non_code_range:
             continue
         return True
     return False
@@ -270,7 +326,7 @@ def record(clean, slug):
             if head_clean and claimed_commit and not (head_clean.lower().startswith(claimed_commit.lower()) or claimed_commit.lower().startswith(head_clean.lower())):
                 # If claimed commit does not match head, fail closed to unreviewed-commits-skipped.
                 clean, slug = "false", "unreviewed-commits-skipped"
-            elif _has_no_diff_claim():
+            elif _has_no_diff_claim(non_code_range=_payload_declares_non_code_range()):
                 # Even if claimed commit matches head_clean (or head_sha/claimed_commit is missing),
                 # fail closed if the verdict section explicitly claims no new diff while unreviewed commits exist (gha#965).
                 clean, slug = "false", "unreviewed-commits-skipped"

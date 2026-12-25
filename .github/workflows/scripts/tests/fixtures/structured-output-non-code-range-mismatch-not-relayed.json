@@ -1,0 +1,38 @@
+[
+  {
+    "type": "system",
+    "subtype": "init"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "content": [
+        {
+          "type": "text",
+          "text": "## Code review\n\nThe one new commit since the last review touches only a comment.\n\n### Verdict\n\n**Ready for merge.** I did not rerun the tests, because no code changed.\n\n<!-- review-data:\n{\"schema_version\": \"1.1\", \"reviewer\": \"claude\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"abcdef1\"]}\n-->\n"
+        }
+      ]
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 6,
+    "total_cost_usd": 0.5,
+    "permission_denials_count": 0,
+    "structured_output": {
+      "schema_version": "1.1",
+      "reviewer": "claude",
+      "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+      "verdict": "CLEAN",
+      "findings": [],
+      "new_commits": "NON_CODE",
+      "new_commits_read": [
+        "abcdef1"
+      ],
+      "detailed_assessment": "The new commit edits one comment line and no executable line.",
+      "holistic_assessment": "The regression risk stays covered by the existing fixture suite."
+    }
+  }
+]

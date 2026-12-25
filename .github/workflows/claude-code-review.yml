@@ -678,6 +678,7 @@ jobs:
       # as current.
       reviewed-head: ${{ github.event.pull_request.head.sha }}
       unreviewed-commits: ${{ steps.increment.outputs.unreviewed_commits || '0' }}
+      unreviewed-shas: ${{ steps.increment.outputs.unreviewed_shas }}
 
     env:
       # The commit the reviewer names as reviewed, in the review-data JSON's
@@ -1288,17 +1289,22 @@ jobs:
           fi
           COMMENTS_FILE="$(mktemp)"
           COUNT_FILE="$(mktemp)"
+          SHAS_FILE="$(mktemp)"
           gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate 2>/dev/null \
             | jq -s 'add // []' > "$COMMENTS_FILE" || : > "$COMMENTS_FILE"
-          CONTEXT=$(bash "$SCRIPTS_DIR/compute-incremental-range.sh" "$COMMENTS_FILE" "$HEAD_SHA" "$COUNT_FILE" "$BASE_REF" "$DEFAULT_BRANCH" || true)
+          CONTEXT=$(bash "$SCRIPTS_DIR/compute-incremental-range.sh" "$COMMENTS_FILE" "$HEAD_SHA" "$COUNT_FILE" "$BASE_REF" "$DEFAULT_BRANCH" "$SHAS_FILE" || true)
           UNREVIEWED_COMMITS=$(cat "$COUNT_FILE" 2>/dev/null || echo "0")
-          rm -f "$COMMENTS_FILE" "$COUNT_FILE"
+          # The exact unreviewed SHAs, space-separated; empty unless the range
+          # was computed exactly (gha#2871).
+          UNREVIEWED_SHAS=$(tr -s '\n' ' ' < "$SHAS_FILE" 2>/dev/null || true)
+          rm -f "$COMMENTS_FILE" "$COUNT_FILE" "$SHAS_FILE"
           DELIMITER="eof_$(openssl rand -hex 8)"
           {
             echo "context<<${DELIMITER}"
             printf '%s\n' "$CONTEXT"
             echo "${DELIMITER}"
             echo "unreviewed_commits=${UNREVIEWED_COMMITS:-0}"
+            echo "unreviewed_shas=${UNREVIEWED_SHAS}"
           } >> "$GITHUB_OUTPUT"
 
       # The actual claude-code-action call (allowedTools/disallowedTools,
@@ -1447,6 +1453,13 @@ jobs:
         if: always() && steps.exec-file.outcome == 'success'
         continue-on-error: true
         uses: Morrison-Lab/gha/.github/actions/run-review-guard@v3
+        # gha#2871: the guard's tighten-only check (append_structured_payload)
+        # classifies the text with the same no-diff gate as the final verdict,
+        # so a structured CLEAN is appended only when the text alone passes it.
+        # Step env, not inputs, for the bootstrapping gap (the composite is @v3).
+        env:
+          UNREVIEWED_COMMITS: ${{ steps.increment.outputs.unreviewed_commits || '0' }}
+          UNREVIEWED_SHAS: ${{ steps.increment.outputs.unreviewed_shas }}
         with:
           execution-file: ${{ steps.exec-file.outputs.path }}
 
@@ -1543,6 +1556,10 @@ jobs:
         if: always() && steps.exec-file-retry.outcome == 'success'
         continue-on-error: true
         uses: Morrison-Lab/gha/.github/actions/run-review-guard@v3
+        # gha#2871: as for attempt 1.
+        env:
+          UNREVIEWED_COMMITS: ${{ steps.increment.outputs.unreviewed_commits || '0' }}
+          UNREVIEWED_SHAS: ${{ steps.increment.outputs.unreviewed_shas }}
         with:
           execution-file: ${{ steps.exec-file-retry.outputs.path }}
 
@@ -2104,6 +2121,11 @@ jobs:
           steps.payload.outputs.cancelled != 'true' &&
           steps.payload.outputs.review_present == 'true'
         uses: Morrison-Lab/gha/.github/actions/classify-review-verdict@v3
+        # The exact unreviewed SHAs the increment step computed (gha#2871),
+        # set as env rather than an input so this file still runs against a
+        # v3 whose action predates the input; the action's run step inherits it.
+        env:
+          UNREVIEWED_SHAS: ${{ needs.claude-review.outputs.unreviewed-shas }}
         with:
           review-text-file: ${{ steps.payload.outputs.review_text_file }}
           unreviewed-commits: ${{ steps.payload.outputs.unreviewed_commits || needs.claude-review.outputs.unreviewed-commits || '0' }}

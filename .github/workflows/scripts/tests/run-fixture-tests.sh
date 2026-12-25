@@ -28,6 +28,11 @@ declare -A expected=(
   [structured-output-clean-agrees-with-prose.json]=pass
   [structured-output-overrides-prose-payload.json]=pass
   [structured-output-malformed-ignored.json]=pass
+  [structured-output-cannot-add-non-code.json]=pass
+  [structured-output-superseded-non-code-not-relayed.json]=pass
+  [structured-output-non-code-range-relayed.json]=pass
+  [structured-output-non-code-range-mismatch-not-relayed.json]=pass
+  [structured-output-keeps-prose-non-code.json]=pass
   [genuine-finished-review.json]=pass
   [stub-pr171-waiting-background-agents.json]=fail-stub
   [stub-pr171-remaining-review-agents.json]=fail-stub
@@ -254,6 +259,13 @@ declare -A must_contain=(
   # gha#2494: the schema-checked structured_output is appended as the last
   # review-data payload, so it outranks the prose payload's CLEAN.
   [structured-output-overrides-prose-payload.json]='"source":"json-schema"'
+  # gha#2871: the appended payload carries the text's own NON_CODE claim, in
+  # jq's compact form (the prose payload has spaces), not the structured CODE.
+  [structured-output-keeps-prose-non-code.json]='"source":"json-schema","new_commits":"NON_CODE","new_commits_read":["abcdef1"]'
+  # gha#2871: with one unreviewed commit, "no code changed" in the verdict and a
+  # NON_CODE list that matches the computed range, the guard still appends; it
+  # fails if UNREVIEWED_SHAS stops reaching the guard's classifier call.
+  [structured-output-non-code-range-relayed.json]='"source":"json-schema"'
   # gha#857 review, finding 4: this was the LAST pass fixture with no content
   # assertion at all (verdict-label-format.json, the other one on origin/main,
   # gained its needle earlier in this branch), which made it the only one the
@@ -355,6 +367,8 @@ declare -A must_also_contain=(
 # correction. Keyed by a per-fixture ceiling, so one concatenated extra
 # draft still fails the gha#805 invariant for each of them.
 declare -A max_verdict_headings=(
+  # gha#2871: a NON_CODE payload, then a later verdict heading that supersedes it.
+  [structured-output-superseded-non-code-not-relayed.json]=2
   # gha#2494: the review and its retracting correction both carry a heading.
   [structured-output-clean-cannot-override-retraction.json]=2
   [verdict-then-appended-correction.json]=3
@@ -397,6 +411,12 @@ declare -A expected_verdict=(
   # A structured_output that is not an object is not appended, so the
   # prose payload decides as before.
   [structured-output-malformed-ignored.json]='clean=true verdict=ready-for-merge'
+  [structured-output-cannot-add-non-code.json]='clean=true verdict=ready-for-merge'
+  # Classified here with no unreviewed count, the posted text (no appended
+  # payload) states Ready for merge; the run's real count is what refused it.
+  [structured-output-superseded-non-code-not-relayed.json]='clean=true verdict=ready-for-merge'
+  [structured-output-non-code-range-relayed.json]='clean=true verdict=ready-for-merge'
+  [structured-output-keeps-prose-non-code.json]='clean=true verdict=ready-for-merge'
   # gha#862: its correction quotes the payload marker in an inline code span.
   # Pre-#862, strip_machine_payloads saw the unterminated `<!--` inside that
   # span and blanked the body. With spans stripped first, it correctly classifies clean.
@@ -435,6 +455,14 @@ declare -A must_not_contain=(
   [structured-output-clean-cannot-override-rejection.json]='json-schema'
   [structured-output-clean-cannot-override-retraction.json]='json-schema'
   [structured-output-malformed-ignored.json]='json-schema'
+  # gha#2871: the structured output may not add a NON_CODE claim the text
+  # does not make (tighten-only, gha#2494).
+  [structured-output-cannot-add-non-code.json]='NON_CODE'
+  # gha#2871: a later verdict heading supersedes the NON_CODE payload, so with
+  # the real unreviewed count the text alone is not clean and the structured
+  # CLEAN is not appended. Classified with no count, the text would pass.
+  [structured-output-superseded-non-code-not-relayed.json]='json-schema'
+  [structured-output-non-code-range-mismatch-not-relayed.json]='json-schema'
   # gha#857 review round 7: at EXACTLY half the later block supersedes, so the
   # first draft must not be posted. With `>` instead of `>=` it is kept and
   # this needle appears.
@@ -546,6 +574,11 @@ declare -A expected_cost=(
   [structured-output-clean-agrees-with-prose.json]=0.5
   [structured-output-overrides-prose-payload.json]=0.5
   [structured-output-malformed-ignored.json]=0.5
+  [structured-output-cannot-add-non-code.json]=0.5
+  [structured-output-superseded-non-code-not-relayed.json]=0.5
+  [structured-output-non-code-range-relayed.json]=0.5
+  [structured-output-non-code-range-mismatch-not-relayed.json]=0.5
+  [structured-output-keeps-prose-non-code.json]=0.5
   [genuine-finished-review.json]=0.42
   [spawn-denials-only-retryable.json]=4.21
   [verdict-split-across-blocks.json]=1.11
@@ -866,6 +899,20 @@ assert_no_stale_quota_reason() {
   ! grep -q '^quota_reason=' "$output_file"
 }
 
+# gha#2871: the unreviewed range a fixture's run sees, as claude-code-review.yml
+# passes it to the guard step. Unset means none, as before.
+declare -A fixture_unreviewed_commits=(
+  [structured-output-superseded-non-code-not-relayed.json]=1
+  [structured-output-non-code-range-relayed.json]=1
+  [structured-output-non-code-range-mismatch-not-relayed.json]=1
+)
+declare -A fixture_unreviewed_shas=(
+  [structured-output-superseded-non-code-not-relayed.json]=abcdef1000000000000000000000000000000000
+  [structured-output-non-code-range-relayed.json]=abcdef1000000000000000000000000000000000
+  # The text names abcdef1, but the computed range holds another commit.
+  [structured-output-non-code-range-mismatch-not-relayed.json]=fedcba9000000000000000000000000000000000
+)
+
 failures=0
 for fixture in "${!expected[@]}"; do
   want="${expected[$fixture]}"
@@ -873,7 +920,9 @@ for fixture in "${!expected[@]}"; do
   log_file="$(mktemp)"
 
   set +e
-  GITHUB_OUTPUT="$output_file" bash "$check_script" "$fixtures_dir/$fixture" >"$log_file" 2>&1
+  UNREVIEWED_COMMITS="${fixture_unreviewed_commits[$fixture]:-0}" \
+    UNREVIEWED_SHAS="${fixture_unreviewed_shas[$fixture]:-}" \
+    GITHUB_OUTPUT="$output_file" bash "$check_script" "$fixtures_dir/$fixture" >"$log_file" 2>&1
   exit_code=$?
   set -e
 

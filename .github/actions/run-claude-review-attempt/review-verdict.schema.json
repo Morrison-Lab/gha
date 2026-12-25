@@ -42,6 +42,16 @@
       "enum": ["NONE", "SETTLED", "UNSETTLED"],
       "description": "NONE when no earlier review round raised a finding, SETTLED when every earlier finding is fixed or answered at this head and you checked each one, UNSETTLED otherwise."
     },
+    "new_commits": {
+      "type": "string",
+      "enum": ["CODE", "NON_CODE"],
+      "description": "Optional. NON_CODE only when at least one commit landed since the last reviewed one, you read the diff of each, and each changes only comments, documentation, prose or whitespace; CODE otherwise."
+    },
+    "new_commits_read": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[0-9a-fA-F]{7,40}$"},
+      "description": "With new_commits NON_CODE: the SHA of each commit listed under the git log --oneline --no-merges command in the computed what-changed section, one per commit, each one whose diff you read; not the commits that section lists as already on the default branch, and not the merge commits. The gate compares it with the range git computed."
+    },
     "detailed_assessment": {
       "type": "string",
       "description": "Names a changed path, failure mode, or concrete defect."

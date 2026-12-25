@@ -127,7 +127,9 @@ subtype="$(jq -r '.subtype // ""' <<< "$result")"
 # The checked value may only TIGHTEN the verdict: a structured CLEAN is
 # appended only when the text as written already classifies clean, so a prose
 # rejection or a gha#857 retraction cannot be overridden by a model-supplied
-# CLEAN. A classifier failure counts as not clean.
+# CLEAN. A classifier failure counts as not clean. The two fields that can
+# loosen a no-diff claim (new_commits, new_commits_read, gha#2871) are taken
+# from the text's own payload, never from the structured output.
 # Every "<" and ">" is written as "\u003c" / "\u003e", which is the same JSON
 # (they occur only inside strings) but cannot close the HTML comment early,
 # by "-->" or by HTML5's "--!>".
@@ -140,6 +142,30 @@ append_structured_payload() {
              and (.verdict | type) == "string")
     | . + {source: "json-schema"}
   ' <<< "$result" 2>/dev/null || true)"
+  [[ -n "$payload" ]] || return 0
+  # gha#2871: new_commits and new_commits_read can loosen a no-diff claim.
+  # Two guards keep this tighten-only. prose_clean below classifies the text
+  # with UNREVIEWED_COMMITS and UNREVIEWED_SHAS, which claude-code-review.yml
+  # sets on the guard step, so a structured CLEAN is appended only when the
+  # text alone passes the same no-diff gate as the final verdict. And both
+  # fields are replaced with what the text's last payload says (absent when it
+  # says nothing), so the structured output never brings its own claim.
+  local prose_fields
+  prose_fields="$(python3 -c '
+import json, re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+found = re.findall(r"<!--\s*review-data:\s*(\{.*?\})\s*-->", text, re.DOTALL)
+out = {}
+if found:
+    try:
+        last = json.loads(found[-1])
+    except Exception:
+        last = {}
+    if isinstance(last, dict):
+        out = {k: last[k] for k in ("new_commits", "new_commits_read") if k in last}
+print(json.dumps(out))
+' "$file" 2>/dev/null || echo '{}')"
+  payload="$(jq -c --argjson p "$prose_fields" 'del(.new_commits, .new_commits_read) + $p' <<< "$payload" 2>/dev/null || true)"
   [[ -n "$payload" ]] || return 0
   verdict="$(jq -r '.verdict' <<< "$payload")"
   if [[ "$verdict" == "CLEAN" ]]; then
