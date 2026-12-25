@@ -1333,6 +1333,9 @@ jobs:
       - name: Run structured-verdict schema tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-structured-verdict-tests.sh
+      - name: Run review-session home tests (gha#2824)
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-job-home-tests.sh
       - name: Run parse-workflow-ref fixture tests
         shell: bash
         run: bash .github/actions/parse-workflow-ref/tests/run-tests.sh

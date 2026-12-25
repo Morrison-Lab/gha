@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Offline tests for run-claude-review-attempt/make-job-home.sh (gha#2824).
+#
+# The script gives the review session a home whose git config files are this
+# job's own copies, so another job's write to the shared ~/.gitconfig during
+# the review no longer sets off claude-code-action's restore warning. These
+# checks pin that:
+#   1. off a self-hosted runner it prints the real home and builds nothing;
+#   2. on one, every other entry of the home (dotfiles too) is a link to the
+#      real entry, so tools and libraries resolve as before;
+#   3. ~/.gitconfig and ~/.config/git are copies, and a write to the shared
+#      ~/.gitconfig after the copy does not reach the job's copy;
+#   4. other ~/.config entries stay links;
+#   5. with XDG_CONFIG_HOME set, ~/.config stays a link, with a notice;
+#   6. when RUNNER_TEMP is missing it falls back to the real home;
+#   7. it writes the chosen path to GITHUB_OUTPUT as `path=`;
+#   8. files that ~/.gitconfig includes from the home (relative or ~/) are
+#      copies too, even under a linked directory, and git reads no shared file;
+#   9. a home with no git config, and one whose .config is a link, work;
+#  10. action.yml hands the path to the claude-code-action step as HOME.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$here/../../../.." && pwd)"
+script="$root/.github/actions/run-claude-review-attempt/make-job-home.sh"
+failures=0
+ran=0
+fail() { echo "::error::$1"; failures=$((failures + 1)); }
+check() {
+  ran=$((ran + 1))
+  if ! eval "$1"; then fail "$2"; fi
+}
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+make_home() {
+  local home=$1
+  mkdir -p "$home/.config/git" "$home/.config/gh" "$home/.local/bin" "$home/.claude" "$home/R"
+  printf '[user]\n\tname = shared\n' > "$home/.gitconfig"
+  printf '[core]\n\tautocrlf = false\n' > "$home/.config/git/config"
+  printf 'x\n' > "$home/.claude.json"
+}
+
+# 1. Not self-hosted: the real home, nothing built.
+home="$tmp/hosted-home"
+make_home "$home"
+mkdir -p "$tmp/hosted-temp"
+out=$(HOME="$home" RUNNER_ENVIRONMENT=github-hosted RUNNER_TEMP="$tmp/hosted-temp" GITHUB_OUTPUT="$tmp/hosted-output" bash "$script")
+check '[ "$out" = "$home" ]' "hosted runner: expected the real home, got $out"
+check '[ -z "$(ls -A "$tmp/hosted-temp")" ]' "hosted runner: built something in RUNNER_TEMP"
+check 'grep -qx "path=$home" "$tmp/hosted-output"' "hosted runner: GITHUB_OUTPUT lacks path=$home"
+
+# 2-4, 7. Self-hosted.
+home="$tmp/shared-home"
+make_home "$home"
+mkdir -p "$tmp/temp"
+out=$(env -u XDG_CONFIG_HOME HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp" GITHUB_OUTPUT="$tmp/output" bash "$script")
+check '[ "$out" != "$home" ] && [[ "$out" == "$tmp/temp/"* ]] && [ -d "$out" ]' "self-hosted: expected a new home in RUNNER_TEMP, got $out"
+check 'grep -qx "path=$out" "$tmp/output"' "self-hosted: GITHUB_OUTPUT lacks path=$out"
+for name in .local .claude .claude.json R; do
+  check '[ -L "$out/$name" ] && [ "$(readlink "$out/$name")" = "$home/$name" ]' "self-hosted: $name is not a link to the real entry"
+done
+check '[ -f "$out/.gitconfig" ] && [ ! -L "$out/.gitconfig" ]' "self-hosted: .gitconfig is not a copy"
+check 'cmp -s "$out/.gitconfig" "$home/.gitconfig"' "self-hosted: .gitconfig copy differs"
+check '[ -d "$out/.config" ] && [ ! -L "$out/.config" ]' "self-hosted: .config is not a directory of its own"
+check '[ -f "$out/.config/git/config" ] && [ ! -L "$out/.config/git" ]' "self-hosted: .config/git is not a copy"
+check '[ -L "$out/.config/gh" ]' "self-hosted: .config/gh is not a link"
+printf '[safe]\n\tdirectory = /elsewhere\n' >> "$home/.gitconfig"
+check '! grep -q elsewhere "$out/.gitconfig"' "self-hosted: a later shared write reached the job copy"
+check '[ "$(HOME="$out" git config --global user.name)" = shared ]' "self-hosted: git does not read the copied .gitconfig"
+
+# 5. XDG_CONFIG_HOME set: ~/.config is only linked, with a notice.
+mkdir -p "$tmp/temp-xdg"
+out=$(env -u GIT_CONFIG_GLOBAL HOME="$home" XDG_CONFIG_HOME="$tmp/xdg" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-xdg" bash "$script" 2> "$tmp/xdg-stderr")
+check '[ -L "$out/.config" ]' "XDG_CONFIG_HOME set: .config should stay a link"
+check 'grep -q "XDG_CONFIG_HOME is set" "$tmp/xdg-stderr"' "XDG_CONFIG_HOME set: no notice"
+
+# 8. An include in ~/.gitconfig, relative and ~/, is copied too, even when it
+#    sits under a linked directory.
+home="$tmp/include-home"
+make_home "$home"
+mkdir -p "$home/dots"
+printf '[include]\n\tpath = .gitconfig.local\n\tpath = ~/dots/extra\n' >> "$home/.gitconfig"
+printf '[user]\n\temail = local@example.invalid\n' > "$home/.gitconfig.local"  # phi-allow
+printf '[core]\n\tpager = less\n' > "$home/dots/extra"
+printf 'keep\n' > "$home/dots/other"
+mkdir -p "$tmp/temp-include"
+out=$(env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-include" bash "$script")
+check '[ -f "$out/.gitconfig.local" ] && [ ! -L "$out/.gitconfig.local" ]' "include: relative include is not a copy"
+check '[ -d "$out/dots" ] && [ ! -L "$out/dots" ] && [ -f "$out/dots/extra" ] && [ ! -L "$out/dots/extra" ]' "include: ~/ include under a linked directory is not a copy"
+check '[ -L "$out/dots/other" ]' "include: a sibling of the included file should stay a link"
+check '[ "$(cd "$tmp" && HOME="$out" git config --global --includes core.pager)" = less ]' "include: git does not read the copied include"
+shared=$(cd "$tmp" && HOME="$out" git config --list --includes --show-origin --name-only -z | tr "\0" "\n" | sed -n "s/^file://p" | while IFS= read -r f; do case "$(readlink -f "$f")" in "$home"/*) echo "$f";; esac; done)
+check '[ -z "$shared" ]' "include: git still reads shared files: $shared"
+
+# 9. A home with no .gitconfig and no .config, and one whose .config is a link.
+home="$tmp/bare-home"
+mkdir -p "$home/.local" "$tmp/temp-bare"
+out=$(env -u XDG_CONFIG_HOME HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-bare" bash "$script")
+check '[ "$out" != "$home" ] && [ -L "$out/.local" ] && [ ! -e "$out/.gitconfig" ] && [ ! -e "$out/.config" ]' "bare home: unexpected layout in $out"
+home="$tmp/linked-config-home"
+make_home "$tmp/dotfiles"
+mkdir -p "$home"
+ln -s "$tmp/dotfiles/.config" "$home/.config"
+mkdir -p "$tmp/temp-linked"
+out=$(env -u XDG_CONFIG_HOME HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-linked" bash "$script")
+check '[ -d "$out/.config" ] && [ ! -L "$out/.config" ] && [ -f "$out/.config/git/config" ] && [ ! -L "$out/.config/git" ] && [ -L "$out/.config/gh" ]' "linked .config: git config is not this job's own"
+
+# 10. The action passes the path to the claude-code-action step as HOME.
+action="$root/.github/actions/run-claude-review-attempt/action.yml"
+wired=$(python3 - "$action" << 'PY'
+import sys, yaml
+steps = yaml.safe_load(open(sys.argv[1]))["runs"]["steps"]
+ids = [s.get("id") for s in steps]
+run = next(s for s in steps if str(s.get("uses", "")).startswith("anthropics/claude-code-action@"))
+ok = "home" in ids and ids.index("home") < steps.index(run) and (run.get("env") or {}).get("HOME") == "${{ steps.home.outputs.path }}"
+print("yes" if ok else "no")
+PY
+)
+check '[ "$wired" = yes ]' "action.yml: the claude-code-action step does not take HOME from steps.home.outputs.path"
+
+# 6. No RUNNER_TEMP: the real home.
+out=$(HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/missing" bash "$script" 2> "$tmp/stderr")
+check '[ "$out" = "$home" ]' "missing RUNNER_TEMP: expected the real home, got $out"
+check 'grep -q "gha#2824" "$tmp/stderr"' "missing RUNNER_TEMP: no notice"
+
+echo "make-job-home tests: $ran checks, $failures failed"
+[ "$failures" -eq 0 ]

@@ -19,3 +19,23 @@
   only step that actually fails the job when neither attempt produces a
   usable review -- both "Fail the check" steps are `continue-on-error: true`
   so a recovered retry doesn't leave the job red.
+
+## The review session's home (gha#2824)
+
+- claude-code-action snapshots `~/.gitconfig` and `~/.config/git/config` before the session,
+  and after it restores any that changed, with a warning.
+  On the private runners every job shares one NFS home,
+  so a git config write by any other job during the review raised that warning,
+  and the annotation gate failed a clean review on it (lds#4261, lds#4299).
+- `make-job-home.sh` builds a home in `RUNNER_TEMP` that links every entry of the real home,
+  then turns the links to those git config files, and to any file they include from the home, into copies.
+  The guard tracks every file `git config --list --includes --show-origin` names, so an include left as a link would still be shared.
+  The `Run Claude Code Review` step sets `HOME` to it for that step only.
+  Off a self-hosted runner, or when any step fails, the script prints the real home unchanged.
+- It cannot move a file named by `GIT_CONFIG_GLOBAL`, by `XDG_CONFIG_HOME`, or by an absolute include path into the home.
+  For each it prints a notice and leaves that file shared.
+- No test can show that the step-level `HOME` reaches the session before the change merges,
+  because callers' reviews run `@v3` (see [Testing before a merge](../../../docs/lessons/testing-before-merge.md)).
+  After the slide, check a private-runner review's `Give the review session its own git config` step for a `review-home.` path.
+- A git config write by the session itself still changes the copy, so the action still warns about it, as it should.
+- Tests: `.github/workflows/scripts/tests/run-job-home-tests.sh`, run by `_selftest.yml`'s `review-fail-check` job.
