@@ -19,9 +19,10 @@ sections. It reports:
 - a menu, section, or sidebar with ``auto`` or glob contents, which it cannot compare;
 - a key written twice in one mapping, of which Quarto reads only one.
 
-A navbar or sidebar entry outside any menu or section, such as Home, is not
-compared, and neither is a link to another site. A nested section's pages count
-under the top section's name.
+A page that stands alone in the navbar or the sidebar, outside every menu and
+section, is compared as a top-level page (gha#2861), when the site has both
+lists. Home is not compared, and neither is a link to another site. A nested
+section's pages count under the top section's name.
 
 It reads the whole file with no diff scope, because adding a page to one list
 leaves the other list's lines untouched. It uses the YAML node tree rather than
@@ -51,6 +52,8 @@ DEFAULT_CONFIG = "_quarto-website.yml _quarto.yml"
 _DEFAULT_FAIL = True
 EXTENSION_RE = re.compile(r"\.(?:qmd|md|Rmd|rmd|ipynb|html)$")
 OTHER_SITE_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//|#|$)")
+# The group of a page that stands alone, outside every menu and section.
+TOP_LEVEL = ""
 
 
 class Finding(NamedTuple):
@@ -161,6 +164,12 @@ def grouped(tops: List[yaml.Node], list_key: str, ignore: Set[str]) -> Tuple[Lis
             entries(parts.get("auto", node), "the sidebar", found, unread)
             continue
         if list_key not in parts and "section" not in parts:
+            # A page that stands alone in the list, outside every menu and
+            # section (gha#2861). Home is left out, as the docstring says.
+            target = scalar(node) or scalar(parts.get("href")) or scalar(parts.get("file"))
+            page = page_of(target) if target and "*" not in target else ""
+            if page and page != "index" and page not in {page_of(n) for n in ignore} and target not in ignore:
+                found.append(Entry(page, target, TOP_LEVEL, node.start_mark.line + 1))
             continue
         if EXTENSION_RE.search(name) or (list_key == "contents" and "href" in parts):
             target = name if EXTENSION_RE.search(name) else scalar(parts["href"])
@@ -184,15 +193,21 @@ def sidebar_tops(website: Dict[str, yaml.Node]) -> List[yaml.Node]:
     return [node for c in contents for node in ([c] if isinstance(c, yaml.ScalarNode) else items(c))]
 
 
+def place(kind: str, group: str) -> str:
+    """Where a page stands: in a named menu or section, or alone at the top level."""
+    bar = kind.split()[0]
+    return f"at the top level of the {bar}" if group == TOP_LEVEL else f"in the {kind} '{group}'"
+
+
 def compare(menus: List[Entry], sections: List[Entry]) -> Iterator[Finding]:
     """Where the navbar's menus and the sidebar's sections disagree."""
-    lists = ((menus, sections, "navbar menu", "sidebar section"),
-             (sections, menus, "sidebar section", "navbar menu"))
+    lists = ((menus, sections, "navbar menu", "sidebar"),
+             (sections, menus, "sidebar section", "navbar"))
     for here, there, kind, other in lists:
         known = {e.page for e in there}
         for entry in here:
             if entry.page not in known:
-                yield Finding(entry.line, f"{entry.shown} is in the {kind} '{entry.group}' but in no "
+                yield Finding(entry.line, f"{entry.shown} is {place(kind, entry.group)} but not in the "
                                           f"{other}; add it there too")
     both = {e.page for e in menus} & {e.page for e in sections}
     names: Dict[str, Set[str]] = {}
@@ -207,8 +222,10 @@ def compare(menus: List[Entry], sections: List[Entry]) -> Iterator[Finding]:
         pair = (entry.group, " or ".join(sorted(groups)))
         if pair not in told:
             told.add(pair)
-            yield Finding(entry.line, f"{entry.shown} is in the sidebar section '{pair[0]}' but in the "
-                                      f"navbar menu '{pair[1]}'; use one name and one place")
+            theirs = (place("navbar menu", TOP_LEVEL) if groups == {TOP_LEVEL}
+                      else f"in the navbar menu '{pair[1]}'")
+            yield Finding(entry.line, f"{entry.shown} is {place('sidebar section', pair[0])} but "
+                                      f"{theirs}; use one name and one place")
     # A page that one list holds twice has no one place to compare.
     twice = {p for side in (menus, sections) for p, n in Counter(e.page for e in side).items() if n > 1}
     orders = [[e.page for e in side if e.page in both - twice] for side in (menus, sections)]
@@ -224,6 +241,11 @@ def check(root: yaml.Node, website: Dict[str, yaml.Node], ignore: Set[str]) -> T
     """(findings, pages compared) for one config file."""
     menus, unread_menus = grouped(navbar_tops(website), "menu", ignore)
     sections, unread_sections = grouped(sidebar_tops(website), "contents", ignore)
+    # A site with only one of the two lists, such as a navbar and no sidebar,
+    # has nothing to keep its top-level pages in step with.
+    if "sidebar" not in website or "navbar" not in website:
+        menus = [e for e in menus if e.group != TOP_LEVEL]
+        sections = [e for e in sections if e.group != TOP_LEVEL]
     unread = unread_menus + unread_sections
     findings = [*repeated_keys(root), *unread]
     if not unread:  # a list read in part would report every page it hides
