@@ -67,7 +67,11 @@ jobs:
           fi
           echo "pr-num=$PR_NUM" >> "$GITHUB_OUTPUT"
 
-      - name: Guard dispatched reviews against fork / Dependabot PRs
+      # A Dependabot PR is not blocked (gha#2840): a dispatched review is how
+      # it gets the clean review of its head that merging needs. The old test
+      # compared `gh`'s author login to `dependabot[bot]`, but `gh` prints a
+      # bot's login as `app/dependabot`, so it never matched.
+      - name: Guard dispatched reviews against fork PRs
         id: dispatch-guard
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -85,9 +89,9 @@ jobs:
           AUTHOR_LOGIN=$(jq -r '.author.login' <<< "$PR_JSON")
           PR_STATE=$(jq -r '.state' <<< "$PR_JSON")
           IS_CLOSED=$(jq -r '.closed' <<< "$PR_JSON")
-          if [[ "$IS_CROSS_REPO" == "true" || "$AUTHOR_LOGIN" == "dependabot[bot]" ]]; then
+          if [[ "$IS_CROSS_REPO" == "true" ]]; then
             echo "blocked=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- fork or Dependabot PR."
+            echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- fork PR."
           elif [[ "$PR_STATE" == "CLOSED" || "$PR_STATE" == "MERGED" || "$IS_CLOSED" == "true" ]]; then
             echo "blocked=true" >> "$GITHUB_OUTPUT"
             echo "::warning::Dispatched review of PR #$PR_NUMBER skipped -- PR is closed or merged (state=$PR_STATE, closed=$IS_CLOSED)."
