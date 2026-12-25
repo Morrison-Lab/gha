@@ -276,7 +276,8 @@ ROLES = False
 # What the macros file named by LML_MACROS_FILE defines (gha#2562, gha#2538).
 # LETTER_MACROS: a token (``x``, ``\\theta``) -> the argument-free macros that
 # print it. OPERATOR_MACROS: a letter -> the macros that print it as an operator
-# in blackboard bold and take the arguments (``H`` -> ``\\entropyf{...}``).
+# in blackboard bold and take the arguments (``H`` -> ``\\entropyf{...}``), or,
+# for a letter with none, the argument-free ones (``f`` -> ``\\pdf``).
 # MEANINGS: a macro -> its row in the interpretations.tsv beside the file.
 LETTER_MACROS: Dict[str, List[str]] = {}
 OPERATOR_MACROS: Dict[str, List[str]] = {}
@@ -292,7 +293,7 @@ OPERATOR_CALL_RE = re.compile(
 BLACKBOARD_BEFORE_RE = re.compile(r"\\mathbbm?\s*$")
 MACRO_DEF_RE = re.compile(
     r"^\s*(?:\\def\s*\\(\w+)|\\(?:provide|new|renew)command\*?\{?\\(\w+)\}?(?:\[(\d)\])?)\s*\{(.*)\}\s*$")
-BLACKBOARD_RE = re.compile(r"\\(?:distop|mathbbm?)\{([A-Z])\}")
+BLACKBOARD_RE = re.compile(r"\\(?:distop|mathbbm?)\{([A-Za-z])\}")
 MAX_CANDIDATES = 6
 MAX_MEANING = 70  # characters
 
@@ -505,6 +506,7 @@ def load_macros(path: str) -> None:
         name, _, meaning = row.partition("\t")
         if name.startswith("\\") and meaning:
             MEANINGS[name.strip()] = meaning.strip()
+    bare: Dict[str, List[str]] = {}
     for name in bodies:
         printed = _printed(name, bodies)
         if DEPRECATED_RE.search(MEANINGS.get("\\" + name, "")):
@@ -515,11 +517,15 @@ def load_macros(path: str) -> None:
         if operator and name + "f" in calls:
             shown = "\\" + name + "f" + "{...}" * calls[name + "f"][0]
             OPERATOR_MACROS.setdefault(operator.group(1), []).append(shown)
+        elif operator and not printed.startswith("\\mathbb{"):  # a set, such as the reals
+            bare.setdefault(operator.group(1), []).append("\\" + name)
     for name, (count, body) in calls.items():
         # \\E{X} prints its operator itself, with no argument-free macro.
         operator = BLACKBOARD_RE.match(body)
         if operator and re.match(r"\\(?:paren|sb|pt)\b", body[operator.end():]):
             OPERATOR_MACROS.setdefault(operator.group(1), []).append("\\" + name + "{...}" * count)
+    for letter, macros in bare.items():
+        OPERATOR_MACROS.setdefault(letter, macros)
 
 
 def _candidates(macros: List[str]) -> str:

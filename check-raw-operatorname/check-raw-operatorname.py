@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a raw ``\operatorname{...}`` in math.
+Flag an operator name typed by hand in math.
 
 A raw ``\operatorname{len}`` names a function only on the line it is written
 on: the next page may write ``\mathrm{len}``, ``\text{len}`` or ``\lvert x
@@ -14,6 +14,21 @@ check on 2026-12-21, after dsc#82 wrote ``\operatorname{len}`` by hand.
 What is flagged, on lines a PR adds to ``.qmd``, ``.md`` and ``.Rmd`` files:
 ``\operatorname{name}`` and ``\operatorname*{name}`` inside inline or display
 math, with any spacing before the brace.
+
+Also flagged, when the macros file (``CRO_MACROS_FILE``) names the operator:
+
+- its name in an upright or italic text font, as in ``\text{Var}(Y)``, ``\mathrm{RSS}`` or
+  ``\text{log}(y)``. A name in lower case is a common word too, so it counts
+  only when an argument follows it, and a name that is a whole subscript or
+  superscript is a label and passes;
+- its letter in blackboard bold, as in ``\mathbb{E}[Y]`` or ``\mathbb{R}``,
+  with or without an argument, since such a letter is never a common word.
+  ``\mathbb{N}`` is left to ``check-number-sets``.
+
+Ezra asked on 2026-12-25 whether raw math that has a macro is checked (rme#1800);
+these forms passed every check until then (gha#1159). A name the file does not
+define passes, since no macro can replace it. With no macros file, only
+``\operatorname`` is checked.
 
 What is not flagged: a line that defines a macro (``\def``, ``\newcommand``,
 ``\providecommand``, ``\DeclareMathOperator``), which is where the library
@@ -32,6 +47,7 @@ Configuration (environment variables, set by the composite action):
                    skip the check.
   CRO_GLOBS        Space-separated git pathspecs.
   CRO_PATHS_IGNORE Comma/newline-separated glob patterns to skip.
+  CRO_MACROS_FILE  Path of the macros file that names the operators.
   CRO_FAIL         "false" => warn only.
   CRO_WHOLE_TREE   "true" => scan every tracked matching file in full.
 """
@@ -54,6 +70,7 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 DEFAULT_GLOBS = "*.qmd *.Rmd *.md"
+DEFAULT_MACROS_FILE = "latex-macros/macros.qmd"
 _DEFAULT_FAIL = True
 
 ALLOW_RE = re.compile(r"<!--\s*check-raw-operatorname:\s*allow:\s*\S.*?-->")
@@ -69,11 +86,78 @@ OPERATORNAME_RE = re.compile(
     r"\\operatorname(?![A-Za-z])(\*?)\s*"
     r"(\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|\\[A-Za-z]+|[^\s{}\\])?")
 
+# A single-line macro definition: its name, its argument count, and its body.
+MACRO_DEF_RE = re.compile(
+    r"^\s*(?:\\def\s*\\([A-Za-z]+)"
+    r"|\\(?:provide|new|renew)command\*?\s*\{?\\([A-Za-z]+)\}?(?:\[(\d)\])?)\s*\{(.*)\}\s*$")
+# A body that prints a name in one font: the font, the name, and what follows.
+NAMED_BODY_RE = re.compile(
+    r"^[{\s]*\\(operatorname\*?|mathrm|text|mathbb)\s*\{([A-Za-z0-9-]+)\}(.*)$")
+OPEN_BRACKET = (r"\s*(?:\\(?:[bB]igg?l?|left)\s*)?"
+                r"(?:[(\[]|\\\{|\\(?:paren|sb|cb|pt)(?![A-Za-z]))")
+OPEN_BRACKET_RE = re.compile(OPEN_BRACKET)
+# A name typed in a text font, or a letter in blackboard bold.
+UPRIGHT_RE = re.compile(r"\\(?:text|textrm|textup|mathrm|mathit)\s*\{\s*([A-Za-z0-9-]+)\s*\}")
+BLACKBOARD_RE = re.compile(r"\\mathbb\s*(?:\{\s*([A-Z0-9])\s*\}|([A-Z0-9])(?![A-Za-z]))")
+SCRIPTS = r"(?:[_^](?:\{[^{}]*\}|\\[A-Za-z]+|\w))*"
+APPLIED_RE = re.compile(SCRIPTS + OPEN_BRACKET)
+LABEL_BEFORE_RE = re.compile(r"[_^]\s*\{?\s*$")
+OTHER_CHECKS_LETTERS = frozenset("N")  # check-number-sets flags it
+
+
+class Operators(NamedTuple):
+    """The macros that print each operator name, by the font of the name."""
+    upright: Dict[str, List[str]]
+    blackboard: Dict[str, List[str]]
+
+
+NO_OPERATORS = Operators({}, {})
+
 
 class Finding(NamedTuple):
     line: int
     text: str
     name: str
+    macros: Tuple[str, ...] = ()
+
+
+def load_operators(path: str) -> Optional[Operators]:
+    """The operator names that a macros file defines, or None without the file."""
+    lines = diffscope.read_lines(path)
+    if lines is None:
+        return None
+    operators = Operators({}, {})
+    for line in lines:
+        definition = MACRO_DEF_RE.match(line)
+        body = definition and NAMED_BODY_RE.match(definition.group(4))
+        if not body:
+            continue
+        font, name, rest = body.groups()
+        count = int(definition.group(3) or 0)
+        # The macro prints the name alone, or the name and its bracketed argument.
+        if not (OPEN_BRACKET_RE.match(rest) if count else not rest.strip("} ")):
+            continue
+        table = operators.blackboard if font == "mathbb" else operators.upright
+        macro = "\\" + (definition.group(1) or definition.group(2)) + "{...}" * count
+        table.setdefault(name, []).append(macro)
+    return operators
+
+
+def font_hits(math: str, operators: Operators) -> List[Tuple[str, str, Tuple[str, ...]]]:
+    """``(text, name, macros)`` for each operator name typed in a font."""
+    hits = []
+    for m in UPRIGHT_RE.finditer(math):
+        name = m.group(1)
+        is_word = name == name.lower() and not APPLIED_RE.match(math, m.end())
+        if len(name) < 2 or name not in operators.upright or is_word \
+                or LABEL_BEFORE_RE.search(math, 0, m.start()):
+            continue
+        hits.append((m.start(), m.group(0), name, tuple(operators.upright[name])))
+    for m in BLACKBOARD_RE.finditer(math):
+        name = m.group(1) or m.group(2)
+        if name in operators.blackboard and name not in OTHER_CHECKS_LETTERS:
+            hits.append((m.start(), m.group(0), name, tuple(operators.blackboard[name])))
+    return [(" ".join(text.split()), name, macros) for _, text, name, macros in sorted(hits)]
 
 
 def operatorname_hits(math: str) -> List[Tuple[str, str]]:
@@ -86,7 +170,8 @@ def operatorname_hits(math: str) -> List[Tuple[str, str]]:
     return hits
 
 
-def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
+def scan_file(lines: List[str],
+              operators: Operators = NO_OPERATORS) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     found: List[Finding] = []
     examined = 0
@@ -118,18 +203,25 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
         for start, end in spans:
             found.extend(Finding(number, text, name)
                          for text, name in operatorname_hits(masked[start:end]))
+            found.extend(Finding(number, *hit)
+                         for hit in font_hits(masked[start:end], operators))
     return found, examined
 
 
 def format_message(finding: Finding) -> str:
+    allow = ("For a passage that shows the raw form on purpose, add "
+             "<!-- check-raw-operatorname: allow: <reason> -->.")
+    if finding.macros:
+        return (f"'{finding.text}' types '{finding.name}' by hand. Use a macro "
+                f"from Morrison-Lab/macros that prints it: "
+                f"{', '.join(finding.macros)}. {allow}")
     name = finding.name or "this operator"
     return (f"'{finding.text}' writes the operator name '{name}' by hand. "
             f"Use the semantic macro for it from Morrison-Lab/macros (for "
             f"example \\len and \\lenf{{x}} for the length of a list), or add "
             f"one there first if none exists, so every page writes this "
             f"concept the same way. Notes repositories never define the macro "
-            f"locally. For a passage that shows the raw form on purpose, add "
-            f"<!-- check-raw-operatorname: allow: <reason> -->.")
+            f"locally. {allow}")
 
 
 class Report(NamedTuple):
@@ -140,7 +232,7 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool) -> Report:
+              whole_tree: bool, operators: Operators = NO_OPERATORS) -> Report:
     """Scan the added lines since ``base_ref``, or every line when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
@@ -176,7 +268,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
-        for finding in scan_file(content)[0]:
+        for finding in scan_file(content, operators)[0]:
             if keep is None or finding.line in keep:
                 findings.append((rel, finding))
     return Report(findings, files, lines, False)
@@ -190,7 +282,13 @@ def main() -> int:
     fail = diffscope.env_flag("CRO_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("CRO_WHOLE_TREE", False)
 
-    report = run_check(base_ref, globs, ignores, whole_tree)
+    macros_file = os.environ.get("CRO_MACROS_FILE", "").strip() or DEFAULT_MACROS_FILE
+    operators = load_operators(macros_file)
+    if operators is None:
+        level = "" if macros_file == DEFAULT_MACROS_FILE else "::warning::"
+        print(f"{level}No macros file at '{macros_file}', so only \\operatorname is checked.")
+
+    report = run_check(base_ref, globs, ignores, whole_tree, operators or NO_OPERATORS)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -202,15 +300,15 @@ def main() -> int:
 
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.lines} line(s) across {report.files} file(s) "
-          f"for raw \\operatorname in math (scope: {scope}).")
+          f"for raw operator names in math (scope: {scope}).")
     if not report.findings:
-        print("No raw \\operatorname in math.")
+        print("No raw operator names in math.")
         return 0
 
     severity = "error" if fail else "warning"
     for rel, finding in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::{format_message(finding)}")
-    print(f"\n{len(report.findings)} raw \\operatorname use(s).")
+    print(f"\n{len(report.findings)} raw operator name(s).")
     return 1 if fail else 0
 
 

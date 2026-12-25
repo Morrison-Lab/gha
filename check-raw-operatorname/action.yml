@@ -1,8 +1,10 @@
 name: Check raw operatorname in math
 description: >-
-  Diff-scoped check that flags a raw `\operatorname{...}` or
-  `\operatorname*{...}` in math in `.qmd`, `.Rmd` and `.md` files, and asks
-  for a named semantic macro from Morrison-Lab/macros instead (such as `\len`
+  Diff-scoped check that flags an operator name typed by hand in math in
+  `.qmd`, `.Rmd` and `.md` files: a raw `\operatorname{...}` or
+  `\operatorname*{...}`, and a name the macros file defines typed in a font,
+  such as `\text{Var}` or `\mathbb{E}`. Asks
+  for the semantic macro from Morrison-Lab/macros instead (such as `\len`
   and `\lenf{x}`), so each operator name is written one way everywhere. Skips
   lines that define a macro, code fences and spans, HTML comments and front
   matter. Scoped to lines a diff adds (an added line whose exact text was
@@ -38,9 +40,15 @@ inputs:
       Comma/newline-separated glob patterns (relative paths) to skip.
       Supports `*`, `?`, and recursive `**`.
     default: ''
+  macros-file:
+    description: >-
+      Path of the macros file that names the operators, for the names typed
+      in a font. When the default path does not exist, only `\operatorname`
+      is checked.
+    default: 'latex-macros/macros.qmd'
   fail:
     description: >-
-      Fail the action when a raw operatorname is found (else non-blocking).
+      Fail the action when a raw operator name is found (else non-blocking).
       Defaults to 'true'.
     default: 'true'
 runs:
@@ -58,5 +66,6 @@ runs:
         CRO_WHOLE_TREE: ${{ inputs.whole-tree }}
         CRO_GLOBS: ${{ inputs.globs }}
         CRO_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CRO_MACROS_FILE: ${{ inputs.macros-file }}
         CRO_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-raw-operatorname.py"
