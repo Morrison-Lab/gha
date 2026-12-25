@@ -3986,8 +3986,9 @@ jobs:
   # that fits, and one tall page that is not a deck. A blocking run must report
   # those nine slides, with the pixels listed in wide-expected.txt, and a run
   # with the fixture as its own baseline must pass, which proves the baseline
-  # input arrives. A deck whose formulas are never typeset must fail as not
-  # measured, and one with some left as TeX must be listed as partly checked.
+  # input arrives. A deck whose formulas are never typeset, or whose MathJax
+  # queue never finishes, must fail as not measured, and one with some formulas
+  # left as TeX must be listed as partly checked.
   slide-overflow:
     runs-on: ubuntu-latest
     timeout-minutes: 30
