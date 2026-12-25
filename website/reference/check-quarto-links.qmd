@@ -5,8 +5,6 @@ title: "check-quarto-links.yml"
 Fail when a tracked `.qmd`, `.md`, or `.Rmd` file links to a page that does
 not exist, such as `[Week 6](week-06-logistic-regression.qmd)` after that
 page was renamed.
-It also fails when a page includes a file that git does not hold
-([below](#includes-of-a-file-git-does-not-hold)).
 
 ## Why a separate check
 
@@ -39,7 +37,7 @@ A target resolves from the linking file's directory, or, when it starts with
 `/`, from the Quarto project directory (the nearest ancestor holding
 `_quarto.yml`).
 
-Not checked as links, by design:
+Not checked, by design:
 
 - links inside fenced or indented code blocks (in a blockquote too), code
   spans, and HTML comments, and escaped brackets (`\[text\](x.qmd)`);
@@ -51,28 +49,6 @@ Not checked as links, by design:
 - a reference definition whose target is on the line after its `[label]:`;
 - whether the `#anchor` part of a link exists on the target page, unless
   `check-fragments` is `true` (see below).
-
-### Includes of a file git does not hold
-
-Quarto reads a page's includes before it runs the `pre-render` scripts.
-So a page that includes a generated, git-ignored file
-renders on a machine where the generator has run once,
-and stops the render on a fresh checkout
-([ai-config#4848](https://github.com/Morrison-Lab/ai-config/issues/4848)).
-The check reports each such include with its file and line.
-
-It reads an include that is alone on its line, the only place Quarto expands one,
-in a rendered `.qmd` or `.Rmd` page and in every file that page includes.
-An include that reaches into a git submodule is not checked.
-
-**Writers:** commit a generated file that a page includes.
-Keep its script as a `pre-render` step that refreshes the file,
-and give the script a check mode that fails when the committed copy is stale.
-
-**Reviewers:** when a pull request adds a generated file to `.gitignore`,
-look for a page that includes it.
-
-### Where a target resolves from
 
 **Included files resolve from the page that includes them.**
 Quarto splices a `{{</* include _sub/_part.qmd */>}}` file into the including page
