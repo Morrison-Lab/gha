@@ -317,6 +317,62 @@ def _main(tmp_path, monkeypatch, files, **env) -> int:
 _DEAD = {"a.qmd": "[x](gone.qmd)\n", "vendor/b.md": "[y](gone.md)\n"}
 
 
+def _missing(tmp_path, monkeypatch, files, partials=()):
+    repo = _repo(tmp_path, files)
+    monkeypatch.chdir(repo)
+    tracked = set(ql.diffscope.git_paths(["ls-files"]))
+    pages = sorted(f for f in tracked if f.endswith((".qmd", ".md")))
+    return [(f.path, f.line, f.target) for f in ql.find_missing_includes(Path("."), pages, tracked, partials)]
+
+
+def test_an_include_of_a_missing_file_is_flagged_with_its_line(tmp_path, monkeypatch):
+    files = {"index.qmd": "# A\n\n{{< include _gone.qmd >}}\n{{< include _here.qmd >}}\n", "_here.qmd": "x\n"}
+    assert _missing(tmp_path, monkeypatch, files) == [("index.qmd", 3, "_gone.qmd")]
+
+
+def test_a_generated_ignored_include_is_flagged_even_where_it_exists(tmp_path, monkeypatch):
+    # Morrison-Lab/ai-config#4848: the page renders only where the generator has run.
+    files = {"chapters/defs.qmd": "{{< include _subfiles/_list.qmd >}}\n", ".gitignore": "_list.qmd\n"}
+    repo = _repo(tmp_path, files)
+    (repo / "chapters" / "_subfiles").mkdir()
+    (repo / "chapters" / "_subfiles" / "_list.qmd").write_text("x\n")
+    monkeypatch.chdir(repo)
+    found = ql.find_missing_includes(Path("."), ["chapters/defs.qmd"], {"chapters/defs.qmd", ".gitignore"})
+    assert [f.target for f in found] == ["chapters/_subfiles/_list.qmd"]
+
+
+def test_a_nested_include_is_followed_from_the_page(tmp_path, monkeypatch):
+    files = {"ch/a.qmd": "{{< include _s/_b.qmd >}}\n", "ch/_s/_b.qmd": "{{< include _s/_c.qmd >}}\n",
+             "ch/_s/_c.qmd": "{{< include _s/_gone.qmd >}}\n"}
+    assert _missing(tmp_path, monkeypatch, files) == [("ch/_s/_c.qmd", 1, "ch/_s/_gone.qmd")]
+
+
+@pytest.mark.parametrize("files", [
+    {"a.qmd": "{{</* include _gone.qmd */>}}\n"},                      # escaped: printed, not expanded
+    {"_outtake.qmd": "{{< include _gone.qmd >}}\n", "a.qmd": "x\n"},  # no page renders it
+    {"a.qmd": "Write `{{< include _gone.qmd >}}` alone on a line.\n"},  # Quarto leaves it as text
+    {"README.md": "{{< include _gone.qmd >}}\n"},                    # Quarto does not read it
+    {"a.qmd": "{{< include macros/m.qmd >}}\n",
+     ".gitmodules": '[submodule "macros"]\n\tpath = macros\n\turl = x\n'},
+])
+def test_what_is_not_a_missing_include(tmp_path, monkeypatch, files):
+    assert _missing(tmp_path, monkeypatch, files) == []
+
+
+def test_an_include_through_a_symbolic_link_is_in_git(tmp_path, monkeypatch):
+    # acc, lads and vcods include their own files as `acc/_subfiles/...`.
+    (tmp_path / "acc").symlink_to(".")
+    files = {"a.qmd": "{{< include acc/_s/_b.qmd >}}\n{{< include acc/_s/_gone.qmd >}}\n", "_s/_b.qmd": "x\n"}
+    assert _missing(tmp_path, monkeypatch, files) == [("a.qmd", 2, "acc/_s/_gone.qmd")]
+
+
+@pytest.mark.parametrize("fail, want", [("true", 1), ("false", 0)])
+def test_main_reports_a_missing_include(tmp_path, monkeypatch, capsys, fail, want):
+    assert _main(tmp_path, monkeypatch, {"a.qmd": "{{< include _gone.qmd >}}\n"}, QL_FAIL=fail) == want
+    out = capsys.readouterr().out
+    assert "title=Include of a file not in git::_gone.qmd" in out and "No links to missing pages" not in out
+
+
 def test_main_fails_on_a_finding_by_default(tmp_path, monkeypatch, capsys):
     assert _main(tmp_path, monkeypatch, _DEAD) == 1
     out = capsys.readouterr().out
