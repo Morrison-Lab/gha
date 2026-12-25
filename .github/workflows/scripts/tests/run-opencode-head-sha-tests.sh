@@ -3,6 +3,8 @@
 # They run three steps of opencode-code-review.yml against a stub `gh`:
 # the one that resolves the PR head, the one that composes the prompt, and
 # the one that re-reads the head before the review is posted.
+# They also run the step that reports a review job that ended without a
+# result (gha#2904), which needs the same stub.
 #
 # Steps are extracted by line scan, as run-opencode-prep-diff-tests.sh does,
 # because the self-test job installs only bash/jq.
@@ -37,6 +39,7 @@ extract() {
 extract 'Resolve the PR head commit' "$tmp/resolve"
 extract 'Compose prompt file' "$tmp/prompt"
 extract 'Check that the PR head has not moved' "$tmp/recheck"
+extract 'Say on the PR that the review job ended without a result' "$tmp/lost"
 
 # A dispatched run must check out the head it reviews, so the head is resolved
 # first and the checkout names it (Morrison-Lab/ai-config#7207).
@@ -57,12 +60,16 @@ old=1111111111111111111111111111111111111111
 new=2222222222222222222222222222222222222222
 
 # The stub answers `gh pr view` with LIVE_HEAD, or fails when it is `error`,
-# and saves the body of a `gh pr comment`.
+# and saves the body of a comment.
 mkdir "$tmp/bin"
 cat > "$tmp/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 if [[ "$*" == 'pr comment 7 --repo o/r --body '* ]]; then
   printf '%s' "$7" > "$COMMENT_FILE"
+  exit "${COMMENT_EXIT:-0}"
+fi
+if [[ "$*" == 'api repos/o/r/issues/7/comments --silent -f body='* ]]; then
+  printf '%s' "${5#body=}" > "$COMMENT_FILE"
   exit "${COMMENT_EXIT:-0}"
 fi
 [[ "$*" == "pr view 7 --repo o/r --json headRefOid --jq .headRefOid" ]] || {
@@ -111,6 +118,19 @@ grep -q "$old.*$new" "$COMMENT_FILE" || fail 'the skip notice does not name both
 HEAD_SHA="$old" LIVE_HEAD="$new" COMMENT_EXIT=1 expect 'skip notice fails to post' "$tmp/recheck.sh" 1 ''
 HEAD_SHA="$old" LIVE_HEAD=null expect 're-read is empty' "$tmp/recheck.sh" 1 ''
 HEAD_SHA="$old" LIVE_HEAD=error expect 're-read fails' "$tmp/recheck.sh" 1 ''
+
+# A review job that ended without a result.
+rm -f "$COMMENT_FILE"
+expect 'lost review is reported' "$tmp/lost.sh" 0 ''
+delivery="$(printf '%s\0' "$(cat "$COMMENT_FILE")" | bash "$here/../classify-review-delivery.sh")"
+[[ "$delivery" == $'delivered=false\nreason=opencode-failure' ]] ||
+  fail "the lost-review notice classifies as: $delivery"
+COMMENT_EXIT=1 expect 'lost-review notice fails to post' "$tmp/lost.sh" 0 ''
+grep -q '::warning::Could not post' "$tmp/log" || fail 'a notice that was not posted gave no warning'
+grep -qF "if: needs.review.result == 'failure' && needs.review.outputs.kind == ''" "$tmp/lost.yml" ||
+  fail 'the lost-review notice does not depend on an unreported failure'
+grep -qF "      kind: \${{ steps.classify.outputs.kind }}" "$workflow" ||
+  fail 'the review job does not output the kind it reported'
 
 # The prompt names that commit in its first line and in both review-data
 # templates, and names no other.
