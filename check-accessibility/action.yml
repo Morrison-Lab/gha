@@ -56,7 +56,7 @@ inputs:
       and the banner that the qwt-based sites' own add-page-banners.py
       adds (gha#2827).
       Empty removes nothing.
-    default: '.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner'
+    default: '.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner, .preview-page-formats-banner'
   unwrap-selectors:
     description: >-
       CSS selector list of elements to replace with their children before axe
