@@ -20,7 +20,9 @@ file it names:
   8 ms each puts 600 expressions near the 5-second goal on a mid-range laptop.
 - ``CPL_MAX_LINES`` (default 5000): source lines, a coarse proxy for rendered
   height. Semantic line breaks put one sentence on a line, so a line is
-  roughly one rendered line to three.
+  roughly one rendered line to three. A line that defines a TeX macro shows
+  nothing on the page, so it does not count: the shared macros file alone has
+  about 2,000 of them, and every page of a notes site includes it.
 
 Both are estimates to be tuned against measured render times; the decision and
 its calibration are recorded in ``website/reference/check-page-length.qmd``.
@@ -89,6 +91,9 @@ INLINE_RE = re.compile(r"(?<![\\$])\$(?!\$)[^$\n]+?(?<!\\)\$")
 # A line of a block quote, or the first line of a definition.
 QUOTED_RE = re.compile(r"^\s*(?:[-*+]\s+)*(?:>|[:~]\s)")
 TITLE_RE = re.compile(r"^title:", re.MULTILINE)
+# A line that starts by defining a TeX macro, which shows nothing on the page.
+MACRO_DEF_RE = re.compile(
+    r"\s*\\(?:(?:new|renew|provide)command|DeclareMathOperator|g?def|let)(?![A-Za-z])")
 
 
 class Finding(NamedTuple):
@@ -232,9 +237,20 @@ def count_math(text: str) -> int:
     return display + len(INLINE_RE.findall(rest))
 
 
+def count_lines(text: str) -> int:
+    """Source lines, leaving out macro definitions outside code blocks."""
+    count = 0
+    fence: Fence = None
+    for line in text.splitlines():
+        in_code, fence = read_fence(line, fence)
+        if in_code or not MACRO_DEF_RE.match(line):
+            count += 1
+    return count
+
+
 def measure(text: str) -> Tuple[int, int]:
     """(math expressions, source lines) of an expanded page."""
-    return count_math(text), len(text.splitlines())
+    return count_math(text), count_lines(text)
 
 
 def over_limit(math: int, lines: int, max_math: int, max_lines: int

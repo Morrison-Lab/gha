@@ -27,6 +27,8 @@ replaced by the file it names:
   The limit is `max-lines`, default 5000.
   A coarse proxy for rendered height, hence for the scroll bar's length.
   Semantic line breaks put about one sentence on a line.
+  A line that defines a TeX macro (`\newcommand`, `\def`, and so on)
+  does not count, because it shows nothing on the page.
 
 ## Decision record
 
@@ -36,6 +38,10 @@ including gradient descent.
 To reproduce, run the check with `whole-tree: true`
 and `globs: 'chapters/*.qmd'` in a checkout of lds.
 The 8 ms per expression and the line limit are not measured.
+Until 2026-12-25 the line count included macro definitions.
+The shared macros file then had about 2,000 of them,
+so every page that includes it lost two fifths of its 5,000 lines,
+and pages passed the limit whenever the file grew.
 To calibrate them, time MathJax on the expanded page in Node
 (no browser) and set `max-math` to the count that finishes in 5 seconds.
 Change the defaults in `check-page-length.py` and `action.yml` together;
