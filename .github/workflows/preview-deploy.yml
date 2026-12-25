@@ -452,7 +452,10 @@ jobs:
               [ -n "$id" ] && gh api -X DELETE "repos/${GH_REPO}/issues/comments/${id}" || true
             done
 
+      # continue-on-error lets the steps after this one run; "Fail when the
+      # preview link was not posted" below then fails the job (gha#2855).
       - name: Comment with preview link
+        id: link-comment
         uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
         if: steps.meta.outputs.action == 'deploy' && steps.push.outcome == 'success'
         continue-on-error: true
@@ -484,3 +487,17 @@ jobs:
             Preview removed because the pull request was closed.
 
             <sub>${{ steps.preview.outputs.action-start-time }}</sub>
+
+      # gha#2855: the preview was deployed but its link never reached the PR.
+      # Without this the job passed, and the PR showed no link and nothing red.
+      # The two other comment steps stay quiet: removing stale copies is
+      # best-effort (`recreate` covers it), and a closed PR's removal notice
+      # changes nothing a reader needs.
+      - name: Fail when the preview link was not posted
+        if: always() && steps.link-comment.outcome == 'failure'
+        env:
+          PR_NUMBER: ${{ steps.meta.outputs.pr-number }}
+          PREVIEW_URL: ${{ steps.preview.outputs.preview-url }}
+        run: |
+          echo "::error::The preview deployed to ${PREVIEW_URL}, but the comment linking it could not be posted on PR #${PR_NUMBER}."
+          exit 1

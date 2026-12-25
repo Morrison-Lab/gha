@@ -281,8 +281,22 @@ runs:
         schema="$(jq -c . "$SCHEMA_FILE")"
         echo "args= --json-schema '$schema'" >> "$GITHUB_OUTPUT"
 
+    # The private runners share one home, so another job's git config write
+    # during the review set off the action's restore warning, which fails
+    # the caller's annotation gate (gha#2824). make-job-home.sh gives the
+    # session a home whose git config files are this job's own copies, and
+    # prints the real home anywhere else. HOME changes for the next step only.
+    - name: Give the review session its own git config
+      id: home
+      shell: bash
+      env:
+        CLAUDE_BIN_PATH: ${{ steps.claude-bin.outputs.path }}
+      run: bash "$GITHUB_ACTION_PATH/make-job-home.sh"
+
     - name: Run Claude Code Review
       id: run
+      env:
+        HOME: ${{ steps.home.outputs.path }}
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
       with:
         path_to_bun_executable: ${{ steps.bun.outputs.path }}

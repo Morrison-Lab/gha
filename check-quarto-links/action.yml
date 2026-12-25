@@ -9,7 +9,9 @@ description: >-
   each finding names the source file and line. Include-aware: a link inside
   a file pulled in with {{< include >}} is resolved from the including
   page's directory, as Quarto resolves it. Whole tree, not diff-scoped: a
-  dead link committed long ago is still a live defect.
+  dead link committed long ago is still a live defect. It also fails when a
+  page includes a file that git does not hold, such as a git-ignored
+  generated file.
 inputs:
   globs:
     description: >-

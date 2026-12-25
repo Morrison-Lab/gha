@@ -116,10 +116,10 @@ EMPTY_NOTICE="$(bash "$HERE/../build-self-review-skip-notice.sh" "" "$RUN_URL")"
 check "self-mod skip, incomplete file list (gha#598)" false self-mod-skip \
   "$EMPTY_NOTICE"
 
-check "gemini dispatch-guard skip, fork or Dependabot PR" false self-mod-skip \
+check "gemini dispatch-guard skip, fork PR" false self-mod-skip \
   "> [!WARNING]
-> **No review ran -- dispatched Gemini review of fork or Dependabot PRs is disabled.**
-> Dispatched reviews of fork PRs and Dependabot PRs are skipped by design (gha#573).
+> **No review ran -- dispatched Gemini review of fork PRs is disabled.**
+> Dispatched reviews of fork PRs are skipped by design (gha#573).
 >
 > [View run]($RUN_URL)"
 

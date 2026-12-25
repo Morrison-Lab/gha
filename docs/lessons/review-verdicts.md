@@ -187,8 +187,13 @@ and `check-pr-fully-clean.py` reads them.
 List the head's check runs (all pages), fetch each run's annotations when its
 `annotations_count` is above zero, drop the `notice` level, and for each
 remaining one either fix it or say why it is not this PR's in the head message.
-Comparing the count of `failure`-level annotations on the PR head with the
-count on `main`'s tip is enough for negative controls (gha#1698: 242 on both).
+To separate this PR's annotations from the negative controls `main` already carries,
+run ai-config's [`scripts/diff-annotations-vs-base.py`](https://github.com/Morrison-Lab/ai-config/blob/main/scripts/diff-annotations-vs-base.py)
+with `--repo Morrison-Lab/gha --base <sha> --head <sha>`,
+and trace each difference it reports.
+It reads every page of both commits and compares per check-run name.
+Do not compare two bare totals:
+two one-page reads once differed when both commits had 249 (ai-config#5281).
 A deny-form mechanism for owners does not exist: the checker already denies
 the head, which is why the runner caught it, so this is the owner-side half.
 
