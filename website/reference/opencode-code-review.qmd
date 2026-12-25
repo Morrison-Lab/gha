@@ -116,7 +116,8 @@ land after the current one.
 The cancelled run's `require-review` then skips rather than failing,
 as `claude-code-review.yml`'s does
 ([gha#2813](https://github.com/Morrison-Lab/gha/issues/2813)).
-It also skips when the review job hits its 30-minute timeout or is cancelled by hand,
+It also skips when the review job hits its 30-minute timeout
+or is cancelled by hand,
 since a cancelled job looks the same in each case.
 
 The workflow reads the PR's head commit before it reads the diff,
