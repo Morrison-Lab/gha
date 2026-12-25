@@ -2297,61 +2297,71 @@ No code changed since the last review; the prior verdict still stands." \
 "true" "ready-for-merge" "0"
 
 # gha#2871: a review of a comment-only commit says "no code changed" about the
-# commit it read. Set aside only when the review names the kind of non-code
-# change and its payload names the head; reviews that saw no diff still fail.
+# commit it read. That one pattern is set aside only when the review-data
+# payload names the head as commit_sha and sets new_commits to NON_CODE;
+# wording alone never excuses it, and reviews that saw no diff still fail.
 LDS4310_HEAD="401fa2cdcb3094e97eff3f6e6c2d9cc2dac0f5db"
 LDS4310_PAYLOAD="<!-- review-data: {\"schema_version\": \"1.0\", \"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": []} -->"
-run_test "Comment-only commit described as 'no code changed' stays clean (gha#2871, lds#4310)" "### Prior findings
+NON_CODE_PAYLOAD="<!-- review-data: {\"schema_version\": \"1.1\", \"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->"
+LDS4310_TEXT="### Prior findings
 
 None. The prior CLEAN verdict still stands, because this commit changes only a comment and the comment is accurate.
 
 ### Verdict
 
-**No blocking issues.** I did not rerun the tests, because no code changed. I did not check mergeability.
+**No blocking issues.** I did not rerun the tests, because no code changed. I did not check mergeability."
+run_test "'no code changed' with new_commits NON_CODE naming the head stays clean (gha#2871, lds#4310)" "$LDS4310_TEXT
 
-$LDS4310_PAYLOAD" \
+$NON_CODE_PAYLOAD" \
 "true" "ready-for-merge" "1" "$LDS4310_HEAD"
 
-run_test "'no code changed' with no description of the commit still fails closed (gha#2871)" "### Verdict
+run_test "lds#4310's own review, whose payload sets no new_commits, still fails closed (gha#2871)" "$LDS4310_TEXT
+
+$LDS4310_PAYLOAD" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "new_commits CODE does not excuse 'no code changed' (gha#2871)" "### Verdict
 
 **No blocking issues.** I did not rerun the tests, because no code changed.
 
-$LDS4310_PAYLOAD" \
+<!-- review-data: {\"schema_version\": \"1.1\", \"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"CODE\"} -->" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
-run_test "Comment-only description without a head to match still fails closed (gha#2871)" "### Verdict
+run_test "new_commits NON_CODE without a head to match still fails closed (gha#2871)" "### Verdict
 
-**No blocking issues.** This commit changes only a comment, and no code changed.
+**No blocking issues.** No code changed.
 
-$LDS4310_PAYLOAD" \
+$NON_CODE_PAYLOAD" \
 "false" "unreviewed-commits-skipped" "1" ""
 
-run_test "Comment-only description does not excuse 'no new diff' (gha#2871)" "### Verdict
+run_test "new_commits NON_CODE with only a 'Reviewed commit:' line, no commit_sha, still fails closed (gha#2871)" "### Verdict
 
-**No blocking issues.** This commit changes only a comment. No new diff exists since the last round.
+**No blocking issues.** No code changed.
+
+Reviewed commit: $LDS4310_HEAD
+
+<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "new_commits NON_CODE does not excuse 'no new diff' (gha#2871)" "### Verdict
+
+**No blocking issues.** No new diff exists since the last round.
+
+$NON_CODE_PAYLOAD" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "A described comment-only commit without new_commits still fails closed (gha#2871)" "### Verdict
+
+**Ready for merge.** This is not a docs-only change, but no code changed in the range I read.
 
 $LDS4310_PAYLOAD" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
-run_test "Docs-only commit described with 'no code has changed' stays clean (gha#2871)" "### Verdict
+run_test "new_commits NON_CODE in data with no schema_version still fails closed (gha#2871)" "### Verdict
 
-**Ready for merge.** The new commit is a docs-only change; no code has changed, so the earlier test run still applies.
+**No blocking issues.** No code changed.
 
-$LDS4310_PAYLOAD" \
-"true" "ready-for-merge" "1" "$LDS4310_HEAD"
-
-run_test "Whitespace-only commit with mixed-case 'No Code Changed' stays clean (gha#2871)" "### Verdict
-
-**No blocking issues.** The commit touches only whitespace. No Code Changed, so the earlier run still applies.
-
-$LDS4310_PAYLOAD" \
-"true" "ready-for-merge" "1" "$LDS4310_HEAD"
-
-run_test "Comment-only description with a payload naming another commit still fails closed (gha#2871)" "### Verdict
-
-**No blocking issues.** This commit changes only a comment, and no code changed.
-
-<!-- review-data: {\"schema_version\": \"1.0\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": []} -->" \
+<!-- review-data: {\"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
 run_test "Unreviewed commits with payload CLEAN but text 'no new diff' fails closed (gha#965)" "### Verdict

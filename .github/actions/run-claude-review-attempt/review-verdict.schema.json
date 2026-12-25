@@ -42,6 +42,11 @@
       "enum": ["NONE", "SETTLED", "UNSETTLED"],
       "description": "NONE when no earlier review round raised a finding, SETTLED when every earlier finding is fixed or answered at this head and you checked each one, UNSETTLED otherwise."
     },
+    "new_commits": {
+      "type": "string",
+      "enum": ["CODE", "NON_CODE"],
+      "description": "Optional. NON_CODE only when you read the diff of every commit since the last reviewed one and each changes only comments, documentation, prose or whitespace; CODE otherwise."
+    },
     "detailed_assessment": {
       "type": "string",
       "description": "Names a changed path, failure mode, or concrete defect."

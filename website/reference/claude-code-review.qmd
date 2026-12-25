@@ -218,6 +218,11 @@ and `UNSETTLED` otherwise, which fails the gate.
 A review that writes "I did not re-check the earlier findings"
 fails the gate whatever the field says.
 
+A clean verdict that says "no code changed" while commits since the last review are unreviewed also fails the gate,
+unless the review data names the head as `commit_sha` and sets `new_commits` to `NON_CODE`.
+The reviewer sets that only after reading each new commit's diff and finding it changes only comments, documentation, prose or whitespace
+([gha#2871](https://github.com/Morrison-Lab/gha/issues/2871)).
+
 | Result | What it attests |
 | ------ | --------------- |
 | Green | The review completed, was posted for the current PR head, and produced an affirmatively clean verdict ("No blocking issues"). |
