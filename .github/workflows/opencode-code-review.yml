@@ -660,7 +660,11 @@ jobs:
               # Hosted runners sometimes shut down during an attempt, and
               # nothing in the log said why (gha#2904). These lines reach the
               # log as they happen, so the last one shows the state just
-              # before a shutdown. Linux only.
+              # before a shutdown. The cause was the CLI itself, which grew to
+              # 15 GB in two minutes, so an attempt past the limit is stopped
+              # while the runner still works. SIGKILL, because the CLI could
+              # keep growing while it handles SIGTERM. Linux only.
+              memory_limit="${MEMORY_LIMIT_MB:-5000}"
               memory_pid=''
               if [[ -r /proc/meminfo ]]; then
                 (
@@ -671,6 +675,16 @@ jobs:
                     disk="$(df -Pm . | awk 'NR == 2 { print $4 }')"
                     largest="$(ps -eo rss=,comm= | sort -rn | awk 'NR <= 3 { printf "%s%s %d MB", (NR > 1 ? ", " : ""), $2, $1 / 1024 }')"
                     echo "Runner at $(date -u +%T): $available MB memory available, $disk MB disk free; largest processes: $largest"
+                    used="$(ps -o rss= --ppid "$run_pid" | awk '{ sum += $1 } END { print int(sum / 1024) }')"
+                    if [[ "$used" -gt "$memory_limit" ]]; then
+                      echo memory > stalled.flag
+                      # The file is lost if the attempt is retried. The prefix
+                      # keeps its text from being read as a workflow command.
+                      echo "OpenCode is using $used MB, over the $memory_limit MB limit. Its last lines on stderr:"
+                      tail -n 20 review-error.log | tr '\r' '\n' | cut -c1-300 | sed 's/^/stderr: /'
+                      pkill -KILL -P "$run_pid"
+                      break
+                    fi
                     sleep "${MEMORY_LOG_SECONDS:-5}" > /dev/null 2>&1
                   done
                 ) &
@@ -746,6 +760,7 @@ jobs:
                   limit) why='reached a usage limit' ;;
                   rate) why='was rate-limited' ;;
                   missing) why='was not found' ;;
+                  memory) why="used more than $memory_limit MB of memory" ;;
                   *) why="hung with no output for ${stall_seconds}s" ;;
                 esac
                 # Each attempt overwrites review-error.log, so the notes of
@@ -797,9 +812,9 @@ jobs:
                   model="${fallbacks[0]}"
                   fallbacks=("${fallbacks[@]:1}")
                 fi
-                # A limit is the account's state, and a dropped model is the
-                # provider's, so each is a notice: a warning reddens a
-                # caller's annotation-gate.
+                # A limit is the account's state, a dropped model is the
+                # provider's, and memory growth is the CLI's, so each is a
+                # notice: a warning reddens a caller's annotation-gate.
                 level=warning
                 if [[ "$stall" != hung ]]; then
                   level=notice

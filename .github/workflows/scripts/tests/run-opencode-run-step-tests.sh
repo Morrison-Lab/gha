@@ -136,6 +136,11 @@ case "$kind" in
   # Silent past the plain stall window, then answers.
   slow) printf '> plan * model\n' >&2; sleep 3
         printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
+  # gha#2904: grows past the memory limit, after a line on stderr that
+  # GitHub would read as a workflow command.
+  greedy) printf '> plan * model\n::error::grep big.json\n' >&2
+          big="$(head -c 90000000 /dev/zero | tr '\0' a)"
+          sleep 20; echo "${#big}"; exit 1 ;;
   ok)   printf '# review\n\n### Verdict\nAPPROVE\n' ; exit 0 ;;
   *)    echo "unknown kind '$kind'" >&2; exit 70 ;;
 esac
@@ -603,6 +608,39 @@ if [[ -r /proc/meminfo ]]; then
     exit 1
   fi
   echo "pass [memory] $readings readings"
+
+  # An attempt that uses too much memory is stopped and tried again, and the
+  # log keeps the last lines it wrote.
+  printf 'greedy\nok\n' > "$tmp/s-greedy.tsv"
+  started=$SECONDS
+  MEMORY_LOG_SECONDS=1 MEMORY_LIMIT_MB=60 run_scenario greedy 3 "$tmp/s-greedy.tsv"
+  assert_outputs greedy 0 2
+  if (( SECONDS - started >= 18 )); then
+    echo "FAIL [greedy]: the attempt ran to its own end at 20 s instead of being stopped" >&2
+    exit 1
+  fi
+  for line in '^OpenCode is using [0-9]+ MB, over the 60 MB limit' \
+              '^stderr: ::error::grep big\.json$' \
+              '^::notice::OpenCode attempt 1/3 used more than 60 MB of memory; retrying with '; do
+    if ! grep -qE "$line" "$tmp/out-greedy.txt"; then
+      echo "FAIL [greedy]: no line matches '$line'" >&2
+      sed 's/^/    /' "$tmp/out-greedy.txt" >&2
+      exit 1
+    fi
+  done
+  if grep -q '^::error::grep' "$tmp/out-greedy.txt"; then
+    echo "FAIL [greedy]: the CLI's stderr reached the log as a workflow command" >&2
+    exit 1
+  fi
+
+  # With no attempt left, the review fails and the report says why.
+  printf 'greedy\n' > "$tmp/s-greedylast.tsv"
+  MEMORY_LOG_SECONDS=1 MEMORY_LIMIT_MB=60 run_scenario greedylast 1 "$tmp/s-greedylast.tsv"
+  assert_outputs greedylast 124 1
+  if ! grep -q 'used more than 60 MB of memory' "$(cat "$tmp/work-greedylast.txt")/review-error.log"; then
+    echo "FAIL [greedylast]: review-error.log does not name the memory limit" >&2
+    exit 1
+  fi
 fi
 
 echo "All opencode run-step retry scenarios passed."
