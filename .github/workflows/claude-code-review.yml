@@ -723,6 +723,16 @@ jobs:
       checks: read
 
     steps:
+      # gha#2873: a job stopped by its own timeout-minutes ends `cancelled`,
+      # the same result a superseded run gets, so require-review would gray
+      # out a review that hung. Each attempt below therefore runs under a step
+      # timeout that ends before the job's. A step timeout ends that step
+      # `failure` (actions/runner, src/Runner.Worker/StepsRunner.cs), and the
+      # guard and resolve-final then fail the job, so require-review goes red.
+      - name: Record when the review job started
+        id: job-start
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       # The caller's review-workflow path still matters: it is what GitHub
       # executes on `pull_request`, and what `workflow_dispatch --ref $branch`
       # would execute. Derived from github.workflow_ref (owner/repo/.github/
@@ -1294,9 +1304,29 @@ jobs:
       # block between two near-identical steps (gha#185; see the composite
       # action's own header comment for why a duplicated inline step would be
       # a DRY violation this repo's CLAUDE.md flags).
+      # gha#2873: the minutes left before the job timeout, less a reserve for
+      # the guard, the retry's own check and the payload steps after it.
+      - name: Compute the first attempt's time limit
+        id: budget-1
+        if: steps.selfmod.outputs.self_mod != 'true' && steps.preflight-quota.outputs.quota_exhausted != 'true' && steps.preflight-credential.outputs.malformed != 'true'
+        env:
+          START: ${{ steps.job-start.outputs.epoch }}
+          JOB_MINUTES: ${{ inputs.timeout-minutes }}
+          RESERVE_MINUTES: '5'
+        run: |
+          set -euo pipefail
+          used=$(( ($(date +%s) - START + 59) / 60 ))
+          left=$(( JOB_MINUTES - used - RESERVE_MINUTES ))
+          if [[ "$left" -lt 1 ]]; then
+            left=1
+          fi
+          echo "minutes=$left" >> "$GITHUB_OUTPUT"
+          echo "First attempt may run $left minute(s) of the job's $JOB_MINUTES."
+
       - name: Run Claude Code Review
         id: claude-review
         if: steps.selfmod.outputs.self_mod != 'true' && steps.preflight-quota.outputs.quota_exhausted != 'true' && steps.preflight-credential.outputs.malformed != 'true'
+        timeout-minutes: ${{ fromJSON(steps.budget-1.outputs.minutes || '1') }}
         # gha#520: the action exits 1 on any is_error result, including quota
         # exhaustion -- so without this, a failed step reddens the job no matter
         # what the guard below concludes, and the graceful-skip path is
@@ -1416,6 +1446,29 @@ jobs:
         with:
           execution-file: ${{ steps.exec-file.outputs.path }}
 
+      # gha#2873: the minutes the retry may run, as for the first attempt.
+      # With under 3 left it is not started, and the first attempt's failure
+      # stands, so the review ends red rather than cancelled by the job timeout.
+      - name: Compute the retry's time limit
+        id: budget-2
+        env:
+          START: ${{ steps.job-start.outputs.epoch }}
+          JOB_MINUTES: ${{ inputs.timeout-minutes }}
+          RESERVE_MINUTES: '5'
+        run: |
+          set -euo pipefail
+          used=$(( ($(date +%s) - START + 59) / 60 ))
+          left=$(( JOB_MINUTES - used - RESERVE_MINUTES ))
+          if [[ "$left" -ge 3 ]]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "minutes=$left" >> "$GITHUB_OUTPUT"
+            echo "A retry may run $left minute(s) of the job's $JOB_MINUTES."
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "minutes=1" >> "$GITHUB_OUTPUT"
+            echo "Under 3 minutes of the job's $JOB_MINUTES are left, so no retry would start."
+          fi
+
       # Same-prompt retry for retryable signatures:
       # 1) Low-denial stub reviews (gha#185): the SDK call succeeded and
       #    produced real text without a verdict, with a low denial count.
@@ -1432,13 +1485,17 @@ jobs:
       # gha#2494: with structured-verdict on, claude-code-action fails the step
       # whenever the result carries no structured_output, which a stub never
       # does, so a stub there is admitted on stub_review alone.
+      # gha#2873: the retry runs only with at least 3 minutes of the job's time
+      # left after the reserve, and under a step timeout of what is left.
       - name: Retry Claude Code Review after a stub result or action short-circuit
         id: claude-review-retry
         if: >-
           (steps.claude-review.outcome == 'success' || steps.fail-check.outputs.no_execution_file == 'true' ||
            (inputs.structured-verdict && steps.fail-check.outputs.stub_review == 'true')) &&
           steps.fail-check.outcome == 'failure' &&
-          (steps.fail-check.outputs.stub_review == 'true' || steps.fail-check.outputs.action_short_circuit == 'true')
+          (steps.fail-check.outputs.stub_review == 'true' || steps.fail-check.outputs.action_short_circuit == 'true') &&
+          steps.budget-2.outputs.ok == 'true'
+        timeout-minutes: ${{ fromJSON(steps.budget-2.outputs.minutes || '1') }}
         continue-on-error: true
         uses: Morrison-Lab/gha/.github/actions/run-claude-review-attempt@v3
         with:

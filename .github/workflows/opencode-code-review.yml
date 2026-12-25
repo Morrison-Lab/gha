@@ -122,6 +122,12 @@ jobs:
       quota_skip: ${{ steps.classify.outputs.kind == 'waived' }}
       stale: ${{ steps.head-check.outputs.stale == 'true' }}
     steps:
+      # gha#2873: the review step's attempt loop stops before the job's
+      # timeout-minutes, counted from here.
+      - name: Record when the review job started
+        id: job-start
+        run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+
       # Passed via env rather than interpolated into the script body: an
       # `${{ }}` expression is substituted before bash parses the line, so a
       # workflow_dispatch input could otherwise close the quoting and run as
@@ -560,6 +566,12 @@ jobs:
           OPENCODE_ATTEMPTS: ${{ inputs.opencode-attempts }}
           OPENCODE_STALL_SECONDS: ${{ inputs.opencode-stall-seconds }}
           OPENCODE_FALLBACK_MODEL: ${{ inputs.opencode-fallback-model }}
+          # gha#2873: JOB_MINUTES must equal the review job's timeout-minutes.
+          # RESERVE_SECONDS leaves room for the head check, the classification
+          # and the comment after this step.
+          JOB_START: ${{ steps.job-start.outputs.epoch }}
+          JOB_MINUTES: '30'
+          RESERVE_SECONDS: '240'
           # Not `private == false`: a missing field is null, and
           # `null == false` is true.
           REPO_IS_PUBLIC: ${{ github.event.repository.visibility == 'public' }}
@@ -622,8 +634,21 @@ jobs:
               while :; do
               rc=0
               stall=''
+              # gha#2873: stop before the job's own timeout. A job that hits
+              # timeout-minutes ends `cancelled`, which require-review reads
+              # as a superseded run and skips; ending here fails the review.
+              left=$(( JOB_MINUTES * 60 - ($(date +%s) - JOB_START) - RESERVE_SECONDS ))
+              if [[ "$left" -lt 60 ]]; then
+                rc=124
+                only_limits=false
+                stall_notes+="OpenCode attempt $attempt/$OPENCODE_ATTEMPTS was not started: under a minute of the job's $JOB_MINUTES minutes was left (gha#2873)."$'\n'
+                { printf '%s' "$stall_notes"; cat review-error.log 2>/dev/null || true; } > review-error.tmp
+                mv review-error.tmp review-error.log
+                break
+              fi
+              run_limit=$(( left < 1500 ? left : 1500 ))
               rm -rf stalled.flag "$log_dir"
-              timeout --kill-after="${KILL_AFTER_SECONDS:-30}" 1500 opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
+              timeout --kill-after="${KILL_AFTER_SECONDS:-30}" "$run_limit" opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
               watch_pid=''
