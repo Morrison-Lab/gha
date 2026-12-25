@@ -1782,114 +1782,120 @@ cookieconsent.run({
 <td>Regex paths to exempt from secrets scan.</td>
 </tr>
 <tr class="odd">
+<td><code>secrets-log-opts</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td><code>git log</code> options that narrow the commits the secrets scan reads, such as <code>'--max-count=200'</code>; empty scans the whole history.</td>
+</tr>
+<tr class="even">
 <td><code>check-non-standard-chars</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable non-standard character check.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>non-standard-chars-extensions</code></td>
 <td>string</td>
 <td><code>'.qmd, .R, .md'</code></td>
 <td>File extensions to check for non-standard characters.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-new-line-breaks</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable semantic line break check.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>new-line-breaks-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Base ref for diff-scoping new line breaks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>new-line-breaks-globs</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Globs to check for new line breaks.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>new-line-breaks-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Globs of files to skip for the new line breaks check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-typos</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable typos check.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>typos-config</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Typos configuration file path.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>typos-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Base ref for diff-scoping typo checks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>lint-yaml</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable YAML linting.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>yaml-config-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Custom yamllint config file path.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>yaml-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Paths to exempt from YAML linting.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>lint-workflows</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable workflow linting.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>workflows-path</code></td>
 <td>string</td>
 <td><code>'.'</code></td>
 <td>Path to workflow files.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>lint-markdown</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable Markdown linting.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>markdown-config-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Markdownlint config file path.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>markdown-globs</code></td>
 <td>string</td>
 <td><code>'*.md'</code></td>
 <td>Git pathspecs of Markdown files to lint.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>markdown-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Paths to exempt from Markdown linting.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>markdown-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
