@@ -969,6 +969,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-silent-chunks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-silent-chunks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-forward-crossrefs.yml</span></a>
   </div>
@@ -1699,7 +1705,7 @@ cookieconsent.run({
 <p>A deck that sets <code>scrollable: true</code> lets such a slide scroll, so neither the Quarto build log nor the static HTML shows the problem. The rule this check enforces is psw’s <a href="https://morrison-lab.github.io/psw/chapters/teaching.html#structure-slides-for-the-reader">Structure slides for the reader</a> section: fit each slide on one screen, even in a deck that can scroll.</p>
 <p>A slide’s height is measured from the top of the slide to the bottom of its lowest block, in the deck’s own pixels, and compared with the deck’s configured <code>height</code> (700 in the lab’s Quarto sites). Speaker notes are not counted.</p>
 <p>The check also reports how far a formula, table, image, or code block runs past the slide’s right edge (<a href="https://github.com/Morrison-Lab/gha/issues/2879">gha#2879</a>). In a deck that sets <code>scrollable: true</code>, the slide cuts off everything past that edge. In other decks, the space beside the slide can still show some of it. A formula, table, or image in a box that scrolls sideways, such as a Quarto column, is measured against the edge of that box. A long line of code in a box that scrolls, which is Quarto’s default, is not reported. Neither is content that a box hides with <code>overflow: hidden</code>, such as a cropped image.</p>
-<p>The check waits up to 20 seconds for MathJax or KaTeX to typeset the formulas. A deck where none is typeset is listed as not measured.</p>
+<p>The check waits up to 20 seconds for MathJax or KaTeX to typeset the formulas. A deck where none is typeset is listed as not measured. A deck where some are left as TeX is measured, and the comment lists it as partly checked.</p>
 <section id="what-it-reports" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-reports">What it reports</h2>
 <p>Most existing decks already hold slides that scroll, so the check compares the preview with the published site on <code>baseline-branch</code> (its <code>pr-preview/</code> directory left out) and reports a slide only when:</p>
@@ -1708,7 +1714,7 @@ cookieconsent.run({
 <li>it overflowed on both, and the preview is at least <code>growth</code> pixels taller, or runs at least <code>growth</code> pixels farther past the right edge.</li>
 </ul>
 <p>Slides are matched by deck path and slide title, not by position, so adding a slide earlier in a deck does not report every slide after it. A deck with no published copy has all its overflowing slides reported.</p>
-<p>A finding about height names the slide, its height, the frame height, and its tallest block with that block’s height, because one block taller than the frame cannot be fixed by a slide break between blocks and needs to be split itself. A finding about the right edge names the slide, the widest block, and how many pixels that block runs past the edge.</p>
+<p>A finding about height names the slide, its height, the frame height, and its tallest block with that block’s height, because one block taller than the frame cannot be fixed by a slide break between blocks and needs to be split itself. A finding about the right edge names the slide, the widest block, how many pixels that block runs past the edge, and the column when the edge is a column’s.</p>
 <p>Annotations from a <code>workflow_run</code> job attach to the default branch rather than the pull request, so the workflow also posts one pull request comment (updated on each run, and edited to say so once nothing is reported). Each slide in it links to the slide in the PR preview.</p>
 <p>On a self-hosted runner the check does not run, and the job passes with only a notice, because CI rendering is banned on the self-hosted runners (<a href="https://github.com/Morrison-Lab/gha/issues/2108">#2108</a>).</p>
 </section>
