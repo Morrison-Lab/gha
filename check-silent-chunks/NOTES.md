@@ -24,6 +24,6 @@ the options that hide a chunk (header, `#|` lines, and front matter),
 which fences are read, the allow comment with its required reason,
 diff scoping in throwaway git repos, the skip, the whole-tree mode, `paths-ignore`,
 `main()`'s exit codes, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
-CI runs it in the `silent-chunks` job in `_selftest-content-checks.yml`,
+CI runs it in the `silent-chunks` job in `_selftest-content-checks-2.yml`,
 followed by a whole-tree call over this repository and real
 `uses: ./check-silent-chunks` calls over a staged page.

@@ -122,10 +122,10 @@ A new check also has to appear in these lists, or CI fails (gha#1264):
   (`website/versioning.qmd` and `website/workflows.qmd` insert lists and the catalog table generated from the example stubs,
   the workflows, and the reference pages at render time, gha#1862);
 - `website/_quarto.yml`, a `changelog.d/` fragment, and a selftest job.
-  A content check's job goes in `.github/workflows/_selftest-content-checks.yml`,
-  split out of `.github/workflows/_selftest.yml` when that file passed GitHub's 500 KB workflow file limit,
-  which stopped every run of it (gha#1863).
-  Keep each file under the limit, and split again rather than grow one past it.
+  A new content check's job goes in `.github/workflows/_selftest-content-checks-2.yml`,
+  since `_selftest-content-checks.yml` is nearly at GitHub's 500 KB workflow file limit (gha#2891).
+  GitHub starts no job of a file over the limit, and the pull request still looks green (gha#1863).
+  When one fills up, start the next file and list its name in `slide-major-tag.yml`.
 
 Give the example stub `permissions: {}` for the workflow and the called workflow's own grant on the job, usually `contents: read`.
 A stub that states none fails zizmor in every repository that copies it (gha#2005),
@@ -185,7 +185,8 @@ Its rules in brief:
 ### Tests
 
 A capability's `NOTES.md` can have a Tests section: how to run its tests, which cases to keep, and what CI adds.
-CI runs them from `.github/workflows/_selftest.yml` and `.github/workflows/_selftest-content-checks.yml`.
+CI runs them from `.github/workflows/_selftest.yml`, `.github/workflows/_selftest-content-checks.yml`,
+and `.github/workflows/_selftest-content-checks-2.yml`.
 Notes for what has no directory of its own:
 
 - [`check-diff-scoped.sh`](docs/notes/check-diff-scoped.md), the pre-push wrapper for the diff-scoped checks
