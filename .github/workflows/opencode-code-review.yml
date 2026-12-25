@@ -108,10 +108,10 @@ jobs:
       issues: write
     # Grouped per PR across both entry points --- the automatic pull_request
     # run and any dispatch --- so they cancel each other rather than both
-    # posting. Same require-review caveat as gemini-code-review.yml's own
-    # concurrency block documents: a CANCELED run here makes require-review
-    # fail outright; check whether this job's conclusion is `cancelled`
-    # before troubleshooting the PR's content.
+    # posting. The newer run cancels the older one's review, and the older
+    # run's require-review then skips rather than failing, as
+    # claude-code-review.yml's does (gha#585, gha#2813): the newer run
+    # reports for the commit.
     concurrency:
       group: opencode-review-${{ (github.event_name == 'workflow_dispatch' && (github.ref_name == github.event.repository.default_branch || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))) && 'default-' || '' }}${{ inputs.pr-number || github.event.pull_request.number }}
       cancel-in-progress: true
@@ -885,6 +885,7 @@ jobs:
     if: >-
       always() &&
       needs.review.result != 'skipped' &&
+      needs.review.result != 'cancelled' &&
       !fromJSON(needs.review.outputs.secret_skip || 'false') &&
       !fromJSON(needs.review.outputs.dispatch_guard_blocked || 'false') &&
       !fromJSON(needs.review.outputs.quota_skip || 'false') &&
