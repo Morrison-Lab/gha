@@ -343,6 +343,10 @@ d=$(make_real_clean_repo)
 rc=$(run "$d" origin/main)
 [ "$rc" = 1 ] && ok "a second function in one file is a finding (1)" \
               || bad "one-function check" "expected 1, got $rc"
+# The branch changed pair.sh and no .qmd, so lint-qmd has nothing to lint.
+grep -q 'lint-qmd .*OK (no .qmd file changed)' /tmp/dsout \
+  && ok "lint-qmd ignores a changed file that is not .qmd" \
+  || bad "lint-qmd filter" "expected the no-.qmd OK line: $(grep lint-qmd /tmp/dsout | head -1)"
 rm -rf "$d"
 
 # 17. lint-qmd (gha#2882): with no .qmd changed it passes without the tool,
@@ -361,6 +365,21 @@ rc=$(run "$d" origin/main)
 grep -q 'lint-qmd .*SKIP' /tmp/dsout && [ "$rc" = 3 ] \
   && ok "a changed .qmd without lint-qmd is unavailable (3)" \
   || bad "lint-qmd absent" "expected SKIP and 3, got $rc: $(grep lint-qmd /tmp/dsout | head -1)"
+rm -rf "$d"
+
+# 20. lint-qmd present but its packages not installed is unavailable too.
+d=$(make_real_clean_repo)
+(
+  cd "$d"
+  mkdir -p lint-qmd
+  cp "$REPO_ROOT"/lint-qmd/*.mjs "$REPO_ROOT"/lint-qmd/package.json lint-qmd/
+  printf 'Short line.\n' > page.qmd
+  git add -A; git commit -qm page
+) >/dev/null 2>&1
+rc=$(run "$d" origin/main)
+grep -q 'lint-qmd .*UNAVAILABLE' /tmp/dsout && [ "$rc" = 3 ] \
+  && ok "lint-qmd without its packages is unavailable (3)" \
+  || bad "lint-qmd no packages" "expected UNAVAILABLE and 3, got $rc: $(grep lint-qmd /tmp/dsout | head -1)"
 rm -rf "$d"
 
 # 19. A changed .qmd with a line past 80 columns is a finding (1), as CI's

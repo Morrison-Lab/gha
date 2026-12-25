@@ -47,8 +47,17 @@ With no `.qmd` changed it passes without needing node at all.
 Otherwise it needs node and `npm install` in `lint-qmd/`, and without them it
 is unavailable (exit 3), like `check-typos` without its binary.
 
-26 assertions across 16 cases.
-Nine mutations are confirmed to turn a named case red: dropping the dirty
+32 assertions across 20 cases (gha#2882 added cases 17 to 20 and one
+assertion to case 16).
+Four mutations of the `lint-qmd` step each turn a named case red, measured
+by running the suite against a mutated copy through `SCRIPT=`:
+
+- dropping the `*.qmd` filter fails cases 16 and 17;
+- dropping the absent-script skip fails case 18;
+- dropping the missing-packages skip fails case 20;
+- dropping `status=1` on a lint error fails case 19.
+
+Nine mutations of the older guards are confirmed to turn a named case red: dropping the dirty
 guard, narrowing the status scan to `--untracked-files=no`, dropping the
 merge-base gate, letting the tool-unavailable arm read as clean, letting the
 script-absent arm read as clean, letting an incomplete run outrank a finding,
