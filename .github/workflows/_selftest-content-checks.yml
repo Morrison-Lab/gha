@@ -7907,6 +7907,40 @@ jobs:
           fail: 'true'
           whole-tree: 'true'
           globs: 'website/reference/check-raw-operatorname.qmd'
+      # The font page fails only when macros-file names the staged macros,
+      # so this failure proves macros-file arrived.
+      - name: Stage a page with an operator name typed in a font
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' '\providecommand{\Var}[1]{\operatorname{Var}\paren{#1}}' > _ci-raw-operatorname/macros.qmd
+          printf '%s\n' 'The spread $\text{Var}(Y)$ here.' > _ci-raw-operatorname/font.qmd
+          git add -f _ci-raw-operatorname
+      - name: Check the font page without its macros, expecting a pass
+        uses: ./check-raw-operatorname
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          globs: '_ci-raw-operatorname/font.qmd'
+      - name: Check the font page with its macros, expecting a failure
+        id: raw-operatorname-font-expected-failure
+        continue-on-error: true
+        uses: ./check-raw-operatorname
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          globs: '_ci-raw-operatorname/font.qmd'
+          macros-file: '_ci-raw-operatorname/macros.qmd'
+      - name: Assert the macros-file call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.raw-operatorname-font-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the macros-file call to fail on the font page, got outcome='$OUTCOME'"
+            exit 1
+          fi
       - name: Remove the staged files
         if: always()
         shell: bash
