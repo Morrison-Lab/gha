@@ -24,7 +24,8 @@
 # fails, it prints the real home unchanged, so the step behaves as before.
 # When a git config file it cannot move with HOME stays shared
 # (GIT_CONFIG_GLOBAL, XDG_CONFIG_HOME, an absolute include path into the real
-# home), it says so in a notice and goes on.
+# home), it says so in a plain log line and goes on; a ::notice:: would fail
+# the callers' annotation gate, which is what this script exists to avoid.
 set -uo pipefail
 
 real_home=${HOME:-}
@@ -36,12 +37,12 @@ emit() {
   printf '%s\n' "$1"
 }
 
-notice() {
-  echo "::notice::$1 (gha#2824)." >&2
+log_shared() {
+  echo "make-job-home: $1 (gha#2824)." >&2
 }
 
 fall_back() {
-  notice "Using the shared home for the review session: $1"
+  log_shared "Using the shared home for the review session: $1"
   emit "$real_home"
   exit 0
 }
@@ -101,12 +102,12 @@ own_path .gitconfig || fall_back "could not copy ~/.gitconfig"
 # git reads git/config from XDG_CONFIG_HOME when it is set, and from
 # ~/.config otherwise. Only the second moves with HOME.
 if [ -n "${XDG_CONFIG_HOME:-}" ]; then
-  notice "XDG_CONFIG_HOME is set, so the review shares \$XDG_CONFIG_HOME/git/config with other jobs"
+  log_shared "XDG_CONFIG_HOME is set, so the review shares \$XDG_CONFIG_HOME/git/config with other jobs"
 else
   own_path .config/git || fall_back "could not copy ~/.config/git"
 fi
 if [ -n "${GIT_CONFIG_GLOBAL:-}" ]; then
-  notice "GIT_CONFIG_GLOBAL is set, so the review shares that file with other jobs"
+  log_shared "GIT_CONFIG_GLOBAL is set, so the review shares that file with other jobs"
 fi
 
 # Files the copies include from the real home: a relative or ~/ include now
@@ -121,7 +122,7 @@ while IFS= read -r origin; do
     *)
       resolved=$(readlink -f -- "$origin" 2> /dev/null) || continue
       case "$resolved" in
-        "$real_home"/*) notice "The git config file $origin is in the shared home under an absolute path, so the review shares it with other jobs" ;;
+        "$real_home"/*) log_shared "The git config file $origin is in the shared home under an absolute path, so the review shares it with other jobs" ;;
       esac
       ;;
   esac

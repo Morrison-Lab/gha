@@ -11,7 +11,7 @@
 #   3. ~/.gitconfig and ~/.config/git are copies, and a write to the shared
 #      ~/.gitconfig after the copy does not reach the job's copy;
 #   4. other ~/.config entries stay links;
-#   5. with XDG_CONFIG_HOME set, ~/.config stays a link, with a notice;
+#   5. with XDG_CONFIG_HOME set, ~/.config stays a link, with a log line;
 #   6. when RUNNER_TEMP is missing it falls back to the real home;
 #   7. it writes the chosen path to GITHUB_OUTPUT as `path=`;
 #   8. files that ~/.gitconfig includes from the home (relative or ~/) are
@@ -70,11 +70,11 @@ printf '[safe]\n\tdirectory = /elsewhere\n' >> "$home/.gitconfig"
 check '! grep -q elsewhere "$out/.gitconfig"' "self-hosted: a later shared write reached the job copy"
 check '[ "$(HOME="$out" git config --global user.name)" = shared ]' "self-hosted: git does not read the copied .gitconfig"
 
-# 5. XDG_CONFIG_HOME set: ~/.config is only linked, with a notice.
+# 5. XDG_CONFIG_HOME set: ~/.config is only linked, with a log line.
 mkdir -p "$tmp/temp-xdg"
 out=$(env -u GIT_CONFIG_GLOBAL HOME="$home" XDG_CONFIG_HOME="$tmp/xdg" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-xdg" bash "$script" 2> "$tmp/xdg-stderr")
 check '[ -L "$out/.config" ]' "XDG_CONFIG_HOME set: .config should stay a link"
-check 'grep -q "XDG_CONFIG_HOME is set" "$tmp/xdg-stderr"' "XDG_CONFIG_HOME set: no notice"
+check 'grep -q "XDG_CONFIG_HOME is set" "$tmp/xdg-stderr"' "XDG_CONFIG_HOME set: no log line"
 
 # 8. An include in ~/.gitconfig, relative and ~/, is copied too, even when it
 #    sits under a linked directory.
@@ -123,7 +123,7 @@ check '[ "$wired" = yes ]' "action.yml: the claude-code-action step does not tak
 # 6. No RUNNER_TEMP: the real home.
 out=$(HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/missing" bash "$script" 2> "$tmp/stderr")
 check '[ "$out" = "$home" ]' "missing RUNNER_TEMP: expected the real home, got $out"
-check 'grep -q "gha#2824" "$tmp/stderr"' "missing RUNNER_TEMP: no notice"
+check 'grep -q "gha#2824" "$tmp/stderr"' "missing RUNNER_TEMP: no log line"
 
 echo "make-job-home tests: $ran checks, $failures failed"
 [ "$failures" -eq 0 ]

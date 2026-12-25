@@ -33,7 +33,7 @@
   The `Run Claude Code Review` step sets `HOME` to it for that step only.
   Off a self-hosted runner, or when any step fails, the script prints the real home unchanged.
 - It cannot move a file named by `GIT_CONFIG_GLOBAL`, by `XDG_CONFIG_HOME`, or by an absolute include path into the home.
-  For each it prints a notice and leaves that file shared.
+  For each it prints a plain log line (not a `::notice::`, which would fail the callers' annotation gate) and leaves that file shared.
 - No test can show that the step-level `HOME` reaches the session before the change merges,
   because callers' reviews run `@v3` (see [Testing before a merge](../../../docs/lessons/testing-before-merge.md)).
   After the slide, check a private-runner review's `Give the review session its own git config` step for a `review-home.` path.
