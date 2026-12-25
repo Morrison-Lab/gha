@@ -65,6 +65,9 @@ The default already picks the right runner for each.
 **Reviewers:** on a pull request to a public repository that adds a workflow,
 read what a `matrix` or another expression in `runs-on` can hold,
 since the check does not.
+Read a visibility test for its direction too:
+the check passes `!github.event.repository.private && vars.CI_RUNNER`,
+which picks the wrong runner.
 
 ## Inputs
 

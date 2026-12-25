@@ -60,7 +60,7 @@ USES_RE = re.compile(
     re.IGNORECASE,
 )
 # The labels GitHub gives its own runners, such as ubuntu-24.04-arm.
-HOSTED_RE = re.compile(r"^(ubuntu|windows|macos)-[\w.-]+$", re.IGNORECASE)
+HOSTED_RE = re.compile(r"^(ubuntu|windows|macos)-(latest|slim|[0-9])[\w.-]*$", re.IGNORECASE)
 # What marks a self-hosted runner inside a ${{ }} expression, whose value is
 # not known here: the label itself, or the variable that holds a private
 # repository's label.
@@ -236,7 +236,7 @@ def main() -> int:
     )
     print(
         f"Self-hosted runners named: {runners}." if public
-        else "Runner labels not checked: the repository is not public."
+        else "Runner labels not checked: the repository is not known to be public."
     )
     return 1 if (counts["missing"] or runners) and fail else 0
 
