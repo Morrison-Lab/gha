@@ -969,6 +969,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-silent-chunks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-silent-chunks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-forward-crossrefs.yml</span></a>
   </div>
@@ -1665,6 +1671,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#what-it-does-not-report" id="toc-what-it-does-not-report" class="nav-link active" data-scroll-target="#what-it-does-not-report">What it does not report</a></li>
   <li><a href="#where-findings-go" id="toc-where-findings-go" class="nav-link" data-scroll-target="#where-findings-go">Where findings go</a></li>
+  <li><a href="#allowing-a-drop" id="toc-allowing-a-drop" class="nav-link" data-scroll-target="#allowing-a-drop">Allowing a drop</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1704,11 +1711,23 @@ cookieconsent.run({
 <li><strong>Moved, rewrapped, or bullet-split content.</strong> A line is reported only when its text occurs nowhere in the merge’s tree. Whitespace runs are collapsed and line-leading list item markers (<code>-</code>, <code>*</code>, <code>+</code>, <code>1.</code>) are stripped when comparing flattened text, so a paragraph the resolution moved to another file, rewrapped at different line breaks, or split into a bulleted list passes. A heading moved to another level passes too, as when a section becomes a page of its own. Only another heading counts, not a sentence with the same words.</li>
 <li><strong>Reworded lines.</strong> When both sides edited the same line and the resolution wrote a third version combining them, neither side’s line survives verbatim, yet nothing was lost. A missing line is not reported when a line in the merge’s copy of the same file that is new in the merge (not present in any parent) is at least <code>similarity</code> alike, word by word. Unrelated lines from other parents or the merge base cannot mask a dropped line.</li>
 <li><strong>Lines the merge kept a longer version of.</strong> When a longer line of the merge’s copy of the same file is a missing line with one run of words inserted, as when one side added an item to a list and the other side’s line already had it plus another, the missing line was superseded and is not reported. The longer line must come from another parent’s diff hunk at the same place in the file, and the inserted run must hold no negation such as <code>not</code>. A missing line of fewer than four words is always reported, since a short run of words turns up inside unrelated longer lines by chance.</li>
+<li><strong>Lines that combine both sides’ edits.</strong> When both sides rewrote the same line, the merge’s line can hold both edits and match neither side’s version. For example, one side changes a link in a line and the other side replaces the typed number in that line with inline code. The check merges the two versions itself, word by word, starting from the merge base’s line. It leaves the line out when the merge’s version of that line is exactly the result. The check pairs old and new lines by position, so it may still report a combined line in three cases:
+<ul>
+<li>no unchanged word stands between the two edits;</li>
+<li>a side also added or removed a line directly next to that line;</li>
+<li>a side renamed the file.</li>
+</ul></li>
 </ul>
 </section>
 <section id="where-findings-go" class="level2">
 <h2 class="anchored" data-anchor-id="where-findings-go">Where findings go</h2>
 <p>The check is <strong>warn-only by default</strong>, since a merge can legitimately drop a line the other side superseded. The full report, with the dropped lines grouped by merge, parent and file, goes to the job summary, and each affected merge gets one warning annotation. On a pull request the range is the merges the PR adds; on a push it is the merges the push brought in. A squash merge is not a merge commit, so run the check on pull requests to see a branch’s merges before they are squashed. A merge whose objects git cannot read, such as a file blob or tree missing from an incomplete clone, is skipped with a warning rather than read as empty, since an empty file would make every line either side added there look dropped.</p>
+</section>
+<section id="allowing-a-drop" class="level2">
+<h2 class="anchored" data-anchor-id="allowing-a-drop">Allowing a drop</h2>
+<p>If a drop is intended, write its reason in the message of a later commit on the branch, on a line of its own:</p>
+<pre class="text"><code>merge-drop-ok: 1a2b3c4d5e6f The other side removed the paragraph this link was in.</code></pre>
+<p>The commit ID is the merge’s, as the report prints it, with at least seven characters. A marker with no ID, or with no reason, is ignored. The drops of that merge stay in the job summary, with the reason, and no longer raise a warning or fail the check. Drops from other merges are still reported.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1773,40 +1792,40 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-merge-drops.yml in your repo.</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Reports content a merge commit silently dropped: lines either side added</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># since the merge base that appear nowhere in the merge's tree -- what</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># resolving a conflict by keeping one side of a whole file looks like.</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Warn-only by default; the report goes to the job summary.</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check merge commits for dropped content</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> main</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-merge-drops.yml@v3</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   globs: '*.md *.qmd *.R'               # pathspecs whose added lines are checked</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'CHANGELOG.md'          # skip known-noisy paths</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   min-length: 30                        # skip lines shorter than this</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   similarity: 1                         # report reworded lines too</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: true                            # block instead of warn</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-merge-drops.yml in your repo.</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Reports content a merge commit silently dropped: lines either side added</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># since the merge base that appear nowhere in the merge's tree -- what</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># resolving a conflict by keeping one side of a whole file looks like.</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Warn-only by default; the report goes to the job summary.</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check merge commits for dropped content</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">push</span><span class="kw">:</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">branches</span><span class="kw">:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> main</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-merge-drops.yml@v3</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   globs: '*.md *.qmd *.R'               # pathspecs whose added lines are checked</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'CHANGELOG.md'          # skip known-noisy paths</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   min-length: 30                        # skip lines shorter than this</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   similarity: 1                         # report reworded lines too</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: true                            # block instead of warn</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-merge-drops.yml"><code>examples/check-merge-drops.yml</code></a> for the full caller stub.</p>
 </section>
 <section id="running-it-locally" class="level2">
 <h2 class="anchored" data-anchor-id="running-it-locally">Running it locally</h2>
 <p>The script takes the same settings as flags, so it can audit a repository’s existing history:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> check-merge-drops/check-merge-drops.py <span class="at">--base</span> <span class="op">&lt;</span>older-commit<span class="op">&gt;</span> --head origin/main</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> check-merge-drops/check-merge-drops.py <span class="at">--base</span> <span class="op">&lt;</span>older-commit<span class="op">&gt;</span> --head origin/main</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
 </section>
