@@ -230,3 +230,66 @@ def test_declared_defaults_agree():
         fail = text.split("\n      fail:\n" if "workflows" in path else "\n  fail:\n")[1]
         default = next(x for x in fail.splitlines() if x.strip().startswith("default:"))
         assert default.split(":")[1].strip().strip("'") == str(cns._DEFAULT_FAIL).lower(), path
+
+
+# One navbar menu whose header items name the sidebar's sections (ifp), and a
+# page above every header that the sidebar lists at the top level (gha#2902).
+HEADER_NAV = """website:
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - text: Modules
+        menu:
+          - text: Introduction
+            href: chapters/intro.qmd
+          - text: "---"
+          - text: Sets
+          - chapters/sets.qmd
+          - chapters/maps.qmd
+          - text: Limits
+          - chapters/limits.qmd
+"""
+HEADER_SIDE = """  sidebar:
+    contents:
+      - index.qmd
+      - chapters/intro.qmd
+      - section: Sets
+        contents:
+          - chapters/sets.qmd
+          - chapters/maps.qmd
+      - section: Limits
+        contents:
+          - chapters/limits.qmd
+"""
+# The same menu, with the sidebar using the menu's own name (csci201).
+MENU_SIDE = """  sidebar:
+    contents:
+      - index.qmd
+      - section: Modules
+        contents:
+          - chapters/intro.qmd
+          - chapters/sets.qmd
+          - chapters/maps.qmd
+          - chapters/limits.qmd
+"""
+
+
+@pytest.mark.parametrize("side", [HEADER_SIDE, MENU_SIDE])
+def test_a_menu_header_or_the_menu_name_matches(tmp_path, side):
+    code, out = run(tmp_path, HEADER_NAV + side)
+    assert code == 0 and "Compared 4 page(s)" in out and "::" not in out, out
+
+
+def test_a_page_under_the_wrong_header_is_found(tmp_path):
+    side = HEADER_SIDE.replace("          - chapters/maps.qmd\n", "").replace(
+        "          - chapters/limits.qmd\n", "          - chapters/maps.qmd\n          - chapters/limits.qmd\n")
+    code, out = run(tmp_path, HEADER_NAV + side)
+    assert code == 1, out
+    assert "chapters/maps.qmd is in the sidebar section 'Limits' but in the navbar menu" in out, out
+
+
+def test_a_menu_with_no_header_does_not_group(tmp_path):
+    # A divider alone is not a header, so its menu keeps the menu's name only.
+    code, out = run(tmp_path, NAVBAR + SIDEBAR.replace("section: Limits", "section: Other"))
+    assert code == 1 and "in the navbar menu 'Limits'" in out, out

@@ -49,6 +49,11 @@ Home is not compared, and neither are top-level pages on a site
 that has a navbar but no sidebar, or a sidebar but no navbar.
 A link to another site and a menu separator are not compared either.
 A nested section's pages count under the top section's name.
+In a menu that holds a header, an item with text and no link,
+a page also counts under the header above it,
+and a page above every header counts as a top-level page (gha#2902),
+so a navbar of one menu divided by headers can match a sidebar of sections.
+The menu's own name matches too.
 The titles that the two lists give one page are not compared.
 A page that one list holds twice, such as in a menu of shortcuts,
 is left out of the comparison of order.

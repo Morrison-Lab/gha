@@ -7,6 +7,8 @@
   It walks the YAML node tree, which keeps line numbers and repeated keys.
   It has no `base-ref` input, so `content-checks` does not run it: a site opts in with its own caller.
   Its env vars use the `NAVS_` prefix.
+  A menu header (text, no link or list) also files the pages after it under its text, and a page above every header as top-level, so ifp's one "Modules" menu matches its sidebar sections (gha#2902).
+  The menu's own name still matches, because csci201's menus carry headers while its sidebar uses the menu names.
 
 ## Tests
 
