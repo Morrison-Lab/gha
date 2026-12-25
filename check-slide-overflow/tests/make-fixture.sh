@@ -38,7 +38,7 @@ formula='<mjx-container style="display:block"><mjx-math style="display:inline-bl
 assistive='<mjx-container style="display:block;position:relative"><mjx-assistive-mml style="position:absolute;clip:rect(1px,1px,1px,1px);width:1400px;height:40px">x</mjx-assistive-mml></mjx-container>'
 code='<div class="sourceCode"><pre style="overflow:auto"><code style="display:block;width:1400px">long</code></pre></div>'
 formula2='<div class="MathJax_Display" style="text-align:center"><span class="MathJax"><span style="display:inline-block;width:1400px;height:40px">x</span></span></div>'
-fragment='<div class="fragment" style="transform:translate(40px,0)"><table style="width:100%"><tr><td>x</td></tr></table></div>'
+fragment='<div class="fragment fade-left" style="transform:translate(40px,0)"><table style="width:100%"><tr><td>x</td></tr></table></div>'
 deck "<section><h2>Too wide</h2>$formula</section><section><h2>Too wide, MathJax 2</h2>$formula2</section><section><h2>Not too wide</h2>$code$assistive$fragment<aside class=\"notes\"><pre style=\"width:1400px\">note</pre></aside></section>" \
   > "$out/chapters/wide-slides.html"
 # A page that is not a deck must be ignored.

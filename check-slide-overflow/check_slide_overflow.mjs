@@ -12,11 +12,15 @@
 //
 // A slide's height is the bottom of its lowest child block minus the top of
 // the slide, divided by reveal.js's scale, so it is in the same units as the
-// deck's configured `height`. A formula's own block stays as wide as the slide
-// when the formula does not, so the right edge is read from what is inside each
-// formula, code block, and table, and from images (gha#2879). With `--baseline-dir`, a deck is also measured
-// in that directory (the published site), and only slides that newly overflow,
-// or grew by at least `--growth` pixels, are reported, so a pull request is
+// deck's configured `height`.
+//
+// A formula wider than the slide sits in a block only as wide as the slide, so
+// the right edge is read from the elements inside each formula and code block,
+// and from each table and image (gha#2879).
+//
+// With `--baseline-dir`, a deck is also measured in that directory (the
+// published site), and only slides that newly run past an edge, or run at least
+// `--growth` pixels farther past it, are reported, so a pull request is
 // answerable for what it changed and not for the backlog.
 
 import { chromium } from 'playwright';
@@ -103,10 +107,10 @@ async function measureAllSlides() {
     return `${el.tagName.toLowerCase()}${cls}${id}`;
   };
   const limit = Reveal.getConfig().height;
-  // A fragment not shown yet can be moved aside (`fade-left`), so put it where
-  // the audience sees it.
+  // reveal.js holds these fragments aside until they are shown, so put them
+  // where the audience sees them.
   const still = document.createElement('style');
-  still.textContent = '.fragment { transform: none !important; transition: none !important; }';
+  still.textContent = '.fragment:is(.fade-up, .fade-down, .fade-left, .fade-right) { transform: none !important; transition: none !important; }';
   document.head.append(still);
   // MathJax 3 and 4, MathJax 2 (Quarto's default for reveal.js), and KaTeX.
   const math = 'mjx-container, .MathJax, .katex';

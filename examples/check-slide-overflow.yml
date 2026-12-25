@@ -3,8 +3,8 @@
 # check-equation-renders.yml: triggered when the build workflow finishes, it
 # downloads the build artifact, measures every slide of every reveal.js deck in
 # a headless browser, and comments on the pull request with the slides that
-# newly run past the bottom of the screen (a `scrollable: true` deck lets them
-# scroll, so the build never shows it).
+# newly run past the bottom or right edge of the screen (a `scrollable: true`
+# deck lets them scroll, so the build never shows it).
 #
 # NOTE: the `workflows:` value below MUST match the `name:` of your build
 # workflow (examples/preview.yml). `workflow_run` triggers only fire when this
