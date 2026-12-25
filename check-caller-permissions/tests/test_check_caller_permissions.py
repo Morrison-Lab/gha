@@ -249,6 +249,7 @@ def web(monkeypatch, tree):
 
         monkeypatch.setattr(ccp.urllib.request, "urlopen", urlopen)
         monkeypatch.setattr(ccp.time, "sleep", slept.append)
+        ccp.download.cache_clear()
         code = ccp.main()
         assert not left, f"{len(left)} outcome(s) never downloaded"
         return code, slept
@@ -285,3 +286,13 @@ def test_repeated_cut_off_download_fails_closed(web):
 @pytest.mark.parametrize("code", [404, 403])
 def test_client_error_is_not_retried(web, code):
     assert web(http_error(code)) == (2, [])
+
+
+def test_unrequestable_address_is_not_retried(web):
+    assert web(http.client.InvalidURL("URL can't contain control characters")) == (2, [])
+
+
+def test_jobs_with_the_same_callee_download_it_once(web, tree):
+    _, wf = tree
+    (wf / "second.yml").write_text(caller(FULL))
+    assert web(body()) == (0, [])
