@@ -969,6 +969,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-silent-chunks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-silent-chunks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-forward-crossrefs.yml</span></a>
   </div>
@@ -1663,7 +1669,8 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#what-passes" id="toc-what-passes" class="nav-link active" data-scroll-target="#what-passes">What passes</a></li>
+  <li><a href="#names-typed-in-a-font" id="toc-names-typed-in-a-font" class="nav-link active" data-scroll-target="#names-typed-in-a-font">Names typed in a font</a></li>
+  <li><a href="#what-passes" id="toc-what-passes" class="nav-link" data-scroll-target="#what-passes">What passes</a></li>
   <li><a href="#why-it-blocks" id="toc-why-it-blocks" class="nav-link" data-scroll-target="#why-it-blocks">Why it blocks</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
@@ -1696,14 +1703,25 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that flags a raw <code>\operatorname</code> call in math. An operator name typed in place, such as <code>\operatorname{len}</code>, is a macro the page defines for itself, and the lab keeps every macro in the Morrison-Lab/macros library so that all notes sites print an operator the same way. The library defines named operators such as <code>\len</code> and <code>\lenf{x}</code>, and a missing one is added there first. Notes repositories never define a macro locally, even as a stopgap.</p>
+<p>Diff-scoped check that flags an operator name typed by hand in math. An operator name typed in place, such as <code>\operatorname{len}</code>, is a macro the page defines for itself, and the lab keeps every macro in the Morrison-Lab/macros library so that all notes sites print an operator the same way. The library defines named operators such as <code>\len</code> and <code>\lenf{x}</code>, and a missing one is added there first. Notes repositories never define a macro locally, even as a stopgap.</p>
 <p>The check reads the lines a pull request adds to <code>.qmd</code>, <code>.Rmd</code>, and <code>.md</code> files. It flags <code>\operatorname</code> and <code>\operatorname*</code> in math, with a braced argument, a single character, or a command as the name. Each finding reports the file, the line, the expression, and the name, and asks for the macro from the library instead.</p>
+<section id="names-typed-in-a-font" class="level2">
+<h2 class="anchored" data-anchor-id="names-typed-in-a-font">Names typed in a font</h2>
+<p>The check also reads the macros file that <code>macros-file</code> names, <code>latex-macros/macros.qmd</code> by default. When that file defines a macro that prints an operator name, the check flags the same name typed in a font, and the finding lists the macros:</p>
+<ul>
+<li>a name in an upright or italic font, such as <code>\text{Var}(Y)</code>, <code>\mathrm{RSS}</code>, or <code>\mathit{log}(y)</code>;</li>
+<li>a blackboard-bold letter, with or without an argument, such as <code>\mathbb{E}[Y]</code> or <code>\mathbb{R}</code>.</li>
+</ul>
+<p>A lowercase name such as <code>log</code> or <code>rank</code> is a common word too, so it is flagged only when an argument follows it. When the file is in a submodule, set <code>submodules: 'true'</code> too. The <a href="../reference/content-checks.html"><code>content-checks</code></a> bundle checks submodules out by default. When the default file does not exist, the check flags only <code>\operatorname</code>. When a file you name does not exist, the check also warns.</p>
+</section>
 <section id="what-passes" class="level2">
 <h2 class="anchored" data-anchor-id="what-passes">What passes</h2>
 <p>The check does not flag:</p>
 <ul>
 <li>a longer command that shares the prefix, such as <code>\operatornamewithlimits</code>;</li>
-<li>a different font command, such as <code>\mathrm{len}</code>;</li>
+<li>a name in a font that no macro in the macros file prints;</li>
+<li>a name that is a whole subscript or superscript, such as <code>x_{\text{SE}}</code>, which is a label;</li>
+<li><code>\mathbb{N}</code>, which <a href="../reference/check-number-sets.html"><code>check-number-sets</code></a> flags;</li>
 <li>a line that defines a macro, with <code>\def</code>, <code>\newcommand</code>, or <code>\providecommand</code>, so the macros library’s own definitions pass;</li>
 <li><code>\operatorname</code> outside math;</li>
 <li>code fences, code spans, HTML comments, and YAML front matter;</li>
@@ -1755,6 +1773,7 @@ cookieconsent.run({
 </tbody>
 </table>
 <p>The existing hits are many, and each wants a library macro written first, so they convert when someone edits them. The check blocks lines a pull request adds, so no new raw operator name lands meanwhile.</p>
+<p>The names typed in a font were measured on 2026-12-25 in rme, in the same way: 108 hits, 69 of them <code>RSS</code>.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
@@ -1795,10 +1814,22 @@ cookieconsent.run({
 <td>Comma- or newline-separated glob patterns (relative paths) to skip. Supports <code>*</code>, <code>?</code> and recursive <code>**</code>.</td>
 </tr>
 <tr class="odd">
+<td><code>macros-file</code></td>
+<td>string</td>
+<td><code>'latex-macros/macros.qmd'</code></td>
+<td>Path of the macros file that names the operators, for the names typed in a font.</td>
+</tr>
+<tr class="even">
+<td><code>submodules</code></td>
+<td>string</td>
+<td><code>'false'</code></td>
+<td>Passed to <code>actions/checkout</code>, so a macros submodule is available for <code>macros-file</code>.</td>
+</tr>
+<tr class="odd">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
-<td>Fail the workflow when a raw <code>\operatorname</code> is found. Set <code>false</code> to warn only.</td>
+<td>Fail the workflow when a raw operator name is found. Set <code>false</code> to warn only.</td>
 </tr>
 <tr class="even">
 <td><code>whole-tree</code></td>
@@ -1829,29 +1860,32 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="example">Example</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-raw-operatorname.yml in your repo.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags a raw `\operatorname{...}` in math on lines a PR</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># adds, and asks for a named semantic macro from the macros library instead</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># (such as `\len` and `\lenf{x}`), so each operator name is written one way.</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocks by default; existing pages never block, since only added lines count.</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check raw operatorname in math</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-raw-operatorname.yml@v3</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn instead of block (defaults to true)</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># adds, and a name the macros file defines typed in a font (`\text{Var}`,</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># `\mathbb{E}`), and asks for the semantic macro from the macros library instead</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># (such as `\len` and `\lenf{x}`), so each operator name is written one way.</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocks by default; existing pages never block, since only added lines count.</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check raw operatorname in math</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-raw-operatorname.yml@v3</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # submodules: 'true'                     # check out latex-macros, for the names typed in a font</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # macros-file: macros/macros.qmd         # where the macros file is, if not latex-macros/</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn instead of block (defaults to true)</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-raw-operatorname.yml"><code>examples/check-raw-operatorname.yml</code></a> for the full caller stub.</p>
 
 

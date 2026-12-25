@@ -969,6 +969,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-silent-chunks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-silent-chunks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-forward-crossrefs.yml</span></a>
   </div>
@@ -1664,7 +1670,11 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#why-a-separate-check" id="toc-why-a-separate-check" class="nav-link active" data-scroll-target="#why-a-separate-check">Why a separate check</a></li>
-  <li><a href="#what-it-checks" id="toc-what-it-checks" class="nav-link" data-scroll-target="#what-it-checks">What it checks</a></li>
+  <li><a href="#what-it-checks" id="toc-what-it-checks" class="nav-link" data-scroll-target="#what-it-checks">What it checks</a>
+  <ul class="collapse">
+  <li><a href="#includes-of-a-file-git-does-not-hold" id="toc-includes-of-a-file-git-does-not-hold" class="nav-link" data-scroll-target="#includes-of-a-file-git-does-not-hold">Includes of a file git does not hold</a></li>
+  <li><a href="#where-a-target-resolves-from" id="toc-where-a-target-resolves-from" class="nav-link" data-scroll-target="#where-a-target-resolves-from">Where a target resolves from</a></li>
+  </ul></li>
   <li><a href="#checking-anchors" id="toc-checking-anchors" class="nav-link" data-scroll-target="#checking-anchors">Checking anchors</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1695,7 +1705,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Fail when a tracked <code>.qmd</code>, <code>.md</code>, or <code>.Rmd</code> file links to a page that does not exist, such as <code>[Week 6](week-06-logistic-regression.qmd)</code> after that page was renamed.</p>
+<p>Fail when a tracked <code>.qmd</code>, <code>.md</code>, or <code>.Rmd</code> file links to a page that does not exist, such as <code>[Week 6](week-06-logistic-regression.qmd)</code> after that page was renamed. It also fails when a page includes a file that git does not hold (<a href="#includes-of-a-file-git-does-not-hold">below</a>).</p>
 <section id="why-a-separate-check" class="level2">
 <h2 class="anchored" data-anchor-id="why-a-separate-check">Why a separate check</h2>
 <p><strong>Quarto does not fail the render.</strong> It prints <code>WARN: Unable to resolve link target: chapters/week-06-logistic-regression.qmd</code> and publishes the page with the dead link, so a green render proves nothing about links between pages.</p>
@@ -1705,7 +1715,7 @@ cookieconsent.run({
 <section id="what-it-checks" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-checks">What it checks</h2>
 <p>Every Markdown inline link (<code>[text](target)</code>, including one whose <code>](</code> falls on the next line), reference definition (<code>[label]: target</code>), and raw HTML <code>href</code> or <code>src</code> in each tracked file matching <code>globs</code>, whose target ends in one of <code>target-extensions</code>. A target resolves from the linking file’s directory, or, when it starts with <code>/</code>, from the Quarto project directory (the nearest ancestor holding <code>_quarto.yml</code>).</p>
-<p>Not checked, by design:</p>
+<p>Not checked as links, by design:</p>
 <ul>
 <li>links inside fenced or indented code blocks (in a blockquote too), code spans, and HTML comments, and escaped brackets (<code>\[text\](x.qmd)</code>); an indented paragraph continuing a list item is prose, and is checked;</li>
 <li>URLs with a scheme (<code>https:</code>, <code>mailto:</code>), <code>//</code> URLs, and <code>#anchor</code>-only links;</li>
@@ -1713,8 +1723,18 @@ cookieconsent.run({
 <li>a reference definition whose target is on the line after its <code>[label]:</code>;</li>
 <li>whether the <code>#anchor</code> part of a link exists on the target page, unless <code>check-fragments</code> is <code>true</code> (see below).</li>
 </ul>
+<section id="includes-of-a-file-git-does-not-hold" class="level3">
+<h3 class="anchored" data-anchor-id="includes-of-a-file-git-does-not-hold">Includes of a file git does not hold</h3>
+<p>Quarto reads a page’s includes before it runs the <code>pre-render</code> scripts. So a page that includes a generated, git-ignored file renders on a machine where the generator has run once, and stops the render on a fresh checkout (<a href="https://github.com/Morrison-Lab/ai-config/issues/4848">ai-config#4848</a>). The check reports each such include with its file and line.</p>
+<p>It reads an include that is alone on its line, the only place Quarto expands one (inside a code fence and an HTML comment too, so escape an example there as <code>{{&lt; include file.qmd &gt;}}</code>), in a rendered <code>.qmd</code> or <code>.Rmd</code> page and in every file that page includes. An include that reaches into a git submodule is not checked.</p>
+<p><strong>Writers:</strong> commit a generated file that a page includes. Keep its script as a <code>pre-render</code> step that refreshes the file, and give the script a check mode that fails when the committed copy is stale.</p>
+<p><strong>Reviewers:</strong> when a pull request adds a generated file to <code>.gitignore</code>, look for a page that includes it.</p>
+</section>
+<section id="where-a-target-resolves-from" class="level3">
+<h3 class="anchored" data-anchor-id="where-a-target-resolves-from">Where a target resolves from</h3>
 <p><strong>Included files resolve from the page that includes them.</strong> Quarto splices a <code>{{&lt; include _sub/_part.qmd &gt;}}</code> file into the including page before it resolves links, so a link in <code>_part.qmd</code> is written relative to the page, not to <code>_sub/</code>. That holds however deeply includes nest: everything resolves from the directory of the top-level page being rendered. A link must resolve from every page that renders it, so a subfile shared by pages in two directories is checked from both, and a finding names the directory the target was missing from. A <code>_</code>-prefixed file that nothing includes, such as an outtake kept for reuse, is skipped and named in the log, since Quarto never renders it and there is no page to resolve its links from.</p>
 <p><strong>Whole tree, not the pull request’s diff.</strong> A link that went dead when another pull request renamed its target is still a live defect, and the pull request that renamed the page is the one that did not touch the link.</p>
+</section>
 </section>
 <section id="checking-anchors" class="level2">
 <h2 class="anchored" data-anchor-id="checking-anchors">Checking anchors</h2>

@@ -969,6 +969,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-silent-chunks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-silent-chunks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-forward-crossrefs.yml</span></a>
   </div>
@@ -1798,7 +1804,7 @@ or \predvar [predictor variable, observed value], or ... or 3 more</code></pre>
 </section>
 <section id="operators" class="level3">
 <h3 class="anchored" data-anchor-id="operators">Operators</h3>
-<p><code>operators: 'H'</code> flags the letter where it is applied to an argument, as in <code>H(p, q)</code>, <code>H\paren{p}</code>, or <code>E_{Y}[X]</code>, and names the macros that print that operator, such as <code>\entropyf{...}</code> and <code>\crossentropyf{...}{...}</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2538">#2538</a>). It applies in every mode, and whatever <code>letters</code> says. Name only letters that stand for one operator in the repository. In a whole-tree run over lds on 2026-12-22, some of the lines found with <code>H</code> wrote the hidden state of a neural network, and in mcs every line found with <code>E</code> wrote a predicate such as <code>E(n)</code>.</p>
+<p><code>operators: 'H'</code> flags the letter where it is applied to an argument, as in <code>H(p, q)</code>, <code>H\paren{p}</code>, or <code>E_{Y}[X]</code>, and names the macros that print that operator, such as <code>\entropyf{...}</code> and <code>\crossentropyf{...}{...}</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2538">#2538</a>). It applies in every mode, and whatever <code>letters</code> says. Lowercase letters work too: <code>operators: 'f'</code> flags <code>f(y)</code> and <code>f_{Z}(z)</code>, and names argument-free macros such as <code>\pdf</code> when no macro takes the argument. Name only letters that stand for one operator in the repository. In a whole-tree run over lds on 2026-12-22, some of the lines found with <code>H</code> wrote the hidden state of a neural network, and in mcs every line found with <code>E</code> wrote a predicate such as <code>E(n)</code>.</p>
 </section>
 <section id="symbols-whose-role-the-prose-states" class="level3">
 <h3 class="anchored" data-anchor-id="symbols-whose-role-the-prose-states">Symbols whose role the prose states</h3>
@@ -1915,7 +1921,7 @@ or \predvar [predictor variable, observed value], or ... or 3 more</code></pre>
 <td><code>operators</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Space-separated capital letters (for example <code>H E</code>). A use as an operator, such as <code>H(p, q)</code>, is flagged in every mode. Needs <code>macros-file</code>.</td>
+<td>Space-separated letters (for example <code>H E f</code>). A use as an operator, such as <code>H(p, q)</code>, is flagged in every mode. Needs <code>macros-file</code>.</td>
 </tr>
 <tr class="even">
 <td><code>roles</code></td>

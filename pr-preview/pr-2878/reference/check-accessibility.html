@@ -969,6 +969,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-silent-chunks.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-silent-chunks.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-forward-crossrefs.yml</span></a>
   </div>
@@ -1803,8 +1809,8 @@ cookieconsent.run({
 <tr class="even">
 <td><code>remove-selectors</code></td>
 <td>string</td>
-<td><code>'.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner'</code></td>
-<td>CSS selector list of elements removed before axe runs: by default the banners gha’s preview adds and the banner the qwt-based sites’ <code>add-page-banners.py</code> adds, which the published site never has.</td>
+<td><code>'.preview-page-changes-banner, .preview-home-changes-banner, .preview-changes-banner, .preview-page-formats-banner'</code></td>
+<td>CSS selector list of elements removed before axe runs: by default the banners gha’s preview adds and the two banners the qwt-based sites’ <code>add-page-banners.py</code> adds, which the published site never has.</td>
 </tr>
 <tr class="odd">
 <td><code>unwrap-selectors</code></td>
