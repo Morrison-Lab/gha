@@ -54,9 +54,11 @@ export function renderComment({ findings: all = [], errors = [], skipped = [], g
   if (wide.length > 0) {
     lines.push(
       ...(findings.length > 0 ? [''] : []),
-      `**Slide overflow:** ${wide.length} slide(s) have content cut off at the right edge` +
-        (baseline ? ` that was not before, or that grew by ${growth}px or more.` : '.'),
-      'Break the formula over several lines, or narrow the table, code, or image.',
+      `**Slide overflow:** ${wide.length} slide(s) ` +
+        (baseline
+          ? `newly run past the slide's right edge, or run at least ${growth}px farther past it than before.`
+          : "run past the slide's right edge."),
+      'Break the formula over several lines, or narrow the table or image.',
       '',
       '| Slide | Past the right edge | Was | Widest block |',
       '| --- | --- | --- | --- |',

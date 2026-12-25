@@ -65,6 +65,12 @@ test('a slide past the right edge is its own finding, compared by how far past i
   assert.equal(newOverflows(wide(350), wide(300)).length, 1);
 });
 
+test('the comment says what the right-edge findings were compared with', () => {
+  const f = { kind: 'width', deck: 'a-slides.html', ...slide('A', 300, { pastRight: 60, widestBlock: 'table' }), previousPastRight: 0 };
+  assert.match(renderComment({ findings: [f] }), /1 slide\(s\) newly run past the slide's right edge, or run at least 50px farther/);
+  assert.match(renderComment({ findings: [f], baseline: false }), /1 slide\(s\) run past the slide's right edge\./);
+});
+
 test('a slide past both edges is reported once for each', () => {
   const both = { 'a-slides.html': [slide('A', 900, { pastRight: 40, widestBlock: 'pre' })] };
   const found = newOverflows(both, null);

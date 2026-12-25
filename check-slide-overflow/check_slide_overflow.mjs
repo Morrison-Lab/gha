@@ -103,6 +103,16 @@ async function measureAllSlides() {
     return `${el.tagName.toLowerCase()}${cls}${id}`;
   };
   const limit = Reveal.getConfig().height;
+  // A fragment not shown yet can be moved aside (`fade-left`), so put it where
+  // the audience sees it.
+  const still = document.createElement('style');
+  still.textContent = '.fragment { transform: none !important; transition: none !important; }';
+  document.head.append(still);
+  // MathJax 3 and 4, MathJax 2 (Quarto's default for reveal.js), and KaTeX.
+  const math = 'mjx-container, .MathJax, .katex';
+  const wideParts = 'mjx-container *, .MathJax *, .katex *, pre, pre *, table, img, svg';
+  // Copies for screen readers are laid out, but never shown.
+  const unseen = '.notes, mjx-assistive-mml, .MJX_Assistive_MathML, .katex-mathml';
   const out = [];
   for (const slide of Reveal.getSlides()) {
     const { h, v } = Reveal.getIndices(slide);
@@ -126,9 +136,8 @@ async function measureAllSlides() {
     const edge = slide.getBoundingClientRect().right;
     let pastRight = 0;
     let widestBlock = '';
-    for (const el of slide.querySelectorAll('mjx-container, mjx-container *, pre, pre *, table, img, svg')) {
-      // MathJax's copy for screen readers is laid out, but never shown.
-      if (el.closest('.notes, mjx-assistive-mml')) continue;
+    for (const el of slide.querySelectorAll(`${math}, ${wideParts}`)) {
+      if (el.closest(unseen)) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
       let right = rect.right;
@@ -138,7 +147,7 @@ async function measureAllSlides() {
       }
       if (right - edge > pastRight) {
         pastRight = right - edge;
-        widestBlock = describe(el.closest('mjx-container, pre') ?? el);
+        widestBlock = describe(el.closest(`${math}, pre`) ?? el);
       }
     }
     // A continuation slide has no heading, so it is named by the first block
@@ -261,13 +270,13 @@ async function main() {
     growth: args.growth,
   });
   for (const f of findings) {
-    console.log(`::${level} file=${escapeProperty(f.deck)},title=Slide ${f.kind === 'width' ? 'wider' : 'taller'} than the screen::${formatFinding(f)}`);
+    console.log(`::${level} file=${escapeProperty(f.deck)},title=Slide ${f.kind === 'width' ? 'content past the right edge' : 'taller than the screen'}::${formatFinding(f)}`);
   }
 
   const slideCount = Object.values(current.measured).reduce((n, s) => n + s.length, 0);
   console.log(
     `check-slide-overflow: measured ${slideCount} slide(s) in ${Object.keys(current.measured).length} deck(s); ` +
-      `${findings.length} overflow${args.baselineDir ? ' newly or by more than before' : ''}.`,
+      `${findings.length} finding(s)${args.baselineDir ? ' newly or by more than before' : ''}.`,
   );
   await writeSummary(findings, Object.keys(current.measured).length, slideCount, args.baselineDir);
   if (args.report) {

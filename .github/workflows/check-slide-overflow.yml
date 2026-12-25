@@ -37,7 +37,7 @@ on:
         default: ''
       growth:
         description: >-
-          How many pixels taller a slide that already overflowed on the
+          How many pixels taller or wider a slide that already overflowed on the
           baseline must get to be reported again.
         type: string
         default: '50'

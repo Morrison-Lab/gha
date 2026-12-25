@@ -6,7 +6,7 @@ export function formatFinding(f) {
   if (f.kind === 'width') {
     const before = f.previousPastRight ? ` (was ${f.previousPastRight}px)` : '';
     return `Slide ${where}${title} runs ${f.pastRight}px past the right edge of the slide${before}, at ${f.widestBlock}. ` +
-      'Break the formula over several lines, or narrow the table, code, or image.';
+      'Break the formula over several lines, or narrow the table or image.';
   }
   const was = f.previousHeight === null ? '' : ` (was ${f.previousHeight}px)`;
   const block = f.tallestBlock

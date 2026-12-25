@@ -4016,15 +4016,15 @@ jobs:
           BASELINE: ${{ steps.check-baseline.outcome }}
         run: |
           set -euo pipefail
-          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "2" ]; then
-            echo "::error::check-slide-overflow should have reported the one tall slide and the one wide slide (outcome=$OUTCOME, count=$COUNT)"
+          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "3" ]; then
+            echo "::error::check-slide-overflow should have reported the one tall slide and the two wide slides (outcome=$OUTCOME, count=$COUNT)"
             exit 1
           fi
           if [ "$BASELINE" != "success" ]; then
             echo "::error::check-slide-overflow should have passed with the fixture as its own baseline (outcome=$BASELINE)"
             exit 1
           fi
-          echo "check-slide-overflow reported the tall and the wide slide and passed against the baseline."
+          echo "check-slide-overflow reported the tall slide and the two wide slides and passed against the baseline."
   # check-accessibility is new, so it is exercised through the local composite
   # until the v3 slide. The fixture has one clean page, one page with an image
   # missing its alt text, and a deck and a site_libs page that would fail but

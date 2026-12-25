@@ -22,11 +22,13 @@ lowest block, in the deck's own pixels, and compared with the deck's
 configured `height` (700 in the lab's Quarto sites).
 Speaker notes are not counted.
 
-A formula, code block, table, or image that is wider than its slide
-is cut off at the right edge, and a scrolling deck does not help there.
-The check reports how far past the slide's right edge the widest one runs
+The check also reports how far a formula, table, or image
+runs past the slide's right edge
 ([gha#2879](https://github.com/Morrison-Lab/gha/issues/2879)).
-Code inside a box that scrolls is not counted.
+The screen shows a margin beside the slide, so content a few pixels past the edge can still be visible,
+and content far past it is cut off.
+A long line in a code block is not reported,
+since Quarto puts code in a box that scrolls sideways.
 
 ## What it reports
 
@@ -65,7 +67,7 @@ notice, because CI rendering is banned on the self-hosted runners
   split that block: a long remark or list becomes two,
   or its commentary moves into speaker notes.
 - Break a formula that runs past the right edge over several lines,
-  and shorten the lines of code or narrow the table or image that does.
+  and narrow a table or image that does.
 - Do not shrink the font or set `smaller: true` to make a slide fit.
 
 ## Reviewer instructions
