@@ -25,9 +25,9 @@ export function renderComment({ findings: all = [], errors = [], skipped = [], g
   if (all.length === 0 && errors.length === 0 && skipped.length === 0) {
     lines.push(
       baseline
-        ? `**Slide overflow:** no slide newly runs past the bottom or right edge of the screen or grew by ${growth}px or more. ` +
+        ? `**Slide overflow:** no slide newly runs past its bottom or right edge or grew by ${growth}px or more. ` +
             'Slides that already ran past it are not listed.'
-        : '**Slide overflow:** no slide runs past the bottom or right edge of the screen.',
+        : '**Slide overflow:** no slide runs past its bottom or right edge.',
     );
   }
   if (findings.length > 0) {
@@ -56,9 +56,9 @@ export function renderComment({ findings: all = [], errors = [], skipped = [], g
       ...(findings.length > 0 ? [''] : []),
       `**Slide overflow:** ${wide.length} slide(s) ` +
         (baseline
-          ? `newly run past the slide's right edge, or run at least ${growth}px farther past it than before.`
-          : "run past the slide's right edge."),
-      'Break the formula over several lines, or narrow the table or image.',
+          ? `newly run past the right edge of the slide or of a column, or run at least ${growth}px farther past it than before.`
+          : 'run past the right edge of the slide or of a column.'),
+      'Break the formula or code over several lines, or narrow the table or image.',
       '',
       '| Slide | Past the right edge | Was | Widest block |',
       '| --- | --- | --- | --- |',
@@ -66,7 +66,7 @@ export function renderComment({ findings: all = [], errors = [], skipped = [], g
   }
   for (const f of wide) {
     const was = f.previousPastRight === null ? 'new' : `${f.previousPastRight}px`;
-    lines.push(`| ${slideCell(f)} | ${f.pastRight}px | ${was} | ${escapeCell(f.widestBlock ?? '')} |`);
+    lines.push(`| ${slideCell(f)} | ${f.pastRight}px${f.pastBox ? ` (of ${escapeCell(f.pastBox)})` : ''} | ${was} | ${escapeCell(f.widestBlock ?? '')} |`);
   }
   if (errors.length > 0) {
     lines.push('', `**Not checked:** ${errors.length} deck(s) could not be measured, so their slides were not checked.`, '');

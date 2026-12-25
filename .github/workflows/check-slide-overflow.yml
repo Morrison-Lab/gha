@@ -6,8 +6,7 @@ name: Check Slide Overflow (reusable)
 # completion of the build workflow. It downloads the build artifact, measures
 # every slide of every reveal.js deck in a headless browser, compares each deck
 # with the published site on the `baseline-branch`, and comments on the pull
-# request with the slides that newly run past the bottom or right edge of the
-# screen.
+# request with the slides that newly run past the slide's bottom or right edge.
 #
 # A `workflow_run` job's annotations attach to the default branch, not to the
 # pull request, which is why the findings go into a pull request comment.

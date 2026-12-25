@@ -3982,9 +3982,12 @@ jobs:
           echo "The static engine caught the broken formula and passed the good ones."
   # check-slide-overflow is new, so it is exercised through the local
   # composite until the v3 slide. The fixture has one deck with a slide taller
-  # than the frame, one deck that fits, and one tall page that is not a deck.
-  # A blocking run must fail on the tall slide, and a run with the fixture as
-  # its own baseline must pass, which proves the baseline input arrives.
+  # than the frame, one with eight slides whose content runs past an edge, one
+  # that fits, and one tall page that is not a deck. A blocking run must report
+  # those nine slides, with the pixels listed in wide-expected.txt, and a run
+  # with the fixture as its own baseline must pass, which proves the baseline
+  # input arrives. A deck whose formulas are never typeset must fail as not
+  # measured.
   slide-overflow:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -3998,7 +4001,7 @@ jobs:
         run: node --test check-slide-overflow/tests/test_overflow_diff.mjs
       - name: Generate the fixture site
         shell: bash
-        run: bash check-slide-overflow/tests/make-fixture.sh _ci-slide-fixture
+        run: bash check-slide-overflow/tests/make-fixture.sh _ci-slide-fixture _ci-slide-untypeset
       - name: Check slide overflow (expect failure)
         id: check
         continue-on-error: true
@@ -4006,6 +4009,18 @@ jobs:
         with:
           site-dir: _ci-slide-fixture
           fail: 'true'
+      - name: Assert each wide slide was measured to the pixel
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -r '.findings[] | select(.kind == "width") | "\(.title) \(.pastRight)"' \
+            "$RUNNER_TEMP/slide-overflow.json" | diff _ci-slide-fixture/wide-expected.txt -
+      - name: Check a deck whose formulas are never typeset (expect failure)
+        id: check-untypeset
+        continue-on-error: true
+        uses: ./check-slide-overflow
+        with:
+          site-dir: _ci-slide-untypeset
       - name: Check slide overflow against itself as baseline (expect success)
         id: check-baseline
         continue-on-error: true
@@ -4014,23 +4029,28 @@ jobs:
           site-dir: _ci-slide-fixture
           baseline-dir: _ci-slide-fixture
           fail: 'true'
-      - name: Assert only the run without a baseline failed
+      - name: Assert the outcome of each run
         shell: bash
         env:
           OUTCOME: ${{ steps.check.outcome }}
           COUNT: ${{ steps.check.outputs.count }}
           BASELINE: ${{ steps.check-baseline.outcome }}
+          UNTYPESET: ${{ steps.check-untypeset.outcome }}
         run: |
           set -euo pipefail
-          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "3" ]; then
-            echo "::error::check-slide-overflow should have reported the one tall slide and the two wide slides (outcome=$OUTCOME, count=$COUNT)"
+          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "9" ]; then
+            echo "::error::check-slide-overflow should have reported the one tall slide and the eight wide slides (outcome=$OUTCOME, count=$COUNT)"
+            exit 1
+          fi
+          if [ "$UNTYPESET" != "failure" ]; then
+            echo "::error::check-slide-overflow should have failed on a deck whose formulas are never typeset (outcome=$UNTYPESET)"
             exit 1
           fi
           if [ "$BASELINE" != "success" ]; then
             echo "::error::check-slide-overflow should have passed with the fixture as its own baseline (outcome=$BASELINE)"
             exit 1
           fi
-          echo "check-slide-overflow reported the tall slide and the two wide slides and passed against the baseline."
+          echo "check-slide-overflow reported the tall slide and the eight wide slides and passed against the baseline."
   # check-accessibility is new, so it is exercised through the local composite
   # until the v3 slide. The fixture has one clean page, one page with an image
   # missing its alt text, and a deck and a site_libs page that would fail but

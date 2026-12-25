@@ -67,8 +67,10 @@ test('a slide past the right edge is its own finding, compared by how far past i
 
 test('the comment says what the right-edge findings were compared with', () => {
   const f = { kind: 'width', deck: 'a-slides.html', ...slide('A', 300, { pastRight: 60, widestBlock: 'table' }), previousPastRight: 0 };
-  assert.match(renderComment({ findings: [f] }), /1 slide\(s\) newly run past the slide's right edge, or run at least 50px farther/);
-  assert.match(renderComment({ findings: [f], baseline: false }), /1 slide\(s\) run past the slide's right edge\./);
+  assert.match(renderComment({ findings: [f] }), /1 slide\(s\) newly run past the right edge of the slide or of a column, or run at least 50px farther/);
+  assert.match(renderComment({ findings: [f], baseline: false }), /1 slide\(s\) run past the right edge of the slide or of a column\./);
+  assert.match(renderComment({ findings: [f] }), /\| 60px \|/);
+  assert.match(renderComment({ findings: [{ ...f, pastBox: 'div.column' }] }), /\| 60px \(of div\.column\) \|/);
 });
 
 test('a slide past both edges is reported once for each', () => {
@@ -76,6 +78,7 @@ test('a slide past both edges is reported once for each', () => {
   const found = newOverflows(both, null);
   assert.deepEqual(found.map((f) => f.kind), ['height', 'width']);
   assert.match(formatFinding(found[1]), /runs 40px past the right edge of the slide, at pre\./);
+  assert.match(formatFinding({ ...found[1], pastBox: 'div.column' }), /runs 40px past the right edge of div\.column, at pre\./);
   const body = renderComment({ findings: found, baseline: false });
   assert.ok(body.includes('| a-slides.html#/0 (A) | 900px of 700px | new |'), body);
   assert.ok(body.includes('| a-slides.html#/0 (A) | 40px | new | pre |'), body);
@@ -115,7 +118,7 @@ test('a deck path cannot end the link target or start a mention', () => {
 test('the all-clear names what was compared', () => {
   assert.match(renderComment({ baseline: true }), /newly runs past/);
   const noBase = renderComment({ baseline: false });
-  assert.ok(noBase.includes('no slide runs past the bottom or right edge of the screen.'));
+  assert.ok(noBase.includes('no slide runs past its bottom or right edge.'));
   assert.ok(!noBase.includes('already ran past'));
 });
 

@@ -16,7 +16,9 @@
 //
 // A formula wider than the slide sits in a block only as wide as the slide, so
 // the right edge is read from the elements inside each formula and code block,
-// and from each table and image (gha#2879).
+// and from each table and image (gha#2879). A formula, table, or image in a box
+// that scrolls sideways, such as a Quarto column, is measured against that box,
+// because the audience does not see the rest of it.
 //
 // With `--baseline-dir`, a deck is also measured in that directory (the
 // published site), and only slides that newly run past an edge, or run at least
@@ -34,6 +36,7 @@ import { escapeProperty } from "../check-common/annotations.mjs";
 
 const READY_TIMEOUT_MS = 20_000;
 const PAGE_LOAD_TIMEOUT_MS = 30_000;
+const MATH_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 500;
 const VIEWPORT = { width: 1280, height: 720 };
 
@@ -89,6 +92,13 @@ async function measureDeck(browser, baseUrl, relPath) {
       .then(() => true)
       .catch(() => false);
     if (!ready) return { error: 'reveal.js never became ready, so the slides could not be measured' };
+    const untypeset = await waitForMath(page);
+    if (untypeset.left > 0 && untypeset.left === untypeset.total) {
+      return { error: `none of its ${untypeset.total} formula(s) was typeset, so the slides could not be measured` };
+    }
+    if (untypeset.left > 0) {
+      console.log(`::notice file=${escapeProperty(relPath)}::check-slide-overflow measured ${relPath} with ${untypeset.left} of ${untypeset.total} formula(s) not typeset`);
+    }
     await page.waitForTimeout(SETTLE_MS);
     const slides = await page.evaluate(measureAllSlides);
     return { slides };
@@ -99,6 +109,22 @@ async function measureDeck(browser, baseUrl, relPath) {
   }
 }
 
+// reveal.js is ready before its math plugin has loaded MathJax or KaTeX, and a
+// formula that is not typeset yet has no width to measure. Pandoc puts each
+// formula in a `span.math`, so wait until each one holds typeset output.
+// Returns how many formulas the deck has, and how many are left as TeX.
+async function waitForMath(page) {
+  const count = () => {
+    const spans = [...document.querySelectorAll('.slides span.math')];
+    const typeset = '.MathJax:not(.MathJax_Processing), mjx-container, .katex';
+    return { total: spans.length, left: spans.filter((span) => !span.querySelector(typeset)).length };
+  };
+  await page
+    .waitForFunction(`(${count})().left === 0`, null, { timeout: MATH_TIMEOUT_MS })
+    .catch(() => {});
+  return page.evaluate(count);
+}
+
 // Runs in the page.
 async function measureAllSlides() {
   const describe = (el) => {
@@ -107,10 +133,10 @@ async function measureAllSlides() {
     return `${el.tagName.toLowerCase()}${cls}${id}`;
   };
   const limit = Reveal.getConfig().height;
-  // reveal.js holds these fragments aside until they are shown, so put them
-  // where the audience sees them.
+  // reveal.js holds these fragments aside, or shrinks them, until they are
+  // shown, so lay them out as the audience sees them.
   const still = document.createElement('style');
-  still.textContent = '.fragment:is(.fade-up, .fade-down, .fade-left, .fade-right) { transform: none !important; transition: none !important; }';
+  still.textContent = '.fragment:is(.fade-up, .fade-down, .fade-left, .fade-right, .zoom-in) { transform: none !important; transition: none !important; }';
   document.head.append(still);
   // MathJax 3 and 4, MathJax 2 (Quarto's default for reveal.js), and KaTeX.
   const math = 'mjx-container, .MathJax, .katex';
@@ -140,18 +166,36 @@ async function measureAllSlides() {
     const edge = slide.getBoundingClientRect().right;
     let pastRight = 0;
     let widestBlock = '';
+    let pastBox = '';
     for (const el of slide.querySelectorAll(`${math}, ${wideParts}`)) {
       if (el.closest(unseen)) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
+      const block = el.closest(`${math}, pre`) ?? el;
       let right = rect.right;
-      // A box that scrolls or clips shows nothing past its own edge.
-      for (let box = el.parentElement; box && box !== slide && right > edge; box = box.parentElement) {
-        if (getComputedStyle(box).overflowX !== 'visible') right = Math.min(right, box.getBoundingClientRect().right);
+      let past = 0;
+      let pastEdgeOf = '';
+      for (let box = el.parentElement; box && box !== slide; box = box.parentElement) {
+        const overflow = getComputedStyle(box).overflowX;
+        if (overflow === 'visible') continue;
+        const boxRight = box.getBoundingClientRect().right;
+        // Code that scrolls is left alone, and so is what a box hides on
+        // purpose, such as a cropped image or the inside of a formula.
+        const scrolls = overflow === 'auto' || overflow === 'scroll';
+        if (scrolls && !block.matches('pre') && !block.contains(box) && right - boxRight > past) {
+          past = right - boxRight;
+          pastEdgeOf = describe(box);
+        }
+        right = Math.min(right, boxRight);
       }
-      if (right - edge > pastRight) {
-        pastRight = right - edge;
-        widestBlock = describe(el.closest(`${math}, pre`) ?? el);
+      if (right - edge > past) {
+        past = right - edge;
+        pastEdgeOf = '';
+      }
+      if (past > pastRight) {
+        pastRight = past;
+        widestBlock = describe(block);
+        pastBox = pastEdgeOf;
       }
     }
     // A continuation slide has no heading, so it is named by the first block
@@ -171,6 +215,7 @@ async function measureAllSlides() {
       tallestBlock,
       pastRight: Math.round(pastRight / scale),
       widestBlock,
+      pastBox,
     });
   }
   return out;
@@ -210,7 +255,7 @@ async function writeSummary(findings, deckCount, slideCount, baselineDir) {
       const title = escapeCell(f.title ?? '');
       if (f.kind === 'width') {
         const before = f.previousPastRight === null ? '' : `${f.previousPastRight}px`;
-        lines.push(`| ${where} | ${title} | ${f.pastRight}px past the right edge | ${before} | ${escapeCell(f.widestBlock)} |`);
+        lines.push(`| ${where} | ${title} | ${f.pastRight}px past the right edge${f.pastBox ? ` of ${escapeCell(f.pastBox)}` : ''} | ${before} | ${escapeCell(f.widestBlock)} |`);
         continue;
       }
       const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
