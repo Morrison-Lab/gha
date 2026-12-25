@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, unlinkSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, unlinkSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert';
 
 const testDir = join(process.cwd(), 'lint-markdown', 'tests', 'temp_fixture');
+const repoDir = mkdtempSync(join(tmpdir(), 'list-item-splices-'));
 
 try {
   mkdirSync(testDir, { recursive: true });
@@ -208,8 +210,34 @@ Not indented paragraph, containing a tab\tcharacter in the middle of this line.
   assert.match(stdout, /::warning file=.*splice\.md,line=7/);
   assert.doesNotMatch(stdout, /::error file=/);
 
+  // Diff scope: git ends the header of a name with a space in a tab (gha#2892),
+  // and the splice an earlier commit holds stays out of scope.
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repoDir }); // phi-allow
+  git('init', '-q');
+  writeFileSync(join(repoDir, 'my notes.md'), spliceContent);
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  writeFileSync(join(repoDir, 'my notes.md'), `${spliceContent}\nA new paragraph.\n* A new spliced item.\n`);
+  git('commit', '-qam', 'add a splice');
+  failed = false;
+  try {
+    stdout = execFileSync('node', [scriptPath], {
+      cwd: repoDir,
+      env: { ...process.env, MARKDOWNLINT_GLOBS: '*.md', LIST_ITEM_SPLICE_BASE_REF: 'HEAD~1' },
+      encoding: 'utf8',
+    });
+  } catch (err) {
+    failed = true;
+    stdout = err.stdout || '';
+  }
+  assert.strictEqual(failed, true, 'Expected check_list_item_splices.mjs to fail on "my notes.md"');
+  assert.match(stdout, /Found 1 list-item merge splice/);
+  assert.match(stdout, /my notes\.md,line=12/);
+
   console.log('✓ All list-item merge splice tests passed!');
 
 } finally {
   rmSync(testDir, { recursive: true, force: true });
+  rmSync(repoDir, { recursive: true, force: true });
 }

@@ -34,10 +34,10 @@ import argparse
 import re
 import subprocess
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check-common"))
+import diffscope  # noqa: E402  (check-common/diffscope.py, gha#1856)
 import mdmask  # noqa: E402  (check-common/mdmask.py, gha#1856)
 
 N = 6  # shingle length in words
@@ -225,17 +225,9 @@ def changed_lines(base: str, excludes=()):
     """
     cmd = ["git", "diff", "-U0", "--relative", f"{base}...HEAD", "--", "*.qmd", "*.md", *excludes]
     out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
-    added, cur = defaultdict(set), None
-    for line in out.splitlines():
-        if line.startswith("+++ "):
-            # `+++ /dev/null` is a deleted file; its hunks add nothing and must not reach the last file
-            cur = Path(line[6:]) if line.startswith("+++ b/") else None
-        elif line.startswith("@@") and cur:
-            m = re.search(r"\+(\d+)(?:,(\d+))?", line)
-            s, c = int(m.group(1)), int(m.group(2) or 1)
-            if c and cur.is_file():  # a pure deletion adds no lines
-                added[cur].update(range(s, s + c))
-    return added
+    added, _ = diffscope.parse_diff(out)
+    # a pure deletion adds no lines
+    return {Path(path): set(lines) for path, lines in added.items() if lines and Path(path).is_file()}
 
 
 def main() -> int:

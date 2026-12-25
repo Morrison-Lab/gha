@@ -31,7 +31,8 @@ function getAddedLines(baseRef, pathspecs) {
 
     for (const line of diff.split('\n')) {
       if (line.startsWith('+++ ')) {
-        const target = line.slice(4);
+        // git ends the header of a name with a space in a tab (gha#2892).
+        const target = line.slice(4).replace(/\t$/, '');
         currentFile = target === '/dev/null' ? null : target.replace(/^b\//, '');
         if (currentFile && !added.has(currentFile)) {
           added.set(currentFile, new Set());
