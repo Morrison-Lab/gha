@@ -17,7 +17,7 @@ readFile(reportPath, 'utf8')
   .then((text) => {
     const report = JSON.parse(text);
     const quiet = (report.findings ?? []).length === 0 && (report.errors ?? []).length === 0
-      && (report.skipped ?? []).length === 0;
+      && (report.partial ?? []).length === 0 && (report.skipped ?? []).length === 0;
     return upsertStickyComment({
       prNumber,
       marker: MARKER,

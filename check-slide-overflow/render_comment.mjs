@@ -1,6 +1,6 @@
 // The body of check-slide-overflow's pull request comment: a table of
-// findings, then the decks that could not be measured or compared. The
-// all-clear line is written only when there is neither, and says only what
+// findings, then the decks that could not be measured, in full or in part, or compared. The
+// all-clear line is written only when there is none of these, and says only what
 // the check compared: newly overflowing slides when there was a baseline, and
 // every overflowing slide when there was not.
 import { escapeCell } from '../check-common/escape_cell.mjs';
@@ -11,7 +11,7 @@ export const MARKER = '<!-- check-slide-overflow -->';
 // The deck path comes from the preview artifact, which a pull request
 // controls, so every character that could end the Markdown link target or
 // start a mention is percent-encoded, not only what encodeURI encodes.
-export function renderComment({ findings: all = [], errors = [], skipped = [], growth = 50, baseline = true }, base = '') {
+export function renderComment({ findings: all = [], errors = [], partial = [], skipped = [], growth = 50, baseline = true }, base = '') {
   const root = base.replace(/\/$/, '');
   const findings = all.filter((f) => f.kind !== 'width');
   const wide = all.filter((f) => f.kind === 'width');
@@ -22,7 +22,7 @@ export function renderComment({ findings: all = [], errors = [], skipped = [], g
     return root ? `[${label}](${root}/${path}${anchor})` : label;
   };
   const lines = [MARKER];
-  if (all.length === 0 && errors.length === 0 && skipped.length === 0) {
+  if (all.length === 0 && errors.length === 0 && partial.length === 0 && skipped.length === 0) {
     lines.push(
       baseline
         ? `**Slide overflow:** no slide newly runs past its bottom or right edge or grew by ${growth}px or more. ` +
@@ -71,6 +71,10 @@ export function renderComment({ findings: all = [], errors = [], skipped = [], g
   if (errors.length > 0) {
     lines.push('', `**Not checked:** ${errors.length} deck(s) could not be measured, so their slides were not checked.`, '');
     for (const { deck, message } of errors) lines.push(`- ${escapeCell(deck)}: ${escapeCell(message, 300)}`);
+  }
+  if (partial.length > 0) {
+    lines.push('', `**Partly checked:** ${partial.length} deck(s) have formulas that were not typeset, so the width of those formulas was not checked.`, '');
+    for (const { deck, left, total } of partial) lines.push(`- ${escapeCell(deck)}: ${left} of ${total} formula(s)`);
   }
   if (skipped.length > 0) {
     lines.push('', `**Not compared:** ${skipped.length} deck(s) could not be measured on the published site, so there was nothing to compare against.`, '');

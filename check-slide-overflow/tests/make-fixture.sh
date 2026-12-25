@@ -13,8 +13,9 @@
 # note are never shown, and its full-width table is moved aside only until its
 # fragment is shown.
 #
-# With "$2", also writes there a site whose one deck has a formula that nothing
-# typesets.
+# With "$2", also writes there a site with two decks: untypeset-slides.html,
+# where no formula is ever typeset, and partial-slides.html, where one of two is
+# not.
 set -euo pipefail
 out="${1:?usage: make-fixture.sh <dir> [<untypeset-dir>]}"
 mkdir -p "$out/chapters"
@@ -61,7 +62,8 @@ deck "$(slide 'Fits' '<div style="height:300px">short</div>')" \
 hidden='position:absolute;clip:rect(1px,1px,1px,1px);width:1400px;height:40px'
 image='<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="40"></svg>'
 wide="$(slide 'MathJax 4' "$(mathjax4 1150)")"
-wide+="$(slide 'MathJax 2' "<div class=\"MathJax_Display\"><span class=\"MathJax\" style=\"display:block\">$(box 1160)</span></div>")"
+# MathJax 2 has replaced the TeX here, but its queue finishes later.
+wide+="$(slide 'MathJax 2' '<span class="math display" id="queued"><div class="MathJax_Display MathJax_Processing"></div></span>')"
 wide+="$(slide 'KaTeX' "<span class=\"katex-display\" style=\"display:block\"><span class=\"katex\" style=\"display:block\">$(box 1170)</span></span>")"
 wide+="$(slide 'Table' '<table style="width:1180px"><tr><td>x</td></tr></table>')"
 wide+="$(slide 'Image' '<img alt="" style="display:block;width:1190px;height:40px" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">')"
@@ -76,7 +78,15 @@ wide+="$(slide 'Not too wide' "
 <span class=\"katex\"><span class=\"katex-mathml\" style=\"$hidden\">x</span></span>
 <div class=\"fragment fade-left\"><table style=\"width:100%\"><tr><td>x</td></tr></table></div>
 <aside class=\"notes\"><pre style=\"width:1400px\">note</pre></aside>")"
-late="<script>setTimeout(() => { document.getElementById('late').innerHTML = '$(mathjax4 1220)'; }, 2000);</script>"
+mathjax2="<div class=\"MathJax_Display\"><span class=\"MathJax\" style=\"display:block\"><span class=\"math\">$(box 1160)</span></span></div>"
+late="<script>
+setTimeout(() => { document.getElementById('late').innerHTML = '$(mathjax4 1220)'; }, 2000);
+const queue = new Promise((resolve) => setTimeout(() => {
+  document.getElementById('queued').innerHTML = '$mathjax2';
+  resolve();
+}, 4000));
+window.MathJax = { Hub: { Queue: (callback) => queue.then(callback) } };
+</script>"
 { deck "$wide" 0.5; printf '%s\n' "$late"; } > "$out/chapters/wide-slides.html"
 cat > "$out/wide-expected.txt" <<'EOF'
 MathJax 4 100
@@ -95,4 +105,5 @@ printf '<!doctype html><html><body><div style="height:3000px">page</div></body><
 if [ -n "${2:-}" ]; then
   mkdir -p "$2"
   deck "$(slide 'Never typeset' '<span class="math display">\[x\]</span>')" > "$2/untypeset-slides.html"
+  deck "$(slide 'Half typeset' "<span class=\"math display\">$(mathjax4 100)</span><span class=\"math inline\">\(x\)</span>")" > "$2/partial-slides.html"
 fi

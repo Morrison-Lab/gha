@@ -37,6 +37,8 @@ such as a cropped image.
 
 The check waits up to 20 seconds for MathJax or KaTeX to typeset the formulas.
 A deck where none is typeset is listed as not measured.
+A deck where some are left as TeX is measured,
+and the comment lists it as partly checked.
 
 ## What it reports
 
@@ -58,7 +60,8 @@ and its tallest block with that block's height,
 because one block taller than the frame cannot be fixed by a slide break
 between blocks and needs to be split itself.
 A finding about the right edge names the slide, the widest block,
-and how many pixels that block runs past the edge.
+how many pixels that block runs past the edge,
+and the column when the edge is a column's.
 
 Annotations from a `workflow_run` job attach to the default branch rather than
 the pull request, so the workflow also posts one pull request comment

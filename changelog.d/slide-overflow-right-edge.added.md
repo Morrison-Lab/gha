@@ -4,5 +4,5 @@
   A formula, table, or image in a column that scrolls sideways is measured against the column.
   With a baseline, it reports only a slide that newly runs past the edge or runs past it by `growth` pixels more.
   The `count` output is now the number of findings, so a slide past both edges counts twice.
-  The check now waits for MathJax or KaTeX, and reports a deck whose formulas never load as not measured.
+  The check now waits for MathJax or KaTeX, and reports a deck whose formulas never load as not measured, or as partly checked when only some do.
   Slides with `fade-up`, `fade-down`, or `zoom-in` fragments can get a new height, measured as the fragment is shown.

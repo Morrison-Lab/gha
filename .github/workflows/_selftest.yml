@@ -3987,7 +3987,7 @@ jobs:
   # those nine slides, with the pixels listed in wide-expected.txt, and a run
   # with the fixture as its own baseline must pass, which proves the baseline
   # input arrives. A deck whose formulas are never typeset must fail as not
-  # measured.
+  # measured, and one with some left as TeX must be listed as partly checked.
   slide-overflow:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -4021,6 +4021,14 @@ jobs:
         uses: ./check-slide-overflow
         with:
           site-dir: _ci-slide-untypeset
+          fail: 'true'
+      - name: Assert which decks were not measured in full
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '[.errors[].deck] == ["untypeset-slides.html"]
+            and .partial == [{"deck": "partial-slides.html", "total": 2, "left": 1}]' \
+            "$RUNNER_TEMP/slide-overflow.json"
       - name: Check slide overflow against itself as baseline (expect success)
         id: check-baseline
         continue-on-error: true

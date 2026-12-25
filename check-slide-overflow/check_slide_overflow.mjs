@@ -82,7 +82,8 @@ async function findDecks(dir, suffix, root = dir) {
   return files.sort();
 }
 
-// Measures every slide of one deck. Returns { slides } or { error }.
+// Measures every slide of one deck. Returns { slides, untypeset } or { error },
+// where `untypeset` is { total, left }, the counts from waitForMath.
 async function measureDeck(browser, baseUrl, relPath) {
   const page = await browser.newPage({ viewport: VIEWPORT });
   try {
@@ -96,12 +97,9 @@ async function measureDeck(browser, baseUrl, relPath) {
     if (untypeset.left > 0 && untypeset.left === untypeset.total) {
       return { error: `none of its ${untypeset.total} formula(s) was typeset, so the slides could not be measured` };
     }
-    if (untypeset.left > 0) {
-      console.log(`::notice file=${escapeProperty(relPath)}::check-slide-overflow measured ${relPath} with ${untypeset.left} of ${untypeset.total} formula(s) not typeset`);
-    }
     await page.waitForTimeout(SETTLE_MS);
     const slides = await page.evaluate(measureAllSlides);
-    return { slides };
+    return { slides, untypeset };
   } catch (err) {
     return { error: `deck failed to load: ${err.message.split('\n')[0]}` };
   } finally {
@@ -110,19 +108,28 @@ async function measureDeck(browser, baseUrl, relPath) {
 }
 
 // reveal.js is ready before its math plugin has loaded MathJax or KaTeX, and a
-// formula that is not typeset yet has no width to measure. Pandoc puts each
-// formula in a `span.math`, so wait until each one holds typeset output.
-// Returns how many formulas the deck has, and how many are left as TeX.
+// formula that is not typeset yet has no width to measure. Pandoc writes each
+// formula as `\(...\)` or `\[...\]` in a `span.math`, and MathJax and KaTeX
+// replace that text, also for a formula they cannot read. So wait until none is
+// left. MathJax 2 replaces the text before it typesets, so wait for its queue
+// too. Returns how many formulas the deck has, and how many are left as TeX.
 async function waitForMath(page) {
   const count = () => {
-    const spans = [...document.querySelectorAll('.slides span.math')];
-    const typeset = '.MathJax:not(.MathJax_Processing), mjx-container, .katex';
-    return { total: spans.length, left: spans.filter((span) => !span.querySelector(typeset)).length };
+    const formulas = [...document.querySelectorAll('.slides span.math:is(.inline, .display)')];
+    const isTex = (node) => node.nodeType === Node.TEXT_NODE && /^\s*\\[([]/.test(node.data);
+    return { total: formulas.length, left: formulas.filter((f) => [...f.childNodes].some(isTex)).length };
   };
-  await page
-    .waitForFunction(`(${count})().left === 0`, null, { timeout: MATH_TIMEOUT_MS })
-    .catch(() => {});
-  return page.evaluate(count);
+  await page.waitForFunction(`(${count})().left === 0`, null, { timeout: MATH_TIMEOUT_MS }).catch(() => {});
+  const queueDone = await page.evaluate((timeout) => {
+    const hub = window.MathJax?.Hub;
+    if (!hub) return true;
+    return Promise.race([
+      new Promise((resolve) => hub.Queue(() => resolve(true))),
+      new Promise((resolve) => setTimeout(resolve, timeout, false)),
+    ]);
+  }, MATH_TIMEOUT_MS);
+  const { total, left } = await page.evaluate(count);
+  return { total, left: queueDone ? left : total };
 }
 
 // Runs in the page.
@@ -226,16 +233,20 @@ async function measureSite(browser, siteDir, decks) {
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const measured = {};
   const errors = [];
+  const partial = [];
   try {
     for (const deck of decks) {
       const result = await measureDeck(browser, baseUrl, deck);
       if (result.error) errors.push({ deck, message: result.error });
-      else measured[deck] = result.slides;
+      else {
+        measured[deck] = result.slides;
+        if (result.untypeset.left > 0) partial.push({ deck, ...result.untypeset });
+      }
     }
   } finally {
     server.close();
   }
-  return { measured, errors };
+  return { measured, errors, partial };
 }
 
 async function writeSummary(findings, deckCount, slideCount, baselineDir) {
@@ -307,6 +318,10 @@ async function main() {
     console.log(`::${level} file=${escapeProperty(deck)}::check-slide-overflow could not measure ${deck}: ${message}`);
   }
 
+  for (const { deck, left, total } of current.partial) {
+    console.log(`check-slide-overflow: ${left} of ${total} formula(s) in ${deck} were not typeset, so their width was not checked`);
+  }
+
   // A baseline deck that could not be measured has nothing to compare against;
   // left in, every overflowing slide of it would read as new. Skip it instead.
   const compared = { ...current.measured };
@@ -330,7 +345,7 @@ async function main() {
   await writeSummary(findings, Object.keys(current.measured).length, slideCount, args.baselineDir);
   if (args.report) {
     const skipped = (baseline?.errors ?? []).map(({ deck }) => deck);
-    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, skipped, growth: args.growth, baseline: Boolean(args.baselineDir) }, null, 2));
+    await writeFile(args.report, JSON.stringify({ findings, errors: current.errors, partial: current.partial, skipped, growth: args.growth, baseline: Boolean(args.baselineDir) }, null, 2));
   }
   if (process.env.GITHUB_OUTPUT) {
     await appendFile(process.env.GITHUB_OUTPUT, `count=${findings.length}\n`);

@@ -122,6 +122,13 @@ test('the all-clear names what was compared', () => {
   assert.ok(!noBase.includes('already ran past'));
 });
 
+test('a deck with formulas left as TeX withholds the all-clear', () => {
+  const body = renderComment({ partial: [{ deck: 'a.html', left: 1, total: 3 }] });
+  assert.match(body, /Partly checked:\*\* 1 deck/);
+  assert.match(body, /- a\.html: 1 of 3 formula/);
+  assert.ok(!body.includes('no slide'));
+});
+
 test('errors and skipped decks withhold the all-clear', () => {
   const body = renderComment({ errors: [{ deck: 'a.html', message: 'boom' }], skipped: ['b.html'] });
   assert.match(body, /Not checked/);
