@@ -1810,144 +1810,150 @@ cookieconsent.run({
 <td>Whitespace- or newline-separated formats (e.g.&nbsp;<code>pdf</code>) to render one file at a time, each in its own process, after the normal render. Prevents Deno heap exhaustion on a large PDF pass; list the other formats in <code>formats</code>. A format listed in both renders only one file at a time, and under <code>parallel-formats</code> keeps its own unsharded job in <code>formats</code>’s order (mds#964). A page’s frozen results are put back after its <code>revealjs</code> render, so these slides, which hide code by default, do not supply the html page’s result.</td>
 </tr>
 <tr class="odd">
+<td><code>per-file-jobs</code></td>
+<td>number</td>
+<td><code>1</code></td>
+<td>Number of pages the <code>per-file-formats</code> pass renders at once on the runner, each in its own copy of the project (gha#2869). A GitHub-hosted Linux runner for a public repository has 4 cores, and one Quarto process uses about one. The first page with a PDF renders alone, because TinyTeX updates itself and installs the packages that page lacks then; install beforehand any LaTeX package that only later pages need. A page that fails beside others renders again alone, and the job summary shows its first log. Pre-render and post-render scripts run in each copy, so they must read <code>QUARTO_PROJECT_OUTPUT_DIR</code> and not a fixed folder. Only document files and frozen results come back from a copy, so <code>keep-tex</code> files do not. Memory and disk use grow with the number, so set a lower one on a self-hosted or cluster machine sized for one render. Above 1, <code>per-file-formats</code> may name only <code>pdf</code>, <code>typst</code>, <code>docx</code>, <code>odt</code>, <code>pptx</code> and <code>epub</code>.</td>
+</tr>
+<tr class="even">
 <td><code>parallel-formats</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Render each entry of <code>formats</code>, and <code>per-file-shards</code> shares of the <code>per-file-formats</code> pass, in parallel jobs, then merge their outputs into one site before the deploy, so the wall time is the slowest job’s rather than the sum. Where two jobs write the same file, the format listed first in <code>formats</code> wins, so <code>html</code> must come first (the plan job refuses otherwise). With <code>freeze-cache</code>, every job restores the cache and the <code>merge</code> job saves the union of their <code>_freeze</code> directories, also after a failed job when <code>freeze-cache-save-on-failure</code> is true. Cannot be combined with <code>incremental</code> or <code>incremental-cache</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>per-file-shards</code></td>
 <td>number</td>
 <td><code>4</code></td>
 <td>Number of parallel jobs that share the <code>per-file-formats</code> pass when <code>parallel-formats</code> is true. Each takes every Nth file.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>freeze-cache</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Restore and save Quarto <code>_freeze</code> directory via <code>actions/cache</code> keyed on <code>renv.lock</code> and commit SHA. After the restore, frozen results of pages whose file, included subfiles, or named files changed since the cached commit are removed, and so are those of pages that embed a changed page or read one in code. A page that names a script also depends on the files that script names or reads. The saved cache also seeds PR previews.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>page-dependencies</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Newline-separated <code>&lt;glob&gt; &lt;page&gt;</code> pairs for files a page reads in a way the include walker cannot follow, such as <code>knitr::knit_child()</code> on a path built at render time. With <code>freeze-cache</code>, a change to a path matching the glob drops the frozen results of that page, so it runs again. Give the same pairs as the preview’s <code>incremental-page-dependencies</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>incremental-cache</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>After a successful render, also save <code>_freeze</code>, the output directory, and <code>.quarto</code> under the <code>quarto-incremental-</code> key that an incremental preview restores, so a pull request’s first preview renders only what it changed. Use the same <code>render-profile</code> as the preview.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>incremental</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Render only the pages that changed since the last publish, onto that publish’s output, and save the result as <code>incremental-cache</code> does. See <a href="#render-only-the-changed-pages">Render only the changed pages</a> for what renders the whole site instead. Cannot be combined with <code>parallel-formats</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>incremental-xref-index-command</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Shell command that writes an index of the page each id lives on to the path in <code>$XREF_INDEX_OUT</code>. With <code>incremental</code>, a page that refers to an id that moved renders too. Give the same command as the preview’s.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>incremental-xref-index</code></td>
 <td>string</td>
 <td><code>'.quarto/site-xrefs.json'</code></td>
 <td>Path, relative to <code>path</code>, of the index that the site’s own render writes, used with <code>incremental-xref-index-command</code>.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>freeze-cache-save-on-failure</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Also save <code>_freeze</code> when the render fails, so a re-run resumes from the pages already executed. Only used when <code>freeze-cache</code> is true. A run killed outright, by a timeout or a lost runner, may not get to save.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>deno-v8-options</code></td>
 <td>string</td>
 <td><code>'--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'</code></td>
 <td>Options passed to Deno V8 via <code>QUARTO_DENO_V8_OPTIONS</code> to raise the heap limit and the stack size (4 MB, under the runner’s 8 MB <code>ulimit -s</code>) for large site renders. A value you pass replaces the whole default, so include <code>--stack-size=4000</code> in it to keep the stack raise.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>fail-on-render-warning</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Fail the build if the render log holds a warning that <code>allow-render-warnings</code> does not cover: Quarto’s <code>WARN</code>, Pandoc’s <code>[WARNING]</code>, or R’s <code>Warning message:</code>. Each such warning becomes an annotation either way; <code>false</code> makes them warnings instead of errors. Off by default, so a warning never stops a deploy; <code>preview</code> fails on them by default.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>allow-render-warnings</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Newline-separated Python regular expressions for known-benign render warnings. A warning whose text one of them matches is listed in the log and does not fail the build. Lines starting with <code>#</code> are comments.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>forbid-log-patterns</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Newline-separated fixed string patterns that fail the build if found in the render log (e.g.&nbsp;missing listing files).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>timezone</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>IANA time zone (e.g.&nbsp;<code>America/Los_Angeles</code>) exported as <code>TZ</code> for the render and later steps, so <code>date: last-modified</code> stamps are not in UTC. Empty leaves the runner’s time zone unchanged. A value containing a newline or <code>=</code> is rejected.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cluster-render</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Run the render on a WWU CS cluster node through <code>condor-batch</code> instead of on the runner. The output directory, <code>_freeze</code> and <code>.quarto</code> come back, so later steps are unchanged. Needs a runner with the cluster ssh key; the setup steps still run on the runner, and <code>lds-ci.sif</code> has no renv and no Chromium. Falls back to the runner when the cluster cannot run the job.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cluster-head</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Cluster head, or a space- or comma-separated list, for <code>cluster-render</code>. Empty spreads jobs over <code>cse-head.cluster.cs.wwu.edu</code> and <code>csci-head.cluster.cs.wwu.edu</code>, and adds the csci-lab desktop pool (<code>csci-lab-head.cs.wwu.edu:922</code>) when <code>cluster-image-file</code> is set, because that pool has no cluster home to read <code>cluster-image</code> from.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cluster-image</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Apptainer image on the cluster home that <code>cluster-render</code> runs in. Empty falls back to the caller’s <code>CI_CLUSTER_IMAGE</code> Actions variable, so an org variable sets it in one place. Required with <code>cluster-render</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>cluster-image-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>The same image on the runner, for heads without the cluster home. Empty falls back to the caller’s <code>CI_CLUSTER_IMAGE_FILE</code> Actions variable.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>timeout-minutes</code></td>
 <td>number</td>
 <td><code>45</code></td>
 <td>Timeout, in minutes, for the render (<code>build</code> job). The default is the hang ceiling, not a budget; raise it for a site whose full render (every page in every format) takes longer. A caller cannot set <code>timeout-minutes</code> on a job that uses <code>uses:</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>checkout-submodules</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Initialize the caller’s git submodules before rendering.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>pre-render-artifact</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Name of a workflow-run artifact to download into the project before rendering, so an earlier job can inject build-time assets. Empty to skip.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>pre-render-artifact-path</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Directory in the caller repo to extract <code>pre-render-artifact</code> into. Defaults to the workspace root.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>deploy</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Deploy the rendered site to the <code>gh-pages</code> branch. Set false to render only.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>max-site-mb</code></td>
 <td>number</td>
 <td><code>6500</code></td>
@@ -2059,28 +2065,29 @@ cookieconsent.run({
 <span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a><span class="co">    #   render-profile: website # Quarto --profile to render with</span></span>
 <span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="co">    #   formats: 'pdf docx revealjs html' # per-format render split to prevent V8 OOM</span></span>
 <span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-formats: pdf   # render these formats one file at a time (list the others in formats)</span></span>
-<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a><span class="co">    #   parallel-formats: true  # one job per format and per-file share, merged before the deploy</span></span>
-<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-shards: 4      # jobs that share the per-file pass under parallel-formats</span></span>
-<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache: true      # cache Quarto _freeze across runs</span></span>
-<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   page-dependencies: 'chapters/_figures/*.qmd chapters/gallery.qmd'  # files a page reads that no include names</span></span>
-<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental-cache: true  # also save the bundle an incremental preview restores</span></span>
-<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental: true       # render only the pages changed since the last publish; add a weekly schedule</span></span>
-<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails</span></span>
-<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'</span></span>
-<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)</span></span>
-<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |  # regexes for known-benign render warnings</span></span>
-<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
-<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a><span class="co">    #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log</span></span>
-<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a><span class="co">    #     doesn't match any files or folders</span></span>
-<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timezone: America/Los_Angeles # export TZ for the render (e.g. for date: last-modified)</span></span>
-<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 90 # raise the 45-minute render cap for a site that renders slowly</span></span>
-<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   checkout-submodules: true</span></span>
-<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact: demo-media       # inject a prior job's artifact before render</span></span>
-<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact-path: website/media</span></span>
-<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deploy: false           # render only (e.g. a build check); skips the gh-pages push</span></span>
-<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #                           # (still grant contents: write; the deploy job is declared)</span></span>
-<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a><span class="co">    # secrets:</span></span>
-<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="co">    #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-jobs: 4        # render 4 of those files at once</span></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a><span class="co">    #   parallel-formats: true  # one job per format and per-file share, merged before the deploy</span></span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-shards: 4      # jobs that share the per-file pass under parallel-formats</span></span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache: true      # cache Quarto _freeze across runs</span></span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   page-dependencies: 'chapters/_figures/*.qmd chapters/gallery.qmd'  # files a page reads that no include names</span></span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental-cache: true  # also save the bundle an incremental preview restores</span></span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental: true       # render only the pages changed since the last publish; add a weekly schedule</span></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   freeze-cache-save-on-failure: false  # default true; set false to drop the cache when the render fails</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deno-v8-options: '--max-old-space-size=12288,--max-heap-size=12288,--stack-size=4000'</span></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: true # fail on render warnings (default false only annotates them)</span></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |  # regexes for known-benign render warnings</span></span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a><span class="co">    #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log</span></span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a><span class="co">    #     doesn't match any files or folders</span></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timezone: America/Los_Angeles # export TZ for the render (e.g. for date: last-modified)</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 90 # raise the 45-minute render cap for a site that renders slowly</span></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #   checkout-submodules: true</span></span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact: demo-media       # inject a prior job's artifact before render</span></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pre-render-artifact-path: website/media</span></span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deploy: false           # render only (e.g. a build check); skips the gh-pages push</span></span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a><span class="co">    #                           # (still grant contents: write; the deploy job is declared)</span></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a><span class="co">    # secrets:</span></span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a><span class="co">    #   SUBMODULES_TOKEN: ${{ secrets.SUBMODULES_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/quarto-publish.yml"><code>examples/quarto-publish.yml</code></a> for the full caller stub.</p>
 
 

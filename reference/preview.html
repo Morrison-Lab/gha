@@ -1771,7 +1771,7 @@ cookieconsent.run({
 <td><code>tinytex</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Install TinyTeX and enable PDF rendering. When false (default), TinyTeX is installed and PDF is rendered only when the PR is labeled <code>preview:pdf</code>.</td>
+<td>Install TinyTeX and enable PDF rendering. When false (default), TinyTeX is installed and PDF is rendered only when the PR is labeled <code>preview:pdf</code>, <code>formats</code> names pdf, or <code>per-file-without-label</code> renders pdf.</td>
 </tr>
 <tr class="even">
 <td><code>setup-julia</code></td>
@@ -1832,6 +1832,18 @@ cookieconsent.run({
 <td>string</td>
 <td><code>''</code></td>
 <td>Space-separated formats (for example <code>pdf</code>) to render one file at a time, each in its own Quarto process, after the whole-project render, as <code>quarto-publish</code> does (gha#2241). Leave them out of the whole-project render with an explicit <code>formats</code> list. <code>pdf</code> and <code>revealjs</code> render only when the PR carries their <code>preview:</code> label, and <code>docx</code> only with <code>preview:docx</code> or <code>skip-docx: false</code>. An incremental preview renders each changed page in these formats. Empty renders none. A page’s frozen results are put back after its <code>revealjs</code> render, so these slides, which hide code by default, do not supply the html page’s result.</td>
+</tr>
+<tr class="even">
+<td><code>per-file-jobs</code></td>
+<td>number</td>
+<td><code>1</code></td>
+<td>Number of pages the <code>per-file-formats</code> pass renders at once on the runner, each in its own copy of the project (gha#2869). A GitHub-hosted Linux runner for a public repository has 4 cores, and one Quarto process uses about one. The first page with a PDF renders alone, because TinyTeX updates itself and installs the packages that page lacks then; install beforehand any LaTeX package that only later pages need. A page that fails beside others renders again alone, and the job summary shows its first log. Pre-render and post-render scripts run in each copy, so they must read <code>QUARTO_PROJECT_OUTPUT_DIR</code> and not a fixed folder. Only document files and frozen results come back from a copy, so <code>keep-tex</code> files do not. Memory and disk use grow with the number, so set a lower one on a self-hosted or cluster machine sized for one render. Above 1, <code>per-file-formats</code> may name only <code>pdf</code>, <code>typst</code>, <code>docx</code>, <code>odt</code>, <code>pptx</code> and <code>epub</code>. An incremental preview without <code>per-file-sample-pages</code> renders its pages one at a time.</td>
+</tr>
+<tr class="odd">
+<td><code>per-file-without-label</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Render the <code>per-file-formats</code> pass in every preview, without the <code>preview:</code> label that <code>pdf</code> and <code>revealjs</code> otherwise need (gha#2869). <code>docx</code> still follows <code>skip-docx</code>.</td>
 </tr>
 <tr class="even">
 <td><code>per-file-sample-pages</code></td>
@@ -2131,31 +2143,33 @@ cookieconsent.run({
 <span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a><span class="co">    #   skip-docx: false                   # render docx when `formats` is a list (no effect with `default`)</span></span>
 <span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a><span class="co">    #   skip-formats: 'pdf docx'           # leave these out, also with formats: default, for a faster preview</span></span>
 <span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-formats: pdf              # render each PDF in its own process, when labelled preview:pdf</span></span>
-<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-sample-pages: chapters/intro.qmd # render them for the PR's changed pages and these only</span></span>
-<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental: true                  # render only the pages a PR can affect, from a cached site</span></span>
-<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   extra-preview-labels: '["preview:tracked-changes"]' # JSON array string of additional labels that trigger preview rebuilds</span></span>
-<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: false      # annotate render warnings without failing (default true fails)</span></span>
-<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |           # regexes for known-benign render warnings</span></span>
-<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
-<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a><span class="co">    #   post-build-command: python3 tools/check_site.py --site "$OUTPUT_DIR"  # run site checks in this job</span></span>
-<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a><span class="co">    #   forbid-log-patterns: |             # fail on specific forbidden substrings in render log</span></span>
-<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a><span class="co">    #     doesn't match any files or folders</span></span>
-<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timezone: America/Los_Angeles     # export TZ for the render (e.g. for date: last-modified)</span></span>
-<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 90                # raise the 45-minute render cap for a site that renders slowly</span></span>
-<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   detect-changed-chapters: true      # expose which chapters differ from the deployed render</span></span>
-<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   changed-chapters-banner: true      # and list them on the preview home page</span></span>
-<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #   highlight-changes: true            # and highlight modified/added text in rendered chapters</span></span>
-<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #   changed-chapters-glob: 'chapters/*.html'</span></span>
-<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deployed-branch: gh-pages</span></span>
-<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deployed-subdir: ''                # set when gh-pages nests the site under a prefix</span></span>
-<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a><span class="co">    #   banner-index: index.html</span></span>
-<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a><span class="co">    #   changed-chapters-normalize-patterns: |   # blank anything else that changes every render</span></span>
-<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a><span class="co">    #     build-[0-9a-f]+</span></span>
-<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a><span class="co">    #   max-elements-for-pairwise: '500'   # cap candidate elements to avoid quadratic diffing</span></span>
-<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prune-unchanged-pages: true        # upload only the pages that differ from the published site</span></span>
-<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prune-keep-pages: chapters/dependency-tree.html   # keep a page whose data file changed but whose HTML did not</span></span>
-<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes: true         # generate Word DOCX with tracked changes against published render</span></span>
-<span id="cb1-76"><a href="#cb1-76" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes-glob: 'chapters/*.docx'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-jobs: 4                   # render 4 of them at once</span></span>
+<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-without-label: true       # render them in every preview, with no preview:pdf label</span></span>
+<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="co">    #   per-file-sample-pages: chapters/intro.qmd # render them for the PR's changed pages and these only</span></span>
+<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a><span class="co">    #   incremental: true                  # render only the pages a PR can affect, from a cached site</span></span>
+<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a><span class="co">    #   extra-preview-labels: '["preview:tracked-changes"]' # JSON array string of additional labels that trigger preview rebuilds</span></span>
+<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-render-warning: false      # annotate render warnings without failing (default true fails)</span></span>
+<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a><span class="co">    #   allow-render-warnings: |           # regexes for known-benign render warnings</span></span>
+<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a><span class="co">    #     downlit and xml2 packages</span></span>
+<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a><span class="co">    #   post-build-command: python3 tools/check_site.py --site "$OUTPUT_DIR"  # run site checks in this job</span></span>
+<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a><span class="co">    #   forbid-log-patterns: |             # fail on specific forbidden substrings in render log</span></span>
+<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a><span class="co">    #     doesn't match any files or folders</span></span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timezone: America/Los_Angeles     # export TZ for the render (e.g. for date: last-modified)</span></span>
+<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   timeout-minutes: 90                # raise the 45-minute render cap for a site that renders slowly</span></span>
+<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #   detect-changed-chapters: true      # expose which chapters differ from the deployed render</span></span>
+<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #   changed-chapters-banner: true      # and list them on the preview home page</span></span>
+<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a><span class="co">    #   highlight-changes: true            # and highlight modified/added text in rendered chapters</span></span>
+<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a><span class="co">    #   changed-chapters-glob: 'chapters/*.html'</span></span>
+<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deployed-branch: gh-pages</span></span>
+<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a><span class="co">    #   deployed-subdir: ''                # set when gh-pages nests the site under a prefix</span></span>
+<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a><span class="co">    #   banner-index: index.html</span></span>
+<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a><span class="co">    #   changed-chapters-normalize-patterns: |   # blank anything else that changes every render</span></span>
+<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a><span class="co">    #     build-[0-9a-f]+</span></span>
+<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a><span class="co">    #   max-elements-for-pairwise: '500'   # cap candidate elements to avoid quadratic diffing</span></span>
+<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prune-unchanged-pages: true        # upload only the pages that differ from the published site</span></span>
+<span id="cb1-76"><a href="#cb1-76" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prune-keep-pages: chapters/dependency-tree.html   # keep a page whose data file changed but whose HTML did not</span></span>
+<span id="cb1-77"><a href="#cb1-77" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes: true         # generate Word DOCX with tracked changes against published render</span></span>
+<span id="cb1-78"><a href="#cb1-78" aria-hidden="true" tabindex="-1"></a><span class="co">    #   docx-tracked-changes-glob: 'chapters/*.docx'</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/preview.yml"><code>examples/preview.yml</code></a> for the full caller stub.</p>
 </section>
 <section id="partial-adoption-for-bespoke-builds" class="level2">
