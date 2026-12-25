@@ -2298,11 +2298,20 @@ No code changed since the last review; the prior verdict still stands." \
 
 # gha#2871: a review of a comment-only commit says "no code changed" about the
 # commit it read. That one pattern is set aside only when the review-data
-# payload names the head as commit_sha and sets new_commits to NON_CODE;
-# wording alone never excuses it, and reviews that saw no diff still fail.
+# payload sets new_commits to NON_CODE and lists in new_commits_read one sha
+# per unreviewed commit, the head among them. commit_sha is filled in by the
+# prompt's template, so it is no evidence; wording alone never excuses the
+# pattern, and reviews that saw no diff still fail.
+# Each failing case below breaks exactly one condition of
+# _payload_declares_non_code_head and keeps the rest true.
 LDS4310_HEAD="401fa2cdcb3094e97eff3f6e6c2d9cc2dac0f5db"
+OTHER_SHA="0123456789abcdef0123456789abcdef01234567"
+nc_payload() {
+  # $1: the extra fields after "findings": [], with their leading comma.
+  printf '<!-- review-data: {"schema_version": "1.1", "commit_sha": "%s", "verdict": "CLEAN", "findings": []%s} -->' "$LDS4310_HEAD" "$1"
+}
+NON_CODE_PAYLOAD="$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"$LDS4310_HEAD\"]")"
 LDS4310_PAYLOAD="<!-- review-data: {\"schema_version\": \"1.0\", \"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": []} -->"
-NON_CODE_PAYLOAD="<!-- review-data: {\"schema_version\": \"1.1\", \"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->"
 LDS4310_TEXT="### Prior findings
 
 None. The prior CLEAN verdict still stands, because this commit changes only a comment and the comment is accurate.
@@ -2310,40 +2319,78 @@ None. The prior CLEAN verdict still stands, because this commit changes only a c
 ### Verdict
 
 **No blocking issues.** I did not rerun the tests, because no code changed. I did not check mergeability."
-run_test "'no code changed' with new_commits NON_CODE naming the head stays clean (gha#2871, lds#4310)" "$LDS4310_TEXT
+NO_CODE_VERDICT="### Verdict
+
+**No blocking issues.** No code changed."
+
+run_test "'no code changed' with NON_CODE and the head in new_commits_read stays clean (gha#2871, lds#4310)" "$LDS4310_TEXT
 
 $NON_CODE_PAYLOAD" \
 "true" "ready-for-merge" "1" "$LDS4310_HEAD"
+
+run_test "NON_CODE listing both of two unreviewed commits stays clean (gha#2871)" "$NO_CODE_VERDICT
+
+$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"$OTHER_SHA\", \"$LDS4310_HEAD\"]")" \
+"true" "ready-for-merge" "2" "$LDS4310_HEAD"
 
 run_test "lds#4310's own review, whose payload sets no new_commits, still fails closed (gha#2871)" "$LDS4310_TEXT
 
 $LDS4310_PAYLOAD" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
-run_test "new_commits CODE does not excuse 'no code changed' (gha#2871)" "### Verdict
+run_test "new_commits CODE does not excuse 'no code changed' (gha#2871)" "$NO_CODE_VERDICT
 
-**No blocking issues.** I did not rerun the tests, because no code changed.
-
-<!-- review-data: {\"schema_version\": \"1.1\", \"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"CODE\"} -->" \
+$(nc_payload ", \"new_commits\": \"CODE\", \"new_commits_read\": [\"$LDS4310_HEAD\"]")" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
-run_test "new_commits NON_CODE without a head to match still fails closed (gha#2871)" "### Verdict
+run_test "NON_CODE with no new_commits_read still fails closed (gha#2871)" "$NO_CODE_VERDICT
 
-**No blocking issues.** No code changed.
+$(nc_payload ", \"new_commits\": \"NON_CODE\"")" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "NON_CODE over zero commits read, 'no code changed since the last review', fails closed (gha#2871, gha#965)" "### Verdict
+
+**No blocking issues.** No code changed since the last review.
+
+$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": []")" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "NON_CODE listing fewer commits than are unreviewed fails closed (gha#2871)" "$NO_CODE_VERDICT
+
+$NON_CODE_PAYLOAD" \
+"false" "unreviewed-commits-skipped" "2" "$LDS4310_HEAD"
+
+run_test "NON_CODE listing more commits than are unreviewed fails closed (gha#2871)" "$NO_CODE_VERDICT
+
+$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"$OTHER_SHA\", \"$LDS4310_HEAD\"]")" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "NON_CODE listing commits that do not include the head fails closed (gha#2871)" "$NO_CODE_VERDICT
+
+$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"$OTHER_SHA\"]")" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "NON_CODE listing the head twice, at two lengths, fails closed (gha#2871)" "$NO_CODE_VERDICT
+
+$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"$LDS4310_HEAD\", \"${LDS4310_HEAD:0:7}\"]")" \
+"false" "unreviewed-commits-skipped" "2" "$LDS4310_HEAD"
+
+run_test "NON_CODE listing an empty sha fails closed (gha#2871)" "$NO_CODE_VERDICT
+
+$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"\"]")" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "NON_CODE listing a non-string fails closed (gha#2871)" "$NO_CODE_VERDICT
+
+$(nc_payload ", \"new_commits\": \"NON_CODE\", \"new_commits_read\": [7]")" \
+"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
+
+run_test "NON_CODE with no head to match still fails closed (gha#2871)" "$NO_CODE_VERDICT
 
 $NON_CODE_PAYLOAD" \
 "false" "unreviewed-commits-skipped" "1" ""
 
-run_test "new_commits NON_CODE with only a 'Reviewed commit:' line, no commit_sha, still fails closed (gha#2871)" "### Verdict
-
-**No blocking issues.** No code changed.
-
-Reviewed commit: $LDS4310_HEAD
-
-<!-- review-data: {\"schema_version\": \"1.1\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->" \
-"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
-
-run_test "new_commits NON_CODE does not excuse 'no new diff' (gha#2871)" "### Verdict
+run_test "NON_CODE does not excuse 'no new diff' (gha#2871)" "### Verdict
 
 **No blocking issues.** No new diff exists since the last round.
 
@@ -2357,18 +2404,9 @@ run_test "A described comment-only commit without new_commits still fails closed
 $LDS4310_PAYLOAD" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
-run_test "new_commits NON_CODE in data with no schema_version still fails closed (gha#2871)" "### Verdict
+run_test "NON_CODE in data with no schema_version still fails closed (gha#2871)" "$NO_CODE_VERDICT
 
-**No blocking issues.** No code changed.
-
-<!-- review-data: {\"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->" \
-"false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
-
-run_test "new_commits NON_CODE naming another commit still fails closed (gha#2871)" "### Verdict
-
-**No blocking issues.** No code changed.
-
-<!-- review-data: {\"schema_version\": \"1.1\", \"commit_sha\": \"0123456789abcdef0123456789abcdef01234567\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\"} -->" \
+<!-- review-data: {\"commit_sha\": \"$LDS4310_HEAD\", \"verdict\": \"CLEAN\", \"findings\": [], \"new_commits\": \"NON_CODE\", \"new_commits_read\": [\"$LDS4310_HEAD\"]} -->" \
 "false" "unreviewed-commits-skipped" "1" "$LDS4310_HEAD"
 
 run_test "Unreviewed commits with payload CLEAN but text 'no new diff' fails closed (gha#965)" "### Verdict

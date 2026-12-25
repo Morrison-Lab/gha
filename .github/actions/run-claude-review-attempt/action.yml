@@ -986,9 +986,10 @@ runs:
           "SETTLED" when every earlier finding is fixed or answered at this head and you checked each one,
           or "UNSETTLED" when any earlier finding is still open or you did not re-check it.
           An "UNSETTLED" review is not clean, whatever its verdict says.
-          You may add `"new_commits": "NON_CODE"` when you read the diff of every commit since the last reviewed one
-          and each changes only comments, documentation, prose or whitespace, and `"CODE"` otherwise.
-          Without `"NON_CODE"`, a review that says "no code changed" while unreviewed commits exist is not clean.
+          You may add `"new_commits": "NON_CODE"` when at least one commit landed since the last reviewed one,
+          you read the diff of each, and each changes only comments, documentation, prose or whitespace, and `"CODE"` otherwise.
+          With `"NON_CODE"`, also add `"new_commits_read"`: a list of the SHA of each commit whose diff you read, one per commit, the head included.
+          Without both, or when the list does not hold every commit since the last reviewed one, a review that says "no code changed" while unreviewed commits exist is not clean.
           Every schema `1.1` payload requires distinct `detailed_assessment` and `holistic_assessment`
           fields with at least six distinct words each.
           The detailed assessment names a changed path, failure mode, or concrete defect.

@@ -45,7 +45,12 @@
     "new_commits": {
       "type": "string",
       "enum": ["CODE", "NON_CODE"],
-      "description": "Optional. NON_CODE only when you read the diff of every commit since the last reviewed one and each changes only comments, documentation, prose or whitespace; CODE otherwise."
+      "description": "Optional. NON_CODE only when at least one commit landed since the last reviewed one, you read the diff of each, and each changes only comments, documentation, prose or whitespace; CODE otherwise."
+    },
+    "new_commits_read": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[0-9a-fA-F]{7,40}$"},
+      "description": "With new_commits NON_CODE: the SHA of each commit since the last reviewed one whose diff you read, one per commit, the head included."
     },
     "detailed_assessment": {
       "type": "string",

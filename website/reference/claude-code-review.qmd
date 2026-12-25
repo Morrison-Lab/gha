@@ -220,11 +220,12 @@ fails the gate whatever the field says.
 
 A clean verdict that says "no code changed"
 while commits since the last review are unreviewed also fails the gate,
-unless the review data names the head as `commit_sha`
-and sets `new_commits` to `NON_CODE`.
-The reviewer sets that only after reading each new commit's diff
-and finding it changes only comments, documentation, prose, or whitespace
+unless the review data sets `new_commits` to `NON_CODE`
+and lists in `new_commits_read` one SHA for each unreviewed commit, the head among them
 ([gha#2871](https://github.com/Morrison-Lab/gha/issues/2871)).
+The gate checks only that list against the commit count and the head.
+That each listed commit changes only comments, documentation, prose, or whitespace
+is the reviewer's own claim, which the gate cannot check.
 
 | Result | What it attests |
 | ------ | --------------- |

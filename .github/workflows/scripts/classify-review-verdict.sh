@@ -108,20 +108,34 @@ _VERDICT_HEADING_RE = re.compile(r'^[ \t]*#{1,6}[ \t]+(\*\*)?verdict\b', re.IGNO
 # a regex over the text let a description of any commit, a negated one, or a
 # "comment-stripping function" excuse it. So the reviewer states the answer in
 # the review-data payload, as for prior_findings (gha#2528): only a payload
-# that names the head commit as commit_sha and sets new_commits to NON_CODE
-# sets that one pattern aside. Every other no-diff pattern, and "no code
-# changed" in a review without both, still fails closed.
+# that sets new_commits to NON_CODE and lists, in new_commits_read, one sha per
+# unreviewed commit, the head among them, sets that one pattern aside.
+# commit_sha alone is no evidence, since the prompt's template fills it in, and
+# a NON_CODE claim over zero commits read is the empty range gha#965 fails.
+# Every other no-diff pattern, and "no code changed" in any other review,
+# still fails closed.
+_SHA_RE = re.compile(r"[0-9a-f]{7,40}")
+
+
 def _payload_declares_non_code_head(head_clean):
     if not isinstance(payload, dict) or "schema_version" not in payload:
         return False
     declared = payload.get("new_commits")
     if not isinstance(declared, str) or declared.strip().upper() != "NON_CODE":
         return False
-    sha = payload.get("commit_sha")
-    if not isinstance(sha, str) or not head_clean:
+    read = payload.get("new_commits_read")
+    if not isinstance(read, list) or not all(isinstance(s, str) for s in read):
         return False
-    sha = sha.strip().lower()
-    return bool(re.fullmatch(r"[0-9a-f]{7,40}", sha)) and head_clean.lower().startswith(sha)
+    shas = [s.strip().lower() for s in read]
+    if not all(_SHA_RE.fullmatch(s) for s in shas):
+        return False
+    # A sha listed twice, even at two lengths, counts one commit twice.
+    if any(i != j and b.startswith(a) for i, a in enumerate(shas) for j, b in enumerate(shas)):
+        return False
+    if len(shas) != unreviewed_commits:
+        return False
+    head = head_clean.lower()
+    return any(head.startswith(s) for s in shas)
 
 
 def _has_no_diff_claim(non_code_head=False):
