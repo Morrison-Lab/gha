@@ -125,7 +125,7 @@ A new check also has to appear in these lists, or CI fails (gha#1264):
   A new content check's job goes in `.github/workflows/_selftest-content-checks-2.yml`,
   since `_selftest-content-checks.yml` is nearly at GitHub's 500 KB workflow file limit (gha#2891).
   GitHub starts no job of a file over the limit, and the pull request still looks green (gha#1863).
-  `audit_workflow_size.py` fails a file over it, from the small `_selftest-workflow-size.yml`, since a file over the limit cannot report itself;
+  `audit_workflow_size.py` fails a file over the limit, from the small `_selftest-workflow-size.yml`, since a file over the limit cannot report itself;
   when one fills up, start the next file and list its name in `slide-major-tag.yml`.
 
 Give the example stub `permissions: {}` for the workflow and the called workflow's own grant on the job, usually `contents: read`.

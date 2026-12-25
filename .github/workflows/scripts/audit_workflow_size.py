@@ -19,7 +19,9 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "check-common"))
 
+import diffscope  # noqa: E402
 from workflow_discovery import Discovery, require_workflows, skip_if_restored  # noqa: E402
 
 LIMIT_BYTES = 512_000
@@ -45,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     found = oversized(paths)
     for path, size in found:
         print(
-            f"::error file={path}::{path.name} is {size:,} bytes, over GitHub's {LIMIT_BYTES:,}-byte "
+            f"::error file={diffscope.escape_property(path)}::{path.name} is {size:,} bytes, over GitHub's {LIMIT_BYTES:,}-byte "
             "workflow file limit, so none of its jobs will start. Fix: move some of its jobs to another workflow file."
         )
     largest = max(paths, key=lambda path: path.stat().st_size)
