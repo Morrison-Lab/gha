@@ -1159,10 +1159,18 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest check-removed-content/tests/ -v
+      # The PR body, as check-removed-content.yml passes it to its callers, so a
+      # `removed-content-ok:` line in this repo's own PRs is read (gha#2822).
+      # The token lets a re-run read the current body (gha#2462). It is set on
+      # this step alone: the unit tests above would read this PR's body too,
+      # and one that holds the marker passes cases meant to fail.
       - name: Check this PR's removed lines (warn only)
+        env:
+          PR_BODY_TOKEN: ${{ github.token }}
         uses: ./check-removed-content
         with:
           fail: 'false'
+          pr-body: ${{ github.event.pull_request.body }}
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
   # check-source-credits is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-source-credits@v3` does not resolve until

@@ -10,9 +10,12 @@ description: >-
   a line reworded by the resolution (a close near-twin new to the merge in
   the same file) is not reported either, nor is a line of four or more words
   that another parent rewrote at the same place by inserting one run of
-  words with no negation in it. Warn-only by default: the
-  report goes to the job summary, with one warning annotation per affected
-  merge.
+  words with no negation in it, nor is a line both sides rewrote when the
+  merge's line is the word-by-word merge of the two versions (unless a side
+  also added or removed a line next to it, or renamed the file). A
+  `merge-drop-ok: <merge sha> <reason>` line in a commit message allows that
+  merge's drops. Warn-only by default: the report goes to the job summary,
+  with one warning annotation per affected merge.
 inputs:
   python-version:
     description: Python version to set up.

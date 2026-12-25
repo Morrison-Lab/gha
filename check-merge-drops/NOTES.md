@@ -61,3 +61,36 @@ A section moved to a page of its own goes up a level.
 while one that moved up was reported as lost (Morrison-Lab/rme#1632).
 `heading_as_level_one` makes both directions pass.
 `test_heading_text_in_a_sentence_does_not_hide_a_dropped_heading` pins that prose with the same words does not stand in for the heading.
+
+**When both sides rewrote one line, the check merges the two versions itself.**
+On Morrison-Lab/rme#1631 a branch computed typed numbers in inline R while `main` added a link to the same line,
+and the merge was reported as a drop (gha#2844).
+The rewording test cannot pass such a line, because the inline code makes the two versions too different.
+`combine_edits` runs `git merge-file` with one word per line,
+and the line passes only when the merge's version of the same base line equals that result.
+Two looser drafts hid real drops, so keep the comparison exact and by line number:
+
+- Searching the merge's line for the added words passed merges that kept one side whole,
+  because those words also stood somewhere else in the kept line
+  (`test_keeping_one_side_whole_is_reported`).
+- Pairing each new line with the most similar old line picked a neighboring row of a list
+  (`test_similar_neighboring_rows_are_not_paired`).
+  It also passed a line whose edit survived in one place and was lost in another
+  (`test_line_lost_in_one_of_two_places_is_reported`).
+
+Position is still a guess when a side rewrote several lines in one hunk and also changed their order.
+An independent review of gha#2844 built such a case by hand:
+the merge gave one row the values of its neighbor, and the check passed it.
+Accept that rare miss rather than adding another pairing rule.
+In the other direction, the check may still report a combined line
+when a side also added or removed a line directly next to it, when a side renamed the file,
+or when no unchanged word stands between the two edits.
+
+The words of the merged line in that pull request are not known, because its branch was rebuilt before the issue was filed.
+The test's lines are modeled on one that the pull request changed (the likelihood ratio statistic).
+
+**Someone can opt a merge out, by naming it in a commit message.**
+`merge-drop-ok:` is read from commit messages rather than from the pull request's description,
+so it also works on a push, on a local run, and in a private repository whose job token cannot read the description.
+A marker covers one merge, never the whole range,
+which `test_marker_covers_only_the_merge_it_names` pins.

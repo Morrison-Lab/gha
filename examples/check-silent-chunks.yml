@@ -1,0 +1,29 @@
+# Copy to .github/workflows/check-silent-chunks.yml in your repo.
+# Diff-scoped check: flags an R or Python chunk a PR adds a line to when
+# readers can see its code but it shows no figure, table, or output, such as
+# a chunk that only assigns.
+# End the chunk with an expression that shows what it made, merge it into the
+# chunk that displays the result, or hide it with include: false.
+# Exempt one with <!-- check-silent-chunks: allow: reason --> on the line
+# before the fence.
+# Warn-only by default.
+# It needs only contents: read, granted on the job.
+name: Check silent chunks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-silent-chunks.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd *.Rmd'                  # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set true to block (defaults to false)
