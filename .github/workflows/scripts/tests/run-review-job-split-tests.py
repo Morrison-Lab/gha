@@ -416,10 +416,66 @@ def check_declared_outputs(
     )
 
 
+def check_attempt_time_limits(review: dict, workflow_path: pathlib.Path) -> None:
+    """gha#2873: a review that hangs must end red, not cancelled.
+
+    A job stopped by its own timeout-minutes ends `cancelled`, which
+    require-review skips as a superseded run. Each attempt step therefore
+    carries a step timeout from its budget step, and a step timeout ends the
+    step `failure` instead. The OpenCode workflow's loop counts against the
+    job timeout it is given, so that value must equal the job's own.
+    """
+    steps = review.get("steps") or []
+    ids = [s.get("id") for s in steps if isinstance(s, dict)]
+    check(
+        bool(ids) and ids[0] == "job-start",
+        "claude-review's first step records the job start (id job-start)",
+    )
+    by_id = {s.get("id"): s for s in steps if isinstance(s, dict)}
+    for attempt, budget in (
+        ("claude-review", "budget-1"),
+        ("claude-review-retry", "budget-2"),
+    ):
+        step = by_id.get(attempt, {})
+        check(
+            budget in ids and attempt in ids and ids.index(budget) < ids.index(attempt),
+            f"step {budget} runs before {attempt}",
+        )
+        check(
+            f"steps.{budget}.outputs.minutes" in str(step.get("timeout-minutes", "")),
+            f"{attempt} takes its timeout-minutes from {budget}",
+        )
+    check(
+        "steps.budget-2.outputs.ok == 'true'"
+        in str(by_id.get("claude-review-retry", {}).get("if", "")),
+        "the retry starts only when budget-2 leaves time for it",
+    )
+
+    opencode_path = workflow_path.with_name("opencode-code-review.yml")
+    if not opencode_path.exists():
+        return
+    opencode = (load_yaml(opencode_path).get("jobs") or {}).get("review") or {}
+    run_step = next(
+        (
+            s
+            for s in opencode.get("steps") or []
+            if isinstance(s, dict) and (s.get("env") or {}).get("JOB_MINUTES")
+        ),
+        {},
+    )
+    check(
+        str((run_step.get("env") or {}).get("JOB_MINUTES"))
+        == str(opencode.get("timeout-minutes")),
+        "opencode-code-review.yml's JOB_MINUTES equals the review job's "
+        "timeout-minutes",
+    )
+
+
 def check_workflow(
     workflow_path: pathlib.Path,
     action_path: pathlib.Path,
     actions_dir: pathlib.Path = pathlib.Path(DEFAULT_ACTIONS_DIR),
+    time_limits: bool = False,
 ) -> int:
     doc = load_yaml(workflow_path)
     jobs = doc.get("jobs") or {}
@@ -1285,6 +1341,11 @@ def check_workflow(
                 job_permissions(df_review).get("checks") == "read",
                 ".github/workflows/claude-review.yml caller grants checks: read",
             )
+
+    # The self-test fixtures are minimal workflows with no attempt steps,
+    # so only the real workflow is held to this.
+    if time_limits:
+        check_attempt_time_limits(review, workflow_path)
 
     if FAILURES:
         print(
@@ -2469,7 +2530,8 @@ def main() -> int:
         die(f"{actions_dir}: no such directory")
     if skip_if_restored(workflow.parent, "review-job-split tests"):
         return 0
-    return check_workflow(workflow, action, actions_dir)
+    time_limits = workflow.resolve() == pathlib.Path(DEFAULT_WORKFLOW).resolve()
+    return check_workflow(workflow, action, actions_dir, time_limits=time_limits)
 
 
 if __name__ == "__main__":
