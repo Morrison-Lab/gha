@@ -169,10 +169,14 @@ jobs:
         run: |
           python3 -m pip install --quiet pyyaml==6.0.3
           python3 .github/workflows/scripts/tests/run-bundle-repo-actions-tests.py
+      # The secrets job in _selftest.yml scans the whole history; here the
+      # scan only has to run, and a full scan took 560 of this job's 600 s
+      # (gha#2896), so it reads the last 200 commits.
       - name: Exercise check-repo-hygiene composite action
         uses: ./check-repo-hygiene
         with:
           fail: 'false'
+          secrets-log-opts: '--max-count=200'
       - name: Stage a junk file
         run: |
           touch .DS_Store

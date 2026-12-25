@@ -32,6 +32,11 @@ inputs:
   secrets-paths-ignore:
     description: Comma/newline-separated Go regex patterns for paths to exempt from secret scanning.
     default: ''
+  secrets-log-opts:
+    description: >-
+      `git log` options that narrow which commits the secret scan reads, passed to check-secrets' `log-opts`.
+      Leave empty to scan the whole history, which is the point of the check.
+    default: ''
   check-non-standard-chars:
     description: Flag non-standard unicode characters, curly quotes, and smart dashes.
     default: 'true'
@@ -106,6 +111,7 @@ runs:
       with:
         config: ${{ inputs.secrets-config }}
         paths-ignore: ${{ inputs.secrets-paths-ignore }}
+        log-opts: ${{ inputs.secrets-log-opts }}
         fail: ${{ contains(inputs.warn-only, 'check-secrets') && 'false' || inputs.fail }}
 
     - name: Check for non-standard characters

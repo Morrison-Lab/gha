@@ -38,6 +38,10 @@ on:
         description: Regex patterns for paths to exempt from secret scanning.
         type: string
         default: ''
+      secrets-log-opts:
+        description: git log options that narrow the commits the secret scan reads; empty scans the whole history.
+        type: string
+        default: ''
       check-non-standard-chars:
         description: Flag non-standard unicode characters, curly quotes, and smart dashes.
         type: boolean
@@ -138,6 +142,7 @@ jobs:
           check-secrets: ${{ inputs.check-secrets }}
           secrets-config: ${{ inputs.secrets-config }}
           secrets-paths-ignore: ${{ inputs.secrets-paths-ignore }}
+          secrets-log-opts: ${{ inputs.secrets-log-opts }}
           check-non-standard-chars: ${{ inputs.check-non-standard-chars }}
           non-standard-chars-extensions: ${{ inputs.non-standard-chars-extensions }}
           check-new-line-breaks: ${{ inputs.check-new-line-breaks }}
