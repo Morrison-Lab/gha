@@ -35,7 +35,7 @@ These chunks are not flagged:
 End the chunk with an expression that shows what it made:
 
 ````markdown
-```{r}
+```{{r}}
 fit <- lm(dist ~ speed, data = cars)
 coef(fit)
 ```
