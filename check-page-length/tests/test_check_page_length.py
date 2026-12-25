@@ -374,6 +374,18 @@ def test_text_beside_a_comment_and_text_it_uncovers_are_flagged(repo, old, new):
     assert comment_edit(repo, old, new) == ["page.qmd"]
 
 
+@pytest.mark.parametrize("new, flagged", [
+    ("See [it](new.qmd#a), <!-- check-x: allow: reason -->\n", []),
+    ("See [it](new.qmd#a), and more. <!-- x -->\n", ["page.qmd"]),
+])
+def test_comment_after_a_line_that_ended_in_a_space(repo, new, flagged):
+    """The space before the comment is not a change to the text (gha#2850)."""
+    page, _ = make_page(repo, 20)
+    page.write_text(COMMENT_PAGE + "\nSee [it](old.qmd#a), \n")
+    assert findings_after(
+        repo, lambda: rewrite(page, "See [it](old.qmd#a), \n", new)) == flagged
+
+
 def test_comment_in_a_new_included_file_is_not_flagged(repo):
     page, _ = make_page(repo, 20)
     rewrite(page, "---\n\n", "---\n\n{{< include _new.qmd >}}\n\n")
