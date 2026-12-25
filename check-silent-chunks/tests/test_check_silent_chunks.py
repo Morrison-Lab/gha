@@ -110,6 +110,7 @@ def test_python_chunk_that_may_show_a_result_passes(body):
     ("r", "#| label: a\n#| echo: false  # hidden\n"),
     ("r", "#| eval: !expr has_data\n"),
     ("r, eval=has_data", ""),
+    ("r, fig.cap=\"a, b\", include=FALSE", ""),
 ])
 def test_hidden_chunk_passes(header, option):
     assert starts(chunk(f"{option}x <- 1", header)) == []
