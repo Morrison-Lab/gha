@@ -20,6 +20,9 @@
 #      checkout's own .git/config is not logged;
 #   9. a home with no git config, and one whose .config is a link, work;
 #  10. action.yml hands the path to the claude-code-action step as HOME.
+#  11. a failed copy of ~/.gitconfig or of an included file falls back to the
+#      real home;
+#  12. when git cannot list the includes, it logs that and keeps the job home.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -153,6 +156,47 @@ print("yes" if ok else "no")
 PY
 )
 check '[ "$wired" = yes ]' "action.yml: the claude-code-action step does not take HOME from steps.home.outputs.path"
+
+# 11. A failed copy falls back to the real home: ~/.gitconfig, and an
+#     included file. A cp shim fails only on the named path.
+real_cp=$(command -v cp)
+real_git=$(command -v git)
+mkdir -p "$tmp/shim"
+cat > "$tmp/shim/cp" << SHIM
+#!/usr/bin/env bash
+[ -n "\${FAIL_CP_MATCH:-}" ] && for a in "\$@"; do case "\$a" in *"\$FAIL_CP_MATCH") exit 1 ;; esac; done
+exec "$real_cp" "\$@"
+SHIM
+cat > "$tmp/shim/git" << SHIM
+#!/usr/bin/env bash
+for a in "\$@"; do [ "\$a" = --show-origin ] && [ -n "\${FAIL_GIT_LIST:-}" ] && exit 1; done
+exec "$real_git" "\$@"
+SHIM
+chmod +x "$tmp/shim/cp" "$tmp/shim/git"
+home="$tmp/failcp-home"
+make_home "$home"
+printf 'x\n' > "$home/dotgit"
+rm "$home/.gitconfig"
+ln -s dotgit "$home/.gitconfig"
+mkdir -p "$tmp/temp-failcp"
+out=$(env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL PATH="$tmp/shim:$PATH" FAIL_CP_MATCH=dotgit HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-failcp" bash "$script" 2> /dev/null)
+check '[ "$out" = "$home" ]' "failed .gitconfig copy: expected the real home, got $out"
+home="$tmp/failinc-home"
+make_home "$home"
+mkdir -p "$home/incdir"
+printf '[core]\n\tpager = less\n' > "$home/incdir/inc-target"
+printf '[include]\n\tpath = ~/inc-link\n' >> "$home/.gitconfig"
+ln -s incdir/inc-target "$home/inc-link"
+mkdir -p "$tmp/temp-failinc"
+out=$(cd "$tmp" && env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL PATH="$tmp/shim:$PATH" FAIL_CP_MATCH=inc-target HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-failinc" bash "$script" 2> /dev/null)
+check '[ "$out" = "$home" ]' "failed include copy: expected the real home, got $out"
+
+# 12. When git cannot list the includes, a log line says they stay shared,
+#     and the job home is still used.
+mkdir -p "$tmp/temp-faillist"
+out=$(cd "$tmp" && env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL PATH="$tmp/shim:$PATH" FAIL_GIT_LIST=1 HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-faillist" bash "$script" 2> "$tmp/faillist-stderr")
+check '[[ "$out" == "$tmp/temp-faillist/"* ]]' "failed include listing: expected the job home, got $out"
+check 'grep -q "could not list the files" "$tmp/faillist-stderr"' "failed include listing: no log line"
 
 # 6. No RUNNER_TEMP: the real home.
 out=$(HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/missing" bash "$script" 2> "$tmp/stderr")

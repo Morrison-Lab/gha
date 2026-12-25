@@ -39,6 +39,10 @@
   For each it prints a plain log line (not a `::notice::`, which would fail the callers' annotation gate) and leaves that file shared.
   The include pass runs `git config` in the job's working directory, the checkout the review reads,
   so an `includeIf` that fires only in another repository is not copied and stays shared.
+- Two kinds of include stop applying in the session, with no log line, because git resolves them against the job home:
+  an `includeIf "gitdir:~/..."`, whose `~` now names the job home, so a checkout under the real home no longer matches,
+  and a relative include that climbs out of the home (`path = ../x`), which now resolves under `RUNNER_TEMP`.
+  The review then runs without that config, which the session guard cannot see as a change.
 - No test can show that the step-level `HOME` reaches the session before the change merges,
   because callers' reviews run `@v3` (see [Testing before a merge](../../../docs/lessons/testing-before-merge.md)).
   After the slide, check a private-runner review's `Give the review session its own git config` step for a `review-home.` path.
