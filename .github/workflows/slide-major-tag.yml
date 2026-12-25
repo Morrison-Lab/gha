@@ -34,7 +34,7 @@ on:
   # Main's push CI. A workflow missing here only delays the slide to the next
   # scheduled run, since the run that does fire reads every check run.
   workflow_run:
-    workflows: [selftest, selftest-content-checks]
+    workflows: [selftest, selftest-content-checks, selftest-content-checks-2]
     types: [completed]
     branches: [main]
   schedule:
