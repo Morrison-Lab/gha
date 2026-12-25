@@ -2,7 +2,7 @@ name: Check slide overflow
 description: >-
   Open each reveal.js deck (`*-slides.html`) of a built Quarto site in a
   headless browser, show each slide, and report the slides whose content is
-  taller than the frame. A deck with `scrollable: true` lets such a slide
+  taller than the frame or runs past the slide's right edge. A deck with `scrollable: true` lets such a slide
   scroll, so neither the build log nor the static HTML shows it. With
   `baseline-dir`, only slides that newly run past the frame, or grew, are
   reported.

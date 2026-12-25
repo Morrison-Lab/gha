@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // check-one-function-per-file: allow-multiple
 // Open each reveal.js deck of a built Quarto site in a headless browser, show
-// each slide, and report the slides whose content is taller than the frame.
+// each slide, and report the slides whose content is taller than the frame or
+// runs past the slide's right edge.
 //
 // A deck with `scrollable: true` lets such a slide scroll, so nothing in the
 // build or in the static HTML shows that it runs past the screen: only a
@@ -11,7 +12,9 @@
 //
 // A slide's height is the bottom of its lowest child block minus the top of
 // the slide, divided by reveal.js's scale, so it is in the same units as the
-// deck's configured `height`. With `--baseline-dir`, a deck is also measured
+// deck's configured `height`. A formula's own block stays as wide as the slide
+// when the formula does not, so the right edge is read from what is inside each
+// formula, code block, and table, and from images (gha#2879). With `--baseline-dir`, a deck is also measured
 // in that directory (the published site), and only slides that newly overflow,
 // or grew by at least `--growth` pixels, are reported, so a pull request is
 // answerable for what it changed and not for the backlog.
@@ -120,6 +123,24 @@ async function measureAllSlides() {
         tallestBlock = describe(child);
       }
     }
+    const edge = slide.getBoundingClientRect().right;
+    let pastRight = 0;
+    let widestBlock = '';
+    for (const el of slide.querySelectorAll('mjx-container, mjx-container *, pre, pre *, table, img, svg')) {
+      // MathJax's copy for screen readers is laid out, but never shown.
+      if (el.closest('.notes, mjx-assistive-mml')) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      let right = rect.right;
+      // A box that scrolls or clips shows nothing past its own edge.
+      for (let box = el.parentElement; box && box !== slide && right > edge; box = box.parentElement) {
+        if (getComputedStyle(box).overflowX !== 'visible') right = Math.min(right, box.getBoundingClientRect().right);
+      }
+      if (right - edge > pastRight) {
+        pastRight = right - edge;
+        widestBlock = describe(el.closest('mjx-container, pre') ?? el);
+      }
+    }
     // A continuation slide has no heading, so it is named by the first block
     // with an id (a div's label), else by the start of its text; the name is
     // what matches a slide between the pull request's render and the baseline.
@@ -135,6 +156,8 @@ async function measureAllSlides() {
       limit,
       tallest: Math.round(tallest / scale),
       tallestBlock,
+      pastRight: Math.round(pastRight / scale),
+      widestBlock,
     });
   }
   return out;
@@ -160,19 +183,24 @@ async function measureSite(browser, siteDir, decks) {
 async function writeSummary(findings, deckCount, slideCount, baselineDir) {
   const path = process.env.GITHUB_STEP_SUMMARY;
   if (!path) return;
-  const scope = baselineDir ? ' that are new or taller than on the published site' : '';
+  const scope = baselineDir ? ' new or larger than on the published site' : '';
   const lines = [
     '## Slide overflow',
     '',
-    `Measured ${slideCount} slide(s) in ${deckCount} deck(s); ${findings.length} run past the frame${scope}.`,
+    `Measured ${slideCount} slide(s) in ${deckCount} deck(s); ${findings.length} finding(s)${scope}.`,
     '',
   ];
   if (findings.length > 0) {
-    lines.push('| Slide | Title | Height | Was | Tallest block |', '| --- | --- | --- | --- | --- |');
+    lines.push('| Slide | Title | Size | Was | Largest block |', '| --- | --- | --- | --- | --- |');
     for (const f of findings) {
       const where = escapeCell(`${f.deck}#/${f.h}${f.v ? `/${f.v}` : ''}`);
-      const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
       const title = escapeCell(f.title ?? '');
+      if (f.kind === 'width') {
+        const before = f.previousPastRight === null ? '' : `${f.previousPastRight}px`;
+        lines.push(`| ${where} | ${title} | ${f.pastRight}px past the right edge | ${before} | ${escapeCell(f.widestBlock)} |`);
+        continue;
+      }
+      const was = f.previousHeight === null ? '' : `${f.previousHeight}px`;
       const block = escapeCell(f.tallestBlock ?? '');
       lines.push(`| ${where} | ${title} | ${f.height}px / ${f.limit}px | ${was} | ${block} ${f.tallest}px |`);
     }
@@ -233,7 +261,7 @@ async function main() {
     growth: args.growth,
   });
   for (const f of findings) {
-    console.log(`::${level} file=${escapeProperty(f.deck)},title=Slide taller than the screen::${formatFinding(f)}`);
+    console.log(`::${level} file=${escapeProperty(f.deck)},title=Slide ${f.kind === 'width' ? 'wider' : 'taller'} than the screen::${formatFinding(f)}`);
   }
 
   const slideCount = Object.values(current.measured).reduce((n, s) => n + s.length, 0);

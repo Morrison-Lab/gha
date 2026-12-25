@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Writes a two-deck fixture site for check-slide-overflow into "$1".
+# Writes a three-deck fixture site for check-slide-overflow into "$1".
 # The decks carry a small stand-in for the reveal.js API (getSlides, slide,
 # getIndices, getScale, getConfig, isReady), so the check runs without
 # reveal.js itself. tall-slides.html has one slide 1000px tall in a 700px
-# frame; short-slides.html has none.
+# frame; short-slides.html has none. In wide-slides.html, one slide has a formula
+# 1400px wide in a 1050px slide. Its other slide has content as wide that nobody
+# sees cut off: code in a box that scrolls, MathJax's copy for screen readers,
+# and a speaker note.
 set -euo pipefail
 out="${1:?usage: make-fixture.sh <dir>}"
 mkdir -p "$out/chapters"
@@ -30,5 +33,10 @@ deck '<section><h2>Fits</h2><div style="height:300px">short</div></section><sect
   > "$out/chapters/tall-slides.html"
 deck '<section><h2>Fits</h2><div style="height:300px">short</div></section>' \
   > "$out/chapters/short-slides.html"
+formula='<mjx-container style="display:block"><mjx-math style="display:inline-block;width:1400px;height:40px">x</mjx-math></mjx-container>'
+assistive='<mjx-container style="display:block;position:relative"><mjx-assistive-mml style="position:absolute;clip:rect(1px,1px,1px,1px);width:1400px;height:40px">x</mjx-assistive-mml></mjx-container>'
+code='<div class="sourceCode"><pre style="overflow:auto"><code style="display:block;width:1400px">long</code></pre></div>'
+deck "<section><h2>Too wide</h2>$formula</section><section><h2>Not cut off</h2>$code$assistive<aside class=\"notes\"><pre style=\"width:1400px\">note</pre></aside></section>" \
+  > "$out/chapters/wide-slides.html"
 # A page that is not a deck must be ignored.
 printf '<!doctype html><html><body><div style="height:3000px">page</div></body></html>\n' > "$out/chapters/tall.html"
