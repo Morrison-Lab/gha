@@ -20,6 +20,13 @@ name: Bump dev version (reusable)
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
       description-path:
         description: Path to the DESCRIPTION file to bump.
         type: string
@@ -87,7 +94,7 @@ jobs:
     if: >-
       github.event_name != 'push' ||
       !contains(github.event.head_commit.message, '[skip bump-dev-version]')
-    runs-on: ${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: write
@@ -184,7 +191,10 @@ jobs:
           # putting the token in the remote URL.
           token: ${{ secrets.WORKFLOW_TOKEN || github.token }}
 
+      # The lab's self-hosted runners have R already, and no sudo, which
+      # setup-r needs.
       - name: Set up R
+        if: runner.environment != 'self-hosted'
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
 
       - name: Bump the dev version
