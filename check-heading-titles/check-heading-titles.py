@@ -4,6 +4,7 @@ r"""
 Flag a clickbait heading: a question, or a phrase that starts with an
 interrogative word; or a heading that is only a prepositional phrase. Also flag
 a theorem-type div's title that breaks the PDF build, and a link in a div's title.
+List, without failing, the titles that hold the word "and".
 
 The lab's rule (Ezra, 2026-11-03, after lds headings such as "What the
 coefficients mean", "Fitting: where the cost comes from" and "How sure are the
@@ -48,6 +49,10 @@ Flagged, in a heading the diff adds:
   citation are not counted. Neither are a reference-style link, raw HTML, or a
   title inside a further div nested in the titled one.
 
+Listed for review, and never a failure: a heading or div title that holds the
+word "and", which often means two topics (psw, "Give each heading one topic").
+The list goes to the log and the job summary (``and_titles.py``, psw#803).
+
 Also flagged, by the same rules: the title of a fenced div or callout,
 which is a heading written inside the div (the ``####`` line that opens a
 definition, example or exercise) or a ``title="..."`` attribute on the div's
@@ -85,7 +90,10 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import and_titles  # noqa: E402
 import diffscope  # noqa: E402
+from title_words import INTERROGATIVES, PREPOSITIONS  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -111,19 +119,11 @@ ods = hl.ods
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
 ALLOW_MARKER = "check-heading-titles: allow"
+# Mutes the review list alone. The name is that of the psw script it came from.
+AND_ALLOW_RE = re.compile(r"<!--\s*check-and-in-titles:\s*allow:\s*\S")
 
-INTERROGATIVES = ("who", "whom", "whose", "what", "when", "where", "why",
-                  "how", "which")
 START_RE = re.compile(r"^[\"'(\[*_\s]*(" + "|".join(INTERROGATIVES) + r")\b",
                       re.IGNORECASE)
-PREPOSITIONS = ("about", "above", "across", "after", "against", "along",
-                "among", "around", "at", "before", "behind", "below",
-                "beneath", "beside", "between", "beyond", "by", "despite",
-                "during", "except", "for", "from", "in", "inside", "into",
-                "near", "of", "off", "on", "onto", "outside", "over",
-                "per", "since", "through", "throughout", "to", "toward",
-                "towards", "under", "underneath", "unlike", "until", "upon",
-                "via", "with", "within", "without")
 # A space must follow, so a hyphenated compound ("In-sample error",
 # "Out-of-bag error") and a longer word ("Overfitting") pass. "At most" and
 # "at least" are quantifiers ("At most one root"), not prepositions.
@@ -379,10 +379,31 @@ def scan_file(path: str, root: str) -> List[Finding]:
     return found
 
 
+def titles_with_and(path: str, root: str) -> List[and_titles.AndTitle]:
+    """The headings and div titles in ``path`` that hold "and", for review."""
+    lines = hl.read_lines(path) or []
+    own = [(h.line, h.text) for h, is_own in hl.scan_headings(path, root) if is_own]
+    out: List[and_titles.AndTitle] = []
+    for line, text in own + div_titles(path) + div_names(path):
+        if ALLOW_MARKER in lines[line - 1] or AND_ALLOW_RE.search(lines[line - 1]):
+            continue
+        title = hl.ATTR_RE.sub("", text).strip()
+        verdict = and_titles.classify(prose_of(title))
+        if verdict:
+            out.append(and_titles.AndTitle(path, line, title, *verdict))
+    return out
+
+
+def prose_of(title: str) -> str:
+    """``title`` with an ``x`` for each code or math span, and no link targets."""
+    return diffscope.strip_links(MATH_SPAN_RE.sub("x", re.sub(r"`[^`]*`", "x", title)))
+
+
 class Report(NamedTuple):
     findings: List[Finding]
     files: int
     skipped: bool
+    with_and: List[and_titles.AndTitle] = []
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
@@ -410,7 +431,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         linked = linked_lines(diff)
     kept: List[Finding] = []
     seen: Set[Tuple[str, int, str]] = set()
+    with_and: List[and_titles.AndTitle] = []
     for rel in sorted(files):
+        with_and.extend(t for t in titles_with_and(rel, root)
+                        if whole_tree or t.line in keep.get(rel, set()))
         for f in scan_file(rel, root):
             key = (rel, f.line, f.kind)
             if key in seen:
@@ -420,7 +444,17 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                 continue
             seen.add(key)
             kept.append(Finding(rel, f.line, f.kind, f.message))
-    return Report(kept, len(files), False)
+    return Report(kept, len(files), False, with_and)
+
+
+def list_titles_with_and(titles: List[and_titles.AndTitle]) -> None:
+    """Write the review list to the log and, in a workflow, the job summary."""
+    for line in and_titles.report_lines(titles):
+        print(line)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write(and_titles.summary_section(titles))
 
 
 def main() -> int:
@@ -442,6 +476,7 @@ def main() -> int:
 
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.files} file(s) (scope: {scope}).")
+    list_titles_with_and(report.with_and)
     severity = "error" if fail else "warning"
     for f in report.findings:
         print(f"::{severity} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")

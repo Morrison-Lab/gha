@@ -325,3 +325,125 @@ def test_only_a_gained_link_is_reported(tmp_path, monkeypatch, before, after, fo
     monkeypatch.chdir(tmp_path)
     report = htt.run_check("HEAD^1", ["*.qmd"], [], False)
     assert [f.kind for f in report.findings] == found
+
+
+# -- the review list of titles that hold "and" ---------------------------------
+
+@pytest.mark.parametrize("title, why", [
+    ("Entailment, and its failure", "comma"),
+    ("In papers and in talks", "and in"),
+    ("A hazard per week AND per year", "and per"),
+    ("Say what changed and why", "and why"),
+    ("Fitting and scoring models", "and scoring"),
+    ("At rest and during exercise", "and during"),
+    ("The bias as a mean and as integrals", "and as"),
+    ("Samples of 1,000 rows, and their summary", "comma"),
+])
+def test_strong_and_titles(title, why):
+    strength, reason = htt.and_titles.classify(title)
+    assert strength == "strong" and why in reason
+
+
+@pytest.mark.parametrize("title", [
+    "Terms and evidence",
+    "Samples, splits, and results",
+    "Means, medians and modes",
+    "Chapters 1,2, and 3",
+    "Fitting and results",
+    "Results and scoring",
+    "King and using",
+    "Inner products and informal proofs",
+    "The union and",
+])
+def test_weak_and_titles(title):
+    assert htt.and_titles.classify(title)[0] == "weak"
+
+
+@pytest.mark.parametrize("title", [
+    "Random variables",
+    "Understanding the operands",
+])
+def test_titles_with_no_and(title):
+    assert htt.and_titles.classify(title) is None
+
+
+@pytest.mark.parametrize("title, listed", [
+    ("The operator `x and y`", False),
+    (r"The event $A \text{ and } B$", False),
+    (r"The event \(A \text{ and } B\)", False),
+    ("The [guide](#terms-and-evidence)", False),
+    ("Costs of $5 and $10", True),
+    ("Terms and [evidence](#def-x)", True),
+])
+def test_and_list_reads_only_prose(tmp_path, title, listed):
+    assert bool(with_and(tmp_path, f"# {title}\n")) is listed
+
+
+def test_a_comma_in_math_is_not_a_comma_in_the_title(tmp_path):
+    (tmp_path / "page.qmd").write_text("# The map $f(x, y)$ and how it bends\n")
+    [found] = htt.titles_with_and(str(tmp_path / "page.qmd"), str(tmp_path))
+    assert found.strength == "strong"
+
+
+def with_and(tmp_path, body):
+    page = tmp_path / "page.qmd"
+    page.write_text(f'---\ntitle: "T"\n---\n\n{body}')
+    return [(t.line, t.title) for t in htt.titles_with_and(str(page), str(tmp_path))]
+
+
+def test_and_list_reads_headings_and_div_titles(tmp_path):
+    body = ("# Terms and evidence {#sec-a}\n\n"
+            "::: {#exm-x}\n#### Entailment, and its failure\n:::\n\n"
+            '::: {.callout-note title="Means and medians"}\n:::\n\n'
+            '::: {#thm-x name="Bias and variance"}\n:::\n')
+    assert with_and(tmp_path, body) == [
+        (5, "Terms and evidence"), (8, "Entailment, and its failure"),
+        (11, "Means and medians"), (14, "Bias and variance")]
+
+
+def test_and_list_skips_what_the_check_does_not_count(tmp_path):
+    (tmp_path / "_sub.qmd").write_text("# Rows and columns\n")
+    body = ("```\n# Terms and evidence\n```\n\n<!-- # Terms and evidence -->\n\n"
+            "# Terms and evidence <!-- check-heading-titles: allow -->\n\n"
+            "# Terms and evidence <!-- check-and-in-titles: allow: one unit -->\n\n"
+            "{{< include _sub.qmd >}}\n\nProse with an and.\n")
+    assert with_and(tmp_path, body) == []
+
+
+def test_the_list_only_mute_keeps_the_other_rules(tmp_path):
+    body = "# What terms and evidence are <!-- check-and-in-titles: allow: one unit -->\n"
+    assert with_and(tmp_path, body) == []
+    assert kinds(tmp_path, body) == [("interrogative", 5)]
+
+
+def run_main(tmp_path, monkeypatch, capsys):
+    """(exit code, log, job summary) of a run on the diff since ``HEAD^1``."""
+    summary = tmp_path / "summary.md"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HTT_BASE_REF", "HEAD^1")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    code = htt.main()
+    return code, capsys.readouterr().out, summary.read_text() if summary.exists() else ""
+
+
+def test_and_list_is_diff_scoped_and_never_fails_or_annotates(tmp_path, monkeypatch, capsys):
+    init_repo(tmp_path, "# Old terms and evidence\n")
+    page = tmp_path / "page.qmd"
+    page.write_text(page.read_text() + "\n# Rows and columns\n\n# Sets | maps, and how they meet\n")
+    git(tmp_path, "commit", "-q", "-am", "add")
+    code, log, summary = run_main(tmp_path, monkeypatch, capsys)
+    assert code == 0
+    assert "::" not in log
+    assert "Old terms" not in log + summary
+    assert log.index("strong: page.qmd:9") < log.index("weak: page.qmd:7")
+    assert "- strong, `page.qmd:9`: Sets | maps, and how they meet (a comma" in summary
+    assert "- weak, `page.qmd:7`: Rows and columns (" in summary
+
+
+def test_no_and_title_writes_no_summary(tmp_path, monkeypatch, capsys):
+    init_repo(tmp_path, "# Old terms and evidence\n")
+    page = tmp_path / "page.qmd"
+    page.write_text(page.read_text() + "\n# Random variables\n")
+    git(tmp_path, "commit", "-q", "-am", "add")
+    code, log, summary = run_main(tmp_path, monkeypatch, capsys)
+    assert code == 0 and summary == "" and "to review" not in log

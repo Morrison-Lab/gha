@@ -8,6 +8,8 @@ description: >-
   and a link in the title of a theorem-type div, data div, proof or callout (Ezra, 2026-12-23).
   The title of a fenced div or callout (a heading inside it, or its title
   attribute) is checked too. Code fences and comments are not counted.
+  Lists each title that holds the word "and" in the job summary and the log,
+  without failing (psw#803).
   Fails by default.
 inputs:
   python-version:

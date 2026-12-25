@@ -286,6 +286,32 @@ def test_a_check_can_tell_that_the_bundle_runs_it(tmp_path, monkeypatch):
     assert rcc.run(rcc.Check("check-x", script, {}), {}) == 0
 
 
+@pytest.mark.parametrize("rows_file", [None, "", "rows.md"])
+def test_a_checks_own_summary_section_follows_the_result_table(tmp_path, monkeypatch, rows_file):
+    names = ("check-a", "check-b")
+    for name in names:
+        script = tmp_path / f"{name}.py"
+        script.write_text(
+            "import os\n"
+            "with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:\n"
+            f"    handle.write('### Section of {name}\\n\\n')\n")
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.delenv("RUN_CHECK_SUMMARY", raising=False)
+    if rows_file is not None:
+        monkeypatch.setenv("RUN_CHECK_SUMMARY", rows_file and str(tmp_path / rows_file))
+    runs = [(rcc.Check(name, tmp_path / f"{name}.py", {}, {}), {}) for name in names]
+    assert rcc.run_all(runs) == []
+    table = ("| Check | Result | Exit code |\n| --- | --- | --- |\n"
+             "| check-a | pass | 0 |\n| check-b | pass | 0 |\n")
+    sections = "\n### Section of check-a\n\n### Section of check-b\n\n"
+    if rows_file:
+        assert (tmp_path / rows_file).read_text() == table
+        assert summary.read_text() == sections
+    else:
+        assert summary.read_text() == table + sections
+
+
 def test_a_whole_tree_by_default_check_is_diff_scoped(tmp_path):
     text = UNIFORM.replace("  whole-tree:\n    default: 'false'\n",
                            "  diff-scoped:\n    default: 'false'\n").replace(
