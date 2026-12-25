@@ -5,3 +5,5 @@
   passing.
   Such pages are now compared as top-level pages, Home still is not, and a
   site with only one of the two lists is not held to it.
+  A site that lists a top-level page in one list on purpose names it in the
+  `ignore` input.
