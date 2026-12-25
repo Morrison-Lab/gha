@@ -36,6 +36,17 @@ finding) and 2 (refused).
 A real finding outranks an incomplete run, since the finding is actionable
 now.
 
+**`lint-qmd` runs here too, on the `.qmd` files the branch changes
+(gha#2882).**
+CI's `lint-qmd` job lints every tracked `.qmd` with markdownlint, MD013 at
+80 columns, and the wrapper used to leave it to CI, so an author learned of a
+long line only from a red run.
+It is a whole-file lint rather than a diff-scoped one, and `main` is already
+clean under CI, so the changed files are the only ones that can newly fail.
+With no `.qmd` changed it passes without needing node at all.
+Otherwise it needs node and `npm install` in `lint-qmd/`, and without them it
+is unavailable (exit 3), like `check-typos` without its binary.
+
 26 assertions across 16 cases.
 Nine mutations are confirmed to turn a named case red: dropping the dirty
 guard, narrowing the status scan to `--untracked-files=no`, dropping the
