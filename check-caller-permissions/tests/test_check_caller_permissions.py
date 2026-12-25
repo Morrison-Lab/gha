@@ -191,6 +191,49 @@ def test_source_label_names_the_pinned_ref_when_fetching():
     assert ccp.source_label("v3", None) == "v3 on raw.githubusercontent.com"
 
 
+@pytest.mark.parametrize("runs_on, want", [
+    ("ubuntu-latest", []),
+    ("ubuntu-24.04-arm", []),
+    (["macos-15"], []),
+    ("macos-latest-xlarge", []),
+    ("windows-11-arm", []),
+    ("private-runner", ["private-runner"]),
+    ("macos-mini", ["macos-mini"]),
+    (["self-hosted", "linux"], ["self-hosted", "linux"]),
+    ({"group": "big", "labels": "self-hosted"}, ["self-hosted"]),
+    ({"group": "big"}, []),
+    ("${{ vars.CI_RUNNER || 'ubuntu-latest' }}", ["vars.CI_RUNNER"]),
+    ("${{ vars.CI_RUNNER_HEAVY || 'ubuntu-latest' }}", ["vars.CI_RUNNER_HEAVY"]),
+    ("${{ (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}", []),
+    ("${{ fromJSON('[\"self-hosted\"]') }}", ["self-hosted"]),
+    ("${{ matrix.os }}", []),
+    ("${{ inputs.runs-on }}", []),
+    (None, []),
+])
+def test_self_hosted(runs_on, want):
+    assert ccp.self_hosted(runs_on) == want
+
+
+# The caller Morrison-Lab/ai-config#4744 reports: copied from a private repository.
+COPIED = caller(FULL) + "    with:\n      runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}\n"
+
+
+@pytest.mark.parametrize("public, fail, want", [
+    ("true", "true", 1), ("true", "false", 0), ("false", "true", 0), ("", "true", 0),
+])
+def test_main_flags_a_copied_runner_only_in_a_public_repository(monkeypatch, tree, capsys, public, fail, want):
+    monkeypatch.setenv("CCP_PUBLIC", public)
+    assert _main(monkeypatch, tree, COPIED, CCP_FAIL=fail) == want
+    assert ("vars.CI_RUNNER" in capsys.readouterr().err) == (public == "true")
+
+
+def test_a_job_level_label_is_read_too(monkeypatch, tree, capsys):
+    monkeypatch.setenv("CCP_PUBLIC", "true")
+    text = "on: push\njobs:\n  build:\n    runs-on: private-runner\n    steps: []\n"
+    assert _main(monkeypatch, tree, text) == 1
+    assert "job 'build'" in capsys.readouterr().err
+
+
 def test_main_missing_callee_fails_closed(monkeypatch, tree):
     gha, _ = tree
     (gha / ".github" / "workflows" / "c.yml").unlink()

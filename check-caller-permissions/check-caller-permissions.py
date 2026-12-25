@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
-"""Fail when a workflow calls a gha reusable workflow without the permissions it needs.
+"""Fail when a workflow calls a gha reusable workflow without the permissions it needs,
+or when a public repository's workflow names a self-hosted runner.
 
 A nested job cannot request more than its caller grants, so a caller that
 omits a permission the reusable workflow asks for fails at startup
@@ -16,8 +17,14 @@ the calling job grants. A caller job with no block takes the workflow-level
 block; with neither, its grant is the repository default, which this check
 cannot see, so that call is reported as unchecked and not as clean.
 
+In a public repository it also reads each job's ``runs-on`` and the ``runs-on``
+input a job passes to a reusable workflow, and fails on a self-hosted runner:
+a pull request from a fork can run any code there (gha#1167). A caller copied
+from a private repository brought ``vars.CI_RUNNER`` along that way
+(Morrison-Lab/ai-config#4744).
+
 Environment: CCP_WORKFLOWS_DIR (default .github/workflows), CCP_FAIL (default
-true), CCP_GHA_DIR (a local gha checkout to read callees from instead of
+true), CCP_PUBLIC (true when the repository is public), CCP_GHA_DIR (a local gha checkout to read callees from instead of
 fetching them, for tests and offline runs). By default each callee is fetched at
 the ref its caller pins; every call's line says where its callee was read from,
 and setting CCP_GHA_DIR prints a warning that the pinned refs are ignored.
@@ -52,6 +59,15 @@ USES_RE = re.compile(
     r"^Morrison-Lab/gha/\.github/workflows/(?P<name>[^/@]+\.ya?ml)@(?P<ref>.+)$",
     re.IGNORECASE,
 )
+# The labels GitHub gives its own runners, such as ubuntu-24.04-arm.
+HOSTED_RE = re.compile(r"^(ubuntu|windows|macos)-(latest|slim|[0-9])[\w.-]*$", re.IGNORECASE)
+# What marks a self-hosted runner inside a ${{ }} expression, whose value is
+# not known here: the label itself, or the variable that holds a private
+# repository's label.
+SELF_HOSTED_RE = re.compile(r"\bself-hosted\b|\bvars\.CI_RUNNER\w*", re.IGNORECASE)
+# An expression that tests the repository's visibility already keeps a public
+# repository off that runner, as gha's own workflows do.
+GUARD_RE = re.compile(r"\brepository\.(private|visibility)\b")
 RAW_URL = "https://raw.githubusercontent.com/Morrison-Lab/gha/{ref}/.github/workflows/{name}"
 # Seconds to wait before each retry of a failed download.
 RETRY_DELAYS = (2, 5, 15)
@@ -127,6 +143,36 @@ def missing_grants(required: dict[str, str], granted: dict[str, str]) -> list[st
     ]
 
 
+def self_hosted(runs_on) -> list[str]:
+    """The self-hosted runners a ``runs-on`` value names, as the text that names them."""
+    if isinstance(runs_on, dict):
+        runs_on = runs_on.get("labels")
+    found = []
+    for label in runs_on if isinstance(runs_on, list) else [runs_on]:
+        if not isinstance(label, str) or not label.strip():
+            continue
+        if "${{" not in label:
+            if not HOSTED_RE.match(label.strip()):
+                found.append(label.strip())
+        elif not GUARD_RE.search(label):
+            found += [m.group(0) for m in SELF_HOSTED_RE.finditer(label)]
+    return found
+
+
+def check_runners(path: pathlib.Path):
+    """Yield an error line for each job in one workflow that names a self-hosted runner."""
+    jobs = load_yaml_str(path.read_text(), str(path)).get("jobs")
+    for job_id, job in sorted((jobs if isinstance(jobs, dict) else {}).items()):
+        if not isinstance(job, dict):
+            continue
+        inputs = job.get("with") if isinstance(job.get("with"), dict) else {}
+        for runner in self_hosted(job.get("runs-on")) + self_hosted(inputs.get("runs-on")):
+            yield (
+                f"{path}: job '{job_id}' names the self-hosted runner '{runner}' in a public "
+                "repository, where a pull request from a fork can run any code on it. "
+                "Drop the runs-on line, or use a GitHub-hosted label such as ubuntu-latest.")
+
+
 def check_workflow(path: pathlib.Path, gha_dir: str | None):
     """Yield (kind, line) for each gha call in one caller workflow."""
     doc = load_yaml_str(path.read_text(), str(path))
@@ -160,7 +206,9 @@ def main() -> int:
     workflows_dir = pathlib.Path(os.environ.get("CCP_WORKFLOWS_DIR", ".github/workflows"))
     fail = os.environ.get("CCP_FAIL", "true").lower() in ("true", "1", "yes")
     gha_dir = os.environ.get("CCP_GHA_DIR") or None
+    public = os.environ.get("CCP_PUBLIC", "false").lower() == "true"
     counts = {"ok": 0, "unchecked": 0, "missing": 0}
+    runners = 0
     if gha_dir:
         print(
             f"::warning::CCP_GHA_DIR={gha_dir} is set, so callees are read from that checkout "
@@ -168,6 +216,9 @@ def main() -> int:
         )
     try:
         for path in require_workflows(workflows_dir):
+            for line in check_runners(path) if public else ():
+                runners += 1
+                print(f"::error::{line}", file=sys.stderr)
             for kind, line in check_workflow(path, gha_dir):
                 counts[kind] += 1
                 if kind == "missing":
@@ -183,7 +234,11 @@ def main() -> int:
         f"Examined {sum(counts.values())} call(s) of gha reusable workflows: "
         f"{counts['ok']} ok, {counts['missing']} missing a grant, {counts['unchecked']} unchecked."
     )
-    return 1 if counts["missing"] and fail else 0
+    print(
+        f"Self-hosted runners named: {runners}." if public
+        else "Runner labels not checked: the repository is not known to be public."
+    )
+    return 1 if (counts["missing"] or runners) and fail else 0
 
 
 if __name__ == "__main__":

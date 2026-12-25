@@ -42,12 +42,39 @@ so use the override for tests and offline runs, not to answer
 (`Morrison-Lab/lds#1468` shows both failures: a grant added because a run against
 `main` reported it missing, and a review finding built on the same run).
 
+## Self-hosted runners in a public repository
+
+In a public repository the check also fails
+on a job that names a self-hosted runner,
+because a pull request from a fork can run any code there
+([#1167](https://github.com/Morrison-Lab/gha/issues/1167)).
+It reads each job's own `runs-on`,
+and the `runs-on` input a job passes to a reusable workflow.
+
+- A plain label fails unless it is one of GitHub's, such as `ubuntu-latest` or `macos-15`.
+- An expression fails when it names `self-hosted` or a `vars.CI_RUNNER` variable.
+  It passes when it also tests `github.event.repository.private` or `.visibility`,
+  as gha's own workflows do.
+- An expression whose value the check cannot see, such as `${{ matrix.os }}`, passes.
+
+**Writers:** when you copy a caller
+from a private repository into a public one,
+drop its `runs-on` line.
+The default already picks the right runner for each.
+
+**Reviewers:** on a pull request to a public repository that adds a workflow,
+read what a `matrix` or another expression in `runs-on` can hold,
+since the check does not.
+Read a visibility test for its direction too:
+the check passes `!github.event.repository.private && vars.CI_RUNNER`,
+which picks the wrong runner.
+
 ## Inputs
 
 | Input          | Type    | Default               | Description |
 | -------------- | ------- | --------------------- | ----------- |
 | `workflows-dir` | string | `'.github/workflows'` | Directory holding the caller workflows. |
-| `fail`         | boolean | `true`                | Fail the workflow when a caller lacks a required grant. Set `false` for warning annotations only. |
+| `fail`         | boolean | `true`                | Fail the workflow when a caller lacks a required grant, or a public repository names a self-hosted runner. Set `false` for warning annotations only. |
 | `python-version` | string | `'3.x'`              | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it. |
 
