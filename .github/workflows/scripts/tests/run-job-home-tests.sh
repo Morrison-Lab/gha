@@ -76,6 +76,22 @@ out=$(env -u GIT_CONFIG_GLOBAL HOME="$home" XDG_CONFIG_HOME="$tmp/xdg" RUNNER_EN
 check '[ -L "$out/.config" ]' "XDG_CONFIG_HOME set: .config should stay a link"
 check 'grep -q "XDG_CONFIG_HOME is set" "$tmp/xdg-stderr"' "XDG_CONFIG_HOME set: no log line"
 
+# 5b. GIT_CONFIG_GLOBAL set: the file it names stays shared, with a log line.
+mkdir -p "$tmp/temp-global"
+out=$(env -u XDG_CONFIG_HOME HOME="$home" GIT_CONFIG_GLOBAL="$home/.gitconfig" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-global" bash "$script" 2> "$tmp/global-stderr")
+check 'grep -q "GIT_CONFIG_GLOBAL is set" "$tmp/global-stderr"' "GIT_CONFIG_GLOBAL set: no log line"
+
+# 5c. A home whose ~/.config is a relative link: the job's .config holds
+#     absolute links into the real directory, so none dangles.
+home="$tmp/relative-home"
+make_home "$home"
+mv "$home/.config" "$home/dotconfig"
+ln -s dotconfig "$home/.config"
+mkdir -p "$tmp/temp-relative"
+out=$(env -u XDG_CONFIG_HOME -u GIT_CONFIG_GLOBAL HOME="$home" RUNNER_ENVIRONMENT=self-hosted RUNNER_TEMP="$tmp/temp-relative" bash "$script")
+check '[ -e "$out/.config/gh" ] && [ -L "$out/.config/gh" ]' "relative ~/.config: .config/gh dangles or is not a link"
+check '[ -f "$out/.config/git/config" ] && [ ! -L "$out/.config/git" ]' "relative ~/.config: .config/git is not a copy"
+
 # 8. An include in ~/.gitconfig, relative and ~/, is copied too, even when it
 #    sits under a linked directory.
 home="$tmp/include-home"
