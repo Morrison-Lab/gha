@@ -63,9 +63,9 @@ def test_two_lists_that_agree_pass(tmp_path):
 
 @pytest.mark.parametrize("old, new, message", [
     ("          - chapters/maps.qmd\n", "",
-     "line=10::chapters/maps.qmd is in the navbar menu 'Sets' but in no sidebar section"),
+     "line=10::chapters/maps.qmd is in the navbar menu 'Sets' but not in the sidebar"),
     ("          - chapters/limits.qmd\n          - text: Another", "          - text: Another",
-     "chapters/limits.qmd is in the sidebar section 'Limits' but in no navbar menu"),
+     "chapters/limits.qmd is in the sidebar section 'Limits' but not in the navbar"),
     ("section: Limits", "section: Limit theorems",
      "is in the sidebar section 'Limit theorems' but in the navbar menu 'Limits'"),
     # The same page in one more section is a page in a section of another name.
@@ -184,6 +184,42 @@ def test_a_byte_order_mark_and_tags_are_read(tmp_path):
 def test_fail_false_warns(tmp_path):
     code, out = run(tmp_path, NAVBAR, NAVS_FAIL="false")
     assert code == 0 and "::warning" in out and "::error" not in out
+
+
+# gha#2861: a page that stands alone in both lists, outside every menu and
+# section, is compared too; Home still is not.
+TOP_NAV = NAVBAR.replace("    right:\n", "      - href: chapters/planar.qmd\n        text: Planar\n    right:\n")
+TOP_SIDE = SIDEBAR + "      - chapters/planar.qmd\n"
+
+
+def test_a_top_level_page_in_both_lists_passes(tmp_path):
+    code, out = run(tmp_path, TOP_NAV + TOP_SIDE)
+    assert code == 0 and "Compared 4 page(s)" in out, out
+
+
+@pytest.mark.parametrize("nav, side, message", [
+    (TOP_NAV, SIDEBAR, "chapters/planar.qmd is at the top level of the navbar but not in the sidebar"),
+    (NAVBAR, TOP_SIDE, "chapters/planar.qmd is at the top level of the sidebar but not in the navbar"),
+    (TOP_NAV, SIDEBAR + "          - chapters/planar.qmd\n",
+     "chapters/planar.qmd is in the sidebar section 'Limits' but at the top level of the navbar"),
+])
+def test_a_top_level_page_that_differs_is_found(tmp_path, nav, side, message):
+    code, out = run(tmp_path, nav + side)
+    assert code == 1 and message in out, out
+    assert out.count("::error") == 1, out
+
+
+def test_home_and_ignored_top_level_pages_are_not_compared(tmp_path):
+    code, out = run(tmp_path, NAVBAR + SIDEBAR.replace("      - index.qmd\n", ""))
+    assert code == 0, out
+    code, out = run(tmp_path, TOP_NAV + SIDEBAR, NAVS_IGNORE="chapters/planar.qmd")
+    assert code == 0, out
+    # A site with a navbar and no sidebar has no second list to compare with.
+    code, out = run(tmp_path, TOP_NAV.replace("      - text: Sets\n        menu:\n          - chapters/sets.qmd\n"
+                                              "          - text: Maps\n            href: chapters/maps.qmd\n", "")
+                    .replace("      - text: Limits\n        menu:\n          - text: \"---\"\n          - chapters/limits.qmd\n"
+                             "          - text: Another site\n            href: https://example.org/a.html\n", ""))
+    assert code == 0 and "Compared 0 page(s)" in out, out
 
 
 def test_declared_defaults_agree():

@@ -43,8 +43,11 @@ It reports:
   since the check cannot tell which pages it lists;
 - a key written twice in one mapping, of which Quarto reads only one.
 
-An entry outside every menu and section, such as Home, is not compared.
-Neither is a link to another site, or a menu separator.
+A page that is in no menu and no section is compared too,
+as a page at the top level (gha#2861).
+Home is not compared, and neither are top-level pages on a site
+that has a navbar but no sidebar, or a sidebar but no navbar.
+A link to another site and a menu separator are not compared either.
 A nested section's pages count under the top section's name.
 The titles that the two lists give one page are not compared.
 A page that one list holds twice, such as in a menu of shortcuts,
