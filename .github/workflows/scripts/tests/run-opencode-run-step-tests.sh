@@ -574,10 +574,11 @@ if ! grep -q 'gha#2873' "$(cat "$tmp/work-nodeadline.txt")/review-error.log"; th
   exit 1
 fi
 
-# gha#2873: the deadline is checked before each retry too. 62 seconds are
-# left at the start and the retry sleep spends 4, so attempt 2 never starts.
+# gha#2873: the deadline is checked before each retry too. 70 seconds are
+# left at the start and the retry sleep spends 15, so attempt 2 never
+# starts. Each side has about 10 seconds of slack for a slow runner.
 printf 'net\nok\n' > "$tmp/s-latedeadline.tsv"
-JOB_START=$(( $(date +%s) + 2 )) JOB_MINUTES=1 RESERVE=0 RETRY_SLEEP=4 \
+JOB_START=$(( $(date +%s) + 10 )) JOB_MINUTES=1 RESERVE=0 RETRY_SLEEP=15 \
   run_scenario latedeadline 3 "$tmp/s-latedeadline.tsv"
 assert_outputs latedeadline 124 2
 if [[ "$(cat "$tmp/s-latedeadline.tsv.count")" != 1 ]]; then
