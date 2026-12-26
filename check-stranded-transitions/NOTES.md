@@ -13,7 +13,8 @@
 - "Then" and "Here" are left out of the opening words, since a theorem's "Then" follows a list of hypotheses that an edit often extends.
 - A new or renamed file is not read.
 - It has no `whole-tree` input, because there is nothing to compare without a base.
-- Measured 2026-12-25, one run per merged commit: 1 line over the last 120 commits of pds, and none over 120 of sds.
+- Measured 2026-12-25, one run per merged commit: 1 line over the last 120 commits of pds, none over 120 of sds, and 1 over 60 of mds.
+  To repeat it, run the script in a checkout of each commit with `CST_BASE_REF` set to its first parent.
   On the mds branch it came from, it reported that line and no other.
 - Its env vars use the `CST_` prefix.
 

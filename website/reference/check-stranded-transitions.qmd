@@ -37,7 +37,7 @@ reread the sentence before the change and the sentence after it:
 
 ```markdown
 The function doubles its input.
-By definition, it is zero at zero.
+By the definition of doubling, it is zero at zero.
 For example, it takes 3 to 6.
 ```
 
@@ -62,7 +62,9 @@ a sentence can stop following without any of these words.
 The check needs a base to compare with.
 With no `base-ref`, or when the diff cannot be computed, it skips.
 Measured 2026-12-25 on merged pull requests:
-one line reported over 120 commits of pds, and none over 120 of sds.
+one line reported over 120 commits of pds,
+none over 120 of sds,
+and one over 60 of mds.
 
 ## Inputs
 

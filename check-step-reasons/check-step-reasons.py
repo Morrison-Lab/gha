@@ -317,8 +317,9 @@ def unnamed_definitions(text: str) -> Iterator[int]:
         start = max(e for e in edges if e <= phrase.start())
         line = text[text.rfind("\n", 0, phrase.start()) + 1:phrase.start()]
         # The sentence that leads into a chain of rows is the rule above's to read.
-        leads_in = text[phrase.end():after].strip(" \n,:$") == "" \
-            and leads_into_chain(text, text.find("\n", phrase.end()))
+        newline = text.find("\n", phrase.end())
+        leads_in = newline >= 0 and text[phrase.end():after].strip(" \n,:$") == "" \
+            and leads_into_chain(text, newline)
         if not line.lstrip().startswith(">") and not leads_in \
                 and not CITES_DEFINITION_RE.search(text[start:after]):
             yield phrase.start()
