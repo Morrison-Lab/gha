@@ -14,7 +14,7 @@ auto-filed issue when links break on `main`.
 | `fail-if-empty`        | boolean | `false`                   | Fail the run when no links are found.                                                 |
 | `create-issue-on-main` | boolean | `true`                    | File an issue when links break on the `main` branch.                                  |
 | `skip-label`           | string  | `'links checked by hand'` | PR label that skips the link check.                                                   |
-| `fail-on-any-5xx`      | boolean | `false`                   | Fail on every 5xx server error and unreachable host, not only on one on a line the PR adds. |
+| `fail-on-any-5xx`      | boolean | `false`                   | Fail on every 5xx server error and unreachable host, not only on a link the PR adds. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
 A 404, a DNS error, or any other network error
@@ -27,7 +27,8 @@ so the link is unverified, not known dead.
 It is reported as a warning annotation naming the URL on every line,
 and does not fail the run (gha#1416).
 A 5xx server error is usually a host that is briefly down rather than a dead link,
-so it fails a pull request only when the link is on a line the PR adds.
+so it fails a pull request only when the PR adds the link.
+A link that the PR only moves to another line or file is not added (gha#2993).
 Any other 5xx is reported as a warning annotation and in the job summary,
 and does not fail the run (gha#1052).
 An unreachable host is treated the same way,

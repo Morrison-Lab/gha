@@ -28,7 +28,8 @@ inputs:
       'all', fails on every one. Either is usually a host that is briefly
       down rather than a dead link, so set a ref to fail on one only when
       the link is on a line added since that ref's merge base with HEAD
-      (the checkout must hold that history), or '' to report every one as
+      (the checkout must hold that history) and that merge base holds
+      the link nowhere, or '' to report every one as
       a warning. Every other failure, such as a 404 or a DNS error, always
       fails the check.
     default: 'all'

@@ -424,6 +424,42 @@ def test_5xx_on_an_unchanged_line_of_a_changed_file_warns(tmp_path, repo):
     assert proc.returncode == 0, proc.stdout
 
 
+def moved(repo, line):
+    """Commit a new file whose first line is ``line``."""
+    (repo / "data.yml").write_text(line + "\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "move")
+
+
+def test_5xx_on_a_moved_link_warns(tmp_path, repo):
+    """gha#2993: psc#255 moved a list into a data file while its publisher was down."""
+    moved(repo, "url: https://down.example/old")
+    rep = report({"data.yml": [entry("https://down.example/old", 503, 1)]})
+    proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo)
+    assert proc.returncode == 0, proc.stdout
+    assert "::warning file=data.yml,line=1::[503]" in proc.stdout
+
+
+@pytest.mark.parametrize("tail", [".pdf", "er", "/page", "?q=1", "#top"])
+def test_a_longer_link_in_the_base_does_not_hide_a_new_one(tmp_path, repo, tail):
+    git(repo, "switch", "-q", "main")
+    (repo / "long.md").write_text(f"https://down.example/x{tail}\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "longer")
+    git(repo, "switch", "-qc", "pr2")
+    moved(repo, "url: https://down.example/x")
+    rep = report({"data.yml": [entry("https://down.example/x", 503, 1)]})
+    proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo)
+    assert proc.returncode == 1, proc.stdout
+
+
+def test_a_dead_moved_link_still_fails(tmp_path, repo):
+    moved(repo, "url: https://down.example/old")
+    rep = report({"data.yml": [entry("https://down.example/old", 404, 1)]})
+    proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo)
+    assert proc.returncode == 1
+
+
 def test_unresolvable_base_ref_falls_back_to_every_5xx_blocking(tmp_path, repo):
     proc, _ = run(tmp_path, scoped_report(), base_ref="no-such-ref", cwd=repo)
     assert proc.returncode == 1

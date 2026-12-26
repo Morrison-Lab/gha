@@ -25,7 +25,7 @@ DEFAULT = [
     r"^No files were found with the provided path: .*claude-execution-output\.json",
     r"^execution_file output not set; falling back to",
     r"^https?://\S+: Network error: SSL certificate not trusted\b.*the link is unverified, not known dead",
-    r"^(\[\d{3}\] )?https?://\S+: .* \((host did not answer,|server error) on a line this change does not add; not failing the check\)$",
+    r"^(\[\d{3}\] )?https?://\S+: .* \((host did not answer,|server error) on a (line|link) this change does not add; not failing the check\)$",
     r"^wait-runner-capacity: still short after \d+ minutes",
     r"^prune-runner-workdir: measured .+ GB free, under \d+ GB",
     r"^fetch-pack: (invalid index-pack output|unexpected disconnect while reading sideband packet)",
@@ -671,7 +671,7 @@ HOST_DOWN = (
 )
 SERVER_ERROR = (
     "[503] https://example.org/a: Service Unavailable"
-    " (server error on a line this change does not add; not failing the check)"
+    " (server error on a link this change does not add; not failing the check)"
 )
 
 
