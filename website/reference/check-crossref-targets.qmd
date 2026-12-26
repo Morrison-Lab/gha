@@ -32,7 +32,7 @@ Preferred: include the exercise the crossref names, or drop the crossref.
 - **`document`**: the id must be defined in the same document,
   that is in the page or a file it includes.
   Quarto numbers a crossref only inside the document it renders,
-  so this is the scope for standalone homework, handouts, and exams.
+  so `document` is the scope for standalone homework, handouts, and exams.
 
 ## What counts
 
@@ -44,7 +44,7 @@ so a finding names the subfile line that holds the crossref.
 An id is defined by:
 
 - a `#id` in an attribute block, as in `::: {#exr-a}`, `## Title {#sec-a}`,
-  `$$ ... $$ {#eq-a}`, or `![A plot.](a.png){#fig-a}`;
+  `$$ ... $$ {#eq-a}`, or the attribute block after an image;
 - a `label:` or `lst-label:` chunk option.
 
 A numbered subfigure, such as `@fig-a-2`,
