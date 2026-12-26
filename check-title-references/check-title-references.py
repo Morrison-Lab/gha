@@ -22,7 +22,7 @@ or result div it targets, here or on another lab site, when no word for that
 kind of div sits beside it (gha#2437, from sds#717). A link targets another
 site by its Pages URL or as ``@mcs:thm-x``, and the title comes from that
 site's published ``anchor-index.json``; a site whose index cannot be read is
-named in a warning. The case of the link text does not matter, and a title of
+named in a warning, and one that publishes no index in a plain line. The case of the link text does not matter, and a title of
 four words or fewer never counts, because "the [chain rule](#thm-chain-rule)"
 names a result. A ``#def-`` target never counts: a term linked to its
 definition is ordinary prose.
