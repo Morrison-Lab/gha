@@ -8203,7 +8203,7 @@
     "href": "reference/spellcheck.html#handling-of-exclusions-and-finding-counts",
     "title": "spellcheck.yml",
     "section": "Handling of exclusions and finding counts",
-    "text": "Handling of exclusions and finding counts\nspellcheck directly invokes spelling::spell_check_package(), providing:\n\nSafe file exclusion: Excluded files matching glob patterns are temporarily staged out of the package root during analysis and restored unconditionally on exit (resolving gha#556).\nConsistent exit codes: When misspellings are found, the step exits with code 1 under fail: 'true' or 0 under fail: 'false' (with GitHub Actions warning annotations for each finding), avoiding modulo-256 process exit code truncation (gha#556, gha#560).",
+    "text": "Handling of exclusions and finding counts\nspellcheck directly invokes spelling::spell_check_package(), providing:\n\nSafe file exclusion: Excluded files matching glob patterns are moved to a hidden directory in the package, .spellcheck_exclude_*, during the check and put back at the end (resolving gha#556).\nConsistent exit codes: When misspellings are found, the step exits with code 1 under fail: 'true' or 0 under fail: 'false' (with GitHub Actions warning annotations for each finding), avoiding modulo-256 process exit code truncation (gha#556, gha#560).",
     "crumbs": [
       "Overview",
       "Reference",

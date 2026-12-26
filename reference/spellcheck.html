@@ -1832,7 +1832,7 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="handling-of-exclusions-and-finding-counts">Handling of exclusions and finding counts</h2>
 <p><code>spellcheck</code> directly invokes <code>spelling::spell_check_package()</code>, providing:</p>
 <ul>
-<li><strong>Safe file exclusion</strong>: Excluded files matching glob patterns are temporarily staged out of the package root during analysis and restored unconditionally on exit (resolving <a href="https://github.com/Morrison-Lab/gha/issues/556">gha#556</a>).</li>
+<li><strong>Safe file exclusion</strong>: Excluded files matching glob patterns are moved to a hidden directory in the package, <code>.spellcheck_exclude_*</code>, during the check and put back at the end (resolving <a href="https://github.com/Morrison-Lab/gha/issues/556">gha#556</a>).</li>
 <li><strong>Consistent exit codes</strong>: When misspellings are found, the step exits with code <code>1</code> under <code>fail: 'true'</code> or <code>0</code> under <code>fail: 'false'</code> (with GitHub Actions warning annotations for each finding), avoiding modulo-256 process exit code truncation (<a href="https://github.com/Morrison-Lab/gha/issues/556">gha#556</a>, <a href="https://github.com/Morrison-Lab/gha/issues/560">gha#560</a>).</li>
 </ul>
 
