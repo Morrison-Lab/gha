@@ -13,6 +13,10 @@
   When it says "from the definition", the first row's reason must name a definition, and it applies from two rows up.
   It does not look the definition up, so it cannot see a first row that differs from the definition's own display.
   The reviewer instructions on its reference page cover that.
+- The third rule (gha#2929) flags "by definition" in a sentence, or beside a row, that names no definition.
+  "By the definition of ..." names one, and a link or reference to a definition or an equation in the same sentence does too.
+  A sentence that leads into a chain of rows is the second rule's to read.
+  Measured 2026-12-25 over every page of eight notes sites: 3 in pds, 1 each in lds, lads, and sds, and none in the other four.
 - `check-derivations` proves the steps of the displays that opt in.
   This check only asks that a reason is there.
 - It loads `check-definition-equations` for its div reader, so keep that directory and `check-common` beside it.
@@ -24,7 +28,7 @@
 ## Tests
 
 `check-step-reasons/tests/test_check_step_reasons.py` is a pytest suite over the display forms,
-what counts as a reason, arithmetic, separate equations, continuation rows, the definition rule,
+what counts as a reason, arithmetic, separate equations, continuation rows, the two definition rules,
 the allow comment with its required reason, diff scoping in throwaway git repos, the skip, `main()`'s exit codes,
 and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
 CI runs it in the `step-reasons` job in `_selftest-content-checks-2.yml`,
