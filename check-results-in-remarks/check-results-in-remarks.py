@@ -101,8 +101,14 @@ CLAIM_RE = re.compile(
     re.IGNORECASE)
 # "Let ... be ..." or "Suppose ..." opening a clause, then a later sentence that
 # opens with "Then": the form of a theorem statement.
-HYPOTHESIS_RE = re.compile(r"(?:^|[.:;,]\s+|\band\s+)(?:let|suppose|assume)\b", re.IGNORECASE | re.MULTILINE)
-CONCLUSION_RE = re.compile(r"(?:^|[.:?!)\]$]\s+)Then\b", re.MULTILINE)
+# "Let us", "let me" and "let alone" give no hypothesis, and "Then again" no conclusion.
+HYPOTHESIS_RE = re.compile(
+    r"(?:^|[.:;,(]\s*|\b(?:and|now|we)\s+)(?:let|suppose|assume)\b(?!['\u2019-]|\s+(?:us|me|alone)\b)",
+    re.IGNORECASE)
+CONCLUSION_RE = re.compile(r"(?:^|[.:?!)\]$\"\u201d]\s+)Then\b(?!-|\s+again\b)")
+# A blank line or a list marker starts a new unit of prose; any other line break does not.
+UNIT_BREAK_RE = re.compile(r"\n[ \t]*\n|(?:^|\n)[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
+EMPHASIS_RE = re.compile(r"(?<![\\\w*_])[*_]{1,3}(?=\w)|(?<=[\w.,:])[*_]{1,3}(?![\w*_])")
 
 
 class Finding(NamedTuple):
@@ -122,6 +128,23 @@ def find_divs(lines: List[str]):
         base.ID_RE = saved
 
 
+def states_a_theorem(prose: str) -> bool:
+    """Whether a hypothesis opens a clause and a later sentence opens with "Then"."""
+    given = False
+    for unit in UNIT_BREAK_RE.split(prose):
+        text = " ".join(EMPHASIS_RE.sub("", unit).split())
+        start = 0
+        if not given:
+            hypothesis = HYPOTHESIS_RE.search(text)
+            if not hypothesis:
+                continue
+            given = True
+            start = hypothesis.end()
+        if CONCLUSION_RE.search(text[start:]):
+            return True
+    return False
+
+
 def reasons(div) -> List[str]:
     """Why a remark states a result; empty when it is commentary or exempt."""
     if any(ALLOW_RE.search(line) for line in div.body):
@@ -129,8 +152,7 @@ def reasons(div) -> List[str]:
     text = base.strip_fences(div.body)
     prose = base.ALIGN_RE.sub(" ", base.BA_RE.sub(" ", base.DISPLAY_RE.sub(" ", text)))
     why = []
-    hypothesis = HYPOTHESIS_RE.search(prose)
-    if hypothesis and CONCLUSION_RE.search(prose, hypothesis.end()):
+    if states_a_theorem(prose):
         why.append('it states a hypothesis and then a conclusion ("Let ... Then ...")')
     claim = CLAIM_RE.search(prose)
     if claim and base.displays(text):

@@ -78,9 +78,12 @@ Then $G$ is differentiable at every point where $g$ is continuous.
     HYPOTHESIS_CONCLUSION,
     "::: {#rem-a}\nSuppose $x > 0$. Then $f(x) > 0$.\n:::\n",
     "::: {#rem-a}\nLet $x$ be real.\nThen\n\n$$\nx^2 \\ge 0\n$$\n:::\n",
+    "::: {#rem-a}\n**Let** $x$ be real.\n\n*Then* $x^2$ is nonnegative.\n:::\n",
+    "::: {#rem-a}\n- Let $x$ be real.\n- Then $x^2$ is nonnegative.\n:::\n",
+    "::: {#rem-a}\nNow let $g$ be \"integrable.\" Then $G$ is continuous.\n:::\n",
 ])
 def test_hypothesis_then_conclusion_is_flagged_without_a_claim_word(text):
-    findings = run(text)
+    findings = [f for f in run(text) if not f.warn_only]
     assert len(findings) == 1
     assert "hypothesis" in findings[0].message
 
@@ -92,6 +95,13 @@ def test_hypothesis_then_conclusion_is_flagged_without_a_claim_word(text):
     "::: {#rem-a}\nThen the page moves on. Let us compare the two.\n:::\n",
     # a lowercase "then" does not open a sentence
     "::: {#rem-a}\nLet the reader sort first and then compare.\n:::\n",
+    # "let" and "then" in ordinary prose
+    "::: {#rem-a}\nLet's compare the two. Then we move on.\n:::\n",
+    "::: {#rem-a}\nLet us look at an example. Then we return.\n:::\n",
+    "::: {#rem-a}\nLet me explain. Then the page goes on.\n:::\n",
+    "::: {#rem-a}\nLet $x$ be real. Then again, it need not be.\n:::\n",
+    # a line break in the middle of a sentence opens no clause
+    "::: {#rem-a}\nMost textbooks\nassume independence.\nThen they estimate the variance.\n:::\n",
     # code is not prose
     "::: {#rem-a}\n```r\n# Let x be 1.\n# Then print it.\n```\n:::\n",
 ])

@@ -1,5 +1,5 @@
 # Copy to .github/workflows/check-results-in-remarks.yml in your repo.
-# Diff-scoped, warn-only heuristic check: flags a remark div (#rem-) a PR edits that displays an equation and states a claim (equals, is at least, for all, holds). A result belongs in a #thm-, #lem-, #cor- or #prp- div. <!-- check-results-in-remarks: allow --> exempts one.
+# Diff-scoped, warn-only heuristic check: flags a remark div (#rem-) a PR edits that displays an equation and states a claim (equals, is at least, for all, holds), or that gives a hypothesis and then a conclusion ("Let ... Then ..."). A result belongs in a #thm-, #lem-, #cor- or #prp- div. <!-- check-results-in-remarks: allow --> exempts one.
 # It needs only contents: read, granted on the job.
 name: Check results in remarks
 
