@@ -24,9 +24,15 @@ _spec.loader.exec_module(axt)
 
 
 def bad(text: str):
-    """Flagged title strings for a document string."""
+    """Title strings flagged for having no plain word."""
     found, _ = axt.scan_file(text.split("\n"), None)
-    return [t.text for t in found]
+    return [t.text for t in found if not t.bare]
+
+
+def bare(text: str):
+    """Title strings flagged as a bare string in an R plotly axis list."""
+    found, _ = axt.scan_file(text.split("\n"), None)
+    return [t.text for t in found if t.bare]
 
 
 @pytest.mark.parametrize("title", [
@@ -105,6 +111,46 @@ def test_plotly_axis_names(code):
 ])
 def test_not_a_bare_plotly_axis_title(code):
     assert bad(code) == []
+
+
+# -- a bare string plotly.js 3 ignores (gha#2337) -----------------------------
+
+@pytest.mark.parametrize("code", [
+    # The figure Ezra reported on lds#3752.
+    'layout(scene = list(xaxis = list(title = "Horsepower")))',
+    'ld3_xaxis <- list(title = "Horsepower")',
+    "layout(yaxis = list(range = c(0, 1), title = 'Horsepower'))",
+    'layout(\n  xaxis = list(\n    title = "Horsepower"\n  )\n)',
+])
+def test_bare_plotly_title_in_an_r_list(code):
+    assert bare(code) == ["Horsepower"]
+    assert bad(code) == []
+
+
+@pytest.mark.parametrize("code", [
+    'layout(xaxis = list(title = list(text = "Horsepower")))',
+    'layout(xaxis = list(\n  title = list(\n    text = "Horsepower"\n  )\n))',
+    'fig.update_layout(xaxis=dict(title="Horsepower"))',
+    'fig.update_xaxes(title="Horsepower")',
+    'fig.update_layout(xaxis_title="Horsepower")',
+    'layout(title = "Horsepower")',
+    'labs(x = "Horsepower")',
+    'layout(xaxis = list(title = ""))',
+    'layout(xaxis = list(title = hp_label))',
+    'layout(xaxis = list(title = "Horsepower"))  # axis-title-ok: no other plotly.js here',
+])
+def test_not_a_bare_title(code):
+    assert bare(code) == []
+
+
+def test_a_wordless_bare_title_is_reported_once():
+    code = 'layout(xaxis = list(title = "x"))'
+    assert (bad(code), bare(code)) == (["x"], [])
+
+
+def test_the_bare_message_gives_the_fix():
+    found, _ = axt.scan_file(['xaxis = list(title = "Horsepower")'], None)
+    assert 'title = list(text = "...")' in axt.format_message(found[0])
 
 
 def test_single_quotes():
