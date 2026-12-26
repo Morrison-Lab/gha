@@ -8,3 +8,6 @@ tracks line indices sequentially.
 
 Testing is done with unit tests that compare expected outputs against actual
 values. The functions run in batch mode and return integer vectors.
+
+A second mask marks the pixels whose labels are trustworthy.
+Published data are more trustworthy than a rumor, and a trustworthy source names its authors.

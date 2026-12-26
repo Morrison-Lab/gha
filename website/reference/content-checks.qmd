@@ -147,6 +147,10 @@ It needs Python with PyYAML.
 It reads each workflow that runs on `pull_request`, and runs this bundle
 and every standalone caller of a bundled check,
 each with the caller's own `with:` values.
+When `Rscript` is on the PATH,
+it also runs each caller of [`check-ai-tells`](check-ai-tells.qmd),
+which is an R script
+([gha#2772](https://github.com/Morrison-Lab/gha/issues/2772)).
 It ends with what it knows it could not reproduce, so read those in CI:
 
 - a check that skipped, for example because a submodule is not checked out;

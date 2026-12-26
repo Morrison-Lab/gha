@@ -71,7 +71,13 @@ RHETORICAL_PATTERNS <- list(
     name = "commerce metaphor"
   ),
   list(
-    pattern = "(?i)\\b(?:derivatives?|gradients?|slopes?|models?|estimators?|approximations?|likelihood|algorithms?|loss)\\s+(?:recommends?|knows?|wants?|believes?|thinks?)\\b|\\btrustworthy\\b",
+    pattern = "(?i)\\b(?:derivatives?|gradients?|slopes?|models?|estimators?|approximations?|likelihood|algorithms?|loss)\\s+(?:recommends?|knows?|wants?|believes?|thinks?)\\b",
+    name = "personified math object"
+  ),
+  # A person, a source, or a label can be trustworthy, so only a math object
+  # beside the word makes it a tell (gha#2772).
+  list(
+    pattern = "(?i)\\b(?:derivatives?|gradients?|slopes?|models?|estimators?|estimates?|approximations?|recommendations?|likelihood|algorithms?|loss)\\s+(?:is|are|was|were|becomes?|remains?|stays?)\\s+(?:\\w+\\s+)?trustworthy\\b|\\btrustworthy\\s+(?:derivatives?|gradients?|slopes?|models?|estimators?|estimates?|approximations?|recommendations?|likelihood|algorithms?|loss)\\b",
     name = "personified math object"
   )
 )

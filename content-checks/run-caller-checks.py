@@ -13,7 +13,9 @@ It reads each workflow that runs on ``pull_request``, finds its calls to
 
 - the ``content-checks`` bundle, with the caller's config file;
 - each standalone caller of a check that has the bundled shape (see
-  ``run-content-checks.py``), with the caller's ``with:`` values.
+  ``run-content-checks.py``), with the caller's ``with:`` values;
+- each caller of ``check-ai-tells``, which is an R script, when ``Rscript`` is
+  on the PATH.
 
 It then lists the calls it could not run, such as a link check that needs
 lychee or a suite that installs packages, and the inputs it could not give a
@@ -42,6 +44,7 @@ import contextlib
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +66,9 @@ CALL_RE = re.compile(r"[\w.-]+/gha/\.github/workflows/([\w.-]+)\.ya?ml(?:@.*)?")
 CI_ONLY = {"runs-on", "python-version", "submodules", "submodule-paths"}
 SKIP_RE = re.compile(r"\bskipping the\b|\bcheck (?:was |is )?skipped\b|::Skipping ", re.IGNORECASE)
 BUNDLE = "content-checks"
+# Checks that only read files, as the bundled ones do, but are R scripts.
+R_CHECKS = ("check-ai-tells",)
+R_RUN_RE = re.compile(r'Rscript "\$GITHUB_ACTION_PATH/([\w.-]+\.R)"')
 DEFAULT_CONFIG = ".github/content-checks.yml"
 # A merge commit needs an author, and a fresh clone may have none configured.
 IDENTITY = {f"GIT_{role}_{field}": "run-caller-checks"
@@ -74,6 +80,7 @@ class Call:
     workflow: str  # the caller's file name
     name: str  # the gha workflow it calls, without .yml
     inputs: dict
+    reason: str = ""  # why it cannot run here, when a tool is missing
 
 
 @dataclass
@@ -109,6 +116,22 @@ def find_calls(repo: Path) -> list[Call]:
     return calls
 
 
+def discover_r() -> dict:
+    """The R checks, by name, read from their ``action.yml`` files."""
+    checks = {}
+    for name in R_CHECKS:
+        folder = rcc.GHA_ROOT / name
+        action = yaml.safe_load((folder / "action.yml").read_text(encoding="utf-8"))
+        step = action["runs"]["steps"][-1]
+        script = R_RUN_RE.fullmatch(str(step.get("run", "")).strip())
+        inputs = {var: rcc.INPUT_RE.fullmatch(str(value).strip()) for var, value in step["env"].items()}
+        if not script or not all(inputs.values()):
+            raise rcc.ConfigError(f"{name}/action.yml: the last step is not a plain Rscript call")
+        checks[name] = rcc.Check(name, folder / script.group(1), {var: m.group(1) for var, m in inputs.items()},
+                                 {key: rcc.as_text(spec.get("default")) for key, spec in action["inputs"].items()})
+    return checks
+
+
 def computed_inputs(name: str) -> list[str]:
     """The check inputs that ``name``'s reusable workflow builds in an earlier step."""
     path = rcc.GHA_ROOT / ".github" / "workflows" / f"{name}.yml"
@@ -126,7 +149,7 @@ def caller_config(call: Call, check) -> tuple[dict, list[str]]:
     config: dict = {"checks": {call.name: values}}
     notes = []
     for name, value in call.inputs.items():
-        if name in CI_ONLY or name == "whole-tree":
+        if name in CI_ONLY or name in ("whole-tree", "base-ref"):
             continue
         if "${{" in str(value):
             notes.append(f"'{name}' holds an expression, and its default is used")
@@ -142,6 +165,7 @@ def caller_config(call: Call, check) -> tuple[dict, list[str]]:
 def plan_jobs(calls: list[Call], checks: dict, tree: Path, base_ref: str,
               event_inputs: dict[str, str], labels: list[str]) -> tuple[list[Job], list[Call]]:
     """The checks to run, and the calls that cannot run here."""
+    r_checks = discover_r()
     jobs: list[Job] = []
     not_run: list[Call] = []
     for call in calls:
@@ -149,8 +173,11 @@ def plan_jobs(calls: list[Call], checks: dict, tree: Path, base_ref: str,
         if call.name == BUNDLE:
             config = rcc.read_config(tree / str(call.inputs.get("config") or DEFAULT_CONFIG))
             only = set(str(call.inputs.get("only") or "").split())
-        elif call.name in checks:
-            config, notes = caller_config(call, checks[call.name])
+        elif call.name in r_checks and not shutil.which("Rscript"):
+            not_run.append(Call(call.workflow, call.name, call.inputs, "needs Rscript on the PATH"))
+            continue
+        elif call.name in checks or call.name in r_checks:
+            config, notes = caller_config(call, {**checks, **r_checks}[call.name])
             notes += [f"CI builds '{name}' in a step that does not run here"
                       for name in computed_inputs(call.name) if name not in event_inputs]
             only = {call.name}
@@ -158,7 +185,9 @@ def plan_jobs(calls: list[Call], checks: dict, tree: Path, base_ref: str,
             not_run.append(call)
             continue
         whole_tree = rcc.as_text(call.inputs.get("whole-tree")) == "true"
-        for check, values in rcc.plan(checks, config, base_ref, whole_tree, event_inputs, labels):
+        # The bundle never holds an R check, so only its own caller plans one.
+        known = {call.name: r_checks[call.name]} if call.name in r_checks else checks
+        for check, values in rcc.plan(known, config, base_ref, whole_tree, event_inputs, labels):
             if not only or check.name in only:
                 title = check.name if call.name == BUNDLE else f"{check.name} ({call.workflow})"
                 jobs.append(Job(title, check, values, notes, call.name == BUNDLE))
@@ -242,8 +271,10 @@ def run_job(job: Job, tree: Path) -> tuple[Job, int, str]:
     """Run one check in ``tree`` and return its exit status and output."""
     env = [f"{name}={value}" for name, value in job.check.environment(job.values).items()]
     env += [rcc.BUNDLE_ENV] if job.bundled else []
+    script = str(job.check.script)
+    command = ["Rscript", script] if script.endswith(".R") else [sys.executable, "-u", script]
     done = subprocess.run(
-        ["bash", str(rcc.RUN_CHECK), job.check.name, *env, "--", sys.executable, "-u", str(job.check.script)],
+        ["bash", str(rcc.RUN_CHECK), job.check.name, *env, "--", *command],
         cwd=tree, capture_output=True, text=True, check=False,
         env={**clean_environment(), "RUN_CHECK_SUMMARY": os.devnull})
     return job, done.returncode, done.stdout + done.stderr
@@ -254,7 +285,7 @@ def print_not_run(not_run: list[Call]) -> None:
     if not_run:
         print(f"{len(not_run)} call(s) cannot run here, so read them in CI:")
         for call in not_run:
-            print(f"  {call.name} ({call.workflow})")
+            print(f"  {call.name} ({call.workflow})" + (f": {call.reason}" if call.reason else ""))
 
 
 def report(results: list[tuple[Job, int, str]]) -> int:

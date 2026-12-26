@@ -67,6 +67,8 @@ check("Found foster", "foster" %in% tells_found)
 check("Found landscape", "landscape" %in% tells_found)
 check("Found antithesis", "negation-reversal antithesis" %in% tells_found)
 check("Found signposting", "signposting filler" %in% tells_found)
+personified <- sum(tells_found == "personified math object")
+check("Found a trustworthy recommendation and a trustworthy estimator", personified == 3L, personified, 3L)
 for (tell in c("throat-clearing lead-in", "answered rhetorical question",
                "assistant chatter", "not-because reframe",
                "personified abstraction", "editorializing tail",
