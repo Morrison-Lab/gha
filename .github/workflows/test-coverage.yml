@@ -113,6 +113,8 @@ on:
         description: >-
           Codecov upload token. Optional for public repos, but recommended --
           tokenless uploads are rate-limited and unreliable from pull requests.
+          A private repo needs it: without one, the job warns that Codecov
+          refuses the upload.
         required: false
 
 jobs:
@@ -201,6 +203,16 @@ jobs:
           steps: |
             mkdir -p .gha-rlib coverage && R_LIBS="$PWD/.gha-rlib" Rscript -e 'remotes::install_deps("${{ inputs.path }}", dependencies = TRUE, upgrade = "never"); remotes::install_cran(c("covr", "xml2", "testthat"))'
             R_LIBS="$PWD/.gha-rlib" Rscript -e 'cov <- covr::package_coverage("${{ inputs.path }}"); covr::to_cobertura(cov, filename = "coverage/cobertura.xml"); writeLines(format(covr::percent_coverage(cov), digits = 4), "coverage/percent.txt")'
+
+      # The composite's warn-refused-upload.sh, inline: this job runs no composite.
+      - name: Warn when Codecov will refuse the upload
+        if: ${{ github.event.repository.private }}
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        run: |
+          if [ -z "$CODECOV_TOKEN" ]; then
+            echo "::warning title=Coverage not uploaded::Codecov refuses an upload from a private repository without a token, so this run uploads nothing. Add the CODECOV_TOKEN secret, and pass it to this workflow."
+          fi
 
       # Before the threshold, as in the test-coverage composite, so a miss
       # still publishes the report (gha#1640). The upload runs on the runner,

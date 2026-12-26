@@ -29,3 +29,12 @@ Parser-level cases (empty `min-coverage` disables the
 threshold, comma-separated types, invalid values) live in
 `test-coverage/tests/test-coverage-helpers.R` and run after the first
 composite call, once `setup-r` has put `Rscript` on `PATH`.
+
+## A private repository with no token
+
+`warn-refused-upload.sh` warns before the upload instead of reading the upload's result (gha#2971).
+Codecov always refuses that upload, so the answer is known in advance.
+Reading the result would need the upload step to fail with `continue-on-error`,
+and GitHub writes a failure annotation for such a step,
+which an annotation gate then counts against the pull request even when a public repository's upload only flaked.
+The cluster job repeats the test inline, since it runs no composite of ours that holds the script.
