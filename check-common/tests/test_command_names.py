@@ -158,11 +158,15 @@ def test_a_broken_link_with_such_a_name_is_refused(repo):
     assert status == 1 and ERROR in output and not injected(output), output
 
 
-def test_the_junk_check_reads_the_name_after_a_partial_character(repo):
+@pytest.mark.parametrize("command, settings", [
+    ("bash check-junk-files/check-junk-files.sh", {"JUNK_PATTERNS": "b*, c*"}),
+    ("bash check-paired-file-change/check-paired-file-change.sh",
+     {"PFC_BASE_REF": "HEAD~2", "PFC_TRIGGER_PATHS": "b*, c*", "PFC_REQUIRED_PATHS": "required"}),
+], ids=["junk", "paired"])
+def test_a_shell_check_reads_the_name_after_a_partial_character(repo, command, settings):
     make_repo(repo, os.fsdecode(b"b\xe2"), "x\n")
     commit(repo, {"c::x": "x\n"})
-    settings = {"JUNK_PATTERNS": "b*, c*", "LC_ALL": "C.UTF-8"}
-    status, output = run_check(repo, "bash check-junk-files/check-junk-files.sh", settings=settings)
+    status, output = run_check(repo, command, settings={"LC_ALL": "C.UTF-8", **settings})
     assert status == 1 and ERROR in output, output
 
 

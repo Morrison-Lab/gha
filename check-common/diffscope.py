@@ -75,8 +75,8 @@ def git_paths(args: List[str]) -> Optional[List[str]]:
 def existing(paths: Iterable[str]) -> List[str]:
     """The paths that exist, so that a pull request can remove a file whose name is refused.
 
-    A name that is not UTF-8 is kept too: git's output holds U+FFFD in place of
-    its bytes, so the disk cannot be asked for it.
+    A name that is not UTF-8 is kept even when its file is gone: git's output
+    holds U+FFFD in place of its bytes, so the disk cannot be asked for it.
     """
     return [path for path in paths if "\ufffd" in path or os.path.lexists(path)]
 
