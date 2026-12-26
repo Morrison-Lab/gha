@@ -16,10 +16,17 @@ TIMEOUT_SECONDS = 15
 
 
 def _event_pr_number() -> int:
-    """The pull request number in the event payload; 0 when there is none."""
+    """The pull request number in the event payload; 0 when there is none.
+
+    A dispatched run names the pull request in its `pr_number` input,
+    as pr-ci-watchdog.yml starts one (Morrison-Lab/ai-config#6428).
+    """
     try:
         with open(os.environ.get("GITHUB_EVENT_PATH", ""), encoding="utf-8") as handle:
-            return int(json.load(handle)["pull_request"]["number"])
+            event = json.load(handle)
+        if "pull_request" in event:
+            return int(event["pull_request"]["number"])
+        return int(event["inputs"]["pr_number"])
     except (OSError, ValueError, KeyError, TypeError):
         return 0
 
@@ -27,7 +34,7 @@ def _event_pr_number() -> int:
 def _current_field(field: str, kind: str, payload):
     """A field of the pull request as the API has it now, or ``payload``.
 
-    Without PR_BODY_TOKEN, or outside a pull request event, there is no request
+    Without PR_BODY_TOKEN, or in a run that names no pull request, there is no request
     and ``payload`` comes back. A failed request (such as a private
     repository, whose job token would need pull-requests: read) is reported in
     the log and falls back too.
