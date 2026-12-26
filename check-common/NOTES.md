@@ -39,7 +39,7 @@
   `lint-workflows`, `check-formatting`, `check-secrets`, and `check-links` use it, and `spellcheck.R` has a twin of it.
   A tool that writes annotations itself would lose them, so `lint-yaml` instead keeps each of yamllint's problems on one line,
   and the lintr checks print lintr's output as it is.
-  `check-links` cannot use it where `lychee-action` runs lychee, on a runner without the cached lychee (gha#2939).
+  A step cannot wrap another action's output, so `check-links` uses `lychee-action` only to install lychee (gha#2939).
   `check-common/tests/test_command_names.py` runs the checks in its `CHECKS` list on a file with such a name.
   `prbody.py` beside it reads the pull request's current body with the job token the reusable workflows pass as `PR_BODY_TOKEN` (gha#2462);
   a check that reads the body calls `prbody.current_body`, because the event's copy is frozen on a re-run.

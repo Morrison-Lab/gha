@@ -210,7 +210,7 @@ TOOL_STEPS = [
     ("lint-workflows", "Run actionlint", "actionlint", 0, "found=true"),
     ("lint-workflows", "Run zizmor", "zizmor", 0, "found=true"),
     ("check-formatting", "Check formatting", "air", 3, ""),
-    ("check-links", "Check links with the cached lychee", "lychee", 0, "exit_code=3"),
+    ("check-links", "Check links", "lychee", 0, "exit_code=3"),
 ]
 # The tool writes the name to both streams and leaves its last line unended.
 TOOL = r"""#!/usr/bin/env bash
@@ -252,9 +252,12 @@ def test_a_tool_cannot_run_a_command(tmp_path, action, step, tool, status, recor
     program.parent.mkdir(parents=True)
     program.write_text(TOOL)
     program.chmod(0o755)
+    report = tmp_path / "out" / "l.json"
+    report.parent.mkdir()
+    report.write_text("from an earlier call of check-links")
     env = {**os.environ, "PATH": f"{program.parent}:{os.environ['PATH']}", "GITHUB_ACTION_PATH": str(ROOT / action),
            "GITHUB_OUTPUT": str(tmp_path / "output"), "RUNNER_TEMP": str(tmp_path), "AUDIT_PATH": ".", "PEDANTIC": "false",
-           "AIR_PATH": ".", "LYCHEE_OUT": str(tmp_path / "out" / "l.json"), "LYCHEE_ARGS": "--verbose './**/*.md'"}
+           "AIR_PATH": ".", "LYCHEE_OUT": str(report), "LYCHEE_ARGS": "--verbose './**/*.md'"}
     done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step_script(action, step)],
                           cwd=tmp_path, env=env, capture_output=True, text=True)
     # pytest prints the values in a failed assert, and GitHub would run these lines.
@@ -265,3 +268,5 @@ def test_a_tool_cannot_run_a_command(tmp_path, action, step, tool, status, recor
     assert done.returncode == status
     if recorded:
         assert recorded in (tmp_path / "output").read_text()
+    # The tool wrote no report, so an old one must not be left for the verdict.
+    assert report.exists() == (tool != "lychee")
