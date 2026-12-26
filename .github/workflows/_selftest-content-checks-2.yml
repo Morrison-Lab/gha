@@ -1778,3 +1778,99 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-otd
           rm -rf _ci-otd
+
+  # check-step-reasons is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-step-reasons@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly.
+  step-reasons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-step-reasons unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-step-reasons/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-step-reasons
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a derivation with a bare step, and assert that the blocking call fails.
+      - name: Stage a derivation with a bare step
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-csr
+          printf '%s\n' '$$' '\begin{aligned}' 'a &= b + 0 && \text{(zero)} \\' '&= b \\' '&= c && \text{(given)}' '\end{aligned}' '$$' \
+            > _ci-csr/page.qmd
+          git add -f _ci-csr/page.qmd
+      - name: Check the staged derivation, expecting a failure
+        id: csr-expected-failure
+        continue-on-error: true
+        uses: ./check-step-reasons
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csr/**'
+          fail: 'true'
+      # The default is warn-only, so the same finding must pass with no fail
+      # input, which proves fail: 'true' above reached the script.
+      - name: Check the staged derivation with the default fail, expecting a pass
+        uses: ./check-step-reasons
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csr/**'
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: csr-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-step-reasons
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      - name: Assert both expected failures failed
+        shell: bash
+        env:
+          WHOLE: ${{ steps.csr-expected-failure.outcome }}
+          DIFF: ${{ steps.csr-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$WHOLE" != "failure" ] || [ "$DIFF" != "failure" ]; then
+            echo "::error::expected both staged-derivation calls to fail, got whole-tree='$WHOLE' diff='$DIFF'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        uses: ./check-step-reasons
+        with:
+          base-ref: ''
+          fail: 'true'
+      # Each of these must pass over the same staged page, so each proves
+      # its input reached the script.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-step-reasons
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csr/**'
+          fail: 'true'
+          paths-ignore: '_ci-csr'
+      - name: Check again with globs excluding the page
+        uses: ./check-step-reasons
+        with:
+          whole-tree: 'true'
+          fail: 'true'
+          globs: 'website/reference/*.qmd'
+      - name: Remove the staged page
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-csr || true
+          rm -rf _ci-csr

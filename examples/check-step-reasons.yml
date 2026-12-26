@@ -1,0 +1,28 @@
+# Copy to .github/workflows/check-step-reasons.yml in your repo.
+# Diff-scoped check: flags a step of a displayed derivation a PR adds when no
+# reason stands beside it, and a derivation "from the definition" whose first
+# step names no definition.
+# Write the reason after "&&", as in && \text{(definition of variance)}.
+# Exempt a display with <!-- check-step-reasons: allow: reason --> on the line
+# before it.
+# Warn-only by default.
+# It needs only contents: read, granted on the job.
+name: Check step reasons
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-step-reasons.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set true to block (defaults to false)
