@@ -152,6 +152,7 @@ jobs:
             exit 1
           fi
           IS_CROSS_REPO=$(jq -r '.isCrossRepository' <<< "$PR_JSON")
+          echo "fork=$IS_CROSS_REPO" >> "$GITHUB_OUTPUT"
           HAS_SAFE_LABEL=$(jq -r 'if .labels then (.labels | map(.name == "safe-to-test") | any) else false end' <<< "$PR_JSON")
           PR_STATE=$(jq -r '.state' <<< "$PR_JSON")
           IS_CLOSED=$(jq -r '.closed' <<< "$PR_JSON")
@@ -165,6 +166,28 @@ jobs:
             echo "blocked=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # A dispatched run starts on the ref it was dispatched from, usually the
+      # default branch, where the PR's new files are missing. So it checks out
+      # the PR's own head. On pull_request the checkout's `ref` stays empty,
+      # which is GitHub's merge of the PR (gha#2835).
+      # A fork's PR with the safe-to-test label keeps the dispatched ref, so
+      # this job, which holds model credentials, never loads a fork's files.
+      - name: Resolve the PR head commit
+        id: resolve-head
+        if: success() && github.event_name == 'workflow_dispatch' && steps.dispatch-guard.outputs.blocked != 'true' && steps.dispatch-guard.outputs.fork != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr-num }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve PR #$PR_NUMBER's head commit; got '$HEAD_SHA'."
+            exit 1
+          fi
+          echo "head-sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
       # The caller's own repo is checked out with the runner's default
       # github.token, never SUBMODULES_TOKEN --- that secret authenticates a
       # CROSS-OWNER submodule fetch and has no reason to (and, when a
@@ -176,6 +199,7 @@ jobs:
         if: success() && steps.dispatch-guard.outputs.blocked != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: ${{ steps.resolve-head.outputs.head-sha || '' }}
           persist-credentials: false
 
       - name: Checkout submodules

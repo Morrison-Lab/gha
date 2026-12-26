@@ -193,6 +193,26 @@ jobs:
       # the guard step is skipped entirely, so its output is the empty string;
       # there the job `if:` has already applied the equivalent checks from the
       # event payload.
+      # A dispatched run starts on the ref it was dispatched from, usually the
+      # default branch, where the PR's new files are missing. So it checks out
+      # the PR's own head. On pull_request the checkout's `ref` stays empty,
+      # which is GitHub's merge of the PR (gha#2835).
+      - name: Resolve the PR head commit
+        id: resolve-head
+        if: success() && github.event_name == 'workflow_dispatch' && steps.dispatch-guard.outputs.blocked != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr-num }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not resolve PR #$PR_NUMBER's head commit; got '$HEAD_SHA'."
+            exit 1
+          fi
+          echo "head-sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
       # The caller's own repo is checked out with the runner's default
       # github.token, never SUBMODULES_TOKEN --- that secret authenticates a
       # CROSS-OWNER submodule fetch and has no reason to (and, when a
@@ -203,6 +223,8 @@ jobs:
       - name: Checkout repository
         if: success() && steps.dispatch-guard.outputs.blocked != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ steps.resolve-head.outputs.head-sha || '' }}
 
       - name: Checkout submodules
         if: success() && steps.dispatch-guard.outputs.blocked != 'true' && inputs.checkout-submodules
