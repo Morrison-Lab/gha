@@ -58,6 +58,22 @@ def table(tmp_path_factory):
     return loaded
 
 
+@pytest.mark.parametrize("math", [
+    r"\sumto{k}{K} \derivf{}{\alpha} \paren{p_k^{\alpha} \, q_k^{1 - \alpha}}",
+    r"\paren{p_k^{2}}",
+    r"\paren{p_k^2 + 1}",
+])
+def test_a_power_inside_the_parentheses_is_not_powf(table, math):
+    """gha#2967: the closing parenthesis must come before the power."""
+    assert not [names for names, _ in cme.expansion_hits(math, table) if "powf" in names]
+
+
+@pytest.mark.parametrize("math", [
+    r"\paren{x}^2", r"\paren{x}^{2}", r"{\paren{x}}^{\alpha}", r"\paren{x_{1}}^{2}"])
+def test_a_power_of_the_whole_parenthesis_is_powf(table, math):
+    assert [names for names, _ in cme.expansion_hits(math, table) if "powf" in names]
+
+
 def found(table, text: str):
     """{line number: names} for a document given as one string."""
     hits, _ = cme.scan_file(text.split("\n"), table)
