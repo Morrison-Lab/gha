@@ -22,7 +22,8 @@ The check learns them from the files it scans, so it needs no list:
   A parenthetical gloss, and an alias after a comma, `or`, `also called`
   or `known as`, is split into its own term.
 - **Links to definitions.**
-  Each link whose target ends in `#def-...` contributes its link text
+  Each link whose target ends in `#def-...`,
+  or is the short form `@site:def-...`, contributes its link text
   up to the first comma or semicolon,
   without a parenthetical other than an acronym such as "(MSE)".
   This is how a term defined on another site becomes known:
@@ -226,6 +227,10 @@ A definition goes to the first site, in the order given, that publishes it,
 since one site can publish another site's subfiles.
 A site with no directory (`=URL`) only publishes:
 its ids can be link targets, but it teaches no terms.
+On a page whose project loads qwx's `cross-site-xrefs.lua`,
+a link to another lab site is written in the short form, `@mcs:def-set`,
+as [`check-cross-site-links`](check-cross-site-links.qmd) asks.
+Other pages get the full address.
 When several definitions name a term,
 the one whose title is the term wins, then the one whose id is `def-<term>`.
 

@@ -11,7 +11,8 @@ definition gets one (gha#1078).
 Which words are terms: the check learns them from the corpus itself.
 1. Each `::: {#def-...}` div contributes its title (any heading inside it) and its
    bold terms, with parenthetical aliases ("also called" glosses) split out.
-2. Each link whose target ends in `#def-...` contributes its link text, so a term
+2. Each link whose target ends in `#def-...`, or is the short form `@site:def-...`,
+   contributes its link text, so a term
    defined on another site (`[risk](https://example.com/ch.html#def-risk)`) is known once
    anyone links it. Only the text before a comma or a semicolon is the term, and a
    parenthetical counts only as an acronym: "[The power set, in the course notes](...)"
@@ -116,6 +117,9 @@ QUOTE_PREFIX_RE = re.compile(r"^[ \t]*(?:>[ \t]*)*")
 DIV_OPEN_RE = re.compile(r"^(?P<fence>:{3,})\s*(?P<attrs>\{[^}]*\}|\S.*)?$")
 DIV_CLOSE_RE = re.compile(r"^(?P<fence>:{3,})\s*$")
 DEF_ID_RE = re.compile(r"#(?P<id>def-[A-Za-z0-9_-]+)")
+# What a link to a definition ends in: `#def-x`, or the short form `@site:def-x`
+# that qwx's cross-site-xrefs.lua turns into an address (gha#2764).
+DEF_TARGET_RE = re.compile(r"(?:#|@[a-z][a-z0-9]*:)(def-[A-Za-z0-9_-]+)$")
 PANEL_TABSET_RE = re.compile(r"(?<![\w-])\.panel-tabset(?![\w-])")
 HEADING_RE = re.compile(r"^#{1,6}\s+(?P<title>.+?)\s*(?:\{[^}]*\})?\s*$")
 # A setext heading's underline (at most three spaces of indentation), and a list item,
@@ -224,6 +228,7 @@ LINK_ONLY_COMMON_WORDS = frozenset({
     "outputs", "direction", "square", "score", "weight", "weights", "class", "cost",
     "costs", "loss", "filter", "constant", "deep", "diagonal", "identity", "binary",
     "fraction", "degrees", "gates", "model", "models", "estimate", "feature", "features",
+    "correct", "size", "sizes", "image", "images", "largest", "smallest",
 })
 LINK_ASIDE_RE = re.compile(r"\(([^)]*)\)")
 CAPITAL_ACRONYM_RE = re.compile(r"[\w-]*[A-Z][\w-]*[A-Z][\w-]*(?:\s\w+)?")  # "MSE", "k-NN", "ROC curve"
@@ -632,7 +637,7 @@ def harvest_terms(
                     add(b.group("term") or b.group("term2"), def_id)
         for lm in LINK_RE.finditer(mask_inline(line)):
             url = lm.group("url") or ""
-            frag = re.search(r"#(def-[A-Za-z0-9_-]+)$", url)
+            frag = DEF_TARGET_RE.search(url)
             if frag:
                 add(linked_term(lm.group("text")), frag.group(1), from_link=True)
     return terms
@@ -867,7 +872,7 @@ def scan_passage(
 
     # A link over a sub-phrase of its target's title, then the next word of that title (gha#1787).
     for lm in LINK_RE.finditer(text):
-        frag = re.search(r"#(def-[A-Za-z0-9_-]+)$", lm.group("url") or "")
+        frag = DEF_TARGET_RE.search(lm.group("url") or "")
         title_words = (def_words or {}).get(frag.group(1), set()) if frag else set()
         nxt = re.match(r"\s+([A-Za-z][A-Za-z-]*)", text[lm.end():])
         if not nxt or not title_words:
@@ -895,7 +900,7 @@ def scan_passage(
     # The same, with the missing word before the link: "10-fold [cross-validation](#def-cross-validation)"
     # when the title is "$k$-fold cross-validation" (Ezra, 2026-11-26).
     for lm in LINK_RE.finditer(text):
-        frag = re.search(r"#(def-[A-Za-z0-9_-]+)$", lm.group("url") or "")
+        frag = DEF_TARGET_RE.search(lm.group("url") or "")
         title_words = (def_words or {}).get(frag.group(1), set()) if frag else set()
         link_words = set(term_key(lm.group("text")).split())
         # A link over math only ("[$\bar x$](#def-sample-mean)") has no words to extend.

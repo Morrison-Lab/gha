@@ -1562,3 +1562,29 @@ def test_a_link_that_was_there_before_is_not_named(repo):
     out = run_cli(repo, BASE_REF="main").stdout
     assert "use.qmd:3: [unlinked-first-use]" in out
     assert "is what makes" not in out
+
+
+@pytest.mark.parametrize("target", ["#def-power-set", "@mcs:def-power-set",
+                                    "https://morrison-lab.github.io/mcs/sets.html#def-power-set"])
+def test_a_link_to_a_definition_teaches_its_term_in_every_form(target):
+    """gha#2764: the short form of a link between lab sites is a definition target too."""
+    masked, _ = ctl.preprocess([f"The [power set]({target}) of a set."])
+    assert ctl.harvest_terms(masked, set()) == {"power set": {"def-power-set"}}
+
+
+@pytest.mark.parametrize("target", ["@mcs:thm-power-set", "@def-power-set", "@mcs:def-power-set/x", "mcs:def-power-set"])
+def test_other_targets_teach_no_term(target):
+    masked, _ = ctl.preprocess([f"The [power set]({target}) of a set."])
+    assert not ctl.harvest_terms(masked, set())
+
+
+@pytest.mark.parametrize("word", ["correct", "size", "images", "largest", "smallest"])
+def test_an_ordinary_word_in_a_short_link_is_not_a_term(word):
+    masked, _ = ctl.preprocess([f"The [{word}](@mcs:def-power-set) one."])
+    assert not ctl.harvest_terms(masked, set())
+
+
+def test_a_short_link_over_part_of_a_title_is_a_partial_link():
+    page = "::: {#exr-a}\n\nFind the [marginal](@pds:def-marginal-density) density.\n\n:::\n"
+    assert rules(run_text(page, {"d.qmd": MARGINAL_DEF})) == rules(
+        run_text(page.replace("@pds:", "#"), {"d.qmd": MARGINAL_DEF})) != []
