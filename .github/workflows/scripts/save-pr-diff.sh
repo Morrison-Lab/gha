@@ -45,6 +45,9 @@ files_api_diff() {
 
 if { gh pr diff "$PR_NUMBER" --repo "$REPO" > "$TARGET" && [ -s "$TARGET" ]; } \
   || { files_api_diff > "$TARGET" && [ -s "$TARGET" ]; }; then
+  # A submodule bump is one line here, so add what the bump changes (ai-config#6543).
+  python3 "$(dirname "${BASH_SOURCE[0]}")/append_submodule_diffs.py" "$TARGET" "$REPO" \
+    || echo "Could not add the submodule changes; the saved diff holds the PR's own changes." >&2
   # Resolve to absolute path
   ABS_TARGET="$(cd "$(dirname "$TARGET")" && pwd)/$(basename "$TARGET")"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
