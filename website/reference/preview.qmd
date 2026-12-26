@@ -132,7 +132,7 @@ The run reads the pull request's labels, base branch, and head commit from GitHu
 It builds the branch itself, not the branch merged with its base.
 It fails when it is not on that pull request's branch,
 or when the pull request is closed.
-This works only in a public repository,
+A dispatched preview works only in a public repository,
 because the workflow's token cannot read a private one's pull requests.
 
 ## Example
