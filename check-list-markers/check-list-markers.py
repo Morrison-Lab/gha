@@ -36,6 +36,18 @@ more spaces, since Pandoc reads "C. Smith" as text.
 
 The fix is to reflow the lines so that no line opens with the marker.
 
+Also flagged, outside code, comments, and front matter: a line that is only an
+ordered-list marker, such as ``10.``, ``10)``, ``(10)``, ``a.``, ``(b)``, or
+``ii.``, and that starts a block (after a blank line, a heading, or a div
+fence). Inside a paragraph Pandoc reads the line as text, so it passes there.
+At the start of a block Pandoc reads it as the marker of a list numbered
+from it, so an answer key that opens with the bare answer ``10.`` renders the
+lines below it as item 10 and never prints the answer (Morrison-Lab/mcsg#89).
+The fix is to write the answer in a sentence: "The answer is 10." The rule
+reads the raw line, because the masking blanks code spans and would make
+``1. `(+ 1 2)``` look bare. It moved here from mcsg's
+``tools/check_bare_number_answers.py`` (Morrison-Lab/mcsg#452).
+
 Limitations: a list inside a blockquote is not read, and neither is a marker of
 one kind inside an item of a list of another kind, such as ``(ii)`` under
 ``a)``.
@@ -90,6 +102,21 @@ BREAK_RE = re.compile(r"^\s*(?:$|:{3,}|#{1,6}\s)")
 # Closing punctuation, then any closing quotes, brackets, or emphasis.
 SENTENCE_END_RE = re.compile(r"[.:;!?)][\"'*_\]]*\s*$")
 
+# A line that is only an ordered-list marker: "10.", "10)", "(10)", "a.",
+# "(b)", "ii.". Pandoc reads it as the start of a list numbered from that
+# marker, so an answer written as a bare "10." never prints (mcsg#89).
+BARE_RE = re.compile(
+    r"^\s*(?P<marker>\((?:\d+|[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)\)"
+    r"|(?:\d+|[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+)[.)])\s*$"
+)
+
+BARE_MESSAGE = (
+    "This line is only '{marker}', so Pandoc reads it as the marker of an "
+    "ordered list and does not print it (Morrison-Lab/mcsg#89). Write it in a "
+    "sentence, such as \"The answer is 10.\" Mark a deliberate use with "
+    "<!-- check-list-markers: allow: <reason> -->."
+)
+
 MESSAGE = (
     "This line continues a list item but opens with '{marker}', so Pandoc "
     "starts a new list here and renumbers it (lds#370). Reflow the lines so "
@@ -102,6 +129,7 @@ MESSAGE = (
 class Finding(NamedTuple):
     line: int
     marker: str
+    bare: bool = False
 
 
 def opens_math(run: List[str]) -> bool:
@@ -137,17 +165,25 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
         if BREAK_RE.match(line):
             in_item = in_item and not line.strip()
             continue
+        # Read the raw line: the masking blanks code spans, so "1. `(+ 1 2)`"
+        # would look like a bare "1.".
+        bare = BARE_RE.match(lines[number - 1])
+        # Only at the start of a block: inside a paragraph Pandoc reads the
+        # line as text.
+        if bare and not run:
+            found.append(Finding(number, bare.group("marker"), bare=True))
         # After a blank line, only an indented line continues an item.
         in_item = bool(ITEM_RE.match(line)) or (
             in_item and (bool(run) or bool(INDENTED_RE.match(line))))
-        if in_item and misread(line, run):
+        if in_item and not bare and misread(line, run):
             found.append(Finding(number, line.split()[0]))
         run.append(line)
     return found, examined
 
 
 def format_message(finding: Finding) -> str:
-    return MESSAGE.format(marker=finding.marker)
+    template = BARE_MESSAGE if finding.bare else MESSAGE
+    return template.format(marker=finding.marker)
 
 
 def main() -> int:
