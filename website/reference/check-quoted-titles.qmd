@@ -45,8 +45,8 @@ Set `group-separator` (such as `': '`) for titles of the form "Group: part".
 Then two more quotes are flagged:
 
 - a quote that starts with a group some title has, then the separator;
-- a quote that holds the separator and is followed by a word in `cue-words`
-  ("above", "below" or "earlier" by default),
+- a quote that holds the separator, when a word in `cue-words` follows it
+  ("above", "below", or "earlier" by default),
   even when the group itself was renamed.
 
 ## What it does not flag
@@ -57,15 +57,15 @@ Then two more quotes are flagged:
   on its first line or on the line before.
   The reason is required.
 
-Writers: cite an exercise, example, theorem or section with its crossref,
+Writers: cite an exercise, example, theorem, or section with its crossref,
 never by quoting its title.
 Reviewers: the check matches only titles that exist now;
 read a quoted phrase a pull request adds that names an older title or a book.
 
 ## Scope of a run
 
-The check reads the tree at HEAD and at the merge base with `base-ref`,
-and reports the findings the base lacks, matched by file and quote.
+The check reads two trees, HEAD's and that of the merge base with `base-ref`.
+It reports the findings the base lacks, matched by file and quote.
 So renaming a title to one that a quote already names is reported too.
 
 With no `base-ref`, or when the merge base cannot be read
