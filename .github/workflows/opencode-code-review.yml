@@ -638,8 +638,19 @@ jobs:
               # crashed in Bun (exit 132, 134 or 135; gha#2679). A per-job
               # HOME for the install gives each job its own binary.
               oc_home="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-home.XXXXXX")"
-              curl -fsSL https://opencode.ai/install |
-                HOME="$oc_home" bash -s -- --version "$OPENCODE_VERSION"
+              # Either download, the installer's or the CLI's that it makes, can
+              # get a 503, so the whole install is tried again (gha#2933).
+              cli="$oc_home/.opencode/bin/opencode"
+              for try in 1 2 3 4 5; do
+                if curl -fsSL -o "$oc_home/install.sh" https://opencode.ai/install; then
+                  HOME="$oc_home" bash "$oc_home/install.sh" --version "$OPENCODE_VERSION" || true
+                fi
+                if [[ -x "$cli" || "$try" -eq 5 ]]; then
+                  break
+                fi
+                echo "OpenCode was not installed on try $try of 5; trying again."
+                sleep "${INSTALL_SLEEP_SECONDS:-15}"
+              done
               export PATH="$oc_home/.opencode/bin:$PATH"
               XDG_DATA_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-data.XXXXXX")"
               export XDG_DATA_HOME XDG_STATE_HOME="$XDG_DATA_HOME/state"
@@ -647,6 +658,12 @@ jobs:
               while :; do
               rc=0
               stall=''
+              if [[ ! -x "$cli" ]]; then
+                rc=127
+                echo "OpenCode $OPENCODE_VERSION could not be installed in 5 tries, so no review ran. The job log has each download's error; re-run the failed jobs later (gha#2933)." |
+                  tee review-error.log >&2
+                break
+              fi
               # gha#2873: stop before the job's own timeout. A job that hits
               # timeout-minutes ends `cancelled`, which require-review reads
               # as a superseded run and skips; ending here fails the review.
