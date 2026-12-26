@@ -5,7 +5,8 @@ description: >-
   confuse" and similar phrases. A definition div holds the definition, its
   notation and its display equation only; commentary goes in a `#rem-` div
   right after it. Also flags a note, warning, caution or important callout
-  nested inside a definition, result or example div. Scoped to lines a diff adds. Blocking by default. Escape
+  nested inside a definition, result or example div.
+  Scoped to lines a diff adds. Blocking by default. Escape
   hatch: `<!-- check-def-commentary: allow -->` on the line, or on the line
   above a callout.
 inputs:

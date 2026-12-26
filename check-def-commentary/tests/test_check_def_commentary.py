@@ -134,7 +134,7 @@ A weaker condition is enough at a single point.
 
 def test_regression_mds_1052_nested_note_is_flagged():
     assert dcm.scan_definitions(MDS_1052.split("\n")) == [
-        dcm.Finding(6, "callout-note", "thm")]
+        dcm.Finding(6, "callout-note", "thm", "thm-ftc-part1")]
 
 
 @pytest.mark.parametrize("kind", ["def", "thm", "lem", "cor", "prp", "cnj", "exm"])
@@ -166,6 +166,21 @@ def test_callout_in_a_solution_nested_in_an_example_is_fine():
 def test_callout_after_a_theorem_or_a_tip_inside_it_is_fine():
     assert hits("::: {#thm-x}\nA.\n:::\n\n::: {.callout-note}\nB.\n:::") == []
     assert hits("::: {#thm-x}\n::: {.callout-tip}\nB.\n:::\n:::") == []
+
+
+@pytest.mark.parametrize("credit", [
+    '::: {.callout-note collapse="true"}\n#### Source\n\nAdapted from a page.\n:::',
+    '::: {.callout-note collapse="true"}\n\n## Source: a course page\n\nAdapted.\n:::',
+    '::: {.callout-note title="Source"}\nAdapted from a page.\n:::',
+])
+def test_the_source_credit_callout_is_fine(credit):
+    # ai-config's visible-attributions.md puts this credit inside the item.
+    assert hits(f"::: {{#def-a}}\nA term is a word.\n\n{credit}\n:::") == []
+
+
+def test_a_callout_that_only_mentions_a_source_is_flagged():
+    text = "::: {#def-a}\n::: {.callout-note}\n#### Sources of error\nB.\n:::\n:::"
+    assert hits(text) == [(2, "callout-note")]
 
 
 def test_theorem_inside_a_callout_is_fine():
@@ -237,9 +252,70 @@ def test_run_check_flags_an_added_nested_callout_only(repo):
     _git(repo, "add", "b.qmd")
     _git(repo, "commit", "-q", "-m", "already merged")
     (repo / "b.qmd").write_text(nested.replace("B.", "C."))
-    (repo / "a.qmd").write_text(nested)
+    (repo / "a.qmd").write_text(nested.replace("thm-a", "thm-new"))
     report = dcm.run_check("HEAD", ["*.qmd"], [], False)
     assert [(p, f.line) for p, f in report.findings] == [("a.qmd", 3)]
+
+
+NOTE = "::: {.callout-note}\nB.\n:::\n"
+
+
+def _commit(repo, **files):
+    for name, text in files.items():
+        (repo / f"{name}.qmd").write_text(text)
+        _git(repo, "add", f"{name}.qmd")
+    _git(repo, "commit", "-q", "-m", "files")
+
+
+def _found(repo):
+    _git(repo, "add", "-A")
+    return [(p, f.line) for p, f in dcm.run_check("HEAD", ["*.qmd"], [], False).findings]
+
+
+def test_moving_a_note_into_a_standing_theorem_is_flagged(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n:::\n\n" + NOTE)
+    (repo / "b.qmd").write_text("::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    assert _found(repo) == [("b.qmd", 3)]
+
+
+def test_a_new_nested_note_is_flagged_when_another_note_is_deleted(repo):
+    _commit(repo, old=NOTE + "\nText.\n")
+    (repo / "old.qmd").write_text("Text.\n")
+    (repo / "new.qmd").write_text("::: {#thm-new}\nA.\n" + NOTE + ":::\n")
+    assert _found(repo) == [("new.qmd", 3)]
+
+
+def test_wrapping_a_standing_note_in_a_theorem_is_flagged(repo):
+    _commit(repo, b="Text.\n\n" + NOTE)
+    (repo / "b.qmd").write_text("::: {#thm-b}\nText.\n\n" + NOTE + ":::\n")
+    assert _found(repo) == [("b.qmd", 4)]
+
+
+def test_moving_a_theorem_with_its_note_is_exempt(repo):
+    block = "::: {#thm-b}\nA.\n" + NOTE + ":::\n"
+    _commit(repo, b=block + "\nText.\n", c="Other.\n")
+    (repo / "b.qmd").write_text("Text.\n")
+    (repo / "c.qmd").write_text("Other.\n\n" + block)
+    assert _found(repo) == []
+
+
+def test_a_second_note_in_the_same_theorem_is_flagged(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    (repo / "b.qmd").write_text("::: {#thm-b}\nA.\n" + NOTE + NOTE + ":::\n")
+    assert _found(repo) == [("b.qmd", 6)]
+
+
+def test_renaming_the_file_of_a_theorem_with_a_note_is_exempt(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    (repo / "b.qmd").rename(repo / "c.qmd")
+    (repo / "c.qmd").write_text("New text.\n\n" + (repo / "c.qmd").read_text())
+    assert _found(repo) == []
+
+
+def test_editing_the_theorem_fence_around_a_standing_note_is_exempt(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    (repo / "b.qmd").write_text("::: {#thm-b .column-page}\nA.\n" + NOTE + ":::\n")
+    assert _found(repo) == []
 
 
 def test_run_check_exempts_a_moved_line(repo):

@@ -9,8 +9,8 @@ a reader and the slides can find, rather than as a "For example, ..."
 paragraph at the end of a definition, theorem or remark. The case was
 ``rem-relation-on-set``, which ended with "For example, the relation $<$ on
 $\reals$ ... is the set of points $(x, y)$ of the plane with $x < y$".
-No check caught it: ``check-def-commentary`` reads only ``#def-`` divs and
-looks for commentary openers, not example markers.
+No check caught it: ``check-def-commentary`` reads sentences only in ``#def-``
+divs and looks for commentary openers, not example markers.
 
 What is flagged: an example marker ("for example", "for instance", "as an
 example", "e.g.") anywhere in a line of prose inside a div whose kind is in
