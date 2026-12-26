@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-page-prefixed-links.yml in your repo.
+# A repo that calls content-checks.yml already runs this check, so skip it there.
+# Diff-scoped check: flags an added link that names a page in front of an id,
+# such as [risk](big-ideas.qmd#def-risk), where the site's filters find the page.
+# Exempt a line with <!-- check-page-prefixed-links: allow: reason --> on it
+# or on the line before it.
+# Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check page-prefixed links
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-page-prefixed-links.yml@v3
+    # with:
+    #   globs: '*.qmd'                         # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip these paths
+    #   fail: false                            # warn instead of blocking (defaults to true)
