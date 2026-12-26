@@ -73,6 +73,7 @@ FRONT_MATTER_RE = re.compile(r"\A---[ \t]*\n.*?\n(?:---|\.\.\.)[ \t]*(?:\n|\Z)",
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 DIV_OPEN_RE = re.compile(r"^\s*:::+\s*\{([^}]*)\}")
 DIV_CLOSE_RE = re.compile(r"^\s*:::+\s*$")
+BARE_DIV_OPEN_RE = re.compile(r"^\s*:::+\s*[\w.-]")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*(?:\{([^{}]*)\})?\s*$")
 TITLE_ATTR_RE = re.compile(r"""(?<![\w-])title\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 # A quoted string, in straight or curly double quotes or curly single quotes.
@@ -157,6 +158,11 @@ def titles_in(text: str, prefixes: Tuple[str, ...]) -> List[Tuple[str, str]]:
         if DIV_CLOSE_RE.match(line):
             if pending:
                 pending.pop()
+            continue
+        if BARE_DIV_OPEN_RE.match(line):
+            # A div opened with a bare class (``::: hint``) has no id, but its
+            # closing fence still closes it, so it takes a place on the stack.
+            pending.append(None)
             continue
         heading = HEADING_RE.match(line)
         if not heading:

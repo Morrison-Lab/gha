@@ -65,6 +65,13 @@ def test_only_the_first_heading_of_a_div_is_its_title(tmp_path):
     assert quotes(tmp_path, 'Read "A hint that is long enough".\n', **files) == []
 
 
+def test_a_nested_bare_class_div_keeps_the_outer_title(tmp_path):
+    files = {"exercises/_n.qmd": "::: {#exr-n}\n::: hint\nA hint.\n:::\n\n"
+                                 "## Squares: a title after a nested div\n\nShow it.\n:::\n"}
+    assert quotes(tmp_path, 'As in "Squares: a title after a nested div".\n', **files) == \
+        [("squares: a title after a nested div", ("exr-n",))]
+
+
 def test_a_definition_title_is_not_a_default_prefix(tmp_path):
     files = {"notes/_d.qmd": exr("def-d", "Square of an odd integer here")}
     page = 'The phrase "square of an odd integer here" is used.\n'
