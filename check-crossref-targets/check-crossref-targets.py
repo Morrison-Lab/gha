@@ -23,7 +23,8 @@ A document is a ``.qmd`` file the globs match whose name does not start with
 An id is defined by a ``#id`` in an attribute block (``::: {#exr-x}``,
 ``## Title {#sec-x}``, ``$$ ... $$ {#eq-x}``, ``![](a.png){#fig-x}``) or by a
 ``label:`` or ``lst-label:`` chunk option. A numbered subfigure id
-(``fig-x-2``) counts as defined when its chunk's label (``fig-x``) is. Only crossrefs with one of the ``prefixes`` count,
+(``fig-x-2``) counts as defined when its chunk's label (``fig-x``) is.
+Only crossrefs with one of the ``prefixes`` count,
 so ``@mcs:def-x`` (another site) and an email address do not.
 
 - **Diff-scoped by default.** The check reads the tree at HEAD and at the
@@ -70,7 +71,7 @@ _DEFAULT_FAIL = False
 SCOPES = ("site", "document")
 DEFAULT_SCOPE = "site"
 # Quarto's crossref prefixes.
-DEFAULT_PREFIXES = ("fig tbl lst eq sec thm lem cor prp cnj def exm exr sol rem alg")
+DEFAULT_PREFIXES = "fig tbl lst eq sec thm lem cor prp cnj def exm exr sol rem alg"
 ID_CHARS = r"[\w:.-]*\w"
 ALLOW_RE = re.compile(r"<!--\s*check-crossref-targets:\s*allow:\s*[^\s>-][^>]*-->")
 FRONT_MATTER_RE = re.compile(r"^---\s*$")
