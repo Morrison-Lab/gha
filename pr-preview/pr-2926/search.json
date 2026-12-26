@@ -4396,7 +4396,7 @@
     "href": "reference/check-step-reasons.html#what-the-check-flags",
     "title": "check-step-reasons.yml",
     "section": "What the check flags",
-    "text": "What the check flags\nA derivation is a chain of three or more relation rows, such as &=, &\\le, or &\\subseteq, in an aligned, align, split, or \\ba ... \\ea display. The check flags two things:\n\na row with no reason: nothing after &&, no \\text{(...)} or \\quad \\text{...}, nothing written over the relation, and no relation that itself defines, such as \\eqdef\na derivation whose introducing sentence says it starts from a definition (“from the definition”, “by definition”), when the reason beside its first row names no definition; this one applies from two rows up\n\nThe check passes over:\n\na step from numbers alone to numbers alone, which is arithmetic\na list of separate equations, each with its own left side\na display in a definition div",
+    "text": "What the check flags\nA derivation is a chain of three or more relation rows, such as &=, &\\le, or &\\subseteq, in an aligned, align, split, or \\ba ... \\ea display. The check flags two things:\n\na row with no reason: nothing after &&, no \\text{(...)} or \\quad \\text{...}, nothing written over the relation, and no relation that itself defines, such as \\eqdef\na derivation whose introducing sentence says it starts from a definition (“from the definition”, “by definition”), when the reason beside its first row names no definition (this rule also reads a derivation of two rows)\n\nThe check passes over:\n\na step from numbers alone to numbers alone, which is arithmetic\na list of separate equations, each with its own left side\na display in a definition div",
     "crumbs": [
       "Overview",
       "Reference",
