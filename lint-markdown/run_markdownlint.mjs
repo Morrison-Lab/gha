@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// check-one-function-per-file: allow-multiple
 // Run markdownlint-cli2 over the caller repo's tracked Markdown files.
 //
 // Configuration (env vars, set by the composite action):
@@ -18,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { literalGlob } from './_literal_glob.mjs';
 import { compileIgnores, splitList, trackedFiles } from './_pathspec.mjs';
 
 const ACTION_DIR = dirname(fileURLToPath(import.meta.url));
@@ -38,14 +40,19 @@ function main() {
   const ignores = compileIgnores(splitList(process.env.MARKDOWNLINT_PATHS_IGNORE || ''));
   const fail = (process.env.MARKDOWNLINT_FAIL || 'true').trim().toLowerCase() !== 'false';
 
-  const files = trackedFiles(pathspecs, ignores);
+  const tracked = trackedFiles(pathspecs, ignores);
+  // A plain line, not an annotation: the caller's settings may leave the file out anyway.
+  for (const name of tracked.filter((file) => file.includes('\\'))) {
+    console.log(`Not linted, since markdownlint-cli2 cannot read a name with a backslash: ${name}`);
+  }
+  const files = tracked.filter((file) => !file.includes('\\'));
   if (files.length === 0) {
     console.log('No tracked Markdown files to lint.');
     return;
   }
 
   const cli = join(ACTION_DIR, 'node_modules', '.bin', 'markdownlint-cli2');
-  const result = spawnSync(cli, ['--config', config, ...files], { stdio: 'inherit' });
+  const result = spawnSync(cli, ['--config', config, ...files.map(literalGlob)], { stdio: 'inherit' });
 
   if (result.status !== 0 && !fail) {
     console.log('markdownlint reported errors above, but fail=false; continuing.');
