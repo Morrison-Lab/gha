@@ -751,6 +751,8 @@ jobs:
           Rscript -e 'install.packages("lintr", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("lintr", quietly = TRUE))'
       - name: Run lint-r-scope tests
         run: Rscript lint-changed-files/tests/test-lint-r-scope.R
+      - name: Run both changed-code linters against a base revision, with no pull request
+        run: bash lint-changed-files/tests/test-lint-base.sh
       - name: Run install-lint-packages tests
         run: Rscript .github/workflows/scripts/tests/test-install-lint-packages.R
   lint-changed-files:
