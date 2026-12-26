@@ -11,7 +11,7 @@ because nobody had to say what the step was.
 ## What the check flags
 
 A derivation is a chain of three or more relation rows,
-such as `&=` or `&\le`,
+such as `&=`, `&\le`, or `&\subseteq`,
 in an `aligned`, `align`, `split`, or `\ba ... \ea` display.
 The check flags two things:
 
@@ -22,7 +22,7 @@ The check flags two things:
   when the reason beside its first row names no definition;
   this one applies from two rows up
 
-These are not flagged:
+The check passes over:
 
 - a step from numbers alone to numbers alone, which is arithmetic
 - a list of separate equations, each with its own left side
@@ -73,8 +73,8 @@ the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked file on purpose,
 to measure a corpus.
 Measured 2026-12-25 with `whole-tree: true`:
-264 findings in lds, 204 in mds, 148 in lads, 107 in vcods,
-85 in pds, 56 in mcs, and 28 in sds.
+263 findings in lds, 205 in mds, 158 in lads, 107 in vcods,
+89 in pds, 56 in mcs, and 27 in sds.
 
 ## Inputs
 

@@ -24,7 +24,7 @@ _spec.loader.exec_module(csr)
 
 def display(*rows: str, before: str = "Text.", env: str = "aligned") -> str:
     body = " \\\\\n".join(rows)
-    if env == "ba":
+    if env == "macro":
         return f"{before}\n\n$$\n\\ba\n{body}\n\\ea\n$$\n"
     return f"{before}\n\n$$\n\\begin{{{env}}}\n{body}\n\\end{{{env}}}\n$$\n"
 
@@ -43,7 +43,7 @@ BARE = ("a &= b && \\text{(given)}", "&= c", "&= d && \\text{(simplify)}")
 
 # -- a row with no reason ---------------------------------------------------
 
-@pytest.mark.parametrize("env", ["aligned", "align", "align*", "split", "ba"])
+@pytest.mark.parametrize("env", ["aligned", "align", "align*", "split", "macro"])
 def test_a_bare_row_is_flagged_in_each_display(env):
     assert flagged(display(*GOOD, env=env)) == []
     assert flagged(display(*BARE, env=env)) == [6]
@@ -102,9 +102,36 @@ def test_fences_comments_and_definition_divs_are_not_read():
     assert flagged("::: {#thm-a}\n" + bare + ":::\n") == [7]
 
 
+@pytest.mark.parametrize("relation", [
+    "&\\ne", "&\\neq", "&\\to", "&\\mapsto", "&\\sim", "&\\subseteq", "&{}=", "&\\quad =",
+    "&\\Longrightarrow", "&\\leqslant",
+])
+def test_every_relation_starts_a_row(relation):
+    assert flagged(display(GOOD[0], f"{relation} c", GOOD[2])) == [6]
+
+
+def test_the_relation_may_stand_before_the_ampersand():
+    assert flagged(display("a =& b && \\text{(given)}", "=& c", "=& d && \\text{(simplify)}")) == [6]
+
+
+def test_an_inner_display_is_the_one_read():
+    inner = "\\begin{split}\n" + " \\\\\n".join(BARE) + "\n\\end{split}"
+    assert flagged(f"$$\n\\begin{{align}}\n{inner}\n\\end{{align}}\n$$\n") == [5]
+
+
+def test_latex_comments_hold_no_reason_and_no_brace():
+    assert flagged(display("a &= b && \\text{(given)} % {\n", "&= c % && x\n", GOOD[2])) == [7]
+    assert flagged(display(GOOD[0], "&= 50\\% \\cdot c", GOOD[2])) == [6]
+
+
+def test_a_display_named_in_a_code_span_opens_nothing():
+    assert flagged(display(*BARE, before="Write `\\begin{aligned}` or `\\ba`.")) == [6]
+
+
 # -- from the definition ----------------------------------------------------
 
 LOTUS_FIRST = ("a &= \\sum_x x && \\text{(LOTUS)}", "&= b && \\text{(simplify)}")
+OTHER_NAMES = ("a &\\eqdef m", "a &\\overset{\\text{def}}{=} m", "a &= m && \\text{(@def-mean)}")
 DEFINED_FIRST = ("a &= m && \\text{(definition of the mean)}", *LOTUS_FIRST[1:])
 
 
@@ -130,6 +157,17 @@ def test_other_sentences_do_not_ask_for_the_definition(before):
     assert found(display(*LOTUS_FIRST, before=before)) == []
 
 
+@pytest.mark.parametrize("first", OTHER_NAMES)
+def test_other_ways_to_name_a_definition(first):
+    assert flagged(display(first, *GOOD[1:])) == []
+    assert found(display(first, LOTUS_FIRST[1], before="By definition,")) == []
+
+
+def test_a_word_that_only_looks_like_definition_names_none():
+    rows = ("a &= m && \\text{($A$ is positive definite)}", LOTUS_FIRST[1])
+    assert len(found(display(*rows, before="By definition,"))) == 1
+
+
 def test_a_first_row_is_reported_once():
     rows = ("a &= b", "&= c && \\text{(LOTUS)}", "&= d && \\text{(simplify)}")
     assert flagged(display(*rows, before="From the definition,")) == [5]
@@ -150,6 +188,19 @@ def test_the_allow_comment_covers_a_display_with_no_dollar_signs():
     text = "<!-- check-step-reasons: allow: shown earlier -->\n\\begin{align}\n" \
         + " \\\\\n".join(BARE) + "\n\\end{align}\n"
     assert flagged(text) == []
+
+
+@pytest.mark.parametrize("text", [
+    "$$\nf(x) =\n\\begin{aligned}\nROWS\n\\end{aligned}\n$$\n",
+    "\\[\n\\begin{aligned}\nROWS\n\\end{aligned}\n\\]\n",
+    "\n::: {#eq-a}\n\n$$\n\\begin{aligned}\nROWS\n\\end{aligned}\n$$\n:::\n",
+    "$$\\begin{aligned}\nROWS\n\\end{aligned}$$\n",
+])
+def test_the_allow_comment_covers_each_layout(text):
+    text = text.replace("ROWS", " \\\\\n".join(BARE))
+    assert len(flagged(text)) == 1
+    assert flagged("<!-- check-step-reasons: allow: shown earlier -->\n" + text) == []
+    assert len(flagged("<!-- check-step-reasons: allow: shown earlier -->\n\nWords.\n\n" + text)) == 1
 
 
 # -- diff scoping -----------------------------------------------------------
@@ -191,6 +242,12 @@ def test_only_the_edited_row_is_reported(repo):
     _commit(repo, "old.qmd", DOC)
     _write(repo, "old.qmd", DOC.replace("&= c", "&= c + 0") + "\nA new paragraph.\n")
     assert [(p, f.line) for p, f in _run("HEAD").findings] == [("old.qmd", 6)]
+
+
+def test_a_sentence_added_before_an_old_display_is_reported(repo):
+    _commit(repo, "old.qmd", display(*LOTUS_FIRST, before="Text."))
+    _write(repo, "old.qmd", display(*LOTUS_FIRST, before="From the definition,"))
+    assert len(_run("HEAD").findings) == 1
 
 
 def test_an_untouched_or_moved_derivation_is_not_reported(repo):
