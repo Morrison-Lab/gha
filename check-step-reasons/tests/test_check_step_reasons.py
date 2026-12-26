@@ -104,7 +104,7 @@ def test_fences_comments_and_definition_divs_are_not_read():
 
 @pytest.mark.parametrize("relation", [
     "&\\ne", "&\\neq", "&\\to", "&\\mapsto", "&\\sim", "&\\subseteq", "&{}=", "&\\quad =",
-    "&\\Longrightarrow", "&\\leqslant",
+    "&\\Longrightarrow", "&\\longrightarrow", "&\\leqslant", "&\\preceq", "&\\in",
 ])
 def test_every_relation_starts_a_row(relation):
     assert flagged(display(GOOD[0], f"{relation} c", GOOD[2])) == [6]
@@ -114,13 +114,24 @@ def test_the_relation_may_stand_before_the_ampersand():
     assert flagged(display("a =& b && \\text{(given)}", "=& c", "=& d && \\text{(simplify)}")) == [6]
 
 
-def test_an_inner_display_is_the_one_read():
+def test_a_display_that_holds_another_is_read_too():
+    stacked = "a &= b && \\begin{aligned}[t] &\\text{(two} \\\\ &\\text{lines)} \\end{aligned}"
+    assert flagged(display(stacked, "&= c", GOOD[2])) == [6]
+
+
+def test_words_between_rows_do_not_end_the_chain():
+    assert flagged(display(GOOD[0], "\\intertext{and so}\n&= c", GOOD[2])) == [6]
+
+
+def test_an_inner_display_is_read():
     inner = "\\begin{split}\n" + " \\\\\n".join(BARE) + "\n\\end{split}"
     assert flagged(f"$$\n\\begin{{align}}\n{inner}\n\\end{{align}}\n$$\n") == [5]
 
 
 def test_latex_comments_hold_no_reason_and_no_brace():
     assert flagged(display("a &= b && \\text{(given)} % {\n", "&= c % && x\n", GOOD[2])) == [7]
+    assert flagged(display(GOOD[0], "% \\end{aligned}\n&= c", GOOD[2])) == [7]
+    assert flagged(display('a &= `r format(1, "%d")` + b && \\text{(w)}', "&= c", GOOD[2])) == [6]
     assert flagged(display(GOOD[0], "&= 50\\% \\cdot c", GOOD[2])) == [6]
 
 
@@ -145,6 +156,8 @@ def test_a_derivation_from_the_definition_starts_with_it(before):
     findings = found(display(*LOTUS_FIRST, before=before))
     assert len(findings) == 1 and "starts from a definition" in findings[0].message
     assert found(display(*DEFINED_FIRST, before=before)) == []
+    lead_in = display(*LOTUS_FIRST, before=before).replace("$$\n\\begin", "$$\n\\Var{X}\n\\begin")
+    assert len(found(lead_in)) == 1
 
 
 @pytest.mark.parametrize("before", [
@@ -177,11 +190,17 @@ def test_a_first_row_is_reported_once():
 
 @pytest.mark.parametrize("comment, lines", [
     ("<!-- check-step-reasons: allow: each step is in the exercise -->", []),
+    ("<!-- check-step-reasons: allow: this holds for n > 1 -->", []),
     ("<!-- check-step-reasons: allow: -->", [6]),
     ("<!-- check-step-reasons: allow -->", [6]),
 ])
 def test_the_allow_comment_needs_a_reason(comment, lines):
     assert flagged(display(*BARE, before=comment)) == lines
+
+
+def test_the_allow_comment_may_share_the_line_that_opens_the_display():
+    text = display(*BARE).replace("$$\n\\begin", "<!-- check-step-reasons: allow: shown -->$$\n\\begin")
+    assert flagged(text) == []
 
 
 def test_the_allow_comment_covers_a_display_with_no_dollar_signs():

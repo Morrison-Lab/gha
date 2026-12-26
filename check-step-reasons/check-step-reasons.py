@@ -28,7 +28,8 @@ proves the steps of the displays that opt in, and a reviewer reads the rest.
 ``<!-- check-step-reasons: allow: reason -->`` on the line before the
 display exempts it; the reason is required.
 
-Diff-scoped: a row counts when the diff adds a line of it, and a moved line is
+Diff-scoped: a row counts when the diff adds a line of it, and a derivation
+"from the definition" also when the diff adds the sentence.  A moved line is
 not new.  With no base ref the check skips.  Warn-only by default.
 
 Configuration (environment variables, set by the composite action):
@@ -73,14 +74,15 @@ MIN_DEFINITION_STEPS = 2
 EDGE_RE = re.compile(r"\\(?:(?P<begin>begin)|end)\{(?:aligned|align\*?|split)\}"
                      r"|(?:(?P<macro>\\ba)|\\ea)(?![A-Za-z])")
 RELATION = (
-    r"(?:=|:=|<|>|\\(?:eqdef|triangleq|coloneqq|neq?|[lg]eq?(?:slant|q)?|[lg]t|ll|gg|approx|"
-    r"propto|equiv|cong|sim(?:eq)?|to|mapsto|(?:sub|sup)set(?:eq)?|iff|implies|impliedby|"
-    r"(?:Long)?(?:[Ll]eft)?[Rr]ightarrow|(?:over|under)set|stackrel)(?![A-Za-z]))")
+    r"(?:=|:=|<|>|\\(?:eqdef|triangleq|coloneqq?|neq?|[lg]n?eq?(?:slant|q)?|[lg]t|ll|gg|"
+    r"approx(?:eq)?|propto|equiv|cong|sim(?:eq)?|(?:prec|succ)(?:eq)?|in|to|mapsto|"
+    r"(?:sub|sup)set(?:eqq?)?|iff|implies|impliedby|(?:[Ll]ong)?(?:[Ll]eft)?[Rr]ightarrow|(?:over|under)set|stackrel)(?![A-Za-z]))")
 # After the "&", spacing may come first; "=&" puts the relation before it.
 RELATION_RE = re.compile(r"(?:\s|\{\}|\\q?quad(?![A-Za-z])|\\[,;:! ])*" + RELATION)
 RELATION_BEFORE_RE = re.compile(RELATION + r"\s*$")
 # A relation that itself says "by definition".
-DEFINING_RE = re.compile(r"\\(?:eqdef|triangleq|coloneqq)(?![A-Za-z])")
+DEFINING_RE = re.compile(r"\\(?:eqdef|triangleq|coloneqq?)(?![A-Za-z])")
+INTERTEXT_RE = re.compile(r"\\(?:short)?intertext\{[^{}]*\}")
 # The marks that split a display: a row end, a cell end, and what nests.
 TOKEN_RE = re.compile(
     r"\\\\(?:\[[^\]]*\])?|\\begin\{[^}]*\}|\\end\{[^}]*\}|\\[A-Za-z]+|\\.|[{}&]", re.DOTALL)
@@ -101,10 +103,11 @@ FROM_DEFINITION_RE = re.compile(
 USED_ALREADY_RE = re.compile(r"\bso[,:]?$")
 INLINE_CODE_RE = re.compile(r"`\{?r\}? [^`]*`")
 CODE_SPAN_RE = re.compile(r"(`+)(?!`)(?:(?!\1).)+?\1(?!`)")
-LATEX_COMMENT_RE = re.compile(r"(?<!\\)((?:\\\\)*)%.*")
+# A LaTeX comment, or a code span to step over, since a "%" there is R's.
+LATEX_COMMENT_RE = re.compile(r"(?P<code>`[^`\n]*`)|(?<!\\)(?P<slashes>(?:\\\\)*)%.*")
 DEFINITION_NAMED_RE = re.compile(r"definition|\bdefin(?:es|ed|ing)\b|\bdef\b|@def-",
                                  re.IGNORECASE)
-ALLOW_RE = re.compile(r"<!--\s*check-step-reasons:\s*allow:\s*\S[^>]*?-->")
+ALLOW_RE = re.compile(r"<!--\s*check-step-reasons:\s*allow:\s*(?!-->)\S.*?-->")
 
 
 class Display(NamedTuple):
@@ -156,17 +159,24 @@ def masked_text(lines: List[str]) -> str:
     return "\n".join(out)
 
 
+def blank_comment(match: "re.Match[str]") -> str:
+    """Spaces for a LaTeX comment, so that every offset stays."""
+    if match.group("code"):
+        return match.group(0)
+    slashes = match.group("slashes")
+    return slashes + " " * (len(match.group(0)) - len(slashes))
+
+
 def displays(text: str) -> Iterator[Display]:
-    """The innermost displays of a page; a display that holds another one gives way to it."""
-    opened: Optional["re.Match[str]"] = None
-    for edge in EDGE_RE.finditer(text):
+    """Every display of a page, a nested one before the display that holds it."""
+    math = LATEX_COMMENT_RE.sub(blank_comment, text)
+    opened: List["re.Match[str]"] = []
+    for edge in EDGE_RE.finditer(math):
         if edge.group("begin") or edge.group("macro"):
-            opened = edge
-        elif opened is not None:
-            body = LATEX_COMMENT_RE.sub(lambda m: m.group(1) + " " * (len(m.group(0)) - len(m.group(1))),
-                                        text[opened.end():edge.start()])
-            yield Display(opened.start(), opened.end(), body)
-            opened = None
+            opened.append(edge)
+        elif opened:
+            start = opened.pop()
+            yield Display(start.start(), start.end(), math[start.end():edge.start()])
 
 
 def rows(body: str) -> Iterator[Tuple[int, int, List[str]]]:
@@ -198,7 +208,7 @@ def chains(body: str, offset: int) -> List[List[Step]]:
     """The chains of relation rows in a display; ``offset`` is where its body starts."""
     found: List[List[Step]] = []
     for start, end, cells in rows(body):
-        left, value = cells[0].strip(), cells[1] if len(cells) > 1 else ""
+        left, value = INTERTEXT_RE.sub("", cells[0]).strip(), cells[1] if len(cells) > 1 else ""
         relation = RELATION_RE.match(value)
         if relation:
             value = value[relation.end():]
@@ -227,23 +237,31 @@ def chains(body: str, offset: int) -> List[List[Step]]:
     return [c for c in found if c]
 
 
+def math_start(text: str, start: int) -> int:
+    """Where the math block that holds the display at ``start`` opens.
+
+    A lead-in such as ``f(x) =`` may stand between the ``$$`` and the display.
+    """
+    opening = max(text.rfind("$$", 0, start), text.rfind("\\[", 0, start))
+    return opening if opening > text.rfind("\n\n", 0, start) else start
+
+
 def sentence_before(text: str, start: int) -> str:
     """The sentence that leads into the display at ``start``."""
-    before = text[:start].rstrip()
-    before = re.sub(r"(?:\$\$|\\\[)\s*$", "", before).rstrip()
+    before = text[:math_start(text, start)].rstrip()
     paragraph = re.split(r"\n[ \t]*\n", before)[-1]
     return re.split(r"(?<=[.?!])\s+(?=[A-Z@$\[])", paragraph)[-1]
 
 
 def is_exempt(text: str, lines: List[str], start: int) -> bool:
-    """Whether the last line of prose before the display's math block allows it.
+    """Whether the allow comment stands right before the display's math block.
 
-    Blank lines, an opening div fence and a lead-in inside the math block, such
-    as ``f(x) =`` on its own line, may stand between the comment and the display.
+    Blank lines and an opening div fence may stand between the two.
     """
-    opening = max(text.rfind("$$", 0, start), text.rfind("\\[", 0, start))
-    gap = text.rfind("\n\n", 0, start)
-    index = text.count("\n", 0, opening if opening > gap else start) - 1
+    index = text.count("\n", 0, math_start(text, start))
+    if ALLOW_RE.search(lines[index]):
+        return True
+    index -= 1
     while index >= 0 and (not lines[index].strip() or re.match(r"\s*:::+\s*\S", lines[index])):
         index -= 1
     return index >= 0 and bool(ALLOW_RE.search(lines[index]))
@@ -295,7 +313,7 @@ def scan_file(lines: List[str]) -> List[Finding]:
                     f"This step of a {len(chain)}-step derivation has no reason beside it, which "
                     "can hide a skipped step. Add the definition, result, assumption or operation "
                     "it uses after \"&&\", as in \"&& \\text{(LOTUS)}\"."))
-    return found
+    return sorted(found)
 
 
 class Report(NamedTuple):

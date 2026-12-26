@@ -6,7 +6,7 @@
   It came from a pds solution that said "From the definition" and began one step later, with nothing beside any row (Ezra, 2026-12-25).
   A chain is three or more relation rows, and a row with its own left side starts a new chain, so a list of separate equations never counts.
   A row with no relation belongs to the row above it, and so does its reason.
-  In nested displays the innermost one is read.
+  A display inside another is read on its own, and the outer one is read too.
   A step from numbers alone to numbers alone is arithmetic and passes.
   Definition divs are skipped: a chain there writes one definition in several forms, or an ordering such as `x_0 < x_1 < ...`.
 - The second rule reads the sentence before the display.
