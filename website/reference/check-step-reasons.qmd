@@ -1,0 +1,126 @@
+---
+title: "check-step-reasons.yml"
+---
+
+Diff-scoped, warn-only check that flags a step of a displayed derivation
+with no reason beside it
+([#2923](https://github.com/Morrison-Lab/gha/issues/2923)).
+A step with nothing beside it can hide a skipped step,
+because nobody had to say what the step was.
+
+## What the check flags
+
+A derivation is a chain of three or more relation rows,
+such as `&=`, `&\le`, or `&\subseteq`,
+in an `aligned`, `align`, `split`, or `\ba ... \ea` display.
+The check flags two things:
+
+- a row with no reason:
+  nothing after `&&`, no `\text{(...)}` or `\quad \text{...}`,
+  nothing written over the relation,
+  and no relation that itself defines, such as `\eqdef`
+- a derivation whose introducing sentence says it starts from a definition
+  ("from the definition", "by definition"),
+  when the reason beside its first row names no definition
+  (this rule also reads a derivation of two rows)
+
+The check passes over:
+
+- a step from numbers alone to numbers alone, which is arithmetic
+- a list of separate equations, each with its own left side
+- a display in a definition div
+
+## For writers
+
+Give the reason after `&&`, one operation per row:
+
+```markdown
+From the definition of cross-entropy:
+
+$$
+\begin{aligned}
+\crossentropyf{p}{q}
+&= \Exp[\surprisalunderf{q}{X}] && \text{(definition of cross-entropy)} \\
+&= \sum_k p_k \cdot (-\log_2 q_k) && \text{(LOTUS)} \\
+&= \tfrac{7}{4} && \text{(arithmetic)}
+\end{aligned}
+$$
+```
+
+A derivation "from the definition" starts with the definition's own form.
+When a display needs no reasons,
+put `<!-- check-step-reasons: allow: <reason> -->`
+on the line before it.
+A comment with no reason exempts nothing.
+
+## For reviewers
+
+The check sees only that a reason is there.
+Read whether each reason is true and covers the whole step:
+"simplify" beside a row that also applies a theorem passes the check.
+For a derivation from a definition,
+open the definition and compare its display with the first row.
+The [`check-derivations.yml`](check-derivations.qmd) workflow proves
+the steps of the displays that opt in.
+
+## Scope
+
+Only a row that holds a line a pull request adds is reported.
+A derivation from a definition is also reported
+when the pull request adds only the sentence that introduces it.
+Existing derivations are never reflagged.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every tracked file on purpose,
+to measure a corpus.
+Measured 2026-12-25 with `whole-tree: true`:
+263 findings in lds, 205 in mds, 158 in lads, 107 in vcods,
+89 in pds, 56 in mcs, and 27 in sds.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `false`       | Fail the workflow when a derivation step has no reason. Leave `false` for warning annotations only. |
+| `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-step-reasons.yml in your repo.
+name: Check step reasons
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-step-reasons.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set true to block (defaults to false)
+```
+
+See
+[`examples/check-step-reasons.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-step-reasons.yml)
+for the full caller stub.
