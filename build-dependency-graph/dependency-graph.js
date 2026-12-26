@@ -536,7 +536,9 @@
      While a node is pinned, hovering changes nothing, so a chain can be traced across the tree;
      tabbing to a node still highlights that node, and the pin shows again when focus leaves.
      On a touch screen the first tap on a node pins it, a second tap follows its link, and a tap off
-     the nodes clears the pin. */
+     the nodes clears the pin.
+     directBox() makes a checkbox that stops the outline one arrow away from the node, at what it
+     uses directly and what uses it directly.  Every graph on the page follows that one setting. */
   var HL_CSS =
     ".dg-node{cursor:pointer}" +
     ".dg-hl .dg-node,.dg-hl .dg-edge{opacity:0.15}" +
@@ -565,6 +567,30 @@
     }
     return seen;
   }
+  /* The keys one step from `k` through `adj`, not counting `k` itself. */
+  function near(adj, k) {
+    var seen = {};
+    (adj[k] || []).forEach(function (w) { if (w !== k) seen[w] = 1; });
+    return seen;
+  }
+  var direct = false;  // whether outlines stop one arrow away
+  var DIRECT_LABEL = "Only direct parents and children";
+  function directBox() {
+    var lab = document.createElement("label"), input = document.createElement("input");
+    lab.style.cssText = "margin-right:1.2em;font-size:0.9em";
+    input.type = "checkbox";
+    input.className = "dg-direct";
+    input.checked = direct;
+    input.style.cssText = "margin-right:0.4em;vertical-align:middle";
+    input.addEventListener("change", function () {
+      direct = input.checked;
+      Array.prototype.forEach.call(document.querySelectorAll("input.dg-direct"), function (x) { x.checked = direct; });
+      Array.prototype.forEach.call(document.querySelectorAll("svg"), function (x) { if (x.dgRefresh) x.dgRefresh(); });
+    });
+    lab.appendChild(input);
+    lab.appendChild(document.createTextNode(DIRECT_LABEL));
+    return lab;
+  }
   function highlight(svg, edges) {
     if (!document.getElementById("dg-hl-css")) {
       var css = document.createElement("style");
@@ -587,22 +613,24 @@
       if (k === shown) return;
       shown = k;
       svg.classList.toggle("dg-hl", k !== null);
-      var anc = k === null ? {} : reach(up, k), desc = k === null ? {} : reach(down, k);
+      var step = direct ? near : reach;
+      var above = k === null ? {} : step(up, k), below = k === null ? {} : step(down, k);
       Array.prototype.forEach.call(dots, function (a) {
         var x = a.getAttribute("data-k");
-        mark(a, k === null ? null : x === k ? "dg-on" : anc[x] ? "dg-anc" : desc[x] ? "dg-desc" : null);
+        mark(a, k === null ? null : x === k ? "dg-on" : above[x] ? "dg-anc" : below[x] ? "dg-desc" : null);
       });
       /* An arrow is on a chain into `k` when both its ends are `k` or ancestors, and on a chain
-         out of `k` when both are `k` or descendants. */
+         out of `k` when both are `k` or descendants.  With `direct`, one end must be `k`. */
       Array.prototype.forEach.call(lines, function (p) {
         var f = p.getAttribute("data-from"), t = p.getAttribute("data-to");
-        mark(p, k === null ? null : anc[f] && (t === k || anc[t]) ? "dg-anc" : desc[t] && (f === k || desc[f]) ? "dg-desc" : null);
+        mark(p, k === null || (direct && f !== k && t !== k) ? null : above[f] && (t === k || above[t]) ? "dg-anc" : below[t] && (f === k || below[f]) ? "dg-desc" : null);
       });
     }
     function update() {
       if (pinned !== null) show(focused !== null ? focused : pinned);
       else show(hovered !== null ? hovered : focused);
     }
+    svg.dgRefresh = function () { shown = null; update(); };  // the setting changed: outline again
     function nodeOf(ev) { return ev.target && ev.target.closest ? ev.target.closest(".dg-node") : null; }
     function key(ev) {
       var a = nodeOf(ev);
@@ -647,7 +675,9 @@
     return svg;
   }
 
-  function legend(kinds, compact) {
+  /* The key of the colors and the note on how to use a graph.  `box` adds the directBox() checkbox;
+     a tree has its own beside its menus. */
+  function legend(kinds, compact, box) {
     var p = document.createElement("p");
     p.style.cssText = "font-size:0.85em;margin:0.4em 0";
     Object.keys(NAME).filter(function (c) { return kinds[c]; }).forEach(function (c) {
@@ -665,8 +695,10 @@
       "Hover over a " + what + ", or tab to it, to outline what it uses, directly or through a chain, in solid blue, " +
       "and what uses it in dashed orange. Click it to keep the outline on, and click it again to turn the outline off. " +
       "Double-click it, or click it with Ctrl or Cmd held down, to open it. " +
-      "On a touch screen, tap it once to outline and again to open it.";
+      "On a touch screen, tap it once to outline and again to open it. " +
+      "With \u201c" + DIRECT_LABEL + "\u201d checked, the outline stops one arrow away.";
     p.appendChild(note);
+    if (box) p.appendChild(directBox());
     return p;
   }
 
@@ -704,7 +736,7 @@
       det.appendChild(sum);
       var kinds = {};
       levels.forEach(function (l) { l.forEach(function (x) { kinds[x.kind] = 1; }); });
-      det.appendChild(legend(kinds, false));
+      det.appendChild(legend(kinds, false, true));
       var drawn = false;
       det.addEventListener("toggle", function () {
         if (det.open && !drawn) { drawn = true; var s = document.createElement("div"); s.style.overflowX = "auto";
@@ -741,7 +773,7 @@
     var sum = document.createElement("summary");
     sum.textContent = summary;
     det.appendChild(sum);
-    if (compact) det.appendChild(legend(kinds, true));
+    if (compact) det.appendChild(legend(kinds, true, true));
     var drawn = false;
     det.addEventListener("toggle", function () {
       if (det.open && !drawn) { drawn = true; var s = document.createElement("div"); s.style.overflowX = "auto";
@@ -866,7 +898,7 @@
     host.appendChild(frame);
     var controls = document.createElement("p");
     frame.appendChild(controls);
-    var key = legend(kinds, true);
+    var key = legend(kinds, true, false);
     frame.appendChild(key);
     var how = document.createElement("span");
     how.style.cssText = "display:block;margin-top:0.2em";
@@ -900,6 +932,7 @@
     controls.appendChild(menu("Group by", groups, GROUP_NAME, state.group,
       function (v) { state.group = v; redraw(); }));
     controls.appendChild(slider("Curvature", state.bend, function (v) { state.bend = v; redraw(); }));
+    controls.appendChild(directBox());
     fullScreen(frame, controls);
     redraw();
   }
