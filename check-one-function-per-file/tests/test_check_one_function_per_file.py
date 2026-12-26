@@ -381,3 +381,19 @@ def test_cp1252_console(tmp_path):
     )
     assert res.returncode == 1
     assert b"Found 1 file(s) with multiple function definitions" in res.stdout
+
+
+def test_a_changed_file_whose_name_git_quotes_is_checked(tmp_path):
+    # Without -z, git lists these names in quotation marks (gha#2915).
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e.org", *args],  # phi-allow
+                       cwd=tmp_path, check=True, capture_output=True)
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    pages = [tmp_path / name for name in ("été.py", 'q"a.py')]
+    for page in pages:
+        page.write_text("def one():\n    pass\n\ndef two():\n    pass\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-q", "-m", "change")
+    violations = check_mod.check_repository(tmp_path, {".py"}, [], base_ref="HEAD~1")
+    assert set(violations) == set(pages)

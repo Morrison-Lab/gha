@@ -562,3 +562,18 @@ def test_param_redos_resilience():
     names, desc = res
     assert len(names) == 401
     assert desc == "final_desc"
+
+
+def test_a_changed_file_whose_name_git_quotes_is_listed(tmp_path):
+    # Without -z, git lists these names in quotation marks (gha#2915).
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@e.org", *args],  # phi-allow
+                       cwd=tmp_path, check=True, capture_output=True)
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    pages = [tmp_path / name for name in ("été.R", 'q"a.R')]
+    for page in pages:
+        page.write_text("x <- 1\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-q", "-m", "change")
+    assert mod.get_diff_modified_files("HEAD~1", tmp_path) == {page.resolve() for page in pages}

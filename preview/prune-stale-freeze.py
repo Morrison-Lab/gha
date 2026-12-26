@@ -87,11 +87,14 @@ SKIP_DIRS = {"renv", "node_modules"}
 def git(*args, cwd):
     """Run git, returning stdout, or None when the command fails."""
     result = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+        ["git", *args], cwd=cwd, capture_output=True, text=True,
+        errors="surrogateescape",  # a file name need not be UTF-8
+        check=False,
     )
     if result.returncode != 0:
         return None
-    return result.stdout.strip()
+    # Only the newline: a file name in a listing can start with a space or a tab.
+    return result.stdout.rstrip("\n")
 
 
 def changed_paths(source_sha, repo_root):
@@ -104,11 +107,11 @@ def changed_paths(source_sha, repo_root):
     if git("cat-file", "-e", f"{source_sha}^{{commit}}", cwd=repo_root) is None:
         git("fetch", "--quiet", "--no-tags", "--depth=1", "origin", source_sha,
             cwd=repo_root)
-    diff = git("diff", "--name-only", "--no-renames", source_sha, "HEAD",
+    diff = git("diff", "-z", "--name-only", "--no-renames", source_sha, "HEAD",
                cwd=repo_root)
     if diff is None:
         return None
-    return {line for line in diff.splitlines() if line}
+    return {name for name in diff.split("\0") if name}
 
 
 def tracked_files(repo_root):

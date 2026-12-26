@@ -1,3 +1,4 @@
+# check-one-function-per-file: allow-multiple
 """
 Shared glob-based path-ignore matching for lint-yaml's checks.
 
@@ -8,6 +9,7 @@ consistency, since both give callers the same GitHub-native paths-ignore
 semantics.
 """
 
+import os
 import re
 import subprocess
 from typing import List
@@ -15,12 +17,16 @@ from typing import List
 
 def tracked_files(patterns: List[str], ignores: List["re.Pattern[str]"]) -> List[str]:
     """Git-tracked files matching any of ``patterns`` (git pathspecs, matched
-    at any depth), filtered against ``ignores``."""
+    at any depth), filtered against ``ignores``.
+
+    ``-z`` keeps git from quoting a name such as ``été.yml``, which no file on
+    disk matches."""
     out = subprocess.run(
-        ["git", "ls-files", "--", *patterns],
-        capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
-    return [f for f in out if not is_ignored(f, ignores)]
+        ["git", "ls-files", "-z", "--", *patterns],
+        capture_output=True, check=True,
+    ).stdout
+    names = [name for name in os.fsdecode(out).split("\0") if name]
+    return [f for f in names if not is_ignored(f, ignores)]
 
 
 def split_list(raw: str) -> List[str]:

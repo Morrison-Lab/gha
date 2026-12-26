@@ -144,21 +144,17 @@ def is_ignored(file_path: Path, root_dir: Path, paths_ignore: List[str]) -> bool
 def get_diff_modified_files(base_ref: str, root_dir: Path) -> Optional[Set[Path]]:
     """Return set of modified/added files relative to base_ref using git diff."""
     try:
-        cmd = ["git", "diff", "--name-only", "--diff-filter=d", base_ref, "HEAD"]
+        # -z keeps git from quoting a name such as "été.R", which no file matches.
+        cmd = ["git", "diff", "-z", "--name-only", "--diff-filter=d", base_ref, "HEAD"]
         result = subprocess.run(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            text=True,
             check=True,
             cwd=root_dir,
         )
-        modified = set()
-        for line in result.stdout.splitlines():
-            line = line.strip()
-            if line:
-                modified.add((root_dir / line).resolve())
-        return modified
+        names = os.fsdecode(result.stdout).split("\0")
+        return {(root_dir / name).resolve() for name in names if name}
     except Exception as exc:
         print(f"Warning: Failed to obtain git diff against '{base_ref}': {exc}", file=sys.stderr)
         return None

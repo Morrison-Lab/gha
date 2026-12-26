@@ -8,6 +8,7 @@ with and without a reason; other div kinds; and diff scoping.
 """
 
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -161,3 +162,16 @@ def test_touched_following_proof_checks_the_corollary():
     text = cor(body="It holds.") + "\n::: proof\nA step.\n:::\n"
     assert len(run(text, touched={6})) == 1
     assert run(text, touched={9}) == []
+
+
+def test_a_name_git_quotes_is_read(tmp_path, monkeypatch, capsys):
+    # Without -z, git puts this name in quotation marks (gha#2915).
+    name = 'été "a".qmd'
+    (tmp_path / name).write_text(cor(body="It holds."), encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CCS_WHOLE_TREE", "true")
+    monkeypatch.setenv("CCS_FAIL", "true")
+    assert ccs.main() == 1
+    assert f"::error file={name},line=1::" in capsys.readouterr().out

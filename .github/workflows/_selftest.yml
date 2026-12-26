@@ -211,6 +211,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run the file listing tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 pyyaml==6.0.3 yamllint
+          python3 -m pytest lint-yaml/tests/ -v
       - name: Lint YAML
         uses: ./lint-yaml
         with:
@@ -549,6 +555,9 @@ jobs:
             dir="_ci-lint-workflows-$name"
             mkdir -p "$dir/.github/workflows"
             cp _ci-lint-workflows-clean/.github/workflows/good.yml "$dir/.github/workflows/"
+            # git puts this name in quotation marks unless asked not to; zizmor
+            # then stops on a file it cannot find (gha#2915).
+            cp "$dir/.github/workflows/good.yml" "$dir/.github/workflows/été.yml"
             git -C "$dir" init -q
             git -C "$dir" config user.email "ci@example.com" # phi-allow (synthetic fixture address, not real PHI)
             git -C "$dir" config user.name "CI"

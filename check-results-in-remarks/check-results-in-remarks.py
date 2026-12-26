@@ -204,11 +204,10 @@ class Report(NamedTuple):
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool) -> Report:
-    out = base._run_git(["ls-files", "--", *globs])
-    if out is None:
+    tracked = diffscope.git_paths(["ls-files", "--", *globs])
+    if tracked is None:
         return Report([], True)
-    names = [r for r in out.splitlines()
-             if r and not any(g.match(r) for g in ignores)]
+    names = [r for r in tracked if not any(g.match(r) for g in ignores)]
     touched: Optional[Dict[str, Set[int]]] = None
     carried: Container[str] = ()
     if not whole_tree:

@@ -108,6 +108,7 @@ runs:
           for spec in "${ignore_specs[@]}"; do args+=(--exclude "$spec"); done
           files=()
         else
-          mapfile -t files < <(git ls-files -- "${path_specs[@]}" "${ignore_specs[@]}")
+          # -z keeps git from quoting a name such as été.qmd, which no file matches.
+          mapfile -d '' files < <(git ls-files -z -- "${path_specs[@]}" "${ignore_specs[@]}")
         fi
         python3 "$GITHUB_ACTION_PATH/check_source_overlap.py" "${args[@]}" "${files[@]}"
