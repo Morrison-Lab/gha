@@ -293,11 +293,13 @@ jobs:
         run: |
           git config --local user.name "$COMMITTER_NAME"
           git config --local user.email "$COMMITTER_EMAIL"
-          git add tests/testthat/_snaps
+          # A file name can hold a workflow command, so git prints none here:
+          # no line-ending warning and no list of files (gha#2945).
+          git -c core.safecrlf=false add tests/testthat/_snaps
           if git diff --cached --quiet; then
             echo "committed=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "$COMMIT_MSG"
+            git commit --quiet -m "$COMMIT_MSG"
             git branch -f update-snapshots-commit HEAD
             git bundle create "$RUNNER_TEMP/snapshots.bundle" \
               update-snapshots-commit ^HEAD~1
@@ -360,10 +362,11 @@ jobs:
           outside=$(git diff --name-only HEAD "$commit" -- . ':!tests/testthat/_snaps')
           if [ -n "$outside" ]; then
             echo "::error title=update-snapshots::The snapshot commit changes files outside tests/testthat/_snaps; refusing to push it:"
-            printf '%s\n' "$outside"
+            # %q breaks up a workflow command that a name holds (gha#2945).
+            while IFS= read -r name; do printf -- '- %q\n' "$name"; done <<< "$outside"
             exit 1
           fi
-          git merge --ff-only "$commit"
+          git merge --quiet --ff-only "$commit"
 
       # A plain git push for both modes, replacing r-lib/actions/pr-push: that
       # action also calls the pulls API with its token, which a token scoped

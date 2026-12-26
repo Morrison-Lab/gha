@@ -4201,6 +4201,8 @@ jobs:
           echo "open-sync-pr correctly no-opped on a clean tree."
       - name: Run the leftover-repository tests
         run: python3 .github/workflows/scripts/tests/run-stray-repositories-tests.py
+      - name: No commit step runs a command that a file name holds (gha#2945)
+        run: python3 .github/workflows/scripts/tests/run-commit-output-tests.py
       - name: Run the tests for files that claude-code-action resets
         run: python3 .github/workflows/scripts/tests/run-restore-pr-tool-config-tests.py
       - name: Leave a repository in the working tree

@@ -72,8 +72,12 @@ runs:
         COMMIT_MESSAGE: ${{ inputs.commit-message }}
         PATHS: ${{ inputs.paths }}
         STRAY_SCRIPT: ${{ github.action_path }}/../.github/workflows/scripts/list-stray-repositories.sh
+        COMMAND_NAMES: ${{ github.action_path }}/../check-common/command_names.sh
       run: |
         set -euo pipefail
+        # Git and this step print file names, and a name can hold a workflow
+        # command, so those lines go through without_commands (gha#2945).
+        source "$COMMAND_NAMES"
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         # Stage only the caller's output paths, so unrelated working-tree changes
@@ -86,10 +90,10 @@ runs:
         # Leave out a repository that an earlier branch's submodule left
         # behind: it would be committed as a gitlink nothing describes.
         while LC_ALL=C IFS= read -r -d '' stray; do
-          echo "Not committing the leftover repository '${stray}', which .gitmodules does not name."
+          without_commands echo "Not committing the leftover repository '${stray}', which .gitmodules does not name."
           add_paths+=(":(top,exclude,literal)${stray}")
         done < <(bash "$STRAY_SCRIPT")
-        git add -A -- "${add_paths[@]}"
+        without_commands git add -A -- "${add_paths[@]}"
         if git diff --cached --quiet; then
           # Plain log line, not a ::notice:: annotation (annotation-gate fails on notices).
           echo "No changes to sync; nothing to do."
@@ -99,7 +103,7 @@ runs:
         # Re-create the automation branch at the current commit each run, so the
         # PR always carries exactly one commit holding the latest sync.
         git switch -C "$BRANCH"
-        git commit -m "$COMMIT_MESSAGE"
+        without_commands git commit -m "$COMMIT_MESSAGE"
         echo "changed=true" >> "$GITHUB_OUTPUT"
 
     - name: Push and open or update the PR
