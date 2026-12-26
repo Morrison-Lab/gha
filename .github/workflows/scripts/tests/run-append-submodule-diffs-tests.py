@@ -92,8 +92,9 @@ def main():
         "a submodule off GitHub says so": "no GitHub URL" in saved(url="https://gitlab.com/a/b.git"),
         "a missing .gitmodules says so": "no GitHub URL" in saved(url=""),
     }
-    for url in ("git@github.com:Morrison-Lab/macros.git", "../macros.git", "../macros",
-                "ssh://git@github.com/Morrison-Lab/macros",
+    for url in ("../macros.git", "../macros",
+                "git@github.com:Morrison-Lab/macros.git",  # phi-allow (a git URL)
+                "ssh://git@github.com/Morrison-Lab/macros",  # phi-allow (a git URL)
                 "https://github.com/Morrison-Lab/macros/"):
         cases[f"the URL {url} is read"] = "providecommand" in saved(
             answers={forward: answer()}, url=url)
