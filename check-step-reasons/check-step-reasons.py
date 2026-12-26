@@ -11,7 +11,7 @@ can hide a skipped step.
 A derivation is a chain of three or more relation rows (``&=``, ``&\le`` and
 the like) in an ``aligned``, ``align``, ``split`` or ``\ba ... \ea`` display.
 A row with its own left side starts a new chain, so a list of separate
-equations is not a derivation.  Two things are flagged:
+equations is not a derivation.  Three things are flagged:
 
 - **A row with no reason**: nothing after a second ``&``, no ``\text{(...)}``
   or ``\quad \text{...}``, and no text over the relation (``\overset``,
@@ -22,6 +22,10 @@ equations is not a derivation.  Two things are flagged:
   the sentence before a chain of two or more rows says "from the definition",
   "by definition" or the like, and the first row's reason names no
   definition.
+- **"By definition" with no definition named** (gha#2929), in a sentence or
+  beside a row: the reader has to guess which definition it uses.  "By the
+  definition of ..." names one, and so does a link or a reference to a
+  definition or an equation in the same sentence.  A blockquote is skipped.
 
 The check cannot tell whether a reason is true or enough.  ``check-derivations``
 proves the steps of the displays that opt in, and a reviewer reads the rest.
@@ -101,6 +105,17 @@ FROM_DEFINITION_RE = re.compile(
     re.IGNORECASE)
 # "By the definition of H, y = Hz, so" has already used the definition.
 USED_ALREADY_RE = re.compile(r"\bso[,:]?$")
+# "By definition" that goes on to name none, and what names one elsewhere in the sentence.
+BARE_DEFINITION_RE = re.compile(r"\bby\s+(?:the\s+)?definition\b(?!\s+(?:of|above|below)\b)",
+                                re.IGNORECASE)
+CITES_DEFINITION_RE = re.compile(r"\bdef-|@eq-|\bdefinitions?\]?(?:\([^()]*\))?\s+of\b", re.IGNORECASE)
+SENTENCE_EDGE_RE = re.compile(
+    r"\n[ \t]*\n|\$\$|\\\\|(?<=[.?!])(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bcf\.)(?<!\bvs\.)\s+(?=[A-Z@$\[*])")
+# A div fence or a heading, which is not part of the sentence beside it.
+NOT_PROSE_RE = re.compile(r"^(?:[ \t]*:::|#{1,6}[ \t]).*$", re.MULTILINE)
+FRONT_MATTER_RE = re.compile(r"\A---[ \t]*\n.*?^(?:---|\.\.\.)[ \t]*$", re.MULTILINE | re.DOTALL)
+CHAIN_DISPLAY_RE = re.compile(
+    r"\s*(?:\$\$(?:(?!\$\$)[\s\S])*?|\\\[(?:(?!\\\])[\s\S])*?)?(?:\\ba\b|\\begin\{(?:align|split))")
 INLINE_CODE_RE = re.compile(r"`\{?r\}? [^`]*`")
 CODE_SPAN_RE = re.compile(r"(`+)(?!`)(?:(?!\1).)+?\1(?!`)")
 # A LaTeX comment, or a code span to step over, since a "%" there is R's.
@@ -278,6 +293,38 @@ def starts_from_definition(sentence: str) -> bool:
     return bool(FROM_DEFINITION_RE.search(sentence)) and not USED_ALREADY_RE.search(sentence)
 
 
+def leads_into_chain(text: str, offset: int) -> bool:
+    """Whether a display of two or more rows comes next."""
+    display = CHAIN_DISPLAY_RE.match(text, offset)
+    return bool(display) and "\\\\" in re.split(r"\\end\{|\\ea\b", text[display.end():], maxsplit=1)[0]
+
+
+def display_open(text: str, offset: int) -> int:
+    """Where the display around an offset opens, or the offset itself outside one."""
+    if text.count("$$", 0, offset) % 2:
+        return text.rfind("$$", 0, offset)
+    opened = text.rfind("\\begin{align", 0, offset)
+    return opened if opened > text.rfind("\\end{align", 0, offset) else offset
+
+
+def unnamed_definitions(text: str) -> Iterator[int]:
+    """The offset of each "by definition" whose sentence or row names no definition."""
+    for not_prose in (FRONT_MATTER_RE, NOT_PROSE_RE):
+        text = not_prose.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    edges = [0, *(m.end() for m in SENTENCE_EDGE_RE.finditer(text)), len(text)]
+    for phrase in BARE_DEFINITION_RE.finditer(text):
+        after = next(e for e in edges if e >= phrase.end())
+        start = max(e for e in edges if e <= phrase.start())
+        line = text[text.rfind("\n", 0, phrase.start()) + 1:phrase.start()]
+        # The sentence that leads into a chain of rows is the rule above's to read.
+        newline = text.find("\n", phrase.end())
+        leads_in = newline >= 0 and text[phrase.end():after].strip(" \n,:$") == "" \
+            and leads_into_chain(text, newline)
+        if not line.lstrip().startswith(">") and not leads_in \
+                and not CITES_DEFINITION_RE.search(text[start:after]):
+            yield phrase.start()
+
+
 def scan_file(lines: List[str]) -> List[Finding]:
     """Every derivation of a page with a step that lacks its reason."""
     text = masked_text(lines)
@@ -313,6 +360,14 @@ def scan_file(lines: List[str]) -> List[Finding]:
                     f"This step of a {len(chain)}-step derivation has no reason beside it, which "
                     "can hide a skipped step. Add the definition, result, assumption or operation "
                     "it uses after \"&&\", as in \"&& \\text{(LOTUS)}\"."))
+    for offset in unnamed_definitions(text):
+        line = line_of(offset)
+        # A comment before a display covers its rows.
+        first = line_of(display_open(text, offset))
+        if not any(ALLOW_RE.search(kept) for kept in lines[max(first - 2, 0):line]):
+            found.append(Finding(line, ((line, line),),
+                "This says \"by definition\" and does not say which definition. Name it and link it, "
+                "as in \"By the definition of [cross-entropy](#def-cross-entropy)\"."))
     return sorted(found)
 
 

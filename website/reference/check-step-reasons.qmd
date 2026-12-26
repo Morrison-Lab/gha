@@ -13,7 +13,7 @@ because nobody had to say what the step was.
 A derivation is a chain of three or more relation rows,
 such as `&=`, `&\le`, or `&\subseteq`,
 in an `aligned`, `align`, `split`, or `\ba ... \ea` display.
-The check flags two things:
+The check flags three things:
 
 - a row with no reason:
   nothing after `&&`, no `\text{(...)}` or `\quad \text{...}`,
@@ -23,6 +23,11 @@ The check flags two things:
   ("from the definition", "by definition"),
   when the reason beside its first row names no definition
   (this rule also reads a derivation of two rows)
+- a sentence, or a reason beside a row, that says "by definition"
+  and names no definition
+  ([#2929](https://github.com/Morrison-Lab/gha/issues/2929)).
+  "By the definition of ..." names one,
+  and so does a link or a reference in the same sentence
 
 The check passes over:
 
@@ -48,7 +53,9 @@ $$
 ```
 
 A derivation "from the definition" starts with the definition's own form.
-When a display needs no reasons,
+In a sentence, name the definition and link it,
+as in `By the definition of [cross-entropy](#def-cross-entropy)`.
+When a display needs no reasons, or a sentence no name,
 put `<!-- check-step-reasons: allow: <reason> -->`
 on the line before it.
 A comment with no reason exempts nothing.
