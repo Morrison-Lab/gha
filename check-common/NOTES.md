@@ -36,11 +36,13 @@
   or calls its twin in `annotations.mjs`, `command_names.sh`, or `check-ai-tells.R`.
   An outside tool's output can hold a name, or a line of a file, that the check never saw.
   `without_commands` of `command_names.sh` runs a tool and tells GitHub to ignore every command until the tool ends (gha#2930).
-  `lint-workflows`, `check-formatting`, `check-secrets`, `check-links`, `purge-session-scratch`, and `open-sync-pr` use it,
+  `lint-workflows`, `check-formatting`, `check-secrets`, `check-links`, `purge-session-scratch`, `open-sync-pr`,
+  `checkout-submodules`, `report-push-failure`, and `check-paired-file-change` use it,
   and `spellcheck.R` has a twin of it.
   A `run:` block of a reusable workflow has no checkout of this repository to source it from,
-  so `claude.yml`, `gemini.yml`, `sync-upstream.yml`, `update-snapshots.yml`, and `preview-deploy.yml`
-  write its lines out around the git commands that print names (gha#2945).
+  so `claude.yml`, `gemini.yml`, `sync-upstream.yml`, `update-snapshots.yml`, `preview-deploy.yml`,
+  `bump-submodule.yml`, and `altdoc-multiversion-docs.yml`
+  write its lines out around the git commands that print names or commit subjects (gha#2945, gha#2948).
   `git commit --quiet` prints no names when something is staged,
   but no option quiets every warning and error of `git add`.
   `%q` of bash's `printf` keeps a name on one line, but leaves `##[` whole in a name with a control character.

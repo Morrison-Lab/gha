@@ -69,11 +69,12 @@ fi
 required="$(git diff --name-only "$base_ref...HEAD" -- "${required_specs[@]}")"
 while LC_ALL=C IFS= read -r -d '' name; do
   # A deleted file may keep its name, so that a pull request can remove it.
+  # The names are therefore printed with commands turned off (gha#2948).
   if [ -e "$name" ] || [ -L "$name" ]; then refuse_command_name "$name"; fi
 done < <(git diff -z --name-only "$base_ref...HEAD" -- "${trigger_specs[@]}" "${required_specs[@]}")
 if [ -n "$required" ]; then
   echo "Changed files matching trigger-paths are paired with a change to:"
-  printf '  %s\n' "$required"
+  without_commands printf '  %s\n' "$required"
   exit 0
 fi
 
@@ -97,7 +98,7 @@ message="${PFC_MESSAGE:-}"
 [ -n "$message" ] || message="Update a file matching required-paths in the same pull request."
 echo "::error title=Paired file change missing::${message//$'\n'/ }"
 echo "Changed files matching trigger-paths:"
-printf '  %s\n' "$triggered"
+without_commands printf '  %s\n' "$triggered"
 echo "No changed file matches required-paths: $(trim_split "${PFC_REQUIRED_PATHS:-}" | paste -sd, - | sed 's/,/, /g')"
 if [ -n "$skip_label" ]; then
   echo "To skip this check, add the '$skip_label' label to the pull request and re-run."

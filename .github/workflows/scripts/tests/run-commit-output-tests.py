@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
-"""Tests that no commit or merge step lets a file name run a workflow command (gha#2945).
+"""Tests that no step that runs git lets a name or a subject run a workflow command (gha#2945, gha#2948).
 
 Each case reads a step's script from the workflow or action, runs it in a
 throwaway repository whose file names hold a command, and lists the log lines
@@ -295,6 +295,108 @@ def case_open_sync_pr(tmp):
     assert ran == [], f"GitHub would run {len(ran)} line(s)"
     assert "INJECTED" in log and out.read_text() == "changed=true\n"
     assert git(top, "log", "-1", "--format=%s", "sync") == "sync\n"
+
+
+def with_submodule(tmp):
+    """A repository with a submodule whose path and commit subject hold a command."""
+    sub = repo(tmp / "sub", {"a.txt": "a\n"})
+    top = repo(tmp / "source", {"a.txt": "a\n"})
+    git(top, "submodule", "add", "-q", str(sub), NAME)
+    git(top, "commit", "-q", "-m", NAME)
+    git(top, "tag", "v1.0.0")
+    write(sub, {"a.txt": "b\n"})
+    git(sub, "commit", "-q", "-a", "-m", NAME)
+    git(tmp, "clone", "-q", str(top), "clone")
+    return tmp / "clone"
+
+
+def case_submodule_checkout(tmp):
+    script = f"bash {ROOT}/.github/actions/checkout-submodules/checkout-submodules.sh"
+    for number, paths in enumerate(("", NAME)):
+        (tmp / str(number)).mkdir()
+        top = with_submodule(tmp / str(number))
+        log, ran = execute(top, script, SUBMODULE_PATHS=paths, SUBMODULES_TOKEN="", GITHUB_ENV="")
+        assert f"registered for path '{NAME}'" in log and (top / NAME / "a.txt").exists()
+        # The path the caller gave is printed by the script, and is not a pull request's.
+        ran = [line for line in ran if not line.startswith(("::notice::", "Initializing submodules: "))]
+        none_injected(ran)
+
+
+def case_submodule_bump(tmp):
+    script = step(WORKFLOWS / "bump-submodule.yml", "Bump submodule to upstream HEAD")
+    for number, branch in enumerate(("", "main", "gone")):
+        (tmp / str(number)).mkdir()
+        top = with_submodule(tmp / str(number))
+        git(top, "submodule", "update", "-q", "--init")
+        out = tmp / f"out{number}"
+        out.write_text("")
+        log, ran = execute(top, script, status=128 if branch == "gone" else 0, SUBMODULE_PATH=NAME,
+                           REMOTE_BRANCH=branch, GITHUB_OUTPUT=str(out))
+        none_injected(ran)
+        if branch == "gone":
+            assert len(ran) == 1 and ran[0].startswith("::error::Could not update"), len(ran)
+            continue
+        assert "INJECTED" in log and ran == [], branch
+        old, new = [line.split("=")[1] for line in out.read_text().splitlines()]
+        assert old != new, branch
+
+
+def case_stable_source_checkout(tmp):
+    script = step(WORKFLOWS / "altdoc-multiversion-docs.yml", "Prepare stable source checkout for workflow_dispatch")
+    top = with_submodule(tmp)
+    log, ran = execute(top, script, strict=True, RELEASE_TAG="v1.0.0", GITHUB_ENV=str(tmp / "env"))
+    assert log.count("INJECTED") >= 2 and ran == [], f"GitHub would run {len(ran)} line(s)"
+    assert (top / "stable-source" / NAME / "a.txt").exists()
+    assert (tmp / "env").read_text() == "DOCS_SOURCE_DIR=stable-source\n"
+    _, ran = execute(top, script, status=128, strict=True, RELEASE_TAG="v9", GITHUB_ENV=str(tmp / "env"))
+    assert len(ran) == 1 and ran[0].startswith("::error::Could not check out")
+
+
+def case_preview_push(tmp):
+    script = step(WORKFLOWS / "preview-deploy.yml", "Deploy or remove PR preview")
+    script = cut(script, "pushed=true\n", "# Retry only when")
+    for refused in (False, True):
+        top = repo(tmp / str(refused), {"a.txt": "a\n"})
+        git(tmp, "init", "-q", "--bare", f"{refused}.git")
+        git(top, "remote", "add", "origin", str(tmp / f"{refused}.git"))
+        path = tmp / f"{refused}.git/hooks/pre-receive"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"#!/bin/sh\necho '{NAME}'\nexit {int(refused)}\n")
+        path.chmod(0o755)
+        log, ran = execute(top, script + "\necho REFUSED\n", strict=True, push_log=str(tmp / "log"), attempt="1")
+        assert "INJECTED" in log and ran == [], f"GitHub would run {len(ran)} line(s)"
+        assert "INJECTED" in (tmp / "log").read_text(), "the retry test reads this file"
+        assert ("REFUSED" in log) == refused and ("Pushed " in log) != refused
+
+
+def case_push_failure_report(tmp):
+    script = step(ROOT / ".github/actions/report-push-failure/action.yml", "Explain the rejected push and preserve its commits")
+    script = 'source "$COMMAND_NAMES"\n' + cut(script, "patch=''\npatch_err=", 'body_file="$(mktemp)"')
+    top = repo(tmp / "top", {"a.txt": "one\n::warning::INJECTED\n"})
+    base = git(top, "rev-parse", "HEAD").strip()
+    write(top, {"a.txt": "two\n::warning::INJECTED\n", NAME: "a\n"})
+    git(top, "add", "-A")
+    git(top, "commit", "-q", "-m", "work")
+    env = {"COMMAND_NAMES": str(ROOT / "check-common/command_names.sh"), "withhold_patch": "false", "WORK_REF": "HEAD"}
+    log, ran = execute(top, script, strict=True, BASELINE_SHA=base, **env)
+    assert log.count("INJECTED") > 1, "the log no longer holds the patch"
+    assert ran == ["::group::Patch of the commits that could not be pushed", "::endgroup::"], len(ran)
+    log, ran = execute(top, script, strict=True, BASELINE_SHA="gone", **env)
+    assert "unknown revision" in log and len(ran) == 1
+
+
+def case_paired_file_names(tmp):
+    """A deleted file keeps its name, so the check still prints it."""
+    top = repo(tmp / "top", {"a.txt": "a\n", NAME: "a\n"})
+    git(top, "tag", "base")
+    git(top, "rm", "-q", "--", NAME)
+    git(top, "commit", "-q", "-m", "remove")
+    script = f"bash {ROOT}/check-paired-file-change/check-paired-file-change.sh"
+    for required, status in (("b.txt", 1), ("a*", 0)):
+        log, ran = execute(top, script, status=status, PFC_BASE_REF="base", PFC_TRIGGER_PATHS="a*",
+                           PFC_REQUIRED_PATHS=required, PFC_SKIP_LABEL="", GITHUB_STEP_SUMMARY="")
+        none_injected(ran)
+        assert "INJECTED" in log and len(ran) == status
 
 
 def main():

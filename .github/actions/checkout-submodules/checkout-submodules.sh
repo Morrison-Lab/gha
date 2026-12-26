@@ -49,13 +49,18 @@ if ! git rev-parse --git-dir > /dev/null 2>&1; then
   git config --global --add safe.directory "$PWD"
 fi
 
+# git prints the path of each submodule, which a pull request controls, and a
+# path can hold a workflow command, so GitHub ignores commands here (gha#2948).
+# shellcheck source=../../../check-common/command_names.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../check-common/command_names.sh"
+
 # Split the whitespace-separated path list into an array; an empty list
 # leaves the array empty, which selects every submodule.
 # Newlines count as separators too, so a multi-line YAML block works.
 read -r -a paths <<< "$(printf '%s' "${SUBMODULE_PATHS:-}" | tr -s '[:space:]' ' ')"
 if [ "${#paths[@]}" -gt 0 ]; then
   echo "Initializing submodules: ${paths[*]}"
-  git submodule update --init --recursive --depth 1 -- "${paths[@]}"
+  without_commands git submodule update --init --recursive --depth 1 -- "${paths[@]}"
 else
-  git submodule update --init --recursive --depth 1
+  without_commands git submodule update --init --recursive --depth 1
 fi

@@ -411,8 +411,15 @@ jobs:
             phase "Committing"
             git commit -q -m "$message"
             phase "Pushing to gh-pages (attempt ${attempt} of 5)"
-            # tee, so what the push prints shows up while it still runs.
-            if git push -q origin HEAD:refs/heads/gh-pages 2>&1 | tee "$push_log"; then
+            # tee, so what the push prints shows up while it still runs. When
+            # GitHub refuses a large file it names the file, so commands are
+            # ignored here too (gha#2948).
+            pushed=true
+            stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+            echo "::stop-commands::${stop_token:?no random token}"
+            git push -q origin HEAD:refs/heads/gh-pages 2>&1 | tee "$push_log" || pushed=false
+            printf '\n::%s::\n' "$stop_token"
+            if [ "$pushed" = true ]; then
               echo "Pushed $(git rev-parse --short HEAD) to gh-pages (attempt ${attempt})."
               exit 0
             fi
