@@ -1,0 +1,115 @@
+---
+title: "check-stranded-transitions.yml"
+---
+
+Diff-scoped, warn-only check that flags an unchanged line
+whose opening leans on the passage before it,
+when a pull request replaced that passage
+([#2929](https://github.com/Morrison-Lab/gha/issues/2929)).
+"For example" illustrates the sentence just before it.
+An insertion between the two leaves it illustrating the wrong thing,
+in a line that the diff never shows.
+
+## What the check flags
+
+The check reads each unchanged line that opens with a word of these kinds:
+
+- an illustration: "For example", "For instance", "In particular"
+- a conclusion: "So", "Thus", "Hence", "Therefore", "Consequently"
+- a restatement: "In other words", `That is`
+- a contrast, a parallel, or an addition: "However", "Instead", "Similarly", "Moreover"
+- a pronoun: "This", "These", "It", "Its"
+
+It compares the passage before the line at the base with the passage there now.
+A passage is one sentence, one display, one code cell, or one list item.
+The line is reported when less than half of the passage is the same.
+
+The check passes over:
+
+- a passage that was lightly reworded, relinked, or respelled
+- a line the pull request itself adds or edits
+- a new or renamed file
+
+## For writers
+
+After an insertion, a removal, or a rewrite,
+reread the sentence before the change and the sentence after it:
+
+```markdown
+The function doubles its input.
+By the definition of doubling, it is zero at zero.
+For example, it takes 3 to 6.
+```
+
+The second sentence is new.
+The example illustrates the first one, which is now one sentence too far back.
+Move the added sentence, or reword the line so that it names what it uses.
+Editing the line clears the report.
+When the line still follows, put
+`<!-- check-stranded-transitions: allow: <reason> -->`
+on it or on the line before it.
+A comment with no reason exempts nothing.
+
+## For reviewers
+
+The check sees one opening word and one passage.
+Read the paragraph on each side of every change,
+as the shared review prompt asks:
+a sentence can stop following without any of these words.
+
+## Scope
+
+The check needs a base to compare with.
+With no `base-ref`, or when the diff cannot be computed, it skips.
+Measured 2026-12-25 on merged pull requests:
+one line reported over 120 commits of pds,
+none over 120 of sds,
+and one over 60 of mds.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `false`       | Fail the workflow when an unchanged line is reported. Leave `false` for warning annotations only. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-stranded-transitions.yml in your repo.
+# Diff-scoped check: flags an unchanged line that opens with a word such as
+# "For example" or "So" when the PR replaced the passage just before it.
+# Reread the two together, and reword or move one if the line no longer follows.
+# Exempt a line with <!-- check-stranded-transitions: allow: reason --> on it
+# or on the line before it.
+# Warn-only by default.
+# It needs only contents: read, granted on the job.
+name: Check stranded transitions
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-stranded-transitions.yml@v3
+    # with:
+    #   globs: '*.qmd'                         # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   fail: true                             # set true to block (defaults to false)
+```
+
+See
+[`examples/check-stranded-transitions.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-stranded-transitions.yml)
+for the full caller stub.

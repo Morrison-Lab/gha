@@ -146,6 +146,7 @@ website:
           - reference/check-step-reasons.qmd
           - reference/check-one-repo-only.qmd
           - reference/check-page-prefixed-links.qmd
+          - reference/check-stranded-transitions.qmd
           - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
           - reference/check-orphaned-submodules.qmd

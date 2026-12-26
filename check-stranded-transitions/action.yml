@@ -1,0 +1,50 @@
+name: Check stranded transitions
+description: >-
+  Diff-scoped check that flags an unchanged line which opens with a word such
+  as "For example" or "So" when the diff replaced the passage just before it
+  (https://github.com/Morrison-Lab/gha/issues/2929).
+  `<!-- check-stranded-transitions: allow: reason -->` on the line or on the
+  line before it exempts it. Warn-only by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against. On a pull request the reusable workflow
+      passes `HEAD^1`, the base tip GitHub built the merge ref on.
+      The base commit must be in history (checkout with fetch-depth: 0);
+      when the diff can't be computed (e.g. a shallow clone, or no base-ref
+      given on a push run), the check is skipped.
+    default: ''
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when an unchanged line is reported
+      (else non-blocking). Defaults to 'false'.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check stranded transitions
+      shell: bash
+      env:
+        CST_BASE_REF: ${{ inputs.base-ref }}
+        CST_GLOBS: ${{ inputs.globs }}
+        CST_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CST_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-stranded-transitions.py"

@@ -186,6 +186,45 @@ def test_a_first_row_is_reported_once():
     assert flagged(display(*rows, before="From the definition,")) == [5]
 
 
+# -- "by definition" that names none ----------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "By definition $G(0) = 0$, which is also $2 \\cdot 0$.",
+    "Text here.\nThe determinant is $d_1$ by definition.\nMore text.",
+    "It is $0$ by\nthe definition, as before.",
+    "$$\na = b \\quad \\text{(by definition)}\n$$",
+    "The [mean](expectation.qmd) is $m$. By definition, $a = m$.",
+    "By definition,\n\n$$\na = b\n$$",
+    "By definition,\n\n$$\n\\begin{aligned}\nf(x) &= x^2\n\\end{aligned}\n$$",
+    "::: {#def-a}\nBy definition, $a = m$.\n:::",
+    "## The mean {#def-b}\nBy definition, $a = m$.",
+])
+def test_by_definition_must_name_a_definition(text):
+    findings = found(text)
+    assert len(findings) == 1 and "which definition" in findings[0].message
+
+
+@pytest.mark.parametrize("text", [
+    "By the definition of the mean, $a = m$.",
+    "It is $0$ by the definition\nof $G$.",
+    "By definition, the [mean](#def-mean) is $m$.",
+    "By definition (@mds:def-mean), $a = m$.",
+    "By definition, @eq-mean gives $a = m$.",
+    "> By definition, $a = m$.",
+    "`by definition`",
+    "## True by definition\n\nText.",
+    "By the definition above, $a = m$.",
+    "<!-- check-step-reasons: allow: @def-mean is above -->\n"
+    "\\begin{align}\na &= b \\quad \\text{(by definition)}\n\\end{align}",
+    "---\ntitle: True by definition\n---\n\nText.",
+    "By definition, a loss, e.g. [squared error](#def-se), is $a$.",
+    "<!-- check-step-reasons: allow: @def-mean is above -->\n$$\na = b \\quad \\text{(by definition)}\n$$",
+    "<!-- check-step-reasons: allow: the sentence before names it -->\nBy definition, $a = m$.",
+])
+def test_a_named_definition_passes(text):
+    assert found(text) == []
+
+
 # -- the allow comment ------------------------------------------------------
 
 @pytest.mark.parametrize("comment, lines", [

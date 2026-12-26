@@ -2004,3 +2004,83 @@ jobs:
         with:
           base-ref: HEAD^1
           globs: 'website/reference/*.qmd'
+
+  # check-stranded-transitions is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-stranded-transitions@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly.
+  stranded-transitions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-stranded-transitions unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-stranded-transitions/tests/ -v
+      - name: Check the text around this PR's changes
+        uses: ./check-stranded-transitions
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Commit a page on the runner, then put a sentence before its example.
+      - name: Commit a page and change the sentence before its example
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-cst
+          printf '%s\n' 'The slope is two.' 'For example, the value at three is six.' > _ci-cst/page.qmd
+          git add -f _ci-cst/page.qmd
+          git -c user.name=ci -c user.email=ci@example.com commit -q -m 'Stage a page' # phi-allow: synthetic address
+          printf '%s\n' 'Cats sleep all day long.' 'For example, the value at three is six.' > _ci-cst/page.qmd
+      - name: Check the staged edit, expecting a failure
+        id: cst-expected-failure
+        continue-on-error: true
+        uses: ./check-stranded-transitions
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      # The default is warn-only, so the same finding must pass with no fail
+      # input, which proves fail: 'true' above reached the script.
+      - name: Check the staged edit with the default fail, expecting a pass
+        uses: ./check-stranded-transitions
+        with:
+          base-ref: HEAD
+      - name: Assert the expected failure failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cst-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the staged-edit call to fail, got '$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with no base, expecting a skip
+        uses: ./check-stranded-transitions
+        with:
+          base-ref: ''
+          fail: 'true'
+      # Each of these must pass over the same staged edit, so each proves
+      # its input reached the script.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-stranded-transitions
+        with:
+          base-ref: HEAD
+          fail: 'true'
+          paths-ignore: '_ci-cst'
+      - name: Check again with globs excluding the page
+        uses: ./check-stranded-transitions
+        with:
+          base-ref: HEAD
+          fail: 'true'
+          globs: 'website/reference/*.qmd'

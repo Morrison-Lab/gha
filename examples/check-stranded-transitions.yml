@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-stranded-transitions.yml in your repo.
+# Diff-scoped check: flags an unchanged line that opens with a word such as
+# "For example" or "So" when the PR replaced the passage just before it.
+# Reread the two together, and reword or move one if the line no longer follows.
+# Exempt a line with <!-- check-stranded-transitions: allow: reason --> on it
+# or on the line before it.
+# Warn-only by default.
+# It needs only contents: read, granted on the job.
+name: Check stranded transitions
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-stranded-transitions.yml@v3
+    # with:
+    #   globs: '*.qmd'                         # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+    #   fail: true                             # set true to block (defaults to false)
