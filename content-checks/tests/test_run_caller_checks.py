@@ -230,6 +230,31 @@ def test_a_submodules_files_are_seen(repo, tmp_path, capsys):
         assert "latex-macros is not at the commit the merge pins" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("name", ["été", 'say "hi"', "two words", os.fsdecode(b"\xe9t\xe9")])
+def test_a_submodule_whose_name_git_quotes_is_linked(repo, tmp_path, capsys, name):
+    library = tmp_path / "library"
+    library.mkdir()
+    git(library, "init", "-q")
+    write(library / "macros.qmd", "x\n")
+    git(library, "add", "-A")
+    git(library, "commit", "-qm", "library")
+    git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", "--name", "library", str(library), name)
+    git(repo, "commit", "-qm", "submodule")
+    with rcl.merged_tree(repo, "origin/main") as tree:
+        assert (tree / name / "macros.qmd").read_text() == "x\n"
+    assert "Submodule" not in capsys.readouterr().out
+
+
+def test_a_submodule_whose_name_is_not_utf8_is_printed(repo, capsys):
+    commit = git(repo, "rev-parse", "HEAD").strip()
+    listing = b"160000 " + commit.encode() + b"\t\xe9t\xe9\0"
+    subprocess.run(["git", "-C", str(repo), "update-index", "-z", "--index-info"], input=listing, check=True)
+    git(repo, "commit", "-qm", "Latin-1 name")
+    os.mkdir(os.fsencode(repo) + b"/\xe9t\xe9")
+    with rcl.merged_tree(repo, "origin/main"):
+        assert "Submodule \\xe9t\\xe9 is not checked out" in capsys.readouterr().out
+
+
 def test_a_skipped_check_is_not_counted_as_run(repo, capsys):
     write(repo / ".github/workflows/check-fform-paren.yml", caller("check-fform-paren"))
     git(repo, "add", "-A")
