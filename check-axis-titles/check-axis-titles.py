@@ -28,6 +28,13 @@ are not. ``NULL``, a string with no letter or digit (empty, or a ``"..."``
 placeholder), and a title built from a variable or call
 (not a quoted literal) are not examined.
 
+A second finding (gha#2337) is a plotly axis title given as a bare string in an
+R ``list(...)``, such as ``xaxis = list(title = "Horsepower")``. plotly.js 3.0.0
+dropped support for a string there, so on a page that also loads plotly.js 3 or
+later (for a Python or Observable figure) the browser shows no title. On lds#3752
+the axes read "x", "y" and "z". Write ``title = list(text = "Horsepower")``.
+A Python ``dict(title="...")`` is not flagged.
+
 A title made only of a unit or a two-letter name ("pH", "Hz", "1/s") is
 flagged too; give it a word ("Acidity, pH") or exempt it.
 A call is read up to its closing parenthesis (at most 25 lines), commented-out
@@ -102,6 +109,11 @@ ADVICE = (
     "axis-title-ok: reason on the line"
 )
 
+BARE_ADVICE = (
+    "plotly.js 3 and later ignore a bare string here, so the browser can show no title. "
+    'Fix: write title = list(text = "..."), or add axis-title-ok: reason on the line'
+)
+
 STR = r"""[rRfFuU]{0,2}(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')"""
 # Calls whose title is a literal on the same line.
 CALL_RES = [
@@ -117,6 +129,11 @@ LABS_ARG_RE = re.compile(r"(?<![\w.])(?:x|y)\s*=\s*" + STR)
 TITLE_ARG_RE = re.compile(
     r"(?<![\w.])title(?:_text)?\s*=\s*(?:(?:list|dict)\(\s*text\s*=\s*)?" + STR
 )
+# A title given directly as a string, not inside list(text = ...).
+BARE_TITLE_RE = re.compile(r"(?<![\w.])title\s*=\s*" + STR)
+# The name such a list is given to: xaxis, yaxis2, ld3_zaxis, xaxis_ly, or axis_x,
+# but not axis_theme.
+R_AXIS_LIST_RE = re.compile(r"(?:[xyz]axis\w*|axis\d*(?:_[xyz])?)\s*(?:=|<<?-)\s*list\($")
 SPAN_STARTS = [
     (re.compile(r"\blabs\("), LABS_ARG_RE),
     # An argument, or a variable passed to layout() later (gha#2237).
@@ -139,6 +156,7 @@ class Title(NamedTuple):
     line: int  # 1-based line holding the string
     text: str
     expr: bool = False  # the body of an expression()/bquote() title
+    bare: bool = False  # a plain string in an R plotly axis list()
 
 
 def has_plain_word(title: str) -> bool:
@@ -202,9 +220,11 @@ def scan_titles(lines: List[str]) -> List[Title]:
                 found.append(Title(idx + 1, _literal(m)))
         for start_rx, arg_rx in SPAN_STARTS:
             for sm in start_rx.finditer(raw):
+                in_list = bool(R_AXIS_LIST_RE.search(sm.group(0)))
                 for k, piece in _span(lines, idx, sm.end()):
                     for m in arg_rx.finditer(piece):
-                        found.append(Title(k + 1, _literal(m)))
+                        bare = in_list and bool(BARE_TITLE_RE.match(piece, m.start()))
+                        found.append(Title(k + 1, _literal(m), bare=bare))
         for sm in EXPR_START_RE.finditer(raw):
             body = " ".join(piece for _, piece in _span(lines, idx, sm.end()))
             if body.strip():
@@ -213,7 +233,7 @@ def scan_titles(lines: List[str]) -> List[Title]:
 
 
 def scan_file(lines: List[str], keep: Optional[Set[int]]) -> Tuple[List[Title], int]:
-    """Titles with no plain word on a kept line, and titles seen."""
+    """Titles on a kept line with no plain word or in a bare string, and titles seen."""
     bad: List[Title] = []
     titles = scan_titles(lines)
     for t in titles:
@@ -223,16 +243,23 @@ def scan_file(lines: List[str], keep: Optional[Set[int]]) -> Tuple[List[Title], 
             quoted = " ".join(_literal(m) for m in re.finditer(STR, t.text))
             if has_plain_word(quoted):
                 continue
-        elif not re.search(r"\w", t.text) or has_plain_word(t.text):
+        elif not re.search(r"\w", t.text):
             continue
+        elif has_plain_word(t.text):
+            if not t.bare:
+                continue
+        else:
+            t = t._replace(bare=False)  # report the missing word alone
         if EXEMPT_RE.search(lines[t.line - 1]):
             continue
         bad.append(t)
     return bad, len(titles)
 
 
-def format_message(text: str) -> str:
-    return f'Axis title "{text}" has no plain word. Fix: {ADVICE}'
+def format_message(title: Title) -> str:
+    if title.bare:
+        return f'Axis title "{title.text}" is a bare string in a plotly list(): {BARE_ADVICE}'
+    return f'Axis title "{title.text}" has no plain word. Fix: {ADVICE}'
 
 
 class Report(NamedTuple):
@@ -315,11 +342,11 @@ def main() -> int:
     )
     severity = "error" if fail else "warning"
     for rel, t in report.findings:
-        print(f"::{severity} file={diffscope.escape_property(rel)},line={t.line}::{format_message(t.text)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={t.line}::{format_message(t)}")
     if not report.findings:
-        print("Every examined axis title holds a plain word or a stated exemption.")
+        print("Every examined axis title is a plain-word title plotly will show, or is exempt.")
         return 0
-    print(f"\n{len(report.findings)} axis title(s) have no plain word.")
+    print(f"\n{len(report.findings)} axis title(s) need a fix.")
     return 1 if fail else 0
 
 

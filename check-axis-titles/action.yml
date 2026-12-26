@@ -40,7 +40,7 @@ inputs:
     default: ''
   fail:
     description: >-
-      Fail the action when an axis title has no plain word (else
+      Fail the action when an axis title needs a fix (else
       non-blocking). Defaults to 'true'.
     default: 'true'
 runs:

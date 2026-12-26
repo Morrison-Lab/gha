@@ -33,7 +33,7 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow when an axis title has no plain word
+          Fail the workflow when an axis title needs a fix
           (else non-blocking). Defaults to true.
         type: boolean
         default: true
