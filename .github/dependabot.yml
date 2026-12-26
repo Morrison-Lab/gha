@@ -72,3 +72,16 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+
+  # The two markdownlint checks and the accessibility check pin their npm
+  # packages too, and went without updates until gha#2959.
+  - package-ecosystem: "npm"
+    directories:
+      - "/check-accessibility"
+      - "/lint-markdown"
+      - "/lint-qmd"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
