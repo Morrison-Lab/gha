@@ -210,15 +210,19 @@ Not indented paragraph, containing a tab\tcharacter in the middle of this line.
   assert.match(stdout, /::warning file=.*splice\.md,line=7/);
   assert.doesNotMatch(stdout, /::error file=/);
 
-  // Diff scope: git ends the header of a name with a space in a tab (gha#2892),
-  // and the splice an earlier commit holds stays out of scope.
+  // Diff scope: git ends the header of a name with a space in a tab (gha#2892)
+  // and by default quotes the other names (gha#2913), and the splice an earlier
+  // commit holds stays out of scope.
+  const names = ['my notes.md', '\u00e9t\u00e9.md', 'a "quoted"\tb\\c\u00e9\x01\u2028.md'];
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repoDir }); // phi-allow
   git('init', '-q');
-  writeFileSync(join(repoDir, 'my notes.md'), spliceContent);
+  for (const name of names) writeFileSync(join(repoDir, name), spliceContent);
   git('add', '-A');
   git('commit', '-qm', 'base');
-  writeFileSync(join(repoDir, 'my notes.md'), `${spliceContent}\nA new paragraph.\n* A new spliced item.\n`);
+  for (const name of names) {
+    writeFileSync(join(repoDir, name), `${spliceContent}\nA new paragraph.\n* A new spliced item.\n`);
+  }
   git('commit', '-qam', 'add a splice');
   failed = false;
   try {
@@ -231,9 +235,11 @@ Not indented paragraph, containing a tab\tcharacter in the middle of this line.
     failed = true;
     stdout = err.stdout || '';
   }
-  assert.strictEqual(failed, true, 'Expected check_list_item_splices.mjs to fail on "my notes.md"');
-  assert.match(stdout, /Found 1 list-item merge splice/);
-  assert.match(stdout, /my notes\.md,line=12/);
+  assert.strictEqual(failed, true, 'Expected check_list_item_splices.mjs to fail on the unusual file names');
+  assert.match(stdout, /Found 3 list-item merge splice/);
+  for (const name of names) {
+    assert.ok(stdout.includes(`file=${name},line=12::`), `Expected a finding on line 12 of ${JSON.stringify(name)}`);
+  }
 
   console.log('✓ All list-item merge splice tests passed!');
 
