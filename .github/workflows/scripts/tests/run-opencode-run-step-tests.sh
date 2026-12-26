@@ -71,7 +71,8 @@ echo "pass [permissions]"
 # Stub curl: emits an "installer" that writes a fake opencode CLI which
 # fails per its state file: one line per attempt naming the failure kind to
 # emit ("ok", "net", "auth"). The first INSTALL_FAILS downloads fail as a 503
-# does, and an INSTALL_EMPTY installer installs nothing (gha#2933).
+# does, and an INSTALL_EMPTY installer installs nothing (gha#2933). The first
+# INSTALL_SLOW installer hangs for 10 s before it installs (gha#2985).
 mkdir "$tmp/bin"
 cat > "$tmp/bin/curl" <<'STUB'
 #!/usr/bin/env bash
@@ -82,6 +83,7 @@ fi
 while [ "$1" != -o ]; do shift; done
 exec > "$2"
 if [ -n "${INSTALL_EMPTY:-}" ]; then echo 'exit 1'; exit; fi
+if [ -n "${INSTALL_SLOW:-}" ] && [ "$(wc -l < "$RETRY_TEST_STATE.downloads")" -eq 1 ]; then echo 'sleep 10'; fi
 cat <<'INSTALLER'
 mkdir -p "$HOME/.opencode/bin"
 cat > "$HOME/.opencode/bin/opencode" <<'FAKE'
@@ -272,6 +274,19 @@ for name in noinstall emptyinstall; do
   fi
 done
 echo "pass [install-retry]"
+
+# gha#2985: an install that hangs is stopped at its limit and tried again.
+# Without the limit the slow first try installs, and there is one download.
+if [[ "$have_timeout" == true ]]; then
+  printf 'ok\n' > "$tmp/s-slowinstall.tsv"
+  INSTALL_SLOW=1 INSTALL_LIMIT_SECONDS=2 run_scenario slowinstall 3 "$tmp/s-slowinstall.tsv"
+  assert_outputs slowinstall 0 1
+  if [[ "$(wc -l < "$tmp/s-slowinstall.tsv.downloads")" -ne 2 ]]; then
+    echo "FAIL [slowinstall]: want the hung install stopped and one more download" >&2
+    exit 1
+  fi
+  echo "pass [install-limit]"
+fi
 
 # gha#706: the signature quoted in UNTRUSTED stdout must not trigger the
 # retry -- only stderr counts. Pre-fix (grep over both files) this retried
