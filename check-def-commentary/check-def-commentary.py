@@ -30,10 +30,10 @@ credit, not commentary, so it passes too.
 What is not counted: lines inside code fences, display math (``$$``), HTML
 comments, or the sentences of a div nested inside the definition (a ``#def-``
 div's own lines are the only ones read); a line carrying
-``<!-- check-def-commentary: allow -->``, for a sentence that really is part of the definition. For a callout, put
-the marker on the line just above it, because Pandoc does not read a div fence
-with a comment after it. The heuristic is noisy by design, and the marker is
-its escape hatch.
+``<!-- check-def-commentary: allow -->``, for a sentence that really is part of
+the definition. For a callout, put the marker on the line just above it, because
+Pandoc does not read a div fence with a comment after it. The heuristic is noisy
+by design, and the marker is its escape hatch.
 
 Design notes, in the model of ``check-one-div-per-subfile``:
 
