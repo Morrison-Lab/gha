@@ -1771,11 +1771,11 @@ cookieconsent.run({
 </section>
 <section id="for-reviewers" class="level2">
 <h2 class="anchored" data-anchor-id="for-reviewers">For reviewers</h2>
-<p>The check cannot judge a <code>repo-only:</code> reason. Ask which other repository could use the item, and flag the reason when the answer is any.</p>
+<p>The check cannot judge a <code>repo-only:</code> reason. Ask which other repository could use the item, and flag the reason when there is one.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>The rules are in ai-config, in <a href="https://github.com/Morrison-Lab/ai-config/blob/main/scripts/lib/one_repo.py"><code>scripts/lib/one_repo.py</code></a>, and the hooks that warn agents earlier run the same file. This check downloads it, and fails when the download fails. With no <code>base-ref</code>, as on a push, the check skips.</p>
+<p>The rules are in ai-config, in <a href="https://github.com/Morrison-Lab/ai-config/blob/main/scripts/lib/one_repo.py"><code>scripts/lib/one_repo.py</code></a>, and the hooks that warn agents earlier run the same file. This check downloads that file from ai-config’s <code>main</code>, unpinned, so a change to the rules needs no gha release. It fails when the download fails. With no <code>base-ref</code>, as on a push, the check skips.</p>
 <p>A repository that calls <code>content-checks.yml</code> runs this check already.</p>
 </section>
 <section id="inputs" class="level2">
