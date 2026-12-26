@@ -2332,7 +2332,9 @@ jobs:
           set -euo pipefail
           mkdir -p _ci-def-commentary
           printf '%s\n' '::: {#def-a}' 'A term is a word. It is not a phrase.' ':::' > _ci-def-commentary/page.qmd
-          git add -f _ci-def-commentary/page.qmd
+          mkdir -p _ci-nested-callout
+          printf '%s\n' '::: {#thm-a}' 'A holds.' '::: {.callout-note}' 'B is enough.' ':::' ':::' > _ci-nested-callout/page.qmd
+          git add -f _ci-def-commentary/page.qmd _ci-nested-callout/page.qmd
       - name: Check the staged page, expecting a failure
         id: def-commentary-expected-failure
         continue-on-error: true
@@ -2340,14 +2342,26 @@ jobs:
         with:
           whole-tree: 'true'
           globs: '_ci-def-commentary/**'
-      - name: Assert the failing call actually failed
+      - name: Check the staged theorem with a nested callout, expecting a failure
+        id: nested-callout-expected-failure
+        continue-on-error: true
+        uses: ./check-def-commentary
+        with:
+          whole-tree: 'true'
+          globs: '_ci-nested-callout/**'
+      - name: Assert the failing calls actually failed
         shell: bash
         env:
           OUTCOME: ${{ steps.def-commentary-expected-failure.outcome }}
+          CALLOUT_OUTCOME: ${{ steps.nested-callout-expected-failure.outcome }}
         run: |
           set -euo pipefail
           if [ "$OUTCOME" != "failure" ]; then
             echo "::error::expected check-def-commentary to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          if [ "$CALLOUT_OUTCOME" != "failure" ]; then
+            echo "::error::expected check-def-commentary to fail on a nested callout, got outcome='$CALLOUT_OUTCOME'"
             exit 1
           fi
       - name: Check again with no base, expecting a skip
@@ -2375,8 +2389,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          git rm -q -r --cached --ignore-unmatch _ci-def-commentary || true
-          rm -rf _ci-def-commentary
+          git rm -q -r --cached --ignore-unmatch _ci-def-commentary _ci-nested-callout || true
+          rm -rf _ci-def-commentary _ci-nested-callout
   # check-unexplained-contrasts is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-unexplained-contrasts@v3` does not resolve until
   # the tag slides past the merge. Exercise the local composite directly.

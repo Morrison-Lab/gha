@@ -447,6 +447,17 @@ def test_word_count_skips_what_a_reader_does_not_see():
     assert chs.word_count(lines(text)) == 6
 
 
+def test_word_count_skips_html_tags_but_not_their_text():
+    text = '<div class="moved anchors" hidden>\n<span id="def-a"></span>\n</div>\n<b>one</b> two<br/>three\n'
+    assert chs.word_count(lines(text)) == 3
+    assert chs.word_count(lines("a < b and c > d\n")) == 7
+    assert chs.word_count(lines("$a <b$ and $c> d$\n")) == 3
+    assert chs.word_count(lines("if i<n then we have x -> y\n")) == 8
+    assert chs.word_count(lines("where s<p holds\n\nso we stop\n\n> quoted words\n")) == 9
+    assert chs.word_count(lines("the `a <b> c` tag\n")) == 5
+    assert chs.word_count(lines('one<span\n  title="x > y"\n>two</span>\n')) == 2
+
+
 def test_root_includes_through_a_self_symlink_map_to_the_diff_path(tmp_path, monkeypatch):
     (tmp_path / "_sub").mkdir()
     (tmp_path / "_sub" / "_a.qmd").write_text("{{< include /site/_sub/_b.qmd >}}\n")

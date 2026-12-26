@@ -121,6 +121,15 @@ ALLOW_MARKER = "check-heading-siblings: allow"
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
 COMMENT_RE = re.compile(r"<!--.*?--!?>", re.DOTALL)
 SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}")
+# An HTML tag, or a code span (group 1), whose text a reader does see. Only
+# known elements match, and no blank line may fall inside a tag, so a bare "<"
+# in prose ("if i<n then x -> y") hides nothing.
+TAG_RE = re.compile(
+    r"""(`[^`\n]+`)|</?(?:a|abbr|b|blockquote|br|button|cite|code|dd|del|details|div|dl|dt|em|figcaption|figure"""
+    r"""|h[1-6]|hr|i|iframe|img|input|ins|kbd|label|li|mark|ol|p|pre|q|s|section|small|source|span|strong|sub"""
+    r"""|summary|sup|table|tbody|td|th|thead|tr|u|ul|video)"""
+    r"""(?:(?:[ \t]+|[ \t]*\n[ \t]*)[\w:.-]+(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^\s"'<>=`]+))?)*[ \t]*\n?[ \t]*/?>""",
+    re.IGNORECASE)
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(\S.*?)[ \t]*#*[ \t]*$")
 TITLE_RE = re.compile(r"^title:", re.MULTILINE)
@@ -415,8 +424,8 @@ def page_title(text: str) -> str:
 def word_count(lines: List[Source]) -> int:
     """Words of the expanded page a reader sees.
 
-    Front matter, code, comments, display math, tables, link targets, div
-    fences, shortcodes, and the macro definitions a page includes do not
+    Front matter, code, comments, display math, tables, link targets, HTML
+    tags, div fences, shortcodes, and the macro definitions a page includes do not
     count. An inline formula counts as one word.
     """
     text: List[str] = []
@@ -451,6 +460,7 @@ def word_count(lines: List[Source]) -> int:
             text.append(SHORTCODE_RE.sub(" ", line))
     prose = DISPLAY_RE.sub(" ", "\n".join(text))
     prose = LINK_TARGET_RE.sub("]", INLINE_RE.sub("x", prose))
+    prose = TAG_RE.sub(lambda m: m.group(1) or " ", prose)
     return len(prose.split())
 
 

@@ -30,7 +30,8 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow when a definition div carries commentary (else
+          Fail the workflow when a definition div carries commentary, or a
+          callout is nested in a definition, result or example div (else
           non-blocking). Defaults to true.
         type: boolean
         default: true

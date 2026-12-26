@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag commentary written inside a ``#def-`` div.
+Flag commentary written inside a ``#def-`` div, and callouts nested in results.
 
 The lab's rule (Ezra, 2026-10-23, sds#444 review; Morrison-Lab/gha#1180): a
 definition div holds the definition, its notation and its display equation
@@ -17,17 +17,32 @@ contrast", "By contrast", "Intuitively", "Informally", "Historically", "Extends"
 other words", and a special-case opener such as "For $p = 1$". The
 finding sits on the line that holds the sentence.
 
+Also flagged (Ezra, 2026-12-25, "should we unnest notes like the one in ...",
+Morrison-Lab/ai-config#7482): a ``.callout-note``, ``.callout-warning``,
+``.callout-caution`` or ``.callout-important`` nested inside a definition,
+theorem, lemma, corollary, proposition, conjecture or example div. The finding
+sits on the line that opens the callout. A callout in an exercise, a solution
+or a proof belongs to that block, so it is not flagged, and neither is a
+``.callout-tip``. The callout titled "Source" that ai-config's
+``shared/writing/visible-attributions.md`` puts at the end of an item is a
+credit, not commentary, so it passes too.
+
 What is not counted: lines inside code fences, display math (``$$``), HTML
-comments, or a div nested inside the definition (a ``#def-`` div's own lines
-are the only ones read); a line carrying ``<!-- check-def-commentary: allow
--->``, for a sentence that really is part of the definition. The heuristic is
-noisy by design, and the marker is its escape hatch.
+comments, or the sentences of a div nested inside the definition (a ``#def-``
+div's own lines are the only ones read); a line carrying
+``<!-- check-def-commentary: allow -->``, for a sentence that really is part of
+the definition. For a callout, put the marker on the line just above it, because
+Pandoc does not read a div fence with a comment after it. The heuristic is noisy
+by design, and the marker is its escape hatch.
 
 Design notes, in the model of ``check-one-div-per-subfile``:
 
 - **Diff-scoped by default.** Only an added line is reported. The whole file
   is parsed, since the div opens far above the line that changed. An added
   line whose exact text was also deleted in the diff counts as moved.
+  A nested callout is compared with the base commit instead, because a diff can
+  nest one without adding its line: it is reported unless the changed files
+  already held that class of callout inside the div with that id.
 - **Skip, not fall back.** With no base ref, or when the diff cannot be
   computed, the check skips with a warning. ``DCM_WHOLE_TREE=true`` scans the
   whole tree, which measures how many existing definitions carry commentary.
@@ -46,6 +61,7 @@ Configuration (environment variables, set by the composite action):
 import os
 import re
 import sys
+from collections import Counter
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -83,18 +99,60 @@ COMMENTARY_RE = re.compile(r"(?:^\s*|(?<=[.!?])\s+)(" + STARTERS + r")\b")
 
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
-DEF_ID_RE = re.compile(r"#def-")
+SOURCE_TITLE_RE = re.compile(r"^\s*#+\s+Source\s*(?::|\{|$)|\btitle=[\"']Source\s*[:\"']")
+CALLOUT_RE = re.compile(r"(?:\.|^)(callout-(?:note|warning|caution|important))\b")
+# Divs that hold one statement or example, so commentary goes after them.
+HOLDER_RE = re.compile(r"#((def|thm|lem|cor|prp|cnj|exm)-[\w-]*)")
+# Divs that own the callouts inside them, even when nested in a holder.
+OWNER_RE = re.compile(r"#(?:exr|sol|rem)-|(?:\.|^)(?:exercise|solution|proof|remark)\b")
+HOLDER_NAMES = {
+    "def": "a definition", "thm": "a theorem", "lem": "a lemma",
+    "cor": "a corollary", "prp": "a proposition", "cnj": "a conjecture",
+    "exm": "an example",
+}
+
+CALLOUT_ADVICE = (
+    "move it to a #rem- div right after that div (one div per subfile), or, "
+    "if it really is part of the statement, add "
+    "<!-- check-def-commentary: allow --> on the line above it"
+)
 
 
 class Finding(NamedTuple):
     line: int
     phrase: str
+    holder: str = ""  # the div type around a nested callout, else empty
+    holder_id: str = ""
+
+
+class Div(NamedTuple):
+    is_def: bool = False
+    holder: str = ""
+    holder_id: str = ""
+
+
+def open_div(attrs: str, parent: Div) -> Div:
+    """The div these attributes open, and the statement div it sits in."""
+    match = HOLDER_RE.search(attrs)
+    if match:
+        return Div(match.group(2) == "def", match.group(2), match.group(1))
+    if OWNER_RE.search(attrs):
+        return Div()
+    return Div(False, parent.holder, parent.holder_id)
+
+
+def is_source_credit(attrs: str, following: List[str]) -> bool:
+    """True for the note titled "Source" that credits adapted material."""
+    if "callout-note" not in attrs:
+        return False
+    first = next((text for text in following if text.strip()), "")
+    return bool(SOURCE_TITLE_RE.search(attrs) or SOURCE_TITLE_RE.match(first))
 
 
 def scan_definitions(lines: List[str]) -> List[Finding]:
-    """Commentary sentences that sit directly inside a ``#def-`` div."""
+    """Commentary sentences in ``#def-`` divs, and callouts nested in results."""
     findings: List[Finding] = []
-    stack: List[bool] = []
+    stack: List[Div] = []
     fence: Optional[Tuple[str, int]] = None
     in_math = in_comment = False
     for idx, original in enumerate(lines):
@@ -117,12 +175,20 @@ def scan_definitions(lines: List[str]) -> List[Finding]:
             continue
         dm = DIV_RE.match(raw)
         if dm:
-            if dm.group(2):
-                stack.append(bool(DEF_ID_RE.search(dm.group(2))))
+            attrs = dm.group(2)
+            if attrs:
+                parent = stack[-1] if stack else Div()
+                callout = CALLOUT_RE.search(attrs)
+                allowed = (idx > 0 and ALLOW_MARKER in lines[idx - 1]
+                           or is_source_credit(attrs, lines[idx + 1:idx + 4]))
+                if callout and parent.holder and not allowed:
+                    findings.append(Finding(idx + 1, callout.group(1),
+                                            parent.holder, parent.holder_id))
+                stack.append(open_div(attrs, parent))
             elif stack:
                 stack.pop()
             continue
-        if not stack or not stack[-1] or ALLOW_MARKER in original:
+        if not stack or not stack[-1].is_def or ALLOW_MARKER in original:
             continue
         prose = mdmask.CODE_SPAN_RE.sub(" ", raw)
         hit = COMMENTARY_RE.search(prose)
@@ -131,7 +197,10 @@ def scan_definitions(lines: List[str]) -> List[Finding]:
     return findings
 
 
-def format_message(phrase: str) -> str:
+def format_message(phrase: str, holder: str = "") -> str:
+    if holder:
+        return (f"A .{phrase} nested inside {HOLDER_NAMES[holder]} div; that "
+                f"div holds only its own content. Fix: {CALLOUT_ADVICE}")
     return (f"Commentary inside a definition div (a sentence opening "
             f"\"{phrase}\"); a definition holds the definition, its "
             f"notation and its display equation only. Fix: {ADVICE}")
@@ -149,10 +218,33 @@ class Report(NamedTuple):
     skipped: bool
 
 
+def nested_callouts(findings: List[Finding]) -> List[Tuple[str, str]]:
+    """The ``(id of the div, callout class)`` pair of each nested callout."""
+    return [(f.holder_id, f.phrase) for f in findings if f.holder]
+
+
+def base_callouts(base: str, globs: List[str],
+                  ignores: List["re.Pattern[str]"]) -> Optional["Counter[Tuple[str, str]]"]:
+    """The nested callouts the changed files already held at ``base``."""
+    paths = diffscope.git_paths(["diff", "--name-only", "--no-renames",
+                                 "--diff-filter=MD", base, "--", *globs])
+    if paths is None:
+        return None
+    known: "Counter[Tuple[str, str]]" = Counter()
+    for rel in paths:
+        if diffscope.ignored(rel, ignores):
+            continue
+        text = diffscope.run_git(["show", f"{base}:{rel}"])
+        if text is not None:
+            known.update(nested_callouts(scan_definitions(text.splitlines())))
+    return known
+
+
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool) -> Report:
     """Scan files with an added line since ``base_ref``, or all when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
+    known: "Counter[Tuple[str, str]]" = Counter()
     if whole_tree:
         paths = diffscope.git_paths(["ls-files", "--", *globs])
         if paths is None:
@@ -170,6 +262,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                                   base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, True)
+        before = base_callouts(base.strip(), globs, ignores)
+        if before is None:
+            return Report([], 0, True)
+        known = before
         added, deleted = diffscope.parse_diff(diff)
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
@@ -186,8 +282,14 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         for found in scan_definitions(content):
-            if keep is None or found.line in keep:
-                findings.append((rel, found))
+            if keep is not None and found.holder:
+                pair = (found.holder_id, found.phrase)
+                if known[pair] > 0:
+                    known[pair] -= 1
+                    continue
+            elif keep is not None and found.line not in keep:
+                continue
+            findings.append((rel, found))
     return Report(findings, files, False)
 
 
@@ -213,11 +315,13 @@ def main() -> int:
     print(f"Examined {report.files} file(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
-        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase, found.holder)}")
     if not report.findings:
-        print("No definition div carries commentary.")
+        print("No definition div carries commentary, and no callout is nested in a "
+              "definition, result or example div.")
         return 0
-    print(f"\n{len(report.findings)} commentary sentence(s) inside definition divs.")
+    print(f"\n{len(report.findings)} finding(s): commentary in a definition div, "
+          f"or a callout nested in a definition, result or example div.")
     return 1 if fail else 0
 
 

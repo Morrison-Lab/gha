@@ -1,6 +1,8 @@
 # Copy to .github/workflows/check-def-commentary.yml in your repo.
 # Diff-scoped, blocking check: flags commentary written inside a `#def-` div
 # ("It is not ...", "Note that ...", "Unlike ...") when a PR adds the line.
+# It also flags a note, warning, caution or important callout nested inside a
+# definition, result or example div.
 # A definition holds the definition, its notation and its display equation
 # only; commentary goes in a `#rem-` div. Only contents:read is needed.
 name: Check definition divs for commentary

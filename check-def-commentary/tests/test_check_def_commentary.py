@@ -115,7 +115,91 @@ def test_inline_code_is_ignored():
 
 
 def test_nested_non_definition_div_is_not_read():
-    text = "::: {#def-x}\nA thing.\n::: {.callout-note}\nNote that this is a callout.\n:::\n:::"
+    text = "::: {#def-x}\nA thing.\n::: {.column}\nNote that this is a column.\n:::\n:::"
+    assert hits(text) == []
+
+
+# The regression case is the note inside the first part of the Fundamental
+# Theorem of Calculus in mds#1052, which Ezra asked to unnest (ai-config#7482).
+MDS_1052 = """::: {#thm-ftc-part1}
+#### Fundamental Theorem of Calculus, Part 1
+
+If $g$ is continuous, then $G' = g$.
+
+::: {.callout-note}
+A weaker condition is enough at a single point.
+:::
+:::"""
+
+
+def test_regression_mds_1052_nested_note_is_flagged():
+    assert dcm.scan_definitions(MDS_1052.split("\n")) == [
+        dcm.Finding(6, "callout-note", "thm", "thm-ftc-part1")]
+
+
+@pytest.mark.parametrize("kind", ["def", "thm", "lem", "cor", "prp", "cnj", "exm"])
+@pytest.mark.parametrize("callout", ["note", "warning", "caution", "important"])
+def test_each_callout_in_each_statement_div_is_flagged(kind, callout):
+    text = f"::: {{#{kind}-x}}\nA.\n::: {{.callout-{callout}}}\nB.\n:::\n:::"
+    assert hits(text) == [(3, f"callout-{callout}")]
+    name = dcm.HOLDER_NAMES[kind]
+    assert name in dcm.format_message(f"callout-{callout}", kind)
+
+
+def test_callout_under_a_layout_div_in_a_theorem_is_flagged():
+    text = "::: {#thm-x}\n:::: {.columns}\n::: {#nte-y .callout-note}\nB.\n:::\n::::\n:::"
+    assert hits(text) == [(3, "callout-note")]
+
+
+@pytest.mark.parametrize("opener", [
+    "{#exr-x}", "{#sol-x}", "{#rem-x}", ".proof", "{.solution}", "{.panel-tabset}",
+])
+def test_callout_in_another_block_is_fine(opener):
+    assert hits(f"::: {opener}\n::: {{.callout-note}}\nA hint.\n:::\n:::") == []
+
+
+@pytest.mark.parametrize("opener", ["{.solution}", "solution", "proof"])
+def test_callout_in_a_solution_nested_in_an_example_is_fine(opener):
+    text = f"::: {{#exm-x}}\n::: {opener}\n::: {{.callout-note}}\nB.\n:::\n:::\n:::"
+    assert hits(text) == []
+
+
+def test_callout_after_a_theorem_or_a_tip_inside_it_is_fine():
+    assert hits("::: {#thm-x}\nA.\n:::\n\n::: {.callout-note}\nB.\n:::") == []
+    assert hits("::: {#thm-x}\n::: {.callout-tip}\nB.\n:::\n:::") == []
+
+
+@pytest.mark.parametrize("credit", [
+    '::: {.callout-note collapse="true"}\n#### Source\n\nAdapted from a page.\n:::',
+    '::: {.callout-note collapse="true"}\n\n## Source: a course page\n\nAdapted.\n:::',
+    '::: {.callout-note title="Source"}\nAdapted from a page.\n:::',
+])
+def test_the_source_credit_callout_is_fine(credit):
+    # ai-config's visible-attributions.md puts this credit inside the item.
+    assert hits(f"::: {{#def-a}}\nA term is a word.\n\n{credit}\n:::") == []
+
+
+@pytest.mark.parametrize("opener, phrase", [
+    ("{.callout-note}\n#### Sources of error", "callout-note"),
+    ("{.callout-note}\n#### Source code", "callout-note"),
+    ('{.callout-note title="Source code"}', "callout-note"),
+    ("{.callout-warning}\n#### Source", "callout-warning"),
+])
+def test_a_callout_that_is_not_the_source_credit_is_flagged(opener, phrase):
+    assert hits(f"::: {{#def-a}}\n::: {opener}\nB.\n:::\n:::") == [(2, phrase)]
+
+
+def test_an_unbraced_callout_class_is_flagged():
+    assert hits("::: {#thm-a}\n::: callout-note\nB.\n:::\n:::") == [(2, "callout-note")]
+
+
+def test_theorem_inside_a_callout_is_fine():
+    assert hits("::: {.callout-note}\n::: {#thm-x}\nA.\n:::\n:::") == []
+
+
+def test_allow_marker_above_a_callout_exempts_it():
+    text = ("::: {#thm-x}\n<!-- check-def-commentary: allow -->\n"
+            "::: {.callout-note}\nB.\n:::\n:::")
     assert hits(text) == []
 
 
@@ -170,6 +254,88 @@ def test_run_check_flags_added_commentary(repo):
         "::: {#def-x}\nA term is a word.\nIt is not a phrase.\n:::\n")
     report = dcm.run_check("HEAD", ["*.qmd"], [], False)
     assert [(p, f.line) for p, f in report.findings] == [("a.qmd", 3)]
+
+
+def test_run_check_flags_an_added_nested_callout_only(repo):
+    nested = "::: {#thm-a}\nA.\n::: {.callout-note}\nB.\n:::\n:::\n"
+    (repo / "b.qmd").write_text(nested)
+    _git(repo, "add", "b.qmd")
+    _git(repo, "commit", "-q", "-m", "already merged")
+    (repo / "b.qmd").write_text(nested.replace("B.", "C."))
+    (repo / "a.qmd").write_text(nested.replace("thm-a", "thm-new"))
+    report = dcm.run_check("HEAD", ["*.qmd"], [], False)
+    assert [(p, f.line) for p, f in report.findings] == [("a.qmd", 3)]
+
+
+NOTE = "::: {.callout-note}\nB.\n:::\n"
+
+
+def _commit(repo, **files):
+    for name, text in files.items():
+        (repo / f"{name}.qmd").write_text(text)
+        _git(repo, "add", f"{name}.qmd")
+    _git(repo, "commit", "-q", "-m", "files")
+
+
+def _found(repo):
+    _git(repo, "add", "-A")
+    return [(p, f.line) for p, f in dcm.run_check("HEAD", ["*.qmd"], [], False).findings]
+
+
+def test_moving_a_note_into_a_standing_theorem_is_flagged(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n:::\n\n" + NOTE)
+    (repo / "b.qmd").write_text("::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    assert _found(repo) == [("b.qmd", 3)]
+
+
+def test_a_new_nested_note_is_flagged_when_another_note_is_deleted(repo):
+    _commit(repo, old=NOTE + "\nText.\n")
+    (repo / "old.qmd").write_text("Text.\n")
+    (repo / "new.qmd").write_text("::: {#thm-new}\nA.\n" + NOTE + ":::\n")
+    assert _found(repo) == [("new.qmd", 3)]
+
+
+def test_wrapping_a_standing_note_in_a_theorem_is_flagged(repo):
+    _commit(repo, b="Text.\n\n" + NOTE)
+    (repo / "b.qmd").write_text("::: {#thm-b}\nText.\n\n" + NOTE + ":::\n")
+    assert _found(repo) == [("b.qmd", 4)]
+
+
+def test_moving_a_theorem_with_its_note_is_exempt(repo):
+    block = "::: {#thm-b}\nA.\n" + NOTE + ":::\n"
+    _commit(repo, b=block + "\nText.\n", c="Other.\n")
+    (repo / "b.qmd").write_text("Text.\n")
+    (repo / "c.qmd").write_text("Other.\n\n" + block)
+    assert _found(repo) == []
+
+
+def test_restoring_a_theorem_from_an_ignored_file_is_flagged(repo):
+    block = "::: {#thm-b}\nA.\n" + NOTE + ":::\n"
+    _commit(repo, outtake=block + "Kept.\n")
+    (repo / "outtake.qmd").write_text("Kept.\n")
+    (repo / "live.qmd").write_text(block)
+    _git(repo, "add", "-A")
+    report = dcm.run_check("HEAD", ["*.qmd"], dcm.compile_ignores(["outtake.qmd"]), False)
+    assert [(p, f.line) for p, f in report.findings] == [("live.qmd", 3)]
+
+
+def test_a_second_note_in_the_same_theorem_is_flagged(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    (repo / "b.qmd").write_text("::: {#thm-b}\nA.\n" + NOTE + NOTE + ":::\n")
+    assert _found(repo) == [("b.qmd", 6)]
+
+
+def test_renaming_the_file_of_a_theorem_with_a_note_is_exempt(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    (repo / "b.qmd").rename(repo / "c.qmd")
+    (repo / "c.qmd").write_text("New text.\n\n" + (repo / "c.qmd").read_text())
+    assert _found(repo) == []
+
+
+def test_editing_the_theorem_fence_around_a_standing_note_is_exempt(repo):
+    _commit(repo, b="::: {#thm-b}\nA.\n" + NOTE + ":::\n")
+    (repo / "b.qmd").write_text("::: {#thm-b .column-page}\nA.\n" + NOTE + ":::\n")
+    assert _found(repo) == []
 
 
 def test_run_check_exempts_a_moved_line(repo):
