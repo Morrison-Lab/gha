@@ -70,10 +70,18 @@ echo "pass [permissions]"
 # --- stubs --------------------------------------------------------------
 # Stub curl: emits an "installer" that writes a fake opencode CLI which
 # fails per its state file: one line per attempt naming the failure kind to
-# emit ("ok", "net", "auth").
+# emit ("ok", "net", "auth"). The first INSTALL_FAILS downloads fail as a 503
+# does, and an INSTALL_EMPTY installer installs nothing (gha#2933).
 mkdir "$tmp/bin"
 cat > "$tmp/bin/curl" <<'STUB'
 #!/usr/bin/env bash
+echo x >> "$RETRY_TEST_STATE.downloads"
+if [ "$(wc -l < "$RETRY_TEST_STATE.downloads")" -le "${INSTALL_FAILS:-0}" ]; then
+  echo "curl: (22) The requested URL returned error: 503" >&2; exit 22
+fi
+while [ "$1" != -o ]; do shift; done
+exec > "$2"
+if [ -n "${INSTALL_EMPTY:-}" ]; then echo 'exit 1'; exit; fi
 cat <<'INSTALLER'
 mkdir -p "$HOME/.opencode/bin"
 cat > "$HOME/.opencode/bin/opencode" <<'FAKE'
@@ -175,7 +183,7 @@ run_scenario() {
       RATE_LIMIT_SECONDS="${RATE:-60}" KILL_AFTER_SECONDS=2 \
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
       REPO_IS_PUBLIC="${PUBLIC:-false}" \
-      PROMPT_FILE=/dev/null DIFF_FILE=/dev/null \
+      PROMPT_FILE=/dev/null DIFF_FILE=/dev/null INSTALL_SLEEP_SECONDS=0 \
       RETRY_TEST_STATE="$state_file" HANG_SECONDS="${HANG_SECONDS:-20}" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
     work="$(mktemp -d "$tmp/work.XXXXXX")"
@@ -241,6 +249,29 @@ if [[ -e "$tmp/home-clean/.opencode" ||
   exit 1
 fi
 echo "pass [install-dirs]"
+
+# gha#2933: a failed download of the installer is tried again. When every try
+# fails, or the installer installs nothing, the review fails once, and the
+# report says that the install failed.
+printf 'ok\n' > "$tmp/s-install.tsv"
+INSTALL_FAILS=4 run_scenario install 3 "$tmp/s-install.tsv"
+assert_outputs install 0 1
+printf 'ok\n' > "$tmp/s-noinstall.tsv"
+INSTALL_FAILS=9 run_scenario noinstall 3 "$tmp/s-noinstall.tsv"
+assert_outputs noinstall 127 1
+printf 'ok\n' > "$tmp/s-emptyinstall.tsv"
+INSTALL_EMPTY=1 run_scenario emptyinstall 3 "$tmp/s-emptyinstall.tsv"
+assert_outputs emptyinstall 127 1
+for name in noinstall emptyinstall; do
+  if [[ "$(wc -l < "$tmp/s-$name.tsv.downloads")" -ne 5 ]] ||
+     ! grep -q 'could not be installed in 5 tries' "$(cat "$tmp/work-$name.txt")/review-error.log" ||
+     ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want 5 tries and a report that names the install" >&2
+    sed 's/^/    /' "$tmp/out-$name.txt" >&2
+    exit 1
+  fi
+done
+echo "pass [install-retry]"
 
 # gha#706: the signature quoted in UNTRUSTED stdout must not trigger the
 # retry -- only stderr counts. Pre-fix (grep over both files) this retried
