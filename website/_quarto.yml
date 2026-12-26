@@ -143,6 +143,7 @@ website:
           - reference/check-figure-alt-text.qmd
           - reference/check-figure-keys.qmd
           - reference/check-silent-chunks.qmd
+          - reference/check-step-reasons.qmd
           - reference/check-forward-crossrefs.qmd
           - reference/check-submodule-includes.qmd
           - reference/check-orphaned-submodules.qmd
