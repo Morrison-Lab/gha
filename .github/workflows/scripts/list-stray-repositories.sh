@@ -23,13 +23,13 @@ if [ -f "$root/.gitmodules" ]; then
     exit 0
   fi
   # Each record is the key, a newline, and the path.
-  while IFS= read -r -d '' record; do
+  while LC_ALL=C IFS= read -r -d '' record; do
     path=${record#*$'\n'}
     declared+=("${path%/}")
   done < "$settings"
 fi
 
-while IFS= read -r -d '' path; do
+while LC_ALL=C IFS= read -r -d '' path; do
   # Git ends the name with a slash only for a nested repository.
   [[ "$path" == */ ]] || continue
   path=${path%/}

@@ -49,6 +49,22 @@ ln -s "$work/real-work" "$work/linked-work"
 out=$(GITHUB_WORKSPACE="$work/linked-work/repo/repo" PRUNE_MIN_FREE_GB=999999999 SWEEP_TMP_DIRS="$work" bash "$prune")
 case "$out" in *"measured $work/linked-work (a link to $(realpath "$work/real-work")) on"*) ;; *) fail "prune warning should name the link target: $out" ;; esac
 
+# Both of the prune hook's passes reach every checkout whose name ends in part of
+# a UTF-8 character (gha#2928). In a UTF-8 locale, a plain `read -d ''` loses the
+# name after each one, so two show the fault in any order.
+mkdir -p "$work/prune-work/repo/repo"
+prune_partial_names() { # <age of the checkouts> <PRUNE_MIN_FREE_GB>
+  local name
+  for name in $'y\xe9' $'z\xe9'; do
+    mkdir -p "$work/prune-work/$name/$name"
+    touch -d "$1" "$work/prune-work/$name"
+  done
+  GITHUB_WORKSPACE="$work/prune-work/repo/repo" PRUNE_MIN_FREE_GB="$2" SWEEP_TMP_DIRS="$work" LC_ALL=C.UTF-8 bash "$prune" > /dev/null
+  [ "$(ls "$work/prune-work")" = repo ]
+}
+prune_partial_names '30 days ago' 0 || fail "the age pass should remove both old checkouts"
+prune_partial_names '1 hour ago' 999999999 || fail "the low-disk pass should remove both checkouts"
+
 CHECK_DISK_MIN_FREE_GB=abc bash "$script" | grep -q '::warning::' || fail "bad threshold should warn"
 
 # The hook runs from a private copy, so deleting the checkout's file mid-run

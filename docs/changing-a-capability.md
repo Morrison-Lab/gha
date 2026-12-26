@@ -169,3 +169,9 @@ clean (gha#552/#553):
   predating the new case (prompt text, `format()` ternaries, step names).
   (gha#552 review: the prompt's opening ternary told every assignment run it was
   "triggered by an @claude mention", which for that path does not exist.)
+
+**A bash loop that reads paths starts with `while LC_ALL=C IFS= read -r -d '' path`.**
+In a UTF-8 locale, `read` without `LC_ALL=C` loses the entry after one that ends in part of a UTF-8 character,
+such as a Latin-1 `é` (gha#2928).
+`mapfile -d ''` keeps every entry, and so does a loop whose entries all have a fixed ending, such as `*.json`.
+Test such a loop with two names that end in `$'\xe9'`, since the order of a listing can vary.

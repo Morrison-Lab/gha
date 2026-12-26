@@ -53,21 +53,21 @@ names=(":(top).npmrc" ":(top)bunfig.toml" ":(top)node_modules")
 
 # Files that only the trusted branch has. The PR lacks them, so they are untracked.
 # A path that ends in "/" is a repository of its own, which the action never makes.
-while IFS= read -r -d '' path; do
+while LC_ALL=C IFS= read -r -d '' path; do
   if [[ "$path" != */ ]] && from_a_branch "$path" "$@"; then
     echo "Removing '$path', which the pull request does not have."
     rm -f -- "$path"
   fi
 done < <(git ls-files --others --exclude-standard -z -- "${names[@]}")
 
-while IFS= read -r -d '' path; do
+while LC_ALL=C IFS= read -r -d '' path; do
   put_back "$path"
 done < <(git diff --name-only -z -- "${names[@]}")
 
 # The action keeps the PR's version of the other files that it replaces in
 # .claude-pr/. A repository that tracks that directory itself is left alone.
 if [ -d .claude-pr ] && [ -z "$(git ls-files -- .claude-pr | head -n 1)" ]; then
-  while IFS= read -r -d '' copy; do
+  while LC_ALL=C IFS= read -r -d '' copy; do
     put_back "${copy#.claude-pr/}"
   done < <(find .claude-pr -type f -print0)
 fi

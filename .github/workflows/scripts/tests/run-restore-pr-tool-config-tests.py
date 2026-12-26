@@ -22,7 +22,11 @@ ENV = {
     **os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",  # phi-allow
     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",  # phi-allow
+    "LC_ALL": "C.UTF-8",
 }
+# Names that end in part of a UTF-8 character (gha#2928). In a UTF-8 locale, a plain
+# `read -d ''` loses the name after each one, so two show the fault in any order.
+PARTIAL = ["y\udce9", "z\udce9"]
 MODE = "--permission-mode default"
 CALLERS = [".github/actions/run-claude-review-attempt/action.yml"] + [
     f".github/workflows/{name}.yml" for name in (
@@ -31,7 +35,8 @@ CALLERS = [".github/actions/run-claude-review-attempt/action.yml"] + [
 
 
 def run(cwd, *cmd):
-    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True, env=ENV).stdout
+    return subprocess.run(
+        cmd, cwd=cwd, check=True, capture_output=True, text=True, errors="surrogateescape", env=ENV).stdout
 
 
 def write(top, files):
@@ -96,6 +101,28 @@ def case_a_file_only_the_base_has_goes_away(tmp):
 def case_a_node_modules_file_comes_back(tmp):
     top = checkout(tmp, {"node_modules/x.js": "base\n"}, {"node_modules/x.js": "pr\n"})
     write(top, {"node_modules/x.js": "base\n"})
+    assert swept(top) == []
+
+
+def case_partial_characters_in_tracked_names(tmp):
+    names = [f"node_modules/{name}" for name in PARTIAL]
+    top = checkout(tmp, dict.fromkeys(names, "base\n"), dict.fromkeys(names, "pr\n"))
+    write(top, dict.fromkeys(names, "base\n"))
+    assert swept(top) == []
+
+
+def case_partial_characters_in_names_only_the_base_has(tmp):
+    base = dict.fromkeys([f"node_modules/{name}" for name in PARTIAL], "base\n")
+    top = checkout(tmp, base, {}, gone=tuple(base))
+    write(top, base)
+    assert swept(top) == []
+
+
+def case_partial_characters_in_kept_names(tmp):
+    names = [f".claude/{name}" for name in PARTIAL]
+    top = checkout(tmp, {}, dict.fromkeys(names, "pr\n"))
+    write(top, dict.fromkeys(names, "reset\n"))
+    write(top, {f".claude-pr/{name}": "pr\n" for name in names})
     assert swept(top) == []
 
 

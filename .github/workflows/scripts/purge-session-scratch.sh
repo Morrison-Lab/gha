@@ -11,7 +11,7 @@ cd "$target_dir"
 
 # Find .tmp_* paths without failing under pipefail if find encounters an unreadable directory.
 # Uses process substitution to avoid running the loop in a subshell and safely handles null-delimited paths.
-while IFS= read -r -d '' p; do
+while LC_ALL=C IFS= read -r -d '' p; do
   git checkout HEAD -- "$p" 2>/dev/null || rm -rf "$p" 2>/dev/null || true
 done < <(find . -name '.tmp_*' -not -path '*/.git/*' -print0 2>/dev/null || true)
 
@@ -22,7 +22,7 @@ done
 # A submodule that a branch switch dropped stays on disk as an untracked
 # repository, which the sweep's `git add -A` would commit as a broken gitlink.
 if root=$(git rev-parse --show-toplevel 2>/dev/null); then
-  while IFS= read -r -d '' repo; do
+  while LC_ALL=C IFS= read -r -d '' repo; do
     echo "Removing the leftover repository '$repo', which .gitmodules does not name."
     rm -rf "${root:?}/$repo"
   done < <(bash "$scripts/list-stray-repositories.sh")

@@ -21,12 +21,16 @@ ENV = {
     **os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",  # phi-allow
     "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",  # phi-allow
+    "LC_ALL": "C.UTF-8",
 }
+# Names that end in part of a UTF-8 character (gha#2928). In a UTF-8 locale, a plain
+# `read -d ''` loses the name after each one, so two show the fault in any order.
+PARTIAL = ["y\udce9", "z\udce9"]
 
 
 def run(cwd, *cmd, check=True, **env):
     return subprocess.run(cmd, cwd=cwd, check=check, capture_output=True, text=True,
-                          env={**ENV, **env})
+                          errors="surrogateescape", env={**ENV, **env})
 
 
 def repo(path, commit=True):
@@ -72,6 +76,34 @@ def case_lists_only_undeclared_repositories(tmp):
     want = ["-dash", "empty", "lib/one", "two words"]
     assert strays(top) == want, strays(top)
     assert strays(top / "plain") == want, "the answer depends on the working directory"
+
+
+def case_partial_characters(tmp):
+    top = repo(tmp / "top")
+    (top / "a\udce9").write_text("a file\n")
+    for name in ("lib", "macros", *PARTIAL):
+        repo(top / name)
+    assert strays(top) == ["lib", "macros", *PARTIAL], strays(top)
+    for name in PARTIAL:
+        run(top, "git", "config", "-f", ".gitmodules", f"submodule.{name[0]}.path", name)
+    assert strays(top) == ["lib", "macros"], strays(top)
+
+
+def case_purge_partial_characters(tmp):
+    top = repo(tmp / "top")
+    for name in PARTIAL:
+        repo(top / name)
+        (top / f".tmp_{name}").write_text("scratch\n")
+    run(top, "bash", str(SCRIPTS / "purge-session-scratch.sh"))
+    assert run(top, "git", "status", "--porcelain").stdout == ""
+
+
+def case_open_sync_pr_partial_characters(tmp):
+    top = repo(tmp / "top")
+    for name in PARTIAL:
+        repo(top / name)
+    done, out = open_sync_commit(top)
+    assert done.returncode == 0 and "changed=false" in out, (done.stderr, out)
 
 
 def case_no_or_pathless_gitmodules(tmp):
