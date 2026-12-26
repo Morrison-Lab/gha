@@ -5814,6 +5814,9 @@ jobs:
         shell: bash
         run: bash .github/workflows/scripts/tests/run-save-pr-diff-tests.sh
 
+      - name: Test the submodule changes added to the diff (ai-config#6543)
+        run: python3 .github/workflows/scripts/tests/run-append-submodule-diffs-tests.py
+
       - name: Invoke save-pr-diff composite action
         id: composite-test
         uses: ./.github/actions/save-pr-diff

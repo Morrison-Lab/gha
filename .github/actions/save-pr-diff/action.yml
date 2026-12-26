@@ -2,6 +2,8 @@ name: Save PR diff for reviewer
 description: >-
   Runs save-pr-diff.sh to fetch and save a PR diff into a workspace file for
   AI reviewers, removing partial files on failure and setting outputs.path.
+  For each submodule bump in the PR, the file also gets the submodule's own
+  changes between the two commits, read from GitHub's compare API.
 
 inputs:
   pr-number:
