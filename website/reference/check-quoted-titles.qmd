@@ -87,7 +87,7 @@ dsc, csci201, psw, sds, mds, pds, acc, and macros had none.
 | `globs`           | string  | `'*.qmd'` | Space-separated globs of the files whose quotes are read. A `*` also matches a slash. |
 | `paths-ignore`    | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `prefixes`        | string  | `'sec thm lem cor prp cnj exm exr rem alg'` | Space-separated id prefixes whose divs and sections count as titled. |
-| `min-words`       | string  | `'5'`   | A title of fewer words than this is not matched. |
+| `min-words`       | string  | `'5'`   | A title with fewer words than this number is not matched. |
 | `group-separator` | string  | `''`    | The separator in "Group: part" titles; empty turns the group rules off. |
 | `cue-words`       | string  | `'above below earlier'` | Words that mark a quote holding the separator as a back-reference. |
 | `fail`            | boolean | `true`  | Fail the workflow when a quote cites a title. |

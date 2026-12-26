@@ -45,7 +45,7 @@ inputs:
     default: 'sec thm lem cor prp cnj exm exr rem alg'
   min-words:
     description: >-
-      A title of fewer words than this is not matched, so a quoted phrase that
+      A title with fewer words than this number is not matched, so a quoted phrase that
       happens to be a short title is not reported.
     default: '5'
   group-separator:

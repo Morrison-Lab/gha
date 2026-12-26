@@ -35,7 +35,7 @@ on:
         type: string
         default: 'sec thm lem cor prp cnj exm exr rem alg'
       min-words:
-        description: A title of fewer words than this is not matched.
+        description: A title with fewer words than this number is not matched.
         type: string
         default: '5'
       group-separator:
