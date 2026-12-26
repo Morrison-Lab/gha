@@ -1,0 +1,26 @@
+# Copy to .github/workflows/check-notes-name-links.yml in your repo.
+# Diff-scoped check: flags the name of a course's notes, as in "the CSCI 481
+# notes", that is not a link. Warns by default.
+# It needs only contents: read, granted on the job.
+name: Check links on names of notes
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-notes-name-links.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'chapters/*.qmd'                 # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # sites: |                                # home pages, for the message
+      #   CSCI 481 = https://morrison-lab.github.io/dds/
+      #   DATA 571 = https://morrison-lab.github.io/lds/
+      # fail: true                              # block instead of warn
