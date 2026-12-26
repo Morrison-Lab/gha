@@ -31,6 +31,10 @@ import sys
 from pathlib import Path
 from typing import List, Tuple, Dict
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -141,7 +145,7 @@ def find_files(root_dir: Path, extensions: List[str]) -> List[Path]:
         if any(p in ignored_dirs for p in f.parts[:-1]):
             continue
         filtered.append(f)
-    return sorted(filtered)
+    return sorted(diffscope.refuse_command_names(filtered))
 
 
 

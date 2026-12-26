@@ -5,13 +5,14 @@
 // lint-markdown/_pathspec.mjs's logic for consistency across both linters.
 
 import { execFileSync } from 'node:child_process';
+import { refuseCommandNames } from '../check-common/annotations.mjs';
 
 // Git-tracked files matching any of `pathspecs` (matched at any depth),
 // filtered against `ignores`. Without `-z`, git quotes a name that holds a
 // letter outside ASCII, and no file has the quoted name (gha#2913).
 export function trackedFiles(pathspecs, ignores) {
   const out = execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], { encoding: 'utf8' });
-  return out.split('\0').filter(Boolean).filter((f) => !isIgnored(f, ignores));
+  return refuseCommandNames(out.split('\0').filter(Boolean)).filter((f) => !isIgnored(f, ignores));
 }
 
 export function splitList(raw) {

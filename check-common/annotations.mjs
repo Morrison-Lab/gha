@@ -1,4 +1,6 @@
-// The JavaScript twin of diffscope.escape_property (gha#1931).
+// check-one-function-per-file: allow-multiple
+// The JavaScript twins of diffscope's escape_property (gha#1931) and
+// refuse_command_names (gha#2918).
 
 /**
  * Escape a value for a property of a workflow command, such as `file=`.
@@ -13,4 +15,21 @@ export function escapeProperty(value) {
     .replaceAll("\n", "%0A")
     .replaceAll(":", "%3A")
     .replaceAll(",", "%2C");
+}
+
+/**
+ * Return the paths, or end the run when a name holds a workflow command:
+ * `##[`, or a line break and then `::`, which GitHub could run from the log.
+ */
+export function refuseCommandNames(paths) {
+  for (const path of paths) {
+    if (/[\r\n].*::|##\[/s.test(path)) {
+      console.error(
+        `::error file=${escapeProperty(path)}::Rename this file: its name holds '##[', ` +
+          "or a line break and then '::', which GitHub Actions could run as a command."
+      );
+      process.exit(1);
+    }
+  }
+  return paths;
 }

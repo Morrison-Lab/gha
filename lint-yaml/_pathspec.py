@@ -12,7 +12,12 @@ semantics.
 import os
 import re
 import subprocess
+import sys
 from typing import List
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
 
 
 def tracked_files(patterns: List[str], ignores: List["re.Pattern[str]"]) -> List[str]:
@@ -26,7 +31,7 @@ def tracked_files(patterns: List[str], ignores: List["re.Pattern[str]"]) -> List
         capture_output=True, check=True,
     ).stdout
     names = [name for name in os.fsdecode(out).split("\0") if name]
-    return [f for f in names if not is_ignored(f, ignores)]
+    return [f for f in diffscope.refuse_command_names(names) if not is_ignored(f, ignores)]
 
 
 def split_list(raw: str) -> List[str]:

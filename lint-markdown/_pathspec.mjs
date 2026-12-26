@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 
 import { existsSync } from 'node:fs';
+import { refuseCommandNames } from '../check-common/annotations.mjs';
 
 // Git-tracked files matching any of `pathspecs` (matched at any depth),
 // filtered against `ignores`. Without `-z`, git quotes a name that holds a
@@ -16,7 +17,7 @@ export function trackedFiles(pathspecs, ignores) {
   let files = [];
   try {
     const out = execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], { encoding: 'utf8' });
-    files = out.split('\0').filter(Boolean);
+    files = refuseCommandNames(out.split('\0').filter(Boolean));
   } catch (err) {
     const directFiles = pathspecs.filter((p) => existsSync(p));
     if (directFiles.length > 0) {

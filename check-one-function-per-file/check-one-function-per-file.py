@@ -386,7 +386,7 @@ def check_repository(
                         if not is_ignored(p, root_dir, paths_ignore):
                             files_to_check.append(p)
 
-    for file_path in sorted(files_to_check):
+    for file_path in sorted(diffscope.refuse_command_names(files_to_check)):
         try:
             content = file_path.read_text(encoding="utf-8", errors="replace")
         except Exception:

@@ -24,11 +24,16 @@ Chunks are lecture snippets, not modules, so these rules are not applied:
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
 
 CHUNK_IGNORES = "D1,E402,I001,B018,E703,F821,F401"
 OPEN_FENCE = re.compile(r"^(\s*)(`{3,})\{python[ ,}]")
@@ -117,7 +122,7 @@ def main():
     parser.add_argument("files", nargs="+")
     options = parser.parse_args()
     problems = []
-    for path in options.files:
+    for path in diffscope.refuse_command_names(options.files):
         problems.extend(lint_file(path, options.config))
     for problem in problems:
         print(problem)

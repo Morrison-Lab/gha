@@ -83,8 +83,23 @@ done < <(
 
 tracked_count="$(git -C "$target" ls-files | wc -l | tr -d '[:space:]')"
 
+# Escape a file name for an annotation's `file=`: a comma ends a workflow
+# command's property and a colon ends the properties (gha#1931). `%` goes first.
+escape_property() {
+  local property=${1//'%'/%25}
+  property=${property//$'\r'/%0D}
+  property=${property//$'\n'/%0A}
+  property=${property//:/%3A}
+  printf '%s' "${property//,/%2C}"
+}
+
 matches=()
 while IFS= read -r -d '' path; do
+  # GitHub Actions could run such a name as a command, if this script printed it (gha#2918).
+  if [[ "$path" == *[$'\r\n']*::* || "$path" == *'##['* ]]; then
+    echo "::error file=$(escape_property "$path")::Rename this file: its name holds '##[', or a line break and then '::', which GitHub Actions could run as a command."
+    exit 1
+  fi
   matches+=("$path")
 done < <(git -C "$target" ls-files -z -i -c -X "$pattern_file" -- "${pathspecs[@]+"${pathspecs[@]}"}")
 
@@ -108,14 +123,7 @@ else
 fi
 
 for path in "${matches[@]}"; do
-  # A comma ends a workflow command's property and a colon ends the properties,
-  # so a file name holding either is escaped (gha#1931). `%` goes first.
-  property=${path//'%'/%25}
-  property=${property//$'\r'/%0D}
-  property=${property//$'\n'/%0A}
-  property=${property//:/%3A}
-  property=${property//,/%2C}
-  echo "::${annotation_level} file=${property}::check-junk-files: '${path}' is tracked but looks like operating-system or editor detritus. Remove it with: git rm --cached '${path}'"
+  echo "::${annotation_level} file=$(escape_property "$path")::check-junk-files: '${path}' is tracked but looks like operating-system or editor detritus. Remove it with: git rm --cached '${path}'"
 done
 
 # Cap the ready-to-paste removal command. A tree with hundreds of these wants
