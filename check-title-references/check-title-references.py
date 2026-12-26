@@ -229,6 +229,9 @@ def site_titles(site: str) -> Dict[str, str]:
     """Div id -> normalized title, from another lab site's published index."""
     try:
         data = anchor_index.fetch(site)
+    except anchor_index.NoIndex:
+        print(f"Site '{site}' publishes no anchor index, so titles of links to it were not checked.")
+        return {}
     except anchor_index.IndexUnavailable as err:
         print(f"::warning::{err}; links to site '{site}' were not checked.")
         return {}

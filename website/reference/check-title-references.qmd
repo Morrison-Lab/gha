@@ -26,6 +26,7 @@ The check flags a Markdown link on a line the pull request adds when both hold:
   linked by its Pages URL or as `@mcs:thm-x`.
   The check reads another site's titles from its published `anchor-index.json`,
   and warns when it cannot read one.
+  A site that publishes none gives no warning.
   That file holds math with the macros expanded,
   so a title that uses a macro is not matched on another site.
   The case of a link to a div does not matter,
