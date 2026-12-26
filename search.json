@@ -3120,6 +3120,18 @@
     ]
   },
   {
+    "objectID": "reference/check-removed-content.html#dropped-formulas",
+    "href": "reference/check-removed-content.html#dropped-formulas",
+    "title": "check-removed-content.yml",
+    "section": "Dropped formulas",
+    "text": "Dropped formulas\nThe check also flags a formula that leaves the code comments and plot labels of the changed files (gha#2841). On 2026-12-24, Ezra asked why a rewording had turned the comment # plot the cumulative hazard H(t) = -log(S(t)) into words only.\nThe check reads comments and quoted strings inside fenced code. It looks for a relation with a function of at most three letters on its left, such as H(t) = -log(S(t)) or S(t) &lt;= 0.5. The formula is kept when some comment or string of the changed files still holds most of its operators, numbers, and function names. Changed letters do not matter, so Λ(t) = -log(S(t)) keeps H(t) = -log(S(t)).\nTo drop a formula on purpose, write dropped-formula-ok: reason in the pull request body or in an added HTML comment. Set formulas: false to turn the rule off. On 2026-12-26, a trial on the latest 250 merges of each of five public notes repositories (rme, psw, mds, pds, and sds) flagged one merge, which moved figures from mds to another repository.\nWriters: when you reword a comment or a label, keep its formula beside the words. Reviewers: the check does not read math in the text ($...$), since in the same trial most of what it found there was math rewritten in another form, so compare that math by hand.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-removed-content.yml"
+    ]
+  },
+  {
     "objectID": "reference/check-removed-content.html#when-it-runs",
     "href": "reference/check-removed-content.html#when-it-runs",
     "title": "check-removed-content.yml",
@@ -3148,7 +3160,7 @@
     "href": "reference/check-removed-content.html#inputs",
     "title": "check-removed-content.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nbase-ref\n(empty)\nGit ref or SHA to diff against; empty skips the check (composite only; the workflow sets it)\n\n\nglobs\n*.qmd *.md\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip. Text moved into an ignored file still counts as present.\n\n\npr-body\n(empty)\nPull request body, searched for the opt-out and for deleted files’ names (composite only; the workflow sets it)\n\n\nmin-overlap\n0.6\nTrigram overlap that counts as moved\n\n\nmin-words\n5\nFewest alphabetic words of an examined sentence\n\n\nfail\ntrue\nFail on a finding; false gives warnings only\n\n\ncrossrefs\ntrue\nAlso flag a sentence that stays but loses a cross-reference link\n\n\npython-version\n3.x\nPython version to set up",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nbase-ref\n(empty)\nGit ref or SHA to diff against; empty skips the check (composite only; the workflow sets it)\n\n\nglobs\n*.qmd *.md\nSpace-separated git pathspecs of tracked files to check\n\n\npaths-ignore\n(empty)\nComma/newline-separated glob patterns of files to skip. Text moved into an ignored file still counts as present.\n\n\npr-body\n(empty)\nPull request body, searched for the opt-out and for deleted files’ names (composite only; the workflow sets it)\n\n\nmin-overlap\n0.6\nTrigram overlap that counts as moved\n\n\nmin-words\n5\nFewest alphabetic words of an examined sentence\n\n\nfail\ntrue\nFail on a finding; false gives warnings only\n\n\ncrossrefs\ntrue\nAlso flag a sentence that stays but loses a cross-reference link\n\n\nformulas\ntrue\nAlso flag a formula that leaves the code comments and plot labels\n\n\npython-version\n3.x\nPython version to set up",
     "crumbs": [
       "Overview",
       "Reference",
