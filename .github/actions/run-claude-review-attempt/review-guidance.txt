@@ -20,6 +20,23 @@ issue cannot be read, say so in the `### Goal` section and review
 the diff on its own terms; that gap alone is not a blocking
 finding.
 
+**Ask which other repositories need the change (ai-config#7498).**
+In a Morrison-Lab repository, when this diff adds a rule for
+writers or agents, a check, a Lua filter, an action, a workflow
+with steps of its own, or a fix to a file that several
+repositories hold, ask whether any other repository has the same
+need. If one does, flag the addition as a must-fix and name its
+shared home: ai-config for a rule for agents, psw for a rule for
+prose, gha for a check, action, or workflow, qwx for a Quarto
+filter, qwt for site scaffolding. A link to the shared copy
+settles the finding. Judge a `repo-only:` reason yourself:
+"only this site needs it" with nothing about why is not a reason.
+When this diff fixes a mistake, also ask whether the check or
+rule that let it through should have stopped it. Ask for an
+issue, not a wider diff, for old content with the same mistake.
+Do not flag an addition made in its shared home, course
+content, data, or an assessment.
+
 **Morrison-Lab content rules (gha#1177).** Apply this paragraph
 only when the repository belongs to the Morrison-Lab organization
 and is a Quarto notes site (it has `_subfiles` directories or

@@ -1,0 +1,113 @@
+---
+title: "check-one-repo-only.yml"
+---
+
+Diff-scoped, blocking check that flags what a pull request puts
+in one repository only, although other repositories need it
+([ai-config#7498](https://github.com/Morrison-Lab/ai-config/issues/7498)).
+
+## What the check flags
+
+- **A rule**: a new passage in an instruction file, such as `CLAUDE.md`,
+  that credits Ezra and links no shared home.
+- **A tool**: a new check script, Lua filter, composite action,
+  or workflow with steps of its own.
+- **A copy**: an edit that leaves a synced file different from its source,
+  or an edit to an installed Morrison-Lab extension
+  with no change to its `_extension.yml`.
+
+The check passes over:
+
+- a rule that was reworded or moved
+- a test, and a function in an R package
+- a workflow that only calls shared ones
+- a tool or a copy in a repository that holds the shared files,
+  such as gha, qwt, and qwx
+- a tool or a copy in another owner's repository
+- ai-config itself
+
+## For writers
+
+Put the new item where every repository gets it, then link it:
+
+| Item | Home |
+| ---- | ---- |
+| a rule for agents | ai-config |
+| a rule for prose | psw |
+| a check, an action, or a workflow | gha |
+| a Quarto filter | qwx |
+| site scaffolding | qwt |
+
+When an item fits one repository alone, say why
+in a comment beside it:
+
+```python
+# repo-only: reads this course's own calendar
+```
+
+An edited copy takes no reason, because its source is where the edit belongs.
+
+## For reviewers
+
+The check cannot judge a `repo-only:` reason.
+Ask which other repository could use the item,
+and flag the reason when there is one.
+
+## Scope
+
+The rules are in ai-config,
+in [`scripts/lib/one_repo.py`](https://github.com/Morrison-Lab/ai-config/blob/main/scripts/lib/one_repo.py),
+and the hooks that warn agents earlier run the same file.
+This check downloads that file from ai-config's `main`, unpinned,
+so a change to the rules needs no gha release.
+It fails when the download fails.
+With no `base-ref`, as on a push, the check skips.
+
+A repository that calls `content-checks.yml` runs this check already.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `true`        | Fail the workflow on a finding. Set `false` for warning annotations only. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-one-repo-only.yml in your repo.
+# A repo that calls content-checks.yml already runs this check, so skip it there.
+# Diff-scoped check: flags a rule from Ezra, or a new check, Lua filter, action
+# or workflow, that the PR puts in this repo only, and an edit to this repo's
+# copy of a shared file.
+# Exempt a rule or a new file that fits this repo alone with
+# "repo-only: <why>" beside the rule or near the top of the file.
+# Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check one repo only
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-one-repo-only.yml@v3
+    # with:
+    #   paths-ignore: 'vendor/**'   # skip these paths
+    #   fail: false                 # warn instead of blocking (defaults to true)
+```
+
+See
+[`examples/check-one-repo-only.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-one-repo-only.yml)
+for the full caller stub.

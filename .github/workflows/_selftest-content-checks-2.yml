@@ -1874,3 +1874,62 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-csr || true
           rm -rf _ci-csr
+
+  # check-one-repo-only is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-one-repo-only@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly.
+  one-repo-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-one-repo-only unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 -r content-checks/requirements.txt
+          python3 -m pytest check-one-repo-only/tests/ -v
+      - name: Check this PR's changes
+        uses: ./check-one-repo-only
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Commit a rule that links no shared home, on the runner only.
+      - name: Commit a rule to one repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-cor
+          printf '%s\n' '- Name the page in every link (Ezra, 2026-01-02).' > _ci-cor/CLAUDE.md
+          git add -f _ci-cor/CLAUDE.md
+          git -c user.name=ci -c user.email=ci@example.com commit -q -m 'Stage a rule' # phi-allow: synthetic address
+      - name: Check the staged rule, expecting a failure
+        id: cor-expected-failure
+        continue-on-error: true
+        uses: ./check-one-repo-only
+        with:
+          base-ref: HEAD^1
+      # The same rule must pass here, which proves fail: 'false' reached the script.
+      - name: Check the staged rule as a warning, expecting a pass
+        uses: ./check-one-repo-only
+        with:
+          base-ref: HEAD^1
+          fail: 'false'
+      - name: Assert the expected failure failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cor-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the staged-rule call to fail, got '$OUTCOME'"
+            exit 1
+          fi

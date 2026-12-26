@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-one-repo-only.yml in your repo.
+# A repo that calls content-checks.yml already runs this check, so skip it there.
+# Diff-scoped check: flags a rule from Ezra, or a new check, Lua filter, action
+# or workflow, that the PR puts in this repo only, and an edit to this repo's
+# copy of a shared file.
+# Exempt a rule or a new file that fits this repo alone with
+# "repo-only: <why>" beside the rule or near the top of the file.
+# Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check one repo only
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-one-repo-only.yml@v3
+    # with:
+    #   paths-ignore: 'vendor/**'   # skip these paths
+    #   fail: false                 # warn instead of blocking (defaults to true)
