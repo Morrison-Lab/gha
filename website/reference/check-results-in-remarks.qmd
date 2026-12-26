@@ -9,7 +9,13 @@ A statement of what is true
 belongs in a theorem-type div with its proof
 (`#thm-`, `#lem-`, `#cor-`, or `#prp-`).
 
-The check flags a `#rem-` div when both conditions hold:
+The check flags a `#rem-` div that gives a hypothesis and then a conclusion,
+the form of a theorem statement, with or without a displayed equation
+([mds#1052](https://github.com/Morrison-Lab/mds/pull/1052)):
+a clause that opens with "let", "suppose", or "assume",
+and a later sentence that opens with "Then".
+
+It also flags a `#rem-` div when both conditions hold:
 
 - It displays an equation (`$$...$$`, `align`, or `\ba ... \ea`).
 - Its prose states a claim:

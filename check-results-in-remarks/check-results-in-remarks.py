@@ -9,7 +9,9 @@ equation with its conditions, belongs in a theorem-type div (``#thm-``,
 ``#lem-``, ``#cor-`` or ``#prp-``) with its proof. Split the result from the
 commentary.
 
-The check reads every ``#rem-`` div and flags it when it both
+The check reads every ``#rem-`` div and flags it when it gives a hypothesis and
+then a conclusion ("Let $g$ be integrable. ... Then $G$ is ..."), the form of a
+theorem statement, with or without a display (Ezra, mds#1052, 2026-12-25), and when it both
 
 - displays an equation (``$$...$$``, ``align`` or ``\ba ... \ea``), and
 - states a claim in its prose: "equals", "is at least", "is at most", "never",
@@ -97,6 +99,10 @@ CLAIM_RE = re.compile(
     r"\b(?:equals?|is\s+at\s+least|is\s+at\s+most|never|exactly\s+when|"
     r"if\s+and\s+only\s+if|iff|for\s+(?:every|all)|holds?|satisf(?:y|ies))\b",
     re.IGNORECASE)
+# "Let ... be ..." or "Suppose ..." opening a clause, then a later sentence that
+# opens with "Then": the form of a theorem statement.
+HYPOTHESIS_RE = re.compile(r"(?:^|[.:;,]\s+|\band\s+)(?:let|suppose|assume)\b", re.IGNORECASE | re.MULTILINE)
+CONCLUSION_RE = re.compile(r"(?:^|[.:?!)\]$]\s+)Then\b", re.MULTILINE)
 
 
 class Finding(NamedTuple):
@@ -121,13 +127,15 @@ def reasons(div) -> List[str]:
     if any(ALLOW_RE.search(line) for line in div.body):
         return []
     text = base.strip_fences(div.body)
-    if not base.displays(text):
-        return []
     prose = base.ALIGN_RE.sub(" ", base.BA_RE.sub(" ", base.DISPLAY_RE.sub(" ", text)))
+    why = []
+    hypothesis = HYPOTHESIS_RE.search(prose)
+    if hypothesis and CONCLUSION_RE.search(prose, hypothesis.end()):
+        why.append('it states a hypothesis and then a conclusion ("Let ... Then ...")')
     claim = CLAIM_RE.search(prose)
-    if not claim:
-        return []
-    return [f'it displays an equation and says "{claim.group(0).lower()}"']
+    if claim and base.displays(text):
+        why.append(f'it displays an equation and says "{claim.group(0).lower()}"')
+    return why
 
 
 def paragraphs(div) -> int:
