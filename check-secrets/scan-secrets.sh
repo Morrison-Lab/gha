@@ -69,7 +69,11 @@ if [ -n "$log_opts" ]; then
 fi
 scan_args+=("$SECRETS_TARGET")
 
-"$GITLEAKS_BIN_DIR/gitleaks" "${scan_args[@]}"
+# gitleaks prints a bad line of .gitleaksignore or .gitleaks.toml as it is, and
+# a pull request can change both files (gha#2930).
+# shellcheck source-path=SCRIPTDIR source=../check-common/command_names.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../check-common/command_names.sh"
+without_commands "$GITLEAKS_BIN_DIR/gitleaks" "${scan_args[@]}"
 
 # gitleaks has already printed its own "N commits scanned" line above, which is
 # the authoritative record of how much history was examined -- and it is the
@@ -103,9 +107,14 @@ fi
 # with no diagnostic at all (gha#385 review round 2, reproduced directly).
 # Note what this does NOT print: Match, Secret, and Message. The fingerprint is
 # derived from location and rule alone, so it carries no part of the value.
+# A file name or a rule id with a line break would end the annotation and could
+# start another command, so each is escaped. The history cannot be changed, so
+# this check does not ask for a new name as the others do (gha#2930).
 jq -r --arg level "$annotation_level" '
+  def message: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
+  def property: message | gsub(":"; "%3A") | gsub(","; "%2C");
   .[]
-  | "::\($level) file=\(.File),line=\(.StartLine)::check-secrets: possible secret (\(.RuleID)) -- value withheld. To suppress, add this line to .gitleaksignore: \(.Fingerprint)"
+  | "::\($level) file=\(.File | property),line=\(.StartLine)::check-secrets: possible secret (\(.RuleID | message)) -- value withheld. To suppress, add this line to .gitleaksignore: \(.Fingerprint | message)"
 ' "$report"
 
 {

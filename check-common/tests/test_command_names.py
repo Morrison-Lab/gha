@@ -202,3 +202,66 @@ def test_the_quarto_linter_refuses_such_a_name(repo):
     code = f"import {{ trackedFiles }} from {str(ROOT / 'lint-qmd/_pathspec.mjs')!r}; trackedFiles(['*.qmd'], []);"
     done = subprocess.run(["node", "--input-type=module", "-e", code], cwd=repo, capture_output=True, text=True)
     assert done.returncode == 1 and done.stderr.startswith("::error file=a%0A"), done.stderr
+
+
+# Steps that print an outside tool's output (gha#2930): the action, the step,
+# the tool, and what must still run or be recorded after the tool ends.
+TOOL_STEPS = [
+    ("lint-workflows", "Run actionlint", "actionlint", 0, "found=true"),
+    ("lint-workflows", "Run zizmor", "zizmor", 0, "found=true"),
+    ("check-formatting", "Check formatting", "air", 3, ""),
+    ("check-links", "Check links with the cached lychee", "lychee", 0, "exit_code=3"),
+]
+# The tool writes the name to both streams and leaves its last line unended.
+TOOL = r"""#!/usr/bin/env bash
+printf 'a\n::warning::INJECTED\n' >&2
+printf 'a##[warning]INJECTED\n::warning::INJECTED'
+exit 3
+"""
+
+
+def step_script(action, step):
+    """The bash script of a step in an action.yml."""
+    text = (ROOT / action / "action.yml").read_text(encoding="utf-8")
+    body = text.split(f"- name: {step}\n", 1)[1].split("      run: |\n", 1)[1]
+    lines = []
+    for line in body.splitlines():
+        if line and not line.startswith(" " * 8):
+            break
+        lines.append(line[8:])
+    return "\n".join(lines)
+
+
+def obeyed(output):
+    """The log lines that GitHub runs, with the stopping and resuming that the runner does."""
+    commands, token = [], None
+    for line in output.splitlines():
+        if token:
+            token = None if line == f"::{token}::" else token
+        elif line.startswith("::stop-commands::"):
+            token = line.removeprefix("::stop-commands::")
+        elif line.lstrip().startswith("::") or "##[" in line:
+            commands.append(line)
+    assert token is None, "the commands were never turned on again"
+    return commands
+
+
+@pytest.mark.parametrize("action, step, tool, status, recorded", TOOL_STEPS, ids=[s[2] for s in TOOL_STEPS])
+def test_a_tool_cannot_run_a_command(tmp_path, action, step, tool, status, recorded):
+    program = tmp_path / "lychee" / "bin" / tool
+    program.parent.mkdir(parents=True)
+    program.write_text(TOOL)
+    program.chmod(0o755)
+    env = {**os.environ, "PATH": f"{program.parent}:{os.environ['PATH']}", "GITHUB_ACTION_PATH": str(ROOT / action),
+           "GITHUB_OUTPUT": str(tmp_path / "output"), "RUNNER_TEMP": str(tmp_path), "AUDIT_PATH": ".", "PEDANTIC": "false",
+           "AIR_PATH": ".", "LYCHEE_OUT": str(tmp_path / "out" / "l.json"), "LYCHEE_ARGS": "--verbose './**/*.md'"}
+    done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step_script(action, step)],
+                          cwd=tmp_path, env=env, capture_output=True, text=True)
+    # pytest prints the values in a failed assert, and GitHub would run these lines.
+    printed, on_two_streams = "INJECTED" in done.stdout, bool(done.stderr)
+    ran = sum("INJECTED" in line for line in obeyed(done.stdout))
+    assert printed and not on_two_streams
+    assert ran == 0
+    assert done.returncode == status
+    if recorded:
+        assert recorded in (tmp_path / "output").read_text()

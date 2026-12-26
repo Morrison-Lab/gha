@@ -118,6 +118,7 @@ if [ -z "$report" ]; then
 fi
 cp "$CANNED_REPORT" "$report"
 echo "stub gitleaks: wrote $report"
+if [ -n "${STUB_ERROR:-}" ]; then echo "$STUB_ERROR" >&2; exit 1; fi
 EOF
   chmod +x "$work_dir/bin/gitleaks"
 }
@@ -180,6 +181,33 @@ run_scan
 assert_stdout_not_contains "REDACTED" "Match/Secret are not printed even when redacted"
 if grep -qF "REDACTED" "$summary_file"; then
   fail "Match/Secret reached the step summary"
+fi
+
+# gha#2930: GitHub runs a log line that starts with a workflow command, and a
+# file name can hold a line break. The message keeps the full fingerprint, since
+# GitHub turns %0A back into the line break.
+new_case "a name or rule id cannot start a second annotation" 1
+jq '.[0].File = "a,b%\n::warning::x" | .[0].Fingerprint = "c:a\n::warning::x:r:1" | .[0].RuleID = "r\n::warning::x"' \
+  "$work_dir/canned-report.json" > "$work_dir/named.json"
+mv "$work_dir/named.json" "$work_dir/canned-report.json"
+run_scan
+assert_status 1
+assert_stdout_contains "::error file=a%2Cb%25%0A%3A%3Awarning%3A%3Ax,line=1::" "escaped file name"
+assert_stdout_contains ".gitleaksignore: c:a%0A::warning::x:r:1" "escaped fingerprint"
+assert_stdout_contains "possible secret (r%0A::warning::x)" "escaped rule id"
+if grep -q '^::warning::x' "$stdout_file"; then
+  fail "a name started a command of its own"
+fi
+
+new_case "gitleaks' own log cannot run a command, and its failure still counts" 0
+run_scan STUB_ERROR='::warning::x'
+assert_status 1
+token="$(sed -n 's/^::stop-commands:://p' "$stdout_file")"
+if [ -z "$token" ] || ! sed -n "/^::stop-commands::/,/^::$token::\$/p" "$stdout_file" | grep -q '^::warning::x'; then
+  fail "the error is not between the lines that stop and resume commands"
+fi
+if ! grep -qx "::$token::" "$stdout_file"; then
+  fail "the commands were never turned on again"
 fi
 
 new_case "a shallow clone is refused rather than scanned in part" 0

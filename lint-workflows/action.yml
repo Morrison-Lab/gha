@@ -96,8 +96,9 @@ runs:
       shell: bash
       working-directory: ${{ inputs.path }}
       run: |
+        source "$GITHUB_ACTION_PATH/../check-common/command_names.sh"
         set +e
-        actionlint
+        without_commands actionlint
         status=$?
         set -e
         if [ "$status" -ne 0 ]; then
@@ -146,8 +147,9 @@ runs:
           fi
           echo "Auditing ${#inputs[@]} tracked file(s); submodule contents are skipped."
         fi
+        source "$GITHUB_ACTION_PATH/../check-common/command_names.sh"
         set +e
-        zizmor "${args[@]}" "${inputs[@]}"
+        without_commands zizmor "${args[@]}" "${inputs[@]}"
         status=$?
         set -e
         # zizmor exits non-zero on findings (as well as on tool errors); a

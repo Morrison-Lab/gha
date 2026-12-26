@@ -37,4 +37,6 @@ runs:
       shell: bash
       env:
         AIR_PATH: ${{ inputs.path }}
-      run: air format --check -- "$AIR_PATH"
+      run: |
+        source "$GITHUB_ACTION_PATH/../check-common/command_names.sh"
+        without_commands air format --check -- "$AIR_PATH"
