@@ -6,6 +6,7 @@ a caller's inputs and the merged base reach them.
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -105,6 +106,53 @@ def test_an_input_ci_builds_is_named(repo, capsys):
     out = capsys.readouterr().out
     assert "check-term-links (check-term-links.yml): 'terms-from' has no effect here" in out
     assert "CI builds 'terms-dirs' in a step that does not run here" in out
+
+
+TELL = "It is not just a tool, it is a seamless way to delve into data.\n"
+
+
+@pytest.mark.skipif(not shutil.which("Rscript"), reason="needs R")
+def test_the_r_check_runs_with_its_callers_inputs(repo, capsys):
+    base = "base-ref: ${{ github.event.pull_request.base.sha }}"
+    write(repo / ".github/workflows/tells.yml", caller("check-ai-tells", f"{base}\nignore-tells: delve"))
+    git(repo, "add", "-A")
+    write(repo / "page.qmd", "Text.\n\n" + TELL)
+    assert rcl.main(["--repo", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert "warned: check-ai-tells (tells.yml)" in out
+    assert "page.qmd,line=3::AI tell 'seamless' found" in out
+    assert "'delve'" not in out
+    assert "holds an expression" not in out
+    write(repo / ".github/workflows/tells.yml", caller("check-ai-tells", f"{base}\nfail: true"))
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo)]) == 1
+    assert "FAILED: check-ai-tells (tells.yml)" in capsys.readouterr().out
+
+
+def test_the_r_check_gets_its_callers_inputs_from_any_rscript(repo, tmp_path, capsys, monkeypatch):
+    # CI's job has no R, so a stand-in prints what the script would read.
+    stub = tmp_path / "bin" / "Rscript"
+    write(stub, '#!/bin/sh\necho "::warning::$1 $AIT_IGNORE_TELLS $AIT_BASE_REF $AIT_THRESHOLD $AIT_FAIL"\n')
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stub.parent}{os.pathsep}{os.environ['PATH']}")
+    write(repo / ".github/workflows/tells.yml", caller("check-ai-tells", "ignore-tells: delve\nfail: true"))
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "check-ai-tells.R delve origin/main 10 true" in capsys.readouterr().out
+
+
+def test_the_r_check_is_named_when_r_is_missing(repo, capsys, monkeypatch):
+    write(repo / ".github/workflows/tells.yml", caller("check-ai-tells"))
+    git(repo, "add", "-A")
+    monkeypatch.setattr(rcl.shutil, "which", lambda name: None)
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "check-ai-tells (tells.yml): needs Rscript on the PATH" in capsys.readouterr().out
+
+
+def test_each_r_checks_inputs_are_declared():
+    for name, check in rcl.discover_r().items():
+        assert check.script.is_file(), name
+        assert set(check.env_inputs.values()) <= set(check.defaults), name
 
 
 def test_a_label_lifts_a_check_under_the_callers_name_for_it(repo):

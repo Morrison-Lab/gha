@@ -17,4 +17,5 @@
   A check that writes its own section to the job summary writes it to a temporary file, which `run_all` appends after the last row, so the section cannot cut the result table in two.
   It runs each check through `run-check/run-check.sh`, and the checks load `check-common/`, so keep both beside it.
   `run-caller-checks.py` beside it is the pre-push form (gha#2120, gha#2566): in a consumer's checkout it runs the bundle and each standalone caller of a bundled check that the consumer's own workflows call.
+  It also runs the `check-ai-tells` caller, an R script the bundle leaves out, when `Rscript` is on the PATH (gha#2772).
   It passes each caller's `with:` values, merges the base in a temporary worktree as CI's merge ref does, and lists the calls it cannot run, so a check that joins the bundle needs nothing there.
