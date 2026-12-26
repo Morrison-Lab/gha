@@ -13075,7 +13075,7 @@
     "href": "reference/check-caller-permissions.html#permissions",
     "title": "check-caller-permissions.yml",
     "section": "Permissions",
-    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block. The callee is fetched anonymously from raw.githubusercontent.com, so the runner needs outbound access to it.",
+    "text": "Permissions\nOnly contents: read, granted on the calling job as in the example: zizmor and CodeQL flag a caller with no permissions: block. The callees are read anonymously from one archive per pinned ref, on codeload.github.com, so the runner needs outbound access to that host.",
     "crumbs": [
       "Overview",
       "Reference",
