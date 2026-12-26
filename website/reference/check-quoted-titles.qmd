@@ -1,0 +1,133 @@
+---
+title: "check-quoted-titles.yml"
+---
+
+Check that flags a quoted string citing a titled div or section by its title.
+A crossref, such as `@exr-squares`, is numbered by Quarto
+and stays right when the title changes.
+A quoted title reads the same on the day it is written
+and breaks silently when someone renames the exercise.
+
+Flagged, in a homework document:
+
+```markdown
+As in "Squares: the sum of two odd squares", show that the sum is even.
+```
+
+Preferred: a crossref to the exercise.
+
+```markdown
+As in @exr-squares, show that the sum is even.
+```
+
+## What counts as a title
+
+Titles are read from every `.qmd` and `.md` file under the repository,
+submodules included,
+for the divs and sections whose id has one of the `prefixes`:
+
+- a `title="..."` attribute on a div's opening fence;
+- the first heading inside a div, as Quarto reads it;
+- the text of a heading that carries a listed id, as in `## Proofs by cases {#sec-cases}`.
+
+Links keep only their text, whitespace collapses, and case is ignored,
+so a quote matches a title whether or not either links a term
+or breaks over lines.
+A title of fewer than `min-words` words is not matched.
+
+`def` is not a default prefix:
+a quoted term, as in the phrase "random variable",
+mentions the word rather than citing its definition.
+
+## Question-bank titles
+
+Set `group-separator` (such as `': '`) for titles of the form "Group: part".
+Then two more quotes are flagged:
+
+- a quote that starts with a group some title has, then the separator;
+- a quote that holds the separator and is followed by a word in `cue-words`
+  ("above", "below" or "earlier" by default),
+  even when the group itself was renamed.
+
+## What it does not flag
+
+- straight single quotes, which are apostrophes far more often than quotes;
+- code, HTML comments, and front matter;
+- a quote with a comment `check-quoted-titles: allow: <reason>`
+  on its first line or on the line before.
+  The reason is required.
+
+Writers: cite an exercise, example, theorem or section with its crossref,
+never by quoting its title.
+Reviewers: the check matches only titles that exist now;
+read a quoted phrase a pull request adds that names an older title or a book.
+
+## Scope of a run
+
+The check reads the tree at HEAD and at the merge base with `base-ref`,
+and reports the findings the base lacks, matched by file and quote.
+So renaming a title to one that a quote already names is reported too.
+
+With no `base-ref`, or when the merge base cannot be read
+(a shallow clone, an unresolvable ref),
+the check skips.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to report every finding on purpose.
+A whole-tree scan with the defaults on 2026-12-26 found six:
+four citations by quoted title in ifp and lds,
+and two quotes in mcs of a statement that an example's title also is.
+dsc, csci201, psw, sds, mds, pds, acc, and macros had none.
+
+## Inputs
+
+| Input             | Type    | Default | Description |
+| ----------------- | ------- | ------- | ----------- |
+| `globs`           | string  | `'*.qmd'` | Space-separated globs of the files whose quotes are read. A `*` also matches a slash. |
+| `paths-ignore`    | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `prefixes`        | string  | `'sec thm lem cor prp cnj exm exr rem alg'` | Space-separated id prefixes whose divs and sections count as titled. |
+| `min-words`       | string  | `'5'`   | A title of fewer words than this is not matched. |
+| `group-separator` | string  | `''`    | The separator in "Group: part" titles; empty turns the group rules off. |
+| `cue-words`       | string  | `'above below earlier'` | Words that mark a quote holding the separator as a back-reference. |
+| `fail`            | boolean | `true`  | Fail the workflow when a quote cites a title. |
+| `whole-tree`      | boolean | `false` | Report every finding instead of only those the merge base lacks. |
+| `python-version`  | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-quoted-titles.yml in your repo.
+# Flags a quoted string that cites a titled div or section by its title, where
+# a crossref such as @exr-squares belongs. Reports what the merge base lacks.
+# Fails by default. It needs only contents: read, granted on the job.
+name: Check quoted titles
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-quoted-titles.yml@v3
+    with:
+      # A manual run has no PR to compare with; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'Homework/*.qmd Exams/*.qmd'   # the files whose quotes are read
+      # min-words: '1'                        # match titles of any length
+      # group-separator: ': '                 # titles read "Group: part"
+      # paths-ignore: 'outtakes/**'           # skip known-noisy paths
+      # fail: false                           # warn instead of block
+```
+
+See
+[`examples/check-quoted-titles.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-quoted-titles.yml)
+for the full caller stub.

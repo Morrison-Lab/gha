@@ -1,0 +1,87 @@
+name: Check quoted titles
+description: >-
+  Flags a quoted string that cites a titled div or section by its title, such
+  as "Squares: the sum" for an exercise, where a crossref such as @exr-squares
+  would be numbered and stay right when the title changes (csci201g#452).
+  Reads the tree at HEAD and at the merge base and reports the findings the
+  base lacks. Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA whose merge base with HEAD is the tree to compare with; only
+      findings that tree lacks are reported. On a pull request the reusable
+      workflow passes `HEAD^1`, the base tip GitHub built the merge ref on.
+      This needs the base commit in history (checkout with fetch-depth: 0);
+      when the merge base can't be read (e.g. a shallow clone, or no base-ref
+      given on a push run), the check is skipped rather than falling back to
+      a whole-tree scan, which would reflag every finding the repository
+      already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Report every finding in the tree instead of only those the merge base
+      lacks. Use it to measure a corpus; `base-ref` is ignored when this is
+      'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated globs of the files whose quotes are read. A * also
+      matches a slash, as in a git pathspec. Titles are read from every .qmd
+      and .md file of the repository, whatever this says.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) of files whose
+      quotes are not read. Supports `*`, `?`, and recursive `**`.
+    default: ''
+  prefixes:
+    description: >-
+      Space-separated id prefixes whose divs and sections count as titled.
+      `def` is left out by default, since a quoted term is a mention of the
+      word, not a citation of its definition.
+    default: 'sec thm lem cor prp cnj exm exr rem alg'
+  min-words:
+    description: >-
+      A title of fewer words than this is not matched, so a quoted phrase that
+      happens to be a short title is not reported.
+    default: '5'
+  group-separator:
+    description: >-
+      For titles that read "<Group><separator><part>", such as ': ': a quote
+      that starts with a group some title has, or that holds the separator and
+      is followed by a cue word, is reported too. Empty turns these rules off.
+    default: ''
+  cue-words:
+    description: >-
+      Space-separated words that, after a quote holding the group separator,
+      mark it as a back-reference.
+    default: 'above below earlier'
+  fail:
+    description: >-
+      Fail the action when a quote cites a title (else non-blocking).
+      Defaults to 'true': agents ignore warnings.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check quoted titles
+      shell: bash
+      env:
+        CQT_BASE_REF: ${{ inputs.base-ref }}
+        CQT_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CQT_GLOBS: ${{ inputs.globs }}
+        CQT_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CQT_PREFIXES: ${{ inputs.prefixes }}
+        CQT_MIN_WORDS: ${{ inputs.min-words }}
+        CQT_GROUP_SEPARATOR: ${{ inputs.group-separator }}
+        CQT_CUE_WORDS: ${{ inputs.cue-words }}
+        CQT_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-quoted-titles.py"
