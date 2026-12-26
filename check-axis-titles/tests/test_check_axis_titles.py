@@ -119,6 +119,8 @@ def test_not_a_bare_plotly_axis_title(code):
     # The figure Ezra reported on lds#3752.
     'layout(scene = list(xaxis = list(title = "Horsepower")))',
     'ld3_xaxis <- list(title = "Horsepower")',
+    'axis_x <- list(title = "Horsepower")',
+    'layout(xaxis2 = list(title = "Horsepower"))',
     "layout(yaxis = list(range = c(0, 1), title = 'Horsepower'))",
     'layout(\n  xaxis = list(\n    title = "Horsepower"\n  )\n)',
 ])
@@ -134,6 +136,7 @@ def test_bare_plotly_title_in_an_r_list(code):
     'fig.update_xaxes(title="Horsepower")',
     'fig.update_layout(xaxis_title="Horsepower")',
     'layout(title = "Horsepower")',
+    'axis_theme <- list(title = "Horsepower")',
     'labs(x = "Horsepower")',
     'layout(xaxis = list(title = ""))',
     'layout(xaxis = list(title = hp_label))',

@@ -131,6 +131,8 @@ TITLE_ARG_RE = re.compile(
 )
 # A title given directly as a string, not inside list(text = ...).
 BARE_TITLE_RE = re.compile(r"(?<![\w.])title\s*=\s*" + STR)
+# The name such a list is given to: xaxis, yaxis2, ld3_zaxis, or axis_x, but not axis_theme.
+R_AXIS_LIST_RE = re.compile(r"axis\d*(?:_[xyz])?\s*(?:=|<<?-)\s*list\($")
 SPAN_STARTS = [
     (re.compile(r"\blabs\("), LABS_ARG_RE),
     # An argument, or a variable passed to layout() later (gha#2237).
@@ -217,7 +219,7 @@ def scan_titles(lines: List[str]) -> List[Title]:
                 found.append(Title(idx + 1, _literal(m)))
         for start_rx, arg_rx in SPAN_STARTS:
             for sm in start_rx.finditer(raw):
-                in_list = sm.group(0).endswith("list(")
+                in_list = bool(R_AXIS_LIST_RE.search(sm.group(0)))
                 for k, piece in _span(lines, idx, sm.end()):
                     for m in arg_rx.finditer(piece):
                         bare = in_list and bool(BARE_TITLE_RE.match(piece, m.start()))
