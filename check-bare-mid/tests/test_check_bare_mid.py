@@ -39,6 +39,7 @@ def test_two_on_one_line_are_two_findings():
     r"$\condE{Y}{X}$",
     r"$\p(y \given x)$",
     r"$\setbuild{x}{x > 0}$",
+    r"$3 \divides 12$",
     r"$x \midpoint y$",
     r"A \mid outside math",
     r"`$a \mid b$`",
@@ -117,9 +118,9 @@ def test_whole_tree_finds_existing(repo):
     assert "line=1" in result.stdout
 
 
-CONDITIONING_MACROS = [
+SUGGESTED_MACROS = [
     r"\condE", r"\condVar", r"\condCov", r"\condPr",
-    r"\condpmf", r"\condpdf", r"\condcdf", r"\given", r"\setbuild",
+    r"\condpmf", r"\condpdf", r"\condcdf", r"\given", r"\setbuild", r"\divides",
 ]
 ROOT = HERE.parents[1]
 
@@ -133,11 +134,11 @@ ROOT = HERE.parents[1]
     "README.md",
     "check-bare-mid/NOTES.md",
 ])
-def test_each_list_names_every_conditioning_macro(path):
+def test_each_list_names_every_suggested_macro(path):
     text = (ROOT / path).read_text(encoding="utf-8")
     if path == "README.md":
         text = "\n".join(line for line in text.splitlines() if "check-bare-mid" in line)
     # Wrapped comment lines put a macro first on a line, so join the lines.
     flat = " ".join(text.replace("#", " ").split())
-    missing = [m for m in CONDITIONING_MACROS if m not in flat]
+    missing = [m for m in SUGGESTED_MACROS if m not in flat]
     assert not missing, f"{path} does not name {missing}"

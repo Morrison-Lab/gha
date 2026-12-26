@@ -8,8 +8,9 @@ says what is conditioned on what and the bar is styled in one place: ``\condE``,
 ``\condVar``, ``\condCov``, ``\condPr``, ``\condpmf``, ``\condpdf`` and
 ``\condcdf`` for a conditional expectation, variance, covariance, probability,
 mass function, density and distribution function, ``\given`` (which expands to
-``\mid``) for any other conditioning bar, and ``\setbuild`` for set-builder
-notation. Ezra raised it on Morrison-Lab/pds#555 and the sweep is
+``\mid``) for any other conditioning bar, ``\setbuild`` for set-builder
+notation, and ``\divides`` for divisibility.
+Ezra raised it on Morrison-Lab/pds#555 and the sweep is
 Morrison-Lab/pds#556; the agent rule is ai-config's ``use-math-macros`` skill,
 "Conditioning has macros".
 
@@ -110,8 +111,9 @@ def format_message() -> str:
             "\\condCov{A}{B}{C}, \\condPr{A}{B}, \\condpmf{A}{B}, \\condpdf{A}{B} or "
             "\\condcdf{A}{B} for a conditional expectation, variance, covariance, "
             "probability, mass function, density or distribution function, "
-            "\\given for any other conditioning bar, and \\setbuild{element}{condition} "
-            "for set-builder notation (ai-config use-math-macros, 'Conditioning has "
+            "\\given for any other conditioning bar, \\setbuild{element}{condition} "
+            "for set-builder notation, and \\divides for divisibility, such as "
+            "3 \\divides 12 (ai-config use-math-macros, 'Conditioning has "
             "macros'). For a passage that discusses the notation itself, add "
             "<!-- check-bare-mid: allow: <reason> -->.")
 
