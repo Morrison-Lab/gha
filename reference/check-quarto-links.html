@@ -1688,6 +1688,7 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#why-a-separate-check" id="toc-why-a-separate-check" class="nav-link active" data-scroll-target="#why-a-separate-check">Why a separate check</a></li>
+  <li><a href="#links-to-a-page-that-is-never-built" id="toc-links-to-a-page-that-is-never-built" class="nav-link" data-scroll-target="#links-to-a-page-that-is-never-built">Links to a page that is never built</a></li>
   <li><a href="#what-it-checks" id="toc-what-it-checks" class="nav-link" data-scroll-target="#what-it-checks">What it checks</a>
   <ul class="collapse">
   <li><a href="#includes-of-a-file-git-does-not-hold" id="toc-includes-of-a-file-git-does-not-hold" class="nav-link" data-scroll-target="#includes-of-a-file-git-does-not-hold">Includes of a file git does not hold</a></li>
@@ -1729,6 +1730,15 @@ cookieconsent.run({
 <p><strong>Quarto does not fail the render.</strong> It prints <code>WARN: Unable to resolve link target: chapters/week-06-logistic-regression.qmd</code> and publishes the page with the dead link, so a green render proves nothing about links between pages.</p>
 <p><strong><a href="../reference/check-links.html"><code>check-links.yml</code></a> does not see them either.</strong> lychee picks a parser by file extension and reads a <code>.qmd</code> as plain text, so it extracts only absolute URLs from one and never checks a relative link. Measured with lychee 0.24.2, the version <code>lycheeverse/lychee-action@v2.9.0</code> installs (2026-09-28): a <code>.qmd</code> holding two dead relative links reports <code>0 Errors</code>, with or without <code>--default-extension md</code>. The same file renamed to <code>.md</code> reports both.</p>
 <p>A render-log alternative already exists: <a href="../reference/preview.html"><code>preview.yml</code></a> and <a href="../reference/quarto-publish.html"><code>quarto-publish.yml</code></a> accept <code>forbid-log-patterns: 'Unable to resolve link target'</code>. This check needs no render, runs in seconds, and names the source file and line rather than the rendered page.</p>
+</section>
+<section id="links-to-a-page-that-is-never-built" class="level2">
+<h2 class="anchored" data-anchor-id="links-to-a-page-that-is-never-built">Links to a page that is never built</h2>
+<p>Quarto builds no page from a file whose path has a part that starts with <code>_</code> or <code>.</code>. It also builds none from a file that <code>partial-globs</code> names. A link to such a file is dead on the site although the file is in git (<a href="https://github.com/Morrison-Lab/gha/issues/2950">#2950</a>). The check fails a link to one from a <code>.qmd</code> or <code>.Rmd</code> page, and names up to three built pages that include the file.</p>
+<ul>
+<li><strong>Writers:</strong> link the page that includes the file, with the section’s <code>#id</code>.</li>
+<li><strong>Reviewers:</strong> follow a suggested page before accepting it, since a file that several pages include has several candidates.</li>
+</ul>
+<p>A plain <code>.md</code> file, such as a README, may link one, because GitHub opens the file itself. A target that matches <code>external-targets</code> is not reported.</p>
 </section>
 <section id="what-it-checks" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-checks">What it checks</h2>
@@ -1804,7 +1814,7 @@ cookieconsent.run({
 <td><code>partial-globs</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Comma- or newline-separated globs (<code>*</code>, <code>?</code>, <code>**</code>) of include-only files whose names do not start with <code>_</code>, because the project’s <code>render:</code> list leaves them unrendered (a <code>chapters/*/</code> directory); their links resolve from the including page (<a href="https://github.com/Morrison-Lab/gha/issues/1689">#1689</a>).</td>
+<td>Comma- or newline-separated globs (<code>*</code>, <code>?</code>, <code>**</code>) of include-only files whose names do not start with <code>_</code>, because the project’s <code>render:</code> list leaves them unrendered (a <code>chapters/*/</code> directory); their links resolve from the including page (<a href="https://github.com/Morrison-Lab/gha/issues/1689">#1689</a>), and a link to one fails (<a href="#links-to-a-page-that-is-never-built">below</a>).</td>
 </tr>
 <tr class="odd">
 <td><code>external-targets</code></td>
