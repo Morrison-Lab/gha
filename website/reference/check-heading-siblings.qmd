@@ -89,7 +89,8 @@ The finding sits on line 1 of the page,
 and it covers any changed page rather than only an added heading,
 since a page that never had a heading has no line to flag.
 Set `section-words: '0'` to turn off this rule and the next one.
-Words in front matter, code, comments, display math, tables, link targets, div fences,
+Words in front matter, code, comments, display math, tables, link targets,
+HTML tags, div fences,
 shortcodes, and macro definitions do not count,
 and an inline formula counts as one word.
 A line whose only change is to its links or its spelling does not count as added,

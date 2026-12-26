@@ -121,6 +121,8 @@ ALLOW_MARKER = "check-heading-siblings: allow"
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
 COMMENT_RE = re.compile(r"<!--.*?--!?>", re.DOTALL)
 SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}")
+TAG_RE = re.compile(
+    r"""</?[A-Za-z][\w-]*(?:\s+[\w:.-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=`]+))?)*\s*/?>""")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(\S.*?)[ \t]*#*[ \t]*$")
 TITLE_RE = re.compile(r"^title:", re.MULTILINE)
@@ -415,8 +417,8 @@ def page_title(text: str) -> str:
 def word_count(lines: List[Source]) -> int:
     """Words of the expanded page a reader sees.
 
-    Front matter, code, comments, display math, tables, link targets, div
-    fences, shortcodes, and the macro definitions a page includes do not
+    Front matter, code, comments, display math, tables, link targets, HTML
+    tags, div fences, shortcodes, and the macro definitions a page includes do not
     count. An inline formula counts as one word.
     """
     text: List[str] = []
@@ -451,6 +453,7 @@ def word_count(lines: List[Source]) -> int:
             text.append(SHORTCODE_RE.sub(" ", line))
     prose = DISPLAY_RE.sub(" ", "\n".join(text))
     prose = LINK_TARGET_RE.sub("]", INLINE_RE.sub("x", prose))
+    prose = TAG_RE.sub(" ", prose)
     return len(prose.split())
 
 

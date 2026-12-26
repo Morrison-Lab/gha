@@ -3,9 +3,9 @@ title: "check-def-commentary.yml"
 ---
 
 Diff-scoped, blocking check that flags commentary written inside a `#def-` div,
-and callouts nested inside definitions, results and examples.
-A definition div holds the definition, its notation and its display equation only.
-Commentary, contrasts, motivation and history go in a `#rem-` div right after it,
+and callouts nested inside definitions, results, and examples.
+A definition div holds the definition, its notation, and its display equation only.
+Commentary, contrasts, motivation, and history go in a `#rem-` div right after it,
 one div per subfile.
 This implements
 [gha#1180](https://github.com/Morrison-Lab/gha/issues/1180).
@@ -18,13 +18,14 @@ The check reports a sentence inside a `::: {#def-...}` div that opens with
 "Equivalently", "In other words", or a special case such as "For p = 1".
 The finding sits on the line that holds the sentence.
 
-It also reports a `.callout-note`, `.callout-warning`, `.callout-caution` or `.callout-important`
-nested inside a definition, theorem, lemma, corollary, proposition, conjecture or example div
+It also reports a `.callout-note`, `.callout-warning`, `.callout-caution`,
+or `.callout-important` nested inside a definition, theorem, lemma, corollary,
+proposition, conjecture, or example div
 ([ai-config#7482](https://github.com/Morrison-Lab/ai-config/issues/7482)).
 Commentary on a result goes in a remark after it,
-where it has a title, a number and a link target.
+where it has a title, a number, and a link target.
 The finding sits on the line that opens the callout.
-A callout in an exercise, a solution, a proof or a remark is not reported,
+A callout in an exercise, a solution, a proof, or a remark is not reported,
 and neither is a `.callout-tip`.
 The callout titled "Source" that
 [credits adapted material](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/visible-attributions.md#where-the-credit-goes)
@@ -34,7 +35,8 @@ The check does not read:
 
 - lines inside a code fence, display math (`$$`) or an HTML comment;
 - inline code;
-- the sentences of a div nested inside the definition (only the definition's own lines);
+- the sentences of a div nested inside the definition
+  (only the definition's own lines);
 - a line carrying `<!-- check-def-commentary: allow -->`,
   for a sentence that really is part of the definition;
 - a nested callout whose marker is on the line just above it.
@@ -50,7 +52,8 @@ The whole file is parsed, since the div opens far above the changed line.
 An added line whose exact text was also deleted in the same diff counts as moved.
 A nested callout is compared with the base commit instead,
 because a diff can nest one without adding its line.
-It is reported unless the changed files already held that class of callout inside the div with that id,
+It is reported unless the changed files already held
+that class of callout inside the div with that id,
 so moving a theorem together with its callout passes.
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
