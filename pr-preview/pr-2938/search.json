@@ -6796,7 +6796,7 @@
     "href": "reference/check-stranded-transitions.html#for-writers",
     "title": "check-stranded-transitions.yml",
     "section": "For writers",
-    "text": "For writers\nAfter an insertion, a removal, or a rewrite, reread the sentence before the change and the sentence after it:\nThe function doubles its input.\nBy definition, it is zero at zero.\nFor example, it takes 3 to 6.\nThe second sentence is new. The example illustrates the first one, which is now one sentence too far back. Move the added sentence, or reword the line so that it names what it uses. Editing the line clears the report. When the line still follows, put &lt;!-- check-stranded-transitions: allow: &lt;reason&gt; --&gt; on it or on the line before it. A comment with no reason exempts nothing.",
+    "text": "For writers\nAfter an insertion, a removal, or a rewrite, reread the sentence before the change and the sentence after it:\nThe function doubles its input.\nBy the definition of doubling, it is zero at zero.\nFor example, it takes 3 to 6.\nThe second sentence is new. The example illustrates the first one, which is now one sentence too far back. Move the added sentence, or reword the line so that it names what it uses. Editing the line clears the report. When the line still follows, put &lt;!-- check-stranded-transitions: allow: &lt;reason&gt; --&gt; on it or on the line before it. A comment with no reason exempts nothing.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -6820,7 +6820,7 @@
     "href": "reference/check-stranded-transitions.html#scope",
     "title": "check-stranded-transitions.yml",
     "section": "Scope",
-    "text": "Scope\nThe check needs a base to compare with. With no base-ref, or when the diff cannot be computed, it skips. Measured 2026-12-25 on merged pull requests: one line reported over 120 commits of pds, and none over 120 of sds.",
+    "text": "Scope\nThe check needs a base to compare with. With no base-ref, or when the diff cannot be computed, it skips. Measured 2026-12-25 on merged pull requests: one line reported over 120 commits of pds, none over 120 of sds, and one over 60 of mds.",
     "crumbs": [
       "Overview",
       "Reference",
