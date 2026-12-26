@@ -203,7 +203,7 @@ def case_open_sync_pr_leaves_a_stray_out(tmp):
 def case_conflicted_upstream_merge(tmp):
     """sync-upstream stages a conflict with `git add -u`, then open-sync-pr commits."""
     text = (ROOT / ".github/workflows/sync-upstream.yml").read_text()
-    assert "add -u\n" in text and "git add -A" not in text
+    assert " git add -u " in text and "git add -A" not in text
     top = repo(tmp / "top")
     (top / "gone.txt").write_text("one\n")
     run(top, "git", "add", "-A")

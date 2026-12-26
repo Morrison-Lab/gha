@@ -25,7 +25,7 @@ ENV = {
 }
 NAME = "a##[warning]INJECTED"
 # A path that `echo` would print over two lines, the second one a command.
-LINES = "a\n::warning::INJECTED"
+LINES = "a\n::warning::INJECTED ##[warning]INJECTED"
 SWEEPS = [
     ("claude.yml", "Push PR branch if Claude committed"),
     ("claude.yml", "Push branch for issue trigger"),
@@ -151,6 +151,28 @@ def case_a_sweep_with_nothing_to_stage(tmp):
         assert "INJECTED" in log and len(ran) == 1, label
 
 
+def case_an_upstream_merge_that_git_refuses(tmp):
+    """A file that git does not track is in the way, which git says on standard error."""
+    script = merge_script()
+    top = repo(tmp / "top", {"a.txt": "a\n"})
+    upstream(top, False)
+    write(top, {NAME: "in the way\n"})
+    log, ran = execute(top, script, **merge_env(tmp))
+    none_injected(ran)
+    assert "INJECTED" in log and len(ran) == 1
+
+
+def merge_script():
+    script = step(WORKFLOWS / "sync-upstream.yml", "Merge upstream into the working tree")
+    return "set -euo pipefail\n" + cut(script, "conflicts=false\n", "echo \"commit-message=")
+
+
+def merge_env(tmp):
+    (tmp / "out").write_text("")
+    return {"upstream_ref": "up", "upstream_sha": "abc", "FAIL_ON_CONFLICT": "false", "UPSTREAM_REPO": "o/r",
+            "UPSTREAM_BRANCH": "up", "GITHUB_OUTPUT": str(tmp / "out")}
+
+
 def upstream(top, conflict):
     git(top, "switch", "-q", "-c", "up")
     write(top, {NAME: "theirs\r\n", f"{NAME} 2": "theirs\r\n"})
@@ -163,21 +185,17 @@ def upstream(top, conflict):
 
 
 def case_an_upstream_merge(tmp):
-    script = step(WORKFLOWS / "sync-upstream.yml", "Merge upstream into the working tree")
-    script = "set -euo pipefail\n" + cut(script, "conflicts=false\n", "echo \"commit-message=")
+    script = merge_script()
     for conflict in (False, True):
         top = repo(tmp / str(conflict), {NAME: "base\n"})
         upstream(top, conflict)
-        out = tmp / "out"
         # Only upstream's side has Windows line endings, so under this rule git
         # names the file when the step stages the conflict.
         (top / ".git/info/attributes").write_text("* text=auto\n")
-        out.write_text("")
-        log, ran = execute(top, script, upstream_ref="up", upstream_sha="abc", FAIL_ON_CONFLICT="false",
-                           UPSTREAM_REPO="o/r", UPSTREAM_BRANCH="up", GITHUB_OUTPUT=str(out))
+        log, ran = execute(top, script, **merge_env(tmp))
         none_injected(ran)
         assert "INJECTED" in log and len(ran) == conflict, (conflict, len(ran))
-        assert out.read_text() == f"conflicts={str(conflict).lower()}\n"
+        assert (tmp / "out").read_text() == f"conflicts={str(conflict).lower()}\n"
         assert git(top, "ls-files", "--unmerged") == ""
 
 
@@ -204,6 +222,32 @@ def case_snapshots(tmp):
         assert (git(top, "log", "-1", "--format=%s") == "snapshots\n") == (not extra), number
 
 
+def case_a_snapshot_directory_that_is_a_repository(tmp):
+    """Git warns about one with a commit, and refuses one without."""
+    script = step(WORKFLOWS / "update-snapshots.yml", "Commit snapshot changes")
+    for number, commit in enumerate((True, False)):
+        top = repo(tmp / str(number), {"tests/testthat/_snaps/a.md": "a\n"})
+        inner = top / f"tests/testthat/_snaps/{NAME}"
+        inner.mkdir()
+        git(inner, "init", "-q")
+        if commit:
+            git(inner, "commit", "-q", "--allow-empty", "-m", "c")
+        log, ran = execute(top, script, status=0 if commit else 128, strict=True, RUNNER_TEMP=str(tmp),
+                           GITHUB_OUTPUT=str(tmp / "out"), COMMIT_MSG="snapshots", COMMITTER_NAME="t",
+                           COMMITTER_EMAIL="t@example.com")  # phi-allow
+        assert "INJECTED" in log and ran == [], f"GitHub would run {len(ran)} line(s)"
+
+
+def case_preview_deploy(tmp):
+    script = step(WORKFLOWS / "preview-deploy.yml", "Deploy or remove PR preview")
+    script = cut(script, '            if [ -e "$target" ]'.lstrip(), "if git diff --cached --quiet")
+    for number, attributes in enumerate(("* text eol=crlf\n", "a* working-tree-encoding=UTF-16\n")):
+        top = repo(tmp / str(number), {"index.html": "a\n"})
+        write(top, {"p/.gitattributes": attributes, f"p/{NAME}": "one\n"})
+        log, ran = execute(top, script, status=128 if number else 0, strict=True, target="p")
+        assert "INJECTED" in log and ran == [], f"GitHub would run {len(ran)} line(s)"
+
+
 def case_preview_cleanup(tmp):
     text = (WORKFLOWS / "cleanup-pr-previews.yml").read_text()
     function = re.search(r"^ +stage_published_tree\(\) \{\n.*?^ {10}\}\n", text, re.M | re.S).group()
@@ -216,7 +260,7 @@ def case_preview_cleanup(tmp):
     (top / f"pr-preview/pr-1/{NAME}").unlink()
     log, ran = execute(top, function + "stage_published_tree\n" + commit, strict=True)
     none_injected(ran)
-    assert log.count("INJECTED") == 2, "the log no longer names the dropped gitlinks"
+    assert log.count("INJECTED") == 3, "the log no longer names the dropped gitlinks"
     assert git(top, "ls-files") == "index.html\n"
 
 

@@ -39,8 +39,11 @@
   `lint-workflows`, `check-formatting`, `check-secrets`, `check-links`, `purge-session-scratch`, and `open-sync-pr` use it,
   and `spellcheck.R` has a twin of it.
   A `run:` block of a reusable workflow has no checkout of this repository to source it from,
-  so `claude.yml`, `gemini.yml`, and `sync-upstream.yml` write its lines out around the git commands that print names (gha#2945).
-  `update-snapshots.yml` and `cleanup-pr-previews.yml` keep git quiet instead.
+  so `claude.yml`, `gemini.yml`, `sync-upstream.yml`, `update-snapshots.yml`, and `preview-deploy.yml`
+  write its lines out around the git commands that print names (gha#2945).
+  `git commit --quiet` prints no names when something is staged,
+  but no option quiets every warning and error of `git add`.
+  `%q` of bash's `printf` keeps a name on one line, but leaves `##[` whole in a name with a control character.
   A tool that writes annotations itself would lose them, so `lint-yaml` instead keeps each of yamllint's problems on one line,
   and the lintr checks print lintr's output as it is.
   A step cannot wrap another action's output, so `check-links` uses `lychee-action` only to install lychee (gha#2939).
