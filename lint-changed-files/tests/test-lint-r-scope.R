@@ -509,11 +509,68 @@ check(
   TRUE
 )
 
+# A repository that holds a symlink to itself, as mds does with `mds -> .`
+# (gha#2955): lintr resolves the symlink, so excluding self/R/bad.R excluded
+# R/bad.R, and a lint that survives is reported once per name.
+looped <- tempfile("lint-r-loop-")
+dir.create(file.path(looped, "R"), recursive = TRUE)
+write_lintr_config(looped)
+writeLines("x = 1", file.path(looped, "R", "bad.R"))
+writeLines("x = 1", file.path(looped, "R", "old.R"))
+stopifnot(file.symlink(".", file.path(looped, "self")))
+on.exit(unlink(looped, recursive = TRUE), add = TRUE)
+bad_only <- list(list(filename = "R/bad.R", status = "modified"))
+loop_lints <- with_dir(looped, {
+  lint_with_scope("changed-files", path = ".", pr_files = bad_only)
+})
+check(
+  "a repository with a symlink to itself reports the changed file's lint once",
+  basename(vapply(loop_lints, `[[`, character(1L), "filename")),
+  "bad.R"
+)
+check("the deduplicated lints keep their class", class(loop_lints), "lints")
+check(
+  "project scope reports each file's lint once through a symlink",
+  sort(basename(vapply(
+    lint_with_scope("project", path = looped),
+    `[[`,
+    character(1L),
+    "filename"
+  ))),
+  c("bad.R", "old.R")
+)
+
+# The same symlink one level down, so `path` is not the working directory.
+nested <- tempfile("lint-r-nested-")
+dir.create(nested)
+stopifnot(file.rename(looped, file.path(nested, "pkg")))
+on.exit(unlink(nested, recursive = TRUE), add = TRUE)
+nested_lints <- with_dir(nested, {
+  lint_with_scope(
+    "changed-files",
+    path = "pkg",
+    pr_files = list(list(filename = "pkg/R/bad.R", status = "modified"))
+  )
+})
+check(
+  "a symlink inside `path` does not hide the changed file either",
+  basename(vapply(nested_lints, `[[`, character(1L), "filename")),
+  "bad.R"
+)
+
 pkg_clean <- lint_with_scope("package", path = pkg)
 check(
   "package scope on a package with a dirty R/ file reports lints",
   length(pkg_clean) > 0L,
   TRUE
+)
+
+stopifnot(file.symlink(".", file.path(pkg, "R", "self")))
+pkg_looped <- lint_with_scope("package", path = pkg)
+check(
+  "package scope reports each file's lint once through a symlink",
+  basename(vapply(pkg_looped, `[[`, character(1L), "filename")),
+  "bad.R"
 )
 
 pkg_ok_only <- tempfile("lint-r-pkgok-")

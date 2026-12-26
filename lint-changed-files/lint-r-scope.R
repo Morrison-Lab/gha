@@ -109,8 +109,16 @@ list_project_files <- function(path) {
   files[!startsWith(files, ".git/") & files != ".git"]
 }
 
-changed_file_exclusions <- function(all_files, changed) {
-  as.list(setdiff(all_files, changed))
+# A symlink gives one file several names: a repository with `mds -> .` lists
+# R/a.R again as mds/R/a.R, mds/mds/R/a.R, and so on. lintr resolves the
+# symlinks in its exclusions, so excluding any one of those names excludes the
+# file itself. Compare the resolved paths, so that every name of a changed file
+# stays out of the list (gha#2955).
+changed_file_exclusions <- function(all_files, changed, path = ".") {
+  resolve <- function(files) {
+    normalizePath(file.path(path, files), winslash = "/", mustWork = FALSE)
+  }
+  as.list(all_files[!resolve(all_files) %in% resolve(changed)])
 }
 
 has_description <- function(path) {
@@ -147,7 +155,18 @@ empty_lints <- function() {
 # lintr 3.4.0 joins a relative directory onto each exclusion twice, then drops
 # the exclusion because no such file exists, so it needs an absolute path.
 lint_directory <- function(path, ...) {
-  lintr::lint_dir(normalizePath(path, winslash = "/"), ...)
+  lints <- lintr::lint_dir(normalizePath(path, winslash = "/"), ...)
+  distinct_lints(lints)
+}
+
+# lintr lints a file once for each name a symlink gives it, and reports
+# the same resolved path each time, so keep the first copy of each lint.
+distinct_lints <- function(lints) {
+  fields <- c("filename", "line_number", "column_number", "linter", "message")
+  keys <- lapply(lints, function(lint) unclass(lint)[fields])
+  kept <- lints[!duplicated(keys)]
+  attributes(kept) <- attributes(lints)
+  kept
 }
 
 lint_with_scope <- function(scope,
@@ -162,7 +181,7 @@ lint_with_scope <- function(scope,
 
   if (identical(scope, "package")) {
     require_description(path, "scope=package")
-    return(lintr::lint_package(path))
+    return(distinct_lints(lintr::lint_package(path)))
   }
   if (identical(scope, "project")) {
     return(lint_directory(path))
@@ -181,9 +200,13 @@ lint_with_scope <- function(scope,
   if (length(changed) == 0L) {
     return(empty_lints())
   }
-  exclusions <- changed_file_exclusions(list_project_files(path), changed)
+  exclusions <- changed_file_exclusions(
+    list_project_files(path),
+    changed,
+    path = path
+  )
   if (linter_call != "dir" && has_description(path)) {
-    lintr::lint_package(path, exclusions = exclusions)
+    distinct_lints(lintr::lint_package(path, exclusions = exclusions))
   } else {
     lint_directory(path, exclusions = exclusions)
   }
