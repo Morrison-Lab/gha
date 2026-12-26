@@ -50,6 +50,14 @@ expect other_stale present
 expect Rtmp_active present
 expect Rtmp_file present
 
+# Names that end in part of a UTF-8 character (gha#2928). In a UTF-8 locale, a
+# plain `read -d ''` loses the name after each one, so two show the fault in any order.
+mk $'Rtmp_y\xe9' old
+mk $'Rtmp_z\xe9' old
+SWEEP_TMP_DIRS="$t" LC_ALL=C.UTF-8 "$script" > /dev/null
+expect $'Rtmp_y\xe9' absent
+expect $'Rtmp_z\xe9' absent
+
 # A bad age warns and removes nothing.
 mk Rtmp_again old
 SWEEP_TMP_DIRS="$t" SWEEP_TMP_MAX_AGE_HOURS=abc "$script" | grep -q '::warning::' || {

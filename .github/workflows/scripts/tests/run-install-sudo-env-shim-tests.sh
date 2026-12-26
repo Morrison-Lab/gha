@@ -53,6 +53,13 @@ export PATH="$work/shim:$PATH"
 check "shim directory is appended to GITHUB_PATH" "$work/shim" "$(cat "$GITHUB_PATH")"
 check "after shim, the pak call shape keeps the variable" "[/opt/lib with space]" \
   "$(sudo -E --preserve-env=PATH env sh -c "$probe")"
+# A value that ends in part of a UTF-8 character must not cost the next variable,
+# as it does with a plain `read -d ''` in a UTF-8 locale (gha#2928).
+count_kept() { # <first value> <second value>: how many variables reach the command
+  Y_VALUE="$1" Z_VALUE="$2" LC_ALL=C.UTF-8 sudo -E env -0 | tr -dc '\0' | wc -c
+}
+check "after shim, a value that is not UTF-8 costs no other variable" \
+  "$(count_kept y z)" "$(count_kept $'y\xe9' $'z\xe9')"
 check "a call without -E passes through" "[unset]" \
   "$(sudo env sh -c "$probe")"
 check "a -E that belongs to the command is kept" "a.b" \

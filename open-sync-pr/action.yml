@@ -85,7 +85,7 @@ runs:
         fi
         # Leave out a repository that an earlier branch's submodule left
         # behind: it would be committed as a gitlink nothing describes.
-        while IFS= read -r -d '' stray; do
+        while LC_ALL=C IFS= read -r -d '' stray; do
           echo "Not committing the leftover repository '${stray}', which .gitmodules does not name."
           add_paths+=(":(top,exclude,literal)${stray}")
         done < <(bash "$STRAY_SCRIPT")

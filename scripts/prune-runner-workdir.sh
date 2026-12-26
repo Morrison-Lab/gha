@@ -132,14 +132,14 @@ is_other_checkout() {
 # The checkouts other than the current job's, oldest use first, NUL-separated.
 candidates() {
   find "$work" -mindepth 1 -maxdepth 1 -type d ! -name '_*' -printf '%T@ %p\0' |
-    LC_ALL=C sort -z -n | while IFS= read -r -d '' line; do
+    LC_ALL=C sort -z -n | while LC_ALL=C IFS= read -r -d '' line; do
       d="${line#* }"
       if is_other_checkout "$d"; then printf '%s\0' "$d"; fi
     done
 }
 
 # Pass 1: -mtime +N matches at least N + 1 whole days, so N = days - 1.
-while IFS= read -r -d '' d; do
+while LC_ALL=C IFS= read -r -d '' d; do
   is_other_checkout "$d" || continue
   remove "$d" "unused for over $max_age_days days"
 done < <(find "$work" -mindepth 1 -maxdepth 1 -type d ! -name '_*' \
@@ -148,7 +148,7 @@ done < <(find "$work" -mindepth 1 -maxdepth 1 -type d ! -name '_*' \
 # Pass 2.
 min_free_kb=$((min_free_gb * 1024 * 1024))
 pruned_all=1
-while IFS= read -r -d '' d; do
+while LC_ALL=C IFS= read -r -d '' d; do
   free=$(free_kb)
   if [ -z "$free" ]; then
     warn "could not read free space for $work; stopped pruning."

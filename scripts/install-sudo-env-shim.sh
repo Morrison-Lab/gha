@@ -63,7 +63,7 @@ if [ "$keep_env" != true ] || [ "$other_option" = true ] || [ "$#" -eq 0 ]; then
   exec "$real_sudo" "${ORIGINAL_ARGS[@]}"
 fi
 vars=()
-while IFS= read -r -d '' kv; do
+while LC_ALL=C IFS= read -r -d '' kv; do
   case "$kv" in
     _=* | SUDO_*=*) ;;
     *) vars+=("$kv") ;;

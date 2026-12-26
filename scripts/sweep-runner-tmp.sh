@@ -42,7 +42,7 @@ for dir in "${dirs[@]}"; do
     name_args+=(-name "$p")
   done
   [ "${#name_args[@]}" -gt 0 ] || continue
-  while IFS= read -r -d '' d; do
+  while LC_ALL=C IFS= read -r -d '' d; do
     # Keep the folder if anything in it changed within the window.
     if [ -n "$(find "$d" -mmin "-$((max_age_hours * 60))" -print -quit 2> /dev/null)" ]; then
       continue
