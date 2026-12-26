@@ -2462,3 +2462,120 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-crossref-targets || true
           rm -rf _ci-crossref-targets
+  # check-quoted-titles is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-quoted-titles@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly. The unit
+  # tests cover the title index, the quote scanner, the group rules, and the
+  # merge-base comparison; the calls below prove action.yml wires each input.
+  quoted-titles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-quoted-titles unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-quoted-titles/tests/ -v
+      - name: Check this PR against its base
+        uses: ./check-quoted-titles
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage an exercise and a page that quotes its title, then assert that
+      # the call really fails.
+      - name: Stage a page that quotes an exercise title
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-quoted-titles
+          printf '%s\n' '::: {#exr-ci-a}' '## Squares: the sum of two odd squares' '' 'Show it.' ':::' \
+            > _ci-quoted-titles/_exr-a.qmd
+          printf '%s\n' 'As in "Squares: the sum of two odd squares", show it.' \
+            > _ci-quoted-titles/hw.qmd
+          git add -f _ci-quoted-titles
+      - name: Check the staged page, expecting a failure
+        id: quoted-titles-expected-failure
+        continue-on-error: true
+        uses: ./check-quoted-titles
+        with:
+          whole-tree: 'true'
+          globs: '_ci-quoted-titles/*'
+      - name: Assert that call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.quoted-titles-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-quoted-titles to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-quoted-titles failed on the staged page, as expected."
+      # Against HEAD, the staged files are new, so the base lacks the finding
+      # and the call must fail. Were base-ref dropped, the call would skip and
+      # pass, so this failure proves base-ref arrived.
+      - name: Check again against HEAD, expecting a failure
+        id: quoted-titles-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-quoted-titles
+        with:
+          base-ref: HEAD
+          globs: '_ci-quoted-titles/*'
+      - name: Assert the call against HEAD failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.quoted-titles-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the call against HEAD to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no base and no whole-tree, the call skips (exit 0). Were the skip
+      # a whole-tree fallback, it would fail on the staged page.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-quoted-titles
+        with:
+          base-ref: ''
+      # Each of these must pass over the same staged page, so each proves its
+      # input reached the script: were it dropped, the call would fail.
+      - name: Check again with fail off
+        uses: ./check-quoted-titles
+        with:
+          whole-tree: 'true'
+          globs: '_ci-quoted-titles/*'
+          fail: 'false'
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-quoted-titles
+        with:
+          whole-tree: 'true'
+          globs: '_ci-quoted-titles/*'
+          paths-ignore: '_ci-quoted-titles/**'
+      - name: Check again with prefixes leaving out exr
+        uses: ./check-quoted-titles
+        with:
+          whole-tree: 'true'
+          globs: '_ci-quoted-titles/*'
+          prefixes: 'sec thm'
+      - name: Check again with min-words above the title's length
+        uses: ./check-quoted-titles
+        with:
+          whole-tree: 'true'
+          globs: '_ci-quoted-titles/*'
+          min-words: '9'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-quoted-titles || true
+          rm -rf _ci-quoted-titles

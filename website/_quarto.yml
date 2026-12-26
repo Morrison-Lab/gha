@@ -117,6 +117,7 @@ website:
           - reference/check-python-requires.qmd
           - reference/check-notes-name-links.qmd
           - reference/check-crossref-targets.qmd
+          - reference/check-quoted-titles.qmd
           - reference/check-citation-placement.qmd
           - reference/cancel-superseded.qmd
           - reference/check-def-commentary.qmd

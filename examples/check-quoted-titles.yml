@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-quoted-titles.yml in your repo.
+# Flags a quoted string that cites a titled div or section by its title, where
+# a crossref such as @exr-squares belongs. Reports what the merge base lacks.
+# Fails by default. It needs only contents: read, granted on the job.
+name: Check quoted titles
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-quoted-titles.yml@v3
+    with:
+      # A manual run has no PR to compare with; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'Homework/*.qmd Exams/*.qmd'   # the files whose quotes are read
+      # min-words: '1'                        # match titles of any length
+      # group-separator: ': '                 # titles read "Group: part"
+      # paths-ignore: 'outtakes/**'           # skip known-noisy paths
+      # fail: false                           # warn instead of block
