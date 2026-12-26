@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-crossref-targets.yml in your repo.
+# Flags a Quarto crossref, such as @exr-squares, whose id nothing defines, so
+# the render prints "?@exr-squares". Reports what the merge base lacks.
+# Warns by default. It needs only contents: read, granted on the job.
+name: Check crossref targets
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-crossref-targets.yml@v3
+    with:
+      # A manual run has no PR to compare with; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # scope: document                       # standalone homework and exams
+      # globs: 'Homework/* Exams/*'            # the documents to read
+      # paths-ignore: 'outtakes/**'            # skip known-noisy paths
+      # fail: true                             # block instead of warn

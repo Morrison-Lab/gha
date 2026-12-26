@@ -1,0 +1,76 @@
+name: Check crossref targets
+description: >-
+  Flags a Quarto crossref, such as @exr-squares, whose id nothing defines, so
+  the render prints "?@exr-squares" (csci201g#452). In document scope the id
+  must be defined in the same document or a file it includes; in site scope,
+  in any .qmd or .md file of the repository. Reads the tree at HEAD and at the
+  merge base and reports the findings the base lacks. Warns by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA whose merge base with HEAD is the tree to compare with; only
+      findings that tree lacks are reported. On a pull request the reusable
+      workflow passes `HEAD^1`, the base tip GitHub built the merge ref on.
+      This needs the base commit in history (checkout with fetch-depth: 0);
+      when the merge base can't be read (e.g. a shallow clone, or no base-ref
+      given on a push run), the check is skipped rather than falling back to
+      a whole-tree scan, which would reflag every finding the repository
+      already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Report every finding in the tree instead of only those the merge base
+      lacks. Use it to measure a corpus; `base-ref` is ignored when this is
+      'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated globs of the documents to read; a file whose name starts
+      with "_" is a subfile, not a document. A * also matches a slash, as in a
+      git pathspec.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip, as
+      documents and as the files a finding is reported on. Supports `*`, `?`,
+      and recursive `**`.
+    default: ''
+  scope:
+    description: >-
+      Where an id must be defined: 'document' (the same document or a file it
+      includes, for standalone homework and exams) or 'site' (any .qmd or .md
+      file of the repository, submodules included, for a website whose
+      cross-page-refs filter resolves ids on other pages).
+    default: 'site'
+  prefixes:
+    description: >-
+      Space-separated crossref prefixes to check. A crossref with any other
+      prefix, or a cross-site one such as @mcs:def-x, is not read.
+    default: 'fig tbl lst eq sec thm lem cor prp cnj def exm exr sol rem alg'
+  fail:
+    description: >-
+      Fail the action when such a crossref is found (else non-blocking).
+      Defaults to 'false'.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check crossref targets
+      shell: bash
+      env:
+        CXT_BASE_REF: ${{ inputs.base-ref }}
+        CXT_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CXT_GLOBS: ${{ inputs.globs }}
+        CXT_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CXT_SCOPE: ${{ inputs.scope }}
+        CXT_PREFIXES: ${{ inputs.prefixes }}
+        CXT_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-crossref-targets.py"
