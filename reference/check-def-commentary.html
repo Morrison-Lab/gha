@@ -1700,19 +1700,21 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, blocking check that flags commentary written inside a <code>#def-</code> div. A definition div holds the definition, its notation and its display equation only. Commentary, contrasts, motivation and history go in a <code>#rem-</code> div right after it, one div per subfile. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1180">gha#1180</a>.</p>
+<p>Diff-scoped, blocking check that flags commentary written inside a <code>#def-</code> div, and callouts nested inside definitions, results, and examples. A definition div holds the definition, its notation, and its display equation only. Commentary, contrasts, motivation, and history go in a <code>#rem-</code> div right after it, one div per subfile. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1180">gha#1180</a>.</p>
 <p>The check reports a sentence inside a <code>::: {#def-...}</code> div that opens with “It is not”, “This is not”, “That is not”, “Note that”, “Notice that”, “Unlike”, “Do not confuse”, “Be careful”, “Beware”, “In contrast”, “By contrast”, “Intuitively”, “Informally”, “Historically”, “Extends”, “Generalizes” (these two also after “This” or “It”), “Just as”, “Similarly”, “Equivalently”, “In other words”, or a special case such as “For p = 1”. The finding sits on the line that holds the sentence.</p>
+<p>It also reports a <code>.callout-note</code>, <code>.callout-warning</code>, <code>.callout-caution</code>, or <code>.callout-important</code> nested inside a definition, theorem, lemma, corollary, proposition, conjecture, or example div (<a href="https://github.com/Morrison-Lab/ai-config/issues/7482">ai-config#7482</a>). Commentary on a result goes in a remark after it, where it has a title, a number, and a link target. The finding sits on the line that opens the callout. A callout in an exercise, a solution, a proof, or a remark is not reported, and neither is a <code>.callout-tip</code>. The callout titled “Source” that <a href="https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/visible-attributions.md#where-the-credit-goes">credits adapted material</a> passes too.</p>
 <p>The check does not read:</p>
 <ul>
 <li>lines inside a code fence, display math (<code>$$</code>) or an HTML comment;</li>
 <li>inline code;</li>
-<li>a div nested inside the definition (only the definition’s own lines);</li>
-<li>a line carrying <code>&lt;!-- check-def-commentary: allow --&gt;</code>, for a sentence that really is part of the definition.</li>
+<li>the sentences of a div nested inside the definition (only the definition’s own lines);</li>
+<li>a line carrying <code>&lt;!-- check-def-commentary: allow --&gt;</code>, for a sentence that really is part of the definition;</li>
+<li>a nested callout whose marker is on the line just above it. Pandoc does not read a div fence with a comment after it, so the marker cannot go on the callout’s own line.</li>
 </ul>
 <p>The heuristic is noisy by design, and the marker is its escape hatch.</p>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing definitions carry commentary. <code>fail</code> defaults to <code>true</code>, because a diff-scoped check reflags nothing already merged.</p>
+<p>Only an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. A nested callout is compared with the base commit instead, because a diff can nest one without adding its line. It is reported unless the changed files already held that class of callout inside the div with that id, so moving a theorem together with its callout passes. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing definitions carry commentary. <code>fail</code> defaults to <code>true</code>, because a diff-scoped check reflags nothing already merged.</p>
 </section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
@@ -1752,7 +1754,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
-<td>Scan every definition, not only a pull request’s additions</td>
+<td>Scan every file in full, not only a pull request’s additions</td>
 </tr>
 <tr class="odd">
 <td><code>runs-on</code></td>
