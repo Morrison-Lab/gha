@@ -25,22 +25,27 @@ from a private repository brought ``vars.CI_RUNNER`` along that way
 
 Environment: CCP_WORKFLOWS_DIR (default .github/workflows), CCP_FAIL (default
 true), CCP_PUBLIC (true when the repository is public), CCP_GHA_DIR (a local gha checkout to read callees from instead of
-fetching them, for tests and offline runs). By default each callee is fetched at
-the ref its caller pins; every call's line says where its callee was read from,
-and setting CCP_GHA_DIR prints a warning that the pinned refs are ignored.
+fetching them, for tests and offline runs). By default each callee is read at
+the ref its caller pins, from one archive of gha at that ref, so a repository
+with many callers makes one request per ref and not one per workflow (gha#2935).
+Every call's line says where its callee was read from, and setting CCP_GHA_DIR
+prints a warning that the pinned refs are ignored.
 """
 
 from __future__ import annotations
 
 import functools
 import http.client
+import io
 import os
 import pathlib
 import re
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows" / "scripts"
 sys.path.insert(0, str(_SCRIPTS))
@@ -68,18 +73,21 @@ SELF_HOSTED_RE = re.compile(r"\bself-hosted\b|\bvars\.CI_RUNNER\w*", re.IGNORECA
 # An expression that tests the repository's visibility already keeps a public
 # repository off that runner, as gha's own workflows do.
 GUARD_RE = re.compile(r"\brepository\.(private|visibility)\b")
-RAW_URL = "https://raw.githubusercontent.com/Morrison-Lab/gha/{ref}/.github/workflows/{name}"
+ARCHIVE_URL = "https://codeload.github.com/Morrison-Lab/gha/tar.gz/{ref}"
+# A workflow's path in that archive, below the one directory that holds the tree.
+MEMBER_RE = re.compile(r"^[^/]+/\.github/workflows/(?P<name>[^/]+\.ya?ml)$")
 # Seconds to wait before each retry of a failed download.
 RETRY_DELAYS = (2, 5, 15)
-# A response cut off part way can raise an HTTPException, which is not an OSError.
-DOWNLOAD_ERRORS = (OSError, http.client.HTTPException)
+# A response cut off part way can raise an HTTPException, which is not an OSError,
+# or leave an archive that ends early.
+DOWNLOAD_ERRORS = (OSError, http.client.HTTPException, EOFError, tarfile.TarError, zlib.error)
 
 
 def is_transient(err: Exception) -> bool:
     """Whether a failed download may succeed if tried again.
 
     An HTTP status counts only when it is a 429 or a 5xx: a 404 means that the
-    ref or the workflow name is wrong. An address that cannot be requested at
+    ref is wrong. An address that cannot be requested at
     all, such as one with a space in the ref, does not count either.
     """
     if isinstance(err, urllib.error.HTTPError):
@@ -87,41 +95,54 @@ def is_transient(err: Exception) -> bool:
     return not isinstance(err, http.client.InvalidURL)
 
 
-def read_url(url: str) -> str:
-    """Return the text at ``url``, in one attempt."""
+def read_archive(url: str) -> dict[str, str]:
+    """Return the text of each workflow in the archive at ``url``, in one attempt.
+
+    The archive is read in memory, and nothing in it is written to disk.
+    """
     with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310
-        return resp.read().decode("utf-8")
+        data = resp.read()
+    texts = {}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        for member in archive:
+            match = MEMBER_RE.match(member.name)
+            if match and member.isfile():
+                texts[match["name"]] = archive.extractfile(member).read().decode("utf-8")
+    return texts
 
 
 @functools.cache
-def download(url: str) -> str:
-    """Return the text at ``url``, retrying a transient failure.
+def download(url: str) -> dict[str, str]:
+    """Return the workflows in the archive at ``url``, retrying a transient failure.
 
-    Cached, so jobs that call the same callee at the same ref download it once.
+    Cached, so every job that calls gha at the same ref shares one download.
     """
     for delay in RETRY_DELAYS:
         try:
-            return read_url(url)
+            return read_archive(url)
         except DOWNLOAD_ERRORS as err:
             if not is_transient(err):
                 raise
             print(f"Could not download {url} ({err}); trying again in {delay} s.")
         time.sleep(delay)
-    return read_url(url)
+    return read_archive(url)
 
 
 def fetch_callee(name: str, ref: str, gha_dir: str | None) -> str:
     """Return the callee's text at ``ref``, from a local checkout or the web."""
     if gha_dir:
         return (pathlib.Path(gha_dir) / ".github" / "workflows" / name).read_text()
-    return download(RAW_URL.format(ref=ref, name=name))
+    texts = download(ARCHIVE_URL.format(ref=ref))
+    if name not in texts:
+        raise FileNotFoundError(f"gha has no workflow {name} at {ref}")
+    return texts[name]
 
 
 def source_label(ref: str, gha_dir: str | None) -> str:
     """Say where a callee was read from, so an override cannot pass unnoticed."""
     if gha_dir:
         return f"local checkout {gha_dir}, ignoring the pinned ref {ref}"
-    return f"{ref} on raw.githubusercontent.com"
+    return f"gha at {ref}"
 
 
 def required_grants(callee_text: str, name: str) -> dict[str, str] | None:
