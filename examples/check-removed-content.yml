@@ -22,4 +22,5 @@ jobs:
     #   globs: '*.qmd *.md'   # pathspecs to check (recursive)
     #   min-overlap: '0.6'    # trigram overlap that counts as moved
     #   crossrefs: false      # do not look for dropped links
+    #   formulas: false       # do not look for dropped formulas
     #   fail: false           # warn instead of block (defaults to true)

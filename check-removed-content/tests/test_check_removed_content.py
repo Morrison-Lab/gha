@@ -272,3 +272,100 @@ def test_the_crossrefs_input_reaches_the_script():
     assert "default: 'true'" in action.split("  crossrefs:")[1]
     assert "crossrefs: ${{ inputs.crossrefs }}" in workflow
     assert "default: true" in workflow.split("  crossrefs:")[1]
+
+
+HAZARD = "# plot the cumulative hazard H(t) = -log(S(t)) against time on log-spaced axes,"
+
+
+def chunk(*lines):
+    """A page with one R chunk that holds ``lines``."""
+    return "\n".join(["```{r}", *lines, "plot(x)", "```", ""])
+
+
+@pytest.mark.parametrize("line,wanted", [
+    (HAZARD, ["H(t) = -log(S(t))"]),
+    ("# (before the first event) and where S(t) = 0 (so that it ends)", ["S(t) = 0"]),
+    ('  ylab("Survival probability, S(t) = P(T>=t)") +', ["S(t) = P(T>=t)"]),
+    ("  // f(x) = 2 * x^2 + 1, a parabola", ["f(x) = 2 * x^2 + 1"]),
+    ("#| fig-cap: The curve \u039b(t) \u2265 0.5 of the model", ["\u039b(t) \u2265 0.5"]),
+    # Code, not a formula in words.
+    ("fit <- glm(y ~ x)", []),
+    ("f(t) = 3", []),
+    ("# mean(x) = 3", []),
+    ("# if f(x) == 2, stop", []),
+    ("# see https://x.org/f(x)", []),
+])
+def test_what_counts_as_a_formula(line, wanted):
+    assert [f for _, f in rco.dropped_formulas.formulas(chunk(line))] == wanted
+
+
+def test_a_formula_outside_code_is_not_read():
+    assert rco.dropped_formulas.formulas("# H(t) = -log(S(t))\n") == []
+
+
+@pytest.mark.parametrize("after,lost", [
+    # Reworded around, with other letters, in another function, or corrected.
+    ("H(t) = -log(S(t))", False),
+    ("\u039b(t) = -ln(S(t))", False),
+    ("H(t) = -log(S(t)) + 1", False),
+    ("S(t) = 1 - F(t)", True),
+    ("H(t) = 0", True),
+])
+def test_what_counts_as_a_dropped_formula(after, lost):
+    before = "H(t) = -log(S(t))"
+    assert rco.dropped_formulas.dropped([before], [after]) == ([before] if lost else [])
+
+
+def test_a_corrected_inequality_is_not_dropped():
+    assert rco.dropped_formulas.dropped(["S(t) = P(T>=t)"], ["S(t) = P(T > t)"]) == []
+
+
+WORDS = "# plot the cumulative hazard (minus the log of the survival probability)"
+
+
+@pytest.mark.parametrize("body,extra,code", [
+    ("", {}, 1),
+    ("", {"RCO_FAIL": "false"}, 0),
+    ("dropped-formula-ok: the plot no longer shows it", {}, 0),
+    ("dropped-formula-ok:", {}, 1),
+    ("removed-content-ok: old text", {}, 1),
+    ("removed-content-ok: old text", {"RCO_CROSSREFS": "false"}, 1),
+    ("", {"RCO_FORMULAS": "false"}, 0),
+])
+def test_main_reports_a_dropped_formula(tmp_path, monkeypatch, capsys, body, extra, code):
+    assert run(tmp_path, monkeypatch, {"a.qmd": chunk(HAZARD)}, {"a.qmd": chunk(WORDS)},
+               body=body, extra=extra) == code
+    if code:
+        assert ("::error file=a.qmd,line=2::The formula 'H(t) = -log(S(t))' was dropped"
+                in capsys.readouterr().out)
+
+
+def test_a_formula_moved_to_another_file_passes(tmp_path, monkeypatch):
+    assert run(tmp_path, monkeypatch, {"a.qmd": chunk(HAZARD), "b.qmd": "x\n"},
+               {"a.qmd": chunk(WORDS), "b.qmd": chunk('labs(y = "Hazard H(t) = -log(S(t))")')}) == 0
+
+
+def test_a_formula_of_an_ignored_file_is_not_asked_for(tmp_path, monkeypatch):
+    assert run(tmp_path, monkeypatch, {"a.qmd": chunk(HAZARD)}, {"a.qmd": chunk(WORDS)},
+               extra={"RCO_PATHS_IGNORE": "a.qmd"}) == 0
+
+
+def test_a_kept_formula_on_an_untouched_line_is_not_examined(tmp_path, monkeypatch):
+    assert run(tmp_path, monkeypatch, {"a.qmd": chunk(HAZARD, "x <- 1")},
+               {"a.qmd": chunk(HAZARD, "x <- 2")}) == 0
+
+
+def test_long_lines_scan_quickly():
+    line = "# " + "f(t) = " * 4000 + "f(" * 4000 + "x = 1" * 4000
+    rco.dropped_formulas.formulas(chunk(line))
+
+
+def test_the_formulas_input_reaches_the_script():
+    root = os.path.join(HERE, "..")
+    action = open(os.path.join(root, "action.yml"), encoding="utf-8").read()
+    workflow = open(os.path.join(root, "..", ".github/workflows/check-removed-content.yml"),
+                    encoding="utf-8").read()
+    assert "RCO_FORMULAS: ${{ inputs.formulas }}" in action
+    assert "default: 'true'" in action.split("  formulas:")[1]
+    assert "formulas: ${{ inputs.formulas }}" in workflow
+    assert "default: true" in workflow.split("  formulas:")[1]

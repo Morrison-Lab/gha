@@ -25,7 +25,8 @@ Two opt-outs cover a deliberate removal:
 - `removed-content-ok: reason` in the pull request body,
   or in an added HTML comment (which counts on any run),
   exempts the whole pull request,
-  except for a [dropped cross-reference](#dropped-cross-references).
+  except for a [dropped cross-reference](#dropped-cross-references)
+  or a [dropped formula](#dropped-formulas).
 - A deleted file whose path or file name the pull request body names
   is exempt.
 
@@ -62,6 +63,35 @@ from a sentence that was mostly rewritten,
 or one whose text holds a sentence end, such as "i.i.d. draws",
 so compare those by hand.
 
+## Dropped formulas
+
+The check also flags a formula
+that leaves the code comments and plot labels of the changed files
+([gha#2841](https://github.com/Morrison-Lab/gha/issues/2841)).
+On 2026-12-24, Ezra asked why a rewording had turned
+the comment `# plot the cumulative hazard H(t) = -log(S(t))`
+into words only.
+
+The check reads comments and quoted strings inside fenced code.
+It looks for a relation with a function of at most three letters on its left,
+such as `H(t) = -log(S(t))` or `S(t) <= 0.5`.
+The formula is kept when some comment or string of the changed files
+still holds most of its operators, numbers, and function names.
+Changed letters do not matter,
+so `Λ(t) = -log(S(t))` keeps `H(t) = -log(S(t))`.
+
+To drop a formula on purpose, write `dropped-formula-ok: reason`
+in the pull request body or in an added HTML comment.
+Set `formulas: false` to turn the rule off.
+On 2026-12-26, a trial on the latest 250 merges of each of five public notes repositories
+(rme, psw, mds, pds, and sds) flagged one merge,
+which moved figures from mds to another repository.
+
+Writers: when you reword a comment or a label, keep its formula beside the words.
+Reviewers: the check does not read math in the text (`$...$`),
+since in the same trial most of what it found there
+was math rewritten in another form, so compare that math by hand.
+
 ## When it runs
 
 With no base ref the check skips.
@@ -89,4 +119,5 @@ to `.github/workflows/` in your repository.
 | `min-words` | `5` | Fewest alphabetic words of an examined sentence |
 | `fail` | `true` | Fail on a finding; `false` gives warnings only |
 | `crossrefs` | `true` | Also flag a sentence that stays but loses a cross-reference link |
+| `formulas` | `true` | Also flag a formula that leaves the code comments and plot labels |
 | `python-version` | `3.x` | Python version to set up |

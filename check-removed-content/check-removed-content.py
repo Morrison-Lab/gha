@@ -34,6 +34,11 @@ own div, label or anchor the PR removes is not asked for. To drop a link on
 purpose, write ``dropped-crossref-ok: reason`` in the PR body or in an HTML
 comment on an added line.
 
+Dropped formulas (gha#2841). A formula in a code comment or a plot label, such as
+``H(t) = -log(S(t))``, must still be in some comment or label of the changed
+files after the change, whatever its letters (dropped_formulas.py). To drop one
+on purpose, write ``dropped-formula-ok: reason`` in the same places.
+
 Diff-scoped: with no base ref the check skips rather than examining history.
 
 Configuration (environment variables, set by the composite action):
@@ -49,6 +54,7 @@ Configuration (environment variables, set by the composite action):
   RCO_MIN_WORDS    Fewest words of an examined sentence (default 5).
   RCO_CROSSREFS    "false" => do not look for dropped cross-references
                    (default "true").
+  RCO_FORMULAS     "false" => do not look for dropped formulas (default "true").
 """
 
 import os
@@ -56,9 +62,10 @@ import re
 import sys
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                os.pardir, "check-common"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(HERE, os.pardir, "check-common"), HERE]
 import diffscope  # noqa: E402
+import dropped_formulas  # noqa: E402
 import mdmask  # noqa: E402
 import prbody  # noqa: E402
 
@@ -81,6 +88,11 @@ XREF_ADVICE = ("keep the link, saying that it points ahead if it does, or write 
                "'dropped-crossref-ok: reason' in the PR body or in an HTML "
                "comment on an added line")
 XREF_OK_RE = re.compile(r"dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
+FORMULA_ADVICE = ("put the formula back beside the words, or write "
+                  "'dropped-formula-ok: reason' in the PR body or in an HTML "
+                  "comment on an added line")
+FORMULA_OK_RE = re.compile(r"dropped-formula-ok:[ \t]*(?!-->)\S", re.I)
+ADDED_FORMULA_OK_RE = re.compile(r"<!--\s*dropped-formula-ok:[ \t]*(?!-->)\S", re.I)
 ADDED_XREF_OK_RE = re.compile(r"<!--\s*dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
 # The ids asked for are those Quarto numbers, and section ids. Quarto also reads
 # a capital first letter, as in `@Fig-x`.
@@ -311,6 +323,26 @@ def diff_since(base: str, globs: List[str]) -> Optional[str]:
                  base, "HEAD", "--", *globs])
 
 
+def lost_formulas(removed: List[Removed], base: str,
+                  globs: List[str]) -> List[Tuple[str, int, str]]:
+    """(path, line, formula) of each formula that leaves the changed files' code."""
+    lines: Dict[str, Set[int]] = {}
+    for item in removed:
+        lines.setdefault(item.path, set()).add(item.line)
+    before = [(path, line, formula) for path, numbers in lines.items()
+              for line, formula in dropped_formulas.formulas(
+                  diffscope.run_git(["show", f"{base}:{path}"]) or "")
+              if line in numbers]
+    if not before:
+        return []
+    changed = diffscope.git_paths(["diff", "--name-only", "--diff-filter=d", base,
+                                   "HEAD", "--", *globs]) or []
+    after = [formula for path in changed for _, formula in dropped_formulas.formulas(
+        diffscope.run_git(["show", f"HEAD:{path}"]) or "")]
+    lost = set(dropped_formulas.dropped({f for *_, f in before}, after))
+    return [item for item in before if item[2] in lost]
+
+
 def prose_only(removed: List[Removed], base: str) -> List[Removed]:
     """Drop removed lines that sat inside fenced code or YAML front matter."""
     skips: Dict[str, Set[int]] = {}
@@ -339,15 +371,18 @@ def main() -> int:
     if removal_ok:
         print(f"removed-content-ok marker found; {len(removed)} removed line(s) "
               "not examined for missing text.")
-    if removal_ok and not crossrefs_on:
+    formulas_on = (diffscope.env_flag("RCO_FORMULAS", True) and not FORMULA_OK_RE.search(body)
+                   and not any(ADDED_FORMULA_OK_RE.search(a) for a in added))
+    if removal_ok and not crossrefs_on and not formulas_on:
         return 0
     gone = targets([r.text for r in removed]) - targets(added)
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("RCO_PATHS_IGNORE", "")))
     removed = [r for r in removed if not diffscope.ignored(r.path, ignores)]
-    removed = prose_only([r for r in removed
-                          if not (deleted.get(r.path) and exempt_deleted(r.path, body))],
-                         base)
+    removed = [r for r in removed
+               if not (deleted.get(r.path) and exempt_deleted(r.path, body))]
+    lost = lost_formulas(removed, base, globs) if formulas_on else []
+    removed = prose_only(removed, base)
     limits = (_number("RCO_MIN_OVERLAP", 0.6), int(_number("RCO_MIN_WORDS", 5)))
     found = [] if removal_ok else missing(removed, added, *limits)
     dropped = dropped_crossrefs(removed, added, gone, *limits) if crossrefs_on else []
@@ -358,9 +393,14 @@ def main() -> int:
     for path, line, snippet, ident in dropped:
         print(f"::{severity} file={diffscope.escape_property(path)},line={line}::The link to '{ident}' was dropped from a "
               f"sentence that stays: '{shorten(snippet)}'. Fix: {XREF_ADVICE}")
+    for path, line, formula in lost:
+        print(f"::{severity} file={diffscope.escape_property(path)},line={line}::The formula "
+              f"'{shorten(formula)}' was dropped from a code comment or label. "
+              f"Fix: {FORMULA_ADVICE}")
     print(f"Examined {len(removed)} removed line(s); {len(found)} sentence(s) "
-          f"not found among the added lines; {len(dropped)} cross-reference(s) dropped.")
-    return 1 if (found or dropped) and fail else 0
+          f"not found among the added lines; {len(dropped)} cross-reference(s) and "
+          f"{len(lost)} formula(s) dropped.")
+    return 1 if (found or dropped or lost) and fail else 0
 
 
 if __name__ == "__main__":
