@@ -439,5 +439,7 @@ def test_action_and_workflow_wire_the_base_ref_input():
     block = action.split("  base-ref:\n", 1)[1].split("\nruns:", 1)[0]
     assert "default: 'all'" in block
     assert "LINKS_BASE_REF: ${{ inputs.base-ref }}" in action
-    assert "fail: false" in action  # the script, not lychee-action, decides
+    # lychee-action only installs lychee: its output could run a command (gha#2939).
+    installer = action.split("uses: lycheeverse/lychee-action@", 1)[1].split("\n    - ", 1)[0]
+    assert "args: --version\n" in installer and "fail: false\n" in installer
     assert "base-ref: ${{" in workflow and "fetch-depth: 2" in workflow
