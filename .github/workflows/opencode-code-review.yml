@@ -58,7 +58,9 @@ on:
           gha#600), on a silent hang (gha#2573), on a rate limit that keeps
           the attempt silent for a minute (gha#2804), and on a usage limit when
           a fallback model is left to try (gha#2642); auth and other
-          failures are never retried.
+          failures are never retried. An attempt that ends at a usage limit, or
+          on a model the provider dropped, reviews nothing and is not counted
+          (gha#2953); each such model is tried only once.
         type: string
         default: '3'
       opencode-stall-seconds:
@@ -72,8 +74,8 @@ on:
         description: >-
           Models to move to, in order and separated by spaces, after an
           attempt that hung or hit a limit (gha#2642, gha#2699, gha#2804); the
-          last one is kept once reached, and opencode-attempts
-          counts every attempt. An OpenCode Go subscription covers
+          last one is kept once reached. opencode-attempts does
+          not count an attempt that ends at a usage limit. An OpenCode Go subscription covers
           the first default, and the second is free and does not count
           against that subscription's limits. Its provider trains on requests,
           so it runs only in a public repository and is dropped from the
@@ -588,6 +590,11 @@ jobs:
           # Initialized outside the capture so the post-loop summary line is
           # defined even when the input validation below skips the loop.
           attempt=1
+          # Attempts not counted against opencode-attempts, and the most runs
+          # there can be with them (gha#2953). Each such model leaves the list,
+          # so there are never more of them than models.
+          uncounted=0
+          total="$OPENCODE_ATTEMPTS"
           rc=0
           model="$OPENCODE_MODEL"
           stall=''
@@ -647,7 +654,7 @@ jobs:
               if [[ "$left" -lt 60 ]]; then
                 rc=124
                 only_limits=false
-                stall_notes+="OpenCode attempt $attempt/$OPENCODE_ATTEMPTS was not started: under a minute of the job's $JOB_MINUTES minutes was left (gha#2873)."$'\n'
+                stall_notes+="OpenCode attempt $attempt/$total was not started: under a minute of the job's $JOB_MINUTES minutes was left (gha#2873)."$'\n'
                 { printf '%s' "$stall_notes"; cat review-error.log 2>/dev/null || true; } > review-error.tmp
                 mv review-error.tmp review-error.log
                 break
@@ -769,8 +776,12 @@ jobs:
                 # The CLI's own reason; its links name the account.
                 reason="$(grep -rhs 'level=ERROR .*small=false' "$log_dir" | tail -n 1 |
                   sed -E 's/.*error\.error=//; s#https?://[^ "]*#(link)#g' | cut -c1-600 || true)"
+                if [[ "$stall" == limit || "$stall" == missing ]]; then
+                  uncounted=$((uncounted + 1))
+                  total=$((OPENCODE_ATTEMPTS + uncounted))
+                fi
                 stall_notes+="$(
-                  echo "OpenCode attempt $attempt/$OPENCODE_ATTEMPTS ($model) $why."
+                  echo "OpenCode attempt $attempt/$total ($model) $why."
                   if [[ -n "$reason" ]]; then
                     echo "$reason"
                   fi
@@ -803,7 +814,7 @@ jobs:
               if [[ "$spent" != true ]]; then
                 only_limits=false
               fi
-              if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$OPENCODE_ATTEMPTS" ]]; then
+              if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$total" ]]; then
                 break
               fi
               if [[ -f stalled.flag ]]; then
@@ -819,7 +830,7 @@ jobs:
                 if [[ "$stall" != hung ]]; then
                   level=notice
                 fi
-                echo "::$level::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS $why; retrying with $model."
+                echo "::$level::OpenCode attempt $((attempt - 1))/$total $why; retrying with $model."
                 sleep "${RETRY_SLEEP_SECONDS:-20}"
                 continue
               fi
@@ -836,7 +847,7 @@ jobs:
                 break
               fi
               attempt=$((attempt + 1))
-              echo "::warning::OpenCode attempt $((attempt - 1))/$OPENCODE_ATTEMPTS died with finish_reason: network_error (known Zen gateway drop, gha#600); retrying."
+              echo "::warning::OpenCode attempt $((attempt - 1))/$total died with finish_reason: network_error (known Zen gateway drop, gha#600); retrying."
               sleep "${RETRY_SLEEP_SECONDS:-20}"
             done
             fi
@@ -846,8 +857,7 @@ jobs:
           echo "model=$model" >> "$GITHUB_OUTPUT"
           # Every model that exists ended at a usage limit, with none left to
           # try: the review is waived rather than failed (psw#908). A run that
-          # also hung or failed another way, or that ran out of attempts
-          # before it tried every fallback, still fails. The reason is one
+          # also hung or failed another way still fails. The reason is one
           # log line, cut to 600 characters above.
           if [[ "$rc" -ne 0 && -n "$limit_reason" && "$only_limits" == true &&
                 "${#fallbacks[@]}" -eq 0 ]]; then
