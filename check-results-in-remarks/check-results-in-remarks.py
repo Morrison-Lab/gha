@@ -11,7 +11,9 @@ commentary.
 
 The check reads every ``#rem-`` div and flags it when it gives a hypothesis and
 then a conclusion ("Let $g$ be integrable. ... Then $G$ is ..."), the form of a
-theorem statement, with or without a display (Ezra, mds#1052, 2026-12-25), and when it both
+theorem statement, with or without a display. "We assume", "now let" and "and
+suppose" open a hypothesis too (Ezra, mds#1052, 2026-12-25). It also flags a
+remark that both
 
 - displays an equation (``$$...$$``, ``align`` or ``\ba ... \ea``), and
 - states a claim in its prose: "equals", "is at least", "is at most", "never",

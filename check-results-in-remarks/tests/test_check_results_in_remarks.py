@@ -77,6 +77,7 @@ Then $G$ is differentiable at every point where $g$ is continuous.
 @pytest.mark.parametrize("text", [
     HYPOTHESIS_CONCLUSION,
     "::: {#rem-a}\nSuppose $x > 0$. Then $f(x) > 0$.\n:::\n",
+    "::: {#rem-a}\nWe assume the samples are independent. Then the average is unbiased.\n:::\n",
     "::: {#rem-a}\nLet $x$ be real.\nThen\n\n$$\nx^2 \\ge 0\n$$\n:::\n",
     "::: {#rem-a}\n**Let** $x$ be real.\n\n*Then* $x^2$ is nonnegative.\n:::\n",
     "::: {#rem-a}\n- Let $x$ be real.\n- Then $x^2$ is nonnegative.\n:::\n",
