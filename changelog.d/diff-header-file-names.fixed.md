@@ -7,5 +7,3 @@
   passed over the lines that a pull request added to the file.
   `check-merge-drops` and `check-source-overlap` now also read a name that git puts in quotation marks,
   such as one that holds a double quotation mark.
-  `lint-markdown` still stops on a name with an accented letter
-  ([#2913](https://github.com/Morrison-Lab/gha/issues/2913)).
