@@ -11,6 +11,12 @@ import run_antigravity
 
 
 class TestRunAntigravity(unittest.TestCase):
+    def test_the_verdict_label_makes_no_claim_about_merging(self):
+        """gha#2388: a review reads a diff, not a pull request's checks or its base."""
+        guidance = run_antigravity.STRUCTURED_REVIEW_GUIDANCE
+        self.assertIn("**No blocking issues** or **Needs more work**", guidance)
+        self.assertNotIn("Ready for merge", guidance)
+
     def test_parse_args_defaults(self):
         args = run_antigravity.parse_args([])
         self.assertEqual(args.mode, "code-review")
