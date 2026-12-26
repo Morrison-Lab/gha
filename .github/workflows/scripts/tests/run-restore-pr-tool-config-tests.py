@@ -222,6 +222,42 @@ def case_a_tracked_snapshot_directory_is_left_alone(tmp):
     assert swept(top) == ["package.json"]
 
 
+def obeyed(log):
+    """The log lines that GitHub runs, with the stopping and resuming that it does."""
+    found, token = [], None
+    for line in log.splitlines():
+        if token:
+            token = None if line == f"::{token}::" else token
+        elif line.startswith("::stop-commands::"):
+            token = line.removeprefix("::stop-commands::")
+        elif line.lstrip().startswith("::") or "##[" in line:
+            found.append(line)
+    assert token is None, "the commands were never turned on again"
+    return found
+
+
+def case_a_path_cannot_run_a_command(tmp):
+    """The action's two steps print these names (gha#2943)."""
+    names = ["a##[warning]INJECTED", "a\n::warning::INJECTED"]
+    base = {f"node_modules/{name}": "base\n" for name in names}
+    top = checkout(tmp, base, {}, gone=tuple(base))
+    write(top, base)
+    for name in names:
+        run(top, "git", "init", "-q", name)
+        run(top / name, "git", "commit", "-q", "--allow-empty", "-m", "c")
+    action = ROOT / ".github/actions/purge-session-scratch"
+    for step in yaml.safe_load((action / "action.yml").read_text())["runs"]["steps"]:
+        done = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+             step["run"].replace("${{ github.action_path }}", str(action))],
+            cwd=top, check=True, capture_output=True, text=True, env={**ENV, "RESTORED_FROM": "main"})
+        # A failed assert shows only counts: GitHub would run the lines themselves.
+        printed, ran = done.stdout.count("INJECTED"), len(obeyed(done.stdout))
+        assert (printed, ran, len(done.stderr)) == (2, 0, 0), (printed, ran, len(done.stderr))
+    assert sorted(p.name for p in top.iterdir()) == [".git", "a.txt", "node_modules"]
+    assert not list((top / "node_modules").iterdir())
+
+
 def case_no_commit_yet(tmp):
     run(tmp, "git", "init", "-q")
     write(tmp, {".npmrc": "agent\n"})

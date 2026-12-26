@@ -22,6 +22,8 @@ inputs:
 runs:
   using: composite
   steps:
+    # Both scripts print paths from the checkout, and a path can hold a workflow
+    # command, so they run with commands turned off (gha#2943).
     - name: Put back the pull request's own tool config
       if: inputs.restored-from != ''
       shell: bash
@@ -29,8 +31,11 @@ runs:
         RESTORED_FROM: ${{ inputs.restored-from }}
       run: |
         read -ra branches <<< "$RESTORED_FROM"
-        bash "${{ github.action_path }}/../../workflows/scripts/restore-pr-tool-config.sh" "${branches[@]}"
+        source "${{ github.action_path }}/../../../check-common/command_names.sh"
+        without_commands bash "${{ github.action_path }}/../../workflows/scripts/restore-pr-tool-config.sh" "${branches[@]}"
     - name: Purge scratch files
       id: purge
       shell: bash
-      run: bash "${{ github.action_path }}/../../workflows/scripts/purge-session-scratch.sh"
+      run: |
+        source "${{ github.action_path }}/../../../check-common/command_names.sh"
+        without_commands bash "${{ github.action_path }}/../../workflows/scripts/purge-session-scratch.sh"

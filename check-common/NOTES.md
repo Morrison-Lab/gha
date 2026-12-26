@@ -36,7 +36,8 @@
   or calls its twin in `annotations.mjs`, `command_names.sh`, or `check-ai-tells.R`.
   An outside tool's output can hold a name, or a line of a file, that the check never saw.
   `without_commands` of `command_names.sh` runs a tool and tells GitHub to ignore every command until the tool ends (gha#2930).
-  `lint-workflows`, `check-formatting`, `check-secrets`, and `check-links` use it, and `spellcheck.R` has a twin of it.
+  `lint-workflows`, `check-formatting`, `check-secrets`, `check-links`, and `purge-session-scratch` use it,
+  and `spellcheck.R` has a twin of it.
   A tool that writes annotations itself would lose them, so `lint-yaml` instead keeps each of yamllint's problems on one line,
   and the lintr checks print lintr's output as it is.
   A step cannot wrap another action's output, so `check-links` uses `lychee-action` only to install lychee (gha#2939).
