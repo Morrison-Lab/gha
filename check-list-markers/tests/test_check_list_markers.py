@@ -94,6 +94,28 @@ def test_code_front_matter_and_comments_are_skipped(text):
     assert lines_found(text) == []
 
 
+@pytest.mark.parametrize("marker", ["10.", "10)", "(10)", "a.", "(b)", "ii.", "IV)"])
+def test_a_line_that_is_only_a_marker_is_flagged(marker):
+    findings, _ = clm.scan_file(f"::: {{.sol}}\n{marker}\nBecause 2 + 8 = 10.\n:::".split("\n"))
+    assert [(f.line, f.marker, f.bare) for f in findings] == [(2, marker, True)]
+    assert f"is only '{marker}'" in clm.format_message(findings[0])
+
+
+@pytest.mark.parametrize("text", [
+    # A marker with text after it, even text the masking blanks.
+    "1. `(* (+ 1 2) (- 10 4))`\n2. `(+ 1 2 3 4)`",
+    "The answer is 10.",
+    "- item\n  10. more text",
+    # Code, math, a comment, and an allowed line.
+    "```\n10.\n```",
+    "$$\nx =\n10.\n$$",
+    "<!--\n10.\n-->",
+    "10. <!-- check-list-markers: allow: an empty item on purpose -->",
+])
+def test_markers_with_text_or_skipped_lines_pass(text):
+    assert [f for f in clm.scan_file(text.split("\n"))[0] if f.bare] == []
+
+
 def test_allow_comment_needs_a_reason():
     text = "- text and\n  (C) either <!-- check-list-markers: %s -->"
     assert lines_found(text % "allow: a name, not a choice") == []

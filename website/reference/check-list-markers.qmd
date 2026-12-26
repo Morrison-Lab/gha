@@ -46,6 +46,17 @@ An upper-case letter or numeral followed by a period
 counts only before two or more spaces,
 since Pandoc reads `C. Smith` as text.
 
+It also flags a line that is only an ordered-list marker,
+such as `10.`, `10)`, `(10)`, `a.`, `(b)`, or `ii.`,
+anywhere outside code, math, comments, and front matter.
+Pandoc reads such a line as the marker of a list numbered from it,
+so an answer key that opens with the bare answer `10.`
+renders the lines below it as item 10 and never prints the answer
+(Morrison-Lab/mcsg#89, an issue in a private repository).
+Write the answer in a sentence instead: "The answer is 10."
+The rule reads the raw line,
+so a list item whose text is all code, such as ``1. `(+ 1 2)` ``, passes.
+
 GitHub's own Markdown has no lettered lists,
 so add `*.md` to `globs` only where Quarto renders the `.md` files.
 
@@ -85,6 +96,8 @@ Set `whole-tree: true` to scan every tracked file in full on purpose.
 A scan of mcs, dsa, afl, csci201, ifp, dsc, pds, sds, psw, rme, lds, mds, and lads
 found no hits on 2026-12-22,
 and passed the 64 lettered choices on csci201's practice midterms.
+A scan of mcs, dsc, ifp, csci201, csci201g, and acc
+found no line that is only a marker on 2026-12-26.
 
 ## Inputs
 
