@@ -67,6 +67,41 @@ def run(tmp_path: Path, page: str, extra=()):
     return target.read_text(encoding="utf-8")
 
 
+def lab_page(tmp_path: Path, settings: str, front: str = "", site: str = "mcs") -> str:
+    """The page after linking, with the set definition on a lab site and `settings` in _quarto.yml."""
+    write(tmp_path / "work" / "_quarto.yml", settings)
+    index = write(tmp_path / "lab.json", json.dumps({"ids": {"def-power-set": "sets.html"}}))
+    write(tmp_path / "lab" / "p.qmd", SET_DEF.replace("def-set", "def-power-set").replace("Set", "Power set")
+          .replace("**set**", "**power set**"))
+    return run(tmp_path, front + "::: {#exr-a}\n\nTake the power set of $A$.\n\n:::\n",
+               ["--site", f"{tmp_path / 'lab'}=https://morrison-lab.github.io/{site}={index}"])
+
+
+FILTER = "project:\n  type: website\nfilters:\n  - qwx\n"
+
+
+def test_short_form_where_the_project_loads_the_filter(tmp_path):
+    assert "[power set](@mcs:def-power-set)" in lab_page(tmp_path, FILTER)
+
+
+def test_short_form_where_the_page_loads_the_filter(tmp_path):
+    front = "---\nfilters: [cross-site-xrefs.lua]\n---\n\n"
+    assert "[power set](@mcs:def-power-set)" in lab_page(tmp_path, "project:\n  type: website\n", front)
+
+
+def test_full_address_without_the_filter_or_on_the_site_itself(tmp_path):
+    full = "[power set](https://morrison-lab.github.io/mcs/sets.html#def-power-set)"
+    assert full in lab_page(tmp_path / "plain", "project:\n  type: website\n")
+    own = FILTER + "website:\n  site-url: https://morrison-lab.github.io/mcs/\n"
+    assert full in lab_page(tmp_path / "own", own)
+
+
+def test_full_address_of_a_site_outside_the_lab(tmp_path):
+    write(tmp_path / "work" / "_quarto.yml", FILTER)
+    out = run(tmp_path, "::: {#exr-a}\n\nIs this set empty?\n\n:::\n")
+    assert "[set](https://example.org/a/sets.html#def-set)" in out
+
+
 def test_links_first_use_only(tmp_path):
     out = run(tmp_path, "::: {#exr-a}\n\nIs this set a set?\n\n:::\n")
     assert out.count("](https://example.org/a/sets.html#def-set)") == 1

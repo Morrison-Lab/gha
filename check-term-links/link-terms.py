@@ -24,6 +24,9 @@ Where a link points:
   An empty DIR (`=URL`) adds a site that only publishes: its ids can be link
   targets, but it teaches no terms, for a site whose ids a linked page or a
   subfile cites but whose whole vocabulary the corpus should not adopt.
+- On a page whose project loads qwx's `cross-site-xrefs.lua`, a link to another
+  lab site is written in the short form `@site:def-x`, as `check-cross-site-links`
+  asks, and as a full address everywhere else (gha#2764).
 - When several definitions name the term, the one whose title is the term wins,
   then the one whose id is `def-<term>`, then the first site given.
   A caller's `--config` JSON file can put a site first for some paths
@@ -55,16 +58,18 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 HERE = Path(__file__).resolve().parent
 
 
-def load_checker(path: Path):
-    """Import check-term-links.py, whose file name is not a module name."""
-    spec = importlib.util.spec_from_file_location("check_term_links", path)
+def load_checker(name: str, path: Path):
+    """Import a check, whose file name is not a module name."""
+    spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["check_term_links"] = mod
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
-ctl = load_checker(HERE / "check-term-links.py")
+ctl = load_checker("check_term_links", HERE / "check-term-links.py")
+ccsl = load_checker("check_cross_site_links",
+                    HERE.parent / "check-cross-site-links" / "check-cross-site-links.py")
 
 
 def load_index(url: str, saved: str) -> dict:
@@ -122,6 +127,14 @@ class Site:
 
     def url_of(self, def_id: str) -> str:
         return f"{self.url}/{self.pages[def_id]}#{def_id}"
+
+    def short_name(self, path: Path, lines: List[str]) -> str:
+        """The name to write in `@site:id` on the page at `path`, or "" for a full address."""
+        lab = re.fullmatch(r"https?://morrison-lab\.github\.io/([a-z][a-z0-9]*)", self.url, re.IGNORECASE)
+        settings = ccsl.project(str(path.resolve().parent))
+        loads = settings.loads_filter or ccsl.names_filter(ccsl.front_matter(lines))
+        name = lab.group(1).lower() if lab else ""
+        return name if loads and name not in settings.own_sites else ""
 
 
 def harvest_sources(dirs: Sequence[str], allowed_out: Set[str]):
@@ -261,7 +274,8 @@ def link_file(path: Path, rel: str, terms, rx, sites, config, defs, titles, alia
         # "natural numbers" links to the alias id it names, as the check asks (gha#2581).
         alias = ctl.alias_named(word, aliases.get(def_id, set()))
         def_id = alias if alias in site.pages else def_id
-        edits.append((n, col, word, site.url_of(def_id)))
+        short = site.short_name(path, lines)
+        edits.append((n, col, word, f"@{short}:{def_id}" if short else site.url_of(def_id)))
     count = 0
     for n, col, word, url in sorted(edits, key=lambda e: (e[0], -e[1])):
         line = lines[n - 1]
