@@ -1,0 +1,109 @@
+---
+title: "check-page-prefixed-links.yml"
+---
+
+Diff-scoped, blocking check that flags an added link
+naming a page of the site in front of an id
+([ai-config#7498](https://github.com/Morrison-Lab/ai-config/issues/7498)).
+Such a link goes stale when the content moves to another page.
+
+## Where the check runs
+
+The check reads the site's Quarto config for a filter
+that finds the page an id is on:
+
+| Filter | Ids it finds |
+| ------ | ------------ |
+| [`Morrison-Lab/qwx`](https://github.com/Morrison-Lab/qwx), or its `cross-page-refs.lua` | fenced divs, and headings with a `sec-` id |
+| `site-xrefs.lua` | the same ids, plus equations, chunk labels, and others |
+
+A site with neither filter is skipped,
+because a bare link to another page is dead there.
+
+Only links a pull request adds are checked.
+To count the links that a site already holds,
+run the check once with `whole-tree: true` and `fail: false`.
+
+## What the check flags
+
+```markdown
+See [risk](big-ideas.qmd#def-risk).
+```
+
+The check passes over:
+
+- an id that two pages hold, since the page name picks one
+- a heading's automatic id, which several pages can share
+- a link to a file outside the site's own pages, such as a submodule's
+- a link to a page with no id
+- a link in code or in a comment
+- a link that the pull request moved or reflowed
+
+## For writers
+
+Link by the id alone:
+
+```markdown
+See [risk](#def-risk).
+See @def-risk.
+```
+
+When a link does need its page name, put
+`<!-- check-page-prefixed-links: allow: <reason> -->`
+on its line or on the line before it.
+A comment with no reason exempts nothing.
+
+## For reviewers
+
+On a site that the check skips, a page name in a link is correct.
+Look instead for the same rule in the site's own instruction files:
+an example there with a page name teaches the old form.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `globs`        | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `whole-tree`   | boolean | `false`       | Check every line of every file, to count the links a site holds. |
+| `fail`         | boolean | `true`        | Fail the workflow on a finding. Set `false` for warning annotations only. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-page-prefixed-links.yml in your repo.
+# A repo that calls content-checks.yml already runs this check, so skip it there.
+# Diff-scoped check: flags an added link that names a page in front of an id,
+# such as [risk](big-ideas.qmd#def-risk), where the site's filters find the page.
+# Exempt a line with <!-- check-page-prefixed-links: allow: reason --> on it
+# or on the line before it.
+# Blocking by default.
+# It needs only contents: read, granted on the job.
+name: Check page-prefixed links
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-page-prefixed-links.yml@v3
+    # with:
+    #   globs: '*.qmd'                         # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**'   # skip these paths
+    #   fail: false                            # warn instead of blocking (defaults to true)
+```
+
+See
+[`examples/check-page-prefixed-links.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-page-prefixed-links.yml)
+for the full caller stub.

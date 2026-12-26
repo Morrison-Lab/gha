@@ -1,0 +1,56 @@
+name: Check page-prefixed links
+description: >-
+  Diff-scoped check that flags an added link naming a page of the site in
+  front of an id, `[risk](big-ideas.qmd#def-risk)`, on a site whose filters
+  find the page that holds an id
+  (https://github.com/Morrison-Lab/ai-config/issues/7498).
+  `<!-- check-page-prefixed-links: allow: reason -->` on the line or on the
+  line before it exempts it. Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against. On a pull request the reusable workflow
+      passes `HEAD^1`, the base tip GitHub built the merge ref on.
+      The base commit must be in history (checkout with fetch-depth: 0);
+      when the diff can't be computed (e.g. a shallow clone, or no base-ref
+      given on a push run), the check is skipped.
+    default: ''
+  whole-tree:
+    description: >-
+      Check every tracked file the globs match, in full, to count the links a
+      site already holds; `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action on a finding (else non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check page-prefixed links
+      shell: bash
+      env:
+        CPP_BASE_REF: ${{ inputs.base-ref }}
+        CPP_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CPP_GLOBS: ${{ inputs.globs }}
+        CPP_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CPP_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-page-prefixed-links.py"

@@ -1933,3 +1933,74 @@ jobs:
             echo "::error::expected the staged-rule call to fail, got '$OUTCOME'"
             exit 1
           fi
+
+  # check-page-prefixed-links is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-page-prefixed-links@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly.
+  page-prefixed-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-page-prefixed-links unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 -r content-checks/requirements.txt
+          python3 -m pytest check-page-prefixed-links/tests/ -v
+      - name: Check this PR's changes
+        uses: ./check-page-prefixed-links
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Commit a small site on the runner only, with one page-prefixed link.
+      - name: Commit a site with a page-prefixed link
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'filters:' '  - Morrison-Lab/qwx' > _quarto.yml
+          printf '%s\n' '::: {#def-ci-risk}' 'A mean loss.' ':::' > ci-ideas.qmd
+          printf '%s\n' 'See [risk](ci-ideas.qmd#def-ci-risk).' > ci-page.qmd
+          git add -f _quarto.yml ci-ideas.qmd ci-page.qmd
+          git -c user.name=ci -c user.email=ci@example.com commit -q -m 'Stage a site' # phi-allow: synthetic address
+      - name: Check the staged link, expecting a failure
+        id: cpp-expected-failure
+        continue-on-error: true
+        uses: ./check-page-prefixed-links
+        with:
+          base-ref: HEAD^1
+      - name: Assert the expected failure failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cpp-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the staged-link call to fail, got '$OUTCOME'"
+            exit 1
+          fi
+      # Each of these must pass over the same staged link, so each proves
+      # its input reached the script.
+      - name: Check the staged link as a warning, expecting a pass
+        uses: ./check-page-prefixed-links
+        with:
+          base-ref: HEAD^1
+          fail: 'false'
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-page-prefixed-links
+        with:
+          base-ref: HEAD^1
+          paths-ignore: 'ci-page.qmd'
+      - name: Check again with globs excluding the page
+        uses: ./check-page-prefixed-links
+        with:
+          base-ref: HEAD^1
+          globs: 'website/reference/*.qmd'
