@@ -993,6 +993,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-stranded-transitions.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-stranded-transitions.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-forward-crossrefs.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-forward-crossrefs.yml</span></a>
   </div>
@@ -1723,10 +1729,11 @@ cookieconsent.run({
 <p>Diff-scoped, warn-only check that flags a step of a displayed derivation with no reason beside it (<a href="https://github.com/Morrison-Lab/gha/issues/2923">#2923</a>). A step with nothing beside it can hide a skipped step, because nobody had to say what the step was.</p>
 <section id="what-the-check-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-the-check-flags">What the check flags</h2>
-<p>A derivation is a chain of three or more relation rows, such as <code>&amp;=</code>, <code>&amp;\le</code>, or <code>&amp;\subseteq</code>, in an <code>aligned</code>, <code>align</code>, <code>split</code>, or <code>\ba ... \ea</code> display. The check flags two things:</p>
+<p>A derivation is a chain of three or more relation rows, such as <code>&amp;=</code>, <code>&amp;\le</code>, or <code>&amp;\subseteq</code>, in an <code>aligned</code>, <code>align</code>, <code>split</code>, or <code>\ba ... \ea</code> display. The check flags three things:</p>
 <ul>
 <li>a row with no reason: nothing after <code>&amp;&amp;</code>, no <code>\text{(...)}</code> or <code>\quad \text{...}</code>, nothing written over the relation, and no relation that itself defines, such as <code>\eqdef</code></li>
 <li>a derivation whose introducing sentence says it starts from a definition (“from the definition”, “by definition”), when the reason beside its first row names no definition (this rule also reads a derivation of two rows)</li>
+<li>a sentence, or a reason beside a row, that says “by definition” and names no definition (<a href="https://github.com/Morrison-Lab/gha/issues/2929">#2929</a>). “By the definition of …” names one, and so does a link or a reference in the same sentence</li>
 </ul>
 <p>The check passes over:</p>
 <ul>
@@ -1748,7 +1755,7 @@ cookieconsent.run({
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>&amp;= \tfrac{7}{4} &amp;&amp; \text{(arithmetic)}</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>\end{aligned}</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>$$</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>A derivation “from the definition” starts with the definition’s own form. When a display needs no reasons, put <code>&lt;!-- check-step-reasons: allow: &lt;reason&gt; --&gt;</code> on the line before it. A comment with no reason exempts nothing.</p>
+<p>A derivation “from the definition” starts with the definition’s own form. In a sentence, name the definition and link it, as in <code>By the definition of [cross-entropy](#def-cross-entropy)</code>. When a display needs no reasons, or a sentence no name, put <code>&lt;!-- check-step-reasons: allow: &lt;reason&gt; --&gt;</code> on the line before it. A comment with no reason exempts nothing.</p>
 </section>
 <section id="for-reviewers" class="level2">
 <h2 class="anchored" data-anchor-id="for-reviewers">For reviewers</h2>
