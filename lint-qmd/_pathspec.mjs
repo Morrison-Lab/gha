@@ -1,3 +1,4 @@
+// check-one-function-per-file: allow-multiple
 // Shared glob-based path-ignore matching for lint-qmd. Kept local to this
 // composite (not imported across composite directories) so each capability
 // in this repo stays independently taggable and self-contained; mirrors
@@ -6,10 +7,11 @@
 import { execFileSync } from 'node:child_process';
 
 // Git-tracked files matching any of `pathspecs` (matched at any depth),
-// filtered against `ignores`.
+// filtered against `ignores`. Without `-z`, git quotes a name that holds a
+// letter outside ASCII, and no file has the quoted name (gha#2913).
 export function trackedFiles(pathspecs, ignores) {
-  const out = execFileSync('git', ['ls-files', '--', ...pathspecs], { encoding: 'utf8' });
-  return out.split('\n').filter(Boolean).filter((f) => !isIgnored(f, ignores));
+  const out = execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], { encoding: 'utf8' });
+  return out.split('\0').filter(Boolean).filter((f) => !isIgnored(f, ignores));
 }
 
 export function splitList(raw) {

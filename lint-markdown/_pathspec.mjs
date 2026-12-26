@@ -1,3 +1,4 @@
+// check-one-function-per-file: allow-multiple
 // Shared glob-based path-ignore matching for lint-markdown's checks. Kept
 // local to this composite (not imported across composite directories) so
 // each capability in this repo stays independently taggable and
@@ -9,12 +10,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 // Git-tracked files matching any of `pathspecs` (matched at any depth),
-// filtered against `ignores`.
+// filtered against `ignores`. Without `-z`, git quotes a name that holds a
+// letter outside ASCII, and no file has the quoted name (gha#2913).
 export function trackedFiles(pathspecs, ignores) {
   let files = [];
   try {
-    const out = execFileSync('git', ['ls-files', '--', ...pathspecs], { encoding: 'utf8' });
-    files = out.split('\n').filter(Boolean);
+    const out = execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], { encoding: 'utf8' });
+    files = out.split('\0').filter(Boolean);
   } catch (err) {
     const directFiles = pathspecs.filter((p) => existsSync(p));
     if (directFiles.length > 0) {

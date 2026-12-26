@@ -18,11 +18,23 @@ import { readFileSync } from 'node:fs';
 import { compileIgnores, splitList, trackedFiles } from './_pathspec.mjs';
 import { escapeProperty } from "../check-common/annotations.mjs";
 
+const C_ESCAPES = { a: '\x07', b: '\b', t: '\t', n: '\n', v: '\v', f: '\f', r: '\r' };
+
+// Undo git's quoting of a name that holds `"`, a backslash or a control
+// character; any other name is returned as is. `core.quotepath=false` stops
+// git quoting letters outside ASCII, so each octal escape is one character.
+function unquoteGitPath(target) {
+  if (!/^".*"$/s.test(target)) return target;
+  return target.slice(1, -1).replace(/\\([0-7]{3}|.)/g, (_, esc) =>
+    esc.length === 3 ? String.fromCharCode(parseInt(esc, 8)) : (C_ESCAPES[esc] ?? esc)
+  );
+}
+
 function getAddedLines(baseRef, pathspecs) {
   try {
     const diff = execFileSync(
       'git',
-      ['diff', '--unified=0', '--no-color', `${baseRef}...HEAD`, '--', ...pathspecs],
+      ['-c', 'core.quotepath=false', 'diff', '--unified=0', '--no-color', `${baseRef}...HEAD`, '--', ...pathspecs],
       { encoding: 'utf8' }
     );
     const added = new Map();
@@ -32,7 +44,7 @@ function getAddedLines(baseRef, pathspecs) {
     for (const line of diff.split('\n')) {
       if (line.startsWith('+++ ')) {
         // git ends the header of a name with a space in a tab (gha#2892).
-        const target = line.slice(4).replace(/\t$/, '');
+        const target = unquoteGitPath(line.slice(4).replace(/\t$/, ''));
         currentFile = target === '/dev/null' ? null : target.replace(/^b\//, '');
         if (currentFile && !added.has(currentFile)) {
           added.set(currentFile, new Set());

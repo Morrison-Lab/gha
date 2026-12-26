@@ -237,6 +237,9 @@ jobs:
         run: node lint-markdown/tests/test_table_splits.mjs
       - name: Run pathspec unit tests
         run: node lint-markdown/tests/test_pathspec.mjs
+      # Needs the node_modules that the "Lint Markdown" step installs.
+      - name: Run markdownlint file-name tests
+        run: node lint-markdown/tests/test_run_markdownlint.mjs
       - name: Run check-node-version unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-check-node-version-tests.sh
@@ -386,6 +389,8 @@ jobs:
         with:
           globs: '*.qmd'
           fail: true
+      - name: Run lint-qmd pathspec unit tests
+        run: node lint-qmd/tests/test_pathspec.mjs
       - name: Run website reference sidebar guard unit tests and repo verification
         shell: bash
         run: |
