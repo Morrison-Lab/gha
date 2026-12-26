@@ -34,7 +34,8 @@ settles the finding. Judge a `repo-only:` reason yourself:
 When this diff fixes a mistake, also ask whether the check or
 rule that let it through should have stopped it, and flag a fix
 that leaves the same mistake possible elsewhere.
-Do not flag course content, data, or an assessment.
+Do not flag an addition made in its shared home, course
+content, data, or an assessment.
 
 **Morrison-Lab content rules (gha#1177).** Apply this paragraph
 only when the repository belongs to the Morrison-Lab organization

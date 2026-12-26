@@ -14,11 +14,11 @@ on:
         description: Python version to set up.
         type: string
         default: '3.x'
-      ai-config-ref:
+      paths-ignore:
         description: >-
-          Branch, tag or SHA of Morrison-Lab/ai-config to take the rules from.
+          Comma/newline-separated glob patterns (relative paths) to skip.
         type: string
-        default: 'main'
+        default: ''
       fail:
         description: >-
           Fail the workflow on a finding (else non-blocking).
@@ -43,7 +43,7 @@ jobs:
         uses: Morrison-Lab/gha/check-one-repo-only@v3
         with:
           python-version: ${{ inputs.python-version }}
-          ai-config-ref: ${{ inputs.ai-config-ref }}
+          paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
           # A push has no base to diff against, so the check is skipped there.
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip

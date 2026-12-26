@@ -7,12 +7,15 @@
 - The rules are in ai-config's `scripts/lib/one_repo.py`, because the agents' hooks run them offline.
   A copy here would drift, so the script downloads that file at run time.
   A change to the rules therefore reaches every caller when it merges to ai-config's `main`, with no tag slide.
+- The downloaded script runs with only `PATH`, `HOME`, `LANG`, and `TMPDIR` set, so a mistake on ai-config's `main` cannot read a caller's token.
+  The branch is fixed, since an input naming one could point the download at another repository.
 - A failed download fails the check.
   A pass that checked nothing would hide the gap this check exists to close.
 - It blocks by default, since it reads only what the pull request adds and `repo-only: <why>` passes a judgment call.
 - It has no `whole-tree` input, because old one-repository rules are filed as issues instead (gha#2931, ai-config#7501).
-- Measured 2026-12-25 over the last 100 commits on `main` of each of lds, mds, pds, sds, and mlg: 7 of 500 commits reported.
-  All 7 added something other repositories could use.
+- Measured 2026-12-25 over the last 100 commits on `main` of each of lds, mds, pds, sds, and mlg: 6 of 500 commits reported, 3 in lds, 2 in mlg, and 1 in pds.
+  Five added something other repositories could use.
+  The sixth is a passage on what mlg itself holds, which `repo-only:` passes.
 - Its env vars use the `COR_` prefix.
 
 ## Tests

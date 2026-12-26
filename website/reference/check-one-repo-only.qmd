@@ -12,16 +12,19 @@ in one repository only, although other repositories need it
   that credits Ezra and links no shared home.
 - **A tool**: a new check script, Lua filter, composite action,
   or workflow with steps of its own.
-- **A copy**: an edit to a file that is synced from another repository,
-  or to an installed Morrison-Lab extension.
+- **A copy**: an edit that leaves a synced file different from its source,
+  or an edit to an installed Morrison-Lab extension
+  with no change to its `_extension.yml`.
 
 The check passes over:
 
 - a rule that was reworded or moved
 - a test, and a function in an R package
 - a workflow that only calls shared ones
-- the repositories that hold the shared files,
+- a tool or a copy in a repository that holds the shared files,
   such as gha, qwt, and qwx
+- a tool or a copy in another owner's repository
+- ai-config itself
 
 ## For writers
 
@@ -41,6 +44,8 @@ in a comment beside it:
 ```python
 # repo-only: reads this course's own calendar
 ```
+
+An edited copy takes no reason, because its source is where the edit belongs.
 
 ## For reviewers
 
@@ -62,7 +67,7 @@ A repository that calls `content-checks.yml` runs this check already.
 
 | Input          | Type    | Default       | Description |
 | -------------- | ------- | ------------- | ----------- |
-| `ai-config-ref` | string | `'main'`      | Branch, tag, or SHA of ai-config to take the rules from. |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `fail`         | boolean | `true`        | Fail the workflow on a finding. Set `false` for warning annotations only. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -80,8 +85,8 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Diff-scoped check: flags a rule from Ezra, or a new check, Lua filter, action
 # or workflow, that the PR puts in this repo only, and an edit to this repo's
 # copy of a shared file.
-# Exempt something that fits this repo alone with "repo-only: <why>"
-# beside the rule or near the top of the file.
+# Exempt a rule or a new file that fits this repo alone with
+# "repo-only: <why>" beside the rule or near the top of the file.
 # Blocking by default.
 # It needs only contents: read, granted on the job.
 name: Check one repo only
@@ -97,7 +102,8 @@ jobs:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-one-repo-only.yml@v3
     # with:
-    #   fail: false   # warn instead of blocking (defaults to true)
+    #   paths-ignore: 'vendor/**'   # skip these paths
+    #   fail: false                 # warn instead of blocking (defaults to true)
 ```
 
 See

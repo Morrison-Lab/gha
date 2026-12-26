@@ -4,7 +4,7 @@ description: >-
   action or workflow, that a pull request puts in one repository only, and an
   edit to one site's copy of a shared file
   (https://github.com/Morrison-Lab/ai-config/issues/7498).
-  `repo-only: <why>` beside the rule or near the top of the file exempts it.
+  `repo-only: <why>` exempts a rule beside it, or a new file near its top.
   The rules are downloaded from Morrison-Lab/ai-config, where the agents'
   hooks run the same ones. Blocking by default.
 inputs:
@@ -18,9 +18,11 @@ inputs:
       The base commit must be in history (checkout with fetch-depth: 0).
       With no base-ref, as on a push run, the check is skipped.
     default: ''
-  ai-config-ref:
-    description: Branch, tag or SHA of Morrison-Lab/ai-config to take the rules from.
-    default: 'main'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
   fail:
     description: >-
       Fail the action on a finding (else non-blocking). Defaults to 'true'.
@@ -37,6 +39,6 @@ runs:
       shell: bash
       env:
         COR_BASE_REF: ${{ inputs.base-ref }}
-        COR_AI_CONFIG_REF: ${{ inputs.ai-config-ref }}
+        COR_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         COR_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-one-repo-only.py"
