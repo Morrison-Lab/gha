@@ -373,7 +373,13 @@ jobs:
             while IFS= read -r name; do echo "- ${name//'##['/'# #['}"; done <<< "$outside"
             exit 1
           fi
-          git merge --quiet --ff-only "$commit"
+          # The merge prints file names, so GitHub ignores commands here (gha#2945).
+          status=0
+          stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::${stop_token:?no random token}"
+          git merge --ff-only "$commit" 2>&1 || status=$?
+          printf '\n::%s::\n' "$stop_token"
+          [ "$status" = 0 ] || exit "$status"
 
       # A plain git push for both modes, replacing r-lib/actions/pr-push: that
       # action also calls the pulls API with its token, which a token scoped

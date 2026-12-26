@@ -162,6 +162,15 @@ def case_an_upstream_merge_that_git_refuses(tmp):
     assert "INJECTED" in log and len(ran) == 1
 
 
+def case_an_upstream_conflict_that_fails_the_run(tmp):
+    top = repo(tmp / "top", {NAME: "base\n"})
+    upstream(top, True)
+    log, ran = execute(top, merge_script(), status=1, **{**merge_env(tmp), "FAIL_ON_CONFLICT": "true"})
+    none_injected(ran)
+    assert "INJECTED" in log and len(ran) == 1 and "fail-on-conflict is set" in ran[0]
+    assert (tmp / "out").read_text() == "conflicts=true\n"
+
+
 def merge_script():
     script = step(WORKFLOWS / "sync-upstream.yml", "Merge upstream into the working tree")
     return "set -euo pipefail\n" + cut(script, "conflicts=false\n", "echo \"commit-message=")
@@ -216,9 +225,14 @@ def case_snapshots(tmp):
         assert "committed=true" in (temp / "out").read_text()
         (temp / "snapshots.bundle").rename(temp / "update-snapshots/snapshots.bundle")
         git(top, "reset", "-q", "--hard", "HEAD~1")
+        if not extra:
+            write(top, {f"{snap} 2": "in the way\n"})
+            log, ran = execute(top, verify, status=1, strict=True, **env)
+            assert "INJECTED" in log and ran == [], f"GitHub would run {len(ran)} line(s)"
+            (top / f"{snap} 2").unlink()
         log, ran = execute(top, verify, status=1 if extra else 0, strict=True, **env)
         none_injected(ran)
-        assert len(ran) == len(extra) and ("INJECTED" in log) == bool(extra), number
+        assert len(ran) == len(extra) and "INJECTED" in log, number
         assert (git(top, "log", "-1", "--format=%s") == "snapshots\n") == (not extra), number
 
 
