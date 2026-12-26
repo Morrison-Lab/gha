@@ -5,7 +5,8 @@ description: >-
   workflow's jobs request. GitHub rejects such a call at startup
   (`startup_failure`) before any step runs, so a scheduled caller stops
   silently (Morrison-Lab/lds#1468); this check catches it at pull-request
-  time. It fetches each callee at the ref the caller pins and compares the
+  time. It reads each callee at the ref the caller pins, from one archive of
+  gha per ref, and compares the
   union of its jobs' permissions with the calling job's grant (or the
   workflow-level block). A call with no block at either level is reported as
   unchecked, since the repository default is not visible here. In a public

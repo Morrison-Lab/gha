@@ -5,7 +5,8 @@ the passes that must stay passes (a sufficient grant, a wider grant, the
 workflow-level block, a narrower-than-required ``none``), the calls reported
 as unchecked rather than clean, the non-calls (local refs, other owners),
 that an unreadable callee or caller fails closed, and that a failed download
-is retried only when trying again can help (gha#2858).
+is retried only when trying again can help (gha#2858), and that one archive
+serves every call at one ref (gha#2935).
 
 The script's name has a hyphen, so load it by path.
 """
@@ -13,6 +14,7 @@ The script's name has a hyphen, so load it by path.
 import http.client
 import importlib.util
 import io
+import tarfile
 import urllib.error
 from pathlib import Path
 
@@ -188,7 +190,7 @@ def test_override_warns_and_every_call_names_its_source(monkeypatch, tree, capsy
 
 
 def test_source_label_names_the_pinned_ref_when_fetching():
-    assert ccp.source_label("v3", None) == "v3 on raw.githubusercontent.com"
+    assert ccp.source_label("v3", None) == "gha at v3"
 
 
 @pytest.mark.parametrize("runs_on, want", [
@@ -300,15 +302,25 @@ def web(monkeypatch, tree):
     return go
 
 
-def body():
-    return io.BytesIO(CALLEE.encode())
+def body(names=("c.yml",), cut=None):
+    """A gha archive holding a callee under each name, cut to ``cut`` bytes."""
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as archive:
+        for path in ["README.md", ".github/workflows/scripts/x.yml",
+                     *(f".github/workflows/{name}" for name in names)]:
+            member = tarfile.TarInfo(f"gha-3/{path}")
+            member.size = len(CALLEE)
+            archive.addfile(member, io.BytesIO(CALLEE.encode()))
+    return io.BytesIO(out.getvalue()[:cut])
 
 
 @pytest.mark.parametrize(
     "failure",
     [http_error(503), http_error(500), http_error(429), urllib.error.URLError("refused"),
-     TimeoutError("timed out"), ConnectionResetError("reset"), CutOff()],
-    ids=["503", "500", "429", "refused", "timeout", "reset", "cut-off"],
+     TimeoutError("timed out"), ConnectionResetError("reset"), CutOff(),
+     body(cut=60), body(cut=0), io.BytesIO(b"<html>busy</html>")],
+    ids=["503", "500", "429", "refused", "timeout", "reset", "cut-off",
+         "short archive", "empty", "not an archive"],
 )
 def test_transient_failure_then_success_passes(web, capsys, failure):
     assert web(failure, body()) == (0, [2])
@@ -335,7 +347,26 @@ def test_unrequestable_address_is_not_retried(web):
     assert web(http.client.InvalidURL("URL can't contain control characters")) == (2, [])
 
 
-def test_jobs_with_the_same_callee_download_it_once(web, tree):
+def test_different_callees_at_one_ref_share_one_download(web, tree):
     _, wf = tree
-    (wf / "second.yml").write_text(caller(FULL))
-    assert web(body()) == (0, [])
+    (wf / "second.yml").write_text(
+        caller(FULL, uses="Morrison-Lab/gha/.github/workflows/d.yml@v3"))
+    assert web(body(["c.yml", "d.yml"])) == (0, [])
+
+
+def test_another_ref_is_its_own_download(web, tree):
+    _, wf = tree
+    (wf / "second.yml").write_text(
+        caller(FULL, uses="Morrison-Lab/gha/.github/workflows/c.yml@v2"))
+    assert web(body(), body()) == (0, [])
+
+
+@pytest.mark.parametrize("names", [["d.yml"], []])
+def test_a_callee_missing_from_the_archive_fails_closed(web, capsys, names):
+    assert web(body(names)) == (2, [])
+    assert "gha has no workflow c.yml at v3" in capsys.readouterr().err
+
+
+def test_a_workflow_in_a_subdirectory_is_not_a_callee():
+    assert not ccp.MEMBER_RE.match("gha-3/.github/workflows/scripts/x.yml")
+    assert ccp.MEMBER_RE.match("gha-3/.github/workflows/x.yml")["name"] == "x.yml"

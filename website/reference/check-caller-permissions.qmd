@@ -82,8 +82,9 @@ which picks the wrong runner.
 
 Only `contents: read`, granted on the calling job as in the example:
 zizmor and CodeQL flag a caller with no `permissions:` block.
-The callee is fetched anonymously from `raw.githubusercontent.com`, so the
-runner needs outbound access to it.
+The callees are read anonymously from one archive per pinned ref,
+on `codeload.github.com`,
+so the runner needs outbound access to that host.
 
 ## Example
 
