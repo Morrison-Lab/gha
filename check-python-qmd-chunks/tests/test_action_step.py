@@ -23,7 +23,8 @@ def step_script():
 def git(repo, *args):
     """Run git in the repository with a test identity."""
     subprocess.run(
-        ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@e.org", *args],
+        ["git", "-C", repo, "-c", "user.name=t"]
+        + ["-c", "user.email=t@e.org", *args],  # phi-allow
         check=True,
         capture_output=True,
     )
