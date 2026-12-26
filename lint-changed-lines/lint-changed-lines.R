@@ -12,7 +12,13 @@
 # refs/pull/N/merge ref), so on-disk line numbers match the patch's line
 # numbers -- the reusable workflow pins `ref: head.sha` for this reason.
 #
+# Before a push there is no pull request to ask. Set LINT_BASE to a git revision
+# and the changed lines come from git instead, uncommitted edits included. Run it
+# from the root of the repository to lint:
+#   LINT_BASE=origin/main Rscript ../gha/lint-changed-lines/lint-changed-lines.R
+#
 # Environment:
+#   LINT_BASE          compare with this git revision, and ask GitHub nothing
 #   GITHUB_REPOSITORY  owner/repo (set automatically by GitHub Actions)
 #   PR_NUMBER          the pull request number
 #   GITHUB_PAT         a token for the GitHub API (gh::gh)
@@ -22,13 +28,14 @@
 #   GITHUB_ACTION_PATH the composite action's path (to source added-lines.R)
 
 action_path <- Sys.getenv("GITHUB_ACTION_PATH")
-if (nzchar(action_path)) {
-  source(file.path(action_path, "added-lines.R"))
-} else {
-  # Fallback for local runs: added-lines.R sits next to this script.
-  source("added-lines.R")
+if (!nzchar(action_path)) {
+  # A local run: the helpers sit next to this script.
+  script <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  action_path <- dirname(sub("^--file=", "", script[1]))
 }
+source(file.path(action_path, "added-lines.R"))
 
+base <- Sys.getenv("LINT_BASE")
 repo <- Sys.getenv("GITHUB_REPOSITORY")
 pr <- Sys.getenv("PR_NUMBER")
 fail <- !identical(tolower(Sys.getenv("LINT_FAIL", "true")), "false")
@@ -41,11 +48,14 @@ linters <- if (use_lms) {
 } else {
   NULL # lintr then uses the linters configured in .lintr.R
 }
-if (repo == "" || pr == "") {
-  stop("GITHUB_REPOSITORY and PR_NUMBER must both be set.")
+if (nzchar(base)) {
+  source(file.path(action_path, "..", "ghatools", "R", "branch_files.R"))
+  files <- branch_files(base)
+} else if (nzchar(repo) && nzchar(pr)) {
+  files <- gh::gh(sprintf("GET /repos/%s/pulls/%s/files", repo, pr), .limit = Inf)
+} else {
+  stop("Set LINT_BASE, or both GITHUB_REPOSITORY and PR_NUMBER.")
 }
-
-files <- gh::gh(sprintf("GET /repos/%s/pulls/%s/files", repo, pr), .limit = Inf)
 
 changed <- list()
 for (f in files) {

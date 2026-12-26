@@ -8,17 +8,22 @@
 #   LINT_LINTER_CALL   auto (default), package, or dir (changed-files only)
 #   LINT_LINTER_FILE   optional path passed to options(lintr.linter_file)
 #   LINT_FAIL          "false" to warn instead of failing (default: fail)
+#   LINT_BASE          changed-files only: compare with this git revision, and
+#                      ask GitHub nothing. For a run before a push, from the
+#                      root of the repository to lint:
+#                      LINT_BASE=origin/main Rscript <gha>/lint-changed-files/lint-changed-files.R
 #   GITHUB_REPOSITORY  owner/repo (changed-files only)
 #   PR_NUMBER          pull request number (changed-files only)
 #   GITHUB_PAT         token for gh::gh (changed-files only)
 #   GITHUB_ACTION_PATH composite action path (to source lint-r-scope.R)
 
 action_path <- Sys.getenv("GITHUB_ACTION_PATH")
-if (nzchar(action_path)) {
-  source(file.path(action_path, "lint-r-scope.R"))
-} else {
-  source("lint-r-scope.R")
+if (!nzchar(action_path)) {
+  # A local run: the helpers sit next to this script.
+  script <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  action_path <- dirname(sub("^--file=", "", script[1]))
 }
+source(file.path(action_path, "lint-r-scope.R"))
 
 main <- function() {
   scope <- Sys.getenv("LINT_SCOPE", "changed-files")
@@ -31,13 +36,17 @@ main <- function() {
   validate_linter_call(linter_call, scope)
 
   pr_files <- NULL
-  if (identical(scope, "changed-files")) {
+  base <- Sys.getenv("LINT_BASE")
+  if (identical(scope, "changed-files") && nzchar(base)) {
+    source(file.path(action_path, "..", "ghatools", "R", "branch_files.R"))
+    pr_files <- branch_files(base)
+  } else if (identical(scope, "changed-files")) {
     repo <- Sys.getenv("GITHUB_REPOSITORY")
     pr <- Sys.getenv("PR_NUMBER")
     if (!nzchar(repo) || !nzchar(pr)) {
       stop(
         "scope=changed-files requires a pull_request event ",
-        "(GITHUB_REPOSITORY and PR_NUMBER must both be set).",
+        "(GITHUB_REPOSITORY and PR_NUMBER must both be set), or LINT_BASE.",
         call. = FALSE
       )
     }
