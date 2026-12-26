@@ -12,7 +12,8 @@ belongs in a theorem-type div with its proof
 The check flags a `#rem-` div that gives a hypothesis and then a conclusion,
 the form of a theorem statement, with or without a displayed equation
 ([mds#1052](https://github.com/Morrison-Lab/mds/pull/1052)):
-a clause that opens with "let", "suppose", or "assume" (also after "we", "now", or "and"),
+a clause that opens with "let", "suppose", or "assume"
+(also after "we", "now", or "and"),
 and a later sentence that opens with "Then".
 
 It also flags a `#rem-` div when both conditions hold:
