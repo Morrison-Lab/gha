@@ -49,7 +49,8 @@ inputs:
       `render:` list leaves unrendered although their names do not start with
       `_` (a `chapters/*/` directory of include-only files). They are treated
       like `_`-prefixed files: a link in one resolves from the page that
-      includes it, not from the file's own directory.
+      includes it, not from the file's own directory, and a link to one fails,
+      because the site has no page for it.
     default: ''
   external-targets:
     description: >-

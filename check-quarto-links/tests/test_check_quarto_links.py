@@ -194,6 +194,62 @@ def test_a_partial_glob_does_not_hide_a_genuinely_dead_link(tmp_path, monkeypatc
     assert got == [("chapters/page/part.qmd", 1, "gone.qmd")]
 
 
+# Both live psw links that prompted gha#2950.
+_NEVER_BUILT = {
+    "chapters/note-units.qmd": "{{< include note-units/finish-units.qmd >}}\n",
+    "chapters/note-units/finish-units.qmd": "[one](notation/one-operation-per-step.qmd#sec-one)\n",
+    "chapters/defining-terms.qmd": "[macros](notation/shared-macros.qmd)\n",
+    "chapters/notation.qmd": (
+        "{{< include notation/one-operation-per-step.qmd >}}\n\n{{< include notation/shared-macros.qmd >}}\n"),
+    "chapters/notation/one-operation-per-step.qmd": "# One {#sec-one}\n",
+    "chapters/notation/shared-macros.qmd": "# Macros\n",
+}
+
+
+def test_a_link_to_a_partial_glob_match_is_flagged(tmp_path, monkeypatch):
+    got = _findings(tmp_path, monkeypatch, _NEVER_BUILT, partials=["chapters/*/**"])
+    assert sorted(got) == [
+        ("chapters/defining-terms.qmd", 1, "notation/shared-macros.qmd"),
+        ("chapters/note-units/finish-units.qmd", 1, "notation/one-operation-per-step.qmd#sec-one"),
+    ]
+
+
+def test_main_names_the_pages_that_include_a_never_built_target(tmp_path, monkeypatch, capsys):
+    files = {f"p{n}.qmd": "{{< include _x.qmd >}}\n" for n in range(5)}
+    files.update({"a.qmd": "[x](_x.qmd)\n\n[o](_orphan.qmd)\n", "_x.qmd": "x\n", "_orphan.qmd": "o\n"})
+    _repo(tmp_path, files)
+    monkeypatch.chdir(tmp_path)
+    assert ql.main() == 1
+    out = capsys.readouterr().out
+    assert out.count("title=Link to a page that is never built::") == 2
+    assert "Link the page that includes it: p0.qmd, p1.qmd, p2.qmd (and 2 more)." in out
+    assert "No page includes it" in out
+
+
+@pytest.mark.parametrize("files, externals", [
+    # GitHub opens the file itself from a README.
+    ({"README.md": "[x](_x.qmd)\n", "_x.qmd": "x\n"}, []),
+    # A filter repoints the target.
+    ({"a.qmd": "[x](_x.qmd)\n", "_x.qmd": "x\n"}, ["_x.qmd"]),
+    # An outtake that no page includes is not built, so its links are not read.
+    ({"_old.qmd": "[x](_x.qmd)\n", "_x.qmd": "x\n"}, []),
+    # A built page in a plain directory.
+    ({"a.qmd": "[x](sub/x.qmd)\n", "sub/x.qmd": "x\n"}, []),
+])
+def test_what_is_not_a_link_to_a_never_built_page(tmp_path, monkeypatch, files, externals):
+    assert _findings(tmp_path, monkeypatch, files, externals=externals) == []
+
+
+def test_a_never_built_target_from_two_pages_is_reported_once(tmp_path, monkeypatch):
+    got = _findings(tmp_path, monkeypatch, {
+        "a.qmd": "{{< include _s/_l.qmd >}}\n",
+        "b/b.qmd": "{{< include ../_s/_l.qmd >}}\n",
+        "_s/_l.qmd": "[x](/_x.qmd)\n",
+        "_x.qmd": "x\n",
+    })
+    assert got == [("_s/_l.qmd", 1, "/_x.qmd")]
+
+
 _EXTERNAL = {
     "chapters/page.qmd": "[a](algebra.qmd#def-x) and [b](../linear-algebra.qmd#def-y)\n",
 }
@@ -378,7 +434,7 @@ def test_an_include_through_a_symbolic_link_is_in_git(tmp_path, monkeypatch):
 def test_main_reports_a_missing_include(tmp_path, monkeypatch, capsys, fail, want):
     assert _main(tmp_path, monkeypatch, {"a.qmd": "{{< include _gone.qmd >}}\n"}, QL_FAIL=fail) == want
     out = capsys.readouterr().out
-    assert "title=Include of a file not in git::_gone.qmd" in out and "No links to missing pages" not in out
+    assert "title=Include of a file not in git::_gone.qmd" in out and "No links to missing" not in out
 
 
 def test_main_fails_on_a_finding_by_default(tmp_path, monkeypatch, capsys):

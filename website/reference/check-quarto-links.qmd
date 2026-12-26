@@ -29,6 +29,24 @@ accept `forbid-log-patterns: 'Unable to resolve link target'`.
 This check needs no render, runs in seconds, and names the source file and
 line rather than the rendered page.
 
+## Links to a page that is never built
+
+Quarto builds no page from a file whose path has a part
+that starts with `_` or `.`.
+It also builds none from a file that `partial-globs` names.
+A link to such a file is dead on the site although the file is in git
+([#2950](https://github.com/Morrison-Lab/gha/issues/2950)).
+The check fails a link to one from a `.qmd` or `.Rmd` page,
+and names up to three built pages that include the file.
+
+- **Writers:** link the page that includes the file, with the section's `#id`.
+- **Reviewers:** follow a suggested page before accepting it,
+  since a file that several pages include has several candidates.
+
+A plain `.md` file, such as a README, may link one,
+because GitHub opens the file itself.
+A target that matches `external-targets` is not reported.
+
 ## What it checks
 
 Every Markdown inline link (`[text](target)`, including one whose `](` falls on
@@ -116,7 +134,7 @@ Off by default until a caller has no dead anchors.
 | `paths-ignore` | string | `''` | Comma- or newline-separated globs (`*`, `?`, `**`) of source files to skip. |
 | `fail` | boolean | `true` | Fail the job on a finding (else warn only). The composite reads it fail-closed: only an explicit `false` opts out. |
 | `check-fragments` | boolean | `false` | Also verify the `#fragment` of each link to a `.qmd`, `.md`, or `.Rmd` page ([#1675](https://github.com/Morrison-Lab/gha/issues/1675)). |
-| `partial-globs` | string | `''` | Comma- or newline-separated globs (`*`, `?`, `**`) of include-only files whose names do not start with `_`, because the project's `render:` list leaves them unrendered (a `chapters/*/` directory); their links resolve from the including page ([#1689](https://github.com/Morrison-Lab/gha/issues/1689)). |
+| `partial-globs` | string | `''` | Comma- or newline-separated globs (`*`, `?`, `**`) of include-only files whose names do not start with `_`, because the project's `render:` list leaves them unrendered (a `chapters/*/` directory); their links resolve from the including page ([#1689](https://github.com/Morrison-Lab/gha/issues/1689)), and a link to one fails ([below](#links-to-a-page-that-is-never-built)). |
 | `external-targets` | string | `''` | Comma- or newline-separated globs (`*`, `?`, `**`) of link targets that a Lua filter repoints at render time, such as links to pages of a submodule's site that the project does not have. A link to a matching target that does not exist is not reported; the match ignores leading `./` and `../`, and a matching page that does exist still gets its anchor checked ([#1692](https://github.com/Morrison-Lab/gha/issues/1692)). |
 | `site-urls` | string | `''` | Comma- or newline-separated URL prefixes of published sites, such as `https://morrison-lab.github.io/pds/`. Each absolute link that starts with one and has a `#fragment` has its page fetched once, and the fragment must be an `id` on that page, so an anchor a sibling site renamed or moved is caught. A page that cannot be fetched is reported as unchecked, not as dead. Leave out the project's own site, since its published copy lags a pull request ([#1034](https://github.com/Morrison-Lab/gha/issues/1034)). |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
