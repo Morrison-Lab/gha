@@ -52,6 +52,7 @@ LINT_BASE=origin/main Rscript ../gha/lint-changed-lines/lint-changed-lines.R
 It takes the changed lines from git,
 compared with the commit where your branch left `LINT_BASE`,
 and counts uncommitted edits to tracked files too.
+From a subfolder it stops with an error.
 It needs `lintr`, but neither `gh` nor a token ([ai-config#4760](https://github.com/Morrison-Lab/ai-config/issues/4760)).
 
 ## Inputs
