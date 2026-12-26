@@ -159,7 +159,7 @@ lint_directory <- function(path, ...) {
   distinct_lints(lints)
 }
 
-# lint_dir() lints a file once for each name a symlink gives it, and reports
+# lintr lints a file once for each name a symlink gives it, and reports
 # the same resolved path each time, so keep the first copy of each lint.
 distinct_lints <- function(lints) {
   fields <- c("filename", "line_number", "column_number", "linter", "message")
@@ -181,7 +181,7 @@ lint_with_scope <- function(scope,
 
   if (identical(scope, "package")) {
     require_description(path, "scope=package")
-    return(lintr::lint_package(path))
+    return(distinct_lints(lintr::lint_package(path)))
   }
   if (identical(scope, "project")) {
     return(lint_directory(path))
@@ -206,7 +206,7 @@ lint_with_scope <- function(scope,
     path = path
   )
   if (linter_call != "dir" && has_description(path)) {
-    lintr::lint_package(path, exclusions = exclusions)
+    distinct_lints(lintr::lint_package(path, exclusions = exclusions))
   } else {
     lint_directory(path, exclusions = exclusions)
   }

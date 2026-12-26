@@ -565,6 +565,14 @@ check(
   TRUE
 )
 
+stopifnot(file.symlink(".", file.path(pkg, "R", "self")))
+pkg_looped <- lint_with_scope("package", path = pkg)
+check(
+  "package scope reports each file's lint once through a symlink",
+  basename(vapply(pkg_looped, `[[`, character(1L), "filename")),
+  "bad.R"
+)
+
 pkg_ok_only <- tempfile("lint-r-pkgok-")
 dir.create(pkg_ok_only)
 dir.create(file.path(pkg_ok_only, "R"))
