@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag commentary written inside a ``#def-`` div.
+Flag commentary written inside a ``#def-`` div, and callouts nested in results.
 
 The lab's rule (Ezra, 2026-10-23, sds#444 review; Morrison-Lab/gha#1180): a
 definition div holds the definition, its notation and its display equation
@@ -17,11 +17,21 @@ contrast", "By contrast", "Intuitively", "Informally", "Historically", "Extends"
 other words", and a special-case opener such as "For $p = 1$". The
 finding sits on the line that holds the sentence.
 
+Also flagged (Ezra, 2026-12-25, "should we unnest notes like the one in ...",
+Morrison-Lab/ai-config#7482): a ``.callout-note``, ``.callout-warning``,
+``.callout-caution`` or ``.callout-important`` nested inside a definition,
+theorem, lemma, corollary, proposition, conjecture or example div. The finding
+sits on the line that opens the callout. A callout in an exercise, a solution
+or a proof belongs to that block, so it is not flagged, and neither is a
+``.callout-tip``.
+
 What is not counted: lines inside code fences, display math (``$$``), HTML
 comments, or a div nested inside the definition (a ``#def-`` div's own lines
 are the only ones read); a line carrying ``<!-- check-def-commentary: allow
--->``, for a sentence that really is part of the definition. The heuristic is
-noisy by design, and the marker is its escape hatch.
+-->``, for a sentence that really is part of the definition. For a callout, put
+the marker on the line just above it, because Pandoc does not read a div fence
+with a comment after it. The heuristic is noisy by design, and the marker is
+its escape hatch.
 
 Design notes, in the model of ``check-one-div-per-subfile``:
 
@@ -84,17 +94,49 @@ COMMENTARY_RE = re.compile(r"(?:^\s*|(?<=[.!?])\s+)(" + STARTERS + r")\b")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 DEF_ID_RE = re.compile(r"#def-")
+CALLOUT_RE = re.compile(r"\.(callout-(?:note|warning|caution|important))\b")
+# Divs that hold one statement or example, so commentary goes after them.
+HOLDER_RE = re.compile(r"#(def|thm|lem|cor|prp|cnj|exm)-")
+# Divs that own the callouts inside them, even when nested in a holder.
+OWNER_RE = re.compile(r"#(?:exr|sol|rem)-|\.(?:exercise|solution|proof|remark)\b")
+HOLDER_NAMES = {
+    "def": "a definition", "thm": "a theorem", "lem": "a lemma",
+    "cor": "a corollary", "prp": "a proposition", "cnj": "a conjecture",
+    "exm": "an example",
+}
+
+CALLOUT_ADVICE = (
+    "move it to a #rem- div right after that div (one div per subfile), or, "
+    "if it really is part of the statement, add "
+    "<!-- check-def-commentary: allow --> on the line above it"
+)
 
 
 class Finding(NamedTuple):
     line: int
     phrase: str
+    holder: str = ""  # the div type around a nested callout, else empty
+
+
+class Div(NamedTuple):
+    is_def: bool
+    holder: str
+
+
+def open_div(attrs: str, parent_holder: str) -> Div:
+    """The div these attributes open, and the statement div it sits in."""
+    match = HOLDER_RE.search(attrs)
+    if match:
+        holder = match.group(1)
+    else:
+        holder = "" if OWNER_RE.search(attrs) else parent_holder
+    return Div(bool(DEF_ID_RE.search(attrs)), holder)
 
 
 def scan_definitions(lines: List[str]) -> List[Finding]:
-    """Commentary sentences that sit directly inside a ``#def-`` div."""
+    """Commentary sentences in ``#def-`` divs, and callouts nested in results."""
     findings: List[Finding] = []
-    stack: List[bool] = []
+    stack: List[Div] = []
     fence: Optional[Tuple[str, int]] = None
     in_math = in_comment = False
     for idx, original in enumerate(lines):
@@ -117,12 +159,18 @@ def scan_definitions(lines: List[str]) -> List[Finding]:
             continue
         dm = DIV_RE.match(raw)
         if dm:
-            if dm.group(2):
-                stack.append(bool(DEF_ID_RE.search(dm.group(2))))
+            attrs = dm.group(2)
+            if attrs:
+                holder = stack[-1].holder if stack else ""
+                callout = CALLOUT_RE.search(attrs)
+                allowed = idx > 0 and ALLOW_MARKER in lines[idx - 1]
+                if callout and holder and not allowed:
+                    findings.append(Finding(idx + 1, callout.group(1), holder))
+                stack.append(open_div(attrs, holder))
             elif stack:
                 stack.pop()
             continue
-        if not stack or not stack[-1] or ALLOW_MARKER in original:
+        if not stack or not stack[-1].is_def or ALLOW_MARKER in original:
             continue
         prose = mdmask.CODE_SPAN_RE.sub(" ", raw)
         hit = COMMENTARY_RE.search(prose)
@@ -131,7 +179,10 @@ def scan_definitions(lines: List[str]) -> List[Finding]:
     return findings
 
 
-def format_message(phrase: str) -> str:
+def format_message(phrase: str, holder: str = "") -> str:
+    if holder:
+        return (f"A .{phrase} nested inside {HOLDER_NAMES[holder]} div; that "
+                f"div holds only its own content. Fix: {CALLOUT_ADVICE}")
     return (f"Commentary inside a definition div (a sentence opening "
             f"\"{phrase}\"); a definition holds the definition, its "
             f"notation and its display equation only. Fix: {ADVICE}")
@@ -213,11 +264,13 @@ def main() -> int:
     print(f"Examined {report.files} file(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
-        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase)}")
+        print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase, found.holder)}")
     if not report.findings:
-        print("No definition div carries commentary.")
+        print("No definition div carries commentary, and no callout is nested in a "
+              "definition, result or example div.")
         return 0
-    print(f"\n{len(report.findings)} commentary sentence(s) inside definition divs.")
+    print(f"\n{len(report.findings)} commentary sentence(s) in definition divs or "
+          f"nested callout(s).")
     return 1 if fail else 0
 
 

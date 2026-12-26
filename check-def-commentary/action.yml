@@ -4,8 +4,10 @@ description: >-
   sentence opening "It is not", "This is not", "Note that", "Unlike", "Do not
   confuse" and similar phrases. A definition div holds the definition, its
   notation and its display equation only; commentary goes in a `#rem-` div
-  right after it. Scoped to lines a diff adds. Blocking by default. Escape
-  hatch: `<!-- check-def-commentary: allow -->` on the line.
+  right after it. Also flags a note, warning, caution or important callout
+  nested inside a definition, result or example div. Scoped to lines a diff adds. Blocking by default. Escape
+  hatch: `<!-- check-def-commentary: allow -->` on the line, or on the line
+  above a callout.
 inputs:
   python-version:
     description: Python version to set up.
@@ -33,8 +35,8 @@ inputs:
     default: ''
   fail:
     description: >-
-      Fail the action when commentary is found in a definition div (else
-      non-blocking). Defaults to 'true'.
+      Fail the action when commentary is found in a definition div or a callout
+      is nested in a definition, result or example div (else non-blocking). Defaults to 'true'.
     default: 'true'
 runs:
   using: composite

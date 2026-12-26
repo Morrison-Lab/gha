@@ -2,7 +2,8 @@
 title: "check-def-commentary.yml"
 ---
 
-Diff-scoped, blocking check that flags commentary written inside a `#def-` div.
+Diff-scoped, blocking check that flags commentary written inside a `#def-` div,
+and callouts nested inside definitions, results and examples.
 A definition div holds the definition, its notation and its display equation only.
 Commentary, contrasts, motivation and history go in a `#rem-` div right after it,
 one div per subfile.
@@ -17,13 +18,25 @@ The check reports a sentence inside a `::: {#def-...}` div that opens with
 "Equivalently", "In other words", or a special case such as "For p = 1".
 The finding sits on the line that holds the sentence.
 
+It also reports a `.callout-note`, `.callout-warning`, `.callout-caution` or `.callout-important`
+nested inside a definition, theorem, lemma, corollary, proposition, conjecture or example div
+([ai-config#7482](https://github.com/Morrison-Lab/ai-config/issues/7482)).
+Commentary on a result goes in a remark after it,
+where it has a title, a number and a link target.
+The finding sits on the line that opens the callout.
+A callout in an exercise, a solution, a proof or a remark is not reported,
+and neither is a `.callout-tip`.
+
 The check does not read:
 
 - lines inside a code fence, display math (`$$`) or an HTML comment;
 - inline code;
-- a div nested inside the definition (only the definition's own lines);
+- the sentences of a div nested inside the definition (only the definition's own lines);
 - a line carrying `<!-- check-def-commentary: allow -->`,
-  for a sentence that really is part of the definition.
+  for a sentence that really is part of the definition;
+- a nested callout whose marker is on the line just above it.
+  Pandoc does not read a div fence with a comment after it,
+  so the marker cannot go on the callout's own line.
 
 The heuristic is noisy by design, and the marker is its escape hatch.
 
@@ -51,7 +64,7 @@ to `.github/workflows/` in your repository.
 | `globs` | `*.qmd` | Space-separated git pathspecs of tracked files to check |
 | `paths-ignore` | empty | Comma- or newline-separated glob patterns to skip |
 | `fail` | `true` | Fail the workflow on a finding instead of warning |
-| `whole-tree` | `false` | Scan every definition, not only a pull request's additions |
+| `whole-tree` | `false` | Scan every file in full, not only a pull request's additions |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; self-hosted only for a private repository |
 | `python-version` | `3.x` | Python version to set up |
 
