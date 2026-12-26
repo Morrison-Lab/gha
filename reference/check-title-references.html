@@ -1669,7 +1669,9 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#scope" id="toc-scope" class="nav-link active" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#what-the-check-flags" id="toc-what-the-check-flags" class="nav-link active" data-scroll-target="#what-the-check-flags">What the check flags</a></li>
+  <li><a href="#what-the-check-does-not-count" id="toc-what-the-check-does-not-count" class="nav-link" data-scroll-target="#what-the-check-does-not-count">What the check does not count</a></li>
+  <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1700,11 +1702,16 @@ cookieconsent.run({
 
 
 <p>Diff-scoped check that flags a reference to a section, chapter, or page by its title that does not name the content type. It fails by default, since agents ignore warnings (Ezra, 2026-11-02). The rule (Ezra, 2026-11-16, psw#660): when text refers to a section, subsection, chapter, page and so on by its title, it names the type of content, and only the title is the link text. Write <code>the [Practical considerations](#practical-considerations) section</code>, not <code>see [Practical considerations](#practical-considerations)</code>.</p>
+<section id="what-the-check-flags" class="level2">
+<h2 class="anchored" data-anchor-id="what-the-check-flags">What the check flags</h2>
 <p>The check flags a Markdown link on a line the pull request adds when both hold:</p>
 <ul>
-<li><strong>Title as link text.</strong> The target is internal: <code>#anchor</code>, <code>page.qmd#anchor</code>, <code>page.html#anchor</code>, or <code>page.qmd</code>. The link text equals the title of the heading the anchor names, in the same case, with markup ignored. A lowercase concept link such as <code>[logistic regression](logistic-regression.qmd)</code> is prose, not a title. For a bare page link, it equals the <code>title:</code> of the page. The target can also be an exercise, example, solution, remark, or result div (<code>#exr-</code>, <code>#exm-</code>, <code>#sol-</code>, <code>#rem-</code>, <code>#thm-</code>, and so on), on this site or on another lab site, linked by its Pages URL or as <code>@mcs:thm-x</code>. The check reads another site’s titles from its published <code>anchor-index.json</code>, and warns when it cannot read one. That file holds math with the macros expanded, so a title that uses a macro is not matched on another site. The case of a link to a div does not matter, and a div title of four words or fewer never counts, so <code>the [chain rule](#thm-chain-rule)</code> passes as the name of a result.</li>
+<li><strong>Title as link text.</strong> The target is internal: <code>#anchor</code>, <code>page.qmd#anchor</code>, <code>page.html#anchor</code>, or <code>page.qmd</code>. The link text equals the title of the heading the anchor names, in the same case, with markup ignored. A lowercase concept link such as <code>[logistic regression](logistic-regression.qmd)</code> is prose, not a title. For a bare page link, it equals the <code>title:</code> of the page. The target can also be an exercise, example, solution, remark, or result div (<code>#exr-</code>, <code>#exm-</code>, <code>#sol-</code>, <code>#rem-</code>, <code>#thm-</code>, and so on), on this site or on another lab site, linked by its Pages URL or as <code>@mcs:thm-x</code>. The check reads another site’s titles from its published <code>anchor-index.json</code>, and warns when it cannot read one. A site that publishes no index gives no warning. An index holds math with the macros expanded, so a title that uses a macro is not matched on another site. The case of a link to a div does not matter, and a div title of four words or fewer never counts, so <code>the [chain rule](#thm-chain-rule)</code> passes as the name of a result.</li>
 <li><strong>No content type beside it.</strong> No type word sits immediately before the link or immediately after it. The type words are section, subsection, chapter, page, part, appendix, lecture, handout, unit, and module. For a div, they are the names of the kinds of div, such as exercise, example, remark, theorem, and lemma, plus problem, question, note, result, and lab. The type word may be followed by “titled”, “called”, or “named”, then by an opening quote.</li>
 </ul>
+</section>
+<section id="what-the-check-does-not-count" class="level2">
+<h2 class="anchored" data-anchor-id="what-the-check-does-not-count">What the check does not count</h2>
 <p>The check does not count:</p>
 <ul>
 <li>a link on a heading line or a table caption line (<code>:</code>), where the link is the title itself;</li>
@@ -1715,6 +1722,7 @@ cookieconsent.run({
 </ul>
 <p>The check cannot see a book, article, or video, whose title lives off-site. The reviewer instruction in psw covers books, articles, and videos.</p>
 <p>Writers: name the kind of content beside the link, as in <code>the [Solve the normal equations by hand](#exr-hand) exercise</code>, or link a phrase that is not the title. Reviewers: a link that paraphrases a title passes the check, so read whether the reader can tell what kind of content it leads to.</p>
+</section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>A finding is reported only when the line was added in the pull request, so existing references are not swept. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked page in full on purpose. The title index always reads every tracked <code>.qmd</code> file.</p>

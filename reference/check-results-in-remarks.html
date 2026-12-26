@@ -1663,7 +1663,8 @@ cookieconsent.run({
 
 
 <p>Diff-scoped, warn-only heuristic check for the lab’s rule (Ezra, 2026-11-07; psw#512) that a remark holds commentary. A statement of what is true belongs in a theorem-type div with its proof (<code>#thm-</code>, <code>#lem-</code>, <code>#cor-</code>, or <code>#prp-</code>).</p>
-<p>The check flags a <code>#rem-</code> div when both conditions hold:</p>
+<p>The check flags a <code>#rem-</code> div that gives a hypothesis and then a conclusion, the form of a theorem statement, with or without a displayed equation (<a href="https://github.com/Morrison-Lab/mds/pull/1052">mds#1052</a>): a clause that opens with “let”, “suppose”, or “assume” (also after “we”, “now”, or “and”), and a later sentence that opens with “Then”.</p>
+<p>It also flags a <code>#rem-</code> div when both conditions hold:</p>
 <ul>
 <li>It displays an equation (<code>$$...$$</code>, <code>align</code>, or <code>\ba ... \ea</code>).</li>
 <li>Its prose states a claim: “equals”, “is at least”, “is at most”, “never”, “exactly when”, “if and only if”, “for every”, “for all”, “holds”, or “satisfies”.</li>
