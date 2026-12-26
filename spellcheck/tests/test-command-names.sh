@@ -32,7 +32,8 @@ check_log() {
     echo "FAIL: the $case_name case never printed the name, so it proves nothing" >&2
     exit 1
   fi
-  if [ -s "$work/errors" ] || [ -n "$(obeyed "$work/log")" ]; then
+  # Rscript itself prints "Execution halted" after an error.
+  if grep -qvx 'Execution halted' "$work/errors" || [ -n "$(obeyed "$work/log")" ]; then
     echo "FAIL: the $case_name case can run the command in a name" >&2
     exit 1
   fi
@@ -55,14 +56,8 @@ for stem in $'a\n::warning::INJECTED' 'a##[warning]INJECTED'; do
     check_log "$part" "$expected" Rscript --vanilla "$here/../spellcheck.R" "$package"
   done
 
-  # R cannot move an excluded file from one file system to another, and warns.
-  if [ "$(stat -c %d /dev/shm 2> /dev/null)" != "$(stat -c %d "$work")" ] && [ -w /dev/shm ]; then
-    bash "$here/make-fixture.sh" "$work/moved" --vignette-typos > /dev/null
-    mv "$work/moved/vignettes/first.Rmd" "$work/moved/vignettes/$stem.Rmd"
-    check_log "failed move" 1 env TMPDIR=/dev/shm Rscript --vanilla "$here/../spellcheck.R" "$work/moved" 'vignettes/a*'
-    rm -rf "$work/moved"
-  else
-    echo "Skipped the failed-move case: /dev/shm is not a second file system here."
-  fi
+  # The system refuses to rename a path that ends in "/.", so this move fails.
+  mkdir "$package/$stem"
+  check_log "failed move" 1 Rscript --vanilla "$here/../spellcheck.R" "$package" 'a*/.'
 done
 echo "All spellcheck name tests passed."
