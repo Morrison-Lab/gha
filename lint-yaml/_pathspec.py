@@ -2,9 +2,7 @@
 """
 Shared glob-based path-ignore matching for lint-yaml's checks.
 
-Kept local to this composite (not imported across composite directories) so
-each capability in this repo stays independently taggable and self-contained;
-the matching rules mirror check-phi's PHI_PATHS_IGNORE handling for
+The matching is kept local to this composite, and its rules mirror check-phi's PHI_PATHS_IGNORE handling for
 consistency, since both give callers the same GitHub-native paths-ignore
 semantics.
 """

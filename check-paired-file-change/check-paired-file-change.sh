@@ -69,7 +69,7 @@ fi
 required="$(git diff --name-only "$base_ref...HEAD" -- "${required_specs[@]}")"
 while LC_ALL=C IFS= read -r -d '' name; do
   # A deleted file may keep its name, so that a pull request can remove it.
-  if [ -e "$name" ]; then refuse_command_name "$name"; fi
+  if [ -e "$name" ] || [ -L "$name" ]; then refuse_command_name "$name"; fi
 done < <(git diff -z --name-only "$base_ref...HEAD" -- "${trigger_specs[@]}" "${required_specs[@]}")
 if [ -n "$required" ]; then
   echo "Changed files matching trigger-paths are paired with a change to:"

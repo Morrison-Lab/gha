@@ -137,11 +137,33 @@ def test_a_pull_request_can_remove_such_a_file(repo, monkeypatch, stem):
     assert run_check(repo, "bash check-paired-file-change/check-paired-file-change.sh", settings=settings)[0] == 0
 
 
-def test_an_added_file_with_such_a_name_is_refused(repo, monkeypatch):
-    make_repo(repo, STEMS["break"] + ".qmd", PAGE)
+@pytest.mark.parametrize("ending", ["", os.fsdecode(b"\xe9")], ids=["UTF-8", "not UTF-8"])
+def test_an_added_file_with_such_a_name_is_refused(repo, monkeypatch, ending):
+    make_repo(repo, STEMS["break"] + ending + ".qmd", PAGE)
     monkeypatch.chdir(repo)
     with pytest.raises(SystemExit, match=ERROR):
         diffscope.parse_diff(diffscope.run_git(["diff", "-U0", "HEAD~1"]))
+    for listing in (["ls-files"], ["diff", "--name-only", "HEAD~1"]):
+        with pytest.raises(SystemExit, match=ERROR):
+            diffscope.git_paths(listing)
+
+
+def test_a_broken_link_with_such_a_name_is_refused(repo):
+    make_repo(repo, "a.qmd", PAGE)
+    (repo / (STEMS["start"] + ".qmd")).symlink_to("nowhere")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "link")
+    settings = {"PFC_BASE_REF": "HEAD~1", "PFC_TRIGGER_PATHS": "*.qmd", "PFC_REQUIRED_PATHS": "required"}
+    status, output = run_check(repo, "bash check-paired-file-change/check-paired-file-change.sh", settings=settings)
+    assert status == 1 and ERROR in output and not injected(output), output
+
+
+def test_the_junk_check_reads_the_name_after_a_partial_character(repo):
+    make_repo(repo, os.fsdecode(b"b\xe2"), "x\n")
+    commit(repo, {"c::x": "x\n"})
+    settings = {"JUNK_PATTERNS": "b*, c*", "LC_ALL": "C.UTF-8"}
+    status, output = run_check(repo, "bash check-junk-files/check-junk-files.sh", settings=settings)
+    assert status == 1 and ERROR in output, output
 
 
 @pytest.mark.parametrize("stem", STEMS.values(), ids=STEMS)
@@ -164,6 +186,10 @@ def test_the_merge_check_refuses_such_a_name(repo, stem):
     status, output = run_check(repo, "python3 check-merge-drops/check-merge-drops.py --base HEAD~1")
     assert not injected(output), output
     assert status == 1 and ERROR in output, output
+    git(repo, "mv", "--", stem + ".qmd", "a.qmd")
+    git(repo, "commit", "-qm", "rename")
+    status, output = run_check(repo, "python3 check-merge-drops/check-merge-drops.py --base HEAD~2 --no-fail")
+    assert status == 0 and ERROR not in output, output
 
 
 def test_the_quarto_linter_refuses_such_a_name(repo):

@@ -61,16 +61,24 @@ def git_paths(args: List[str]) -> Optional[List[str]]:
     For a listing command such as ``ls-files`` or ``diff --name-only``.  It
     runs with ``-z``, so a name holding ``"``, a backslash or a tab arrives
     unquoted; a plain line-per-path listing quotes such a name even under
-    ``core.quotepath=false`` (gha#1923).  A file that exists goes through
-    ``refuse_command_names``; a deleted or renamed one does not, so that a pull
-    request can still remove a file with such a name.
+    ``core.quotepath=false`` (gha#1923).  The run ends when a file that
+    exists has a name that ``refuse_command_names`` refuses.
     """
     out = run_git([args[0], "-z", *args[1:]])
     if out is None:
         return None
     paths = [p for p in out.split("\0") if p]
-    refuse_command_names(filter(os.path.lexists, paths))
+    refuse_command_names(existing(paths))
     return paths
+
+
+def existing(paths: Iterable[str]) -> List[str]:
+    """The paths that exist, so that a pull request can remove a file whose name is refused.
+
+    A name that is not UTF-8 is kept too: git's output holds U+FFFD in place of
+    its bytes, so the disk cannot be asked for it.
+    """
+    return [path for path in paths if "\ufffd" in path or os.path.lexists(path)]
 
 
 _COMMAND_NAME_RE = re.compile(r"::|##\[")
@@ -223,7 +231,7 @@ def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
             target = unquote_git_path(line[4:].rstrip("\t"))
             path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
             if path is not None:
-                refuse_command_names(filter(os.path.lexists, [path]))
+                refuse_command_names(existing([path]))
                 added.setdefault(path, {})
             continue
         m = _HUNK_RE.match(line)

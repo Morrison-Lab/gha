@@ -87,7 +87,7 @@ done < <(
 tracked_count="$(git -C "$target" ls-files | wc -l | tr -d '[:space:]')"
 
 matches=()
-while IFS= read -r -d '' path; do
+while LC_ALL=C IFS= read -r -d '' path; do
   refuse_command_name "$path"
   matches+=("$path")
 done < <(git -C "$target" ls-files -z -i -c -X "$pattern_file" -- "${pathspecs[@]+"${pathspecs[@]}"}")

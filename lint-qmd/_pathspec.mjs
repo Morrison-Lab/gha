@@ -1,8 +1,7 @@
 // check-one-function-per-file: allow-multiple
-// Shared glob-based path-ignore matching for lint-qmd. Kept local to this
-// composite (not imported across composite directories) so each capability
-// in this repo stays independently taggable and self-contained; mirrors
-// lint-markdown/_pathspec.mjs's logic for consistency across both linters.
+// Shared glob-based path-ignore matching for lint-qmd. The matching is kept
+// local to this composite, and mirrors lint-markdown/_pathspec.mjs's logic for
+// consistency across both linters.
 
 import { execFileSync } from 'node:child_process';
 import { refuseCommandNames } from '../check-common/annotations.mjs';

@@ -1,9 +1,7 @@
 // check-one-function-per-file: allow-multiple
-// Shared glob-based path-ignore matching for lint-markdown's checks. Kept
-// local to this composite (not imported across composite directories) so
-// each capability in this repo stays independently taggable and
-// self-contained; mirrors lint-yaml/_pathspec.py's matching rules for
-// consistency across both linters.
+// Shared glob-based path-ignore matching for lint-markdown's checks. The
+// matching is kept local to this composite, and mirrors lint-yaml/_pathspec.py's
+// rules for consistency across both linters.
 
 import { execFileSync } from 'node:child_process';
 
