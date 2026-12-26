@@ -660,6 +660,18 @@
     ]
   },
   {
+    "objectID": "reference/lint-changed-lines.html#before-a-push",
+    "href": "reference/lint-changed-lines.html#before-a-push",
+    "title": "lint-changed-lines.yml",
+    "section": "Before a push",
+    "text": "Before a push\nWith no pull request yet, run the script itself from the root of your repository, with a clone of gha beside it:\nLINT_BASE=origin/main Rscript ../gha/lint-changed-lines/lint-changed-lines.R\nIt takes the changed lines from git, compared with the commit where your branch left LINT_BASE, and counts uncommitted edits to tracked files too. From a subfolder it stops with an error. It needs lintr, but neither gh nor a token (ai-config#4760).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-changed-lines.yml"
+    ]
+  },
+  {
     "objectID": "reference/lint-changed-lines.html#inputs",
     "href": "reference/lint-changed-lines.html#inputs",
     "title": "lint-changed-lines.yml",
@@ -8463,6 +8475,18 @@
     ]
   },
   {
+    "objectID": "reference/lint-changed-files.html#before-a-push",
+    "href": "reference/lint-changed-files.html#before-a-push",
+    "title": "lint-changed-files.yml",
+    "section": "Before a push",
+    "text": "Before a push\nWith no pull request yet, run the script itself from the root of your repository, with a clone of gha beside it:\nLINT_BASE=origin/main Rscript ../gha/lint-changed-files/lint-changed-files.R\nIt takes the changed files from git, compared with the commit where your branch left LINT_BASE, and counts uncommitted edits to tracked files too. From a subfolder it stops with an error. It needs lintr, but neither gh nor a token (ai-config#4760).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-changed-files.yml"
+    ]
+  },
+  {
     "objectID": "reference/lint-changed-files.html#inputs",
     "href": "reference/lint-changed-files.html#inputs",
     "title": "lint-changed-files.yml",
@@ -13255,7 +13279,7 @@
     "href": "reference/check-python-requires.html#inputs",
     "title": "check-python-requires.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nprovided\nstring\n'numpy'\nSpace-separated packages that every page’s Python has without asking. Name them all when a requirements file or an image installs the site’s packages.\n\n\nfail\nboolean\ntrue\nFail the workflow when such an import is found.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository, because a public repository’s pull requests can run arbitrary code on it.",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nglobs\nstring\n'*.qmd'\nSpace-separated git pathspecs of tracked files to check (recursive by default).\n\n\npaths-ignore\nstring\n''\nComma- or newline-separated glob patterns (relative paths) to skip. Supports *, ? and recursive **.\n\n\nprovided\nstring\n'numpy'\nSpace-separated packages that every page’s Python has without asking. Name them all when a requirements file or an image installs the site’s packages.\n\n\nfail\nboolean\ntrue\nFail the workflow when such an import is found.\n\n\nwhole-tree\nboolean\nfalse\nScan every tracked file in full instead of only a PR’s added lines.\n\n\npython-version\nstring\n'3.x'\nPython version to set up, 3.10 or later.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository, because a public repository’s pull requests can run arbitrary code on it.",
     "crumbs": [
       "Overview",
       "Reference",
