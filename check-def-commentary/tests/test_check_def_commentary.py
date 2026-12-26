@@ -158,8 +158,9 @@ def test_callout_in_another_block_is_fine(opener):
     assert hits(f"::: {opener}\n::: {{.callout-note}}\nA hint.\n:::\n:::") == []
 
 
-def test_callout_in_a_solution_nested_in_an_example_is_fine():
-    text = "::: {#exm-x}\n::: {.solution}\n::: {.callout-note}\nB.\n:::\n:::\n:::"
+@pytest.mark.parametrize("opener", ["{.solution}", "solution", "proof"])
+def test_callout_in_a_solution_nested_in_an_example_is_fine(opener):
+    text = f"::: {{#exm-x}}\n::: {opener}\n::: {{.callout-note}}\nB.\n:::\n:::\n:::"
     assert hits(text) == []
 
 

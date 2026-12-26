@@ -104,7 +104,7 @@ CALLOUT_RE = re.compile(r"(?:\.|^)(callout-(?:note|warning|caution|important))\b
 # Divs that hold one statement or example, so commentary goes after them.
 HOLDER_RE = re.compile(r"#((def|thm|lem|cor|prp|cnj|exm)-[\w-]*)")
 # Divs that own the callouts inside them, even when nested in a holder.
-OWNER_RE = re.compile(r"#(?:exr|sol|rem)-|\.(?:exercise|solution|proof|remark)\b")
+OWNER_RE = re.compile(r"#(?:exr|sol|rem)-|(?:\.|^)(?:exercise|solution|proof|remark)\b")
 HOLDER_NAMES = {
     "def": "a definition", "thm": "a theorem", "lem": "a lemma",
     "cor": "a corollary", "prp": "a proposition", "cnj": "a conjecture",
