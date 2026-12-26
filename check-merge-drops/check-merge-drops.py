@@ -816,6 +816,7 @@ def main(argv: Optional[List[str]] = None) -> int:
               f"Check out with fetch-depth: 0.")
         return 0
     drops, merges_examined, unreadable = result
+    diffscope.refuse_command_names({d.path for d in drops})
     for sha in unreadable:
         print(f"::warning::Could not examine merge {sha[:12]} (no merge base found, "
               f"or a parent is missing from this clone); it was skipped.")

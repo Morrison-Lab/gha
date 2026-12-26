@@ -18,15 +18,15 @@ export function escapeProperty(value) {
 }
 
 /**
- * Return the paths, or end the run when a name holds a workflow command:
- * `##[`, or a line break and then `::`, which GitHub could run from the log.
+ * Return the paths, or end the run when a name holds `::` or `##[`, which
+ * GitHub Actions can run as a command when a check prints the name.
  */
 export function refuseCommandNames(paths) {
   for (const path of paths) {
-    if (/[\r\n].*::|##\[/s.test(path)) {
+    if (/::|##\[/.test(path)) {
       console.error(
-        `::error file=${escapeProperty(path)}::Rename this file: its name holds '##[', ` +
-          "or a line break and then '::', which GitHub Actions could run as a command."
+        `::error file=${escapeProperty(path)}::Rename this file: its name holds '::' or '##[', ` +
+          "which GitHub Actions can run as a command when a check prints the name."
       );
       process.exit(1);
     }

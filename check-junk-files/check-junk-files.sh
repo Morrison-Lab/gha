@@ -25,6 +25,9 @@
 # keep one.
 set -euo pipefail
 
+# shellcheck source-path=SCRIPTDIR source=../check-common/command_names.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../check-common/command_names.sh"
+
 target="${JUNK_TARGET:-${GITHUB_WORKSPACE:-.}}"
 
 if [ ! -d "$target/.git" ] && ! git -C "$target" rev-parse --git-dir >/dev/null 2>&1; then
@@ -83,23 +86,9 @@ done < <(
 
 tracked_count="$(git -C "$target" ls-files | wc -l | tr -d '[:space:]')"
 
-# Escape a file name for an annotation's `file=`: a comma ends a workflow
-# command's property and a colon ends the properties (gha#1931). `%` goes first.
-escape_property() {
-  local property=${1//'%'/%25}
-  property=${property//$'\r'/%0D}
-  property=${property//$'\n'/%0A}
-  property=${property//:/%3A}
-  printf '%s' "${property//,/%2C}"
-}
-
 matches=()
 while IFS= read -r -d '' path; do
-  # GitHub Actions could run such a name as a command, if this script printed it (gha#2918).
-  if [[ "$path" == *[$'\r\n']*::* || "$path" == *'##['* ]]; then
-    echo "::error file=$(escape_property "$path")::Rename this file: its name holds '##[', or a line break and then '::', which GitHub Actions could run as a command."
-    exit 1
-  fi
+  refuse_command_name "$path"
   matches+=("$path")
 done < <(git -C "$target" ls-files -z -i -c -X "$pattern_file" -- "${pathspecs[@]+"${pathspecs[@]}"}")
 

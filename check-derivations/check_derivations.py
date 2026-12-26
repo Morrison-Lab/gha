@@ -977,7 +977,7 @@ def search_sidecars(top: Path) -> list[Path]:
         parts = path.relative_to(top).parts[:-1]
         if not any(p.startswith(".") or p in SKIPPED_DIRS for p in parts):
             found.append(path)
-    return found
+    return diffscope.refuse_command_names(found)
 
 
 def find_sidecars(root: Path, paths: list[str], dirs: list[str]) -> tuple[list[Path], list[str]]:

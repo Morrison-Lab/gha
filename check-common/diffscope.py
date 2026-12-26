@@ -61,17 +61,19 @@ def git_paths(args: List[str]) -> Optional[List[str]]:
     For a listing command such as ``ls-files`` or ``diff --name-only``.  It
     runs with ``-z``, so a name holding ``"``, a backslash or a tab arrives
     unquoted; a plain line-per-path listing quotes such a name even under
-    ``core.quotepath=false`` (gha#1923).  A listing of the current files goes
-    through ``refuse_command_names``.
+    ``core.quotepath=false`` (gha#1923).  A file that exists goes through
+    ``refuse_command_names``; a deleted or renamed one does not, so that a pull
+    request can still remove a file with such a name.
     """
     out = run_git([args[0], "-z", *args[1:]])
     if out is None:
         return None
     paths = [p for p in out.split("\0") if p]
-    return refuse_command_names(paths) if args[0] == "ls-files" else paths
+    refuse_command_names(filter(os.path.lexists, paths))
+    return paths
 
 
-_COMMAND_NAME_RE = re.compile(r"[\r\n].*::|##\[", re.DOTALL)
+_COMMAND_NAME_RE = re.compile(r"::|##\[")
 
 
 def refuse_command_names(paths: Iterable[_Path]) -> List[_Path]:
@@ -79,14 +81,14 @@ def refuse_command_names(paths: Iterable[_Path]) -> List[_Path]:
 
     GitHub Actions runs a log line that starts with ``::warning::``, and one
     that holds the older ``##[warning]`` anywhere, so a check that printed such
-    a name would run it (gha#2918).  Pass the names of files that exist now,
-    not deleted ones, so that a pull request can still remove such a file.
+    a name could run it (gha#2918).  ``::`` is refused anywhere in the name,
+    since a check can print the name after a line break or without its directory.
     """
     listed = list(paths)
     for path in listed:
         if _COMMAND_NAME_RE.search(str(path)):
-            raise SystemExit(f"::error file={escape_property(path)}::Rename this file: its name holds '##[', "
-                             "or a line break and then '::', which GitHub Actions could run as a command.")
+            raise SystemExit(f"::error file={escape_property(path)}::Rename this file: its name holds '::' or "
+                             "'##[', which GitHub Actions can run as a command when a check prints the name.")
     return listed
 
 
@@ -221,7 +223,7 @@ def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
             target = unquote_git_path(line[4:].rstrip("\t"))
             path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
             if path is not None:
-                refuse_command_names([path])
+                refuse_command_names(filter(os.path.lexists, [path]))
                 added.setdefault(path, {})
             continue
         m = _HUNK_RE.match(line)

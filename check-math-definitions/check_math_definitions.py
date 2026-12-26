@@ -447,6 +447,7 @@ def scan_directory(
             if should_ignore_path(rel_file, ignore_patterns):
                 continue
 
+            diffscope.refuse_command_names([rel_file])
             file_divs = scan_file(full_path, repo_name, allowed_prefixes)
             divs.extend(file_divs)
 

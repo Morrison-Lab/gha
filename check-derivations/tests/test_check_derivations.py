@@ -473,6 +473,12 @@ class CheckDerivationsTest(unittest.TestCase):
 
     # The inputs the move to gha added.
 
+    def test_a_command_in_a_sidecar_name_is_refused(self):
+        """gha#2918: GitHub Actions could run such a name from the log."""
+        for stem in ("::warning::x", "a\n::warning::x", "a##[warning]x"):
+            with self.subTest(stem), self.assertRaisesRegex(SystemExit, "Rename this file"):
+                run(PROOF, files={f"{stem}.derivations.yml": SIDECAR})
+
     def test_named_path_without_a_sidecar_exits_2(self):
         # A path named on the command line that has no sidecar must not pass as "nothing to check".
         code, out = run(PROOF, args=("chapters/_subfiles/_thm-y.qmd",))

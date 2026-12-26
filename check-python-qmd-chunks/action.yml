@@ -78,9 +78,10 @@ runs:
           echo "No findings in ${#files[@]} file(s)."
           exit 0
         fi
-        # Exit 2 means ruff could not run (missing binary, bad config), which
-        # is not a finding, so it fails the step even when fail is off.
-        if [ "$status" -eq 2 ]; then
+        # Exit 2 means ruff could not run (missing binary, bad config), and
+        # another failure with no finding means the script stopped early.
+        # Neither is a finding, so it fails the step even when fail is off.
+        if [ "$status" -eq 2 ] || [ ! -s findings.txt ]; then
           echo "::error::The Python chunk check could not run; see the log above."
           exit 1
         fi

@@ -389,4 +389,13 @@ check("A bracketed file name exits 0", exit_ok(bracket_out),
 check("A bracketed file name is scanned", !no_files_notice(bracket_out),
       bracket_out, "a scan, not the no-files notice")
 
+# Test: a name that GitHub Actions could run as a command is refused (gha#2918).
+for (name in c("::warning::INJECTED.md", "a##[warning]INJECTED.md")) {
+  command_out <- filtered_run(name)
+  check("A command in a file name exits 1", identical(attr(command_out, "status"), 1L),
+        attr(command_out, "status"), 1L)
+  check("A command in a file name is escaped", any(grepl("::Rename this file", command_out, fixed = TRUE)) &&
+          !any(startsWith(command_out, "::warning::INJECTED")), command_out, "one ::error line")
+}
+
 cat("\nAll check-ai-tells tests passed successfully.\n")
