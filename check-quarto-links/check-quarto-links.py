@@ -32,6 +32,11 @@ Design notes:
   file renders where the generator has run once, and fails on a fresh checkout
   (Morrison-Lab/ai-config#4848). An include that reaches into a submodule is
   not checked, since the submodule may not be checked out.
+- **Never-built pages.** A link from a built page to a file that exists but
+  that Quarto never builds on its own (a ``_``-prefixed name, or a
+  ``QL_PARTIAL_GLOBS`` match) is dead on the site, although the file is there
+  (Morrison-Lab/gha#2950). The report names the pages that include the file,
+  since one of them is what the link should name.
 - **Root-relative links** (``/about.qmd``) resolve against the Quarto
   project directory: the nearest ancestor holding ``_quarto.yml`` (or
   ``_quarto.yaml``), else the repository root.
@@ -90,6 +95,8 @@ DEFAULT_TARGET_EXTENSIONS = ".qmd, .md, .Rmd, .ipynb"
 # Targets whose source can be read for ids (not an .ipynb).
 PAGE_SOURCE_EXTENSIONS = {".qmd", ".md", ".rmd"}
 DEFAULT_CHECK_FRAGMENTS = "false"
+# How many including pages a never-built finding names.
+MAX_PAGES_NAMED = 3
 PROJECT_FILES = ("_quarto.yml", "_quarto.yaml")
 
 # ``](target)`` or ``](target "title")`` or ``](<target with spaces>)``; the
@@ -118,6 +125,10 @@ class Finding(NamedTuple):
     base: str = "."
     # Set when the page exists but does not define this #fragment.
     fragment: str = ""
+    # True when the file exists but Quarto never builds a page from it.
+    never_built: bool = False
+    # The built pages that include that file, if any.
+    included_by: Tuple[str, ...] = ()
 
 
 def split_list(value: str) -> List[str]:
@@ -373,6 +384,33 @@ def is_external(target: str, externals: Sequence["re.Pattern[str]"] = ()) -> boo
     return any(r.match(bare) for r in externals)
 
 
+def rendering_pages(
+    texts: Dict[str, str],
+    root: Path,
+    partials: Sequence["re.Pattern[str]"] = (),
+) -> Dict[str, Set[str]]:
+    """Map each file to the rendered pages that hold it: itself, unless it is
+    partial, plus every rendered page that includes it, however deeply.
+    """
+    tracked = set(texts)
+    pages: Dict[str, Set[str]] = {}
+    for doc in texts:
+        if is_partial(doc, partials):
+            continue
+        doc_dir = PurePosixPath(doc).parent
+        stack, seen = [doc], {doc}
+        while stack:
+            cur = stack.pop()
+            pages.setdefault(cur, set()).add(doc)
+            if cur not in texts:
+                continue
+            for inc in include_targets(cur, texts[cur], doc_dir, root, tracked):
+                if inc not in seen:
+                    seen.add(inc)
+                    stack.append(inc)
+    return pages
+
+
 def render_contexts(
     texts: Dict[str, str],
     root: Path,
@@ -382,27 +420,11 @@ def render_contexts(
 
     A page Quarto renders resolves its own links, and those of everything it
     includes (however deeply), from its own directory. So a file's contexts
-    are its own directory when it is rendered itself, plus the directory of
-    every rendered page that includes it. A partial file that no rendered
-    page reaches gets no context at all.
+    are the directories of its ``rendering_pages``. A partial file that no
+    rendered page reaches gets no context at all.
     """
-    tracked = set(texts)
-    contexts: Dict[str, Set[PurePosixPath]] = {}
-    for doc in texts:
-        if is_partial(doc, partials):
-            continue
-        doc_dir = PurePosixPath(doc).parent
-        stack, seen = [doc], {doc}
-        while stack:
-            cur = stack.pop()
-            contexts.setdefault(cur, set()).add(doc_dir)
-            if cur not in texts:
-                continue
-            for inc in include_targets(cur, texts[cur], doc_dir, root, tracked):
-                if inc not in seen:
-                    seen.add(inc)
-                    stack.append(inc)
-    return contexts
+    return {rel: {PurePosixPath(doc).parent for doc in docs}
+            for rel, docs in rendering_pages(texts, root, partials).items()}
 
 
 # Quarto expands includes in these; a plain .md may only quote one.
@@ -468,7 +490,10 @@ def find_dead_links(
 
     A link is dead when it fails to resolve from ANY directory the file is
     rendered from (see ``render_contexts``): a subfile included by two pages
-    in different directories has to work from both. Partial files that no
+    in different directories has to work from both. A link from a ``.qmd`` or
+    ``.Rmd`` page to a file that exists but is never built (``is_partial``) is
+    dead too. A plain ``.md`` page may link one, since a README is read on
+    GitHub, where the file itself opens. Partial files that no
     rendered page includes are appended to ``skipped`` instead of checked.
     """
     if skipped is None:
@@ -481,11 +506,14 @@ def find_dead_links(
         except OSError:
             continue
     tracked = set(all_tracked or ()) | set(texts)
-    contexts = render_contexts(texts, root, partials)
+    pages = rendering_pages(texts, root, partials)
     findings = []
     ids_cache: Dict[str, Optional[Set[str]]] = {}
     for rel, text in texts.items():
-        dirs = sorted(contexts.get(rel, ()))
+        docs = pages.get(rel, set())
+        dirs = sorted({PurePosixPath(doc).parent for doc in docs})
+        built_dirs = {PurePosixPath(doc).parent for doc in docs
+                      if doc.lower().endswith(INCLUDING_EXTENSIONS)}
         if not dirs:
             # Quarto never renders a ``_``-prefixed file on its own, and with
             # no page including it there is no directory its links would be
@@ -506,8 +534,13 @@ def find_dead_links(
                         break
                     findings.append(Finding(rel, line, raw.strip(), d.as_posix()))
                     break
-                frag = fragment_of(raw) if check_fragments else None
                 key = os.path.normpath(cand.as_posix())
+                if d in built_dirs and is_partial(key, partials) and not is_external(target, externals):
+                    findings.append(Finding(
+                        rel, line, raw.strip(), d.as_posix(), never_built=True,
+                        included_by=tuple(sorted(pages.get(key, ())))))
+                    break
+                frag = fragment_of(raw) if check_fragments else None
                 if frag and PurePosixPath(key).suffix.lower() in PAGE_SOURCE_EXTENSIONS:
                     if key not in ids_cache:
                         ids_cache[key] = page_ids(key, texts, root, tracked)
@@ -668,6 +701,14 @@ def main() -> int:
             title = "Link to a missing anchor"
             detail = (f"points at #{_escape_annotation(f.fragment)}, which that page "
                       "does not define (did the anchor move to another page?)")
+        elif f.never_built:
+            title = "Link to a page that is never built"
+            shown = ", ".join(f.included_by[:MAX_PAGES_NAMED])
+            more = len(f.included_by) - MAX_PAGES_NAMED
+            remedy = (f"Link the page that includes it: {_escape_annotation(shown)}"
+                      + (f" (and {more} more)" if more > 0 else "")
+                      if shown else "No page includes it, so remove the link or build the file")
+            detail = f"is a file that Quarto never builds as a page of its own. {remedy}."
         else:
             title = "Link to a missing page"
             detail = "does not exist"
@@ -691,12 +732,12 @@ def main() -> int:
             return 1 if fail else 0
     if findings:
         print(
-            f"{len(findings)} link(s) to missing pages. Point each at the page's "
-            "current name, or remove the link. Quarto only warns about these "
+            f"{len(findings)} link(s) to missing or never-built pages. Point each at a page "
+            "the site builds, or remove the link. Quarto only warns about these "
             "('Unable to resolve link target'), so the render stays green."
         )
         return 1 if fail else 0
-    print("No links to missing pages, and no include of a file that git does not hold.")
+    print("No links to missing or never-built pages, and no include of a file that git does not hold.")
     return 0
 
 
