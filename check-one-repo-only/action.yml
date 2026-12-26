@@ -1,0 +1,42 @@
+name: Check one repo only
+description: >-
+  Diff-scoped check that flags a rule from Ezra, or a new check, Lua filter,
+  action or workflow, that a pull request puts in one repository only, and an
+  edit to one site's copy of a shared file
+  (https://github.com/Morrison-Lab/ai-config/issues/7498).
+  `repo-only: <why>` beside the rule or near the top of the file exempts it.
+  The rules are downloaded from Morrison-Lab/ai-config, where the agents'
+  hooks run the same ones. Blocking by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against. On a pull request the reusable workflow
+      passes `HEAD^1`, the base tip GitHub built the merge ref on.
+      The base commit must be in history (checkout with fetch-depth: 0).
+      With no base-ref, as on a push run, the check is skipped.
+    default: ''
+  ai-config-ref:
+    description: Branch, tag or SHA of Morrison-Lab/ai-config to take the rules from.
+    default: 'main'
+  fail:
+    description: >-
+      Fail the action on a finding (else non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check one repo only
+      shell: bash
+      env:
+        COR_BASE_REF: ${{ inputs.base-ref }}
+        COR_AI_CONFIG_REF: ${{ inputs.ai-config-ref }}
+        COR_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-one-repo-only.py"
