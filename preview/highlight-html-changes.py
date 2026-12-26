@@ -257,11 +257,11 @@ def apply_highlights_to_text(text, text_start_pos, changed_ranges):
         highlighted_text = text[overlap_start:overlap_end]
         if change_type == "replace":
             result.append(
-                f'<mark class="preview-text-changed" style="background-color: #fff3cd; color: inherit; padding: 1px 2px; border-radius: 2px;">{highlighted_text}</mark>'
+                f'<mark class="preview-text-changed">{highlighted_text}</mark>'
             )
         elif change_type == "insert":
             result.append(
-                f'<mark class="preview-text-added" style="background-color: #d1e7dd; color: inherit; padding: 1px 2px; border-radius: 2px;">{highlighted_text}</mark>'
+                f'<mark class="preview-text-added">{highlighted_text}</mark>'
             )
 
         last_end = overlap_end
@@ -474,7 +474,7 @@ def highlight_changed_elements(old_html, new_html, patterns, deadline=None):
             if tag_match:
                 open_tag, inner_content, close_tag = tag_match.groups()
                 highlighted_elem = (
-                    f'{open_tag}<mark class="preview-element-added" style="background-color: #cff4fc; color: inherit; padding: 1px 2px; border-radius: 2px;">{inner_content}</mark>{close_tag}'
+                    f'{open_tag}<mark class="preview-element-added">{inner_content}</mark>{close_tag}'
                 )
                 replacements.append((m.start(), m.end(), highlighted_elem))
 
@@ -497,19 +497,37 @@ def highlight_changed_elements(old_html, new_html, patterns, deadline=None):
     return highlighted_new_html, len(replacements), similarity, skipped
 
 
+# The backgrounds are pale in every theme, so the text on them needs a dark color
+# of its own: in a Dark theme it would otherwise stay white (gha#2815). A theme
+# colors links and code itself, so they are named too. `!important` outranks the
+# theme's own rules, whatever their selectors.
+PREVIEW_STYLE = """<style class="preview-changes-style">
+.preview-page-changes-banner { background: #f8f9fa !important; border-left: 4px solid #0d6efd; padding: 10px 15px; margin: 15px 0; border-radius: 4px; }
+mark[class^="preview-"] { padding: 1px 2px; border-radius: 2px; }
+mark.preview-text-changed { background-color: #fff3cd !important; }
+mark.preview-text-added { background-color: #d1e7dd !important; }
+mark.preview-element-added { background-color: #cff4fc !important; }
+.preview-page-changes-banner, .preview-page-changes-banner p, .preview-page-changes-banner strong,
+mark[class^="preview-"], mark[class^="preview-"] * { color: #212529 !important; }
+mark[class^="preview-"] a, mark[class^="preview-"] a *, a mark[class^="preview-"] { color: #0a4275 !important; }
+mark[class^="preview-"] code { background-color: transparent !important; }
+</style>
+"""
+
+
 def render_modified_page_banner(similarity):
     """Render the banner for a modified page with highlighting legend."""
     change_pct = max(1, int(round((1.0 - similarity) * 100)))
     return (
-        f"{PAGE_BANNER_START}\n"
-        '<div class="preview-page-changes-banner" style="background: #f8f9fa; border-left: 4px solid #0d6efd; padding: 10px 15px; margin: 15px 0; border-radius: 4px;">\n'
+        f"{PAGE_BANNER_START}\n{PREVIEW_STYLE}"
+        '<div class="preview-page-changes-banner">\n'
         '    <p style="margin: 0;">\n'
         f"        <strong>📝 Preview Changes:</strong> This page has been modified in this pull request (~{change_pct}% of content changed).\n"
         "        <br>\n"
         "        <strong>🎨 Highlighting Legend:</strong> \n"
-        '        <mark class="preview-text-changed" style="background-color: #fff3cd; color: inherit; padding: 1px 3px; border-radius: 2px;">Modified text (yellow)</mark> shows changed words/phrases, \n'
-        '        <mark class="preview-text-added" style="background-color: #d1e7dd; color: inherit; padding: 1px 3px; border-radius: 2px;">added text (green)</mark> shows new content, and \n'
-        '        <mark class="preview-element-added" style="background-color: #cff4fc; color: inherit; padding: 1px 3px; border-radius: 2px;">new sections (blue)</mark> highlight entirely new paragraphs.\n'
+        '        <mark class="preview-text-changed">Modified text (yellow)</mark> shows changed words/phrases, \n'
+        '        <mark class="preview-text-added">added text (green)</mark> shows new content, and \n'
+        '        <mark class="preview-element-added">new sections (blue)</mark> highlight entirely new paragraphs.\n'
         "    </p>\n"
         "</div>\n"
         f"{PAGE_BANNER_END}\n"
@@ -519,8 +537,8 @@ def render_modified_page_banner(similarity):
 def render_new_page_banner():
     """Render the banner for a new page."""
     return (
-        f"{PAGE_BANNER_START}\n"
-        '<div class="preview-page-changes-banner" style="background: #f8f9fa; border-left: 4px solid #0d6efd; padding: 10px 15px; margin: 15px 0; border-radius: 4px;">\n'
+        f"{PAGE_BANNER_START}\n{PREVIEW_STYLE}"
+        '<div class="preview-page-changes-banner">\n'
         '    <p style="margin: 0;">\n'
         "        <strong>📝 Preview:</strong> This is a new page added in this pull request.\n"
         "    </p>\n"
