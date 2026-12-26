@@ -261,6 +261,15 @@ on:
           should land in a subdirectory the site references.
         type: string
         default: ''
+      require-pre-render-artifact:
+        description: >-
+          Fail the build when pre-render-artifact cannot be downloaded, so the
+          published site stays as it is. By default the site is rendered and
+          deployed without the artifact's files, and the deploy removes the
+          published copies of them (gha#2839). No effect without
+          pre-render-artifact.
+        type: boolean
+        default: false
       deploy:
         description: Deploy the rendered site to the gh-pages branch. Set false to render only (e.g. a build check); the caller still grants contents:write, since the deploy job is part of the workflow.
         type: boolean
@@ -398,10 +407,12 @@ jobs:
           submodules-token: ${{ secrets.SUBMODULES_TOKEN }}
 
       - name: Download pre-render artifact
-        # Best-effort: a caller's optional asset-builder job may have failed or
-        # produced nothing; the site still renders (with fallbacks) without it.
+        # Best-effort by default: a caller's optional asset-builder job may have
+        # failed or produced nothing; the site still renders (with fallbacks)
+        # without it. The deploy then removes the published copies of the files,
+        # so a caller that needs them sets require-pre-render-artifact (gha#2839).
         if: inputs.pre-render-artifact != ''
-        continue-on-error: true
+        continue-on-error: ${{ !inputs.require-pre-render-artifact }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: ${{ inputs.pre-render-artifact }}

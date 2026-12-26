@@ -53,6 +53,7 @@ EXPECTED_WORKFLOW_INPUTS = EXPECTED_COMPOSITE_INPUTS + (
     "checkout-submodules",
     "pre-render-artifact",
     "pre-render-artifact-path",
+    "require-pre-render-artifact",
     "deploy",
 )
 
@@ -126,6 +127,17 @@ def check_quarto_publish(
         for guard in guards:
             if guard not in value:
                 errors.append(f"quarto-publish.yml: {key} applies CI_CLUSTER_RENDER without {guard}")
+
+    # A failed artifact download stays green unless the caller asks otherwise,
+    # and a failed build must deploy nothing (gha#2839).
+    fetch = next((s for s in jobs.get("build", {}).get("steps", [])
+                  if s.get("name") == "Download pre-render artifact"), {})
+    if fetch.get("continue-on-error") != "${{ !inputs.require-pre-render-artifact }}":
+        errors.append("quarto-publish.yml: the pre-render download must fail only with require-pre-render-artifact")
+    if wf_inputs.get("require-pre-render-artifact", {}).get("default") is not False:
+        errors.append("quarto-publish.yml: require-pre-render-artifact must default to false")
+    if "needs.build.result == 'success'" not in str(jobs.get("deploy", {}).get("if", "")):
+        errors.append("quarto-publish.yml: deploy must run only after a successful build")
 
     # 3. Check default agreement for setup-julia and julia-version
     if (
@@ -465,6 +477,23 @@ def run_self_test() -> int:
     baseline_workflow = DEFAULT_WORKFLOW.read_text(encoding="utf-8")
 
     mutations = [
+        (
+            "ignore a failed pre-render download whatever the caller asks",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace(
+                "continue-on-error: ${{ !inputs.require-pre-render-artifact }}",
+                "continue-on-error: true",
+            ),
+        ),
+        (
+            "deploy after a failed build",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            baseline_workflow.replace("needs.build.result == 'success' && ", ""),
+        ),
         (
             "drop the private-repository guard from cluster-render",
             DEFAULT_COMPOSITE,

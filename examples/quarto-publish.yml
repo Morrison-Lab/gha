@@ -74,6 +74,7 @@ jobs:
     #   checkout-submodules: true
     #   pre-render-artifact: demo-media       # inject a prior job's artifact before render
     #   pre-render-artifact-path: website/media
+    #   require-pre-render-artifact: true     # fail, and deploy nothing, when that download fails
     #   deploy: false           # render only (e.g. a build check); skips the gh-pages push
     #                           # (still grant contents: write — the deploy job is declared)
     # secrets:
