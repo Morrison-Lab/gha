@@ -19,7 +19,8 @@ Two findings, each reported for a figure that holds a line the diff adds:
 
 What counts as a figure: a div or image labelled ``{#fig-id}``, or a code chunk
 with ``#| label: fig-id``. A figure inside a code fence, an HTML comment or a
-blockquote is not counted.
+blockquote is not counted, nor is a chunk the page shows instead of running
+(one inside a longer fence, or opened with ``{{r}}``).
 
 ``<!-- figure-placement: allow -->`` on the figure's own line or inside its
 div exempts it from both findings.
@@ -90,6 +91,8 @@ DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
 
 FIG_ID_RE = re.compile(r"\{[^}]*#(fig-[\w:.-]+)")
+# A chunk Quarto runs opens with `{r}`; `{{r}}` and `{.r}` only show code.
+RUN_CHUNK_RE = re.compile(r"^\s*\{[A-Za-z]")
 CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*(fig-[\w:.-]+)")
 OWNER_RE = re.compile(r"#(?:exm|exr|sol)-")
 ALLOW_RE = re.compile(r"<!--\s*figure-placement:\s*allow(?:\s*:.*?)?\s*-->")
@@ -121,6 +124,7 @@ def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str], List[int]]:
     The prose is the page text with the figures' own lines, code blocks, code
     spans and comments blanked, since none of them cites a figure."""
     fence: Optional[Tuple[str, int, int, Optional[str]]] = None
+    runs = False
     in_comment = False
     stack: List[Tuple[int, str, Optional[str]]] = []
     closed_owner: Dict[int, bool] = {}
@@ -137,7 +141,7 @@ def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str], List[int]]:
                 raw, in_comment = shown, opens
         m = ods.FENCE_RE.match(raw)
         if fence is not None:
-            if fence[3] is None:
+            if runs and fence[3] is None:
                 lab = CHUNK_LABEL_RE.match(raw)
                 if lab:
                     fence = (fence[0], fence[1], fence[2], lab.group(1))
@@ -150,6 +154,7 @@ def scan_figures(lines: List[str]) -> Tuple[List[Figure], List[str], List[int]]:
             continue
         if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
             fence = (m.group(1)[0], len(m.group(1)), idx + 1, None)
+            runs = bool(RUN_CHUNK_RE.match(m.group(2)))
             continue
         prose[idx] = mdmask.mask_code_spans(raw)
         if not raw.strip():
