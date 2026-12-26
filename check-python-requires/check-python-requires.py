@@ -300,12 +300,15 @@ def added_lines(base_ref: str, globs: List[str]) -> Optional[Dict[str, Set[int]]
 
 
 def local_modules(tracked: List[str]) -> Set[str]:
-    """The names a chunk can import from the repository's own Python files."""
+    """The names a chunk can import from the repository's own Python files.
+
+    Those are each script's name, and the folder that holds it directly.
+    """
     names = set()
     for path in tracked:
-        parts = path.split("/")
-        names.add(parts[-1][:-len(".py")])
-        names.update(parts[:-1])
+        folder, _, script = path.rpartition("/")
+        names.add(script[:-len(".py")])
+        names.add(folder.rpartition("/")[2])
     return names
 
 

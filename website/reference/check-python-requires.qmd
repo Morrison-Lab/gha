@@ -85,7 +85,7 @@ found no missing package on 2026-12-26.
 | `provided`       | string  | `'numpy'` | Space-separated packages that every page's Python has without asking. Name them all when a requirements file or an image installs the site's packages. |
 | `fail`           | boolean | `true`  | Fail the workflow when such an import is found. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
-| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `python-version` | string  | `'3.x'` | Python version to set up, 3.10 or later. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
 
 ## Permissions

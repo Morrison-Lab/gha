@@ -164,6 +164,11 @@ def test_imports_that_need_no_package(repo, monkeypatch, capsys, line):
     assert scan(monkeypatch, capsys)[0] == 0
 
 
+def test_a_folder_above_a_scripts_folder_is_no_module(repo, monkeypatch, capsys):
+    repo(page_DOT_qmd=SETUP + "```{python}\nimport torch\n```\n", torch__tools__fit_DOT_py="")
+    assert scan(monkeypatch, capsys)[0] == 1
+
+
 def test_the_allow_comment_needs_a_reason(repo, monkeypatch, capsys):
     repo(page_DOT_qmd=SETUP + "```{python}\nimport torch  # check-python-requires: allow:\n```\n")
     assert scan(monkeypatch, capsys)[0] == 1

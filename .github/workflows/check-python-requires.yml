@@ -11,7 +11,7 @@ on:
         type: string
         default: ''
       python-version:
-        description: Python version to set up.
+        description: Python version to set up, 3.10 or later.
         type: string
         default: '3.x'
       whole-tree:
