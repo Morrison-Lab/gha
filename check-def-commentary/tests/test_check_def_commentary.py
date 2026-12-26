@@ -178,9 +178,18 @@ def test_the_source_credit_callout_is_fine(credit):
     assert hits(f"::: {{#def-a}}\nA term is a word.\n\n{credit}\n:::") == []
 
 
-def test_a_callout_that_only_mentions_a_source_is_flagged():
-    text = "::: {#def-a}\n::: {.callout-note}\n#### Sources of error\nB.\n:::\n:::"
-    assert hits(text) == [(2, "callout-note")]
+@pytest.mark.parametrize("opener, phrase", [
+    ("{.callout-note}\n#### Sources of error", "callout-note"),
+    ("{.callout-note}\n#### Source code", "callout-note"),
+    ('{.callout-note title="Source code"}', "callout-note"),
+    ("{.callout-warning}\n#### Source", "callout-warning"),
+])
+def test_a_callout_that_is_not_the_source_credit_is_flagged(opener, phrase):
+    assert hits(f"::: {{#def-a}}\n::: {opener}\nB.\n:::\n:::") == [(2, phrase)]
+
+
+def test_an_unbraced_callout_class_is_flagged():
+    assert hits("::: {#thm-a}\n::: callout-note\nB.\n:::\n:::") == [(2, "callout-note")]
 
 
 def test_theorem_inside_a_callout_is_fine():
@@ -297,6 +306,16 @@ def test_moving_a_theorem_with_its_note_is_exempt(repo):
     (repo / "b.qmd").write_text("Text.\n")
     (repo / "c.qmd").write_text("Other.\n\n" + block)
     assert _found(repo) == []
+
+
+def test_restoring_a_theorem_from_an_ignored_file_is_flagged(repo):
+    block = "::: {#thm-b}\nA.\n" + NOTE + ":::\n"
+    _commit(repo, outtake=block + "Kept.\n")
+    (repo / "outtake.qmd").write_text("Kept.\n")
+    (repo / "live.qmd").write_text(block)
+    _git(repo, "add", "-A")
+    report = dcm.run_check("HEAD", ["*.qmd"], dcm.compile_ignores(["outtake.qmd"]), False)
+    assert [(p, f.line) for p, f in report.findings] == [("live.qmd", 3)]
 
 
 def test_a_second_note_in_the_same_theorem_is_flagged(repo):

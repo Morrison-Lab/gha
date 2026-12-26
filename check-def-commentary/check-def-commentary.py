@@ -99,8 +99,8 @@ COMMENTARY_RE = re.compile(r"(?:^\s*|(?<=[.!?])\s+)(" + STARTERS + r")\b")
 
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
-SOURCE_TITLE_RE = re.compile(r"^\s*#+\s+Source\b|\btitle=[\"']Source\b")
-CALLOUT_RE = re.compile(r"\.(callout-(?:note|warning|caution|important))\b")
+SOURCE_TITLE_RE = re.compile(r"^\s*#+\s+Source\s*(?::|\{|$)|\btitle=[\"']Source\s*[:\"']")
+CALLOUT_RE = re.compile(r"(?:\.|^)(callout-(?:note|warning|caution|important))\b")
 # Divs that hold one statement or example, so commentary goes after them.
 HOLDER_RE = re.compile(r"#((def|thm|lem|cor|prp|cnj|exm)-[\w-]*)")
 # Divs that own the callouts inside them, even when nested in a holder.
@@ -142,7 +142,9 @@ def open_div(attrs: str, parent: Div) -> Div:
 
 
 def is_source_credit(attrs: str, following: List[str]) -> bool:
-    """True for the callout titled "Source" that credits adapted material."""
+    """True for the note titled "Source" that credits adapted material."""
+    if "callout-note" not in attrs:
+        return False
     first = next((text for text in following if text.strip()), "")
     return bool(SOURCE_TITLE_RE.search(attrs) or SOURCE_TITLE_RE.match(first))
 
@@ -221,7 +223,8 @@ def nested_callouts(findings: List[Finding]) -> List[Tuple[str, str]]:
     return [(f.holder_id, f.phrase) for f in findings if f.holder]
 
 
-def base_callouts(base: str, globs: List[str]) -> Optional["Counter[Tuple[str, str]]"]:
+def base_callouts(base: str, globs: List[str],
+                  ignores: List["re.Pattern[str]"]) -> Optional["Counter[Tuple[str, str]]"]:
     """The nested callouts the changed files already held at ``base``."""
     paths = diffscope.git_paths(["diff", "--name-only", "--no-renames",
                                  "--diff-filter=MD", base, "--", *globs])
@@ -229,6 +232,8 @@ def base_callouts(base: str, globs: List[str]) -> Optional["Counter[Tuple[str, s
         return None
     known: "Counter[Tuple[str, str]]" = Counter()
     for rel in paths:
+        if diffscope.ignored(rel, ignores):
+            continue
         text = diffscope.run_git(["show", f"{base}:{rel}"])
         if text is not None:
             known.update(nested_callouts(scan_definitions(text.splitlines())))
@@ -257,7 +262,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                                   base.strip(), "--", *globs])
         if diff is None:
             return Report([], 0, True)
-        before = base_callouts(base.strip(), globs)
+        before = base_callouts(base.strip(), globs, ignores)
         if before is None:
             return Report([], 0, True)
         known = before
