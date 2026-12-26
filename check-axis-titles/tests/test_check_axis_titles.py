@@ -120,6 +120,7 @@ def test_not_a_bare_plotly_axis_title(code):
     'layout(scene = list(xaxis = list(title = "Horsepower")))',
     'ld3_xaxis <- list(title = "Horsepower")',
     'axis_x <- list(title = "Horsepower")',
+    'cf_xaxis_sf <- list(title = "Horsepower")',
     'layout(xaxis2 = list(title = "Horsepower"))',
     "layout(yaxis = list(range = c(0, 1), title = 'Horsepower'))",
     'layout(\n  xaxis = list(\n    title = "Horsepower"\n  )\n)',

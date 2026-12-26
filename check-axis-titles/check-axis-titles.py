@@ -131,8 +131,9 @@ TITLE_ARG_RE = re.compile(
 )
 # A title given directly as a string, not inside list(text = ...).
 BARE_TITLE_RE = re.compile(r"(?<![\w.])title\s*=\s*" + STR)
-# The name such a list is given to: xaxis, yaxis2, ld3_zaxis, or axis_x, but not axis_theme.
-R_AXIS_LIST_RE = re.compile(r"axis\d*(?:_[xyz])?\s*(?:=|<<?-)\s*list\($")
+# The name such a list is given to: xaxis, yaxis2, ld3_zaxis, xaxis_ly, or axis_x,
+# but not axis_theme.
+R_AXIS_LIST_RE = re.compile(r"(?:[xyz]axis\w*|axis\d*(?:_[xyz])?)\s*(?:=|<<?-)\s*list\($")
 SPAN_STARTS = [
     (re.compile(r"\blabs\("), LABS_ARG_RE),
     # An argument, or a variable passed to layout() later (gha#2237).
