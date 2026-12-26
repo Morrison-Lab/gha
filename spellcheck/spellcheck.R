@@ -46,8 +46,10 @@ without_commands <- function(expr) {
   expr
 }
 
-# Handle exclusions by temporarily moving matching files out of the package root
-temp_backup_dir <- tempfile("spellcheck_exclude_")
+# Handle exclusions by moving matching files to a hidden directory in the
+# package, which {spelling} does not read. The system's temporary directory can
+# be on another file system, where R cannot rename a file to (gha#2941).
+backup_dir <- tempfile(".spellcheck_exclude_", tmpdir = pkg_path)
 excluded_files <- character()
 
 if (nzchar(raw_exclude)) {
@@ -57,40 +59,39 @@ if (nzchar(raw_exclude)) {
   for (pat in patterns) {
     full_pat <- if (pkg_path == ".") pat else file.path(pkg_path, pat)
     matches <- Sys.glob(full_pat)
+    # `.*` also matches the directory itself and its parent.
+    matches <- matches[!basename(matches) %in% setdiff(c(".", ".."), basename(pat))]
     excluded_files <- union(excluded_files, matches)
   }
 }
 
-# Ensure restoration of excluded files
-restore_exclusions <- function() {
-  if (length(excluded_files) > 0 && dir.exists(temp_backup_dir)) {
-    for (f in excluded_files) {
-      dest <- file.path(temp_backup_dir, f)
-      if (file.exists(dest)) {
-        dir.create(dirname(f), recursive = TRUE, showWarnings = FALSE)
-        file.rename(dest, f)
-      }
-    }
-    unlink(temp_backup_dir, recursive = TRUE)
+backups <- file.path(backup_dir, seq_along(excluded_files))
+
+move_or_stop <- function(from, to) {
+  if (!file.rename(from, to)) stop("Could not move '", from, "' to '", to, "'.")
+}
+
+exclude_files <- function() {
+  if (length(excluded_files) > 0) dir.create(backup_dir)
+  for (i in seq_along(excluded_files)) {
+    f <- excluded_files[[i]]
+    # Skip a file that went with its directory, but not a link whose target went.
+    if (file.exists(f) || isTRUE(Sys.readlink(f) != "")) move_or_stop(f, backups[[i]])
   }
+}
+
+# Undo the moves, last one first, so that a directory is back before a file
+# that was taken out of it. A failure leaves the rest in the backup directory.
+restore_exclusions <- function() {
+  moved <- basename(backups) %in% list.files(backup_dir)
+  for (i in rev(which(moved))) move_or_stop(backups[[i]], excluded_files[[i]])
+  unlink(backup_dir, recursive = TRUE, expand = FALSE)
 }
 
 finish <- function(status) {
   without_commands(restore_exclusions())
   quit(save = "no", status = status, runLast = FALSE)
 }
-
-# A move that fails warns with the file's name.
-without_commands(if (length(excluded_files) > 0) {
-  dir.create(temp_backup_dir, recursive = TRUE, showWarnings = FALSE)
-  for (f in excluded_files) {
-    if (file.exists(f)) {
-      dest <- file.path(temp_backup_dir, f)
-      dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-      file.rename(f, dest)
-    }
-  }
-})
 
 # Escape the message of a workflow command. `%` goes first.
 escape_message <- function(text) {
@@ -101,7 +102,10 @@ escape_message <- function(text) {
 
 # Run spell check with error recovery to ensure restoration
 words <- without_commands(tryCatch(
-  spelling::spell_check_package(pkg = pkg_path),
+  {
+    exclude_files()
+    spelling::spell_check_package(pkg = pkg_path)
+  },
   error = function(e) {
     restore_exclusions()
     stop(e)

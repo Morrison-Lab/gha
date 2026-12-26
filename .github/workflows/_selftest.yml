@@ -4665,6 +4665,9 @@ jobs:
       - name: Test names that hold a workflow command
         shell: bash
         run: bash spellcheck/tests/test-command-names.sh
+      - name: Test that excluded files are skipped and put back (gha#2941)
+        shell: bash
+        run: bash spellcheck/tests/test-exclude.sh
   # check-extra is brand new, so (like test-coverage/spellcheck above) it
   # isn't at the released `@v2` tag its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-extra@v3` step resolves against yet.

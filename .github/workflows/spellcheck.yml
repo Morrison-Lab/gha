@@ -10,8 +10,8 @@ on:
       exclude:
         description: >-
           Comma-separated files or folders to exclude from the spellcheck.
-          Accepts globs. Excluded files are temporarily staged out of the package
-          tree during check and restored automatically on exit.
+          Accepts globs. Excluded files are moved to a hidden directory in the
+          package during the check and put back at the end.
         type: string
         default: ''
       fail:

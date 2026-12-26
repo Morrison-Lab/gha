@@ -107,8 +107,9 @@ vignette *sources* and never renders them.
 `spellcheck` directly invokes `spelling::spell_check_package()`, providing:
 
 - **Safe file exclusion**: Excluded files matching glob patterns are
-  temporarily staged out of the package root during analysis and restored
-  unconditionally on exit (resolving [gha#556](https://github.com/Morrison-Lab/gha/issues/556)).
+  moved to a hidden directory in the package, `.spellcheck_exclude_*`,
+  during the check and put back at the end
+  (resolving [gha#556](https://github.com/Morrison-Lab/gha/issues/556)).
 - **Consistent exit codes**: When misspellings are found, the step exits with
   code `1` under `fail: 'true'` or `0` under `fail: 'false'` (with GitHub
   Actions warning annotations for each finding), avoiding modulo-256 process exit
