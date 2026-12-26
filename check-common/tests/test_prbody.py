@@ -53,6 +53,19 @@ def test_reads_the_current_body(api):
     assert api.seen == [("/repos/o/r/pulls/7", "Bearer job-token")]
 
 
+def test_a_dispatched_run_reads_the_pull_request_its_input_names(api):
+    api.event.write_text(json.dumps({"inputs": {"pr_number": "7"}}))
+    assert prbody.current_body("") == "current"
+    assert api.seen == [("/repos/o/r/pulls/7", "Bearer job-token")]
+
+
+@pytest.mark.parametrize("event", [{"inputs": None}, {"inputs": {"pr_number": ""}}])
+def test_a_dispatched_run_that_names_no_pull_request_makes_no_request(api, event):
+    api.event.write_text(json.dumps(event))
+    assert prbody.current_body("old") == "old"
+    assert api.seen == []
+
+
 def test_an_emptied_body_is_empty_not_the_old_one(api):
     api.reply = (200, json.dumps({"body": None}))
     assert prbody.current_body("old") == ""
