@@ -281,8 +281,19 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.dispatch-release-tag }}
         run: |
-          git worktree add --detach stable-source "refs/tags/$RELEASE_TAG"
-          git -C stable-source submodule update --init --recursive
+          # Git prints the subject of the tagged commit and the path of each
+          # submodule. Either can hold a workflow command, so GitHub ignores
+          # commands until git ends (gha#2948).
+          status=0
+          stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::${stop_token:?no random token}"
+          { git worktree add --detach stable-source "refs/tags/$RELEASE_TAG" &&
+            git -C stable-source submodule update --init --recursive; } 2>&1 || status=$?
+          printf '\n::%s::\n' "$stop_token"
+          if [ "$status" != 0 ]; then
+            echo "::error::Could not check out the release tag; see the git output above."
+            exit "$status"
+          fi
           echo "DOCS_SOURCE_DIR=stable-source" >> "$GITHUB_ENV"
 
       - name: Set up Quarto

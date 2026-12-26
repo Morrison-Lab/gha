@@ -61,11 +61,22 @@ jobs:
         run: |
           set -euo pipefail
           old=$(git -C "$SUBMODULE_PATH" rev-parse HEAD)
+          # Git prints the subject of the commit it checks out, and the path of
+          # each submodule. Either can hold a workflow command, so GitHub
+          # ignores commands until git ends (gha#2948).
+          status=0
+          stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::${stop_token:?no random token}"
           if [ -n "$REMOTE_BRANCH" ]; then
-            git -C "$SUBMODULE_PATH" fetch --depth 1 origin "$REMOTE_BRANCH"
-            git -C "$SUBMODULE_PATH" checkout --detach FETCH_HEAD
+            { git -C "$SUBMODULE_PATH" fetch --depth 1 origin "$REMOTE_BRANCH" &&
+              git -C "$SUBMODULE_PATH" checkout --detach FETCH_HEAD; } 2>&1 || status=$?
           else
-            git submodule update --remote --depth 1 "$SUBMODULE_PATH"
+            git submodule update --remote --depth 1 "$SUBMODULE_PATH" 2>&1 || status=$?
+          fi
+          printf '\n::%s::\n' "$stop_token"
+          if [ "$status" != 0 ]; then
+            echo "::error::Could not update the submodule; see the git output above."
+            exit "$status"
           fi
           new=$(git -C "$SUBMODULE_PATH" rev-parse HEAD)
           echo "old=${old}" >> "$GITHUB_OUTPUT"

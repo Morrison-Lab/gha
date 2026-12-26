@@ -102,11 +102,14 @@ runs:
         # report-gemini-failure -- see that file for why (gha#380 review
         # finding 3).
         FENCE_TRUNCATE_SCRIPT: ${{ github.action_path }}/../../workflows/scripts/fence-and-truncate.sh
+        COMMAND_NAMES: ${{ github.action_path }}/../../../check-common/command_names.sh
       run: |
         set -euo pipefail
 
         # shellcheck source=../../workflows/scripts/fence-and-truncate.sh
         source "$FENCE_TRUNCATE_SCRIPT"
+        # shellcheck source=../../../check-common/command_names.sh
+        source "$COMMAND_NAMES"
 
         # No log means the calling step failed BEFORE its push ran -- the
         # auto-commit sweep, or the fork lookup. There is no rejection to
@@ -169,6 +172,10 @@ runs:
         # first-match chain: a push that both edits a workflow file and
         # carries a secret classifies as `workflows-permission`, and a
         # kind-keyed gate would have published the secret (round 5).
+        #
+        # The patch holds file names and lines of files, and git's warnings
+        # hold names. Any of them can be a workflow command, so GitHub ignores
+        # commands while they are printed (gha#2948).
         patch=''
         patch_err="$(mktemp)"
         if [[ "$withhold_patch" == "true" ]]; then
@@ -176,13 +183,15 @@ runs:
         elif [[ -n "$BASELINE_SHA" ]]; then
           if patch="$(git format-patch --stdout "${BASELINE_SHA}..${WORK_REF}" 2>"$patch_err")"; then
             if [[ -s "$patch_err" ]]; then
-              echo "::warning::git format-patch warned: $(cat "$patch_err")"
+              echo "::warning::git format-patch warned; its messages follow in the log."
+              without_commands cat "$patch_err"
             fi
             echo "::group::Patch of the commits that could not be pushed"
-            printf '%s\n' "$patch"
+            without_commands printf '%s\n' "$patch"
             echo "::endgroup::"
           else
-            echo "::warning::Could not generate a patch over ${BASELINE_SHA}..${WORK_REF}: $(cat "$patch_err")"
+            echo "::warning::Could not generate a patch over ${BASELINE_SHA}..${WORK_REF}; git's messages follow in the log."
+            without_commands cat "$patch_err"
             patch=''
           fi
         fi
