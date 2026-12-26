@@ -104,6 +104,20 @@ EOF
   exit 0
 fi
 
+# The run step records 127 when the install left no CLI to run, and a shell gives
+# the same code for a CLI that cannot start (gha#2985).
+if [[ "$exit_code" -eq 127 ]]; then
+  echo 'kind=failed'
+  echo 'headline=OpenCode review failed: the OpenCode CLI could not be installed or started.'
+  echo
+  cat <<'EOF'
+No review ran, and nothing here is about the pull request. The CLI is
+downloaded at the start of each run, so this is most often a failed or slow
+download. The job log has each try's error; re-run the failed jobs later.
+EOF
+  exit 0
+fi
+
 echo "kind=failed"
 echo "headline=OpenCode review failed: the CLI exited ${exit_code} without completing the review."
 echo

@@ -640,10 +640,14 @@ jobs:
               oc_home="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-home.XXXXXX")"
               # Either download, the installer's or the CLI's that it makes, can
               # get a 503, so the whole install is tried again (gha#2933).
+              # Each try has a time limit: a download that hangs until the job's
+              # own timeout ends the job `cancelled`, which require-review skips
+              # (gha#2985). Five tries at their limits take under 15 minutes.
               cli="$oc_home/.opencode/bin/opencode"
               for try in 1 2 3 4 5; do
-                if curl -fsSL -o "$oc_home/install.sh" https://opencode.ai/install; then
-                  HOME="$oc_home" bash "$oc_home/install.sh" --version "$OPENCODE_VERSION" || true
+                if curl -fsSL --connect-timeout 10 --max-time 30 -o "$oc_home/install.sh" https://opencode.ai/install; then
+                  HOME="$oc_home" timeout --kill-after=10 "${INSTALL_LIMIT_SECONDS:-120}" \
+                    bash "$oc_home/install.sh" --version "$OPENCODE_VERSION" || true
                 fi
                 if [[ -x "$cli" || "$try" -eq 5 ]]; then
                   break

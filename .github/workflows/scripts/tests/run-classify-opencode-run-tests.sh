@@ -64,7 +64,8 @@ assert_case 0 0 'failed' 'produced no review'
 
 # --- non-zero exits ------------------------------------------------------
 assert_case 1 0 'failed' 'exited 1'
-assert_case 127 0 'failed' 'exited 127'
+# gha#2985: 127 means no CLI, so the headline names the install.
+assert_case 127 0 'failed' 'could not be installed or started' 'exited'
 # Output present but exit non-zero: still a failure -- an incomplete run's
 # stdout is unreliable and is surfaced in the comment body, not trusted.
 assert_case 1 9999 'failed' 'exited 1'
