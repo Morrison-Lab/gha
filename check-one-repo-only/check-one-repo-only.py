@@ -41,7 +41,7 @@ _DEFAULT_FAIL = True
 RULES_URL = "https://raw.githubusercontent.com/Morrison-Lab/ai-config/main/scripts/lib/one_repo.py"
 ATTEMPTS = 4
 # What the rules need to run git; the job's tokens stay out.
-KEPT_ENV = ("PATH", "HOME", "LANG", "TMPDIR")
+KEPT_ENV = ("PATH", "HOME", "LANG", "TMPDIR", "LD_LIBRARY_PATH")
 
 
 def download_rules() -> bytes:

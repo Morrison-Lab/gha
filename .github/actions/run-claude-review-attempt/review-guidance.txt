@@ -32,8 +32,8 @@ filter, qwt for site scaffolding. A link to the shared copy
 settles the finding. Judge a `repo-only:` reason yourself:
 "only this site needs it" with nothing about why is not a reason.
 When this diff fixes a mistake, also ask whether the check or
-rule that let it through should have stopped it, and flag a fix
-that leaves the same mistake possible elsewhere.
+rule that let it through should have stopped it. Ask for an
+issue, not a wider diff, for old content with the same mistake.
 Do not flag an addition made in its shared home, course
 content, data, or an assessment.
 

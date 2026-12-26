@@ -3,11 +3,12 @@
 ## Design
 
 - `check-one-repo-only/` (Python, stdlib only, ai-config#7498) flags what a pull request puts in one repository only although others need it.
-  It came from pds#707 (Ezra, 2026-12-26): the rule to link by id alone, and the check for it, were in lds only, so pds repeated the mistake a month later.
+  It came from pds#707 (Ezra, 2026-12-25 Pacific time): the rule to link by id alone, and the check for it, were in lds only, so pds repeated the mistake a month later.
 - The rules are in ai-config's `scripts/lib/one_repo.py`, because the agents' hooks run them offline.
   A copy here would drift, so the script downloads that file at run time.
   A change to the rules therefore reaches every caller when it merges to ai-config's `main`, with no tag slide.
-- The downloaded script runs with only `PATH`, `HOME`, `LANG`, and `TMPDIR` set, so a mistake on ai-config's `main` cannot read a caller's token.
+- The downloaded script runs with only the few variables in `KEPT_ENV` set, so the job's tokens are not in its environment.
+  It is still our own code with the job's rights, as every bundled check is: the checkout keeps a read-only token in the git config.
   The branch is fixed, since an input naming one could point the download at another repository.
 - A failed download fails the check.
   A pass that checked nothing would hide the gap this check exists to close.
