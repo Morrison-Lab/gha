@@ -82,4 +82,25 @@ git -C "$repo2" update-index --add --cacheinfo "160000,$sha2,macros"
 check "a sibling sharing the submodule's prefix is kept" \
   "./macros-extra/keep.bib" "$(listing "$repo2")"
 
+# git quotes these names in a plain listing, and some hold characters that
+# `find -path` would read as a pattern (gha#2921). The plain `ab` and `cXd`
+# directories match the unescaped patterns, so their files must stay listed.
+repo3="$work/repo3"
+mkdir -p "$repo3/ab" "$repo3/cXd"
+git -C "$repo3" init -q
+echo '@book{h, title={H}}' > "$repo3/ab/keep.bib"
+echo '@book{i, title={I}}' > "$repo3/cXd/keep.bib"
+git -C "$repo3" add ab cXd
+git -C "$repo3" -c user.email=t@example.invalid -c user.name=t commit -q -m x # phi-allow
+sha3="$(git -C "$repo3" rev-parse HEAD)"
+# `zz` comes right after a name that ends in a partial UTF-8 character.
+for name in 'été' 'a[b]' 'a\b' 'c?d' 'c*d' 'say "hi"' $'a\tb' $'y\xe9' 'zz'; do
+  mkdir "$repo3/$name"
+  echo '@book{j, title={J}}' > "$repo3/$name/skip.bib"
+  printf '160000 %s\t%s\0' "$sha3" "$name" |
+    git -C "$repo3" update-index -z --index-info
+done
+check "submodules with unusual names are skipped, and only those" \
+  "./ab/keep.bib,./cXd/keep.bib" "$(LC_ALL=C.UTF-8 listing "$repo3")"
+
 exit "$fail"

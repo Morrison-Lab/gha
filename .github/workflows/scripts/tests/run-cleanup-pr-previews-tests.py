@@ -282,6 +282,13 @@ class TestStagePublishedTree(unittest.TestCase):
             sha = self.git(sub, "rev-parse", "HEAD").strip()
             self.git(repo, "add", "index.html", "pr-preview")
             self.git(repo, "update-index", "--add", "--cacheinfo", f"160000,{sha},latex-macros")
+            # Names that git puts in quotation marks in a plain listing (gha#2921).
+            # A checkout makes an empty folder for each one; without the folder,
+            # `git add -u` would already drop the entry.
+            # "zz" comes right after a name that ends in a partial UTF-8 character.
+            for name in ("été", 'say "hi"', "a\tb", "two words", os.fsdecode(b"y\xe9"), "zz"):
+                (repo / name).mkdir()
+                self.git(repo, "update-index", "--add", "--cacheinfo", f"160000,{sha},{name}")
             self.git(repo, *env_args, "commit", "-qm", "pages")
             # An untracked nested repository left by an earlier job in the workdir.
             leftover = repo / "latex-macros"
@@ -297,8 +304,10 @@ class TestStagePublishedTree(unittest.TestCase):
             proc = subprocess.run(
                 ["bash", "-euo", "pipefail", "-c", func + "\nstage_published_tree\n"],
                 cwd=repo,
+                env={**os.environ, "LC_ALL": "C.UTF-8"},
                 capture_output=True,
                 text=True,
+                errors="surrogateescape",
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             staged = self.git(repo, "ls-files", "--stage")

@@ -175,10 +175,15 @@ def clean_environment() -> dict[str, str]:
     return {name: value for name, value in os.environ.items() if name not in local.stdout.split()}
 
 
-def git(repo: Path, *args: str) -> str:
-    """Run git in ``repo``, with no hooks, and return its output."""
+def git(repo: Path, *args: str, errors: str = "backslashreplace") -> str:
+    """Run git in ``repo``, with no hooks, and return its output.
+
+    ``errors`` says how to decode a byte that is not UTF-8. The default can be
+    printed, and ``surrogateescape`` gives a path that can be opened.
+    """
     done = subprocess.run(["git", "-C", str(repo), "-c", f"core.hooksPath={os.devnull}", *args],
-                          capture_output=True, text=True, check=False, env={**clean_environment(), **IDENTITY})
+                          capture_output=True, encoding="utf-8", errors=errors, check=False,
+                          env={**clean_environment(), **IDENTITY})
     if done.returncode:
         raise rcc.ConfigError(f"git {' '.join(args)}: {(done.stderr or done.stdout).strip()}")
     return done.stdout.strip()
@@ -186,17 +191,19 @@ def git(repo: Path, *args: str) -> str:
 
 def link_submodules(source: Path, target: Path) -> None:
     """Show ``source``'s checked-out submodules in the worktree ``target``."""
-    for line in git(target, "ls-files", "--stage").splitlines():
-        meta, _, path = line.partition("\t")
+    # -z: without it, git puts quotation marks around some names (#2921).
+    for entry in git(target, "ls-files", "--stage", "-z", errors="surrogateescape").split("\0"):
+        meta, _, path = entry.partition("\t")
         if not meta.startswith("160000"):
             continue
         folder = target / path
+        shown = os.fsencode(path).decode("utf-8", "backslashreplace")
         folder.mkdir(parents=True, exist_ok=True)
         if not (source / path / ".git").exists():
-            print(f"Submodule {path} is not checked out, so a check that reads it skips.")
+            print(f"Submodule {shown} is not checked out, so a check that reads it skips.")
             continue
         if git(source / path, "rev-parse", "HEAD") != meta.split()[1]:
-            print(f"Submodule {path} is not at the commit the merge pins; update it to match CI.")
+            print(f"Submodule {shown} is not at the commit the merge pins; update it to match CI.")
         for child in (source / path).iterdir():
             if child.name != ".git":
                 (folder / child.name).symlink_to(child)

@@ -23,10 +23,15 @@ cd "$root"
 prune=()
 if [ "${INCLUDE_SUBMODULES:-false}" != "true" ] \
   && git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    prune+=(-path "./$path" -prune -o)
-  done < <(git ls-files --stage | awk -F'\t' '/^160000 /{print $2}')
+  # -z: without it, git puts quotation marks around some names (#2921).
+  # `find -path` reads a pattern, so escape the characters special in one.
+  # LC_ALL=C: in a UTF-8 locale, a name that ends in a partial character makes
+  # bash read past the end of the entry and lose the next one.
+  while LC_ALL=C IFS= read -r -d '' entry; do
+    [[ "$entry" == "160000 "* ]] || continue
+    pattern=$(printf '%s' "${entry#*$'\t'}" | sed 's/[][*?\\]/\\&/g')
+    prune+=(-path "./$pattern" -prune -o)
+  done < <(git ls-files --stage -z)
 fi
 
 find . "${prune[@]}" -name "*.bib" -not -path "./.git/*" -print0

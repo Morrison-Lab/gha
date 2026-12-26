@@ -4274,6 +4274,12 @@ jobs:
           python3 .github/workflows/scripts/tests/run-version-check-workflow-tests.py --self-test
           python3 .github/workflows/scripts/tests/run-version-check-workflow-tests.py
 
+      - name: Run check-news changelog fragment tests
+        shell: bash
+        run: |
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest .github/workflows/scripts/tests/test_check_news_fragments.py -q
+
       - name: Run description-version.R offline tests
         shell: bash
         run: Rscript .github/workflows/scripts/tests/test-description-version.R
