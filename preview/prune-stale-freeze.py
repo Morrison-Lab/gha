@@ -93,7 +93,8 @@ def git(*args, cwd):
     )
     if result.returncode != 0:
         return None
-    return result.stdout.strip()
+    # Only the newline: a file name in a listing can start with a space or a tab.
+    return result.stdout.rstrip("\n")
 
 
 def changed_paths(source_sha, repo_root):

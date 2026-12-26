@@ -1,3 +1,4 @@
+# check-one-function-per-file: allow-multiple
 """
 Shared glob-based path-ignore matching for lint-yaml's checks.
 

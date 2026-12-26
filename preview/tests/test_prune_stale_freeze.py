@@ -78,15 +78,22 @@ def test_changed_data_file_unfreezes_the_page_that_reads_it(pruner, monkeypatch,
 
 
 def test_a_changed_page_whose_name_git_quotes_is_unfrozen(pruner, monkeypatch, repo_factory):
-    # Without -z, git lists this name in quotation marks (gha#2915).
+    # Without -z, git lists the first name in quotation marks (gha#2915).
+    # The others sort first at the root, where stripping the listing would cut them.
+    names = ["chapters/été", "\ttab", " space"]
     work = repo_factory(published=None)
-    write(work, "chapters/été.qmd", "# Summer\n")
+    for name in names:
+        write(work, f"{name}.qmd", "# One\n")
     source = site(work)
-    write(work, "_freeze/chapters/été/execute-results/html.json", "{}")
-    write(work, "chapters/été.qmd", "# Summer, revised\n")
-    commit(work, "edit page")
-
-    run(pruner, monkeypatch, work, key_for(source))
+    for name in names:
+        write(work, f"_freeze/{name}/execute-results/html.json", "{}")
+    for name in names:
+        write(work, f"{name}.qmd", "# Two\n")
+        commit(work, "edit one page")
+        run(pruner, monkeypatch, work, key_for(source))
+        assert not (work / "_freeze" / name).exists()
+        write(work, f"{name}.qmd", "# One\n")
+        commit(work, "restore the page")
 
     assert frozen(work) == {"a", "b", "c"}
 
