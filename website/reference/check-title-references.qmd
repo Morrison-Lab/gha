@@ -11,6 +11,8 @@ it names the type of content, and only the title is the link text.
 Write `the [Practical considerations](#practical-considerations) section`,
 not `see [Practical considerations](#practical-considerations)`.
 
+## What the check flags
+
 The check flags a Markdown link on a line the pull request adds when both hold:
 
 - **Title as link text.**
@@ -26,7 +28,8 @@ The check flags a Markdown link on a line the pull request adds when both hold:
   linked by its Pages URL or as `@mcs:thm-x`.
   The check reads another site's titles from its published `anchor-index.json`,
   and warns when it cannot read one.
-  That file holds math with the macros expanded,
+  A site that publishes no index gives no warning.
+  An index holds math with the macros expanded,
   so a title that uses a macro is not matched on another site.
   The case of a link to a div does not matter,
   and a div title of four words or fewer never counts,
@@ -39,6 +42,8 @@ The check flags a Markdown link on a line the pull request adds when both hold:
   remark, theorem, and lemma, plus problem, question, note, result, and lab.
   The type word may be followed by "titled", "called", or "named", then by an
   opening quote.
+
+## What the check does not count
 
 The check does not count:
 

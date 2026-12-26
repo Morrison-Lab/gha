@@ -1,6 +1,6 @@
 name: Check results in remarks
 description: >-
-  Diff-scoped, warn-only heuristic check that flags a remark div (#rem-) a PR edits that displays an equation and states a claim (equals, is at least, for all, holds). A result belongs in a #thm-, #lem-, #cor- or #prp- div. `<!-- check-results-in-remarks: allow -->` exempts one. Also warns, whatever `fail` says, about a remark with more than one paragraph, since a remark makes one point; `<!-- one-point-remark-ok: reason -->` exempts one. Warns by default.
+  Diff-scoped, warn-only heuristic check that flags a remark div (#rem-) a PR edits that displays an equation and states a claim (equals, is at least, for all, holds), or that gives a hypothesis and then a conclusion ("Let ... Then ..."). A result belongs in a #thm-, #lem-, #cor- or #prp- div. `<!-- check-results-in-remarks: allow -->` exempts one. Also warns, whatever `fail` says, about a remark with more than one paragraph, since a remark makes one point; `<!-- one-point-remark-ok: reason -->` exempts one. Warns by default.
 inputs:
   python-version:
     description: Python version to set up.

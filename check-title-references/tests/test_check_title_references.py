@@ -138,6 +138,8 @@ def divs(repo, monkeypatch):
     subprocess.run(["git", "add", "-A"], check=True)
 
     def fetch(site):
+        if site == "dds":
+            raise ctr.anchor_index.NoIndex(f"Could not fetch {site}")
         if site != "mcs":
             raise ctr.anchor_index.IndexUnavailable(f"Could not fetch {site}")
         return {"xrefs": {"exm-draws": {"title": "The same draws in \\(\\reals\\)"},
@@ -272,3 +274,15 @@ def test_defaults_agree_across_script_action_and_workflow():
         assert input_default(text, "fail") == "true"
         assert input_default(text, "globs") == ctr.DEFAULT_GLOBS
         assert input_default(text, "whole-tree") == "false"
+
+
+def test_a_site_with_no_index_gives_no_warning(divs, capsys):
+    ctr.site_titles.cache_clear()
+    assert ctr.site_titles("dds") == {}
+    assert "::warning::" not in capsys.readouterr().out
+
+
+def test_an_index_that_cannot_be_read_gives_a_warning(divs, capsys):
+    ctr.site_titles.cache_clear()
+    assert ctr.site_titles("pds") == {}
+    assert "::warning::" in capsys.readouterr().out
