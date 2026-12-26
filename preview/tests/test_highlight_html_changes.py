@@ -13,6 +13,7 @@ Tests verify that:
   - Invalid configurations fail fast.
 """
 
+import re
 import json
 import pytest
 from conftest import write
@@ -234,7 +235,7 @@ def test_page_absent_from_deployed_branch_treated_as_new_page(highlighter, monke
     result = (rendered / "chapters/new_chap.html").read_text(encoding="utf-8")
     assert "gha-preview-page-banner:start" in result
     assert "This is a new page added in this pull request." in result
-    assert "preview-text-changed" not in result
+    assert "<mark" not in result
 
 
 def test_skipped_detection_does_not_modify_files(highlighter, monkeypatch, repo_factory):
@@ -630,3 +631,38 @@ def test_text_after_math_is_marked_word_by_word(highlighter):
     new = 'A <span class="math inline">\\(x\\)</span> b e d.'
     out = highlighter.highlight_html_diff(old, new)
     assert ' b <mark' in out and '>e</mark> d.' in out
+
+
+def _contrast(first, second):
+    """The WCAG contrast ratio of two #rrggbb colors."""
+    def luminance(color):
+        parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        parts = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+    high, low = sorted((luminance(first), luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def test_highlights_carry_their_own_readable_colors(highlighter):
+    # gha#2815: the text took a Dark theme's white, on these pale backgrounds.
+    style = highlighter.PREVIEW_STYLE
+    backgrounds = re.findall(r"background(?:-color)?: (#\w{6}) !important", style)
+    texts = re.findall(r"[{ ]color: (#\w{6}) !important", style)
+    assert len(backgrounds) == 4 and len(texts) == 2
+    assert min(_contrast(b, c) for b in backgrounds for c in texts) >= 7
+    for kind in ("text-changed", "text-added", "element-added"):
+        assert f"mark.preview-{kind} {{ background-color:" in style
+    for banner in (highlighter.render_modified_page_banner(0.5), highlighter.render_new_page_banner()):
+        assert banner.count(style) == 1
+        assert "color: inherit" not in banner
+
+
+def test_a_highlight_leaves_its_colors_to_the_banners_style(highlighter, monkeypatch, repo_factory):
+    result = _run_single_page(
+        highlighter, monkeypatch, repo_factory,
+        "<main>\n<p>The midterm is on Monday this week.</p>\n</main>",
+        "<main>\n<p>The midterm is on Tuesday this week.</p>\n<p>A wholly new paragraph.</p>\n</main>",
+    )
+    body = result[result.index("gha-preview-page-banner:end"):]
+    assert "<mark" in body and "style=" not in body
+    assert result.count('<style class="preview-changes-style">') == 1

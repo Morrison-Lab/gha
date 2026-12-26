@@ -2844,6 +2844,9 @@ jobs:
       - name: Run head commit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-opencode-head-sha-tests.sh
+      - name: Run dispatched review checkout tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-dispatched-review-checkout-tests.sh
       - name: Run verdict support tests
         shell: bash
         run: |
