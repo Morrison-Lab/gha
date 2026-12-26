@@ -22,11 +22,15 @@ const NODES = [
   { ...div('three', 'def-c'), id: 'other/three#def-c', site: 'other', external: true },
 ];
 const [A, B, D, C] = NODES.map((n) => n.id);
+// e uses f and g, and f uses g.
+const TRIANGLE = ['def-e', 'def-f', 'def-g'].map((id) => div('one', id));
+const [E, F, G] = TRIANGLE.map((n) => n.id);
+const TRIANGLE_GRAPH = { site: 'fx', pages: '', nodes: TRIANGLE, edges: [[E, F], [E, G], [F, G]] };
 const GRAPH = { site: 'fx', pages: '', nodes: NODES, edges: [[B, A], [C, B]] };
 
-function pageHtml(id) {
+function pageHtml(id, json = 'dependency-graph.json') {
   return `<!doctype html><meta name="viewport" content="width=device-width"><body>
-<div id="${id}" data-json="dependency-graph.json"></div>
+<div id="${id}" data-json="${json}"></div>
 <script src="dependency-graph.js"></script></body>`;
 }
 
@@ -38,6 +42,8 @@ const server = createServer((request, response) => {
     '/dependency-graph.js': ['text/javascript', SCRIPT],
     '/dependency-graph.json': ['application/json', JSON.stringify({ ...GRAPH, base: ORIGIN })],
     '/tree.html': ['text/html', pageHtml('dependency-graph-all')],
+    '/triangle.json': ['application/json', JSON.stringify({ ...TRIANGLE_GRAPH, base: ORIGIN })],
+    '/triangle.html': ['text/html', pageHtml('dependency-graph-all', 'triangle.json')],
   }[path] ?? ['text/html', '<p>a page</p>'];
   response.writeHead(200, { 'Content-Type': type }).end(body);
 });
@@ -61,13 +67,13 @@ after(async () => {
 });
 
 /** Open a page with one tree (every node of the fixture, c included) and run `body` on it. */
-async function withTree(body, options = {}) {
+async function withTree(body, options = {}, path = 'tree.html') {
   const context = await browser.newContext(options);
   context.setDefaultTimeout(5000);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${ORIGIN}tree.html`);
+  await page.goto(`${ORIGIN}${path}`);
   await page.locator('.dg-node').first().waitFor();
   const dot = (k) => page.locator(`.dg-node[data-k="${k}"] circle`);
   const outlined = () => page.evaluate(() => document.querySelector('.dg-on')?.getAttribute('data-k') ?? null);
@@ -223,10 +229,58 @@ test('on a touch screen the first tap outlines, a tap off the nodes clears, and 
     await page.waitForURL(`${ORIGIN}two.html#def-d`);
   }, { hasTouch: true, isMobile: true, viewport: { width: 800, height: 900 } }));
 
+// The fixture's chain is a <- b <- c, so c reaches a only through b (gha#2802).
+const role = (page, k) => page.locator(`.dg-node[data-k="${k}"]`).evaluate(
+  (x) => ['dg-anc', 'dg-desc'].find((c) => x.classList.contains(c)) ?? null);
+const marked = (page) => page.locator('.dg-edge.dg-anc, .dg-edge.dg-desc').count();
+
+test('the checkbox limits the outline to direct parents and children', () =>
+  withTree(async ({ page, dot, away }) => {
+    const box = page.getByLabel('Only direct parents and children');
+    assert.equal(await box.isChecked(), false, 'off by default');
+    await dot(A).hover();
+    assert.deepEqual([await role(page, B), await role(page, C), await marked(page)], ['dg-desc', 'dg-desc', 2]);
+    await away();
+    await box.check();
+    await dot(A).hover();
+    assert.deepEqual([await role(page, B), await role(page, C), await marked(page)], ['dg-desc', null, 1]);
+    await dot(C).hover();
+    assert.deepEqual([await role(page, B), await role(page, A), await marked(page)], ['dg-anc', null, 1]);
+    await dot(B).hover();
+    assert.deepEqual([await role(page, A), await role(page, C), await marked(page)], ['dg-anc', 'dg-desc', 2]);
+  }));
+
+test('the checkbox changes a pinned outline at once, and outlives a change of layout', () =>
+  withTree(async ({ page, dot, outlined, away }) => {
+    const box = page.getByLabel('Only direct parents and children');
+    await dot(A).click();
+    await away();
+    await box.check();
+    assert.equal(await outlined(), A, 'the pin stays');
+    assert.equal(await role(page, C), null);
+    await box.uncheck();
+    assert.equal(await role(page, C), 'dg-desc');
+    await box.check();
+    await page.getByLabel('Layout').selectOption('rings');
+    await dot(A).hover();
+    assert.deepEqual([await role(page, B), await role(page, C)], ['dg-desc', null]);
+  }));
+
+test('an arrow between two direct parents is not outlined with the checkbox on', () =>
+  withTree(async ({ page, dot, away }) => {
+    await dot(E).hover();
+    assert.equal(await marked(page), 3);
+    await away();
+    await page.getByLabel('Only direct parents and children').check();
+    await dot(E).hover();
+    assert.deepEqual([await role(page, F), await role(page, G), await marked(page)], ['dg-anc', 'dg-anc', 2]);
+  }, {}, 'triangle.html'));
+
 test('the legend names the gestures', () =>
   withTree(async ({ page }) => {
     const text = await page.locator('.dg-frame').innerText();
     assert.match(text, /Click it to keep the outline on/);
     assert.match(text, /Double-click it, or click it with Ctrl or Cmd held down, to open it/);
     assert.doesNotMatch(text, /click it to open the page/);
+    assert.match(text, /checked, the outline stops one arrow away/);
   }));

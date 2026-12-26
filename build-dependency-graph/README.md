@@ -60,6 +60,9 @@ A click or tap on the background also turns the outline off.
 While an outline is kept on, hovering changes nothing, so a chain can be followed across the tree.
 Tabbing to a node still outlines that node, and Enter opens it.
 
+The outline follows whole chains.
+Checking "Only direct parents and children" stops it one arrow away, in every graph on the page.
+
 Optional: an element with id `dependency-graph-page` gets one more folded block, a graph of every definition and result on that page.
 An element with id `dependency-graph-prereqs` gets a folded graph of every definition and result on other pages that its page builds on.
 An element with id `dependency-graph-site` gets one tree of every definition and result on the site.
