@@ -387,8 +387,10 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
             for spelled in (form, *_expand_nested(form, bodies)):
                 key = " ".join(TOKEN_RE.findall(spelled))
                 spelled = _strip_outer_braces(spelled)
+                # \powf's {\paren{#1}}^{#2} opens with a brace of its own (gha#2967).
+                opened = spelled.lstrip("{ ")
                 closing.setdefault(
-                    key, _closes_first_group(spelled, len(spelled)) is True)
+                    key, _closes_first_group(opened, len(opened)) is True)
                 if name not in by_body.setdefault(key, []):
                     by_body[key].append(name)
     return [Expansion(tuple(names), key, _to_regex(key), closing.get(key, False), key in sequences)
