@@ -2333,3 +2333,132 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-notes-name-links || true
           rm -rf _ci-notes-name-links
+  # check-crossref-targets is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-crossref-targets@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the scanner, both scopes, and the merge-base comparison;
+  # the composite calls below prove action.yml wires each input through.
+  crossref-targets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-crossref-targets unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-crossref-targets/tests/ -v
+      - name: Check this PR against its base
+        uses: ./check-crossref-targets
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a document whose crossref names an exercise it does not include,
+      # then assert that the call with fail on really fails.
+      - name: Stage a document with a dangling crossref
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-crossref-targets
+          printf '%s\n' '::: {#exr-ci-a}' '## Title' '' 'Show it.' ':::' \
+            > _ci-crossref-targets/_exr-a.qmd
+          printf '%s\n' 'As in @exr-ci-a, show it.' > _ci-crossref-targets/hw.qmd
+          git add -f _ci-crossref-targets
+      - name: Check the staged document with fail on, expecting a failure
+        id: crossref-targets-expected-failure
+        continue-on-error: true
+        uses: ./check-crossref-targets
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          scope: document
+          globs: '_ci-crossref-targets/*'
+      - name: Assert that call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.crossref-targets-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-crossref-targets to fail on a staged document, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-crossref-targets failed on the staged document, as expected."
+      # In site scope the subfile defines the id, so the same tree passes: this
+      # proves scope arrived.
+      - name: Check the staged document in site scope
+        uses: ./check-crossref-targets
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          globs: '_ci-crossref-targets/*'
+      # It warns by default, so the document passes without fail.
+      - name: Check the staged document with the default fail
+        uses: ./check-crossref-targets
+        with:
+          whole-tree: 'true'
+          scope: document
+          globs: '_ci-crossref-targets/*'
+      # Against HEAD, the staged files are new, so the base lacks the finding
+      # and the call must fail. Were base-ref dropped, the call would skip and
+      # pass, so this failure proves base-ref arrived.
+      - name: Check again against HEAD, expecting a failure
+        id: crossref-targets-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-crossref-targets
+        with:
+          base-ref: HEAD
+          scope: document
+          globs: '_ci-crossref-targets/*'
+          fail: 'true'
+      - name: Assert the call against HEAD failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.crossref-targets-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the call against HEAD to fail on the staged document, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no base and no whole-tree, the call skips (exit 0). Were the skip
+      # a whole-tree fallback, it would fail on the staged document.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-crossref-targets
+        with:
+          base-ref: ''
+          scope: document
+          fail: 'true'
+      # Each of these must pass over the same staged document, so each proves
+      # its input reached the script: were it dropped, the call would fail.
+      - name: Check again with the document exempted through paths-ignore
+        uses: ./check-crossref-targets
+        with:
+          whole-tree: 'true'
+          scope: document
+          globs: '_ci-crossref-targets/*'
+          paths-ignore: '_ci-crossref-targets/**'
+          fail: 'true'
+      - name: Check again with prefixes leaving out exr
+        uses: ./check-crossref-targets
+        with:
+          whole-tree: 'true'
+          scope: document
+          globs: '_ci-crossref-targets/*'
+          prefixes: 'fig tbl'
+          fail: 'true'
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-crossref-targets || true
+          rm -rf _ci-crossref-targets

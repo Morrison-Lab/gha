@@ -1,0 +1,80 @@
+name: Check crossref targets (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      whole-tree:
+        description: >-
+          Report every finding in the tree instead of only those the merge
+          base lacks. Use it to measure a corpus.
+        type: boolean
+        default: false
+      globs:
+        description: >-
+          Space-separated globs of the documents to read; a file whose name
+          starts with "_" is a subfile, not a document.
+        type: string
+        default: '*.qmd'
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) to skip.
+        type: string
+        default: ''
+      scope:
+        description: >-
+          Where an id must be defined: 'document' (the same document or a
+          file it includes) or 'site' (any .qmd or .md file of the
+          repository).
+        type: string
+        default: 'site'
+      prefixes:
+        description: Space-separated crossref prefixes to check.
+        type: string
+        default: 'fig tbl lst eq sec thm lem cor prp cnj def exm exr sol rem alg'
+      fail:
+        description: >-
+          Fail the workflow when such a crossref is found (else
+          non-blocking). Defaults to false.
+        type: boolean
+        default: false
+
+jobs:
+  check-crossref-targets:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Full history so PR runs can read the tree at the merge base.
+          fetch-depth: 0
+
+      - name: Check crossref targets
+        uses: Morrison-Lab/gha/check-crossref-targets@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          whole-tree: ${{ inputs.whole-tree }}
+          globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          scope: ${{ inputs.scope }}
+          prefixes: ${{ inputs.prefixes }}
+          fail: ${{ inputs.fail }}
+          # On PRs, compare with the base; otherwise (push) there is no base
+          # to compare with, so the check is skipped.
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
+          # it was built on. The payload's pull_request.base.sha can lag that tip,
+          # counting the base's newer commits as added by the PR (gha#1007).
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
