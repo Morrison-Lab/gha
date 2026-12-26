@@ -71,7 +71,7 @@ MIN_DEFINITION_STEPS = 2
 
 # The start or end of a display whose rows this check reads.
 EDGE_RE = re.compile(r"\\(?:(?P<begin>begin)|end)\{(?:aligned|align\*?|split)\}"
-                     r"|\\(?:(?P<macro>ba)|ea)(?![A-Za-z])")
+                     r"|(?:(?P<macro>\\ba)|\\ea)(?![A-Za-z])")
 RELATION = (
     r"(?:=|:=|<|>|\\(?:eqdef|triangleq|coloneqq|neq?|[lg]eq?(?:slant|q)?|[lg]t|ll|gg|approx|"
     r"propto|equiv|cong|sim(?:eq)?|to|mapsto|(?:sub|sup)set(?:eq)?|iff|implies|impliedby|"
