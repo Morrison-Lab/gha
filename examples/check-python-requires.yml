@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-python-requires.yml in your repo.
+# Diff-scoped check: flags an import in a {python} chunk when no R code of its
+# page names the package, as in reticulate::py_require("matplotlib").
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check Python requirements
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-python-requires.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'chapters/*.qmd'                 # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # provided: 'numpy pandas matplotlib'   # packages the site installs itself
+      # fail: false                             # warn only (defaults to true)
