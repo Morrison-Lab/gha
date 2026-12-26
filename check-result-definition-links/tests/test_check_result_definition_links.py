@@ -6,6 +6,7 @@ diff scoping.
 """
 
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -106,7 +107,6 @@ def test_only_touched_divs_are_checked():
 
 def test_main_exit_codes(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    import subprocess
     subprocess.run(["git", "init", "-q"], check=True)
     (tmp_path / "p.qmd").write_text(div(body="Nothing linked."))
     subprocess.run(["git", "add", "p.qmd"], check=True)
@@ -116,3 +116,16 @@ def test_main_exit_codes(monkeypatch, tmp_path):
     assert crdl.main() == 1
     monkeypatch.delenv("CRDL_WHOLE_TREE")
     assert crdl.main() == 0
+
+
+def test_a_name_git_quotes_is_read(tmp_path, monkeypatch, capsys):
+    # Without -z, git puts this name in quotation marks (gha#2915).
+    name = 'été "a".qmd'
+    (tmp_path / name).write_text(div(body="Nothing linked."), encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CRDL_WHOLE_TREE", "true")
+    monkeypatch.setenv("CRDL_FAIL", "true")
+    assert crdl.main() == 1
+    assert f"::error file={name},line=1::" in capsys.readouterr().out

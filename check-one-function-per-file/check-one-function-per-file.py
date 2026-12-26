@@ -340,9 +340,10 @@ def get_changed_files(base_ref: str, root_dir: Path) -> Optional[List[Path]]:
     if not base_ref:
         return None
     try:
-        cmd = ["git", "diff", "--name-only", "--diff-filter=ACMR", f"{base_ref}...HEAD"]
-        res = subprocess.run(cmd, cwd=root_dir, capture_output=True, text=True, check=True)
-        paths = [root_dir / line.strip() for line in res.stdout.splitlines() if line.strip()]
+        # -z keeps git from quoting a name such as "été.R", which no file matches.
+        cmd = ["git", "diff", "-z", "--name-only", "--diff-filter=ACMR", f"{base_ref}...HEAD"]
+        res = subprocess.run(cmd, cwd=root_dir, capture_output=True, check=True)
+        paths = [root_dir / name for name in os.fsdecode(res.stdout).split("\0") if name]
         return paths
     except Exception:
         return None

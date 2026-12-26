@@ -140,3 +140,16 @@ def test_main_skips_without_a_base(tmp_path, monkeypatch, capsys):
     _env(monkeypatch, repo, DX_FAIL="true", DX_BASE_REF="")
     assert dx.main() == 0
     assert capsys.readouterr().out.startswith("Skipping the definition-expectation check")
+
+
+def test_a_name_git_quotes_is_read(tmp_path, monkeypatch, capsys):
+    # Without -z, git puts this name in quotation marks (gha#2915).
+    name = 'été "a".qmd'
+    (tmp_path / name).write_text(definition(r"\mu := \sum_x x p(x)"), encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DX_WHOLE_TREE", "true")
+    monkeypatch.setenv("DX_FAIL", "true")
+    assert dx.main() == 1
+    assert f"::error file={name},line=1::" in capsys.readouterr().out

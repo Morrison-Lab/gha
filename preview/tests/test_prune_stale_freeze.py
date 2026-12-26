@@ -77,6 +77,20 @@ def test_changed_data_file_unfreezes_the_page_that_reads_it(pruner, monkeypatch,
     assert frozen(work) == {"a", "c"}
 
 
+def test_a_changed_page_whose_name_git_quotes_is_unfrozen(pruner, monkeypatch, repo_factory):
+    # Without -z, git lists this name in quotation marks (gha#2915).
+    work = repo_factory(published=None)
+    write(work, "chapters/été.qmd", "# Summer\n")
+    source = site(work)
+    write(work, "_freeze/chapters/été/execute-results/html.json", "{}")
+    write(work, "chapters/été.qmd", "# Summer, revised\n")
+    commit(work, "edit page")
+
+    run(pruner, monkeypatch, work, key_for(source))
+
+    assert frozen(work) == {"a", "b", "c"}
+
+
 def test_a_file_reached_through_two_scripts_unfreezes_the_page(
     pruner, monkeypatch, repo_factory
 ):

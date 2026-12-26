@@ -232,3 +232,16 @@ def test_whole_tree_checks_untouched_remarks(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("RIR_WHOLE_TREE", "true")
     rr.main()
     assert "::warning file=page.qmd" in capsys.readouterr().out
+
+
+def test_a_name_git_quotes_is_read(tmp_path, monkeypatch, capsys):
+    # Without -z, git puts this name in quotation marks (gha#2915).
+    name = 'été "a".qmd'
+    (tmp_path / name).write_text(RESULT, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("RIR_WHOLE_TREE", "true")
+    monkeypatch.setenv("RIR_FAIL", "true")
+    assert rr.main() == 1
+    assert f"::error file={name},line=1::" in capsys.readouterr().out

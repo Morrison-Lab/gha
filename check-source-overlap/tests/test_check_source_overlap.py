@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Self-test for check_source_overlap.py: it must flag a copy, spare a quote, and refuse an empty run."""
 
+import os
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent.parent / "check_source_overlap.py"
@@ -161,6 +163,7 @@ def main() -> int:
         assert run(empty, doc).returncode == 2, "empty corpus passed silently"
 
         git_diff_cases(root, root / "corpus")
+        whole_tree_cases(root)
     print("ok")
     return 0
 
@@ -215,6 +218,28 @@ def git_diff_cases(root: Path, corpus: Path):
         git(repo, "commit", "-q", "-m", "add a page")
         r = diff_run(repo, corpus, "--fail")
         assert r.returncode == 1 and f"{name}:" in r.stdout, ("file name", name, r.stdout, r.stderr)
+
+
+def whole_tree_cases(root: Path):
+    """The action's own listing: it reads a page whose name git puts in quotation marks (gha#2915)."""
+    action = (TOOL.parent / "action.yml").read_text(encoding="utf-8")
+    step = action.split("    - name: Compare prose with the corpus\n")[1].split("      run: |\n")[1]
+    temp = root / "runner-temp"
+    (temp / "overlap-corpus").mkdir(parents=True)
+    (temp / "overlap-corpus" / "book.txt").write_text(SOURCE + "\n")
+    repo = root / "whole-tree"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    names = ("plain.qmd", 'q"a.qmd', "été.qmd")
+    for name in names:
+        (repo / name).write_text("Note that " + SOURCE.lower() + " That is the point.\n")
+    git(repo, "add", "-A")
+    env = {**os.environ, "GITHUB_ACTION_PATH": str(TOOL.parent), "RUNNER_TEMP": str(temp), "BASE_REF": "",
+           "PATHS": "", "PATHS_IGNORE": "", "MIN_RUN": "8", "FAIL": "true", "PYTHONUTF8": "1"}
+    r = subprocess.run(["bash", "-c", textwrap.dedent(step)], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 1, ("whole tree", r.stdout, r.stderr)
+    for name in names:
+        assert f"{name}:" in r.stdout, ("whole-tree file name", name, r.stdout, r.stderr)
 
 
 if __name__ == "__main__":

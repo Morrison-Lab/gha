@@ -127,7 +127,8 @@ runs:
         # leaves out everything inside a submodule.
         inputs=(.)
         if [ -f .gitmodules ] && git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
-          mapfile -t inputs < <(git ls-files -- \
+          # -z keeps git from quoting a name such as été.yml, which no file matches.
+          mapfile -d '' inputs < <(git ls-files -z -- \
             ':(glob).github/workflows/*.yml' ':(glob).github/workflows/*.yaml' \
             ':(glob)**/action.yml' ':(glob)**/action.yaml')
           # Explicit file inputs do not discover a config file the way a
