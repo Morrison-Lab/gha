@@ -1111,12 +1111,17 @@ jobs:
           # file, which restoreConfigFromBase re-adds untracked — checkout can't
           # match it, so fall back to `rm -rf` to honor the deletion. `rm -rf`
           # covers files and dirs (.claude, .husky) and no-ops when the path is
-          # already gone. Net effect: every listed path ends matching HEAD, so
+          # already gone. A PR that deleted ONE file under `.claude` still has the
+          # folder in HEAD, so checkout succeeds and leaves the re-added file
+          # untracked (or staged); reset and clean remove it (ai-config#2403).
+          # Net effect: every listed path ends matching HEAD, so
           # the sweep is intentionally lossy for *uncommitted* config changes
           # (edits, creations, or the reset) — the prompt tells Claude to commit
           # its config edits, so only residual scratch work is lost.
           for cfg in .claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md AGENTS.md .husky; do
+            git reset -q HEAD -- "$cfg" 2>/dev/null || true
             git checkout HEAD -- "$cfg" 2>/dev/null || rm -rf "$cfg" 2>/dev/null || true
+            git clean -fdq -- "$cfg"
           done
 
       # Purge session scratch files and setup artifacts before the auto-commit
