@@ -1855,7 +1855,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>CODECOV_TOKEN</code></td>
 <td>No</td>
-<td>Codecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests.</td>
+<td>Codecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so.</td>
 </tr>
 </tbody>
 </table>

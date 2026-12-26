@@ -13699,7 +13699,7 @@
     "href": "reference/test-coverage.html#secrets",
     "title": "test-coverage.yml",
     "section": "Secrets",
-    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCODECOV_TOKEN\nNo\nCodecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests.",
+    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCODECOV_TOKEN\nNo\nCodecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so.",
     "crumbs": [
       "Overview",
       "Reference",
