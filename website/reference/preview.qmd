@@ -14,6 +14,7 @@ turn it off for a pure-markdown site.
 
 | Input | Type | Default | Description |
 |---|---|---|---|
+| `pr_number` | string | `''` | The pull request to build in a `workflow_dispatch` run, passed from the caller's own `pr_number` input. See [Starting a missing preview](#starting-a-missing-preview). Leave empty in a `pull_request` run. |
 | `runs-on` | string | empty (`CI_RUNNER_HEAVY` variable, else `CI_RUNNER`, else `ubuntu-latest`) | Runner label for every job. Use a self-hosted label only for a private repository, never a public one. A self-hosted runner without root cannot run steps that call apt or sudo, such as `apt-packages`. |
 | `path` | string | `'.'` | Path in the caller repo to the Quarto project to render (the directory with `_quarto.yml`). Defaults to the repo root; set it for a subdirectory site (matches `quarto-publish`'s `path`). |
 | `r-version` | string | `'4.6.0'` | R version to install with `r-lib/actions/setup-r`. |
@@ -98,6 +99,41 @@ is reported, and a source edit that changes no rendered output is not.
 
 Only `contents: read`, granted on the calling job as in the example.
 The build half is read-only and must never write to the base repo.
+
+## Starting a missing preview
+
+GitHub sometimes never starts a pull request's runs.
+[`pr-ci-watchdog.yml`](pr-ci-watchdog.qmd) can start the preview,
+once the caller takes a `pr_number` input and passes it on:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, closed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request to build, on whose branch the run must be
+        required: true
+        type: string
+
+jobs:
+  build:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/preview.yml@v3
+    with:
+      pr_number: ${{ inputs.pr_number }}
+```
+
+Then name the preview workflow in the watchdog caller's `workflows` input,
+unless the preview has path filters.
+The run reads the pull request's labels, base branch, and head commit from GitHub.
+It builds the branch itself, not the branch merged with its base.
+It fails when it is not on that pull request's branch,
+or when the pull request is closed.
+This works only in a public repository,
+because the workflow's token cannot read a private one's pull requests.
 
 ## Example
 
