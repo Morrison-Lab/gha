@@ -33,7 +33,7 @@ are not examined.
 The check also flags a plotly axis title given as a bare string
 in an R `list(...)`, such as `xaxis = list(title = "Horsepower")`
 ([gha#2337](https://github.com/Morrison-Lab/gha/issues/2337)).
-[plotly.js 3.0.0](https://github.com/plotly/plotly.js/releases/tag/v3.0.0)
+[plotly.js 3.0.0](https://github.com/plotly/plotly.js/blob/v3.0.0/CHANGELOG.md)
 dropped support for a string there.
 A Python figure on the same page can load plotly.js 3 or later,
 and the R figures then show no titles.
