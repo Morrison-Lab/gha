@@ -99,6 +99,20 @@ def test_figure_in_code_fence_or_comment_is_not_counted():
     assert messages("<!-- ::: {#fig-a} -->\n") == []
 
 
+def test_chunk_the_page_only_shows_is_not_counted():
+    body = "#| label: fig-p\nplot(1)\n"
+    assert messages("````markdown\n```{{r}}\n" + body + "```\n````\n") == []
+    assert messages("````markdown\n```{r}\n" + body + "```\n````\n") == []
+    assert messages("```{{r}}\n" + body + "```\n") == []
+    assert messages("```r\n" + body + "```\n") == []
+
+
+def test_a_chunk_after_a_shown_one_is_still_counted():
+    shown = "```{{r}}\n#| label: fig-p\nplot(1)\n```\n\n"
+    run = "``` {python}\n#| label: fig-q\nplot(1)\n```\n"
+    assert [i for i, _ in messages(shown + run)] == ["fig-q"]
+
+
 def test_diff_scope_only_reports_touched_figures():
     text = "::: {#fig-a}\n![](a.png)\n:::\n\n::: {#fig-b}\n![](b.png)\n:::\n"
     assert [i for i, _ in messages(text, keep={6})] == ["fig-b"]
