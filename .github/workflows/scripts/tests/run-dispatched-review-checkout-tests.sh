@@ -43,7 +43,7 @@ case "$*" in
     printf '%s\n' "$LIVE_HEAD" ;;
   "pr view 7 --repo o/r --json isCrossRepository,"*)
     printf '{"isCrossRepository":%s,"labels":[{"name":"safe-to-test"}],"author":{"login":"a"},"state":"OPEN","closed":false}\n' "$IS_FORK" ;;
-  *"pr comment 7 "*) ;;
+  "issue comment 7 "*) ;;
   *)
     echo "unexpected gh call: $*" >&2
     exit 64 ;;
@@ -96,6 +96,9 @@ extract "$workflows/gemini-code-review.yml" 'Guard dispatched reviews against fo
 extract "$workflows/antigravity-code-review.yml" 'Guard dispatched reviews against fork PRs' "$tmp/antigravity"
 IS_FORK=true output "$tmp/gemini.sh" | grep -qx 'blocked=true' ||
   fail 'gemini: a dispatched review of a fork is not blocked'
+if grep -q 'unexpected gh call' "$tmp/log"; then
+  fail "gemini: the guard's notice was not posted: $(cat "$tmp/log")"
+fi
 [[ "$(IS_FORK=true output "$tmp/antigravity.sh")" == $'fork=true\nblocked=false' ]] ||
   fail "antigravity: the guard does not say that the PR is a fork's"
 [[ "$(IS_FORK=false output "$tmp/antigravity.sh")" == $'fork=false\nblocked=false' ]] ||

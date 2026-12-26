@@ -181,18 +181,6 @@ jobs:
             echo "blocked=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Two conditions, and both are load-bearing.
-      #
-      # `success()` is not redundant: writing any explicit step-level `if:`
-      # REPLACES the default `success()` condition, so without it these steps
-      # would run even after the guard step failed --- a guard gated on the
-      # step that fails, which is the gha#350 shape. It is what makes a failed
-      # lookup fail closed.
-      #
-      # `!= 'true'` rather than `== 'false'` because on the pull_request path
-      # the guard step is skipped entirely, so its output is the empty string;
-      # there the job `if:` has already applied the equivalent checks from the
-      # event payload.
       # A dispatched run starts on the ref it was dispatched from, usually the
       # default branch, where the PR's new files are missing. So it checks out
       # the PR's own head. On pull_request the checkout's `ref` stays empty,
@@ -213,6 +201,18 @@ jobs:
           fi
           echo "head-sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
+      # Two conditions, and both are load-bearing.
+      #
+      # `success()` is not redundant: writing any explicit step-level `if:`
+      # REPLACES the default `success()` condition, so without it these steps
+      # would run even after the guard step failed --- a guard gated on the
+      # step that fails, which is the gha#350 shape. It is what makes a failed
+      # lookup fail closed.
+      #
+      # `!= 'true'` rather than `== 'false'` because on the pull_request path
+      # the guard step is skipped entirely, so its output is the empty string;
+      # there the job `if:` has already applied the equivalent checks from the
+      # event payload.
       # The caller's own repo is checked out with the runner's default
       # github.token, never SUBMODULES_TOKEN --- that secret authenticates a
       # CROSS-OWNER submodule fetch and has no reason to (and, when a
