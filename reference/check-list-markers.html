@@ -1757,6 +1757,7 @@ cookieconsent.run({
 <li>The marker is not the first of a list (<code>a</code>, <code>A</code>, <code>i</code>, or <code>I</code>), or the line before it stops in the middle of a sentence.</li>
 </ul>
 <p>An upper-case letter or numeral followed by a period counts only before two or more spaces, since Pandoc reads <code>C. Smith</code> as text.</p>
+<p>It also flags a line that is only an ordered-list marker, such as <code>10.</code>, <code>10)</code>, <code>(10)</code>, <code>a.</code>, <code>(b)</code>, or <code>ii.</code>, when it starts a block, outside code, comments, and front matter. Pandoc reads such a line as the marker of a list numbered from it, so an answer key that opens with the bare answer <code>10.</code> renders the lines below it as item 10 and never prints the answer (Morrison-Lab/mcsg#89, an issue in a private repository). State the answer in a sentence instead: “The answer is 10.” A marker line inside a paragraph passes, since Pandoc reads it there as text. The rule reads the raw line, so a list item whose text is all code, such as <code>1. `(+ 1 2)`</code>, passes.</p>
 <p>GitHub’s own Markdown has no lettered lists, so add <code>*.md</code> to <code>globs</code> only where Quarto renders the <code>.md</code> files.</p>
 </section>
 <section id="what-it-does-not-flag" class="level2">
@@ -1779,7 +1780,7 @@ cookieconsent.run({
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>Only lines a pull request adds are reported, so existing pages never block. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
-<p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose. A scan of mcs, dsa, afl, csci201, ifp, dsc, pds, sds, psw, rme, lds, mds, and lads found no hits on 2026-12-22, and passed the 64 lettered choices on csci201’s practice midterms.</p>
+<p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose. A scan of mcs, dsa, afl, csci201, ifp, dsc, pds, sds, psw, rme, lds, mds, and lads found no hits on 2026-12-22, and passed the 64 lettered choices on csci201’s practice midterms. A scan of mcs, dsc, ifp, csci201, csci201g, and acc found no line that is only a marker on 2026-12-26.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
