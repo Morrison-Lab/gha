@@ -36,9 +36,11 @@ more spaces, since Pandoc reads "C. Smith" as text.
 
 The fix is to reflow the lines so that no line opens with the marker.
 
-Also flagged, anywhere outside code, math, comments, and front matter: a line
-that is only an ordered-list marker, such as ``10.``, ``10)``, ``(10)``,
-``a.``, ``(b)``, or ``ii.``. Pandoc reads it as the marker of a list numbered
+Also flagged, outside code, comments, and front matter: a line that is only an
+ordered-list marker, such as ``10.``, ``10)``, ``(10)``, ``a.``, ``(b)``, or
+``ii.``, and that starts a block (after a blank line, a heading, or a div
+fence). Inside a paragraph Pandoc reads the line as text, so it passes there.
+At the start of a block Pandoc reads it as the marker of a list numbered
 from it, so an answer key that opens with the bare answer ``10.`` renders the
 lines below it as item 10 and never prints the answer (Morrison-Lab/mcsg#89).
 The fix is to write the answer in a sentence: "The answer is 10." The rule
@@ -166,7 +168,9 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
         # Read the raw line: the masking blanks code spans, so "1. `(+ 1 2)`"
         # would look like a bare "1.".
         bare = BARE_RE.match(lines[number - 1])
-        if bare and not opens_math(run):
+        # Only at the start of a block: inside a paragraph Pandoc reads the
+        # line as text.
+        if bare and not run:
             found.append(Finding(number, bare.group("marker"), bare=True))
         # After a blank line, only an indented line continues an item.
         in_item = bool(ITEM_RE.match(line)) or (

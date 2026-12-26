@@ -106,6 +106,9 @@ def test_a_line_that_is_only_a_marker_is_flagged(marker):
     "1. `(* (+ 1 2) (- 10 4))`\n2. `(+ 1 2 3 4)`",
     "The answer is 10.",
     "- item\n  10. more text",
+    # Inside a paragraph Pandoc reads the line as text (checked with
+    # `quarto pandoc -t native`).
+    "The answer\n10.\nmore",
     # Code, math, a comment, and an allowed line.
     "```\n10.\n```",
     "$$\nx =\n10.\n$$",
