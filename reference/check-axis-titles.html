@@ -1744,6 +1744,7 @@ cookieconsent.run({
 <li>plotly <code>xaxis_title</code>, <code>yaxis_title</code>, and <code>zaxis_title</code>, and <code>title</code> inside a <code>list(...)</code> or <code>dict(...)</code> given to a name that holds “axis”, as an argument (<code>xaxis = list(...)</code>) or a variable (<code>ld3_xaxis &lt;- list(...)</code>), including a call that spans lines.</li>
 </ul>
 <p>A title is flagged when it holds no plain word. After math spans (<code>$...$</code>) are dropped, a word is a run of three or more letters, so “x”, “x1”, “f(x)” and “y h(x)” are flagged, and “mpg”, “Log-odds, η” and “Weight (lb)” are not. <code>NULL</code>, a string with no letter or digit, and a title built from a variable are not examined.</p>
+<p>The check also flags a plotly axis title given as a bare string in an R <code>list(...)</code>, such as <code>xaxis = list(title = "Horsepower")</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2337">gha#2337</a>). <a href="https://github.com/plotly/plotly.js/blob/v3.0.0/CHANGELOG.md">plotly.js 3.0.0</a> dropped support for a string there. A Python figure on the same page can load plotly.js 3 or later, and the R figures then show no titles. On one lds page the reader saw only the letters “x”, “y”, and “z” (<a href="https://github.com/Morrison-Lab/gha/issues/2337#issuecomment-7432152100">the finding</a>). <strong>Writers:</strong> give the title as <code>title = list(text = "Horsepower")</code>, which plotly.js reads both before and after that change. <strong>Reviewers:</strong> open each interactive figure in the preview and read its axis titles, since the check sees the code and not what the browser draws, and it does not flag an axis that sets no title at all.</p>
 <p>A justified exception puts <code>axis-title-ok: reason</code> anywhere on the line. A comment with no reason does not exempt it. Use <code>paths-ignore</code> to exempt whole paths.</p>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
@@ -1777,7 +1778,7 @@ cookieconsent.run({
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
-<td>Fail the workflow when an axis title has no plain word. Set <code>false</code> for warning annotations only.</td>
+<td>Fail the workflow when an axis title needs a fix. Set <code>false</code> for warning annotations only.</td>
 </tr>
 <tr class="even">
 <td><code>whole-tree</code></td>
