@@ -1748,7 +1748,7 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="before-a-push">Before a push</h2>
 <p>With no pull request yet, run the script itself from the root of your repository, with a clone of gha beside it:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">LINT_BASE</span><span class="op">=</span>origin/main <span class="ex">Rscript</span> ../gha/lint-changed-files/lint-changed-files.R</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>It takes the changed files from git, compared with the commit where your branch left <code>LINT_BASE</code>, and counts uncommitted edits to tracked files too. It needs <code>lintr</code>, but neither <code>gh</code> nor a token (<a href="https://github.com/Morrison-Lab/ai-config/issues/4760">ai-config#4760</a>).</p>
+<p>It takes the changed files from git, compared with the commit where your branch left <code>LINT_BASE</code>, and counts uncommitted edits to tracked files too. From a subfolder it stops with an error. It needs <code>lintr</code>, but neither <code>gh</code> nor a token (<a href="https://github.com/Morrison-Lab/ai-config/issues/4760">ai-config#4760</a>).</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
