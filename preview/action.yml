@@ -7,6 +7,12 @@ description: >-
   base-repo context via workflow_run. The R-package / Quarto specifics are
   parameterized so non-rme consumers can reuse this.
 inputs:
+  pr_number:
+    description: >-
+      The pull request to build in a `workflow_dispatch` run, which has no
+      pull request of its own. The run must be on that pull request's branch.
+      Leave empty in a `pull_request` run.
+    default: ''
   path:
     description: >-
       Path (relative to the caller repo root) to the Quarto project to render:
@@ -420,6 +426,18 @@ runs:
       run: |
         echo "::error::CI rendering on self-hosted runners is banned (gha#2108). Set cluster-render: true, or run this job on a GitHub-hosted runner."
         exit 1
+    - name: Read the pull request
+      id: pull-request
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ inputs.pr_number }}
+        EVENT_NUMBER: ${{ github.event.pull_request.number }}
+        EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        EVENT_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+      run: bash "$GITHUB_ACTION_PATH/pull-request.sh"
     - name: Check out repository
       if: github.event.action != 'closed'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -431,7 +449,7 @@ runs:
     - name: Save PR metadata
       shell: bash
       env:
-        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_NUMBER: ${{ steps.pull-request.outputs.number }}
         PREVIEW_ACTION: ${{ github.event.action == 'closed' && 'remove' || 'deploy' }}
       run: |
         set -euo pipefail
@@ -503,7 +521,7 @@ runs:
         # Install TinyTeX in the same setup only when a PDF render is requested;
         # composite actions can't vary `with:` conditionally, so gate it on the
         # label expression, tinytex input, or a format list whose PDFs need no label.
-        tinytex: ${{ inputs.tinytex == 'true' || contains(github.event.pull_request.labels.*.name, 'preview:pdf') || contains(inputs.formats, 'pdf') || (inputs.per-file-without-label == 'true' && contains(inputs.per-file-formats, 'pdf')) }}
+        tinytex: ${{ inputs.tinytex == 'true' || contains(fromJSON(steps.pull-request.outputs.labels), 'preview:pdf') || contains(inputs.formats, 'pdf') || (inputs.per-file-without-label == 'true' && contains(inputs.per-file-formats, 'pdf')) }}
 
     # setup-r installs system packages, which stall when the
     # runner's default Ubuntu mirror is slow (gha#2626).
@@ -742,7 +760,7 @@ runs:
       # packages even when `formats` or `tinytex` names pdf (gha#1529).
       if: >-
         github.event.action != 'closed' &&
-        (contains(github.event.pull_request.labels.*.name, 'preview:pdf') ||
+        (contains(fromJSON(steps.pull-request.outputs.labels), 'preview:pdf') ||
          (!contains(inputs.skip-formats, 'pdf') &&
           (inputs.tinytex == 'true' || contains(inputs.formats, 'pdf') ||
            (inputs.per-file-without-label == 'true' && contains(inputs.per-file-formats, 'pdf')))))
@@ -757,17 +775,17 @@ runs:
       id: restore-freeze
       if: >-
         github.event.action != 'closed' && inputs.incremental != 'true' &&
-        !contains(github.event.pull_request.labels.*.name, 'clear freezer')
+        !contains(fromJSON(steps.pull-request.outputs.labels), 'clear freezer')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
-        key: quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-${{ github.run_attempt }}
         restore-keys: |
-          quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
-          quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.base.ref }}-
+          quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-
+          quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.base-ref }}-
           quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
-          quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
-          quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.base.ref }}-
+          quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-
+          quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.base-ref }}-
           quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
 
     # With `incremental`, one cache holds the freeze, the rendered site and
@@ -778,16 +796,16 @@ runs:
       id: restore-incremental
       if: >-
         github.event.action != 'closed' && inputs.incremental == 'true' &&
-        !contains(github.event.pull_request.labels.*.name, 'clear freezer')
+        !contains(fromJSON(steps.pull-request.outputs.labels), 'clear freezer')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: |
           ${{ inputs.path }}/_freeze
           ${{ inputs.path }}/${{ inputs.output-dir }}
           ${{ inputs.path }}/.quarto
-        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-${{ github.run_attempt }}
         restore-keys: |
-          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-
+          quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-
           quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
 
     # A PR's first incremental run finds no `quarto-incremental-` cache unless
@@ -802,13 +820,13 @@ runs:
       if: >-
         github.event.action != 'closed' && inputs.incremental == 'true' &&
         steps.restore-incremental.outputs.cache-matched-key == '' &&
-        !contains(github.event.pull_request.labels.*.name, 'clear freezer')
+        !contains(fromJSON(steps.pull-request.outputs.labels), 'clear freezer')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
-        key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-${{ github.run_attempt }}
         restore-keys: |
-          quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.base.ref }}-
+          quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.base-ref }}-
           quarto-freezer-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-
 
     # `freeze: auto` notices a change to a page's own file only, so a page
@@ -853,7 +871,7 @@ runs:
       working-directory: ${{ inputs.path }}
       env:
         SAMPLE_PAGES: ${{ inputs.per-file-sample-pages }}
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_SHA: ${{ steps.pull-request.outputs.base-sha }}
         RENDER_PROFILE: ${{ inputs.render-profile }}
         PAGE_DEPENDENCIES: ${{ inputs.incremental-page-dependencies }}
         MAX_PAGES: ${{ inputs.incremental-max-pages }}
@@ -935,7 +953,7 @@ runs:
         SKIP_FORMATS: ${{ inputs.skip-formats }}
         # The tracked-changes step compares rendered Word files (gha#1059).
         KEEP_FORMATS: ${{ inputs.docx-tracked-changes == 'true' && 'docx' || '' }}
-        PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        PR_LABELS: ${{ steps.pull-request.outputs.labels }}
       run: python3 "$GITHUB_ACTION_PATH/skip-formats.py"
 
     - name: Render Quarto site
@@ -949,9 +967,9 @@ runs:
         SKIP_DOCX: ${{ inputs.skip-docx }}
         DOCX_TRACKED_CHANGES: ${{ inputs.docx-tracked-changes }}
         TINYTEX: ${{ inputs.tinytex }}
-        HAS_LABEL_PDF: ${{ contains(github.event.pull_request.labels.*.name, 'preview:pdf') }}
-        HAS_LABEL_DOCX: ${{ contains(github.event.pull_request.labels.*.name, 'preview:docx') }}
-        HAS_LABEL_REVEALJS: ${{ contains(github.event.pull_request.labels.*.name, 'preview:revealjs') }}
+        HAS_LABEL_PDF: ${{ contains(fromJSON(steps.pull-request.outputs.labels), 'preview:pdf') }}
+        HAS_LABEL_DOCX: ${{ contains(fromJSON(steps.pull-request.outputs.labels), 'preview:docx') }}
+        HAS_LABEL_REVEALJS: ${{ contains(fromJSON(steps.pull-request.outputs.labels), 'preview:revealjs') }}
         SETUP_JULIA: ${{ inputs.setup-julia }}
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
@@ -982,9 +1000,9 @@ runs:
         SKIP_DOCX: ${{ inputs.skip-docx }}
         DOCX_TRACKED_CHANGES: ${{ inputs.docx-tracked-changes }}
         TINYTEX: ${{ inputs.tinytex }}
-        HAS_LABEL_PDF: ${{ contains(github.event.pull_request.labels.*.name, 'preview:pdf') }}
-        HAS_LABEL_DOCX: ${{ contains(github.event.pull_request.labels.*.name, 'preview:docx') }}
-        HAS_LABEL_REVEALJS: ${{ contains(github.event.pull_request.labels.*.name, 'preview:revealjs') }}
+        HAS_LABEL_PDF: ${{ contains(fromJSON(steps.pull-request.outputs.labels), 'preview:pdf') }}
+        HAS_LABEL_DOCX: ${{ contains(fromJSON(steps.pull-request.outputs.labels), 'preview:docx') }}
+        HAS_LABEL_REVEALJS: ${{ contains(fromJSON(steps.pull-request.outputs.labels), 'preview:revealjs') }}
         SETUP_JULIA: ${{ inputs.setup-julia }}
         INCREMENTAL_MODE: ${{ steps.plan-incremental.outputs.mode }}
         INCREMENTAL_PAGES: ${{ inputs.path }}/_incremental_pages.txt
@@ -1050,7 +1068,7 @@ runs:
           ${{ inputs.path }}/_freeze
           ${{ inputs.path }}/${{ inputs.output-dir }}
           ${{ inputs.path }}/.quarto
-        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-incremental-v2-${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-${{ github.run_attempt }}
 
     - name: Detect chapters changed since the published render
       id: changed-chapters
@@ -1164,7 +1182,7 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ${{ inputs.path }}/_freeze
-        key: quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+        key: quarto-freezer-${{ inputs.part != '' && format('part-{0}-', inputs.part) || '' }}${{ runner.os }}-${{ hashFiles(format('{0}/renv.lock', inputs.path)) }}-${{ steps.pull-request.outputs.head-sha }}-${{ github.run_attempt }}
 
     - name: Stage site for upload
       if: github.event.action != 'closed'

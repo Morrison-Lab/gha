@@ -33,6 +33,7 @@ DEFAULT_EXAMPLE = REPO_ROOT / "examples" / "preview.yml"
 RENDER_SCRIPT_NAME = "render-site.sh"
 
 EXPECTED_COMPOSITE_INPUTS = (
+    "pr_number",
     "path",
     "r-version",
     "apt-packages",
@@ -86,8 +87,14 @@ def run_plan(plan_run: str, formats: str, per_file: str = "", **env: str) -> tup
     with tempfile.TemporaryDirectory() as tmpdir:
         out = pathlib.Path(tmpdir) / "out"
         out.write_text("", encoding="utf-8")
+        # A dispatched run asks GitHub for the labels of the pull request.
+        gh = pathlib.Path(tmpdir) / "gh"
+        gh.write_text('#!/usr/bin/env bash\n[ "$2" = repos/o/r/issues/7/labels ] || exit 1\n'
+                      'printf "%s\\n" $STUB_LABELS\n', encoding="utf-8")
+        gh.chmod(0o755)
         full_env = {
-            **os.environ, "FORMATS": formats, "PER_FILE_FORMATS": per_file,
+            **os.environ, "PATH": f"{tmpdir}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "o/r", "PR_NUMBER": "", "FORMATS": formats, "PER_FILE_FORMATS": per_file,
             "WITHOUT_LABEL": "false", "SKIP_DOCX": "true", "SKIP_FORMATS": "",
             "INCREMENTAL": "false", "DOCX_TRACKED_CHANGES": "false",
             "HAS_LABEL_PDF": "false", "HAS_LABEL_DOCX": "false",
@@ -111,6 +118,8 @@ def check_plan(plan_run: str) -> list[str]:
     planned = [
         ("html docx revealjs", "pdf", {"WITHOUT_LABEL": "true"}, [slides, pdfs]),
         ("html docx revealjs", "pdf", {"HAS_LABEL_PDF": "true"}, [slides, pdfs]),
+        ("html docx revealjs", "pdf", {"PR_NUMBER": "7", "STUB_LABELS": "other preview:pdf"}, [slides, pdfs]),
+        ("html docx revealjs", "pdf", {"PR_NUMBER": "7", "STUB_LABELS": "preview:pdfs"}, [slides]),
         ("html docx revealjs", "pdf", {}, [slides]),
         ("html\n  pdf\n", "", {}, [part("pdf", "pdf", tinytex=True)]),
         ("html", "revealjs", {"HAS_LABEL_REVEALJS": "true"}, [part("per-file", per_file="revealjs")]),
@@ -345,7 +354,7 @@ def check_preview(
     # 5. Check TinyTeX OR conditions in composite action
     setup_tinytex_marker = (
         "tinytex: ${{ inputs.tinytex == 'true' || "
-        "contains(github.event.pull_request.labels.*.name, 'preview:pdf') || "
+        "contains(fromJSON(steps.pull-request.outputs.labels), 'preview:pdf') || "
         "contains(inputs.formats, 'pdf') || "
         "(inputs.per-file-without-label == 'true' && "
         "contains(inputs.per-file-formats, 'pdf')) }}"
@@ -358,7 +367,7 @@ def check_preview(
     # The install runs for the preview:pdf label, or when pdf is wanted
     # (tinytex or formats) and skip-formats does not drop it (gha#1529).
     pkg_tinytex_markers = (
-        "contains(github.event.pull_request.labels.*.name, 'preview:pdf') ||",
+        "contains(fromJSON(steps.pull-request.outputs.labels), 'preview:pdf') ||",
         "!contains(inputs.skip-formats, 'pdf')",
         "inputs.tinytex == 'true' || contains(inputs.formats, 'pdf')",
     )
