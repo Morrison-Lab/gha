@@ -1,0 +1,128 @@
+---
+title: "check-python-requires.yml"
+---
+
+Diff-scoped check that flags a Python chunk importing a package
+that its page never asks for.
+When a page's `{python}` chunks run through reticulate,
+they get a fresh Python environment,
+which holds numpy and the packages the page names in `py_require()`.
+An import of any other package works on a machine that happens to have it,
+and stops the site's build with `ModuleNotFoundError`.
+It happened on [lads#43](https://github.com/Morrison-Lab/lads/pull/43),
+where every other check passed
+and the preview build failed 28 pages in.
+
+Flagged, when no R code of the page names matplotlib:
+
+````markdown
+```{{python}}
+import matplotlib.pyplot as plt
+```
+````
+
+Preferred, a hidden chunk near the top of the page that asks for it:
+
+````markdown
+```{{r}}
+#| include: false
+reticulate::py_require("matplotlib")
+```
+````
+
+## What it flags
+
+An import in a `{python}` chunk of a page, or of a file the page includes,
+when no R code of that page names the package in quotes.
+Any quoted name counts, not only one inside `py_require()`,
+because pages also pass the names through a variable or a helper.
+The page's R code is its own `{r}` chunks, those of the files it includes,
+the scripts they `source()`, and the project's `.Rprofile`.
+
+## What it does not flag
+
+- the standard library, a module of the repository itself,
+  and the packages in `provided`;
+- a package that a named one brings along,
+  such as scipy with scikit-learn, by a table that the check keeps;
+- a page that Quarto runs with Jupyter,
+  and a page whose R code picks its own Python,
+  as with `use_virtualenv()`;
+- a chunk with `eval: false`, a chunk shown inside a longer fence,
+  and one inside an HTML comment;
+- an import with a comment `check-python-requires: allow: <reason>`
+  on its line or the line before.
+  The reason is required.
+
+Writers: name a package in the page's `py_require()`
+in the same change that first imports it.
+Reviewers: the check trusts any quoted name in the page's R code,
+so a word such as `"torch"` in a plot label hides a missing requirement.
+It also does not see a name removed from `py_require()`,
+since that adds no line.
+
+## Scope
+
+An import is reported when a pull request adds it,
+or adds the include that brings it onto the page.
+A moved import counts as new,
+because the page it moves to may not name the package.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+A scan of lds, lads, vcods, mds, pds, sds, dds, and csci481
+found no missing package on 2026-12-26.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `provided`       | string  | `'numpy'` | Space-separated packages that every page's Python has without asking. Name them all when a requirements file or an image installs the site's packages. |
+| `fail`           | boolean | `true`  | Fail the workflow when such an import is found. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-python-requires.yml in your repo.
+# Diff-scoped check: flags an import in a {python} chunk when no R code of its
+# page names the package, as in reticulate::py_require("matplotlib").
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check Python requirements
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-python-requires.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'chapters/*.qmd'                 # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # provided: 'numpy pandas matplotlib'   # packages the site installs itself
+      # fail: false                             # warn only (defaults to true)
+```
+
+See
+[`examples/check-python-requires.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-python-requires.yml)
+for the full caller stub.

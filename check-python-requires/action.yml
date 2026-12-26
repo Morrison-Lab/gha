@@ -1,0 +1,67 @@
+name: Check Python requirements
+description: >-
+  Diff-scoped check that flags an import in a {python} chunk when no R code of
+  its page names the package, in .qmd files (Morrison-Lab/lads#43, gha#2979).
+  reticulate builds each page's Python from py_require(), so such an import
+  works only on a machine that happens to have the package. Reports an import
+  a diff adds, or one that an added include brings onto a page. Fails by
+  default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every use the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  provided:
+    description: >-
+      Space-separated packages that every page's Python has without asking.
+      reticulate supplies numpy. Name the rest when a requirements file or a
+      container image installs the site's packages.
+    default: 'numpy'
+  fail:
+    description: >-
+      Fail the action when such an import is found (else non-blocking). Defaults to 'true'.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check Python requirements
+      shell: bash
+      env:
+        CPQ_BASE_REF: ${{ inputs.base-ref }}
+        CPQ_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CPQ_GLOBS: ${{ inputs.globs }}
+        CPQ_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CPQ_PROVIDED: ${{ inputs.provided }}
+        CPQ_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-python-requires.py"
