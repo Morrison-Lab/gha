@@ -293,11 +293,19 @@ jobs:
         run: |
           git config --local user.name "$COMMITTER_NAME"
           git config --local user.email "$COMMITTER_EMAIL"
-          git add tests/testthat/_snaps
+          # Git's warnings and errors print file names, and a name can hold a
+          # workflow command, so GitHub ignores commands here (gha#2945).
+          status=0
+          stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::${stop_token:?no random token}"
+          git add tests/testthat/_snaps 2>&1 || status=$?
+          printf '\n::%s::\n' "$stop_token"
+          [ "$status" = 0 ] || exit "$status"
           if git diff --cached --quiet; then
             echo "committed=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "$COMMIT_MSG"
+            # --quiet: no list of the files, for the same reason.
+            git commit --quiet -m "$COMMIT_MSG"
             git branch -f update-snapshots-commit HEAD
             git bundle create "$RUNNER_TEMP/snapshots.bundle" \
               update-snapshots-commit ^HEAD~1
@@ -360,10 +368,18 @@ jobs:
           outside=$(git diff --name-only HEAD "$commit" -- . ':!tests/testthat/_snaps')
           if [ -n "$outside" ]; then
             echo "::error title=update-snapshots::The snapshot commit changes files outside tests/testthat/_snaps; refusing to push it:"
-            printf '%s\n' "$outside"
+            # The dash and the space break up both forms of a workflow command
+            # that a name can hold (gha#2945).
+            while IFS= read -r name; do echo "- ${name//'##['/'# #['}"; done <<< "$outside"
             exit 1
           fi
-          git merge --ff-only "$commit"
+          # The merge prints file names, so GitHub ignores commands here (gha#2945).
+          status=0
+          stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::${stop_token:?no random token}"
+          git merge --ff-only "$commit" 2>&1 || status=$?
+          printf '\n::%s::\n' "$stop_token"
+          [ "$status" = 0 ] || exit "$status"
 
       # A plain git push for both modes, replacing r-lib/actions/pr-push: that
       # action also calls the pulls API with its token, which a token scoped

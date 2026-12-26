@@ -567,9 +567,18 @@ jobs:
           if [ -n "$(git status --porcelain)" ]; then
             git config user.name "gemini[bot]"
             git config user.email "gemini[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "chore: auto-commit residual @gemini session changes" \
-              || { echo "::error::auto-commit of residual @gemini changes failed"; exit 1; }
+            # Git and the commit hooks print file names, and a name can hold a
+            # workflow command, so GitHub ignores commands here (gha#2945).
+            stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+            echo "::stop-commands::${stop_token:?no random token}"
+            swept=true
+            { git add -A && git commit -m "chore: auto-commit residual @gemini session changes"; } 2>&1 \
+              || swept=false
+            printf '\n::%s::\n' "$stop_token"
+            if [ "$swept" = false ]; then
+              echo "::error::auto-commit of residual @gemini changes failed"
+              exit 1
+            fi
           fi
           CURRENT_SHA=$(git rev-parse HEAD)
           if [ "$CURRENT_SHA" = "$STARTING_SHA" ]; then
@@ -749,9 +758,18 @@ jobs:
           if [ -n "$(git status --porcelain)" ]; then
             git config user.name "gemini[bot]"
             git config user.email "gemini[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "chore: auto-commit residual @gemini session changes" \
-              || { echo "::error::auto-commit of residual @gemini changes failed"; exit 1; }
+            # Git and the commit hooks print file names, and a name can hold a
+            # workflow command, so GitHub ignores commands here (gha#2945).
+            stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+            echo "::stop-commands::${stop_token:?no random token}"
+            swept=true
+            { git add -A && git commit -m "chore: auto-commit residual @gemini session changes"; } 2>&1 \
+              || swept=false
+            printf '\n::%s::\n' "$stop_token"
+            if [ "$swept" = false ]; then
+              echo "::error::auto-commit of residual @gemini changes failed"
+              exit 1
+            fi
           fi
           CURRENT_SHA=$(git rev-parse "$BRANCH")
           BASELINE="${SEED_SHA:-$STARTING_SHA}"

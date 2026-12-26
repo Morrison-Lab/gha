@@ -394,7 +394,15 @@ jobs:
             # and `git add` on a pathspec that matches nothing fails.
             phase "Staging ${target}"
             if [ -e "$target" ] || [ -n "$(git ls-files -- "$target")" ]; then
-              git add -A -- "$target"
+              # Git's warnings print file names. The artifact is untrusted, and
+              # a name can hold a workflow command, so GitHub ignores commands
+              # here (gha#2945).
+              status=0
+              stop_token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+              echo "::stop-commands::${stop_token:?no random token}"
+              git add -A -- "$target" 2>&1 || status=$?
+              printf '\n::%s::\n' "$stop_token"
+              [ "$status" = 0 ] || exit "$status"
             fi
             if git diff --cached --quiet; then
               echo "gh-pages already holds this ${target}; nothing to push."

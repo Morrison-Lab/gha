@@ -160,7 +160,9 @@ jobs:
               while LC_ALL=C IFS= read -r -d '' entry; do
                 [[ "$entry" == "160000 "* ]] || continue
                 gitlink=${entry#*$'\t'}
-                echo "Dropping stray gitlink '${gitlink}' from gh-pages."
+                # A path can hold a workflow command, so %q keeps it on this line
+                # and the space breaks up the bracket form (gha#2945).
+                printf 'Dropping stray gitlink %q from gh-pages.\n' "${gitlink//'##['/'# #['}"
                 git update-index --force-remove -- "$gitlink"
               done
           }
@@ -426,7 +428,9 @@ jobs:
             echo "removed=${REMOVED}" >> "$GITHUB_OUTPUT"
             if [ "$REMOVED" != "0" ]; then
               stage_published_tree
-              git commit -m "chore: remove stale PR previews [skip ci]"
+              # --quiet: git would list the removed files, and a name can hold a
+              # workflow command (gha#2945).
+              git commit --quiet -m "chore: remove stale PR previews [skip ci]"
               git push
             fi
             exit 0

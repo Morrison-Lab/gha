@@ -59,7 +59,8 @@ def open_sync_commit(path):
     script = next(s for s in steps if s.get("id") == "commit")["run"]
     with tempfile.NamedTemporaryFile("w+", suffix=".out") as out:
         done = run(path, "bash", "-c", script, check=False, BRANCH="sync", PATHS=".",
-                   COMMIT_MESSAGE="sync", STRAY_SCRIPT=str(LIST), GITHUB_OUTPUT=out.name)
+                   COMMIT_MESSAGE="sync", STRAY_SCRIPT=str(LIST),
+                   COMMAND_NAMES=str(ROOT / "check-common/command_names.sh"), GITHUB_OUTPUT=out.name)
         return done, Path(out.name).read_text()
 
 
@@ -202,7 +203,7 @@ def case_open_sync_pr_leaves_a_stray_out(tmp):
 def case_conflicted_upstream_merge(tmp):
     """sync-upstream stages a conflict with `git add -u`, then open-sync-pr commits."""
     text = (ROOT / ".github/workflows/sync-upstream.yml").read_text()
-    assert "git add -u\n" in text and "git add -A" not in text
+    assert " git add -u " in text and "git add -A" not in text
     top = repo(tmp / "top")
     (top / "gone.txt").write_text("one\n")
     run(top, "git", "add", "-A")
