@@ -49,7 +49,19 @@ a tab, a backslash, and a control character,
 and `node lint-qmd/tests/test_pathspec.mjs` covers the listing in `lint-qmd`.
 
 `node lint-markdown/tests/test_run_markdownlint.mjs` covers the `markdownlint` step, after `npm ci` in `lint-markdown`.
-`markdownlint-cli2` reads each path that the step passes as a glob and turns a backslash into a slash,
-so it skips a file such as `notes (1).md` or one with a backslash in its name (gha#2916).
-Don't fix that with its literal-path prefix, a colon:
-a caller's `ignores: ["vendor"]` then no longer skips the files in `vendor/`.
+`markdownlint-cli2` reads each argument as a glob,
+so `_literal_glob.mjs` puts each punctuation mark of a file name in a character class (gha#2916).
+Don't replace that with any of these shorter forms:
+
+- The literal-path prefix of `markdownlint-cli2`, a colon, skips the caller's settings:
+  `ignores: ["vendor"]` no longer leaves out the files in `vendor/`.
+- A backslash before each special character loses files such as `c++/notes.md`,
+  and for `!b (1).md` it lints the other files in the directory instead.
+- A class for only some of the marks misses the pairs:
+  without one for `+`, the glob for `C#+.md` matches `C##.md` instead.
+
+The test runs each pair of punctuation marks, beside files that the glob must not match,
+and it checks the settings with which a caller leaves files out.
+Run it again when `markdownlint-cli2` is upgraded.
+`markdownlint-cli2` reads a backslash as a slash or as an escape,
+so the step leaves out a file with a backslash in its name and prints the name.
