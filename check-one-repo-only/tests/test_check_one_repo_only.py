@@ -74,8 +74,9 @@ def test_paths_ignore_becomes_patterns(run, capfd):
     run(BASE_REF="HEAD^1", PATHS_IGNORE="old, tools/*.py")
     out = capfd.readouterr().out
     assert out.count("--ignore=") == 3  # "old" also covers what is in it
-    assert all(f"--ignore={cor.diffscope.glob_to_regex(glob).pattern!r}"[9:].strip("'") in out
-               for glob in ("old", "old/**", "tools/*.py"))
+    # The rules print their arguments with repr, which doubles a backslash.
+    patterns = [cor.diffscope.glob_to_regex(glob).pattern for glob in ("old", "old/**", "tools/*.py")]
+    assert all(pattern.replace("\\", "\\\\") in out for pattern in patterns)
 
 
 def test_the_rules_see_no_token(run, capfd, monkeypatch):

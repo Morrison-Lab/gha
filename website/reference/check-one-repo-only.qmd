@@ -51,14 +51,16 @@ An edited copy takes no reason, because its source is where the edit belongs.
 
 The check cannot judge a `repo-only:` reason.
 Ask which other repository could use the item,
-and flag the reason when the answer is any.
+and flag the reason when there is one.
 
 ## Scope
 
 The rules are in ai-config,
 in [`scripts/lib/one_repo.py`](https://github.com/Morrison-Lab/ai-config/blob/main/scripts/lib/one_repo.py),
 and the hooks that warn agents earlier run the same file.
-This check downloads it, and fails when the download fails.
+This check downloads that file from ai-config's `main`, unpinned,
+so a change to the rules needs no gha release.
+It fails when the download fails.
 With no `base-ref`, as on a push, the check skips.
 
 A repository that calls `content-checks.yml` runs this check already.
