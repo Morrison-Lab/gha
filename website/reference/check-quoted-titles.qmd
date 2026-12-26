@@ -64,8 +64,10 @@ read a quoted phrase a pull request adds that names an older title or a book.
 
 ## Scope of a run
 
-The check reads two trees, HEAD's and that of the merge base with `base-ref`.
-It reports the findings the base lacks, matched by file and quote.
+The check compares the tree at HEAD
+with the tree at the merge base with `base-ref`.
+A finding the base lacks is reported.
+Findings are matched by their file and their quote.
 So renaming a title to one that a quote already names is reported too.
 
 With no `base-ref`, or when the merge base cannot be read

@@ -18,8 +18,10 @@
   One flags a quote that starts with a known group ("Squares: ...").
   The other flags a quote with the separator before "above", "below", or "earlier".
   csci201g's assessments with `min-words: 1` and `group-separator: ': '` had no findings, as its own script reports.
-- Like `check-crossref-targets`, it reads two trees, HEAD's and the merge base's (`check-common/basetree.py`).
-  It reports the findings the base lacks, matched by file and quote, so renaming a title to one that a quote already names is reported too.
+- It compares the tree at HEAD with the tree at the merge base (`check-common/basetree.py`), as `check-crossref-targets` does.
+  A finding the base lacks is reported.
+  Findings are matched by their file and their quote.
+  So renaming a title to one that a quote already names is reported too.
 - It fails by default, as diff-scoped checks here do.
 - The allow comment needs a reason: `<!-- check-quoted-titles: allow: <reason> -->`, on the quote's first line or the line before.
 - Its env vars use the `CQT_` prefix.
