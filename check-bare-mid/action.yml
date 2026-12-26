@@ -3,7 +3,8 @@ description: >-
   Diff-scoped check that flags a bare `\mid` in math in `.qmd`, `.Rmd` and `.md`
   files. The lab writes conditioning with `\condE`, `\condVar`, `\condCov`,
   `\condPr`, `\condpmf`, `\condpdf` and `\condcdf`, `\given` for any other
-  conditioning bar, and `\setbuild` for set-builder notation. Skips code fences
+  conditioning bar, `\setbuild` for set-builder notation, and `\divides` for
+  divisibility. Skips code fences
   and spans, HTML comments, front matter and macro definitions. Scoped to lines
   a diff adds (an added line whose exact text was also deleted in the same diff
   counts as moved). Blocks by default.

@@ -12,7 +12,8 @@ and the bar is styled in one place:
 - `\condpmf{A}{B}`, `\condpdf{A}{B}`, and `\condcdf{A}{B}`
   for a conditional mass function, density, and distribution function;
 - `\given`, which expands to `\mid`, for any other conditioning bar;
-- `\setbuild{element}{condition}` for set-builder notation.
+- `\setbuild{element}{condition}` for set-builder notation;
+- `\divides` for divisibility, such as `3 \divides 12`.
 
 The rule is in the "Conditioning has macros" section
 of the ai-config `use-math-macros` skill,
@@ -85,7 +86,7 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Copy to .github/workflows/check-bare-mid.yml in your repo.
 # Diff-scoped check: flags a bare `\mid` in math on lines a PR adds, and
 # suggests `\condE`, `\condVar`, `\condCov`, `\condPr`, `\condpmf`, `\condpdf`,
-# `\condcdf`, `\given` or `\setbuild` from the macros library.
+# `\condcdf`, `\given`, `\setbuild` or `\divides` from the macros library.
 # Blocks by default; existing pages never block, since only added lines count.
 # It needs only contents: read, granted on the job.
 name: Check bare mid in math
