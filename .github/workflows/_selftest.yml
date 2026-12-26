@@ -4499,6 +4499,7 @@ jobs:
         run: |
           set -euo pipefail
           Rscript test-coverage/tests/test-coverage-helpers.R
+          bash test-coverage/tests/test-warn-refused-upload.sh
       # The fixture's from_donttest/from_dontrun are uncovered by the unit
       # suite, so a 100% bar on type=tests must fail. A step that cannot fail
       # cannot prove the threshold is wired (gha#334).

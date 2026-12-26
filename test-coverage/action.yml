@@ -139,6 +139,15 @@ runs:
         set -euo pipefail
         Rscript "$GITHUB_ACTION_PATH/run-coverage.R"
 
+    # A pull request's job stays green when Codecov refuses the upload (gha#2971).
+    - name: Warn when Codecov will refuse the upload
+      if: inputs.upload-coverage == 'true' || inputs.upload-test-results == 'true'
+      shell: bash
+      env:
+        CODECOV_TOKEN: ${{ inputs.token }}
+        REPO_PRIVATE: ${{ github.event.repository.private }}
+      run: bash "$GITHUB_ACTION_PATH/warn-refused-upload.sh"
+
     - name: Upload coverage to Codecov
       if: inputs.upload-coverage == 'true'
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
