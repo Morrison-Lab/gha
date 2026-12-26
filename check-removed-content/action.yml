@@ -50,6 +50,13 @@ inputs:
       result, figure, or section, unless `dropped-crossref-ok: reason` is in
       the PR body or in an added HTML comment (gha#2132).
     default: 'true'
+  formulas:
+    description: >-
+      Also report a formula, such as `H(t) = -log(S(t))`, that leaves the code
+      comments and plot labels of the changed files, unless
+      `dropped-formula-ok: reason` is in the PR body or in an added HTML
+      comment (gha#2841).
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -69,4 +76,5 @@ runs:
         RCO_MIN_WORDS: ${{ inputs.min-words }}
         RCO_FAIL: ${{ inputs.fail }}
         RCO_CROSSREFS: ${{ inputs.crossrefs }}
+        RCO_FORMULAS: ${{ inputs.formulas }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-removed-content.py"

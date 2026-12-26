@@ -38,6 +38,13 @@ on:
           added HTML comment (gha#2132).
         type: boolean
         default: true
+      formulas:
+        description: >-
+          Also report a formula that leaves the code comments and plot labels
+          of the changed files, unless `dropped-formula-ok: reason` is in the
+          PR body or in an added HTML comment (gha#2841).
+        type: boolean
+        default: true
 
 jobs:
   check-removed-content:
@@ -67,6 +74,7 @@ jobs:
           min-words: ${{ inputs.min-words }}
           fail: ${{ inputs.fail }}
           crossrefs: ${{ inputs.crossrefs }}
+          formulas: ${{ inputs.formulas }}
           pr-body: ${{ github.event.pull_request.body }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base
           # tip it was built on; a push has no base, so the check is skipped.
