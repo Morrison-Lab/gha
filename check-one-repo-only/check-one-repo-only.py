@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
 """Flag a rule, check, filter or workflow that a pull request puts in one repository only.
 
 ai-config#7498.  The page-free link rule and its check were added to lds alone,

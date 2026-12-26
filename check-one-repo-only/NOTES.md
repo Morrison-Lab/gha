@@ -11,13 +11,13 @@
   A pass that checked nothing would hide the gap this check exists to close.
 - It blocks by default, since it reads only what the pull request adds and `repo-only: <why>` passes a judgment call.
 - It has no `whole-tree` input, because old one-repository rules are filed as issues instead (gha#2931, ai-config#7501).
-- Measured 2026-12-25 over the last 100 commits on `main` of each of lds, mds, pds, sds and mlg: 7 of 500 commits reported.
+- Measured 2026-12-25 over the last 100 commits on `main` of each of lds, mds, pds, sds, and mlg: 7 of 500 commits reported.
   All 7 added something other repositories could use.
 - Its env vars use the `COR_` prefix.
 
 ## Tests
 
-`check-one-repo-only/tests/test_check_one_repo_only.py` is a pytest suite over the skip, the download and its retries,
+`check-one-repo-only/tests/test_check_one_repo_only.py` is a pytest suite over the skip, the download with its retries,
 the arguments passed on, `main()`'s exit codes,
 and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
 The rules have their own tests in ai-config (`hooks/test-no-one-repo-push.py`).

@@ -35,8 +35,8 @@ Put the new item where every repository gets it, then link it:
 | a Quarto filter | qwx |
 | site scaffolding | qwt |
 
-An item that fits one repository alone says why, beside the rule
-or near the top of the file:
+When an item fits one repository alone, say why
+in a comment beside it:
 
 ```python
 # repo-only: reads this course's own calendar
