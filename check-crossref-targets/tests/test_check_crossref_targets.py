@@ -76,7 +76,7 @@ def test_each_way_of_defining_an_id(tmp_path, definition):
     "```markdown\nSee @exr-a.\n```\n",
     "<!-- See @exr-a. -->\n",
     "<!-- Over\n@exr-a\nlines. -->\n",
-    "Mail me at someone@exr-a.example.\n",
+    "Mail me at someone@exr-a.example.\n",  # phi-allow: a made-up address
     "See @mcs:exr-a on the other site.\n",
     "See @fn-a, which is no crossref prefix.\n",
     "---\ntitle: \"@exr-a\"\n---\n\nText.\n",

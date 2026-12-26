@@ -24,9 +24,11 @@ Preferred: include the exercise the crossref names, or drop the crossref.
 
 ## Scopes
 
-- **`site`** (the default): the id must be defined in some `.qmd` or `.md` file under the repository, submodules included.
+- **`site`** (the default): the id must be defined
+  in some `.qmd` or `.md` file under the repository, submodules included.
   A website's cross-page-refs filter resolves an id defined on another page,
-  so only an id that no page defines is a finding: a typo, or an id that was renamed.
+  so only an id that no page defines is a finding:
+  a typo, or an id that was renamed.
 - **`document`**: the id must be defined in the same document,
   that is in the page or a file it includes.
   Quarto numbers a crossref only inside the document it renders,
@@ -34,24 +36,29 @@ Preferred: include the exercise the crossref names, or drop the crossref.
 
 ## What counts
 
-A document is a `.qmd` file that `globs` matches and whose name does not start with `_`.
+A document is a `.qmd` file that `globs` matches
+and whose name does not start with `_`.
 It is read with its includes expanded,
 so a finding names the subfile line that holds the crossref.
 
 An id is defined by:
 
-- a `#id` in an attribute block, as in `::: {#exr-a}`, `## Title {#sec-a}`, `$$ ... $$ {#eq-a}`, or `![A plot.](a.png){#fig-a}`;
+- a `#id` in an attribute block, as in `::: {#exr-a}`, `## Title {#sec-a}`,
+  `$$ ... $$ {#eq-a}`, or `![A plot.](a.png){#fig-a}`;
 - a `label:` or `lst-label:` chunk option.
 
-A numbered subfigure, such as `@fig-a-2`, counts as defined when its chunk's label, `fig-a`, is.
+A numbered subfigure, such as `@fig-a-2`,
+counts as defined when its chunk's label, `fig-a`, is.
 
 ## What it does not flag
 
 - a crossref whose prefix is not in `prefixes`, such as a footnote;
-- a crossref to another lab site, such as `@mcs:def-function`, which `check-cross-site-links` covers;
+- a crossref to another lab site, such as `@mcs:def-function`,
+  which `check-cross-site-links` covers;
 - an email address;
 - code, HTML comments, and front matter;
-- a line with a comment `check-crossref-targets: allow: <reason>` on it or on the line before.
+- a line with a comment `check-crossref-targets: allow: <reason>`
+  on it or on the line before.
   The reason is required.
 
 Writers: when you move, rename, or drop an exercise or a figure,
@@ -73,7 +80,8 @@ With no `base-ref`, or when the merge base cannot be read
 the check skips.
 It never falls back to a whole-tree scan.
 Set `whole-tree: true` to report every finding on purpose.
-A whole-tree scan on 2026-12-26 found none in mcs, dsc, ifp, csci201, psw, sds, mds, pds, lds, or acc,
+A whole-tree scan on 2026-12-26 found none
+in mcs, dsc, ifp, csci201, psw, sds, mds, pds, lds, or acc,
 and none in csci201g's assessments in document scope.
 
 ## Inputs
