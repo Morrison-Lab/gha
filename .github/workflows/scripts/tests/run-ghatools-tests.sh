@@ -12,6 +12,7 @@ if command -v Rscript >/dev/null 2>&1; then
   Rscript -e '
     source("'"$rpkg_dir"'/R/added_lines.R")
     source("'"$rpkg_dir"'/R/branch_files.R")
+    source("'"$rpkg_dir"'/R/git_lines.R")
     source("'"$rpkg_dir"'/R/version_helpers.R")
     if (!requireNamespace("testthat", quietly = TRUE)) {
       stop("testthat package is required to run ghatools unit tests")

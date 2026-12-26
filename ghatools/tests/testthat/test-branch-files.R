@@ -4,7 +4,7 @@ test_that("branch_files lists what a branch changes, committed or not", {
   old <- setwd(repo)
   on.exit(setwd(old))
   git <- function(...) {
-    who <- c("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false")
+    who <- c("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false") # phi-allow
     invisible(system2("git", shQuote(c(who, ...)), stdout = TRUE))
   }
   git("init", "-q", "-b", "main")

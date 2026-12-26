@@ -38,6 +38,7 @@ main <- function() {
   pr_files <- NULL
   base <- Sys.getenv("LINT_BASE")
   if (identical(scope, "changed-files") && nzchar(base)) {
+    source(file.path(action_path, "..", "ghatools", "R", "git_lines.R"))
     source(file.path(action_path, "..", "ghatools", "R", "branch_files.R"))
     pr_files <- branch_files(base)
   } else if (identical(scope, "changed-files")) {

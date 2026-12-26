@@ -66,13 +66,16 @@ and `lint-changed-lines.yml` for one with a backlog.
 
 ## Before a push
 
-With no pull request yet, run the script itself from the root of your repository, with a clone of gha beside it:
+With no pull request yet, run the script itself
+from the root of your repository,
+with a clone of gha beside it:
 
 ```bash
 LINT_BASE=origin/main Rscript ../gha/lint-changed-files/lint-changed-files.R
 ```
 
-It takes the changed files from git, compared with the commit where your branch left `LINT_BASE`,
+It takes the changed files from git,
+compared with the commit where your branch left `LINT_BASE`,
 and counts uncommitted edits to tracked files too.
 It needs `lintr`, but neither `gh` nor a token ([ai-config#4760](https://github.com/Morrison-Lab/ai-config/issues/4760)).
 

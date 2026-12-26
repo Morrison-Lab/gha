@@ -49,6 +49,7 @@ linters <- if (use_lms) {
   NULL # lintr then uses the linters configured in .lintr.R
 }
 if (nzchar(base)) {
+  source(file.path(action_path, "..", "ghatools", "R", "git_lines.R"))
   source(file.path(action_path, "..", "ghatools", "R", "branch_files.R"))
   files <- branch_files(base)
 } else if (nzchar(repo) && nzchar(pr)) {
