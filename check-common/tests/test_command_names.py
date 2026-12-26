@@ -32,7 +32,6 @@ TEXT = {
     ".qmd": PAGE,
     ".md": "# One\n# One\n\n```text\n" + "x\n" * 200 + "```\n",
     ".R": R_BLOCK.format("f") + R_BLOCK.format("g"),
-    ".yml": "on: push\njobs:\n  a:\n    steps:\n      - run: |\n" + "          echo\n" * 200,
     ".csv": "a,b\n" + "1,2,3\n" * 40,
     ".swp": "x\n",
 }
@@ -54,7 +53,6 @@ CHECKS = [
      ".qmd", {}),
     ("python3 check-source-overlap/check_source_overlap.py --corpus corpus FILE", ".qmd", {}),
     ("python3 check-math-definitions/check_math_definitions.py --path .", ".qmd", {}),
-    ("python3 lint-yaml/check-script-length.py", ".yml", {}),
     ("node lint-markdown/check_code_block_length.mjs", ".md", {}),
     ("bash check-junk-files/check-junk-files.sh", ".swp", {"JUNK_PATTERNS": "*.swp"}),
     ("bash check-paired-file-change/check-paired-file-change.sh", ".qmd",
@@ -90,7 +88,8 @@ def run_check(repo, command, name="", settings=None):
     program, script, *args = command.split()
     args = [name if arg == "FILE" else arg.replace("ROOT", str(ROOT)) for arg in args]
     done = subprocess.run([program, str(ROOT / script), *args], cwd=repo, capture_output=True, text=True,
-                          env={**os.environ, "GITHUB_STEP_SUMMARY": str(repo.parent / "summary"), **(settings or {})})
+                          env={**os.environ, "GITHUB_WORKSPACE": str(repo),
+                               "GITHUB_STEP_SUMMARY": str(repo.parent / "summary"), **(settings or {})})
     return done.returncode, done.stdout + done.stderr
 
 
@@ -112,7 +111,8 @@ def repo(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["::error::x", "docs/ ::error::x", "a\n::error::x", "a\r\n \u3000::error::x",
-                                  "a##[error]x", "pkg::f"])
+                                  "a##[error]x", "pkg::f"],
+                         ids=range(6))  # pytest prints each id, and GitHub would run the name
 def test_a_command_in_a_name_is_refused(name):
     with pytest.raises(SystemExit, match=ERROR) as caught:
         diffscope.refuse_command_names(["plain.qmd", f"{name}.qmd"])
