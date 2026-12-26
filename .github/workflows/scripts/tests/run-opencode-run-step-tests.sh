@@ -320,7 +320,7 @@ if ! grep -qx 'limited=true' "$tmp/gho-limitall.txt" ||
   echo "FAIL [limitall]: want limited=true and the reason, got: $(cat "$tmp/gho-limitall.txt")" >&2
   exit 1
 fi
-if ! grep -q '^::notice::OpenCode attempt 1/3 reached a usage limit; retrying with fb\.$' "$tmp/out-limitall.txt" ||
+if ! grep -q '^::notice::OpenCode attempt 1/4 reached a usage limit; retrying with fb\.$' "$tmp/out-limitall.txt" ||
    grep -q '^::warning::.*usage limit' "$tmp/out-limitall.txt"; then
   echo "FAIL [limitall]: the usage-limit retry must be a notice:" >&2
   sed 's/^/    /' "$tmp/out-limitall.txt" >&2
@@ -396,18 +396,14 @@ if ! grep -qx 'limited=true' "$tmp/gho-limitlistall.txt"; then
 fi
 
 # Only a run whose every attempt ended at a limit is waived. A hang or a
-# network drop before the limit is another failure, and so is running out of
-# attempts with a fallback model untried.
+# network drop before the limit is another failure.
 printf 'hang\nlimit\n' > "$tmp/s-hanglimit.tsv"
 STALL=2 FALLBACK=fb run_scenario hanglimit 3 "$tmp/s-hanglimit.tsv"
 assert_outputs hanglimit 124 2
 printf 'net\nlimit\n' > "$tmp/s-netlimit.tsv"
 STALL=60 run_scenario netlimit 3 "$tmp/s-netlimit.tsv"
 assert_outputs netlimit 124 2
-printf 'limit\nlimit\n' > "$tmp/s-limituntried.tsv"
-STALL=60 FALLBACK='fb1 fb2' run_scenario limituntried 2 "$tmp/s-limituntried.tsv"
-assert_outputs limituntried 124 2
-for name in hanglimit netlimit limituntried; do
+for name in hanglimit netlimit; do
   if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
     echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
     exit 1
@@ -415,12 +411,31 @@ for name in hanglimit netlimit limituntried; do
 done
 echo "pass [limited-only-by-limits]"
 
+# gha#2953: an attempt that ends at a limit is not counted, so the last model
+# still gets every attempt when the models before it are all at theirs. One
+# attempt is enough to reach it, and its own failures still end the run.
+printf 'limit\nlimit\nok\n' > "$tmp/s-limitfree.tsv"
+STALL=60 FALLBACK='fb1 fb2' run_scenario limitfree 1 "$tmp/s-limitfree.tsv"
+assert_outputs limitfree 0 3
+printf 'limit\nlimit\nnet\nok\n' > "$tmp/s-limitretry.tsv"
+STALL=60 FALLBACK='fb1 fb2' run_scenario limitretry 2 "$tmp/s-limitretry.tsv"
+assert_outputs limitretry 0 4
+printf 'limit\nmissing\nnet\nnet\nnet\nok\n' > "$tmp/s-limitbound.tsv"
+STALL=60 FALLBACK='fb1 fb2' run_scenario limitbound 3 "$tmp/s-limitbound.tsv"
+assert_outputs limitbound 1 5
+if ! grep -q '^::warning::OpenCode attempt 4/5 died with' "$tmp/out-limitbound.txt" ||
+   ! grep -qx 'limited=false' "$tmp/gho-limitbound.txt"; then
+  echo "FAIL [limitbound]: want three counted attempts after two uncounted ones" >&2
+  sed 's/^/    /' "$tmp/out-limitbound.txt" >&2
+  exit 1
+fi
+
 # gha#2810: a model the CLI does not know is skipped. When every other model
 # is at its limit the run is waived, and the reason names the missing one.
 printf 'missing\nok\n' > "$tmp/s-missingfirst.tsv"
 STALL=60 FALLBACK=fb run_scenario missingfirst 3 "$tmp/s-missingfirst.tsv"
 assert_outputs missingfirst 0 2
-if ! grep -q '^::notice::OpenCode attempt 1/3 was not found; retrying with fb\.$' "$tmp/out-missingfirst.txt"; then
+if ! grep -q '^::notice::OpenCode attempt 1/4 was not found; retrying with fb\.$' "$tmp/out-missingfirst.txt"; then
   echo "FAIL [missingfirst]: want a notice naming the cause" >&2
   sed 's/^/    /' "$tmp/out-missingfirst.txt" >&2
   exit 1
