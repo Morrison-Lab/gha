@@ -155,8 +155,11 @@ jobs:
             # git update-index would look for the quoted name (#2921).
             # LC_ALL=C: in a UTF-8 locale, a name that ends in a partial
             # character makes bash lose the next name.
-            git ls-files --stage -z | sed -zn '/^160000 /s/^[^\t]*\t//p' |
-              while LC_ALL=C IFS= read -r -d '' gitlink; do
+            local entry gitlink
+            git ls-files --stage -z |
+              while LC_ALL=C IFS= read -r -d '' entry; do
+                [[ "$entry" == "160000 "* ]] || continue
+                gitlink=${entry#*$'\t'}
                 echo "Dropping stray gitlink '${gitlink}' from gh-pages."
                 git update-index --force-remove -- "$gitlink"
               done
