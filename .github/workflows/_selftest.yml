@@ -73,7 +73,9 @@ jobs:
           git config user.email selftest@users.noreply.github.com  # phi-allow
           git add _ci-links
           git commit -qm 'fixture: old 503 link'
-          printf 'New [link](http://127.0.0.1:8765/s/new/503).\n' > _ci-links/new.md
+          # Assembled, because this file is in the base tree: the whole link
+          # written here would make new.md's link an old one.
+          printf 'New [link](%s/new/503).\n' http://127.0.0.1:8765/s > _ci-links/new.md
           printf 'Moved [link](http://127.0.0.1:8765/s/503).\n' > _ci-links/moved.md
           git add _ci-links/new.md _ci-links/moved.md
           git commit -qm 'fixture: new 503 link'
