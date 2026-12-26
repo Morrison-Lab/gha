@@ -59,8 +59,8 @@ Then two more quotes are flagged:
 
 Writers: cite an exercise, example, theorem, or section with its crossref,
 never by quoting its title.
-Reviewers: the check matches only titles that exist now;
-read a quoted phrase a pull request adds that names an older title or a book.
+Reviewers: the check matches only titles that exist now.
+Read each quoted phrase a pull request adds that names an older title or a book.
 
 ## Scope of a run
 
