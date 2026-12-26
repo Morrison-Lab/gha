@@ -29,6 +29,12 @@
   An annotation's `file=` value goes through `diffscope.escape_property`, or `escapeProperty` of `annotations.mjs` beside it in JavaScript,
   because a comma or a colon in a file name otherwise breaks the annotation (gha#1931).
   `check-common/tests/test_annotations.py` fails a script that writes the name unescaped.
+  The rest of a check's output may print a name as it is, so `diffscope.refuse_command_names` ends the run
+  when a name holds `::` or `##[`, which GitHub can run as a command (gha#2918).
+  `git_paths` and `parse_diff` call it for each file that exists.
+  A check that prints an unescaped name from a listing of its own calls it,
+  or calls its twin in `annotations.mjs`, `command_names.sh`, or `check-ai-tells.R`.
+  `check-common/tests/test_command_names.py` runs the checks in its `CHECKS` list on a file with such a name.
   `prbody.py` beside it reads the pull request's current body with the job token the reusable workflows pass as `PR_BODY_TOKEN` (gha#2462);
   a check that reads the body calls `prbody.current_body`, because the event's copy is frozen on a re-run.
   `mdmask.py` beside it holds the Markdown masking (code spans, HTML comments, and the fence pattern) that `check-write-idiom`, `check-fform-paren`, `check-macro-expansions`, and `check-local-macros` share.

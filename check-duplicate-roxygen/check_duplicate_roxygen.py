@@ -509,7 +509,7 @@ def find_duplicate_roxygen(
                 if not is_ignored(p, root_path, paths_ignore):
                     candidate_files.append(p)
 
-    for file_path in sorted(candidate_files):
+    for file_path in sorted(diffscope.refuse_command_names(candidate_files)):
         try:
             content = file_path.read_text(encoding="utf-8", errors="replace")
         except Exception as exc:

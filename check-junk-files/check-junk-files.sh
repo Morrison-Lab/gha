@@ -25,6 +25,9 @@
 # keep one.
 set -euo pipefail
 
+# shellcheck source-path=SCRIPTDIR source=../check-common/command_names.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../check-common/command_names.sh"
+
 target="${JUNK_TARGET:-${GITHUB_WORKSPACE:-.}}"
 
 if [ ! -d "$target/.git" ] && ! git -C "$target" rev-parse --git-dir >/dev/null 2>&1; then
@@ -84,7 +87,8 @@ done < <(
 tracked_count="$(git -C "$target" ls-files | wc -l | tr -d '[:space:]')"
 
 matches=()
-while IFS= read -r -d '' path; do
+while LC_ALL=C IFS= read -r -d '' path; do
+  refuse_command_name "$path"
   matches+=("$path")
 done < <(git -C "$target" ls-files -z -i -c -X "$pattern_file" -- "${pathspecs[@]+"${pathspecs[@]}"}")
 
@@ -108,14 +112,7 @@ else
 fi
 
 for path in "${matches[@]}"; do
-  # A comma ends a workflow command's property and a colon ends the properties,
-  # so a file name holding either is escaped (gha#1931). `%` goes first.
-  property=${path//'%'/%25}
-  property=${property//$'\r'/%0D}
-  property=${property//$'\n'/%0A}
-  property=${property//:/%3A}
-  property=${property//,/%2C}
-  echo "::${annotation_level} file=${property}::check-junk-files: '${path}' is tracked but looks like operating-system or editor detritus. Remove it with: git rm --cached '${path}'"
+  echo "::${annotation_level} file=$(escape_property "$path")::check-junk-files: '${path}' is tracked but looks like operating-system or editor detritus. Remove it with: git rm --cached '${path}'"
 done
 
 # Cap the ready-to-paste removal command. A tree with hundreds of these wants

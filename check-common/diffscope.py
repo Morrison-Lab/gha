@@ -28,6 +28,9 @@ if _HERE not in sys.path:
 from spelling import american_variants, americanize_line  # noqa: E402
 
 
+_Path = TypeVar("_Path", str, "os.PathLike[str]")
+
+
 # Settings a caller's git config could hold that change what ``parse_diff``
 # reads: ``diff.mnemonicPrefix`` prints ``w/`` for ``b/``, so every touched file
 # reads as missing (gha#1355), and ``diff.noprefix`` drops the prefix, so a top
@@ -58,12 +61,43 @@ def git_paths(args: List[str]) -> Optional[List[str]]:
     For a listing command such as ``ls-files`` or ``diff --name-only``.  It
     runs with ``-z``, so a name holding ``"``, a backslash or a tab arrives
     unquoted; a plain line-per-path listing quotes such a name even under
-    ``core.quotepath=false`` (gha#1923).
+    ``core.quotepath=false`` (gha#1923).  The run ends when a file that
+    exists has a name that ``refuse_command_names`` refuses.
     """
     out = run_git([args[0], "-z", *args[1:]])
     if out is None:
         return None
-    return [p for p in out.split("\0") if p]
+    paths = [p for p in out.split("\0") if p]
+    refuse_command_names(existing(paths))
+    return paths
+
+
+def existing(paths: Iterable[str]) -> List[str]:
+    """The paths that exist, so that a pull request can remove a file whose name is refused.
+
+    A name that is not UTF-8 is kept even when its file is gone: git's output
+    holds U+FFFD in place of its bytes, so the disk cannot be asked for it.
+    """
+    return [path for path in paths if "\ufffd" in path or os.path.lexists(path)]
+
+
+_COMMAND_NAME_RE = re.compile(r"::|##\[")
+
+
+def refuse_command_names(paths: Iterable[_Path]) -> List[_Path]:
+    """``paths`` as a list, or a failed run when a name holds a workflow command.
+
+    GitHub Actions runs a log line that starts with ``::warning::``, and one
+    that holds the older ``##[warning]`` anywhere, so a check that printed such
+    a name could run it (gha#2918).  ``::`` is refused anywhere in the name,
+    since a check can print the name after a line break or without its directory.
+    """
+    listed = list(paths)
+    for path in listed:
+        if _COMMAND_NAME_RE.search(str(path)):
+            raise SystemExit(f"::error file={escape_property(path)}::Rename this file: its name holds '::' or "
+                             "'##[', which GitHub Actions can run as a command when a check prints the name.")
+    return listed
 
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -197,6 +231,7 @@ def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
             target = unquote_git_path(line[4:].rstrip("\t"))
             path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
             if path is not None:
+                refuse_command_names(existing([path]))
                 added.setdefault(path, {})
             continue
         m = _HUNK_RE.match(line)

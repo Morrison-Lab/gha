@@ -2,9 +2,7 @@
 """
 Shared glob-based path-ignore matching for lint-yaml's checks.
 
-Kept local to this composite (not imported across composite directories) so
-each capability in this repo stays independently taggable and self-contained;
-the matching rules mirror check-phi's PHI_PATHS_IGNORE handling for
+The matching is kept local to this composite, and its rules mirror check-phi's PHI_PATHS_IGNORE handling for
 consistency, since both give callers the same GitHub-native paths-ignore
 semantics.
 """
@@ -12,7 +10,12 @@ semantics.
 import os
 import re
 import subprocess
+import sys
 from typing import List
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import diffscope  # noqa: E402
 
 
 def tracked_files(patterns: List[str], ignores: List["re.Pattern[str]"]) -> List[str]:
@@ -26,7 +29,7 @@ def tracked_files(patterns: List[str], ignores: List["re.Pattern[str]"]) -> List
         capture_output=True, check=True,
     ).stdout
     names = [name for name in os.fsdecode(out).split("\0") if name]
-    return [f for f in names if not is_ignored(f, ignores)]
+    return [f for f in diffscope.refuse_command_names(names) if not is_ignored(f, ignores)]
 
 
 def split_list(raw: str) -> List[str]:

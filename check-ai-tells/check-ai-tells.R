@@ -452,6 +452,18 @@ escape_property <- function(value) {
   value
 }
 
+# End the run when a name holds `::` or `##[`, which GitHub Actions can run as a
+# command when this script prints the name (gha#2918).
+refuse_command_names <- function(files) {
+  bad <- grep("::|##\\[", files, value = TRUE)
+  if (length(bad) == 0) return(invisible())
+  cat(sprintf(
+    "::error file=%s::Rename this file: its name holds '::' or '##[', %s\n", escape_property(bad[[1]]),
+    "which GitHub Actions can run as a command when a check prints the name."
+  ))
+  quit(status = 1)
+}
+
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   
@@ -564,6 +576,7 @@ main <- function() {
       next
     }
 
+    refuse_command_names(norm_f)
     res <- scan_file_prose(f, added_lines)
     if (!is.null(res)) {
       scanned_files <- scanned_files + 1L

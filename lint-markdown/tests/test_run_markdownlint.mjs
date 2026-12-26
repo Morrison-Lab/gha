@@ -55,13 +55,19 @@ for (const name of NAMES) {
 // alone and beside others that make the whole argument a pattern. Each file has
 // untracked neighbors, which its glob must not match.
 const special = [...'!"#$%&\'()*+,-:;<=>?@[]^_`{|}~'];
-const tracked = special.flatMap((character, index) => [
+const names = special.flatMap((character, index) => [
   `${index}/${character}b.md`, `${index}/a${character}.md`, `${index}/c${character}${character}/d.md`,
   `${index}/${character}e (1){x}.md`, `${index}/f ${character} g(h|i)/j[1].md`,
 ]);
 // Each pair, since one character can change what the one before it means:
 // `C[#]+.md` matches `C##.md` and not `C#+.md`.
-tracked.push(...special.flatMap((first, index) => special.map((second) => `pairs${index}/a${first}${second}b.md`)));
+names.push(...special.flatMap((first, index) => special.map((second) => `pairs${index}/a${first}${second}b.md`)));
+// The step refuses a name that GitHub could run as a command (gha#2918).
+const tracked = names.filter((name) => !name.includes('::'));
+assert.strictEqual(tracked.length, names.length - 2);
+const refused = lint(['a.md', '::warning::x.md']);
+assert.strictEqual(refused.status, 1, refused.report);
+assert.ok(refused.report.includes('::error file=%3A%3Awarning%3A%3Ax.md::Rename this file'), refused.report);
 const untracked = tracked.flatMap((name) => [
   name.replace(/[^/]*\.md$/, 'neighbor.md'), name.replace(/[^\w/.]/g, 'x'), name.replace(/[^\w/.]/g, ''),
   name.replace(/([^\w/.])[^\w/.]/g, '$1$1'), name.replace(/([^\w/.])[^\w/.]/g, '$1'),

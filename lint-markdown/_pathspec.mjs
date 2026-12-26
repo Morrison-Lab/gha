@@ -1,13 +1,12 @@
 // check-one-function-per-file: allow-multiple
-// Shared glob-based path-ignore matching for lint-markdown's checks. Kept
-// local to this composite (not imported across composite directories) so
-// each capability in this repo stays independently taggable and
-// self-contained; mirrors lint-yaml/_pathspec.py's matching rules for
-// consistency across both linters.
+// Shared glob-based path-ignore matching for lint-markdown's checks. The
+// matching is kept local to this composite, and mirrors lint-yaml/_pathspec.py's
+// rules for consistency across both linters.
 
 import { execFileSync } from 'node:child_process';
 
 import { existsSync } from 'node:fs';
+import { refuseCommandNames } from '../check-common/annotations.mjs';
 
 // Git-tracked files matching any of `pathspecs` (matched at any depth),
 // filtered against `ignores`. Without `-z`, git quotes a name that holds a
@@ -16,7 +15,7 @@ export function trackedFiles(pathspecs, ignores) {
   let files = [];
   try {
     const out = execFileSync('git', ['ls-files', '-z', '--', ...pathspecs], { encoding: 'utf8' });
-    files = out.split('\0').filter(Boolean);
+    files = refuseCommandNames(out.split('\0').filter(Boolean));
   } catch (err) {
     const directFiles = pathspecs.filter((p) => existsSync(p));
     if (directFiles.length > 0) {

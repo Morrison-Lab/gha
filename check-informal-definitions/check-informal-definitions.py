@@ -908,7 +908,7 @@ def main() -> int:
     # Filter out ignored paths using anchored regexes matching sibling checkers
     ignores_compiled = diffscope.compile_ignores(ignore_patterns)
     filtered_files: List[Path] = []
-    for f in sorted(set(files_to_scan)):
+    for f in sorted(diffscope.refuse_command_names(set(files_to_scan))):
         try:
             rel = f.relative_to(repo_root)
         except ValueError:

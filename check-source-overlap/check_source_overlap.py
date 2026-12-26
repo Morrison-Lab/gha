@@ -269,7 +269,7 @@ def main() -> int:
             print("error: no input files" if not a.files else
                   f"error: not a file: {', '.join(map(str, missing))}", file=sys.stderr)
             return 2
-        targets = {p: None for p in a.files}
+        targets = {p: None for p in diffscope.refuse_command_names(a.files)}
 
     examined = flagged = 0
     for path, lines in sorted(targets.items()):

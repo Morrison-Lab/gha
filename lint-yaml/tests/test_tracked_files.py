@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ACTION = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ACTION))
 from _pathspec import compile_ignores, tracked_files  # noqa: E402
@@ -30,6 +32,17 @@ def test_an_ignore_pattern_matches_such_a_name(tmp_path, monkeypatch):
     repository(tmp_path, monkeypatch)
     listed = tracked_files(["*.yml", "*.yaml"], compile_ignores(["été.yml", "docs"]))
     assert sorted(listed) == ["plain.yml", 'q"a.yaml']
+
+
+@pytest.mark.parametrize("name", ["::warning::x.yml", "a\n::warning::x.yml", "a##[warning]x.yml"],
+                         ids=["start", "break", "old"])
+def test_a_name_that_github_could_run_is_refused(tmp_path, monkeypatch, name):
+    """gha#2918: the scripts print a name as it is."""
+    repository(tmp_path, monkeypatch)
+    (tmp_path / name).write_text("a: 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], check=True)
+    with pytest.raises(SystemExit, match="Rename this file"):
+        tracked_files(["*.yml"], [])
 
 
 def test_an_empty_listing_is_empty(tmp_path, monkeypatch):
