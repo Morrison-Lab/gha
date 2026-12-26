@@ -21,8 +21,8 @@ The check flags two things:
   and no relation that itself defines, such as `\eqdef`
 - a derivation whose introducing sentence says it starts from a definition
   ("from the definition", "by definition"),
-  when the reason beside its first row names no definition;
-  this one applies from two rows up
+  when the reason beside its first row names no definition
+  (this rule also reads a derivation of two rows)
 
 The check passes over:
 
