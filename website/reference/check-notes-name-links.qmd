@@ -1,0 +1,119 @@
+---
+title: "check-notes-name-links.yml"
+---
+
+Diff-scoped check that flags the name of a course's notes
+when the name is not a link.
+The [Principles of Scientific Writing](https://morrison-lab.github.io/psw/)
+ask for a link on the name of a set of notes, a book, or a website,
+even when the same sentence links to one of its pages.
+A course's notes are the one kind with a fixed pattern,
+such as "the CSCI 481 notes".
+
+Flagged:
+
+```markdown
+[Training Deep Networks](https://morrison-lab.github.io/dds/chapters/training-deep-networks.html)
+in the CSCI 481 notes covers the extreme case.
+```
+
+Preferred:
+
+```markdown
+[Training Deep Networks](https://morrison-lab.github.io/dds/chapters/training-deep-networks.html)
+in the [CSCI 481 notes](https://morrison-lab.github.io/dds/)
+covers the extreme case.
+```
+
+## What it flags
+
+In the prose of `.qmd` files,
+a department code and a course number followed by "notes",
+with an optional "course", "class", or "lecture" between them.
+The name may run over a line break.
+
+## What it does not flag
+
+- a name inside a link's text, whatever page the link goes to;
+- a name whose paragraph links the same course's notes somewhere;
+- a name after "your" or another possessive,
+  which means a person's own notes, and a name inside quotation marks;
+- a name that a citation follows, as in "CS 103 lecture notes [@key]";
+- headings, div titles, code, HTML comments,
+  and a quoted counterexample that opens with a cross mark;
+- a line with a comment `check-notes-name-links: allow: <reason>`
+  on it or on the line before.
+  The reason is required.
+
+Writers: link the name of a set of notes, a book, or a website
+the first time a paragraph uses it.
+Reviewers: names of books and other websites have no fixed pattern,
+so the check does not see them.
+Look for those by hand.
+
+## Scope
+
+A name is reported when a pull request adds a line that the name is on.
+A line that only lost its link counts as added.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+A scan of lds, dds, psw, mcs, and csci201 on 2026-12-26
+reported 36 names, and 35 of them were missing a link.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `sites`          | string  | `''`    | One `CSCI 481 = https://...` per line, the home page of each course's notes. The message then gives the link to add. |
+| `fail`           | boolean | `false` | Fail the workflow when such a name is found. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-notes-name-links.yml in your repo.
+# Diff-scoped check: flags the name of a course's notes, as in "the CSCI 481
+# notes", that is not a link. Warns by default.
+# It needs only contents: read, granted on the job.
+name: Check links on names of notes
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-notes-name-links.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: 'chapters/*.qmd'                 # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # sites: |                                # home pages, for the message
+      #   CSCI 481 = https://morrison-lab.github.io/dds/
+      #   DATA 571 = https://morrison-lab.github.io/lds/
+      # fail: true                              # block instead of warn
+```
+
+See
+[`examples/check-notes-name-links.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-notes-name-links.yml)
+for the full caller stub.

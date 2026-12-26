@@ -2201,3 +2201,135 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch ci-python-requires || true
           rm -rf ci-python-requires
+  # check-notes-name-links is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-notes-name-links@v3` does not resolve until
+  # the tag slides past the merge. Exercise the local composite directly. The
+  # unit tests cover the scanner and both scopes; the composite calls below
+  # prove action.yml wires each input through to the script.
+  notes-name-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-notes-name-links unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-notes-name-links/tests/ -v
+      - name: Check this PR's added lines
+        uses: ./check-notes-name-links
+        with:
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      # Stage a page with a course's notes with no link, then assert that the default
+      # call really fails.
+      - name: Stage a page with a course's notes with no link
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-notes-name-links
+          printf '%s\n' 'The first page of the CSCI 481 notes fits a model.' \
+            > _ci-notes-name-links/page.qmd
+          git add -f _ci-notes-name-links/page.qmd
+      - name: Check the staged page with fail on, expecting a failure
+        id: notes-name-links-expected-failure
+        continue-on-error: true
+        uses: ./check-notes-name-links
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          globs: '_ci-notes-name-links/**'
+      - name: Assert that call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.notes-name-links-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-notes-name-links to fail on a staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-notes-name-links failed on the staged page, as expected."
+      # It warns by default, so the same page passes without fail.
+      - name: Check the staged page with the default fail
+        uses: ./check-notes-name-links
+        with:
+          whole-tree: 'true'
+          globs: '_ci-notes-name-links/**'
+      # Diff-scoped against HEAD, the staged page is an uncommitted change, so
+      # the diff examines it and the call must fail. Were base-ref dropped, the
+      # call would skip and pass, so this failure proves base-ref arrived.
+      - name: Check again diff-scoped against HEAD, expecting a failure
+        id: notes-name-links-diff-expected-failure
+        continue-on-error: true
+        uses: ./check-notes-name-links
+        with:
+          base-ref: HEAD
+          fail: 'true'
+      - name: Assert the diff-scoped call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.notes-name-links-diff-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      # With no base and no whole-tree, the call skips (exit 0). Were the skip
+      # a whole-tree fallback, it would fail on the staged page.
+      - name: Check again with no base, expecting a skip
+        uses: ./check-notes-name-links
+        with:
+          base-ref: ''
+          fail: 'true'
+      # Each of these must pass over the same staged page, so each proves its
+      # input reached the script: were it dropped, the call would fail.
+      - name: Check again with the page exempted through paths-ignore
+        uses: ./check-notes-name-links
+        with:
+          whole-tree: 'true'
+          globs: '_ci-notes-name-links/**'
+          paths-ignore: '_ci-notes-name-links/**'
+          fail: 'true'
+      - name: Check again with globs excluding the page
+        uses: ./check-notes-name-links
+        with:
+          whole-tree: 'true'
+          globs: 'website/reference/check-ojs-blocks.qmd'
+          fail: 'true'
+      # A line that is no pair is an error whatever fail says, so this failure
+      # proves that sites arrived.
+      - name: Check again with a malformed site, expecting a failure
+        id: notes-name-links-sites-expected-failure
+        continue-on-error: true
+        uses: ./check-notes-name-links
+        with:
+          whole-tree: 'true'
+          globs: '_ci-notes-name-links/**'
+          sites: 'CSCI 481'
+      - name: Assert the malformed site failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.notes-name-links-sites-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected a malformed site to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-notes-name-links || true
+          rm -rf _ci-notes-name-links
