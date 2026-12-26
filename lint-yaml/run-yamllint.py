@@ -35,10 +35,14 @@ def main() -> int:
         return 0
 
     config = resolve_config(action_path)
-    args = [sys.executable, "-m", "yamllint", "-c", str(config)]
+    args = [sys.executable, str(Path(__file__).with_name("_yamllint_one_line.py")), "-c", str(config)]
     if strict:
         args.append("--strict")
-    result = subprocess.run([*args, "--", *files])
+    result = subprocess.run([*args, "--", *files], stderr=subprocess.PIPE, text=True, errors="replace")
+    # An error can quote the config file, so no line of it may read as a
+    # workflow command (gha#2930).
+    for line in result.stderr.splitlines():
+        print("yamllint: " + line.replace("##[", "# #["), file=sys.stderr)
 
     if result.returncode != 0 and not fail:
         print("yamllint reported problems above, but fail=false; continuing.")

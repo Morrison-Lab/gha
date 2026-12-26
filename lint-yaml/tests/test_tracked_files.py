@@ -72,3 +72,32 @@ def test_yamllint_reads_every_name(tmp_path, monkeypatch):
     done = run_script("run-yamllint.py")
     assert done.returncode == 1, done.stderr
     assert done.stdout.count("duplication of key") == len(NAMES)
+
+
+def commands_from_the_file(done):
+    """How many log lines hold a command that the text INJECTED follows."""
+    lines = (done.stdout + "\n" + done.stderr).splitlines()
+    return sum(line.lstrip().startswith("::warning::INJECTED")
+               or "##[warning]INJECTED" in line and not line.startswith("::") for line in lines)
+
+
+@pytest.mark.parametrize("key", ["a\\n::warning::INJECTED", "a\\r::warning::INJECTED", "a##[warning]INJECTED"],
+                         ids=["break", "return", "old"])
+def test_a_key_that_yamllint_quotes_cannot_run_a_command(tmp_path, monkeypatch, key):
+    """gha#2930: GitHub runs a log line that starts with a command."""
+    repository(tmp_path, monkeypatch)
+    (tmp_path / "plain.yml").write_text(f'"{key}": 1\n"{key}": 2\n', encoding="utf-8")
+    done = run_script("run-yamllint.py", GITHUB_ACTIONS="true", GITHUB_WORKFLOW="w")
+    assert done.returncode == 1
+    assert done.stdout.count("INJECTED") == 1
+    assert "::error file=plain.yml,line=2,col=1::" in done.stdout.replace("INJECTED", "")
+    assert commands_from_the_file(done) == 0
+
+
+@pytest.mark.parametrize("text", ["::warning::INJECTED", "##[warning]INJECTED"], ids=["start", "old"])
+def test_a_config_error_cannot_run_a_command(tmp_path, monkeypatch, text):
+    repository(tmp_path, monkeypatch)
+    (tmp_path / "bad.yml").write_text(f'rules:\n  "a\\n{text}": enable\n', encoding="utf-8")
+    done = run_script("run-yamllint.py", YAMLLINT_CONFIG_FILE="bad.yml")
+    assert done.returncode != 0 and "INJECTED" in done.stderr
+    assert commands_from_the_file(done) == 0

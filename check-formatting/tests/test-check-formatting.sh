@@ -95,9 +95,9 @@ fi
 # e2e would catch the first, but an offline assertion is cheaper
 # (gha#303: pin the contract that fails silently when reversed).
 case_name="run line is check-only with end-of-options"
-run_line="$(grep -E '^[[:space:]]*run: air format' "$action_yml" || true)"
+run_line="$(grep -E '^[[:space:]]*without_commands air format' "$action_yml" || true)"
 if [ -z "$run_line" ]; then
-  fail "$action_yml has no 'run: air format' line"
+  fail "$action_yml has no 'without_commands air format' line"
 else
   echo "$run_line" | grep -Fq -- '--check' \
     || fail "expected air format invocation to carry --check, got: $run_line"

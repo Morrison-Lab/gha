@@ -4660,6 +4660,11 @@ jobs:
             exit 1
           fi
           echo "The vignette fixture failed without 'exclude', so the exclude assertion is not vacuous."
+      # GitHub would run the commands in these names if the spellcheck printed them
+      # as they are (gha#2930). The .Rd file has an unknown macro, so R warns with its name.
+      - name: Test names that hold a workflow command
+        shell: bash
+        run: bash spellcheck/tests/test-command-names.sh
   # check-extra is brand new, so (like test-coverage/spellcheck above) it
   # isn't at the released `@v2` tag its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-extra@v3` step resolves against yet.

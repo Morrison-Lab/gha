@@ -103,8 +103,9 @@ runs:
       run: |
         mkdir -p "$(dirname "$LYCHEE_OUT")"
         export PATH="$RUNNER_TEMP/lychee/bin:$PATH"
+        source "$GITHUB_ACTION_PATH/../check-common/command_names.sh"
         set +e
-        eval lychee --format json --output "$LYCHEE_OUT" "$LYCHEE_ARGS"
+        without_commands eval lychee --format json --output "$LYCHEE_OUT" "$LYCHEE_ARGS"
         echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
     # lychee-action installs lychee under $RUNNER_TEMP/lychee/bin and puts that
