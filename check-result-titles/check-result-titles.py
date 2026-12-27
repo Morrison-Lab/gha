@@ -23,6 +23,8 @@ or a form of a verb from ``VERB_STEMS``.
 Words that are nouns more often than verbs in a title
 (``estimate``, ``bounds``, ``squares``, ``weights``, ...) are left out,
 because a noun phrase such as "Bounds on the leverage" would otherwise pass.
+Some of them, listed in ``OBJECT_VERBS``, count when an article or another
+word that opens an object follows ("The ones vector sums the entries").
 The first word of a title never counts as its verb,
 and the words after ``that``, ``which``, ``when``, ``if`` and the like are
 dropped first, so "Number of models that best subset selection fits"
@@ -159,14 +161,14 @@ can cannot could must may might will would shall should
 # singular form, built by ``_third_person``.
 VERB_STEMS = """
 absorb achieve add agree apply approach approximate attain become belong
-beat cancel carry cause choose classify coincide commute compute contain
+beat cancel carry cause choose classify coincide combine come commute compute contain
 converge correspond create decompose decrease define depend determine differ divide
 diverge dominate encourage equal exceed exist explain extend fail favor
 flip follow generalize generate give grow hold hurt imply improve include
 increase inherit integrate interpolate invert keep lie lose make minimize maximize
-move multiply negate outperform overfit penalize predict preserve produce
+move multiply negate outperform overfit penalize permute predict preserve produce prove
 raise recover reduce regularize remain reproduce require rescale rotate
-satisfy separate shrink simplify solve stay succeed take tend transform
+satisfy select send separate shrink simplify solve stay stop succeed take tend transform
 underfit vanish
 """.split()
 
@@ -176,6 +178,21 @@ EXTRA_VERBS = frozenset("""
 matches yields doubles shifts drops needs helps breaks passes crosses
 fits lowers smooths turns
 """.split())
+
+# Words that are nouns in most titles ("Level sets of a linear function",
+# "OLS estimates in vector notation") but verbs when an object that opens
+# with one of ``OBJECT_OPENERS`` follows them ("Holm's procedure controls
+# the family-wise error rate").
+OBJECT_VERBS = frozenset("""
+averages changes controls counts estimates factors form forms maps means
+partition partitions sets share shares splits squares sum sums uses
+""".split())
+OBJECT_OPENERS = frozenset("""
+a an the its their each every no only both all zero nothing
+""".split())
+# What a total is said to sum to: "sum to zero", "sums to $1$", "sum to 1".
+SUM_FORMS = frozenset("sum sums".split())
+SUM_TOTALS = frozenset("zero one x".split())
 
 
 def _third_person(stem: str) -> str:
@@ -267,6 +284,21 @@ class Finding(NamedTuple):
     span: Tuple[int, int] = (0, 0)
 
 
+def _is_object_verb(words: List[str], i: int) -> bool:
+    """Whether a word that is often a noun is the verb of its title.
+
+    It is when the next word opens an object, or, for "sum", when "to" and a
+    total follow. ``words`` holds no digits, so "sum to 1" ends at "to".
+    """
+    if words[i] not in OBJECT_VERBS:
+        return False
+    following = words[i + 1:i + 3]
+    if following and following[0] in OBJECT_OPENERS:
+        return True
+    return (words[i] in SUM_FORMS and following[:1] == ["to"]
+            and (len(following) == 1 or following[1] in SUM_TOTALS))
+
+
 def is_sentence(title: str) -> bool:
     """Whether ``title`` reads as a declarative sentence."""
     text = hl.ATTR_RE.sub("", title).strip()
@@ -282,7 +314,8 @@ def is_sentence(title: str) -> bool:
             words = words[:i]
             break
     return any(w in AUXILIARIES or w in VERBS or w.endswith("n't")
-               for w in words[1:])
+               or _is_object_verb(words, i)
+               for i, w in enumerate(words) if i > 0)
 
 
 def _result_id(attrs: str, prefixes: List[str]) -> Optional[str]:

@@ -59,6 +59,31 @@ def titles(findings):
     "Variance of a sum: $\\Var{X + Y} = \\Var{X} + \\Var{Y}$",
     "The derivative $\\sigma'(z) \\eqdef \\sigma(z)(1 - \\sigma(z))$",
     "Separated data have no maximum likelihood estimate",
+    # Titles from the notes sites whose verbs the list once missed (gha#2169).
+    "A linear map sends zero to zero",
+    "A matrix-vector product combines the columns",
+    "Indicator vectors select entries",
+    "Relabeling the data permutes the relabelings",
+    "A constant factor comes out of a sum",
+    "A loop with a variant stops",
+    "A proof by contradiction proves its proposition",
+    # Words that are often nouns, with an object after them.
+    "A matrix maps a combination to the same combination of images",
+    "The ones vector sums the entries",
+    "Holm's procedure controls the family-wise error rate",
+    "The held-out sample mean loss estimates the risk",
+    "The Weibull shape sets the direction of the hazard",
+    "An event and its complement partition the sample space",
+    "All subsets form a $\\sigma$-algebra",
+    "The row space and null space share only the zero vector",
+    "Forming the Gram matrix squares the condition number",
+    "The linear approximation of the gradient uses the Hessian",
+    "Uncorrelated means zero correlation",
+    "Adding zero changes nothing",
+    # "Sum to" a total.
+    "Deviations from the sample mean sum to zero",
+    "An event and its complement sum to 1",
+    "The softmax outputs sum to $1$",
 ])
 def test_sentences_pass(title):
     assert crt.is_sentence(title), title
@@ -74,6 +99,17 @@ def test_sentences_pass(title):
     "Mean and covariance of the least squares estimate",
     "Level sets of an affine function",
     "Shortcut formulas for the centered sums",
+    # The same words as nouns.
+    "Level sets of a linear function",
+    "OLS estimates in vector notation",
+    "Poisson regression estimates for two groups",
+    "Solving least squares by QR",
+    "Expected mean squares in one-way ANOVA",
+    "Joint-distribution form",
+    "Product of two sums",
+    "Chain-rule split of an event factor",
+    "Comparing cases and controls",
+    "Converting a sum to an integral",
     "Parameter counts of the classifiers",
     # "smooth" and "lower" are adjectives in their base form.
     "Minimizing a smooth convex function",
