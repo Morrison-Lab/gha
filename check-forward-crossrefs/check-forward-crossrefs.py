@@ -33,6 +33,13 @@ lists (a same-page citation, a later-page citation, and a plain mention):
   reading may name a later site, so a link in a reading or video box, or under
   a heading such as "Further reading", passes.
 
+- **Defined here already.** A link to another lab site's label
+  (``@sds:def-training-set``, or its address) below a div of the same page
+  that defines the same id (gha#3034). The two can differ, and the reader has
+  just met this one. A div that itself links to the other site's restates it,
+  so links to either pass. So does one in further reading, and one in a
+  paragraph that speaks of the other site's "notes".
+
 Pages are read with their includes expanded, by ``build-dependency-graph``'s
 ``expand_traced``, so a finding names the subfile line that holds it and
 the include lines that brought that subfile in.
@@ -75,7 +82,7 @@ import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -109,25 +116,32 @@ PREFIXES = ("fig tbl eq sec def thm lem cor prp cnj exm exr rem sol dat alg "
             "lst nte tip wrn imp cau").split()
 
 
+LAB_SITES = "https://morrison-lab.github.io/"
+
+
 def compile_label_res(extra: Optional[Set[str]] = None) -> None:
     """Build the label and citation patterns from PREFIXES plus `extra`.
 
     `main()` passes the ``div-prefixes`` it reads, so a custom div prefix
     is matched as a label and as a citation too.
     """
-    global LABEL_ATTR_RE, CHUNK_LABEL_RE, AT_REF_RE, LINK_REF_RE
+    global LABEL_ATTR_RE, CHUNK_LABEL_RE, AT_REF_RE, LINK_REF_RE, SITE_REF_RE, SITE_URL_RE
     names = sorted(set(PREFIXES) | set(extra or ()), key=len, reverse=True)
     p = "|".join(re.escape(n) for n in names)
     LABEL_ATTR_RE = re.compile(r"\{[^{}]*?#((?:%s)-[\w:.-]*\w)" % p)
     CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*[\"']?((?:%s)-[\w:.-]*\w)" % p)
     AT_REF_RE = re.compile(r"(?<![\w@/.])@((?:%s)-[\w:.-]*\w)" % p)
     LINK_REF_RE = re.compile(r"\]\(\s*<?([^)\s#>]*)#((?:%s)-[\w:.-]*\w)>?[^)]*\)" % p)
+    SITE_REF_RE = re.compile(r"(?<![\w@/.])@([\w-]+):((?:%s)-[\w.-]*\w)" % p)
+    SITE_URL_RE = re.compile(r"(?i:https?://%s)([\w-]+)/[^\s)>\"#]*#((?:%s)-[\w.-]*\w)"
+                             % (re.escape(LAB_SITES.split("://", 1)[1]), p))
 
 
 compile_label_res()
-LAB_SITES = "https://morrison-lab.github.io/"
 FURTHER_CLASS_RE = re.compile(r"\.(?:reading|videos)\b|^(?:reading|videos)$")
 FURTHER_HEADING_RE = re.compile(r"\b(?:further|additional|optional|extra|more)\s+(?:reading|resources?)\b|\bsee also\b", re.I)
+SITE_URL_KEY_RE = re.compile(r"^\s*site-url:.*?%s([\w-]+)" % re.escape(LAB_SITES), re.M)
+NOTES_RE = re.compile(r"\bnotes\b", re.I)
 EXTERNAL_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*(\{[^}]*\}|\S.*)?$")
 DIV_CLOSE_RE = re.compile(r"^(:{3,})\s*$")
@@ -440,12 +454,11 @@ def later_site_res(sites: List[str]) -> Dict[str, "re.Pattern[str]"]:
     return out
 
 
-def later_courses(lines: List[Line], sites: Dict[str, "re.Pattern[str]"]) -> List[Finding]:
-    """Links and citations that lead to a site later in the course sequence."""
-    out: List[Finding] = []
+def outside_further_reading(lines: List[Line]) -> Iterator[Tuple[int, Line]]:
+    """Each (index, line) outside reading and video boxes and further-reading sections."""
     boxes: List[bool] = []  # for each open div, whether it holds further reading
     further = 0             # the level of the open heading that announces further reading
-    for ln in lines:
+    for i, ln in enumerate(lines):
         s = ln.masked.strip()
         div = DIV_OPEN_RE.match(s)
         if DIV_CLOSE_RE.match(s):
@@ -459,8 +472,69 @@ def later_courses(lines: List[Line], sites: Dict[str, "re.Pattern[str]"]) -> Lis
             level = len(s) - len(s.lstrip("#"))
             if not further or level <= further:
                 further = level if FURTHER_HEADING_RE.search(heading.group("title")) else 0
-        if further or any(boxes) or allowed(ln):
-            continue
+        if not further and not any(boxes) and not allowed(ln):
+            yield i, ln
+
+
+def site_labels(line: Line) -> List[Tuple[str, str]]:
+    """(site, label) for each link on a line to a label of another lab site."""
+    return list(dict.fromkeys(SITE_REF_RE.findall(line.masked) + SITE_URL_RE.findall(line.masked)))
+
+
+def paragraph(lines: List[Line], i: int) -> str:
+    """The run of nonblank lines around line `i`."""
+    start = end = i
+    while start and lines[start - 1].masked.strip():
+        start -= 1
+    while end + 1 < len(lines) and lines[end + 1].masked.strip():
+        end += 1
+    return "\n".join(ln.masked for ln in lines[start:end + 1])
+
+
+def own_site(site_root: Path) -> str:
+    """This site's name on the lab's Pages, from its ``site-url``, or ''."""
+    for name in ("_quarto-website.yml", "_quarto.yml"):
+        path = site_root / name
+        found = SITE_URL_KEY_RE.search(path.read_text(encoding="utf-8")) if path.is_file() else None
+        if found:
+            return found.group(1)
+    return ""
+
+
+def defined_here(lines: List[Line], own: str = "") -> List[Finding]:
+    """Links to another site's label that this page has already defined, under the same id.
+
+    `own` is this site's name: math links to its own labels by full address.
+    """
+    first: Dict[str, Tuple[int, int]] = {}  # each label, with the first div that defines it
+    for start, end, _ in sorted(div_spans(lines, set(PREFIXES))):
+        m = LABEL_ATTR_RE.search(lines[start].masked)
+        if m:
+            first.setdefault(m.group(1), (start, end))
+    out: List[Finding] = []
+    for i, ln in outside_further_reading(lines):
+        for site, lab in site_labels(ln):
+            start, end = first.get(lab, (i, i))
+            # A definition that links to the other site's is a restatement of
+            # it, so the two agree and either link serves the reader.
+            # "The statistics notes define it too" is about the other site's.
+            if site == own or end >= i or NOTES_RE.search(paragraph(lines, i)) or any((site, lab) in site_labels(x) for x in lines[start:end + 1]):
+                continue
+            d = lines[start]
+            out.append(Finding(
+                ln.source, ln.number,
+                f"Links to {site}'s #{lab}, but this page has already defined #{lab} "
+                f"({d.source}:{d.number}), and the two may differ. Link the one the reader "
+                f"has just met, @{lab}.",
+                d.source, d.number, via=ln.via,
+                key=("defined-here", ln.text.strip(), f"{site}:{lab}")))
+    return out
+
+
+def later_courses(lines: List[Line], sites: Dict[str, "re.Pattern[str]"]) -> List[Finding]:
+    """Links and citations that lead to a site later in the course sequence."""
+    out: List[Finding] = []
+    for _, ln in outside_further_reading(lines):
         for site, pattern in sites.items():
             for target in dict.fromkeys(m.group(0).rstrip(".,;:") for m in pattern.finditer(ln.masked)):
                 out.append(Finding(
@@ -496,9 +570,11 @@ def analyze(root: Path, config: str, prefixes: Set[str], mentions: bool,
     names = [name for name, _ in read]
     pages = [lines for _, lines in read]
     findings: List[Finding] = []
+    own = own_site(site)
     for name, lines in read:
         findings.extend(same_page(lines, prefixes, name))
         findings.extend(later_courses(lines, later))
+        findings.extend(defined_here(lines, own))
     findings.extend(reading_order(pages, mentions, prior, min_words, names))
     return list(dict.fromkeys(findings)), len(pages)
 
