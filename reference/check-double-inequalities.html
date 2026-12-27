@@ -1771,8 +1771,8 @@ cookieconsent.run({
 <section id="limitations" class="level2">
 <h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
 <ul>
-<li>Each line is read on its own, so a clause split across lines is checked in pieces.</li>
-<li>A two-step bound in a derivation, such as <code>\E{X} \le A \le B</code>, is flagged. Write it as two relations on separate lines, or allow it with a reason.</li>
+<li>The lines of one <code>$$ ... $$</code> display are read together, because TeX sets them as one row. So <code>0 &lt;</code> on one line and <code>x &lt; 1</code> on the next is flagged, while rows separated by <code>\\</code> are not joined. An inline <code>$ ... $</code> that spans lines is checked in pieces.</li>
+<li>A two-step bound in a derivation, such as <code>\E{X} \le A \le B</code>, is flagged. Write it as two rows separated by <code>\\</code>, or allow it with a reason.</li>
 </ul>
 </section>
 <section id="inputs" class="level2">

@@ -7060,7 +7060,7 @@
     "href": "reference/check-double-inequalities.html#limitations",
     "title": "check-double-inequalities.yml",
     "section": "Limitations",
-    "text": "Limitations\n\nEach line is read on its own, so a clause split across lines is checked in pieces.\nA two-step bound in a derivation, such as \\E{X} \\le A \\le B, is flagged. Write it as two relations on separate lines, or allow it with a reason.",
+    "text": "Limitations\n\nThe lines of one $$ ... $$ display are read together, because TeX sets them as one row. So 0 &lt; on one line and x &lt; 1 on the next is flagged, while rows separated by \\\\ are not joined. An inline $ ... $ that spans lines is checked in pieces.\nA two-step bound in a derivation, such as \\E{X} \\le A \\le B, is flagged. Write it as two rows separated by \\\\, or allow it with a reason.",
     "crumbs": [
       "Overview",
       "Reference",
