@@ -1735,7 +1735,14 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#scope" id="toc-scope" class="nav-link active" data-scroll-target="#scope">Scope</a></li>
+  <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link active" data-scroll-target="#what-it-flags">What it flags</a>
+  <ul class="collapse">
+  <li><a href="#titles-made-of-a-symbol" id="toc-titles-made-of-a-symbol" class="nav-link" data-scroll-target="#titles-made-of-a-symbol">Titles made of a symbol</a></li>
+  <li><a href="#titles-that-plotly-does-not-show" id="toc-titles-that-plotly-does-not-show" class="nav-link" data-scroll-target="#titles-that-plotly-does-not-show">Titles that plotly does not show</a></li>
+  <li><a href="#figures-with-no-axis-label" id="toc-figures-with-no-axis-label" class="nav-link" data-scroll-target="#figures-with-no-axis-label">Figures with no axis label</a></li>
+  </ul></li>
+  <li><a href="#exceptions" id="toc-exceptions" class="nav-link" data-scroll-target="#exceptions">Exceptions</a></li>
+  <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1766,6 +1773,10 @@ cookieconsent.run({
 
 
 <p>Diff-scoped, blocking check that flags an axis title made only of a symbol or an expression. The lab’s rule (Ezra, 2026-10-26) is that an axis title names the quantity in plain words, and the symbol is optional: “Probability, p” and “Log-odds, η”, not “p”, “z”, “x1” or “f(x)”. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1235">gha#1235</a>.</p>
+<section id="what-it-flags" class="level2">
+<h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
+<section id="titles-made-of-a-symbol" class="level3">
+<h3 class="anchored" data-anchor-id="titles-made-of-a-symbol">Titles made of a symbol</h3>
 <p>The check reads these calls, on a line a pull request adds:</p>
 <ul>
 <li>ggplot2 <code>labs(x = "...", y = "...")</code>, including a call that spans lines, and <code>xlab("...")</code> and <code>ylab("...")</code>;</li>
@@ -1774,11 +1785,49 @@ cookieconsent.run({
 <li>plotly <code>xaxis_title</code>, <code>yaxis_title</code>, and <code>zaxis_title</code>, and <code>title</code> inside a <code>list(...)</code> or <code>dict(...)</code> given to a name that holds “axis”, as an argument (<code>xaxis = list(...)</code>) or a variable (<code>ld3_xaxis &lt;- list(...)</code>), including a call that spans lines.</li>
 </ul>
 <p>A title is flagged when it holds no plain word. After math spans (<code>$...$</code>) are dropped, a word is a run of three or more letters, so “x”, “x1”, “f(x)” and “y h(x)” are flagged, and “mpg”, “Log-odds, η” and “Weight (lb)” are not. <code>NULL</code>, a string with no letter or digit, and a title built from a variable are not examined.</p>
-<p>The check also flags a plotly axis title given as a bare string in an R <code>list(...)</code>, such as <code>xaxis = list(title = "Horsepower")</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2337">gha#2337</a>). <a href="https://github.com/plotly/plotly.js/blob/v3.0.0/CHANGELOG.md">plotly.js 3.0.0</a> dropped support for a string there. A Python figure on the same page can load plotly.js 3 or later, and the R figures then show no titles. On one lds page the reader saw only the letters “x”, “y”, and “z” (<a href="https://github.com/Morrison-Lab/gha/issues/2337#issuecomment-7432152100">the finding</a>). <strong>Writers:</strong> give the title as <code>title = list(text = "Horsepower")</code>, which plotly.js reads both before and after that change. <strong>Reviewers:</strong> open each interactive figure in the preview and read its axis titles, since the check sees the code and not what the browser draws, and it does not flag an axis that sets no title at all.</p>
-<p>A justified exception puts <code>axis-title-ok: reason</code> anywhere on the line. A comment with no reason does not exempt it. Use <code>paths-ignore</code> to exempt whole paths.</p>
+</section>
+<section id="titles-that-plotly-does-not-show" class="level3">
+<h3 class="anchored" data-anchor-id="titles-that-plotly-does-not-show">Titles that plotly does not show</h3>
+<p>The check also flags a plotly axis title given as a bare string in an R <code>list(...)</code>, such as <code>xaxis = list(title = "Horsepower")</code> (<a href="https://github.com/Morrison-Lab/gha/issues/2337">gha#2337</a>). <a href="https://github.com/plotly/plotly.js/blob/v3.0.0/CHANGELOG.md">plotly.js 3.0.0</a> dropped support for a string there. A Python figure on the same page can load plotly.js 3 or later, and the R figures then show no titles. On one lds page the reader saw only the letters “x”, “y”, and “z” (<a href="https://github.com/Morrison-Lab/gha/issues/2337#issuecomment-7432152100">the finding</a>). <strong>Writers:</strong> give the title as <code>title = list(text = "Horsepower")</code>, which plotly.js reads both before and after that change. <strong>Reviewers:</strong> open each interactive figure in the preview and read its axis titles, since the check sees the code and not what the browser draws.</p>
+</section>
+<section id="figures-with-no-axis-label" class="level3">
+<h3 class="anchored" data-anchor-id="figures-with-no-axis-label">Figures with no axis label</h3>
+<p>The check also flags a matplotlib figure in a page’s <code>{python}</code> chunk whose code gives an axis no label at all (<a href="https://github.com/Morrison-Lab/gha/issues/2337">gha#2337</a>), since matplotlib then draws none. A chunk that opens a figure through <code>plt</code> and draws data on it, as <code>ax.plot(x, y)</code> does, needs a label for x, for y, and in a 3D figure for z. A finding fails a pull request, so the check leaves a chunk unread when code that it does not follow may have labeled the figure. An axis passes when the chunk:</p>
+<ul>
+<li>names its label, its ticks, or its axis object anywhere, as in <code>ax.set_xlabel()</code>, <code>ax.set(xlabel=...)</code>, <code>ax.set_xticks()</code>, or <code>ax.xaxis</code>;</li>
+<li>hides the axes, as in <code>ax.set_axis_off()</code>;</li>
+<li>draws at names that it holds as quoted strings, as in <code>ax.plot(["US", "Japan"], y)</code>, or draws bars at positions that are not plainly numbers.</li>
+</ul>
+<p>Names that the chunk reads from data, as in <code>ax.scatter(d["region"], y)</code>, look the same as numbers in the code, so such an axis needs a label or an <a href="#exceptions">exception</a>.</p>
+<p>On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw examined 308 figures and reported five, each a figure with an unlabeled axis (<a href="https://github.com/Morrison-Lab/gha/pull/3074">gha#3074</a> lists them).</p>
+<p><strong>Writers:</strong> label every axis of every figure, even when a panel title names the value.</p>
+<p><strong>Reviewers:</strong> look at the axes of the figures that the check leaves unread:</p>
+<ul>
+<li>a figure in ggplot2, plotnine, seaborn, pandas, plotly, or another library;</li>
+<li>a figure drawn in a function, or on axes that an earlier chunk or a call such as <code>fig.add_axes()</code> made;</li>
+<li>a figure in a chunk that hands the figure to another function, or that has a line such as <code>label_axes("Weight")</code>, which calls another function and keeps no result;</li>
+<li>a figure in a chunk that unpacks arguments into <code>plt.subplots()</code> or <code>ax.set()</code>, or that calls <code>plt.close()</code>;</li>
+<li>a figure in a chunk that places text with <code>ax.text()</code> or <code>fig.text()</code>, which can stand in for a label, or that shows an image with <code>imshow()</code>;</li>
+<li>a figure in a chunk that Quarto does not run or show, as with <code>eval: false</code> or <code>include: false</code>, when a later chunk shows it;</li>
+<li>a polar plot, a map, or a plot from a less common method such as <code>ax.stairs()</code>;</li>
+<li>a drawing call that names all its data, as in <code>ax.scatter(x=a, y=b)</code>.</li>
+</ul>
+<p>It also passes a figure that it does read in these cases:</p>
+<ul>
+<li>the chunk sets an empty label, or sets numeric ticks and no label;</li>
+<li>the chunk calls a method named for the axis, as in <code>ax.invert_yaxis()</code>;</li>
+<li>the chunk draws several panels or figures, and labels or hides the axes of only one.</li>
+</ul>
+<p>A pull request that only deletes a label is not reported either.</p>
+</section>
+</section>
+<section id="exceptions" class="level2">
+<h2 class="anchored" data-anchor-id="exceptions">Exceptions</h2>
+<p>A justified exception puts <code>axis-title-ok: reason</code> anywhere on the line. For a figure with no label, the comment goes on one of its drawing calls or in a comment line right before one. A comment with no reason exempts nothing. Use <code>paths-ignore</code> to exempt whole paths.</p>
+</section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only a title on a line a pull request adds is reported, so existing figures are never reflagged. An added line whose exact text was also deleted in the same diff counts as moved rather than new. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many titles a repository already carries. Every run prints how many lines, files and titles it examined.</p>
+<p>Only a title on a line a pull request adds is reported, so existing titles are never reflagged. A figure with no label is reported only when the pull request adds or changes one of its drawing calls. An added line whose exact text was also deleted in the same diff counts as moved rather than new. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many titles a repository already carries. Every run prints how many lines, files, titles, and figures it examined.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1840,27 +1889,28 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-axis-titles.yml in your repo.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags an axis title made only of a symbol or expression</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># ("x", "f(x)") when a PR adds it. Name the quantity in plain words, or add axis-title-ok: reason.</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocking by default.</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check axis titles</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-axis-titles.yml@v3</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.Rmd *.R *.py'      # pathspecs to check (recursive)</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # set false to warn only (defaults to true)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Also flags a matplotlib figure whose code sets no label for an axis.</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocking by default.</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check axis titles</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-axis-titles.yml@v3</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.Rmd *.R *.py'      # pathspecs to check (recursive)</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # set false to warn only (defaults to true)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-axis-titles.yml"><code>examples/check-axis-titles.yml</code></a> for the full caller stub.</p>
 
 
