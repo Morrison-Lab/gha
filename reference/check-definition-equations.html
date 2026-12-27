@@ -1738,7 +1738,7 @@ cookieconsent.run({
 <li>the prose says the defined concept is equivalent to something else (“equivalently”, “in other words”, “is equivalent to”, “is the same as”, “also written”, “which equals”); or</li>
 <li>a display has no left-hand side: no relation symbol appears anywhere in its math (Ezra, 2026-12-19, gha#2535).</li>
 </ul>
-<p>An <code>=</code> inside brackets or <code>\text{}</code>, and a <code>cases</code> display, do not count toward a chain.</p>
+<p>An <code>=</code> inside brackets or <code>\text{}</code>, and a <code>cases</code> display, do not count toward a chain. A display is <code>$$ ... $$</code>, <code>\ba ... \ea</code>, or a TeX environment such as <code>align</code>, <code>equation</code>, or <code>gather</code>. A <code>\[ ... \]</code> pair is not one, since Quarto reads <code>\[</code> as a plain bracket.</p>
 <section id="writer-and-reviewer-instructions-for-a-left-hand-side" class="level2">
 <h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions-for-a-left-hand-side">Writer and reviewer instructions for a left-hand side</h2>
 <p>Writers: give every display in a definition the defined symbol on its left, as in <code>\obsloss{i} = H(\vp_i, \vq_i)</code>, rather than the bare expression <code>H(\vp_i, \vq_i)</code>. Reviewers: flag a definition display that shows only an expression, since the reader cannot tell which symbol it defines.</p>

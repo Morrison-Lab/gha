@@ -1702,6 +1702,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#dropped-cross-references" id="toc-dropped-cross-references" class="nav-link active" data-scroll-target="#dropped-cross-references">Dropped cross-references</a></li>
   <li><a href="#dropped-formulas" id="toc-dropped-formulas" class="nav-link" data-scroll-target="#dropped-formulas">Dropped formulas</a></li>
+  <li><a href="#lost-ids-and-code" id="toc-lost-ids-and-code" class="nav-link" data-scroll-target="#lost-ids-and-code">Lost ids and code</a></li>
   <li><a href="#when-it-runs" id="toc-when-it-runs" class="nav-link" data-scroll-target="#when-it-runs">When it runs</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
@@ -1735,7 +1736,7 @@ cookieconsent.run({
 <p>Removed lines are normalized (markup, link targets, math, punctuation, and case dropped) and cut into sentences, so a reflow or a change of line breaks is not a removal. A removed sentence passes when at least <code>min-overlap</code> of its word trigrams occur among the trigrams of the lines the pull request adds, in any checked file. A moved sentence passes, and so does a lightly reworded one. Headings, code, YAML, includes, tables, display math, and sentences with fewer than <code>min-words</code> alphabetic words are not examined.</p>
 <p>Two opt-outs cover a deliberate removal:</p>
 <ul>
-<li><code>removed-content-ok: reason</code> in the pull request body, or in an added HTML comment (which counts on any run), exempts the whole pull request, except for a <a href="#dropped-cross-references">dropped cross-reference</a> or a <a href="#dropped-formulas">dropped formula</a>.</li>
+<li><code>removed-content-ok: reason</code> exempts the whole pull request. That covers <a href="#lost-ids-and-code">lost ids and code</a>, but not a <a href="#dropped-cross-references">dropped cross-reference</a> or a <a href="#dropped-formulas">dropped formula</a>. It goes in the pull request body or in an added HTML comment, and the comment counts on any run.</li>
 <li>A deleted file whose path or file name the pull request body names is exempt.</li>
 </ul>
 <section id="dropped-cross-references" class="level2">
@@ -1757,6 +1758,18 @@ cookieconsent.run({
 <p>The check reads comments and quoted strings inside fenced code. It looks for a relation with a function of at most three letters on its left, such as <code>H(t) = -log(S(t))</code> or <code>S(t) &lt;= 0.5</code>. The formula is kept when some comment or string of the changed files still holds most of its operators, numbers, and function names. Changed letters do not matter, so <code>Λ(t) = -log(S(t))</code> keeps <code>H(t) = -log(S(t))</code>.</p>
 <p>To drop a formula on purpose, write <code>dropped-formula-ok: reason</code> in the pull request body or in an added HTML comment. Set <code>formulas: false</code> to turn the rule off. On 2026-12-26, a trial on the latest 250 merges of each of five public notes repositories (rme, psw, mds, pds, and sds) flagged one merge, which moved figures from mds to another repository.</p>
 <p>Writers: when you reword a comment or a label, keep its formula beside the words. Reviewers: the check does not read math in the text (<code>$...$</code>), since in the same trial most of what it found there was math rewritten in another form, so compare that math by hand.</p>
+</section>
+<section id="lost-ids-and-code" class="level2">
+<h2 class="anchored" data-anchor-id="lost-ids-and-code">Lost ids and code</h2>
+<p>The sentence rule cannot see a short definition, a function, or a script, so the check also looks for these three (<a href="https://github.com/Morrison-Lab/gha/issues/1211">gha#1211</a>). Each one that the pull request removes must still be somewhere in the repository afterwards.</p>
+<ul>
+<li>An id, such as <code>def-x</code>, that a div, a heading, an equation, or a chunk label set. Other pages and sites link to it, and those links would go nowhere. A moved id passes. So does an old id that a file still holds in quotes, as in <code>aliases="def-x"</code> or the map of a script that forwards readers. A renamed id is reported, since links to the old one break.</li>
+<li>A function at the top level of an R, Python, or Julia file. Names that start with <code>_</code>, <code>.</code>, or <code>test_</code> are not asked for.</li>
+<li>A code file that is deleted and defined no such function. A renamed file passes.</li>
+</ul>
+<p>To remove one on purpose, name it in the pull request body with the reason. For code, the name of the deleted file covers its functions. <code>removed-content-ok: reason</code> covers everything that the pull request removes. Set <code>ids: false</code> or <code>code: false</code> to turn a rule off.</p>
+<p>On 2026-12-27, a trial on up to 200 of the latest merges of each of six notes repositories (lds, mcs, mds, pds, sds, and vcods) reported an id in 23 merges and no function or file. Most of the 23 moved a definition to another site or renamed one.</p>
+<p>Writers: when you move a definition, keep its id, and when you rename one, keep the old id as an alias. Reviewers: the check does not see a function that lost part of its behavior, or a method of a class, so compare those by hand.</p>
 </section>
 <section id="when-it-runs" class="level2">
 <h2 class="anchored" data-anchor-id="when-it-runs">When it runs</h2>
@@ -1828,6 +1841,21 @@ cookieconsent.run({
 <td>Also flag a formula that leaves the code comments and plot labels</td>
 </tr>
 <tr class="even">
+<td><code>ids</code></td>
+<td><code>true</code></td>
+<td>Also flag a removed id that nothing in the repository sets or forwards</td>
+</tr>
+<tr class="odd">
+<td><code>code</code></td>
+<td><code>true</code></td>
+<td>Also flag a removed top-level function or code file</td>
+</tr>
+<tr class="even">
+<td><code>code-globs</code></td>
+<td><code>*.R *.r *.py *.jl</code></td>
+<td>Space-separated git pathspecs of the code files to check</td>
+</tr>
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version to set up</td>
