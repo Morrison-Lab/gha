@@ -2816,8 +2816,7 @@ jobs:
         with:
           fail: 'true'
           base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-      # This repo has no lab pages, so stage one whose exercise misses its
-      # method, and assert that the blocking call really fails.
+      # This repo has no lab pages, so stage one that misses its method.
       - name: Stage a lab page whose exercise misses its method
         shell: bash
         run: |
@@ -2851,8 +2850,7 @@ jobs:
         with:
           whole-tree: 'true'
           pages: '_ci-lab-method/*-lab.qmd'
-      # Each of these must pass over the same staged lab, so each proves its
-      # input reached the script: were it dropped, the call would fail.
+      # Each must pass over the staged lab, so each proves its input arrived.
       - name: Check again with terms that name the method
         # whole-tree-ok: pages limits the scan to the staged fixture
         uses: ./check-lab-method
