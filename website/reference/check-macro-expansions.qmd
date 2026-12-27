@@ -32,6 +32,8 @@ and `\tp{X} W X` as `\qform`.
   so `\tp{X} W Z` is not a quadratic form.
 - Whitespace and braces between tokens do not matter,
   so `\sum_{ i = 1 }^{ n }` matches too.
+  The braces of a script that holds two arguments are the exception:
+  `b_{i j}` matches a body `b_{#1 #2}`, and the product `b_i c_j` does not.
 - Several macros with one expansion are reported together
   (`\sumin or \sumto`).
   When matches overlap, the longest one is reported.

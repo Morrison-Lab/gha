@@ -179,6 +179,7 @@ class Expansion(NamedTuple):
     regex: "re.Pattern[str]"
     closes_first: bool = False  # the first command's group ends before the body
     sequence: bool = False  # nothing but macros of the same file
+    paired: Tuple[Tuple[str, str], ...] = ()  # captures that share one script
 
 
 class Finding(NamedTuple):
@@ -346,6 +347,44 @@ def _closes_first_group(text: str, end: int) -> Optional[bool]:
     return False
 
 
+def _group_end(text: str, start: int) -> int:
+    """Where the braced group that opens at ``start`` closes, or the text's end."""
+    depth = 0
+    for i in range(start, len(text)):
+        depth += (text[i] == "{") - (text[i] == "}")
+        if depth == 0:
+            return i
+    return len(text)
+
+
+def _script_pairs(body: str) -> Tuple[Tuple[str, str], ...]:
+    """First and last placeholder of each script that holds two, as in ``b_{#1 #2}``.
+
+    A placeholder that the body uses before the script is left out, since its
+    capture is that earlier use.
+    """
+    pairs: List[Tuple[str, str]] = []
+    for m in re.finditer(r"[_^]\s*\{", body):
+        inside = body[m.end():_group_end(body, m.end() - 1)]
+        names = [n for n in dict.fromkeys(re.findall(r"#(\d)", inside))
+                 if f"#{n}" not in body[:m.start()]]
+        if len(names) > 1:
+            pairs.append((f"a{names[0]}", f"a{names[-1]}"))
+    return tuple(pairs)
+
+
+def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool:
+    """Whether one braced script inside the match holds both captures.
+
+    In ``b_k c_k`` and ``b_{k} c_k`` the script closes before ``c_k``, so the
+    text is a product and not an entry of ``b`` with two indices (gha#2996).
+    """
+    return any(script.end() <= m.start(first)
+               and m.end(last) <= _group_end(math, script.end() - 1)
+               for script in re.finditer(r"[_^]\s*\{", math)
+               if m.start() <= script.start())
+
+
 def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
     """The expansion table of a macros file, or ``None`` if unreadable."""
     try:
@@ -362,6 +401,7 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
                 name, _strip_outer_braces(_strip_outer_braces(m.group("body"))))
     by_body: Dict[str, List[str]] = {}
     closing: Dict[str, bool] = {}
+    paired: Dict[str, Tuple[Tuple[str, str], ...]] = {}
     sequences: Set[str] = set()
     for name, body in bodies.items():
         if name in exclude:
@@ -386,6 +426,7 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
                 continue
             for spelled in (form, *_expand_nested(form, bodies)):
                 key = " ".join(TOKEN_RE.findall(spelled))
+                paired.setdefault(key, _script_pairs(spelled))
                 spelled = _strip_outer_braces(spelled)
                 # \powf's {\paren{#1}}^{#2} opens with a brace of its own (gha#2967).
                 opened = spelled.lstrip("{ ")
@@ -393,7 +434,8 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
                     key, _closes_first_group(opened, len(opened)) is True)
                 if name not in by_body.setdefault(key, []):
                     by_body[key].append(name)
-    return [Expansion(tuple(names), key, _to_regex(key), closing.get(key, False), key in sequences)
+    return [Expansion(tuple(names), key, _to_regex(key), closing.get(key, False), key in sequences,
+                      paired.get(key, ()))
             for key, names in by_body.items()]
 
 
@@ -422,6 +464,8 @@ def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
             # body closes, so its "_i" is not the subscript of \underbrace.
             if exp.closes_first and _closes_first_group(
                     math[m.start():], m.end() - m.start()) is False:
+                continue
+            if not all(_in_one_script(math, m, *pair) for pair in exp.paired):
                 continue
             if exp.body == _INDEXED_BODY and m.group("a2") not in _ITERATION_INDICES:
                 continue
