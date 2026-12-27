@@ -59,6 +59,13 @@ def lines_found(text, touched=None):
     "We showed this before (in another form).",
     "As before, the training error has no interval.",
     "The activation $g$ is elementwise as before.",
+    # Homework and exam items named by position (csci201g#452).
+    "Use the result of the preceding problem to finish.",
+    "As in the earlier question, find the sum.",
+    "Reuse the exercise just before this one.",
+    "Use the exercise right before this one again.",
+    "Apply the problem above to this list.",
+    "Do the question before.",
 ])
 def test_claim_without_a_link_is_flagged(text):
     assert lines_found(text) == [1]
@@ -95,6 +102,9 @@ def test_claim_without_a_link_is_flagged(text):
     "If you have already computed the loss, reuse it.",
     "This is the last chapter of the book.",
     "Each unit sums the outputs of the previous unit.",
+    "Use the code from the exercise just before this one, @exr-a.",
+    "Answer the question before moving on.",
+    "The problem above all is speed.",
     # Not prose.
     "`We showed earlier` is a phrase.",
     "```r\n# as we saw\n```",

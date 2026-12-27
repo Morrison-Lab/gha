@@ -20,6 +20,8 @@ no citation, and no cross-reference:
 - "as we saw", "as shown earlier", "the previously defined loss", "the rule
   derived earlier";
 - "the previous exercise", "both earlier examples", "the last lecture";
+- "the exercise just before this one", "the problem above", "the question
+  before", for the items of a homework or exam (csci201g#452);
 - "as before", except in a comparison ("as close as before").
 
 "Already" and "earlier" alone are not flagged: of 194 lds sentences that hold
@@ -85,7 +87,10 @@ DID = (r"(?:seen|saw|shown|showed|proved|proven|derived|defined|met|introduced|d
 TOLD = (r"(?:shown|proved|proven|derived|defined|introduced|discussed|studied|established|"
         r"covered|explained|stated|noted|mentioned|described|encountered)")
 PLACE = (r"(?:sections?|chapters?|pages?|lectures?|lessons?|modules?|labs?|examples?|"
-         r"exercises?|definitions?|theorems?|lemmas?|proofs?|solutions?|derivations?)")
+         r"exercises?|problems?|questions?|definitions?|theorems?|lemmas?|proofs?|solutions?|"
+         r"derivations?)")
+# The items of a homework or exam, which a back-reference names by position.
+ITEM = r"(?:exercises?|problems?|questions?)"
 NOTES = r"(?:these|the|this|our) (?:notes|chapter|page|section|lecture|lesson|course|book)"
 WHEN = r"(?:already|earlier|previously)"
 END = r"(?=\s*(?:[.,;:!?()]|$))"
@@ -110,6 +115,8 @@ CLAIM_RE = re.compile("|".join([
     rf"\bthe (?:[\w-]+ ){{1,4}}{TOLD} (?:earlier|previously)\b",
     # the previous exercise
     rf"\b(?:the|these|those|both|our)(?: \w+)? (?:earlier|previous|preceding) {PLACE}\b",
+    # the exercise just before this one; the problem above (csci201g#452)
+    rf"\bthe {ITEM} (?:(?:just|right|immediately) )?(?:before this one\b|before{END}|above\b(?! all\b))",
     rf"\b(?:the )?last (?:lecture|chapter|lesson)\b(?! (?:of|in)\b)",
     r"\bas before\b",
 ]), re.IGNORECASE)
