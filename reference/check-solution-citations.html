@@ -1767,22 +1767,24 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, blocking check that flags a citation of a solution inside a proof or result div. A derivation never cites a solution to an exercise. A solution that a later argument relies on is followed by a result div (<code>#thm-</code>, <code>#lem-</code>, <code>#cor-</code> or <code>#prp-</code>), and the later argument cites that result div. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1234">gha#1234</a>.</p>
+<p>Diff-scoped, blocking check that flags a citation of a solution or an exercise inside a proof or result div. A derivation never cites a solution to an exercise. A solution that a later argument relies on is followed by a result div (<code>#thm-</code>, <code>#lem-</code>, <code>#cor-</code> or <code>#prp-</code>), and the later argument cites that result div. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1234">gha#1234</a>.</p>
 <p>The check reports a cross-reference <code>@sol-...</code> on a line inside a <code>proof</code> div or a <code>#thm-</code>, <code>#lem-</code>, <code>#cor-</code> or <code>#prp-</code> div, including a div nested in one. The finding sits on the line that holds the reference.</p>
+<p>It reports a cross-reference <code>@exr-...</code> in the same places (<a href="https://github.com/Morrison-Lab/gha/issues/1314">gha#1314</a>). An exercise asks a question, so it supports no step of a proof. Say what the reference is for, as in <code>by the solution to @exr-slug</code>, or cite the result that the step uses.</p>
 <section id="exceptions" class="level2">
 <h2 class="anchored" data-anchor-id="exceptions">Exceptions</h2>
 <p>The one exception is an exercise that asks students to prove a result before the result is stated. The result’s proof may then cite the solution that precedes it. The check does not flag:</p>
 <ul>
 <li>a <code>proof</code> div whose whole body is one line with one <code>@sol-</code> reference, such as <code>By @sol-x.</code> That proof derives nothing itself and points at the solution of the exercise that asks for the result (<a href="https://github.com/Morrison-Lab/gha/issues/1251">#1251</a>). A second content line, display math, a code fence, a nested div or a second distinct reference makes the proof structured, and it is flagged. A one-line proof nested inside a result div is allowed on the same terms;</li>
 <li>a line carrying <code>&lt;!-- check-solution-citations: allow --&gt;</code>, the explicit mark for that exception;</li>
-<li>a line that says <code>the solution (or answer) to @exr-slug</code>, the lab’s existing wording for a result whose exercise asks for the proof. It excuses only <code>@sol-slug</code>, the solution that shares the exercise’s slug;</li>
-<li>a <code>@sol-</code> reference outside a proof or result div, such as in another solution;</li>
+<li>a line that says <code>the solution (or answer) to @exr-slug</code>, the lab’s existing wording for a result whose exercise asks for the proof. It excuses <code>@exr-slug</code> itself and <code>@sol-slug</code>, the solution that shares the exercise’s slug;</li>
+<li>an <code>@exr-</code> reference after <code>the proof of</code> or <code>solves</code>, and each further exercise in such a list. The words may end the line before the reference;</li>
+<li>a <code>@sol-</code> or <code>@exr-</code> reference outside a proof or result div, such as in another solution;</li>
 <li>lines inside a code fence, display math (<code>$$</code>), an HTML comment or inline code.</li>
 </ul>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing proofs cite a solution. <code>fail</code> defaults to <code>true</code>, because a diff-scoped check reflags nothing already merged.</p>
+<p>Only an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing proofs cite one. <code>fail</code> defaults to <code>true</code>, because a diff-scoped check reflags nothing already merged.</p>
 </section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>

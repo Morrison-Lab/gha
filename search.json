@@ -3844,7 +3844,7 @@
     "href": "reference/check-solution-citations.html",
     "title": "check-solution-citations.yml",
     "section": "",
-    "text": "Diff-scoped, blocking check that flags a citation of a solution inside a proof or result div. A derivation never cites a solution to an exercise. A solution that a later argument relies on is followed by a result div (#thm-, #lem-, #cor- or #prp-), and the later argument cites that result div. This implements gha#1234.\nThe check reports a cross-reference @sol-... on a line inside a proof div or a #thm-, #lem-, #cor- or #prp- div, including a div nested in one. The finding sits on the line that holds the reference.",
+    "text": "Diff-scoped, blocking check that flags a citation of a solution or an exercise inside a proof or result div. A derivation never cites a solution to an exercise. A solution that a later argument relies on is followed by a result div (#thm-, #lem-, #cor- or #prp-), and the later argument cites that result div. This implements gha#1234.\nThe check reports a cross-reference @sol-... on a line inside a proof div or a #thm-, #lem-, #cor- or #prp- div, including a div nested in one. The finding sits on the line that holds the reference.\nIt reports a cross-reference @exr-... in the same places (gha#1314). An exercise asks a question, so it supports no step of a proof. Say what the reference is for, as in by the solution to @exr-slug, or cite the result that the step uses.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3856,7 +3856,7 @@
     "href": "reference/check-solution-citations.html#exceptions",
     "title": "check-solution-citations.yml",
     "section": "Exceptions",
-    "text": "Exceptions\nThe one exception is an exercise that asks students to prove a result before the result is stated. The result’s proof may then cite the solution that precedes it. The check does not flag:\n\na proof div whose whole body is one line with one @sol- reference, such as By @sol-x. That proof derives nothing itself and points at the solution of the exercise that asks for the result (#1251). A second content line, display math, a code fence, a nested div or a second distinct reference makes the proof structured, and it is flagged. A one-line proof nested inside a result div is allowed on the same terms;\na line carrying &lt;!-- check-solution-citations: allow --&gt;, the explicit mark for that exception;\na line that says the solution (or answer) to @exr-slug, the lab’s existing wording for a result whose exercise asks for the proof. It excuses only @sol-slug, the solution that shares the exercise’s slug;\na @sol- reference outside a proof or result div, such as in another solution;\nlines inside a code fence, display math ($$), an HTML comment or inline code.",
+    "text": "Exceptions\nThe one exception is an exercise that asks students to prove a result before the result is stated. The result’s proof may then cite the solution that precedes it. The check does not flag:\n\na proof div whose whole body is one line with one @sol- reference, such as By @sol-x. That proof derives nothing itself and points at the solution of the exercise that asks for the result (#1251). A second content line, display math, a code fence, a nested div or a second distinct reference makes the proof structured, and it is flagged. A one-line proof nested inside a result div is allowed on the same terms;\na line carrying &lt;!-- check-solution-citations: allow --&gt;, the explicit mark for that exception;\na line that says the solution (or answer) to @exr-slug, the lab’s existing wording for a result whose exercise asks for the proof. It excuses @exr-slug itself and @sol-slug, the solution that shares the exercise’s slug;\nan @exr- reference after the proof of or solves, and each further exercise in such a list. The words may end the line before the reference;\na @sol- or @exr- reference outside a proof or result div, such as in another solution;\nlines inside a code fence, display math ($$), an HTML comment or inline code.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3868,7 +3868,7 @@
     "href": "reference/check-solution-citations.html#scope",
     "title": "check-solution-citations.yml",
     "section": "Scope",
-    "text": "Scope\nOnly an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. With no base-ref, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set whole-tree: true to scan every tracked file on purpose, which measures how many existing proofs cite a solution. fail defaults to true, because a diff-scoped check reflags nothing already merged.",
+    "text": "Scope\nOnly an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. With no base-ref, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set whole-tree: true to scan every tracked file on purpose, which measures how many existing proofs cite one. fail defaults to true, because a diff-scoped check reflags nothing already merged.",
     "crumbs": [
       "Overview",
       "Reference",
