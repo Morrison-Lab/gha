@@ -27,6 +27,11 @@ declare -A expected=(
   [structured-output-clean-cannot-override-retraction.json]=pass
   [structured-output-clean-agrees-with-prose.json]=pass
   [structured-output-overrides-prose-payload.json]=pass
+  # gha#2998: the text ends in an open code fence, so readers that skip fenced
+  # lines do not see the appended block. The text's own CLEAN block is replaced;
+  # a text with no block of its own still reads clean, so the attempt fails.
+  [structured-output-open-fence-after-payload.json]=pass
+  [structured-output-open-fence-no-payload.json]=fail-stub
   [structured-output-malformed-ignored.json]=pass
   [structured-output-cannot-add-non-code.json]=pass
   [structured-output-superseded-non-code-not-relayed.json]=pass
@@ -259,6 +264,7 @@ declare -A must_contain=(
   # gha#2494: the schema-checked structured_output is appended as the last
   # review-data payload, so it outranks the prose payload's CLEAN.
   [structured-output-overrides-prose-payload.json]='"source":"json-schema"'
+  [structured-output-open-fence-after-payload.json]='"source":"json-schema"'
   # gha#2871: the appended payload carries the text's own NON_CODE claim, in
   # jq's compact form (the prose payload has spaces), not the structured CODE.
   [structured-output-keeps-prose-non-code.json]='"source":"json-schema","new_commits":"NON_CODE","new_commits_read":["abcdef1"]'
@@ -408,6 +414,8 @@ declare -A expected_verdict=(
   # gha#2494: the prose and its own payload say CLEAN; the appended
   # structured_output says NOT_CLEAN, and the last payload decides.
   [structured-output-overrides-prose-payload.json]='clean=false verdict=needs-more-work'
+  # gha#2998: the replaced block is the one the classifier finds here.
+  [structured-output-open-fence-after-payload.json]='clean=false verdict=needs-more-work'
   # A structured_output that is not an object is not appended, so the
   # prose payload decides as before.
   [structured-output-malformed-ignored.json]='clean=true verdict=ready-for-merge'
@@ -455,6 +463,9 @@ declare -A must_not_contain=(
   [structured-output-clean-cannot-override-rejection.json]='json-schema'
   [structured-output-clean-cannot-override-retraction.json]='json-schema'
   [structured-output-malformed-ignored.json]='json-schema'
+  # gha#2998: no earlier CLEAN block survives beside a checked NOT_CLEAN.
+  [structured-output-overrides-prose-payload.json]='"verdict": "CLEAN"'
+  [structured-output-open-fence-after-payload.json]='"verdict": "CLEAN"'
   # gha#2871: the structured output may not add a NON_CODE claim the text
   # does not make (tighten-only, gha#2494).
   [structured-output-cannot-add-non-code.json]='NON_CODE'
@@ -573,6 +584,7 @@ declare -A expected_cost=(
   [structured-output-clean-cannot-override-retraction.json]=0.5
   [structured-output-clean-agrees-with-prose.json]=0.5
   [structured-output-overrides-prose-payload.json]=0.5
+  [structured-output-open-fence-after-payload.json]=0.5
   [structured-output-malformed-ignored.json]=0.5
   [structured-output-cannot-add-non-code.json]=0.5
   [structured-output-superseded-non-code-not-relayed.json]=0.5
@@ -609,6 +621,7 @@ declare -A expected_cost=(
   [stub-sync-agents-only.json]=4.17
   [stub-denied-bg-spawns-in-transcript.json]=4.16
   [stub-pr171-waiting-background-agents.json]=0.05
+  [structured-output-open-fence-no-payload.json]=0.5
   [stub-pr171-remaining-review-agents.json]=0.08
   [stub-sparta590-scheduled-wakeup.json]=0.03
   [stub-sparta590-unnecessary-call.json]=0.03
@@ -656,6 +669,7 @@ declare -A expected_cost=(
 # happen.
 declare -A expected_kind=(
   [stub-pr171-waiting-background-agents.json]=stub
+  [structured-output-open-fence-no-payload.json]=stub
   [stub-pr171-remaining-review-agents.json]=stub
   [stub-sparta590-scheduled-wakeup.json]=stub
   [stub-sparta590-unnecessary-call.json]=stub
