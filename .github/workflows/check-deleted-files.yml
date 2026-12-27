@@ -19,6 +19,12 @@ on:
           Space-separated globs of the kept files. Empty examines nothing.
         type: string
         default: ''
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) of kept
+          files whose deletion is not checked.
+        type: string
+        default: ''
       ledger:
         description: >-
           Path of the Markdown file whose table rows name each deleted kept
@@ -50,6 +56,7 @@ jobs:
         with:
           python-version: ${{ inputs.python-version }}
           globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
           ledger: ${{ inputs.ledger }}
           fail: ${{ inputs.fail }}
           # On PRs, compare with the base; otherwise (push) there is no base

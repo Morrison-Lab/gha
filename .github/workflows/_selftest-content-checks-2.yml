@@ -2647,6 +2647,12 @@ jobs:
           base-ref: HEAD
           globs: 'check-deleted-files/*.md'
           fail: 'false'
+      - name: Check again with the file under paths-ignore
+        uses: ./check-deleted-files
+        with:
+          base-ref: HEAD
+          globs: 'check-deleted-files/*.md'
+          paths-ignore: 'check-deleted-files/**'
       - name: Check again with globs that miss it
         uses: ./check-deleted-files
         with:

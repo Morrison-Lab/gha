@@ -22,6 +22,11 @@ inputs:
       Space-separated globs of the kept files. A * also matches a slash, as in
       a git pathspec. Empty examines nothing.
     default: ''
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) of kept files
+      whose deletion is not checked. Supports `*`, `?`, and recursive `**`.
+    default: ''
   ledger:
     description: >-
       Path of the Markdown file whose table rows name each deleted kept file
@@ -45,6 +50,7 @@ runs:
       env:
         CDF_BASE_REF: ${{ inputs.base-ref }}
         CDF_GLOBS: ${{ inputs.globs }}
+        CDF_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CDF_LEDGER: ${{ inputs.ledger }}
         CDF_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-deleted-files.py"

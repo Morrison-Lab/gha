@@ -30,6 +30,8 @@ Configuration (environment variables, set by the composite action):
   CDF_BASE_REF  Git ref whose merge base with HEAD is compared.
   CDF_GLOBS     Space-separated globs of the kept files; a * also matches
                 a slash, as in a git pathspec (default: none).
+  CDF_PATHS_IGNORE  Comma/newline-separated globs of kept files whose
+                deletion is not checked.
   CDF_LEDGER    Path of the ledger (default: DELETED.md).
   CDF_FAIL      Fail on a deletion with no row (default: true).
 """
@@ -39,7 +41,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Iterable, List, Set
+from typing import Iterable, List, Sequence, Set
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "check-common"))
@@ -50,12 +52,13 @@ _DEFAULT_FAIL = True
 ROW_RE = re.compile(r"^\s*\|\s*`?([^`|]+?)`?\s*\|\s*([^|]*?)\s*\|")
 
 
-def kept(path: str, globs: List[str]) -> bool:
-    """Whether a glob matches the path."""
-    return any(fnmatch.fnmatchcase(path, g) for g in globs)
+def kept(path: str, globs: List[str], ignores: Sequence["re.Pattern[str]"] = ()) -> bool:
+    """Whether a glob matches the path and no ignore pattern skips it."""
+    return any(fnmatch.fnmatchcase(path, g) for g in globs) \
+        and not diffscope.ignored(path, list(ignores))
 
 
-def gone(status: str, globs: List[str]) -> List[str]:
+def gone(status: str, globs: List[str], ignores: Sequence["re.Pattern[str]"] = ()) -> List[str]:
     """Kept paths that ``git diff --name-status -M`` output shows leaving.
 
     A deletion counts, and so does a rename to a path that no glob matches.
@@ -66,7 +69,7 @@ def gone(status: str, globs: List[str]) -> List[str]:
         if len(parts) < 2:
             continue
         code, old = parts[0], diffscope.unquote_git_path(parts[1])
-        if not kept(old, globs):
+        if not kept(old, globs, ignores):
             continue
         if code == "D":
             out.append(old)
@@ -114,7 +117,9 @@ def main() -> int:
         print(f"::warning::Skipping the deleted-files check for this run (could not "
               f"diff against the merge base of '{base_ref}').")
         return 0
-    left = gone(status, globs)
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("CDF_PATHS_IGNORE", "")))
+    left = gone(status, globs, ignores)
     named = recorded(diffscope.read_lines(ledger) or [])
     missing = [p for p in left if p not in named]
     print(f"{len(left)} kept file(s) deleted since the merge base of {base_ref}; "

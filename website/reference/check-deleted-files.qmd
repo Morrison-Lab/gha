@@ -48,6 +48,7 @@ With no `base-ref`, or a merge base git cannot read, the check skips.
 | Input            | Type    | Default | Description |
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `''`    | Space-separated globs of the kept files. A `*` also matches a slash. Empty examines nothing. |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns of kept files whose deletion is not checked. Supports `*`, `?` and recursive `**`. |
 | `ledger`         | string  | `'DELETED.md'` | Path of the Markdown file whose rows name each deleted kept file and why it went. |
 | `fail`           | boolean | `true`  | Fail the workflow when a kept file is deleted with no row. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |

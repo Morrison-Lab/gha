@@ -41,6 +41,12 @@ def test_a_star_matches_a_slash_as_in_a_pathspec():
     assert cdf.gone(f"D\t{deep}\n", GLOBS) == [deep]
 
 
+def test_paths_ignore_skips_a_kept_file(tmp_path):
+    res = run(tmp_path, CDF_PATHS_IGNORE="exercises/sets/**")
+    assert res.returncode == 0, res.stdout
+    assert "0 kept file(s) deleted" in res.stdout
+
+
 def test_a_ledger_row_names_its_path_with_or_without_backticks():
     rows = ["| Path | Why |", "| --- | --- |",
             f"| `{OLD}` | Copied from a textbook. |",
