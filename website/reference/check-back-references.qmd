@@ -29,6 +29,8 @@ a sentence with no link, citation, or cross-reference that holds one of these:
 - "as we saw", "as shown earlier", "the previously defined loss",
   or "the rule derived earlier";
 - "the previous exercise", "both earlier examples", or "the last lecture";
+- "the exercise just before this one", "the problem above",
+  or "the question before", for the items of a homework or an exam;
 - "as before", except in a comparison such as "as close as before".
 
 The words "already" and "earlier" are not flagged alone.
