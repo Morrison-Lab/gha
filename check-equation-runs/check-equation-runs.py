@@ -274,7 +274,7 @@ class Report(NamedTuple):
     findings: List[Tuple[str, Finding]]
     files: int
     skipped: bool
-    chains: List[Tuple[str, Chain]] = []
+    chains: Tuple[Tuple[str, Chain], ...] = ()
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
@@ -320,7 +320,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         for chain in scan_chains(content) if chains else []:
             if keep is None or keep.intersection(chain.lines):
                 chained.append((rel, chain))
-    return Report(findings, files, False, chained)
+    return Report(findings, files, False, tuple(chained))
 
 
 def main() -> int:

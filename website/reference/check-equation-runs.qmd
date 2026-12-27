@@ -66,7 +66,7 @@ Set `chains: fail` to block a chain, or `chains: off` not to look.
 
 ## Writer instruction
 
-Write a chain of equalities as an aligned display,
+Set a chain of equalities as an aligned display,
 with one equality on each row and each row starting with `&=`.
 In a sentence, split a short chain into two statements instead,
 or keep only the ends that the sentence needs.
