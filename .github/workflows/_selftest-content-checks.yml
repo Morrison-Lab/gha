@@ -10089,9 +10089,11 @@ jobs:
           fi
           echo "check-list-markers failed on the staged page, as expected."
       # Were fail dropped, this call would fail as the one above did.
+      # The empty python-version skips setup-python and uses the job's python3.
       - name: Check the staged page warn-only
         uses: ./check-list-markers
         with:
+          python-version: ''
           fail: 'false'
           whole-tree: 'true'
           globs: '_ci-list-markers/**'
