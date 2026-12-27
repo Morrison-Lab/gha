@@ -22,11 +22,12 @@ are not examined.
 
 Two opt-outs cover a deliberate removal:
 
-- `removed-content-ok: reason` in the pull request body,
-  or in an added HTML comment (which counts on any run),
-  exempts the whole pull request,
-  except for a [dropped cross-reference](#dropped-cross-references)
+- `removed-content-ok: reason` exempts the whole pull request.
+  That covers [lost ids and code](#lost-ids-and-code),
+  but not a [dropped cross-reference](#dropped-cross-references)
   or a [dropped formula](#dropped-formulas).
+  It goes in the pull request body or in an added HTML comment,
+  and the comment counts on any run.
 - A deleted file whose path or file name the pull request body names
   is exempt.
 
@@ -92,6 +93,42 @@ Reviewers: the check does not read math in the text (`$...$`),
 since in the same trial most of what it found there
 was math rewritten in another form, so compare that math by hand.
 
+## Lost ids and code
+
+The sentence rule cannot see a short definition, a function, or a script,
+so the check also looks for these three
+([gha#1211](https://github.com/Morrison-Lab/gha/issues/1211)).
+Each one that the pull request removes
+must still be somewhere in the repository afterwards.
+
+- An id, such as `def-x`,
+  that a div, a heading, an equation, or a chunk label set.
+  Other pages and sites link to it, and those links would go nowhere.
+  A moved id passes.
+  So does an old id that a file still holds in quotes,
+  as in `aliases="def-x"` or the map of a script that forwards readers.
+  A renamed id is reported, since links to the old one break.
+- A function at the top level of an R, Python, or Julia file.
+  Names that start with `_`, `.`, or `test_` are not asked for.
+- A code file that is deleted and defined no such function.
+  A renamed file passes.
+
+To remove one on purpose, name it in the pull request body with the reason.
+For code, the name of the deleted file covers its functions.
+`removed-content-ok: reason` covers everything that the pull request removes.
+Set `ids: false` or `code: false` to turn a rule off.
+
+On 2026-12-27, a trial on up to 200 of the latest merges
+of each of six notes repositories (lds, mcs, mds, pds, sds, and vcods)
+reported an id in 23 merges and no function or file.
+Most of the 23 moved a definition to another site
+or renamed one.
+
+Writers: when you move a definition, keep its id,
+and when you rename one, keep the old id as an alias.
+Reviewers: the check does not see a function that lost part of its behavior,
+or a method of a class, so compare those by hand.
+
 ## When it runs
 
 With no base ref the check skips.
@@ -120,4 +157,7 @@ to `.github/workflows/` in your repository.
 | `fail` | `true` | Fail on a finding; `false` gives warnings only |
 | `crossrefs` | `true` | Also flag a sentence that stays but loses a cross-reference link |
 | `formulas` | `true` | Also flag a formula that leaves the code comments and plot labels |
+| `ids` | `true` | Also flag a removed id that nothing in the repository sets or forwards |
+| `code` | `true` | Also flag a removed top-level function or code file |
+| `code-globs` | `*.R *.r *.py *.jl` | Space-separated git pathspecs of the code files to check |
 | `python-version` | `3.x` | Python version to set up |
