@@ -1,5 +1,7 @@
 """Tests for check-pr-size (gha#1188). Fixture repos are built in tmp_path."""
+import hashlib
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -123,6 +125,55 @@ def test_linguist_generated_paths_are_not_counted(tmp_path, attr, counted):
     else:
         assert code == 0
         assert "1 file(s), 10 changed line(s)" in out
+
+
+def _synced_repo(tmp_path, manifest=".github/site-scaffolding.json", edit=False,
+                 bundle=True, drop=None):
+    """A first refresh of a site's shared files, as in cie#122 (gha#3032).
+
+    `bundle` writes the manifest form of several source repositories, else the
+    older form of one (vendor-shared-files). `drop` leaves one key out.
+    """
+    copy = "".join(f"line {i}\n" for i in range(500))
+    source = {"source_repo": "Morrison-Lab/gha", "source_ref": "v3"}
+    entry = {"path": "dependency-graph.js", "source_path": "js/dependency-graph.js",
+             "commit": "abc123", "sha256": hashlib.sha256(copy.encode()).hexdigest(),
+             "source_url": "https://github.com/Morrison-Lab/gha/blob/abc123/js/dependency-graph.js"}
+    entry.pop(drop, None)
+    data = {"files": [{**source, **entry}]} if bundle else {**source, "files": [entry]}
+    (tmp_path / manifest).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / manifest).write_text(json.dumps(data, indent=2) + "\n")
+    repo = make_repo(tmp_path, {"dependency-graph.js": 500, "x.qmd": 10})
+    if edit:
+        (repo / "dependency-graph.js").write_text(copy + "edited here\n")
+        git(repo, "commit", "-q", "-a", "--amend", "-m", "change")
+    return repo
+
+
+@pytest.mark.parametrize("manifest", [".github/site-scaffolding.json",
+                                      "shared/vendored/MANIFEST.json"])
+@pytest.mark.parametrize("bundle", [True, False])
+def test_synced_copies_are_not_counted(tmp_path, manifest, bundle):
+    code, out = run(_synced_repo(tmp_path, manifest, bundle=bundle))
+    assert code == 0
+    assert "1 file(s), 10 changed line(s)" in out
+
+
+def test_a_synced_copy_edited_here_counts(tmp_path):
+    code, out = run(_synced_repo(tmp_path, edit=True))
+    assert code == 1
+    assert "511 lines changed (cap 300)" in out
+
+
+@pytest.mark.parametrize("key", cps.MANIFEST_KEYS)
+def test_json_that_is_no_sync_manifest_exempts_nothing(tmp_path, key):
+    assert run(_synced_repo(tmp_path, drop=key))[0] == 1
+
+
+@pytest.mark.parametrize("text", ["", "[1]", "{}", '{"files": ["a.js"]}', '{"files": {"a": 1}}'])
+def test_manifest_entries_ignores_other_json(tmp_path, text):
+    (tmp_path / "x.json").write_text(text)
+    assert cps.manifest_entries(tmp_path / "x.json") == []
 
 
 def test_new_figure_subfile_lines_are_free_but_files_count(tmp_path):
