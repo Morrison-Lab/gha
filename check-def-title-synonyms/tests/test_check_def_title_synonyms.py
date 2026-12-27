@@ -169,7 +169,8 @@ def test_definition_inside_another_div_is_read(text):
     "<!--\n```\n-->",
 ], ids=["backticks", "tildes", "comment", "fence in a comment"])
 def test_markers_in_code_or_comment_do_not_hide_a_later_definition(before):
-    assert _stated_twice(f"{before}\n\n{ALIASED}") == ["A, B"]
+    after = "```\nx\n```"  # a fence that a misread one before could pair with
+    assert _stated_twice(f"{before}\n\n{ALIASED}\n\n{after}") == ["A, B"]
 
 
 def test_nested_definitions_each_keep_their_own_body():
@@ -181,7 +182,8 @@ def test_nested_definitions_each_keep_their_own_body():
 @pytest.mark.parametrize("hidden", [
     "<!-- Equivalently, x. -->",
     "```\nEquivalently, x.\n```",
-], ids=["comment", "code"])
+    "The word `equivalently` is used.",
+], ids=["comment", "code", "code span"])
 def test_equivalence_that_readers_do_not_see_passes(hidden):
     assert _stated_twice(f":::{{#def-a}}\n\n#### A, B\n\n{hidden}\n\n:::") == []
 
@@ -224,3 +226,20 @@ def test_main_flags_a_definition_stated_twice_in_a_callout(repo, monkeypatch, ca
     code, out = _run(repo, monkeypatch, capsys, DTS_BASE_REF="HEAD~1", DTS_FAIL="true")
     assert code == 1
     assert "::error file=twice.qmd,line=5" in out and "states the term twice" in out
+
+
+@pytest.mark.parametrize("literal", [
+    "```",
+    "    ```",
+    "Type <!-- to start a comment.",
+    "<!-- closed --> and <!-- open",
+], ids=["fence", "indented fence", "comment", "second comment"])
+def test_marker_that_nothing_closes_hides_nothing(literal):
+    assert _stated_twice(f"{literal}\n\n{ALIASED}") == ["A, B"]
+    assert dts.def_titles([literal, ":::{#def-a}", "#### Mean (average)", ":::"]) == [
+        (3, "Mean (average)")]
+
+
+def test_nested_environments_are_one_display():
+    body = "\\ba\n\\begin{aligned}\na &:= b\n\\end{aligned}\n\\ea"
+    assert _stated_twice(f":::{{#def-a}}\n\n#### A, B\n\n{body}\n\n:::") == []

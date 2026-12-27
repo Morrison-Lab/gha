@@ -18,7 +18,8 @@ Math (``$...$``) and a parenthetical that contains math are ignored, because
 A title that lists two or more names is also flagged when its definition states
 the term twice: two display equations that each carry a defining operator, or
 prose such as "equivalently". The definition may sit inside another div, such as
-a callout or a tabset. Code fences and HTML comments are not read.
+a callout or a tabset. Code fences, code spans, and HTML comments are not read
+for this rule, and a title inside a code fence or a comment is not a title.
 
 Diff-scoped like check-one-div-per-subfile: only an added line is reported, an
 untouched title keeps its form, and with no base ref the check skips rather
@@ -51,8 +52,8 @@ _DE_PATH = (Path(__file__).resolve().parent.parent
             / "check-definition-equations" / "check-definition-equations.py")
 _de_spec = importlib.util.spec_from_file_location("check_definition_equations_base", _DE_PATH)
 assert _de_spec is not None and _de_spec.loader is not None
-base = importlib.util.module_from_spec(_de_spec)
-_de_spec.loader.exec_module(base)
+de = importlib.util.module_from_spec(_de_spec)
+_de_spec.loader.exec_module(de)
 
 DEFAULT_GLOBS = "*.qmd"
 ADVICE = ('write the title as a comma list with the primary term first, '
@@ -77,26 +78,44 @@ def bad_title(title: str) -> bool:
     return bool(BAD_RE.search(plain))
 
 
+def fence_end(lines: List[str], start: int) -> Optional[int]:
+    """Index of the line that closes the code fence opened at ``start``, or None."""
+    fence = de.next_fence(None, lines[start])
+    if not fence:
+        return None
+    for idx in range(start + 1, len(lines)):
+        if not de.next_fence(fence, lines[idx]):
+            return idx
+    return None
+
+
 def visible_lines(lines: List[str]) -> List[str]:
-    """The lines, with code fences and HTML comments hidden."""
+    """The lines, with code fences and HTML comments hidden.
+
+    A fence or a ``<!--`` that nothing closes is plain text to Pandoc, so it
+    hides no line after it.
+    """
     out: List[str] = []
-    fence: Optional[Tuple[str, int]] = None
+    last_close = max((i for i, raw in enumerate(lines) if "-->" in raw), default=-1)
     in_comment = False
-    for raw in lines:
-        if not in_comment:
-            before, fence = fence, base.next_fence(fence, raw)
-            if before or fence:
-                out.append(HIDDEN)
-                continue
+    for idx, raw in enumerate(lines):
+        if idx < len(out):  # inside a fence already hidden
+            continue
+        end = None if in_comment else fence_end(lines, idx)
+        if end is not None:
+            out += [HIDDEN] * (end + 1 - idx)
+            continue
         text, in_comment = mdmask.strip_comments(raw, in_comment)
+        if in_comment and idx >= last_close:
+            text, in_comment = raw, False
         out.append(HIDDEN if raw.strip() and not text.strip() else text)
     return out
 
 
 def opens_def(text: str) -> bool:
     """True when the line opens a ``#def-`` div."""
-    div = base.DIV_RE.match(text)
-    return bool(div and base.def_ident(div.group(2)))
+    div = de.DIV_RE.match(text)
+    return bool(div and de.def_ident(div.group(2)))
 
 
 def def_titles(lines: List[str]) -> List[Tuple[int, str]]:
@@ -132,7 +151,7 @@ def def_bodies(lines: List[str]) -> Dict[int, str]:
     bodies: Dict[int, str] = {}
     open_divs: List[Tuple[int, bool]] = []  # line index, and whether it is a definition
     for idx, text in enumerate(visible_lines(lines)):
-        div = base.DIV_RE.match(text)
+        div = de.DIV_RE.match(text)
         if not div:
             continue
         if div.group(2):
@@ -162,9 +181,10 @@ def two_definitions(title: str, body: str) -> bool:
     """
     if len(alias_names(title)) < 2 or ALLOW_RE.search(body):
         return False
-    text = "\n".join(visible_lines(body.split("\n")))
-    defining = [d for d in base.displays(text) if base.DEFINER_RE.search(d)]
-    return len(defining) >= 2 or bool(EQUIV_RE.search(base.outside_displays(text)))
+    text = "\n".join(mdmask.mask_code_spans(line)
+                     for line in visible_lines(body.split("\n")))
+    defining = [d for d in de.displays(text) if de.DEFINER_RE.search(d)]
+    return len(defining) >= 2 or bool(EQUIV_RE.search(de.outside_displays(text)))
 
 
 def added_lines(diff: str) -> Dict[str, Set[int]]:

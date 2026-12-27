@@ -30,8 +30,9 @@ and a theorem that they agree
 This second rule is a heuristic.
 
 A definition inside another div, such as a callout or a tabset, is read too.
-Code fences and HTML comments are not read,
-so an example title in a code block is not reported.
+Neither rule reads code fences or HTML comments,
+so an example title in a code fence is not reported,
+and the second rule does not read code spans either.
 
 An untouched title is never reflagged.
 A line that the pull request moved from elsewhere, or whose only change is

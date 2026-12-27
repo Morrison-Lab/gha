@@ -353,3 +353,7 @@ def test_def_id_in_a_quoted_attribute_is_not_a_definition():
     body = "$$\na = b = c\n$$"
     quoted = f"::: {{#thm-a title=\"On #def-a\"}}\n\n{body}\n\n:::\n"
     assert msgs(quoted) == [] and msgs(div(body)) != []
+
+
+def test_nested_environments_are_one_display():
+    assert msgs(div("\\ba\n\\begin{aligned}\na &= b\n\\end{aligned}\n\\ea")) == []

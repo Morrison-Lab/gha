@@ -125,9 +125,10 @@ RELATION_RE = re.compile(
     r"rightarrow|longrightarrow|leftarrow|xrightarrow|downarrow|uparrow|nearrow|searrow"
     r")(?![A-Za-z])")
 DISPLAY_RE = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
-ALIGN_RE = re.compile(r"\\begin\{(align\*?|aligned|eqnarray\*?)\}(.+?)\\end\{\1\}",
-                      re.DOTALL)
-BA_RE = re.compile(r"\\ba\b(.+?)\\ea\b", re.DOTALL)
+# One pattern for both, so an environment inside another is not a second display.
+ALIGNED_RE = re.compile(
+    r"\\begin\{(align\*?|aligned|eqnarray\*?)\}(.+?)\\end\{\1\}|\\ba\b(.+?)\\ea\b",
+    re.DOTALL)
 CASES_RE = re.compile(r"\\begin\{cases\}.*?\\end\{cases\}", re.DOTALL)
 QQUAD_RE = re.compile(r"\\q?quad")
 TEXT_RE = re.compile(r"\\(?:text|textrm|mathrm|operatorname)\{[^{}]*\}")
@@ -218,14 +219,13 @@ def displays(text: str) -> List[str]:
     """The math of each display equation: ``$$...$$``, ``align`` and ``\\ba...\\ea``."""
     found = [m.group(1) for m in DISPLAY_RE.finditer(text)]
     rest = DISPLAY_RE.sub(" ", text)
-    found += [m.group(2) for m in ALIGN_RE.finditer(rest)]
-    found += [m.group(1) for m in BA_RE.finditer(rest)]
+    found += [m.group(2) or m.group(3) for m in ALIGNED_RE.finditer(rest)]
     return [LABEL_RE.sub("", d) for d in found]
 
 
 def outside_displays(text: str) -> str:
     """The text with the display equations that ``displays`` reads taken out."""
-    return ALIGN_RE.sub(" ", BA_RE.sub(" ", DISPLAY_RE.sub(" ", text)))
+    return ALIGNED_RE.sub(" ", DISPLAY_RE.sub(" ", text))
 
 
 def top_level_equals(math: str) -> List[int]:
