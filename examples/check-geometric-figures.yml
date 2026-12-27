@@ -19,7 +19,7 @@ jobs:
     with:
       # A manual run has no PR to diff against; make it report the whole tree.
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
-      # definitions: all                       # every definition needs a figured example (default: geometric)
+      # definitions: new                       # every definition the PR adds needs a figured example; 'all' for every one it touches (default: geometric)
       # globs: '*.qmd'                        # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
       # fail: true                             # set false to warn only (defaults to true)
