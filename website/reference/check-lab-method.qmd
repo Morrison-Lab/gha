@@ -36,8 +36,8 @@ the words left once the stop words are dropped.
 The stop words are the lab's own vocabulary (lab, exercise),
 the steps before a method (data, load, explore),
 and the verbs of working with any model (fit, plot, interpret).
-A heading with no content word, such as "Load and explore the data",
-names no method and is skipped.
+A heading with no content word names no method and is skipped,
+as "Load the data" is.
 Add words with `stopwords`.
 
 A section that holds an exercise is flagged
