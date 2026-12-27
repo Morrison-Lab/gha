@@ -5284,7 +5284,7 @@
     "href": "reference/check-source-credits.html#repositories-that-should-call-this-check",
     "title": "check-source-credits.yml",
     "section": "Repositories that should call this check",
-    "text": "Repositories that should call this check\nCall this check where pages often adapt another course’s material without a bibliography entry, such as a syllabus, a calendar, or a worksheet. The course repositories csci201, mcs, dsc, ifp, and mcsg call it. The notes repositories above cite sources through a bibliography, and there the check cost a false alarm in about one of 30 pull requests and found nothing. They rely on the reviewer rule in “Writer and reviewer instructions” instead (gha#2362).",
+    "text": "Repositories that should call this check\nCall this check where pages often adapt another course’s material without a bibliography entry, such as a syllabus, a calendar, or a worksheet. The course repositories csci201, mcs, dsc, ifp, and mcsg call it. The notes repositories above cite sources through a bibliography, and there the check raised a false alarm in about one of 30 pull requests and found nothing. They rely on the reviewer rule in “Writer and reviewer instructions” instead (gha#2362).",
     "crumbs": [
       "Overview",
       "Reference",
