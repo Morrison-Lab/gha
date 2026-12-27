@@ -68,10 +68,12 @@ An axis also passes in these cases:
 On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw
 read 341 such chunks and reported five,
 each a figure with an unlabeled axis.
-**Writers:** label both axes of every figure, even when a panel title names the value.
+**Writers:** label both axes of every figure,
+even when a panel title names the value.
 **Reviewers:** look at the axes of the figures that the check does not judge:
 
-- a figure in ggplot2, plotnine, seaborn, or pandas, which can take a column name as its label;
+- a figure in ggplot2, plotnine, seaborn, or pandas,
+  which can take a column name as its label;
 - a plotly figure with no axis title;
 - an image from `imshow()`;
 - a figure drawn by a function in a script;
