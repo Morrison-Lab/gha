@@ -13,6 +13,17 @@ name: Quarto Preview Build (reusable)
 on:
   workflow_call:
     inputs:
+      pr_number:
+        description: >-
+          The pull request to build when the caller runs on
+          `workflow_dispatch`, passed from the caller's own `pr_number`
+          input, so pr-ci-watchdog.yml can start a preview that GitHub never
+          started (gha#2987). The run must be on that pull request's branch.
+          Public repositories only: this workflow's token cannot read a
+          private repository's pull requests. Leave empty in a
+          `pull_request` run.
+        type: string
+        default: ''
       runs-on:
         description: >-
           Runner label for every job. Use a self-hosted label only for a
@@ -463,6 +474,7 @@ jobs:
         # 'true'/'false' when passed to the composite action, which compares
         # them as strings (e.g. `inputs.use-renv == 'true'`).
         with:
+          pr_number: ${{ inputs.pr_number }}
           path: ${{ inputs.path }}
           r-version: ${{ inputs.r-version }}
           apt-packages: ${{ inputs.apt-packages }}
@@ -556,8 +568,17 @@ jobs:
           HAS_LABEL_PDF: ${{ contains(github.event.pull_request.labels.*.name, 'preview:pdf') }}
           HAS_LABEL_DOCX: ${{ contains(github.event.pull_request.labels.*.name, 'preview:docx') }}
           HAS_LABEL_REVEALJS: ${{ contains(github.event.pull_request.labels.*.name, 'preview:revealjs') }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
+          # A workflow_dispatch run's event has no labels, so ask GitHub.
+          if [ -n "${PR_NUMBER:-}" ]; then
+            labels=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '.[].name')
+            HAS_LABEL_PDF=$(grep -qxF 'preview:pdf' <<< "$labels" && echo true || echo false)
+            HAS_LABEL_DOCX=$(grep -qxF 'preview:docx' <<< "$labels" && echo true || echo false)
+            HAS_LABEL_REVEALJS=$(grep -qxF 'preview:revealjs' <<< "$labels" && echo true || echo false)
+          fi
           # The incremental cache holds one job's whole output directory.
           if [ "$INCREMENTAL" = "true" ]; then
             echo "::error::parallel-formats cannot be combined with incremental."
@@ -637,6 +658,7 @@ jobs:
       - name: Build one part of the preview
         uses: Morrison-Lab/gha/preview@v3
         with:
+          pr_number: ${{ inputs.pr_number }}
           path: ${{ inputs.path }}
           r-version: ${{ inputs.r-version }}
           apt-packages: ${{ inputs.apt-packages }}
