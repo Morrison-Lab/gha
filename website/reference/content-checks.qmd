@@ -80,6 +80,22 @@ checks:
 [`check-quarto-website.yml`](check-quarto-website.qmd) leaves the checks
 that are also bundled here off by default, for the same reason.
 
+The other suites leave their shared checks on by default,
+because most repositories that call them do not run this bundle,
+and turning a check off there would stop it altogether:
+
+| Suite | Checks it shares with the bundle |
+|---|---|
+| [`check-quarto-book.yml`](check-quarto-book.qmd) | `check-informal-definitions`, `check-new-line-breaks`, `check-orphaned-images`, `check-typed-output` |
+| [`check-quarto-manuscript.yml`](check-quarto-manuscript.qmd) | `check-informal-definitions`, `check-new-line-breaks`, `check-orphaned-images`, `check-typed-output` |
+| [`check-r-package.yml`](check-r-package.qmd) | `check-duplicate-roxygen`, `check-new-line-breaks`, `check-one-function-per-file` |
+| [`check-python-package.yml`](check-python-package.qmd) | `check-new-line-breaks` |
+| [`check-repo-hygiene.yml`](check-repo-hygiene.qmd) | `check-new-line-breaks` |
+
+A repository that calls one of these suites and this bundle
+turns each shared check off in one of the two places,
+such as `check-new-line-breaks: false` in its config file.
+
 Reviewers: flag a new caller of a bundled check that meets none of the conditions,
 and a caller of a bundled check that the config file leaves on.
 

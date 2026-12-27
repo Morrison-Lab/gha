@@ -241,6 +241,23 @@ def test_website_suite_leaves_bundled_checks_off():
             assert default.group(1).strip("'") == "false", name
 
 
+def test_reference_page_lists_what_each_other_suite_shares():
+    """The page's table names every suite with bundled checks, and all of them."""
+    root = SCRIPT.parent.parent
+    bundled = rcc.discover()
+    shared = {}
+    for action in root.glob("*/action.yml"):
+        text = action.read_text(encoding="utf-8")
+        names = {n for n in bundled if f"uses: Morrison-Lab/gha/{n}@" in text}
+        if names:
+            shared[action.parent.name] = names
+    del shared["check-quarto-website"]  # off by default there, tested above
+    page = (root / "website" / "reference" / "content-checks.qmd").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| \[`(check-[\w-]+)\.yml`\]\(\S+\) \| (.*) \|$", page, re.MULTILINE)
+    listed = {suite: set(re.findall(r"`([\w-]+)`", checks)) for suite, checks in rows}
+    assert listed == shared
+
+
 def git(repo, *args):
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
 
