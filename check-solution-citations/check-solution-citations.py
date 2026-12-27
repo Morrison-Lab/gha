@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a citation of a solution inside a proof or result div.
+Flag a citation of a solution or an exercise inside a proof or result div.
 
 The lab's rule (Ezra, 2026-10-26; Morrison-Lab/gha#1234): a derivation never
 cites a solution to an exercise. A solution that a later argument relies on is
@@ -14,15 +14,20 @@ What is flagged: a cross-reference ``@sol-...`` on a line inside a ``proof`` div
 or a ``#thm-``/``#lem-``/``#cor-``/``#prp-`` div, including any div nested in
 one. The finding sits on the line that holds the reference.
 
+A cross-reference ``@exr-...`` there is flagged too (gha#1314): an exercise asks
+a question, so it supports no step. "The solution (or answer, or proof) to
+@exr-slug" and "this solves @exr-slug" say what the reference is for, and pass,
+also when the sentence breaks over two lines or names several exercises.
+
 What is not counted, to avoid false positives:
 
 - lines inside code fences, display math (``$$``), HTML comments or inline code;
 - a line carrying ``<!-- check-solution-citations: allow -->``, the explicit
   mark for the exception above (the exercise asks for this proof);
 - a line that says "the solution to @exr-slug" or "the answer to @exr-slug", the lab's existing
-  wording for a result whose exercise asks for the proof; it excuses only
-  ``@sol-slug``, the solution that shares the exercise's slug;
-- a ``@sol-`` reference outside a proof or result div, such as in another
+  wording for a result whose exercise asks for the proof; it excuses
+  ``@exr-slug`` and ``@sol-slug``, the solution that shares its slug;
+- a ``@sol-`` or ``@exr-`` reference outside a proof or result div, such as in another
   solution, where solutions build on one another.
 
 Design notes, in the model of ``check-def-commentary``:
@@ -32,7 +37,7 @@ Design notes, in the model of ``check-def-commentary``:
   line whose exact text was also deleted in the diff counts as moved.
 - **Skip, not fall back.** With no base ref, or when the diff cannot be
   computed, the check skips with a warning. ``CSC_WHOLE_TREE=true`` scans the
-  whole tree, which measures how many existing proofs cite a solution.
+  whole tree, which measures how many existing proofs cite one.
 - **Blocking by default** (``CSC_FAIL`` defaults to true): it is diff-scoped,
   so it reflags nothing the corpus already carries.
 
@@ -66,10 +71,15 @@ DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
 ALLOW_MARKER = "check-solution-citations: allow"
 
-ADVICE = (
+SOL_ADVICE = (
     "follow the solution with a result div (#thm-, #lem-, #cor- or #prp-) "
     "and cite that instead; if the exercise asks students to prove this "
     "result, add <!-- check-solution-citations: allow --> to the line"
+)
+EXR_ADVICE = (
+    "write \"the solution to @exr-...\" when the solution shows the step, or "
+    "cite the result or definition that the argument uses; for any other "
+    "mention, add <!-- check-solution-citations: allow --> to the line"
 )
 
 SOL_REF_RE = re.compile(r"(?<![A-Za-z0-9._-])@sol-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*")
@@ -77,6 +87,14 @@ SOL_REF_RE = re.compile(r"(?<![A-Za-z0-9._-])@sol-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+
 # and only for the solution that shares the exercise's slug.
 EXCEPTION_RE = re.compile(
     r"(?:solution|answer)s?\s+to\s+(?:Exercise\s+)?\[?-?@exr-([A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)",
+    re.IGNORECASE)
+_EXR = r"@exr-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*"
+EXR_REF_RE = re.compile(rf"(?<![A-Za-z0-9._-]){_EXR}")
+_CITED_EXR = rf"\[?-?{_EXR}\]?"
+# "the solutions to @exr-a and @exr-b", "this solves @exr-a".
+NAMED_EXR_RE = re.compile(
+    r"\b(?:(?:solution|answer|proof)s?\s+(?:to|of|in|for)|solv(?:es?|ed|ing)|answers?)"
+    rf"\s+(?:Exercises?\s+)?{_CITED_EXR}(?:(?:,?\s+(?:and|or)|,)\s+{_CITED_EXR})*",
     re.IGNORECASE)
 
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
@@ -92,8 +110,22 @@ class Finding(NamedTuple):
     ref: str
 
 
+def bare_exercise(previous: str, prose: str) -> Optional[str]:
+    """The first exercise in ``prose`` that is cited without naming its solution.
+
+    ``previous`` is the line before, since "the solution to" may end it.
+    """
+    start = len(previous) + 1
+    text = f"{previous} {prose}"
+    named = [m.span() for m in NAMED_EXR_RE.finditer(text)]
+    for hit in EXR_REF_RE.finditer(text, start):
+        if not any(a <= hit.start() < b for a, b in named):
+            return hit.group(0)
+    return None
+
+
 def scan_proofs(lines: List[str]) -> List[Finding]:
-    """Solution references inside a proof or result div, nested divs included."""
+    """Solution and exercise references inside a proof or result div, nested divs included."""
     findings: List[Finding] = []
     # One entry per open div: [in scope, is a proof, content lines, structured].
     # A proof whose whole body is one line with one solution citation is a
@@ -102,7 +134,9 @@ def scan_proofs(lines: List[str]) -> List[Finding]:
     several: Set[int] = set()  # 0-based lines citing more than one solution
     fence: Optional[Tuple[str, int]] = None
     in_math = in_comment = False
+    before = ""  # the prose of the line before, empty after anything else
     for idx, original in enumerate(lines):
+        previous, before = before, ""
         raw = original
         if fence is None:
             raw, in_comment = mdmask.strip_comments(raw, in_comment)
@@ -137,13 +171,14 @@ def scan_proofs(lines: List[str]) -> List[Finding]:
                 _, is_proof, body, structured = stack.pop()
                 if (is_proof and not structured and len(body) == 1
                         and body[0] not in several):
-                    findings = [f for f in findings if f.line != body[0] + 1]
+                    findings = [f for f in findings if f.line != body[0] + 1
+                                or f.ref.startswith("@exr-")]
             continue
         if stack and raw.strip():
             stack[-1][2].append(idx)
+        before = prose = mdmask.CODE_SPAN_RE.sub(" ", raw).strip()
         if not any(entry[0] for entry in stack) or ALLOW_MARKER in original:
             continue
-        prose = mdmask.CODE_SPAN_RE.sub(" ", raw)
         excused = {m.group(1) for m in EXCEPTION_RE.finditer(prose)}
         if len(set(SOL_REF_RE.findall(prose))) > 1:
             several.add(idx)
@@ -153,12 +188,18 @@ def scan_proofs(lines: List[str]) -> List[Finding]:
                 if excused:
                     several.add(idx)  # a pointer cites exactly one solution
                 break
+        exercise = bare_exercise(previous, prose)
+        if exercise:
+            findings.append(Finding(idx + 1, exercise))
     return findings
 
 
 def format_message(ref: str) -> str:
+    if ref.startswith("@exr-"):
+        return (f"A proof or result div cites the exercise {ref}, which asks a "
+                f"question and supports no step. Fix: {EXR_ADVICE}")
     return (f"A proof or result div cites the solution {ref}; a derivation "
-            f"cites a result div, not a solution. Fix: {ADVICE}")
+            f"cites a result div, not a solution. Fix: {SOL_ADVICE}")
 
 
 # -- Git plumbing ------------------------------------------------------------
@@ -240,9 +281,9 @@ def main() -> int:
     for rel, found in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.ref)}")
     if not report.findings:
-        print("No proof or result div cites a solution.")
+        print("No proof or result div cites a solution or a bare exercise.")
         return 0
-    print(f"\n{len(report.findings)} solution citation(s) inside proof or result divs.")
+    print(f"\n{len(report.findings)} solution or exercise citation(s) inside proof or result divs.")
     return 1 if fail else 0
 
 

@@ -272,3 +272,40 @@ def test_a_comment_opener_in_a_code_span_hides_nothing():
 
 def test_an_escaped_quote_does_not_end_an_attribute():
     assert hits('::: {.note title="a \\" #thm-x b"}\nSee @sol-x.\n:::') == []
+
+
+@pytest.mark.parametrize("body,expected", [
+    # A proof or a statement that rests on a question (gha#1314).
+    ("By @exr-a, the sum is zero.", [(3, "@exr-a")]),
+    ("Each step is worked in\n@exr-a.", [(4, "@exr-a")]),
+    ("By the solution to\n\n@exr-a.", [(5, "@exr-a")]),
+    ("By the solution to @exr-a and by @exr-b.", [(3, "@exr-b")]),
+    ("The resolution to @exr-a.", [(3, "@exr-a")]),
+    # What the reference is for is named.
+    ("By the solution to @exr-a, the sum is zero.", []),
+    ("By the solution to\n@exr-a, the sum is zero.", []),
+    ("By the solutions to @exr-a, @exr-b, and @exr-c.", []),
+    ("By the solution to Exercise [-@exr-a].", []),
+    ("The proof of @exr-a shows it.", []),
+    ("This solves @exr-a.", []),
+    # Not read as prose, or marked.
+    ("By `@exr-a`.", []),
+    ("By @exr-a. <!-- check-solution-citations: allow -->", []),
+])
+@pytest.mark.parametrize("opener", ["::: proof", "::: {#thm-x}"])
+def test_an_exercise_is_cited_through_its_solution(opener, body, expected):
+    assert hits(f"{opener}\nFirst a step.\n{body}\n:::") == expected
+
+
+def test_a_one_line_proof_does_not_rest_on_an_exercise():
+    assert hits("::: proof\nBy @exr-a.\n:::") == [(2, "@exr-a")]
+    assert hits("::: proof\n@sol-a solves @exr-a.\n:::") == []
+
+
+def test_an_exercise_outside_proofs_and_results_is_fine():
+    assert hits("Try @exr-a.\n::: {#exm-x}\nAs in @exr-a.\n:::") == []
+
+
+def test_each_message_names_its_own_fix():
+    assert "the solution to @exr-" in csc.format_message("@exr-a")
+    assert "result div" in csc.format_message("@sol-a")

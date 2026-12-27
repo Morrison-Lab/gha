@@ -3,7 +3,7 @@ title: "check-solution-citations.yml"
 ---
 
 Diff-scoped, blocking check that flags a citation of a solution
-inside a proof or result div.
+or an exercise inside a proof or result div.
 A derivation never cites a solution to an exercise.
 A solution that a later argument relies on is followed by a result div
 (`#thm-`, `#lem-`, `#cor-` or `#prp-`),
@@ -14,6 +14,12 @@ This implements
 The check reports a cross-reference `@sol-...` on a line inside a `proof` div
 or a `#thm-`, `#lem-`, `#cor-` or `#prp-` div, including a div nested in one.
 The finding sits on the line that holds the reference.
+
+It reports a cross-reference `@exr-...` in the same places
+([gha#1314](https://github.com/Morrison-Lab/gha/issues/1314)).
+An exercise asks a question, so it supports no step of a proof.
+Say what the reference is for, as in
+`by the solution to @exr-slug`, or cite the result that the step uses.
 
 ## Exceptions
 
@@ -34,8 +40,12 @@ The check does not flag:
   the explicit mark for that exception;
 - a line that says `the solution (or answer) to @exr-slug`,
   the lab's existing wording for a result whose exercise asks for the proof.
-  It excuses only `@sol-slug`, the solution that shares the exercise's slug;
-- a `@sol-` reference outside a proof or result div, such as in another solution;
+  It excuses `@exr-slug` itself and `@sol-slug`,
+  the solution that shares the exercise's slug;
+- an `@exr-` reference after `the proof of` or `solves`,
+  and each further exercise in such a list.
+  The words may end the line before the reference;
+- a `@sol-` or `@exr-` reference outside a proof or result div, such as in another solution;
 - lines inside a code fence, display math (`$$`), an HTML comment or inline code.
 
 ## Scope
@@ -46,7 +56,7 @@ An added line whose exact text was also deleted in the same diff counts as moved
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked file on purpose,
-which measures how many existing proofs cite a solution.
+which measures how many existing proofs cite one.
 `fail` defaults to `true`, because a diff-scoped check reflags nothing already merged.
 
 ## Usage
