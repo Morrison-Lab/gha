@@ -752,6 +752,48 @@ def test_new_prose_around_bare_tex_gets_one_mark(highlighter):
     assert out == rf"It holds.{ADDED} So \(x\) is real.</mark>"
 
 
+def without_marks(marked):
+    return re.sub(r"</?mark\b[^>]*>", "", marked)
+
+
+# gha#3059: MathJax reads on past these three inside an expression.
+@pytest.mark.parametrize("gap", ["<br>", "<BR />", "<wbr>", "<!-- a > b -->"])
+@pytest.mark.parametrize("page", [r"So \(a = b +{gap} {end} + 2\) holds.",
+                                  r'So <span class="math inline">\(a = b +{gap} {end} + 2\)</span> holds.'])
+def test_one_mark_holds_math_that_has_a_break(highlighter, page, gap):
+    new = page.format(gap=gap, end="d")
+    out = highlighter.highlight_html_diff(page.format(gap=gap, end="c"), new)
+    assert rf'<mark class="preview-text-changed">\(a = b +{gap} d + 2\)</mark>' in out
+    assert without_marks(out) == new
+
+
+@pytest.mark.parametrize("new, marked", [
+    ("one<br>two four", 'one<br>two <mark class="preview-text-changed">four</mark>'),
+    ("one<br>six three", '<mark class="preview-text-changed">one<br>six</mark> three'),
+    ("six<br><!-- c -->two three", '<mark class="preview-text-changed">six<br><!-- c -->two</mark> three'),
+    ("<br>one<br>two four<br>", '<br>one<br>two <mark class="preview-text-changed">four</mark><br>'),
+])
+def test_every_break_is_kept_once(highlighter, new, marked):
+    assert highlighter.highlight_html_diff("one<br>two three", new) == marked
+
+
+# gha#3060: a `<` that opens no tag is text, and the preview used to drop it.
+@pytest.mark.parametrize("new", [
+    r"So \(a < b + d\) x",
+    "So a <3 d x",
+    "So a <= b, d <",
+    "So <em>a < d</em> x",
+])
+def test_a_bare_less_than_sign_is_kept(highlighter, new):
+    out = highlighter.highlight_html_diff(new.replace("d", "c"), new)
+    assert "<mark" in out
+    assert without_marks(out) == new
+
+
+def test_text_after_a_bare_less_than_sign_is_compared(highlighter):
+    assert highlighter.extract_text_from_element("<p>If a < b, <b>stop</b>.</p>") == "If a < b, stop."
+
+
 def test_page_keeps_every_expression_in_one_text_node(highlighter, monkeypatch, repo_factory):
     # Through main(): a changed expression, a bare one in a list item, and a
     # new paragraph, which gets one mark around everything in it.
