@@ -32,7 +32,7 @@ The verb test is a word list, not a parser:
 - Some of those words, such as `controls`, `estimates`, `maps`, and `sums`,
   count when a word that opens an object follows, such as `the`, `a`, or `no`.
   So "The ones vector sums the entries" passes,
-  and "Level sets of a linear function" is flagged.
+  and "Partial sums of the series" is flagged.
   "Sum to" counts before a total, as in "The deviations sum to zero".
 - The first word of the title never counts.
 - Words after `that`, `which`, `when`, `if`, and other clause openers are
