@@ -739,11 +739,24 @@
       det.appendChild(legend(kinds, false, true));
       var drawn = false;
       det.addEventListener("toggle", function () {
-        if (det.open && !drawn) { drawn = true; var s = document.createElement("div"); s.style.overflowX = "auto";
-          s.appendChild(draw(levels, edges, k, g, false)); det.appendChild(s); }
+        if (det.open && !drawn) { drawn = true; addDrawing(det, draw(levels, edges, k, g, false)); }
       });
       host.appendChild(det);
     });
+  }
+
+  /* Put a drawing in `det`, in a box that scrolls when the drawing is wider than the text.
+     The box scrolls only if its width is limited, and a flex item is by default at least as wide
+     as its content: the body of a Quarto callout with no title is one, so the drawing would widen
+     the callout instead.  Let each flex item around the box shrink (gha#3057). */
+  function addDrawing(det, svg) {
+    var box = document.createElement("div");
+    box.style.overflowX = "auto";
+    box.appendChild(svg);
+    det.appendChild(box);
+    for (var e = det; e.parentElement; e = e.parentElement) {
+      if (/flex/.test(getComputedStyle(e.parentElement).display)) e.style.minWidth = "0";
+    }
   }
 
   /* Rows of a graph over `keys`: a div sits one row below the lowest div it uses.
@@ -776,8 +789,7 @@
     if (compact) det.appendChild(legend(kinds, true, true));
     var drawn = false;
     det.addEventListener("toggle", function () {
-      if (det.open && !drawn) { drawn = true; var s = document.createElement("div"); s.style.overflowX = "auto";
-        s.appendChild(draw(levels, edges, null, g, compact)); det.appendChild(s); }
+      if (det.open && !drawn) { drawn = true; addDrawing(det, draw(levels, edges, null, g, compact)); }
     });
     host.appendChild(det);
     return det;

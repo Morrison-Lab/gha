@@ -1,5 +1,5 @@
 // Browser tests of how a node of a dependency tree answers clicks, taps, hovering and the keyboard
-// (highlight() in dependency-graph.js, gha#2472).
+// (highlight() in dependency-graph.js, gha#2472), and of how a wide graph under a div fits its page.
 //
 // Run: node --test build-dependency-graph/tests/test_highlight_clicks.mjs
 // It needs playwright or playwright-core on NODE_PATH, and a Chromium.  DG_BROWSER_CHANNEL=chrome
@@ -34,6 +34,17 @@ function pageHtml(id, json = 'dependency-graph.json') {
 <script src="dependency-graph.js"></script></body>`;
 }
 
+// h uses five others, so its graph is four boxes wide.
+const USED = ['def-i', 'def-j', 'def-k', 'def-l', 'def-m'].map((id) => div('wide', id));
+const H = div('wide', 'def-h');
+const WIDE_GRAPH = { site: 'fx', pages: '', nodes: [H, ...USED], edges: USED.map((n) => [H.id, n.id]) };
+
+// A div inside a Quarto callout that has no title, whose body is a flex box, in a 600px column.
+const CALLOUT_HTML = `<!doctype html><body><main style="width:600px">
+<div class="callout-body" style="display:flex"><div class="callout-body-container">
+<div id="def-h" class="theorem definition"><p>A definition.</p></div></div></div></main>
+<script src="dependency-graph.js"></script></body>`;
+
 // A real server, not Playwright's request interception: Chrome's own headless mode does not
 // intercept the requests of a tab that a Ctrl-click opens.
 const server = createServer((request, response) => {
@@ -44,6 +55,9 @@ const server = createServer((request, response) => {
     '/tree.html': ['text/html', pageHtml('dependency-graph-all')],
     '/triangle.json': ['application/json', JSON.stringify({ ...TRIANGLE_GRAPH, base: ORIGIN })],
     '/triangle.html': ['text/html', pageHtml('dependency-graph-all', 'triangle.json')],
+    '/wide/dependency-graph.js': ['text/javascript', SCRIPT],
+    '/wide/dependency-graph.json': ['application/json', JSON.stringify({ ...WIDE_GRAPH, base: ORIGIN })],
+    '/wide/wide.html': ['text/html', CALLOUT_HTML],
   }[path] ?? ['text/html', '<p>a page</p>'];
   response.writeHead(200, { 'Content-Type': type }).end(body);
 });
@@ -284,3 +298,25 @@ test('the legend names the gestures', () =>
     assert.doesNotMatch(text, /click it to open the page/);
     assert.match(text, /checked, the outline stops one arrow away/);
   }));
+
+test('a graph wider than the text scrolls inside an untitled callout', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(`${ORIGIN}wide/wide.html`);
+    await page.locator('details.dependency-graph summary').click();
+    await page.locator('details.dependency-graph svg').waitFor();
+    const { drawing, callout, box } = await page.evaluate(() => {
+      const right = (q) => document.querySelector(q).getBoundingClientRect().right;
+      const svg = document.querySelector('details.dependency-graph svg');
+      return {
+        drawing: svg.getBoundingClientRect().width,
+        callout: right('main'),
+        box: svg.parentElement.getBoundingClientRect().right,
+      };
+    });
+    assert.ok(drawing > 600, 'the fixture must be wider than its column');
+    assert.ok(box <= callout, `the box ends at ${box}, past the column's ${callout}`);
+  } finally {
+    await page.close();
+  }
+});
