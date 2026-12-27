@@ -101,11 +101,14 @@ TAG_RE = re.compile(r"<[^>]+>")
 # Pandoc's math output: `<span class="math inline">\(...\)</span>`, and
 # `math display` for `\[...\]`.
 MATH_OPEN_RE = re.compile(
-    r"<(span|div)\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bmath\b", re.IGNORECASE
+    r"<(span|div)\b[^>]*\bclass\s*=\s*[\"'][^\"']*(?<![\w-])math(?![\w-])", re.IGNORECASE
 )
-# TeX that MathJax typesets in ordinary text, outside a math element. MathJax
-# looks for a pair of delimiters within one text node.
-BARE_MATH_RE = re.compile(r"\\\(.*?\\\)|\\\[.*?\\\]|\$\$.*?\$\$", re.DOTALL)
+# What can open TeX that MathJax typesets in ordinary text, outside a math
+# element: a delimiter or an environment. `\\` and `\$` are escapes, not openers.
+BARE_MATH_OPEN_RE = re.compile(
+    r"\\[\\$]|(?P<delimiter>\\\(|\\\[|\$\$)|\\begin\s*\{(?P<environment>[^}]*)\}"
+)
+BARE_MATH_CLOSERS = {r"\(": r"\)", r"\[": r"\]", "$$": "$$"}
 
 def _get_max_elements_for_pairwise():
     raw = os.environ.get("MAX_ELEMENTS_FOR_PAIRWISE", "500").strip()
@@ -275,6 +278,48 @@ def apply_highlights_to_text(text, text_start_pos, changed_ranges):
     return "".join(result)
 
 
+def bare_math_end(text, start, closer_re):
+    r"""Where the expression whose TeX begins at text[start] ends, or None.
+
+    As in MathJax, a closer inside braces, such as in `\text{if \(b\)}`, does
+    not end the expression.
+    """
+    if not re.compile(closer_re).search(text, start):
+        return None
+    depth = 0
+    for match in re.compile(rf"({closer_re})|\\.|[{{}}]").finditer(text, start):
+        if match.group(1) and depth == 0:
+            return match.end()
+        if match.group() == "{":
+            depth += 1
+        elif match.group() == "}" and depth:
+            depth -= 1
+    return None
+
+
+def bare_math_spans(text):
+    """The (start, end) offsets of each delimited piece of TeX in one text token.
+
+    MathJax also reads on past a `<br>`, `<wbr>`, or comment. An expression that
+    holds one spans several tokens, so it is not found here.
+    """
+    spans = []
+    pos = 0
+    while opened := BARE_MATH_OPEN_RE.search(text, pos):
+        pos = opened.end()
+        if opened["delimiter"]:
+            closer_re = re.escape(BARE_MATH_CLOSERS[opened["delimiter"]])
+        elif opened["environment"]:
+            closer_re = rf"\\end\s*\{{{re.escape(opened['environment'])}\}}"
+        else:
+            continue
+        end = bare_math_end(text, pos, closer_re)
+        if end is not None:
+            spans.append((opened.start(), end))
+            pos = end
+    return spans
+
+
 def math_spans(tokens):
     """The (start, end) text offsets of each math expression in `tokens`.
 
@@ -290,8 +335,8 @@ def math_spans(tokens):
         if not token.startswith("<"):
             if math_tag is None:
                 spans += [
-                    (text_pos + m.start(), text_pos + m.end())
-                    for m in BARE_MATH_RE.finditer(token)
+                    (text_pos + start, text_pos + end)
+                    for start, end in bare_math_spans(token)
                 ]
             text_pos += len(token)
         elif math_tag is None:
@@ -333,9 +378,8 @@ def math_change_kind(text, start, end, changed_ranges):
 def keep_math_whole(text, changed_ranges, spans):
     """Adjust `changed_ranges` so each math expression is marked whole or not at all.
 
-    gha#1003: a mark inside the TeX would split its delimiters across text
-    nodes, and MathJax only finds an expression within one node, so the
-    preview showed raw TeX.
+    gha#1003: a mark inside the TeX splits it, and MathJax does not read an
+    expression across a <mark> tag, so the preview showed raw TeX.
     """
     pieces = []
     cursor = 0

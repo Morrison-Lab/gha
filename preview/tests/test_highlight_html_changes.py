@@ -628,6 +628,12 @@ CHANGED = '<mark class="preview-text-changed">'
         (r"\[a = b + c\]", r"\[a = b + d\]"),
         ("$$a = b + c$$", "$$a = b + d$$"),
         ("$$a =\nb + c$$", "$$a =\nb + d$$"),
+        (r"\begin{align} a &amp;= b + c \end{align}", r"\begin{align} a &amp;= b + d \end{align}"),
+        # A closer inside braces, or after an escape, does not end the TeX.
+        (r"\(c + \text{if \(b\) holds} + 1\)", r"\(d + \text{if \(b\) holds} + 2\)"),
+        (r"\(c \\) + 1\)", r"\(d \\) + 2\)"),
+        (r"\({a} + c\)", r"\({a} + d\)"),
+        (r"\(a} + c\)", r"\(a} + d\)"),
     ],
 )
 def test_changed_bare_tex_is_marked_whole(highlighter, tex_old, tex_new):
@@ -635,6 +641,20 @@ def test_changed_bare_tex_is_marked_whole(highlighter, tex_old, tex_new):
         f"The sum {tex_old} holds.", f"The sum {tex_new} holds."
     )
     assert out == f"The sum {CHANGED}{tex_new}</mark> holds."
+
+
+@pytest.mark.parametrize(
+    "text, expressions",
+    [
+        (r"It costs \$$ or $$c + 2$$ now", ["$$c + 2$$"]),
+        (r"An unclosed \(a, then \(b\)", [r"\(a, then \(b\)"]),
+        (r"A \(a { b\) and \[c\]", [r"\[c\]"]),
+        (r"\begin{align}a\end{equation} \begin{align*}b\end{align*}", [r"\begin{align*}b\end{align*}"]),
+        ("No math, $5 or $6", []),
+    ],
+)
+def test_bare_math_spans(highlighter, text, expressions):
+    assert [text[start:end] for start, end in highlighter.bare_math_spans(text)] == expressions
 
 
 def test_two_bare_expressions_are_marked_separately(highlighter):
@@ -701,6 +721,20 @@ def test_math_element_cut_off_by_the_comparison_is_marked_whole(highlighter):
     page = r'So <span class="math inline">a + {} = <b>c</b>'
     out = highlighter.highlight_html_diff(page.format("x"), page.format("y"))
     assert out == rf'So <span class="math inline">{CHANGED}a + y = </mark><b>{CHANGED}c</mark></b>'
+
+
+def test_adjacent_ranges_merge_only_when_of_one_kind(highlighter):
+    ranges = [(0, 2, "insert"), (3, 6, "replace")]
+    assert highlighter.keep_math_whole("abcdef", ranges, [(2, 4)]) == [
+        (0, 2, "insert"), (2, 6, "replace")
+    ]
+
+
+def test_a_class_that_only_contains_math_is_not_a_math_element(highlighter):
+    out = highlighter.highlight_html_diff(
+        '<div class="math-note">one two three</div>', '<div class="math-note">one two four</div>'
+    )
+    assert out == f'<div class="math-note">one two {CHANGED}four</mark></div>'
 
 
 def test_change_running_through_math_marks_each_side(highlighter):
