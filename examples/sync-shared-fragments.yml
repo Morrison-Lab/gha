@@ -18,6 +18,10 @@ jobs:
       pull-requests: write
     uses: Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@v3
     with:
+      # A notes site that wants the lab's shared site files names a list of them
+      # kept in gha, in place of the four inputs below:
+      #   bundles: notes-site
+      #   manifest-path: .github/site-scaffolding.json
       source-repo: UCD-SERG/lab-manual
       source-paths: |
         shared/prompt-formats.md
