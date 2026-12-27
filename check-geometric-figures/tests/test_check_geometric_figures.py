@@ -190,7 +190,61 @@ def test_main_reads_the_definitions_mode(tmp_path, monkeypatch, capsys):
     assert "Definition def-pr-curve" in capsys.readouterr().out
     monkeypatch.setenv("GEOM_DEFINITIONS", "bogus")
     assert geo.main() == 0
-    assert "neither 'geometric' nor 'all'" in capsys.readouterr().out
+    assert "is not 'geometric', 'new' or 'all'" in capsys.readouterr().out
+
+
+def test_new_mode_checks_a_plain_definition_only_when_the_diff_adds_it():
+    """gha#2262: an old definition can be edited before its figure is drawn."""
+    plain = DEF.replace("Precision-recall curve", "Precision").replace(
+        "precision-recall curve", "precision")
+    corpus = {"a.qmd": (plain + "\n" + EXM_TABLE).split("\n")}
+    opener = corpus["a.qmd"].index("::: {#def-pr-curve}") + 1
+
+    def found(keep, **kw):
+        return len(geo.check_definitions(corpus, {"a.qmd": keep}, **kw)[0])
+
+    assert found({opener}, new_definitions=True) == 1
+    assert found({opener + 4}, new_definitions=True) == 0
+    assert found({opener + 4}, all_definitions=True) == 1
+    assert found({opener}) == 0
+
+
+def test_new_mode_still_checks_a_touched_geometric_definition():
+    corpus = {"a.qmd": (DEF + "\n" + EXM_TABLE).split("\n")}
+    opener = corpus["a.qmd"].index("::: {#def-pr-curve}") + 1
+    wanted = {"a.qmd": {opener + 4}}
+    assert len(geo.check_definitions(corpus, wanted, new_definitions=True)[0]) == 1
+
+
+def test_new_mode_through_main_on_a_pull_request(tmp_path, monkeypatch, capsys):
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t",
+                        "-c", "user.email=t@example.com", *args],  # phi-allow: synthetic test address
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    plain = DEF.replace("Precision-recall curve", "Precision").replace(
+        "precision-recall curve", "precision")
+    page = tmp_path / "a.qmd"
+    git("init", "-q", "-b", "main")
+    page.write_text(plain + "\n" + EXM_TABLE, encoding="utf-8")
+    git("add", "a.qmd")
+    git("commit", "-q", "-m", "base")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GEOM_BASE_REF", "HEAD")
+    monkeypatch.setenv("GEOM_DEFINITIONS", "new")
+    edited = plain.replace("precision", "exactness", 1)
+    assert edited != plain
+    page.write_text(edited + "\n" + EXM_TABLE, encoding="utf-8")
+    assert geo.main() == 0
+    capsys.readouterr()
+    added = plain.replace("def-pr-curve", "def-added")
+    page.write_text(plain + "\n" + EXM_TABLE + "\n" + added + "\n" + EXM_TABLE,
+                    encoding="utf-8")
+    assert geo.main() == 1
+    out = capsys.readouterr().out
+    assert "Definition def-added" in out and "def-pr-curve is" not in out
 
 
 def test_definitions_default_agrees_across_action_and_workflow():

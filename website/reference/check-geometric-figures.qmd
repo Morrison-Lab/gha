@@ -50,7 +50,11 @@ The example's own `no-figure` marker does not excuse the definition;
 Ezra widened the definition rule on 2026-12-01:
 every definition is followed by at least one example with a figure,
 and the definition itself stays general.
-Set `definitions: all` to check every `#def-` div this way.
+Set `definitions: new` to check every `#def-` div
+whose opening line a pull request adds, as well as the geometric ones it touches.
+Set `definitions: all` to check every `#def-` div it touches,
+which also blocks a one-word fix to an old definition
+until its example has a figure.
 The default, `geometric`, keeps the narrower set above.
 
 ```yaml
@@ -62,7 +66,7 @@ jobs:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/check-geometric-figures.yml@v3
     # with:
-    #   definitions: all    # every definition needs a figured example
+    #   definitions: new    # or all; see the definition rule on this page
     #   window: 40          # lines either side searched for a figure
     #   fail: true          # set false to warn only (defaults to true)
 ```
