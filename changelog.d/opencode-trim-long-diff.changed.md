@@ -1,4 +1,4 @@
-- `opencode-code-review.yml` now trims a diff over 400,000 bytes before cutting it (gha#2558).
+- `opencode-code-review.yml` now trims a diff over 210,000 bytes before cutting it (gha#2558).
 It first replaces the per-commit patches with the net diff,
 then replaces each run of unchanged context lines with one `~` line and tells the model so.
 Every line of the net change stays, so a clean verdict on the result counts.

@@ -42,8 +42,9 @@ inputs:
     default: ''
   diff-truncated:
     description: >-
-      '1' when the diff was cut before the model saw it, so a clean verdict
-      covers only part of the pull request and is refused.
+      '1' when the diff was cut before the model saw it, or the session was
+      summarized during the review of a long one, so a clean verdict may not
+      rest on the whole pull request and is refused.
     required: false
     default: '0'
   model:
@@ -189,7 +190,7 @@ runs:
           if [[ -n "$refusal" ]]; then
             kind=failed
             headline="OpenCode review failed: $refusal."
-            advice='The run finished, but its text does not support a clean verdict, so it does not count as a review. Re-run the review, or get the read from another reviewer when the diff was cut or the refusal repeats.'
+            advice='The run finished, but its text does not support a clean verdict, so it does not count as a review. Re-run the review, or get the read from another reviewer when the diff was cut or summarized or the refusal repeats.'
           fi
         fi
         echo "kind=$kind" >> "$GITHUB_OUTPUT"

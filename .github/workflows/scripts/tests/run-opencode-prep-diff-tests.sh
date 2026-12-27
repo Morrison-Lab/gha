@@ -8,7 +8,7 @@
 # the review exited 0 with nothing to say.
 #
 # Extracted by line scan, as run-opencode-run-step-tests.sh does, because the
-# self-test job installs only bash/jq.
+# self-test job installs only bash/jq; python3 comes with the runner image.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -42,8 +42,10 @@ mkdir "$tmp/bin"
 cat > "$tmp/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 case " $* " in
-  *" --name-only "*) printf 'a.qmd\nb.qmd\n' ;;
-  *" --patch "*) seq 1 "$DIFF_LINES" | sed 's/^/+line /' ;;
+  *" --name-only "*) printf 'a.qmd\nb.qmd\n'; seq 1 "${MORE_NAMES:-0}" ;;
+  *" --patch "*)
+    if [[ -n "${PATCH_FILE:-}" ]]; then cat "$PATCH_FILE"; exit; fi
+    seq 1 "$DIFF_LINES" | sed 's/^/+line /' ;;
   " pr diff 1 --repo o/r ")
     [[ -n "${NET_ADDED:-}" ]] || { echo "net diff refused" >&2; exit 1; }
     printf 'diff --git a/a.qmd b/a.qmd\n--- a/a.qmd\n+++ b/a.qmd\n@@ -1 +1 @@\n-moved line\n'
@@ -136,19 +138,115 @@ check_case rerun 0 long
 [[ "$(wc -l < "$tmp/ws-long/.opencode-review-input/pr.diff")" -eq 10 ]] \
   || { echo "FAIL [rerun]: the old diff was not replaced" >&2; exit 1; }
 
+# gha#2558: the CLI shows the model at most 2,000 lines or 50 KB of each
+# attached file and 2,000 characters of a line, so a longer diff is written in
+# parts that each fit. Every line reaches some part, in order.
+check_parts() {
+  local name="$1" want="$2" input="$tmp/ws-$1/.opencode-review-input" part count=0
+  for part in "$input"/pr-part-*.diff; do
+    [[ -f "$part" ]] || continue
+    count=$((count + 1))
+    if [[ "$(wc -c < "$part")" -gt 50000 || "$(grep -c '' "$part")" -gt 2000 ]] ||
+       ! python3 -I -c 'import sys
+with open(sys.argv[1], encoding="utf-8") as part:
+    sys.exit(any(len(line.rstrip("\n").encode("utf-16-le")) > 2 * 2000 for line in part))' "$part"; then
+      echo "FAIL [$name]: $part is over one read" >&2; exit 1
+    fi
+  done
+  [[ "$count" -eq "$want" ]] || { echo "FAIL [$name]: $count parts, want $want" >&2; exit 1; }
+  if [[ "$want" -gt 0 ]]; then
+    # Undo the split: drop the notes, and join a folded line again.
+    awk '/^\[part [0-9]+ continues: / { next }
+      { fold = match($0, /^[-+ ]?\[same line\] /) }
+      fold { printf "%s", substr($0, RLENGTH + 1); next }
+      { printf "%s%s", (NR > 1 ? "\n" : ""), $0 }' "$input"/pr-part-*.diff > "$tmp/joined-$name"
+    cmp <(printf '%s' "$(cat "$input/pr.diff")") "$tmp/joined-$name" ||
+      { echo "FAIL [$name]: the parts do not add up to the diff" >&2; exit 1; }
+  fi
+  echo "pass [$name] $want parts"
+}
+printf 'diff --git a/a.py b/a.py\n@@ -1 +1,1999 @@ def f():\n' > "$tmp/lines.patch"
+seq 1 5000 | sed 's/^/+line /' >> "$tmp/lines.patch"
+PATCH_FILE="$tmp/lines.patch" run_case by-lines 0 400000
+check_parts by-lines 3
+[[ "$(head -n 1 "$tmp/ws-by-lines/.opencode-review-input/pr-part-002.diff")" == \
+   '[part 2 continues: diff --git a/a.py b/a.py @@ -1 +1,1999 @@ def f():]' ]] \
+  || { echo "FAIL [by-lines]: part 2 does not say which file and hunk it continues" >&2; exit 1; }
+seq 1 900 | awk '{ printf "+%d ", $1; for (i = 0; i < 60; i++) printf "\303\251"; print "" }' > "$tmp/bytes.patch"
+PATCH_FILE="$tmp/bytes.patch" run_case by-bytes 0 400000
+check_parts by-bytes 3
+{ echo '+short'; printf -- '-'; seq 1 1500 | tr '\n' ' '; echo; echo '+after'; } > "$tmp/wide.patch"
+PATCH_FILE="$tmp/wide.patch" run_case wide-line 0 400000
+check_parts wide-line 1
+grep -q '^-\[same line\] ' "$tmp/ws-wide-line/.opencode-review-input/pr-part-001.diff" \
+  || { echo "FAIL [wide-line]: the rest of a removed line does not read as removed" >&2; exit 1; }
+# The CLI counts an emoji as two characters.
+{ echo '+short'; printf '+'; for _ in {1..1200}; do printf '\360\237\230\200'; done; echo; } > "$tmp/emoji.patch"
+PATCH_FILE="$tmp/emoji.patch" run_case emoji 0 400000
+check_parts emoji 1
+# Part 2 opens with a file of its own, and part 3 goes on with that file before
+# its first hunk header, so neither names what the part before it held.
+{ printf 'diff --git a/a b/a\n@@ -1 +1 @@ old\n'; seq 1 1898 | sed 's/^/+/'
+  printf 'diff --git a/b b/b\n'; seq 1 2000 | sed 's/^/+/'; } > "$tmp/files.patch"
+PATCH_FILE="$tmp/files.patch" run_case files 0 400000
+check_parts files 3
+heads="$(head -qn 1 "$tmp"/ws-files/.opencode-review-input/pr-part-00[23].diff)"
+[[ "$heads" == $'diff --git a/b b/b\n[part 3 continues: diff --git a/b b/b ]' ]] \
+  || { echo "FAIL [files]: parts 2 and 3 open with: $heads" >&2; exit 1; }
+# A byte that is not UTF-8 does not stop the step.
+{ printf '+a\351\n'; seq 1 2000 | sed 's/^/+/'; } > "$tmp/latin1.patch"
+PATCH_FILE="$tmp/latin1.patch" run_case latin1 0 400000
+[[ -s "$tmp/ws-latin1/.opencode-review-input/pr-part-002.diff" ]] \
+  || { echo "FAIL [latin1]: no parts" >&2; exit 1; }
+# A carriage return inside a line does not end it.
+{ printf '+a\rb\n'; seq 1 2000 | sed 's/^/+/'; } > "$tmp/return.patch"
+PATCH_FILE="$tmp/return.patch" run_case return 0 400000
+check_parts return 2
+# The step runs in the PR's checkout, with a token, so a module there must not
+# be imported.
+mkdir "$tmp/ws-planted"
+echo 'raise SystemExit("planted module ran")' > "$tmp/ws-planted/pathlib.py"
+run_case planted 10 400000
+# A diff that fits is attached as it is.
+MORE_NAMES=3 run_case fits 1500 400000
+check_parts fits 0
+
 # gha#2673: the prompt names the diff file by its path in the workspace, so
 # the agent does not go looking for it elsewhere.
-GITHUB_WORKSPACE="$tmp/ws-long" GITHUB_OUTPUT="$tmp/gho-prompt.txt" \
-  DIFF_FILE="$tmp/ws-long/.opencode-review-input/pr.diff" \
-  NAMES_FILE="$tmp/ws-long/.opencode-review-input/changed-files.txt" \
-  REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 DIFF_TRIMMED=1 PROMPT_ADDENDUM='' \
-  HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
-  bash "$tmp/prompt-step.sh"
-prompt=$(sed -n 's/^prompt-file=//p' "$tmp/gho-prompt.txt")
+write_prompt() {
+  GITHUB_WORKSPACE="$tmp/ws-$1" GITHUB_OUTPUT="$tmp/gho-prompt-$1.txt" \
+    DIFF_FILE="$tmp/ws-$1/.opencode-review-input/pr.diff" \
+    NAMES_FILE="$tmp/ws-$1/.opencode-review-input/changed-files.txt" \
+    REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 DIFF_TRIMMED=1 PROMPT_ADDENDUM='' \
+    HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
+    bash "$tmp/prompt-step.sh"
+  sed -n 's/^prompt-file=//p' "$tmp/gho-prompt-$1.txt"
+}
+prompt=$(write_prompt fits)
 grep -q '^\.opencode-review-input/pr\.diff in the working directory' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not name the diff file" >&2; exit 1; }
 grep -q 'context lines was replaced by one line holding a tilde' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not say the context is gone" >&2; exit 1; }
+if grep -q 'attached as the files' "$prompt"; then
+  echo "FAIL [prompt]: the prompt speaks of parts for a diff that fits" >&2; exit 1
+fi
+if grep -q 'Files checked' "$prompt"; then
+  echo "FAIL [prompt]: a line is asked for each of five files" >&2; exit 1
+fi
+rm -f "$prompt"
+prompt=$(write_prompt by-lines)
+if ! grep -q 'attached as the files listed here, in order' "$prompt" ||
+   ! grep -q 'Read every one before you give a$' "$prompt" ||
+   grep -q 'Files checked' "$prompt" ||
+   [[ "$(grep -c '^- \.opencode-review-input/pr-part-00[123]\.diff$' "$prompt")" -ne 3 ]]; then
+  echo "FAIL [prompt]: the prompt does not list the parts of a long diff" >&2; exit 1
+fi
+rm -f "$prompt"
+MORE_NAMES=4 run_case six 10 400000
+prompt=$(write_prompt six)
+# Six changed files are asked for one line each, and five are not.
+grep -q '^  "### Files checked" with one line for each changed file' "$prompt" \
+  || { echo "FAIL [prompt]: no line is asked for each of six files" >&2; exit 1; }
 rm -f "$prompt"
 echo "pass [prompt]"
 
