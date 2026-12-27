@@ -39,8 +39,12 @@ OPENING = {
 # Drawing methods whose categories run along the vertical axis.
 SIDEWAYS = {"barh", "fill_betweenx"}
 BARS = {"bar", "barh"}
-# Builtins that set an attribute by name, which can be a label.
-BY_NAME = {"getattr", "setattr"}
+# Builtins through which a label can be set without its name in sight.
+INDIRECT = {"getattr", "map", "setattr"}
+# Functions and methods that keep the names in a list, dictionary, or string.
+KEEPS_NAMES = {
+    "Series", "array", "asarray", "dict", "keys", "list", "reversed", "sorted", "split", "tuple",
+}
 # Methods of Python's own containers, which draw nothing.
 CONTAINER_METHODS = {*dir(dict), *dir(list), *dir(set)}
 # Text placed by hand can stand in for a label, and an image needs none.
@@ -98,29 +102,53 @@ def loop_pairs(target: ast.AST, source: ast.AST) -> Iterator[Tuple[ast.AST, ast.
         yield from loop_pairs(part, values)
 
 
-def figure_names(tree: ast.AST) -> Set[str]:
-    """``plt`` and the variables that hold a figure or its axes, in reading order."""
-    figures = {"plt"}
-    bindings = [node for node in ast.walk(tree)
-                if isinstance(node, (ast.Assign, ast.For, ast.comprehension))]
-    for node in sorted(bindings, key=lambda node: getattr(node, "target", node).lineno):
-        if isinstance(node, ast.Assign):
-            if opens_figure(node.value, figures):
-                figures |= set().union(*map(names_in, node.targets))
+def bindings(tree: ast.AST) -> Iterator[Tuple[ast.AST, ast.AST, bool]]:
+    """Each variable with its value and whether a loop sets it, in reading order."""
+    nodes = [node for node in ast.walk(tree)
+             if isinstance(node, (ast.Assign, ast.For, ast.comprehension))]
+    for node in sorted(nodes, key=lambda node: getattr(node, "target", node).lineno):
+        if not isinstance(node, ast.Assign):
+            yield from ((*pair, True) for pair in loop_pairs(node.target, node.iter))
             continue
-        for target, source in loop_pairs(node.target, node.iter):
-            if names_in(source) & figures - {"plt"}:
-                figures |= names_in(target)
+        for target in node.targets:
+            both = isinstance(target, ast.Tuple) and isinstance(node.value, ast.Tuple)
+            pairs = zip(target.elts, node.value.elts) if both else [(target, node.value)]
+            yield from ((*pair, False) for pair in pairs)
+
+
+def figure_names(tree: ast.AST) -> Set[str]:
+    """``plt`` and the variables that hold a figure or its axes."""
+    figures = {"plt"}
+    for target, value, looped in bindings(tree):
+        if names_in(value) & figures - {"plt"} if looped else opens_figure(value, figures):
+            figures |= names_in(target)
     return figures
 
 
-def holds_names(node: ast.AST) -> bool:
-    """An expression with a quoted string in it, other than a column's name in brackets."""
-    if isinstance(node, ast.Subscript):
-        return holds_names(node.value)
+def holds_names(node: ast.AST, variables: Set[str]) -> bool:
+    """Quoted names, or an expression that reorders or repeats them.
+
+    ``variables`` holds the variables already known to hold names. A dictionary
+    holds the names in its keys, but ``means["US"]`` and ``means[name]`` are values.
+    """
     if isinstance(node, ast.Constant):
         return isinstance(node.value, str)
-    return any(map(holds_names, ast.iter_child_nodes(node)))
+    if isinstance(node, ast.Name):
+        return node.id in variables
+    if isinstance(node, ast.Subscript):
+        return not holds_names(node.slice, variables) and holds_names(node.value, variables)
+    parts: List[ast.AST] = []
+    if isinstance(node, (ast.List, ast.Set, ast.Tuple)):
+        parts = node.elts
+    elif isinstance(node, ast.Dict):
+        parts = [key for key in node.keys if key]
+    elif isinstance(node, (ast.GeneratorExp, ast.ListComp)):
+        parts = [node.elt]
+    elif isinstance(node, ast.BinOp):
+        parts = [node.left, node.right]
+    elif isinstance(node, ast.Call) and method(node) in KEEPS_NAMES:
+        parts = [*node.args[:1], getattr(node.func, "value", node.func)]
+    return isinstance(node, ast.JoinedStr) or any(holds_names(part, variables) for part in parts)
 
 
 def is_numbers(node: ast.AST) -> bool:
@@ -134,9 +162,13 @@ def is_numbers(node: ast.AST) -> bool:
 
 def name_variables(tree: ast.AST) -> Set[str]:
     """The variables that a chunk sets to quoted names, as in ``steps = ["prior"]``."""
-    return set().union(*(names_in(target) for node in ast.walk(tree)
-                         if isinstance(node, ast.Assign) and holds_names(node.value)
-                         for target in node.targets))
+    variables: Set[str] = set()
+    for target, value, _ in bindings(tree):
+        if isinstance(value, ast.Call) and method(value) == "items" and isinstance(target, ast.Tuple):
+            target, value = target.elts[0], getattr(value.func, "value", value)
+        if holds_names(value, variables):
+            variables |= names_in(target)
+    return variables
 
 
 def named_axes(call: ast.Call, variables: Set[str]) -> Set[str]:
@@ -147,18 +179,19 @@ def named_axes(call: ast.Call, variables: Set[str]) -> Set[str]:
     data = [(along, call.args[0])] + [
         (across, arg) for arg in call.args[1:2] if not isinstance(arg, ast.Constant)]
     named = {axis for axis, arg in data
-             if holds_names(arg) or getattr(arg, "id", "") in variables}
+             if holds_names(arg, variables)}
     if (method(call) in BARS and not is_numbers(call.args[0])
-            or words & {"labels", "tick_labels"}):
+            or words & {"tick_label", "tick_labels"}
+            or method(call) == "boxplot" and "labels" in words):
         named.add(along)
     return set("xy") if named and words & {"orientation", "vert"} else named
 
 
 def hides_axes(call: ast.Call) -> bool:
     """``ax.set_axis_off()``, ``ax.axis("off")``, or ``ax.axis(visible=False)``."""
-    values = [*call.args, *(word.value for word in call.keywords)]
-    values = [getattr(value, "value", None) for value in values]
-    off = any(value is False or value == "off" for value in values)
+    switches = call.args[:1] + [word.value for word in call.keywords if word.arg == "visible"]
+    values = [getattr(switch, "value", None) for switch in switches]
+    off = any(value in (False, "off") for value in values)
     return method(call) == "set_axis_off" or method(call) == "axis" and off
 
 
@@ -171,13 +204,13 @@ def mentioned_axes(tree: ast.AST) -> Set[str]:
     return found | {TICK_LABEL_SIDES[word] for word in words if word in TICK_LABEL_SIDES}
 
 
-def projections(tree: ast.AST) -> List[object]:
-    """The value of each ``projection=`` argument or dictionary entry."""
+def options(tree: ast.AST, name: str) -> List[object]:
+    """The value of each argument or dictionary entry called ``name``."""
     values = [node.value for node in ast.walk(tree)
-              if isinstance(node, ast.keyword) and node.arg == "projection"]
+              if isinstance(node, ast.keyword) and node.arg == name]
     values += [value for node in ast.walk(tree) if isinstance(node, ast.Dict)
                for key, value in zip(node.keys, node.values)
-               if getattr(key, "value", None) == "projection"]
+               if getattr(key, "value", None) == name]
     return [getattr(value, "value", None) for value in values]
 
 
@@ -187,8 +220,8 @@ def may_label(call: ast.Call, figures: Set[str]) -> bool:
     if root(call) in figures:
         # plt.close() means the figure is drawn to compute, or to save a file.
         unpacks = None in {word.arg for word in call.keywords}
-        return name in UNREAD | {"close"} or unpacks and (name in OPENING or name == "set")
-    if isinstance(call.func, ast.Name) and hasattr(builtins, name) and name not in BY_NAME:
+        return name in UNREAD | {"close"} or unpacks and name in OPENING | {"set", "setp"}
+    if isinstance(call.func, ast.Name) and hasattr(builtins, name) and name not in INDIRECT:
         return False
     values = [*call.args, *(word.value for word in call.keywords)]
     return bool(OTHER_PLOT_RE.search(ast.unparse(call.func))) or any(
@@ -197,13 +230,12 @@ def may_label(call: ast.Call, figures: Set[str]) -> bool:
 
 def is_plain(tree: ast.AST, calls: List[ast.Call], figures: Set[str]) -> bool:
     """Whether the chunk's own code decides its labels, and it has x and y axes."""
-    polar = any(word.arg == "polar" for call in calls for word in call.keywords)
     statements = [node.value for node in ast.walk(tree)
                   if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)]
     on_figure = all(root(call) in figures or method(call) in CONTAINER_METHODS
                     or hasattr(builtins, method(call)) for call in statements)
-    return on_figure and not polar and set(projections(tree)) <= {"3d"} and not any(
-        may_label(call, figures) for call in calls)
+    return on_figure and not options(tree, "polar") and not any(
+        may_label(call, figures) for call in calls) and set(options(tree, "projection")) <= {"3d"}
 
 
 def read_figure(tree: ast.AST, code: List[str]) -> Iterator[Figure]:
@@ -224,7 +256,7 @@ def read_figure(tree: ast.AST, code: List[str]) -> Iterator[Figure]:
              for number in range(call.lineno, (call.end_lineno or call.lineno) + 1)}
     above = {number - 1 for number in lines
              if number > 1 and code[number - 2].lstrip().startswith("#")}
-    wanted = "xyz" if projections(tree) else "xy"
+    wanted = "xyz" if options(tree, "projection") else "xy"
     yield Figure("".join(axis for axis in wanted if axis not in passed), sorted(lines), lines | above)
 
 

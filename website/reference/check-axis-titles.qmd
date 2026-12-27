@@ -61,7 +61,8 @@ A chunk that opens a figure through `plt` and draws data on it,
 as `ax.plot(x, y)` does,
 needs a label for x, for y, and in a 3D figure for z.
 A finding fails a pull request,
-so the check reads only a chunk that does nothing but draw its own figure.
+so the check leaves a chunk unread
+when code that it does not follow may have labeled the figure.
 An axis passes when the chunk:
 
 - names its label, its ticks, or its axis object anywhere,
@@ -83,19 +84,20 @@ each a figure with an unlabeled axis.
 **Writers:** label every axis of every figure,
 even when a panel title names the value.
 
-**Reviewers:** look at the axes of the figures that the check leaves unread,
-since code that it does not follow may have set their labels:
+**Reviewers:** look at the axes of the figures that the check leaves unread:
 
 - a figure in ggplot2, plotnine, seaborn, pandas, plotly, or another library;
 - a figure drawn in a function,
   or on axes that an earlier chunk made;
 - a figure in a chunk that hands the figure to another function,
-  or that has a statement calling anything other than the figure,
-  Python's built-in functions, or a list, as `label_axes("Weight")` does;
+  or that has a line such as `label_axes("Weight")`,
+  which calls another function and keeps no result;
 - a figure in a chunk that unpacks arguments
   into `plt.subplots()` or `ax.set()`, or that calls `plt.close()`;
 - a figure in a chunk that places text with `ax.text()` or `fig.text()`,
   which can stand in for a label, or that shows an image with `imshow()`;
+- a figure in a chunk that Quarto does not run or show, as with `eval: false`
+  or `include: false`, when a later chunk shows it;
 - a polar plot, a map, or a plot from a less common method
   such as `ax.stairs()`;
 - a drawing call that names all its data, as in `ax.scatter(x=a, y=b)`.
@@ -103,7 +105,9 @@ since code that it does not follow may have set their labels:
 It also passes a figure that it does read in these cases:
 
 - the chunk sets an empty label, or sets numeric ticks and no label;
-- the chunk draws several panels or figures and labels only one of them.
+- the chunk calls a method named for the axis, as in `ax.invert_yaxis()`;
+- the chunk draws several panels or figures,
+  and labels or hides the axes of only one.
 
 A pull request that only deletes a label is not reported either.
 
