@@ -1780,10 +1780,11 @@ cookieconsent.run({
 <p>Diff-scoped, warn-only check that flags literal Latin and Greek letters in math where a semantic macro from <a href="https://github.com/Morrison-Lab/macros"><code>Morrison-Lab/macros</code></a> belongs. The lab’s rule is that every math symbol is a semantic macro (<code>\outvar</code>, <code>\predvar</code>, <code>\param</code>, …), so no literal letter appears in math outside a passage about the notation itself, except a one-off with no semantic category. This is check 1 of <a href="https://github.com/Morrison-Lab/gha/issues/1077">gha#1077</a>.</p>
 <p>The check flags, inside inline (<code>$...$</code>) and display (<code>$$...$$</code>, <code>\begin{equation}</code>, <code>\begin{align}</code>, and the like) math:</p>
 <ul>
-<li><strong>A standalone single Latin letter.</strong> A run of exactly one ASCII letter that is not part of a <code>\command</code> name, such as the <code>y</code> in <code>$y_i$</code>.</li>
-<li><strong>Any Greek command or character.</strong> <code>\alpha</code> through <code>\omega</code>, <code>\varepsilon</code>, <code>\varphi</code>, the capitals, and a literal Greek character such as the Greek small theta.</li>
+<li><p><strong>A standalone single Latin letter.</strong> A run of exactly one ASCII letter that is not part of a <code>\command</code> name, such as the <code>y</code> in <code>$y_i$</code>.</p></li>
+<li><p><strong>Any Greek command or character.</strong> <code>\alpha</code> through <code>\omega</code>, <code>\varepsilon</code>, <code>\varphi</code>, the capitals, and a literal Greek character such as the Greek small theta.</p></li>
+<li><p><strong>A deprecated macro.</strong> A macro that the library’s <code>latex-macros/interpretations.tsv</code> marks <code>deprecated, use \x</code>. The message names the replacement. A repository without that file skips this rule (<a href="#inputs"><code>deprecated-files</code></a>).</p></li>
 </ul>
-<p>Each finding names the letters on the line. Where the macro library has a macro for the letter, the message suggests it: <code>y</code> for <code>\outvar</code>, <code>Y</code> for <code>\Outvar</code>, <code>x</code> for <code>\predvar</code>, <code>X</code> for <code>\Predvar</code>, <code>n</code> for <code>\nobs</code>, <code>L</code> for <code>\loss</code>, <code>\theta</code> for <code>\param</code>, <code>\beta</code> for <code>\regcoef</code>, <code>\varepsilon</code> for <code>\eps</code> and <code>\mu</code> for <code>\mean</code>. These suggestions are conditional (“if this is the outcome variable”), since a letter alone does not say what it names.</p>
+<p>Each finding names the letters on the line. Where the macro library has a macro for the letter, the message suggests it: <code>y</code> for <code>\outvar</code>, <code>Y</code> for <code>\Outvar</code>, <code>x</code> for <code>\predvar</code>, <code>X</code> for <code>\Predvar</code>, <code>n</code> for <code>\nobs</code>, <code>L</code> for <code>\loss</code>, <code>\theta</code> for <code>\param</code>, <code>\beta</code> for <code>\regcoef</code>, <code>\varepsilon</code> for <code>\noise</code>, and <code>\mu</code> for <code>\mean</code>. These suggestions are conditional (“if this is the outcome variable”), since a letter alone does not say what it names.</p>
 <p>Two rules also read the words on the line, because the letter alone does not show the mistake (<a href="#context-rules">Context rules</a>).</p>
 <p>The check does not flag:</p>
 <ul>
@@ -1956,8 +1957,8 @@ or \predvar [predictor variable, observed value], or ... or 3 more</code></pre>
 <tr class="odd">
 <td><code>deprecated-files</code></td>
 <td>string</td>
-<td><code>''</code></td>
-<td>Space-separated interpretation files (for example <code>latex-macros/interpretations.tsv</code>). A row saying <code>deprecated, use \x</code> marks that macro deprecated, and a use on an added line is flagged.</td>
+<td><code>'latex-macros/interpretations.tsv'</code></td>
+<td>Space-separated interpretation files. A row saying <code>deprecated, use \x</code> marks that macro deprecated, and a use on an added line is flagged. The default file may be missing; any other missing file is a warning. Empty skips the rule.</td>
 </tr>
 <tr class="even">
 <td><code>letters</code></td>
