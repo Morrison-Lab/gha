@@ -260,7 +260,7 @@ not reference `@main` from consumers.
 | `altdoc-multiversion-docs.yml` | Render an altdoc-based R package's Quarto docs and deploy multiple versions side by side on `gh-pages` (`/dev/`, `/latest-tag/`, `/vX.Y.Z/`, plus PR previews and a root redirect) | `r-packages`, `needs`, `apt-packages`, `setup-julia`, `checkout-submodules`, `default-branch`, `quarto-config-path`, `docs-base-url`, `preview-branch`, `timeout-minutes`, `rewrite-pr-preview-links`, `rewrite-issue-links`, `dispatch-version`, `dispatch-release-tag`, `legacy-paths`, `root-landing-target`, `version-dropdown-title-template`, `version-in-navbar-title`, `install-jags` |
 | `bump-submodule.yml` | Update a named submodule to its upstream HEAD and open a PR when the pointer moves | `submodule-path`, `remote-branch`, `base-branch`, `pr-branch` |
 | `update-quarto-extensions.yml` | Update vendored Quarto extensions in-place to upstream semver tags and open a PR when newer versions are available | `extension-repos`, `extensions-dir`, `base-branch`, `pr-branch`, `labels`, `dry-run`, `allow-local-edits` |
-| `sync-shared-fragments.yml` | Vendor files from an upstream repo (pinned to a commit, recorded in a manifest) and open a PR when they change -- avoids a recursive mutual submodule | `source-repo`, `source-ref`, `source-paths`, `dest-dir`, `dest-files`, `manifest-path` |
+| `sync-shared-fragments.yml` | Vendor files from upstream repos (each pinned to a commit, recorded in a manifest) and open a PR when they change -- avoids a recursive mutual submodule | `bundles`, `skip-files`, `source-repo`, `source-ref`, `source-paths`, `dest-dir`, `dest-files`, `manifest-path` |
 | `sync-upstream.yml` | Merge an upstream repo's branch into a fork and open a PR when the merge brings changes -- keeps a fork current while preserving its own changes | `upstream-repo`, `upstream-branch`, `base-branch`, `pr-branch`, `fail-on-conflict` |
 | `bump-dev-version.yml` | Bump an R package's `DESCRIPTION` dev-version counter after every merge to `main`, and open/auto-merge a PR to carry it in -- so PRs never need to touch `Version:` themselves | `runs-on`, `description-path`, `base-branch`, `pr-branch`, `auto-merge`, `dry-run`, `pr-labels` |
 | `version-check.yml` | Fail a PR whose `DESCRIPTION` `Version:` differs from the base branch's -- pairs with `bump-dev-version.yml` | `description-path`, `no-version-increment-label`, `bump-branch`, `preinstalled-toolchain` |
@@ -913,6 +913,9 @@ cut from.
   authored fragments.) Don't hand-edit the vendored copies -- edit them upstream
   and let the workflow refresh them; a consumer-side drift check can assert the
   copy matches the pinned commit.
+  A site that wants the lab's shared site files names a **bundle** instead of the files:
+  a list in [`vendor-shared-files/bundles/`](vendor-shared-files/bundles/),
+  so a file added to that list reaches every site that names it, with no edit in the site.
 - **`sync-upstream`** -- for a fork that tracks the project it was cut from. A
   scheduled run merges the upstream branch into a fork-owned automation branch
   and opens a PR when the merge brings changes, so the fork's own changes are
