@@ -78,9 +78,10 @@ CONNECTIVE_RE = re.compile(r"^(?:if and only if|iff|and|or)$", re.IGNORECASE)
 CONNECTIVES = ("if and only if", "iff", "and", "or")
 # ``\in``, ``\mid`` and ``\to`` are left out: "$i \in S$", "$Y \mid X$" and
 # "$f: A \to B$" name a thing in a sentence of words more often than they state a
-# condition. A superscript, as in "$V^\perp$", is part of a name too.
+# condition. A superscript or subscript, as in "$V^\perp$", is part of a
+# name too.
 RELATION_RE = re.compile(
-    r"(?<![<>!:\\])=|(?<!\^)(?<!\^ )\\(?:neq?|leq?|geq?|lt|gt|preceq|succeq|subseteq?|supseteq?|"
+    r"(?<![<>!:\\])=|(?<![\^_])(?<![\^_] )\\(?:neq?|leq?|geq?|lt|gt|preceq|succeq|subseteq?|supseteq?|"
     r"subset|supset|approx|sim|propto|perp|equiv|iff|implies)(?![A-Za-z])|"
     r"(?<![\\-])[<>]")
 # What a reader does not read as words: a bracketed citation and a web address.

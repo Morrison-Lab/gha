@@ -186,7 +186,7 @@ def test_more_relations_are_read():
 
 def test_membership_conditioning_and_maps_are_not_relations():
     for math in (r"i \in S", r"Y \mid X", r"f: A \to B", r"\top",
-                 r"V^\perp", r"V^ \perp", r"V^{\perp}"):
+                 r"V^\perp", r"V^ \perp", r"V^{\perp}", r"x_\perp"):
         assert msgs(f"The sample is large and ${math}$.") == [], math
 
 
