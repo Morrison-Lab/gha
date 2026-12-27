@@ -10,6 +10,8 @@ in plain words, and the symbol is optional:
 This implements
 [gha#1235](https://github.com/Morrison-Lab/gha/issues/1235).
 
+## Titles made of a symbol
+
 The check reads these calls, on a line a pull request adds:
 
 - ggplot2 `labs(x = "...", y = "...")`, including a call that spans lines,
@@ -30,6 +32,8 @@ and "mpg", "Log-odds, η" and "Weight (lb)" are not.
 `NULL`, a string with no letter or digit, and a title built from a variable
 are not examined.
 
+## Titles that plotly does not show
+
 The check also flags a plotly axis title given as a bare string
 in an R `list(...)`, such as `xaxis = list(title = "Horsepower")`
 ([gha#2337](https://github.com/Morrison-Lab/gha/issues/2337)).
@@ -43,17 +47,50 @@ On one lds page the reader saw only the letters "x", "y", and "z"
 which plotly.js reads both before and after that change.
 **Reviewers:** open each interactive figure in the preview
 and read its axis titles,
-since the check sees the code and not what the browser draws,
-and it does not flag an axis that sets no title at all.
+since the check sees the code and not what the browser draws.
+
+## Figures with no axis label
+
+The check also flags a matplotlib figure in a page's `{python}` chunk
+whose code gives an axis no label at all
+([gha#2337](https://github.com/Morrison-Lab/gha/issues/2337)),
+since matplotlib then draws none.
+A chunk that draws data, as `ax.plot(x, y)` does,
+needs a label for x, for y, and in a 3D figure for z.
+An axis also passes in these cases:
+
+- the code names its ticks,
+  as in `ax.set_xticks([1, 2], ["US", "Japan"])` or `ax.bar(["US", "Japan"], y)`;
+- the code hides the axis, as in `ax.set_axis_off()`.
+
+On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw
+read 341 such chunks and reported five,
+each a figure with an unlabeled axis.
+**Writers:** label both axes of every figure, even when a panel title names the value.
+**Reviewers:** look at the axes of the figures that the check does not judge:
+
+- a figure in ggplot2, plotnine, seaborn, or pandas, which can take a column name as its label;
+- a plotly figure with no axis title;
+- an image from `imshow()`;
+- a figure drawn by a function in a script;
+- a chunk that passes its axes to another function with `ax=`,
+  unpacks arguments into `ax.set()`, or calls `plt.close()`;
+- a figure with several panels, where a label on one panel passes them all.
+
+## Exceptions
 
 A justified exception puts `axis-title-ok: reason` anywhere on the line.
-A comment with no reason does not exempt it.
+For a figure with no label,
+the comment goes on one of its drawing calls or on the line before one.
+A comment with no reason exempts nothing.
 Use `paths-ignore` to exempt whole paths.
 
 ## Scope
 
 Only a title on a line a pull request adds is reported,
-so existing figures are never reflagged.
+so existing titles are never reflagged.
+A figure with no label is reported
+only when the pull request adds or changes one of its drawing calls.
 An added line whose exact text was also deleted in the same diff
 counts as moved rather than new.
 With no `base-ref`, or when the diff cannot be computed,
@@ -84,6 +121,7 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Copy to .github/workflows/check-axis-titles.yml in your repo.
 # Diff-scoped check: flags an axis title made only of a symbol or expression
 # ("x", "f(x)") when a PR adds it. Name the quantity in plain words, or add axis-title-ok: reason.
+# Also flags a matplotlib figure whose code sets no label for an axis.
 # Blocking by default.
 # It needs only contents: read, granted on the job.
 name: Check axis titles

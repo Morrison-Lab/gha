@@ -4,7 +4,8 @@ description: >-
   or an expression such as "x", "x1" or "f(x)") in ggplot2 labs()/xlab()/ylab(),
   matplotlib set_xlabel()/set_ylabel() and plotly axis titles, when the diff adds
   the line (Ezra, 2026-10-26). Name the quantity in plain words, with the symbol
-  optional, or add `axis-title-ok: reason` on the line. Scoped to lines a diff
+  optional, or add `axis-title-ok: reason` on the line. Also flags a matplotlib
+  figure in a page whose code sets no label for an axis (gha#2337). Scoped to lines a diff
   adds (an added line whose exact text was also deleted counts as moved).
   Blocking by default.
 inputs:
