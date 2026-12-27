@@ -1,0 +1,56 @@
+name: Check deleted files
+description: >-
+  Fails when a change deletes a file that `globs` names as kept, such as a
+  question-bank fragment, and the ledger (`DELETED.md` by default) has no
+  table row naming its path and the reason (csci201g#452). A rename to a
+  path `globs` does not match counts as a deletion. Opt-in: with no `globs`
+  it examines nothing. Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA whose merge base with HEAD is compared with the working
+      tree. On a pull request the reusable workflow passes `HEAD^1`, the base
+      tip GitHub built the merge ref on. This needs the base commit in history
+      (checkout with fetch-depth: 0); with no base-ref, or a merge base git
+      cannot read, the check is skipped.
+    default: ''
+  globs:
+    description: >-
+      Space-separated globs of the kept files. A * also matches a slash, as in
+      a git pathspec. Empty examines nothing.
+    default: ''
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) of kept files
+      whose deletion is not checked. Supports `*`, `?`, and recursive `**`.
+    default: ''
+  ledger:
+    description: >-
+      Path of the Markdown file whose table rows name each deleted kept file
+      (first cell) and why it went (second cell).
+    default: 'DELETED.md'
+  fail:
+    description: >-
+      Fail the action when a kept file is deleted with no row (else
+      non-blocking). Defaults to 'true': agents ignore warnings.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check deleted files
+      shell: bash
+      env:
+        CDF_BASE_REF: ${{ inputs.base-ref }}
+        CDF_GLOBS: ${{ inputs.globs }}
+        CDF_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CDF_LEDGER: ${{ inputs.ledger }}
+        CDF_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-deleted-files.py"
