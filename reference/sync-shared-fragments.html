@@ -1724,6 +1724,7 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
+  <li><a href="#bundles" id="toc-bundles" class="nav-link" data-scroll-target="#bundles">Bundles</a></li>
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1757,12 +1758,6 @@ cookieconsent.run({
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 7%">
-<col style="width: 2%">
-<col style="width: 16%">
-<col style="width: 73%">
-</colgroup>
 <thead>
 <tr class="header">
 <th>Input</th>
@@ -1773,16 +1768,28 @@ cookieconsent.run({
 </thead>
 <tbody>
 <tr class="odd">
+<td><code>bundles</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Newline-separated names of shared file lists (see <a href="#bundles">Bundles</a>). Each list says which repository a file comes from and where it goes.</td>
+</tr>
+<tr class="even">
+<td><code>skip-files</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Newline-separated bundle files to leave out, each as <code>owner/name:path</code>, for a file this repo has changed on purpose.</td>
+</tr>
+<tr class="odd">
 <td><code>source-repo</code></td>
 <td>string</td>
-<td>required</td>
-<td>Upstream repository in <code>owner/name</code> form. A private source needs a <code>SOURCE_TOKEN</code> secret with read access.</td>
+<td><code>''</code></td>
+<td>Upstream repository, in <code>owner/name</code> form, of every source that names none. Not needed with <code>bundles</code> alone. A private source needs a <code>SOURCE_TOKEN</code> secret with read access.</td>
 </tr>
 <tr class="even">
 <td><code>source-ref</code></td>
 <td>string</td>
 <td><code>main</code></td>
-<td>Upstream ref to track (branch, tag, or SHA). Each file is pinned to the last commit on this ref that touched it.</td>
+<td>Ref of <code>source-repo</code> to track (branch, tag, or SHA). Each file is pinned to the last commit on this ref that touched it. Other repositories are tracked at <code>main</code>.</td>
 </tr>
 <tr class="odd">
 <td><code>source-paths</code></td>
@@ -1800,7 +1807,7 @@ cookieconsent.run({
 <td><code>dest-files</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Newline-separated <code>source=destination</code> pairs, for files that belong at explicit paths in this repo, such as scaffolding files at the repository root. Use instead of <code>source-paths</code> and <code>dest-dir</code>; only the listed destinations are staged, and two pairs sharing a destination are rejected.</td>
+<td>Newline-separated <code>source=destination</code> pairs, for files that belong at explicit paths in this repo, such as scaffolding files at the repository root. A source is a path in <code>source-repo</code>, or <code>owner/name:path</code>. With <code>bundles</code> too, a pair whose source a bundle lists overrides that file’s destination, and any other pair adds a file. Use instead of <code>source-paths</code> and <code>dest-dir</code>; only the listed destinations are staged, and two pairs sharing a destination are rejected.</td>
 </tr>
 <tr class="even">
 <td><code>manifest-path</code></td>
@@ -1822,6 +1829,46 @@ cookieconsent.run({
 </tr>
 </tbody>
 </table>
+</section>
+<section id="bundles" class="level2">
+<h2 class="anchored" data-anchor-id="bundles">Bundles</h2>
+<p>A bundle is a CSV file in this repository’s <code>vendor-shared-files/bundles/</code> folder, with one row per file: its repository, its path there, and its destination. To send a new shared file to every site, add its row there. No site’s workflow changes. A bundle cannot write under <code>.github/workflows/</code>.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 15%">
+<col style="width: 85%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Bundle</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>notes-site</code></td>
+<td>The scaffolding every notes site takes from <code>Morrison-Lab/qwt</code>: themes, anchors, and slide link fixes.</td>
+</tr>
+<tr class="even">
+<td><code>dependency-graph</code></td>
+<td>The script that draws the dependency graphs, the script that builds their data, and its test.</td>
+</tr>
+</tbody>
+</table>
+<p>A file that its repository no longer has does not stop the others. They still sync and the PR still opens, the copy already in this repo stays as it was, and the run then fails with a message that names the file.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@v3</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">      bundles</span><span class="kw">: </span><span class="ch">|</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>        notes-site</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        dependency-graph</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co">      # lds has its own version of this file.</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">      skip-files</span><span class="kw">: </span><span class="ch">|</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        Morrison-Lab/qwt:theme-picker.html</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="co">      # lds keeps the script beside its chapters.</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">      dest-files</span><span class="kw">: </span><span class="ch">|</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>        Morrison-Lab/gha:build-dependency-graph/dependency-graph.js=chapters/dependency-graph.js</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">manifest-path</span><span class="kw">:</span><span class="at"> .github/site-scaffolding.json</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">pr-branch</span><span class="kw">:</span><span class="at"> automated/sync-site-scaffolding</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="secrets" class="level2">
 <h2 class="anchored" data-anchor-id="secrets">Secrets</h2>
@@ -1858,38 +1905,38 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/sync-shared-fragments.yml in your repo.</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Periodically vendor shared fragments from an upstream repo and open a PR when</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># they change. Use this instead of a second submodule when two repos share each</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># other's content (a mutual submodule would recurse). Requires Settings -&gt;</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Actions -&gt; General -&gt; "Allow GitHub Actions to create and approve pull</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># requests" (the integrated GITHUB_TOKEN opens the PR).</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Sync shared fragments</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">schedule</span><span class="kw">:</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="fu">cron</span><span class="kw">:</span><span class="at"> </span><span class="st">"0 6 * * 1"</span><span class="co"> # Weekly on Monday at 06:00 UTC</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">sync</span><span class="kw">:</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> write</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">pull-requests</span><span class="kw">:</span><span class="at"> write</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@v3</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">source-repo</span><span class="kw">:</span><span class="at"> UCD-SERG/lab-manual</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="fu">      source-paths</span><span class="kw">: </span><span class="ch">|</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        shared/prompt-formats.md</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>        shared/copilot-review-before-human.md</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">dest-dir</span><span class="kw">:</span><span class="at"> shared/vendored</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">manifest-path</span><span class="kw">:</span><span class="at"> shared/vendored/MANIFEST.json</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">secrets</span><span class="kw">:</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # Needed only if source-repo is private; omit for public upstreams.</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">SOURCE_TOKEN</span><span class="kw">:</span><span class="at"> ${{ secrets.SOURCE_TOKEN }}</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">      # Set only if the bot must push to a protected branch; otherwise omit and</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">      # the push falls back to GITHUB_TOKEN.</span></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">WORKFLOW_TOKEN</span><span class="kw">:</span><span class="at"> ${{ secrets.WORKFLOW_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/sync-shared-fragments.yml in your repo.</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Periodically vendor shared fragments from an upstream repo and open a PR when</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># they change. Use this instead of a second submodule when two repos share each</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># other's content (a mutual submodule would recurse). Requires Settings -&gt;</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Actions -&gt; General -&gt; "Allow GitHub Actions to create and approve pull</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># requests" (the integrated GITHUB_TOKEN opens the PR).</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Sync shared fragments</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">schedule</span><span class="kw">:</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="fu">cron</span><span class="kw">:</span><span class="at"> </span><span class="st">"0 6 * * 1"</span><span class="co"> # Weekly on Monday at 06:00 UTC</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">sync</span><span class="kw">:</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> write</span></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">pull-requests</span><span class="kw">:</span><span class="at"> write</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@v3</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">source-repo</span><span class="kw">:</span><span class="at"> UCD-SERG/lab-manual</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="fu">      source-paths</span><span class="kw">: </span><span class="ch">|</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>        shared/prompt-formats.md</span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>        shared/copilot-review-before-human.md</span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">dest-dir</span><span class="kw">:</span><span class="at"> shared/vendored</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">manifest-path</span><span class="kw">:</span><span class="at"> shared/vendored/MANIFEST.json</span></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">secrets</span><span class="kw">:</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # Needed only if source-repo is private; omit for public upstreams.</span></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">SOURCE_TOKEN</span><span class="kw">:</span><span class="at"> ${{ secrets.SOURCE_TOKEN }}</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a><span class="co">      # Set only if the bot must push to a protected branch; otherwise omit and</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="co">      # the push falls back to GITHUB_TOKEN.</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">WORKFLOW_TOKEN</span><span class="kw">:</span><span class="at"> ${{ secrets.WORKFLOW_TOKEN }}</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/sync-shared-fragments.yml"><code>examples/sync-shared-fragments.yml</code></a> for the full caller stub.</p>
 
 

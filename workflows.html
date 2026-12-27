@@ -2784,7 +2784,7 @@ cookieconsent.run({
 <tr class="even">
 <td><a href="./reference/sync-shared-fragments.html"><code>sync-shared-fragments.yml</code></a></td>
 <td>Vendor a set of files from an upstream repo, pinned to a commit and recorded in a JSON manifest, and open a PR when the copy changes.</td>
-<td><code>source-repo</code>, <code>source-ref</code>, <code>source-paths</code>, <code>dest-dir</code>, <code>dest-files</code>, <code>manifest-path</code>, <code>base-branch</code>, <code>pr-branch</code></td>
+<td><code>bundles</code>, <code>skip-files</code>, <code>source-repo</code>, <code>source-ref</code>, <code>source-paths</code>, <code>dest-dir</code>, <code>dest-files</code>, <code>manifest-path</code>, <code>base-branch</code>, <code>pr-branch</code></td>
 </tr>
 <tr class="odd">
 <td><a href="./reference/sync-upstream.html"><code>sync-upstream.yml</code></a></td>
@@ -2924,7 +2924,7 @@ cookieconsent.run({
 <p>Three workflows keep a repo current with content that lives elsewhere, without hand-bumping. The first two are the two directions of sharing single-source-of-truth content between a pair of repos; the third tracks an upstream a fork was cut from.</p>
 <ul>
 <li><code>bump-submodule.yml</code> is for the side that vendors the other repo as a git submodule. A scheduled run advances the submodule to its upstream HEAD and opens a PR when it moved.</li>
-<li><code>sync-shared-fragments.yml</code> is for the side that cannot add a submodule because the other repo already submodules <em>it</em> (a mutual submodule would recurse). It vendors a pinned copy of the named files into a <code>dest-dir</code>, records the source repo and commit in a JSON manifest, and opens a PR when the copy changes.</li>
+<li><code>sync-shared-fragments.yml</code> is for the side that cannot add a submodule because the other repo already submodules <em>it</em> (a mutual submodule would recurse). It vendors a pinned copy of the named files into a <code>dest-dir</code>, records the source repo and commit in a JSON manifest, and opens a PR when the copy changes. A site can name a bundle, a shared file list kept in gha, instead of the files.</li>
 <li><code>sync-upstream.yml</code> is for a fork that tracks the project it was cut from. A scheduled run merges the upstream branch into a fork-owned automation branch and opens a PR when the merge brings changes, so the fork’s own changes are preserved and upstream’s updates are reviewed before they land. On a clean merge the PR is mergeable; on a conflict it carries the conflict markers for manual resolution.</li>
 </ul>
 <p>All three reuse the <code>open-sync-pr</code> composite, which commits staged changes to a reused automation branch and opens or updates one PR (a no-op when nothing changed). For <code>bump-submodule.yml</code>/<code>sync-shared-fragments.yml</code>, scope each side to the <em>other</em> repo’s shared content so the two auto-PRs do not ping-pong.</p>
