@@ -1736,7 +1736,7 @@ cookieconsent.run({
 <p>Removed lines are normalized (markup, link targets, math, punctuation, and case dropped) and cut into sentences, so a reflow or a change of line breaks is not a removal. A removed sentence passes when at least <code>min-overlap</code> of its word trigrams occur among the trigrams of the lines the pull request adds, in any checked file. A moved sentence passes, and so does a lightly reworded one. Headings, code, YAML, includes, tables, display math, and sentences with fewer than <code>min-words</code> alphabetic words are not examined.</p>
 <p>Two opt-outs cover a deliberate removal:</p>
 <ul>
-<li><code>removed-content-ok: reason</code> in the pull request body, or in an added HTML comment (which counts on any run), exempts the whole pull request, <a href="#lost-ids-and-code">lost ids and code</a> included, except for a <a href="#dropped-cross-references">dropped cross-reference</a> or a <a href="#dropped-formulas">dropped formula</a>.</li>
+<li><code>removed-content-ok: reason</code> exempts the whole pull request. That covers <a href="#lost-ids-and-code">lost ids and code</a>, but not a <a href="#dropped-cross-references">dropped cross-reference</a> or a <a href="#dropped-formulas">dropped formula</a>. It goes in the pull request body or in an added HTML comment, and the comment counts on any run.</li>
 <li>A deleted file whose path or file name the pull request body names is exempt.</li>
 </ul>
 <section id="dropped-cross-references" class="level2">
@@ -1763,9 +1763,9 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="lost-ids-and-code">Lost ids and code</h2>
 <p>The sentence rule cannot see a short definition, a function, or a script, so the check also looks for these three (<a href="https://github.com/Morrison-Lab/gha/issues/1211">gha#1211</a>). Each one that the pull request removes must still be somewhere in the repository afterwards.</p>
 <ul>
-<li><strong>An id</strong>, such as <code>def-x</code>, that a div, a heading, an equation, or a chunk label set. Other pages and sites link to it, and those links would go nowhere. A moved id passes. So does an old id that a file still holds in quotes, as in <code>aliases="def-x"</code> or the map of a script that forwards readers. A renamed id is reported, since links to the old one break.</li>
-<li><strong>A function</strong> at the top level of an R, Python, or Julia file. Names that start with <code>_</code>, <code>.</code>, or <code>test_</code> are not asked for.</li>
-<li><strong>A code file</strong> that is deleted and defined no such function. A renamed file passes.</li>
+<li>An id, such as <code>def-x</code>, that a div, a heading, an equation, or a chunk label set. Other pages and sites link to it, and those links would go nowhere. A moved id passes. So does an old id that a file still holds in quotes, as in <code>aliases="def-x"</code> or the map of a script that forwards readers. A renamed id is reported, since links to the old one break.</li>
+<li>A function at the top level of an R, Python, or Julia file. Names that start with <code>_</code>, <code>.</code>, or <code>test_</code> are not asked for.</li>
+<li>A code file that is deleted and defined no such function. A renamed file passes.</li>
 </ul>
 <p>To remove one on purpose, name it in the pull request body with the reason. For code, the name of the deleted file covers its functions. <code>removed-content-ok: reason</code> covers everything that the pull request removes. Set <code>ids: false</code> or <code>code: false</code> to turn a rule off.</p>
 <p>On 2026-12-27, a trial on up to 200 of the latest merges of each of six notes repositories (lds, mcs, mds, pds, sds, and vcods) reported an id in 23 merges and no function or file. Most of the 23 moved a definition to another site or renamed one.</p>
