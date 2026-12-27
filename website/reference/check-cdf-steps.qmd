@@ -29,8 +29,8 @@ It flags two groups of calls on the lines a pull request adds:
 - **Always:** `stat_ecdf()`, `plot(ecdf(...))`, matplotlib's `.ecdf()`,
   and seaborn's `ecdfplot()`
 - **Beside a distribution word:** `geom_step()`,
-  `.step()` or `drawstyle="steps"` in matplotlib,
-  and a plotly line whose `shape` is `"hv"`
+  matplotlib's `.step()`, its `drawstyle="steps"`,
+  and plotly's `shape = "hv"`
 
 A distribution word is "CDF", "cumulative distribution",
 "quantile function", or a call such as `pbinom()` or `qpois()`,

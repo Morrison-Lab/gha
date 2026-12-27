@@ -4,7 +4,8 @@
 
 - `check-cdf-steps/` (Python, stdlib only, ai-config#6734, from Ezra's request of 2026-12-14) flags a CDF or quantile function drawn with vertical connectors, on a line a PR adds.
   The issue asked for every `geom_step()`.
-  Of 36 step-plot chunks in lds, pds, sds, rme, mds, mcs, and psw on 2026-12-27, only three drew a CDF; the rest were mostly survival curves in rme.
+  Of 36 step-plot chunks in lds, pds, sds, rme, mds, mcs, and psw on 2026-12-27, only three drew a CDF.
+  The rest were mostly survival curves in rme.
   A warning blocks a merge where `annotation-gate` runs, so a general step call counts only when its chunk names a CDF or quantile function.
   It takes its diff model from `check-write-idiom`, as a scanner that asks for the added lines and the path (`wants_scope`, `wants_path`), since a script is read whole and a page chunk by chunk.
   It warns by default; its env vars use the `CDS_` prefix.
