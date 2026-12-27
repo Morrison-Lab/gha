@@ -81,8 +81,9 @@ CONNECTIVES = ("if and only if", "iff", "and", "or")
 # condition. A superscript or subscript, as in "$V^\perp$", is part of a
 # name too.
 RELATION_RE = re.compile(
-    r"(?<![<>!:\\])=|(?<![\^_])(?<![\^_] )\\(?:neq?|leq?|geq?|lt|gt|preceq|succeq|subseteq?|supseteq?|"
-    r"subset|supset|approx|sim|propto|perp|equiv|iff|implies)(?![A-Za-z])|"
+    r"(?<![<>!:\\])=|(?<![\^_])(?<![\^_] )\\(?:neq?|leq?|geq?|lt|gt|"
+    r"preceq|succeq|subseteq?|supseteq?|subset|supset|"
+    r"approx|sim|propto|perp|equiv|iff|implies)(?![A-Za-z])|"
     r"(?<![\\-])[<>]")
 # What a reader does not read as words: a bracketed citation and a web address.
 # A bare "@key" stays, since it prints as a name.
