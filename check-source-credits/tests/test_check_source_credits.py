@@ -107,7 +107,34 @@ def test_bib_entry_with_doi_credits(tmp_path, monkeypatch):
                before={"index.qmd": "# Home\n", "references.bib": bib}) == 0
 
 
+def test_link_to_a_part_of_a_page_is_credited_by_the_page(tmp_path, monkeypatch):
+    # From mds#1020: the body links a section, the bibliography holds the page.
+    article = "https://en.wikipedia.org/wiki/Convex_function"
+    bib = f"@misc{{wikipedia_convex_function,\n  url = {{{article}}}\n}}\n"
+    page = PAGE + "\nSome texts say convex down [@wikipedia_convex_function].\n"
+    before = {"index.qmd": "# Home\n", "references.bib": bib}
+    body = f"Other texts say convex down ([Wikipedia]({article}#Definition))."
+    assert run(tmp_path, monkeypatch, {"p.qmd": page}, body=body, before=before) == 0
+
+
+def test_link_to_a_part_of_an_uncredited_page_fails(tmp_path, monkeypatch):
+    body = "See [Wikipedia](https://en.wikipedia.org/wiki/Convex_function#Definition)."
+    assert run(tmp_path, monkeypatch, {"p.qmd": PAGE}, body=body) == 1
+
+
 # -- What is not a source ------------------------------------------------------
+
+def test_commit_ids_after_a_credit_phrase_are_not_sources(tmp_path, monkeypatch):
+    # From lds#4301.
+    body = "This PR is now based on main (88f837b merged in)."
+    assert run(tmp_path, monkeypatch, {"p.qmd": PAGE}, body=body) == 0
+
+
+def test_a_course_code_is_not_a_commit_id():
+    assert csrc.distinctive("CS103", set())
+    assert csrc.distinctive("cs229", set())
+    assert not csrc.distinctive("e74732b", set())
+
 
 def test_own_and_tool_hosts_are_ignored(tmp_path, monkeypatch):
     body = ("[PR 12](https://github.com/Morrison-Lab/csci201/pull/12) and "
