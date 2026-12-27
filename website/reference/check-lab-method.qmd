@@ -11,8 +11,7 @@ after any data loading and exploration.
 
 A lab page is a tracked file that the `pages` pathspecs match
 (default `*-lab.qmd`).
-Its content is the page, plus every file it pulls in through `{{< include >}}`,
-followed transitively and expanded in place,
+Its content is the page with each `{{< include >}}` expanded in place, transitively,
 so a section split across subfiles reads as one.
 An include target resolves against the lab page's directory,
 and then against the including file's directory.
