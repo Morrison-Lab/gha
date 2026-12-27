@@ -11,7 +11,7 @@
   The allow comment needs a reason, in the paragraph: `<!-- back-reference-ok: <reason> -->`.
   Its env vars use the `CBKR_` prefix.
 - 2026-12-26 (csci201g#452): it took over csci201g's `tools/check_back_references.py`, which flagged homework and exam items named by position.
-  "Problem" and "question" joined the places that "previous", "preceding" and "earlier" name.
-  A new pattern flags "the exercise (just, right or immediately) before this one", "the problem above" and "the question before" at a clause's end.
+  "Problem" and "question" joined the places that "previous", "preceding", and "earlier" name.
+  A new pattern flags "the exercise (just, right, or immediately) before this one", "the problem above", and "the question before" at a clause's end.
   "Above all" is left out.
   A whole-tree scan found the same counts before and after this change: 12 in lds, 3 in psw, 1 in acc, and none in mcs, dsc, ifp, csci201, sds, mds, pds, or csci201g.
