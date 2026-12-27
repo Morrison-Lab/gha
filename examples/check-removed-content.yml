@@ -23,4 +23,6 @@ jobs:
     #   min-overlap: '0.6'    # trigram overlap that counts as moved
     #   crossrefs: false      # do not look for dropped links
     #   formulas: false       # do not look for dropped formulas
+    #   ids: false            # do not look for removed ids that nothing replaces
+    #   code: false           # do not look for removed functions and code files
     #   fail: false           # warn instead of block (defaults to true)

@@ -7,3 +7,6 @@
 - `dropped_formulas.py` beside it finds the formulas of code comments and plot labels (gha#2841).
   Math in the text was tried with the same matching over 250 merges of rme and left out:
   most findings were math rewritten in another form, which the letters-free comparison cannot tell from a loss.
+- `lost_items.py` beside it finds the ids, functions, and code files that a change removes (gha#1211).
+  It searches the whole tree at HEAD with one `git grep`, not only the changed files, because a second definition elsewhere keeps an id or a function alive.
+  A renamed id is reported on purpose: a page's ids are addresses that other sites link to.
