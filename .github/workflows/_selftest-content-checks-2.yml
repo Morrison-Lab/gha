@@ -1911,28 +1911,33 @@ jobs:
           printf '%s\n' '- Name the page in every link (Ezra, 2026-01-02).' > _ci-cor/CLAUDE.md
           git add -f _ci-cor/CLAUDE.md
           git -c user.name=ci -c user.email=ci@example.com commit -q -m 'Stage a rule' # phi-allow: synthetic address
-      - name: Check the staged rule, expecting a failure
-        id: cor-expected-failure
-        continue-on-error: true
-        uses: ./check-one-repo-only
-        with:
-          base-ref: HEAD^1
+      # Run the script as the composite does, to read its output: a composite's
+      # output cannot be read, and a failed rule download also fails the step,
+      # so the exit code alone cannot tell the two apart (gha#3065).
+      - name: Check the staged rule, expecting a finding that names its file
+        shell: bash
+        env:
+          COR_BASE_REF: HEAD^1
+          COR_FAIL: 'true'
+        run: |
+          set -uo pipefail
+          status=0
+          python3 -u check-one-repo-only/check-one-repo-only.py | tee cor-output.txt || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::expected the staged-rule call to fail, but it exited 0"
+            exit 1
+          fi
+          if ! grep -qF 'file=_ci-cor/CLAUDE.md' cor-output.txt; then
+            echo "::error::the call failed, but its output names no finding in _ci-cor/CLAUDE.md, so it may not have read the rules"
+            exit 1
+          fi
+          rm -f cor-output.txt
       # The same rule must pass here, which proves fail: 'false' reached the script.
       - name: Check the staged rule as a warning, expecting a pass
         uses: ./check-one-repo-only
         with:
           base-ref: HEAD^1
           fail: 'false'
-      - name: Assert the expected failure failed
-        shell: bash
-        env:
-          OUTCOME: ${{ steps.cor-expected-failure.outcome }}
-        run: |
-          set -euo pipefail
-          if [ "$OUTCOME" != "failure" ]; then
-            echo "::error::expected the staged-rule call to fail, got '$OUTCOME'"
-            exit 1
-          fi
 
   # check-page-prefixed-links is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-page-prefixed-links@v3` does not resolve until the
