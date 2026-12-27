@@ -515,10 +515,14 @@ def defined_here(lines: List[Line], own: str = "") -> List[Finding]:
     for i, ln in outside_further_reading(lines):
         for site, lab in site_labels(ln):
             start, end = first.get(lab, (i, i))
+            if site == own or end >= i:
+                continue
             # A definition that links to the other site's is a restatement of
             # it, so the two agree and either link serves the reader.
+            restated = any((site, lab) in site_labels(x) for x in lines[start:end + 1])
             # "The statistics notes define it too" is about the other site's.
-            if site == own or end >= i or NOTES_RE.search(paragraph(lines, i)) or any((site, lab) in site_labels(x) for x in lines[start:end + 1]):
+            about_theirs = NOTES_RE.search(paragraph(lines, i))
+            if restated or about_theirs:
                 continue
             d = lines[start]
             out.append(Finding(
