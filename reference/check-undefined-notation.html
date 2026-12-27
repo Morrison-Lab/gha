@@ -1778,7 +1778,7 @@ cookieconsent.run({
 <p>A line introduces a form when one of these conditions holds:</p>
 <ul>
 <li>the form sits left of a defining relation in the same math span: <code>\eqdef</code>, <code>\coloneqq</code>, <code>\defeq</code>, <code>\triangleq</code>, or <code>:=</code>;</li>
-<li>the line is inside a <code>.notation</code> div, or in a file whose name matches <code>notation-files</code>;</li>
+<li>the line is inside a <code>.notation</code> div, or in a file whose name matches <code>notation-files</code>: by default a page with “notation” in its name, or a <code>_notation*</code> or <code>_sec-notation*</code> subfile. Another subfile, such as <code>_congruence-notation_rem.qmd</code>, does not count, because a remark about notation uses macros it does not introduce (<a href="https://github.com/Morrison-Lab/gha/issues/3014">gha#3014</a>);</li>
 <li>the line’s prose says it gives notation, with a word such as “denotes”, “stands for”, “shorthand for”, or “notation for”. “We write” and “is written” do not count, because psw names notation with “denote” (<a href="https://github.com/Morrison-Lab/psw/issues/671">psw#671</a>). The bare word “notation” does not count, because an introduction clears a form for the whole repository;</li>
 <li>the line is in a <code>$$</code> display, and the last prose line before the display ends with a colon and says it gives notation, as in “the probability of a small interval is denoted by:”.</li>
 </ul>
@@ -1893,7 +1893,7 @@ cookieconsent.run({
 <tr class="even">
 <td><code>notation-files</code></td>
 <td>string</td>
-<td><code>'*notation*'</code></td>
+<td><code>'notation* [!_]*notation* _notation* _sec-notation*'</code></td>
 <td>Space-separated base-name globs of notation pages.</td>
 </tr>
 <tr class="odd">
