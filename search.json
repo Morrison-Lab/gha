@@ -14403,6 +14403,18 @@
     ]
   },
   {
+    "objectID": "reference/preview-deploy.html#search-engines-and-visitor-counts",
+    "href": "reference/preview-deploy.html#search-engines-and-visitor-counts",
+    "title": "preview-deploy.yml",
+    "section": "Search engines and visitor counts",
+    "text": "Search engines and visitor counts\nA preview copies the live site, including its Google Analytics tag. So before it publishes a preview, the deploy adds &lt;meta name=\"robots\" content=\"noindex\"&gt; to each page and removes the script that loads Google Analytics. The live site is not changed. A preview that is already online changes at its next deploy.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "preview-deploy.yml"
+    ]
+  },
+  {
     "objectID": "reference/preview-deploy.html#when-the-site-grows-too-large",
     "href": "reference/preview-deploy.html#when-the-site-grows-too-large",
     "title": "preview-deploy.yml",

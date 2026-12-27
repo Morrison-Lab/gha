@@ -1743,6 +1743,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#partial-adoption-and-artifact-contract" id="toc-partial-adoption-and-artifact-contract" class="nav-link" data-scroll-target="#partial-adoption-and-artifact-contract">Partial adoption and artifact contract</a></li>
+  <li><a href="#search-engines-and-visitor-counts" id="toc-search-engines-and-visitor-counts" class="nav-link" data-scroll-target="#search-engines-and-visitor-counts">Search engines and visitor counts</a></li>
   <li><a href="#when-the-site-grows-too-large" id="toc-when-the-site-grows-too-large" class="nav-link" data-scroll-target="#when-the-site-grows-too-large">When the site grows too large</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -1828,6 +1829,10 @@ cookieconsent.run({
 <li><code>meta/action.txt</code> — Text file containing either <code>deploy</code> (to deploy or update the preview) or <code>remove</code> (when the PR is closed).</li>
 </ul>
 <p><code>preview-deploy.yml</code> downloads this artifact from the triggering <code>workflow_run</code> event, reads <code>meta/pr-number.txt</code> and <code>meta/action.txt</code>, and publishes <code>site/</code> to <code>gh-pages</code> in the base repository context without running untrusted code.</p>
+</section>
+<section id="search-engines-and-visitor-counts" class="level2">
+<h2 class="anchored" data-anchor-id="search-engines-and-visitor-counts">Search engines and visitor counts</h2>
+<p>A preview copies the live site, including its Google Analytics tag. So before it publishes a preview, the deploy adds <code>&lt;meta name="robots" content="noindex"&gt;</code> to each page and removes the script that loads Google Analytics. The live site is not changed. A preview that is already online changes at its next deploy.</p>
 </section>
 <section id="when-the-site-grows-too-large" class="level2">
 <h2 class="anchored" data-anchor-id="when-the-site-grows-too-large">When the site grows too large</h2>
