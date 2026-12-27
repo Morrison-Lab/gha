@@ -736,7 +736,7 @@
     "href": "reference/check-citation-placement.html#what-it-does-not-flag",
     "title": "check-citation-placement.yml",
     "section": "What it does not flag",
-    "text": "What it does not flag\n\na citation that ends its sentence or clause, as in are the **normal equations** [@key].;\na citation after a copula, as in A **unit vector** is a vector [@key] of norm 1, which sits in the claim rather than in the term;\na crossref in brackets, such as [@def-x] or [@fig-x], a link [@key](url), and a span [@key]{.x};\ncode fences and code spans, display math, HTML comments, headings (a div’s title line), and YAML front matter;\na citation on a line carrying, or following, &lt;!-- check-citation-placement: allow: &lt;reason&gt; --&gt;. The reason is required.",
+    "text": "What it does not flag\n\na citation that ends its sentence or clause, as in are the **normal equations** [@key].;\na citation right after an alias, as in The **mean**, also called the **alias** [@key], is ..., which is where psw’s Cite an alias directly puts it. An alias is a bold term with an earlier bold term in its paragraph. With a verb such as “is” right after the citation, the bold term is the one being defined, and the citation is flagged;\na citation after a copula, as in A **unit vector** is a vector [@key] of norm 1, which sits in the claim rather than in the term;\na crossref in brackets, such as [@def-x] or [@fig-x], a link [@key](url), and a span [@key]{.x};\ncode fences and code spans, display math, HTML comments, headings (a div’s title line), and YAML front matter;\na citation on a line carrying, or following, &lt;!-- check-citation-placement: allow: &lt;reason&gt; --&gt;. The reason is required.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -748,7 +748,7 @@
     "href": "reference/check-citation-placement.html#writer-and-reviewer-instructions",
     "title": "check-citation-placement.yml",
     "section": "Writer and reviewer instructions",
-    "text": "Writer and reviewer instructions\nWriter: put the citation after the last word of the sentence or clause it supports, before its closing punctuation. A source for the term alone, such as a Wikipedia entry for its name, still goes at the end of the defining sentence.\nReviewer: flag a citation between a defined term and the rest of its sentence, in any div kind, even where this check does not read it.",
+    "text": "Writer and reviewer instructions\nWriter: put the citation after the last word of the sentence or clause it supports, before its closing punctuation. Put a source that uses an alias right after the bold alias. A source for the term alone, such as a Wikipedia entry for its name, still goes at the end of the defining sentence.\nReviewer: flag a citation between a defined term and the rest of its sentence, in any div kind, even where this check does not read it.",
     "crumbs": [
       "Overview",
       "Reference",
