@@ -22,7 +22,8 @@ It covers:
 
 - deletions, and renames in both directions;
 - the pathspec-style `*`;
-- ledger rows, backticked or bare, and empty reasons;
+- ledger rows whose path is in backticks or bare;
+- a row with an empty reason;
 - an uncommitted deletion;
 - the three skips (no globs, no base, an unreadable base) and `fail: false`;
 - the defaults of the script, `action.yml`, and the reusable workflow.
