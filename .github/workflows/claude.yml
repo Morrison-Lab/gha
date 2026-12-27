@@ -810,11 +810,11 @@ jobs:
 
       - name: Set up pandoc
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r
-        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
 
       - name: Set up R
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
 
       - name: Set up Quarto
         if: steps.gate.outputs.skip != 'true' && inputs.install-quarto
@@ -827,7 +827,7 @@ jobs:
       # renv flavor (Quarto books / projects pinned with renv) ...
       - name: Restore renv
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r && inputs.use-renv
-        uses: r-lib/actions/setup-renv@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-renv@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         env:
           # Without GITHUB_PAT, renv can't reach the GitHub API to resolve
           # GitHub-sourced packages (e.g. ddsjoberg/gtsummary) and
@@ -848,7 +848,7 @@ jobs:
       # checklist.
       - name: Install R dependencies
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r && !inputs.use-renv
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         env:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         with:
