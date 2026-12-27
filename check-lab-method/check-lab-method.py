@@ -71,7 +71,7 @@ CLOSER_RE = re.compile(r"^\s*:{3,}\s*$")
 EXEMPT_RE = re.compile(r"<!--\s*lab-method-ok:\s*(?!-->)\S")
 EXEMPT_REACH = 3
 WORD_RE = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
-COMMENT_RE = re.compile(r"<!--.*?-->")
+COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 MATH_RE = re.compile(r"\$[^$]*\$")
 
 
