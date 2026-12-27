@@ -64,6 +64,7 @@ Apply [the level-set theorem](@lads:thm-level-sets) to this plane.
 Between a definition and its example the check skips supporting content:
 proofs, speaker notes, remarks, figures, callouts,
 reading boxes, video boxes, slide breaks, page breaks, and HTML comments.
+A slide break is `{{</* slidebreak */>}}` or a horizontal rule, such as `---`.
 A paragraph, a heading, or any other block ends the search.
 
 Writers: put the example in the same change as the definition,

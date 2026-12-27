@@ -58,16 +58,24 @@ def test_an_exercise_counts_as_the_example(tmp_path):
     "```{r}\n#| label: fig-a\nplot(1)\n```\n",
     "<!-- a comment\n\nover lines -->\n",
     "{{< slidebreak >}}\n",
+    "---\n",
+    "* * *\n",
 ])
 def test_supporting_content_may_come_between(tmp_path, between):
     assert scan(tmp_path, div("thm-a") + "\n" + between + "\n" + div("exm-a")) == []
 
 
 @pytest.mark.parametrize("between", ["Prose.\n", "## Heading\n", "```r\nx <- 1\n```\n", div("tbl-a"),
-                                     "{{< video x.mp4 >}}\n"])
+                                     "{{< video x.mp4 >}}\n", "Heading\n---\n"])
 def test_other_content_may_not(tmp_path, between):
     assert ("missing-example", "thm-a") in scan(
         tmp_path, div("thm-a") + "\n" + between + "\n" + div("exm-a"))
+
+
+def test_a_slide_rule_between_included_subfiles_may_come_between(tmp_path):
+    page = ("{{< include _subfiles/_a.qmd >}}\n\n---\n\n"
+            "{{< include _subfiles/_b.qmd >}}\n")
+    assert scan(tmp_path, page, a=div("def-a"), b=div("exm-a")) == []
 
 
 def test_adjacent_definitions_share_an_example_but_theorems_do_not(tmp_path):
