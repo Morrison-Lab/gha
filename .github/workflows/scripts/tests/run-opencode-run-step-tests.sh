@@ -92,7 +92,11 @@ state="$RETRY_TEST_STATE"
 echo "$XDG_DATA_HOME|$XDG_STATE_HOME" >> "$state.dirs"
 echo "$0" >> "$state.bins"
 prev=""
-for a in "$@"; do [ "$prev" = "-m" ] && echo "$a" >> "$state.models"; prev="$a"; done
+for a in "$@"; do
+  [ "$prev" = "-m" ] && echo "$a" >> "$state.models"
+  [ "$prev" = "-f" ] && echo "$a" >> "$state.files"
+  prev="$a"
+done
 n=$(( $(cat "$state.count" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$state.count"
 kind=$(sed -n "${n}p" "$state")
@@ -151,6 +155,13 @@ case "$kind" in
   greedy) printf '> plan * model\n::error::grep big.json\n' >&2
           big="$(head -c 90000000 /dev/zero | tr '\0' a)"
           sleep 20; echo "${#big}"; exit 1 ;;
+  # gha#2558: the CLI's log line when it summarizes a full session.
+  compacts) mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=INFO message=stream agent=compaction' > "$XDG_DATA_HOME/opencode/log/run.log"
+         printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
+  compactsnet) mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=INFO message=stream agent=compaction' > "$XDG_DATA_HOME/opencode/log/run.log"
+         echo "Error: Provider finish_reason: network_error" >&2; exit 1 ;;
   ok)   printf '# review\n\n### Verdict\nAPPROVE\n' ; exit 0 ;;
   *)    echo "unknown kind '$kind'" >&2; exit 70 ;;
 esac
@@ -185,7 +196,7 @@ run_scenario() {
       RATE_LIMIT_SECONDS="${RATE:-60}" KILL_AFTER_SECONDS=2 \
       OPENCODE_STALL_SECONDS="${STALL:-0}" OPENCODE_FALLBACK_MODEL="${FALLBACK:-}" \
       REPO_IS_PUBLIC="${PUBLIC:-false}" \
-      PROMPT_FILE=/dev/null DIFF_FILE=/dev/null INSTALL_SLEEP_SECONDS=0 \
+      PROMPT_FILE=/dev/null DIFF_FILE="${DIFF:-/dev/null}" INSTALL_SLEEP_SECONDS=0 \
       RETRY_TEST_STATE="$state_file" HANG_SECONDS="${HANG_SECONDS:-20}" \
       GITHUB_OUTPUT="$tmp/gho-$name.txt"
     work="$(mktemp -d "$tmp/work.XXXXXX")"
@@ -251,6 +262,42 @@ if [[ -e "$tmp/home-clean/.opencode" ||
   exit 1
 fi
 echo "pass [install-dirs]"
+
+# gha#2558: a long diff is attached in its parts, in order, on every attempt,
+# and a diff with no parts is attached itself.
+mkdir "$tmp/input"
+touch "$tmp/input/pr.diff" "$tmp/input/pr-part-001.diff" "$tmp/input/pr-part-002.diff"
+printf 'net\nok\n' > "$tmp/s-parts.tsv"
+DIFF="$tmp/input/pr.diff" run_scenario parts 3 "$tmp/s-parts.tsv"
+assert_outputs parts 0 2
+want="$tmp/input/pr-part-001.diff"$'\n'"$tmp/input/pr-part-002.diff"
+if [[ "$(cat "$tmp/s-parts.tsv.files")" != "$want"$'\n'"$want" ||
+      "$(cat "$tmp/s-clean.tsv.files")" != /dev/null ]]; then
+  echo "FAIL [parts]: attached $(cat "$tmp/s-parts.tsv.files" "$tmp/s-clean.tsv.files")" >&2
+  exit 1
+fi
+echo "pass [attached-parts]"
+
+# A long diff that the CLI replaced with a summary is reported, and the
+# report step reads that. A diff that fits in one read is not reported, and
+# neither is a summary in an attempt that was retried.
+printf 'compacts\n' | tee "$tmp/s-compacts.tsv" > "$tmp/s-compacts-short.tsv"
+DIFF="$tmp/input/pr.diff" run_scenario compacts 3 "$tmp/s-compacts.tsv"
+assert_outputs compacts 0 1
+run_scenario compacts-short 3 "$tmp/s-compacts-short.tsv"
+assert_outputs compacts-short 0 1
+printf 'compactsnet\nok\n' > "$tmp/s-compacts-retried.tsv"
+DIFF="$tmp/input/pr.diff" run_scenario compacts-retried 3 "$tmp/s-compacts-retried.tsv"
+assert_outputs compacts-retried 0 2
+# shellcheck disable=SC2016  # the workflow's own expression
+report='diff-truncated: ${{ steps.run.outputs.summarized || steps.prep-diff.outputs.diff-truncated }}'
+if ! grep -qx 'summarized=1' "$tmp/gho-compacts.txt" ||
+   ! grep -qF "$report" "$workflow" ||
+   grep -q '^summarized=' "$tmp"/gho-{parts,compacts-short,compacts-retried}.txt; then
+  echo "FAIL [summarized]: want it for the long diff alone, and in the report step" >&2
+  exit 1
+fi
+echo "pass [summarized]"
 
 # gha#2933: a failed download of the installer is tried again. When every try
 # fails, or the installer installs nothing, the review fails once, and the
