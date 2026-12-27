@@ -1787,6 +1787,7 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
 <ul>
 <li>a citation that ends its sentence or clause, as in <code>are the **normal equations** [@key].</code>;</li>
+<li>a citation right after an alias, as in <code>The **mean**, also called the **alias** [@key], is ...</code>, which is where psw’s <a href="https://morrison-lab.github.io/psw/chapters/citations-evidence.html#cite-an-alias-directly">Cite an alias directly</a> puts it. An alias is a bold term with an earlier bold term in its paragraph. With a verb such as “is” right after the citation, the bold term is the one being defined, and the citation is flagged;</li>
 <li>a citation after a copula, as in <code>A **unit vector** is a vector [@key] of norm 1</code>, which sits in the claim rather than in the term;</li>
 <li>a crossref in brackets, such as <code>[@def-x]</code> or <code>[@fig-x]</code>, a link <code>[@key](url)</code>, and a span <code>[@key]{.x}</code>;</li>
 <li>code fences and code spans, display math, HTML comments, headings (a div’s title line), and YAML front matter;</li>
@@ -1795,7 +1796,7 @@ cookieconsent.run({
 </section>
 <section id="writer-and-reviewer-instructions" class="level2">
 <h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions">Writer and reviewer instructions</h2>
-<p>Writer: put the citation after the last word of the sentence or clause it supports, before its closing punctuation. A source for the term alone, such as a Wikipedia entry for its name, still goes at the end of the defining sentence.</p>
+<p>Writer: put the citation after the last word of the sentence or clause it supports, before its closing punctuation. Put a source that uses an alias right after the bold alias. A source for the term alone, such as a Wikipedia entry for its name, still goes at the end of the defining sentence.</p>
 <p>Reviewer: flag a citation between a defined term and the rest of its sentence, in any div kind, even where this check does not read it.</p>
 </section>
 <section id="scope" class="level2">
