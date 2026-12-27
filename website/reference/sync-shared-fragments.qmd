@@ -24,8 +24,7 @@ submodule would recurse).
 
 ## Bundles {#bundles}
 
-A bundle is a CSV file in
-[`vendor-shared-files/bundles/`](https://github.com/Morrison-Lab/gha/tree/main/vendor-shared-files/bundles)
+A bundle is a CSV file in this repository's `vendor-shared-files/bundles/` folder,
 with one row per file: its repository, its path there, and its destination.
 To send a new shared file to every site, add its row there;
 no site's workflow changes.
