@@ -506,3 +506,11 @@ def test_main_reads_the_fix_file_beside_an_explicit_bib(tmp_path):
     out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
                          capture_output=True, text=True, check=True).stdout
     assert "1 flagged" in out
+
+
+def test_a_refused_submodule_listing_still_reads_the_repositorys_own_bibliography(tmp_path, monkeypatch):
+    (tmp_path / "own.bib").write_text("@misc{own, url = {https://en.wiktionary.org/wiki/own}}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(dwk.diffscope, "git_paths",
+                        lambda args: None if "--recurse-submodules" in args else ["own.bib"])
+    assert dwk.load_bibs("") == {"own": "https://en.wiktionary.org/wiki/own"}

@@ -776,8 +776,13 @@ def apply_fixes(rel: str, lines: List[str], start: int, end: int, body: str,
 
 def load_bibs(spec: str) -> Dict[str, str]:
     """``{key: url}`` from the files ``spec`` names, else every tracked ``*.bib``."""
-    paths = spec.split() if spec.strip() else (
-        diffscope.git_paths(["ls-files", "--recurse-submodules", "--", "*.bib"]) or [])
+    paths: Optional[List[str]] = spec.split()
+    if not paths:
+        paths = diffscope.git_paths(["ls-files", "--recurse-submodules", "--", "*.bib"])
+    if paths is None:
+        # An environment can refuse to enter a submodule. An empty bibliography would
+        # call every citation missing, so read this repository's own files.
+        paths = diffscope.git_paths(["ls-files", "--", "*.bib"]) or []
     bib: Dict[str, str] = {}
     for rel in paths:
         try:
