@@ -1,0 +1,7 @@
+source_repo,source_path,destination
+Morrison-Lab/qwt,offwhite.scss,offwhite.scss
+Morrison-Lab/qwt,theme-picker.html,theme-picker.html
+Morrison-Lab/qwt,anchor-landing.html,anchor-landing.html
+Morrison-Lab/qwt,anchor-index.py,anchor-index.py
+Morrison-Lab/qwt,revealjs-html-links.lua,revealjs-html-links.lua
+Morrison-Lab/qwt,qwt-reveal-toggle.html,qwt-reveal-toggle.html

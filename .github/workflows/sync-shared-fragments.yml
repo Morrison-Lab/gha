@@ -1,7 +1,9 @@
 name: Sync shared fragments (reusable)
 
-# Vendor a set of files from an upstream repo into this repo, pinned to the
-# upstream commit, and open a PR when they change. The other direction of the
+# Vendor a set of files from upstream repos into this repo, each pinned to its
+# upstream commit, and open a PR when they change. A caller names its files, or
+# names a bundle: a list kept in vendor-shared-files/bundles/, so a file added
+# there reaches every caller with no edit of theirs. The other direction of the
 # shared-content sync: when two repos want to share each other's content,
 # vendoring a copy avoids a second (recursive) submodule. The caller stub
 # (examples/sync-shared-fragments.yml) owns the schedule / workflow_dispatch
@@ -10,18 +12,34 @@ name: Sync shared fragments (reusable)
 on:
   workflow_call:
     inputs:
+      bundles:
+        description: >-
+          Newline-separated names of shared file lists in
+          vendor-shared-files/bundles/ (e.g. notes-site). Each list says which
+          repository a file comes from and where it goes. A destination under
+          .github/workflows/ is refused.
+        type: string
+        default: ''
+      skip-files:
+        description: >-
+          Newline-separated bundle files to leave out, each as owner/name:path,
+          for a file this repo has changed on purpose.
+        type: string
+        default: ''
       source-repo:
         description: >-
-          Upstream repository in owner/name form (e.g. UCD-SERG/lab-manual). A
+          Upstream repository in owner/name form (e.g. UCD-SERG/lab-manual) of
+          every source that names none. Not needed with bundles alone. A
           private source repo needs a SOURCE_TOKEN secret with read access; the
-          default GITHUB_TOKEN can only read the repo running the workflow.
+          default GITHUB_TOKEN can only read public repos and the repo running
+          the workflow.
         type: string
-        required: true
+        default: ''
       source-ref:
         description: >-
-          Upstream ref to track (branch, tag, or SHA). Each file is pinned to the
-          last commit on this ref that touched it; the manifest records this ref
-          and those per-file commits.
+          Ref of source-repo to track (branch, tag, or SHA). Each file is pinned
+          to the last commit on this ref that touched it; the manifest records
+          this ref and those per-file commits. Other repos are tracked at main.
         type: string
         default: main
       source-paths:
@@ -43,9 +61,11 @@ on:
           Newline-separated source=destination pairs, for files that belong at
           explicit paths in this repo (for example scaffolding files at the
           repository root) rather than flattened into one directory.
-          Each source is a path in the upstream repo,
+          Each source is a path in source-repo, or owner/name:path,
           and each destination is a path in this repo.
           Use this instead of source-paths and dest-dir.
+          Beside bundles, a pair whose source a bundle lists changes its destination,
+          and any other pair adds a file.
           Only the listed destinations are staged.
           Two pairs sharing a destination are rejected.
         type: string
@@ -106,113 +126,17 @@ jobs:
 
       - name: Vendor upstream fragments
         id: fetch
-        env:
-          GH_TOKEN: ${{ secrets.SOURCE_TOKEN || github.token }}
-          SOURCE_REPO: ${{ inputs.source-repo }}
-          SOURCE_REF: ${{ inputs.source-ref }}
-          SOURCE_PATHS: ${{ inputs.source-paths }}
-          DEST_DIR: ${{ inputs.dest-dir }}
-          DEST_FILES: ${{ inputs.dest-files }}
-          MANIFEST_PATH: ${{ inputs.manifest-path }}
-        run: |
-          set -euo pipefail
-          # A plain log line, not a ::notice:: annotation: annotation-gate fails on notices.
-          echo "Vendoring from ${SOURCE_REPO}@${SOURCE_REF}"
-
-          # Build one "source<TAB>destination" line per file, from either input.
-          tab=$(printf '\t')
-          if [ -n "$DEST_FILES" ] && { [ -n "$SOURCE_PATHS" ] || [ -n "$DEST_DIR" ]; }; then
-            echo "::error::Set dest-files, or set source-paths with dest-dir, not both."
-            exit 1
-          fi
-          pairs=''
-          if [ -n "$DEST_FILES" ]; then
-            while IFS= read -r line; do
-              [ -z "$line" ] && continue
-              case "$line" in
-                *=*) ;;
-                *)
-                  echo "::error::dest-files line '${line}' is not source=destination."
-                  exit 1
-                  ;;
-              esac
-              pairs+="${line%%=*}${tab}${line#*=}"$'\n'
-            done <<< "$DEST_FILES"
-          else
-            if [ -z "$SOURCE_PATHS" ] || [ -z "$DEST_DIR" ]; then
-              echo "::error::Set dest-files, or set both source-paths and dest-dir."
-              exit 1
-            fi
-            mkdir -p "$DEST_DIR"
-            while IFS= read -r path; do
-              [ -z "$path" ] && continue
-              pairs+="${path}${tab}${DEST_DIR}/$(basename "$path")"$'\n'
-            done <<< "$SOURCE_PATHS"
-          fi
-
-          # The raw contents API returns bytes only, so read each file's mode
-          # from one recursive tree of the source ref: a script that is
-          # executable upstream (100755) stays executable in the copy
-          # (mcsg#196). A file's mode at SOURCE_REF is its mode at the last
-          # commit that touched it, since a mode change is a change to the path.
-          tree=$(gh api "repos/${SOURCE_REPO}/git/trees/${SOURCE_REF}?recursive=1")
-          if [ "$(jq -r '.truncated' <<< "$tree")" = "true" ]; then
-            echo "::error::The tree of ${SOURCE_REPO}@${SOURCE_REF} is too large to list in one call, so file modes cannot be read."
-            exit 1
-          fi
-          executables=$(jq -r '.tree[] | select(.mode == "100755") | .path' <<< "$tree")
-
-          entries='[]'
-          declare -A seen_dests
-          while IFS="$tab" read -r path dest; do
-            [ -z "$path" ] && continue
-            # Two source paths that share a destination (a shared basename under
-            # dest-dir, or a repeated dest-files destination) would silently
-            # overwrite each other. Track only destinations written this run --
-            # the pre-existing vendored copies are expected to be present.
-            if [ -n "${seen_dests[$dest]:-}" ]; then
-              echo "::error::Destination collision: ${path} and ${seen_dests[$dest]} both map to ${dest}."
-              exit 1
-            fi
-            seen_dests[$dest]="$path"
-            # Pin each file to the last commit that touched it, not the bare
-            # upstream HEAD, so the manifest changes (and a PR opens) only when a
-            # vendored file actually changes -- not on every unrelated upstream
-            # commit. This is what keeps the two repos' auto-PRs from ping-ponging.
-            file_commit=$(gh api \
-              "repos/${SOURCE_REPO}/commits?sha=${SOURCE_REF}&path=${path}&per_page=1" \
-              --jq '.[0].sha // empty')
-            if [ -z "$file_commit" ]; then
-              echo "::error::No commit found for ${path} in ${SOURCE_REPO}@${SOURCE_REF}."
-              exit 1
-            fi
-            mkdir -p "$(dirname "$dest")"
-            # Raw media type returns the file content directly (no base64).
-            gh api -H "Accept: application/vnd.github.raw" \
-              "repos/${SOURCE_REPO}/contents/${path}?ref=${file_commit}" > "$dest"
-            if grep -qxF -- "$path" <<< "$executables"; then
-              chmod 755 "$dest"
-            else
-              chmod 644 "$dest"
-            fi
-            # Record a content hash so a consumer drift-check can verify the
-            # vendored copy wasn't hand-edited without any network access.
-            sha=$(sha256sum "$dest" | cut -d' ' -f1)
-            entries=$(echo "$entries" | jq \
-              --arg p "$dest" --arg sp "$path" --arg c "$file_commit" --arg sha "$sha" --arg repo "$SOURCE_REPO" \
-              '. + [{"path": $p, "source_path": $sp, "commit": $c, "sha256": $sha, "source_url": (env.GITHUB_SERVER_URL + "/" + $repo + "/blob/" + $c + "/" + $sp)}]')
-          done <<< "$pairs"
-
-          # Stage only what was written, so a repository-root destination does
-          # not stage the whole tree.
-          staged=$(jq -r '.[].path' <<< "$entries" | tr '\n' ' ')
-          echo "paths=${staged}${MANIFEST_PATH}" >> "$GITHUB_OUTPUT"
-
-          if [ -n "$MANIFEST_PATH" ]; then
-            mkdir -p "$(dirname "$MANIFEST_PATH")"
-            jq -n --arg repo "$SOURCE_REPO" --arg ref "$SOURCE_REF" --argjson files "$entries" \
-              '{source_repo: $repo, source_ref: $ref, files: $files}' > "$MANIFEST_PATH"
-          fi
+        uses: Morrison-Lab/gha/vendor-shared-files@v3
+        with:
+          bundles: ${{ inputs.bundles }}
+          skip-files: ${{ inputs.skip-files }}
+          source-repo: ${{ inputs.source-repo }}
+          source-ref: ${{ inputs.source-ref }}
+          source-paths: ${{ inputs.source-paths }}
+          dest-dir: ${{ inputs.dest-dir }}
+          dest-files: ${{ inputs.dest-files }}
+          manifest-path: ${{ inputs.manifest-path }}
+          token: ${{ secrets.SOURCE_TOKEN || github.token }}
 
       - name: Open PR if the vendored copy changed
         uses: Morrison-Lab/gha/open-sync-pr@v3
@@ -220,14 +144,24 @@ jobs:
           branch: ${{ inputs.pr-branch }}
           base: ${{ inputs.base-branch }}
           paths: ${{ steps.fetch.outputs.paths }}
-          commit-message: "chore: sync vendored fragments from ${{ inputs.source-repo }}"
+          commit-message: "chore: sync vendored fragments from ${{ steps.fetch.outputs.sources }}"
           token: ${{ (steps.token.outputs.use-workflow-token == 'true' && secrets.WORKFLOW_TOKEN) || github.token }}
           pr-body: |
             Automated refresh of vendored fragments from
-            [`${{ inputs.source-repo }}`](https://github.com/${{ inputs.source-repo }}).
+            ${{ steps.fetch.outputs.source-links }}.
             Each file is pinned to the last upstream commit that touched it; see
             the manifest for the exact commits.
 
             Don't hand-edit the vendored files -- edit them upstream and let this
             workflow refresh the copy. Generated by the `sync-shared-fragments`
             reusable workflow in [`Morrison-Lab/gha`](https://github.com/Morrison-Lab/gha).
+
+      # After the pull request, so one stale line does not hold back the rest,
+      # and as a failure, so someone sees it on a scheduled run.
+      - name: Fail on anything that could not be synced
+        if: steps.fetch.outputs.problems != ''
+        env:
+          PROBLEMS: ${{ steps.fetch.outputs.problems }}
+        run: |
+          echo "::error::${PROBLEMS}"
+          exit 1

@@ -11,14 +11,51 @@ submodule would recurse).
 
 | Input           | Type   | Default                           | Description                                                                                                                                           |
 | --------------- | ------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source-repo`   | string | required                          | Upstream repository in `owner/name` form. A private source needs a `SOURCE_TOKEN` secret with read access.                                            |
-| `source-ref`    | string | `main`                            | Upstream ref to track (branch, tag, or SHA). Each file is pinned to the last commit on this ref that touched it.                                      |
+| `bundles` | string | `''` | Newline-separated names of shared file lists (see [Bundles](#bundles)). Each list says which repository a file comes from and where it goes. |
+| `skip-files` | string | `''` | Newline-separated bundle files to leave out, each as `owner/name:path`, for a file this repo has changed on purpose. |
+| `source-repo` | string | `''` | Upstream repository, in `owner/name` form, of every source that names none. Not needed with `bundles` alone. A private source needs a `SOURCE_TOKEN` secret with read access. |
+| `source-ref` | string | `main` | Ref of `source-repo` to track (branch, tag, or SHA). Each file is pinned to the last commit on this ref that touched it. Other repositories are tracked at `main`. |
 | `source-paths`  | string | `''`                              | Newline-separated list of upstream file paths to vendor. Each is written to `dest-dir` under its basename; two paths sharing a basename are rejected. Use with `dest-dir`, or use `dest-files` instead. |
 | `dest-dir`      | string | `''`                              | Directory in this repo to write the vendored copies into. Required with `source-paths`.                                                               |
-| `dest-files`    | string | `''`                              | Newline-separated `source=destination` pairs, for files that belong at explicit paths in this repo, such as scaffolding files at the repository root. Use instead of `source-paths` and `dest-dir`; only the listed destinations are staged, and two pairs sharing a destination are rejected. |
+| `dest-files`    | string | `''`                              | Newline-separated `source=destination` pairs, for files that belong at explicit paths in this repo, such as scaffolding files at the repository root. A source is a path in `source-repo`, or `owner/name:path`. Beside `bundles`, a pair whose source a bundle lists changes its destination, and any other pair adds a file. Use instead of `source-paths` and `dest-dir`; only the listed destinations are staged, and two pairs sharing a destination are rejected. |
 | `manifest-path` | string | `''`                              | Path to a JSON manifest recording the source repo, pinned commit, and file list. Empty to skip writing a manifest.                                    |
 | `base-branch`   | string | `main`                            | Base branch to open the PR against.                                                                                                                   |
 | `pr-branch`     | string | `automated/sync-shared-fragments` | Head branch for the automation PR.                                                                                                                    |
+
+## Bundles {#bundles}
+
+A bundle is a CSV file in
+[`vendor-shared-files/bundles/`](https://github.com/Morrison-Lab/gha/tree/main/vendor-shared-files/bundles)
+with one row per file: its repository, its path there, and its destination.
+To send a new shared file to every site, add its row there;
+no site's workflow changes.
+A bundle cannot write under `.github/workflows/`.
+
+| Bundle             | Files                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| `notes-site`       | The scaffolding every notes site takes from `Morrison-Lab/qwt`: themes, anchors, and slide link fixes. |
+| `dependency-graph` | The script that draws the dependency graphs, the script that builds their data, and its test.          |
+
+A file that its repository no longer has does not stop the others.
+They still sync and the PR still opens,
+the copy already in this repo stays as it was,
+and the run then fails with a message that names the file.
+
+```yaml
+    uses: Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@v3
+    with:
+      bundles: |
+        notes-site
+        dependency-graph
+      # lds has its own version of this file.
+      skip-files: |
+        Morrison-Lab/qwt:theme-picker.html
+      # lds keeps the script beside its chapters.
+      dest-files: |
+        Morrison-Lab/gha:build-dependency-graph/dependency-graph.js=chapters/dependency-graph.js
+      manifest-path: .github/site-scaffolding.json
+      pr-branch: automated/sync-site-scaffolding
+```
 
 ## Secrets
 
