@@ -14,7 +14,8 @@
 
 ## Tests
 
-`tests/test_check_pdf_margins.py` is a pytest suite over small PDFs that `check-common/tests/pdf_fixture.py` writes; `check-answer-space`'s tests use the same writer.
-It pins one finding for each line, all four edges, both margins as inputs, the baseline comparison, an unreadable PDF, a site with no PDF, and the comment's escaping.
+`tests/test_check_pdf_margins.py` is a pytest suite over small PDFs that `check-common/tests/pdf_fixture.py` writes.
+`check-answer-space`'s tests use the same writer.
+The suite pins one finding for each line, all four edges, both margins as inputs, the baseline comparison, an unreadable PDF, a site with no PDF, and the comment's escaping.
 CI sets `PDFM_REQUIRE_POPPLER`, so a runner without poppler fails rather than skipping every case.
 The `pdf-margins` job in `_selftest.yml` also runs the local composite on the two handouts that `tests/make_fixture.py` writes.

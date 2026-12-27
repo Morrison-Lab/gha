@@ -29,8 +29,8 @@ so the limit there is smaller.
 
 The preview must hold the PDFs.
 A build that leaves them out needs `per-file-formats: pdf`
-(see [`preview.yml`](preview.qmd));
-when there is no PDF, the check says so in its log and passes.
+(see [`preview.yml`](preview.qmd)).
+When there is no PDF, the check says so in its log and passes.
 
 ## What it reports
 
