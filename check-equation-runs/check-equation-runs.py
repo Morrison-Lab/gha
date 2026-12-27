@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag three or more inline equations listed one after another in a sentence.
+Flag three or more inline equations listed one after another in a sentence,
+and a row of math that chains two or more equals signs.
 
 The lab's rule (psw's "One equals sign per line", Ezra's question of
 2026-12-17 about the prerequisite self-test of Morrison-Lab/csci201): a run
@@ -17,8 +18,11 @@ list when each needs words of its own, such as a case label.
 What is counted: an inline math span (``$...$``) holding an equals sign, and
 a code span holding `` = `` with spaces around it (an assignment or an
 equation written as code). ``==``, ``<=``, ``>=``, ``!=`` and ``:=`` are not
-equals signs. A span holding a whole chain (``$a = b = c$``) counts once;
-psw's rule on chains covers it.
+equals signs. A span holding a whole chain (``$a = b = c$``) counts once.
+
+Chains (gha#1037) are found apart, by ``equation_chains.py``: one row of inline
+or display math with two or more equals signs, such as ``$a = b = c$`` or an
+aligned row ``&= b = c``. The same rule asks for one equals sign on each row.
 
 What is a run: equations in one sentence joined only by a comma, a
 semicolon, "and" or "or", as in ``$f(0) = 0$, $f(1) = 1$, and $f(2) = 4$``.
@@ -53,6 +57,8 @@ Configuration (environment variables, set by the composite action):
   CER_PATHS_IGNORE    Comma/newline-separated glob patterns to skip.
   CER_MIN_EQUATIONS   Fewest equations listed one after another that is
                       reported (default: 3).
+  CER_CHAINS          "warn" (the default) => warn about a chain; "fail" =>
+                      report it as CER_FAIL says; "off" => do not look.
   CER_FAIL            "true" (the default) => error annotations and a
                       failing exit; "false" => warnings only.
   CER_WHOLE_TREE      "true" => scan every tracked matching file in full.
@@ -65,8 +71,10 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+from equation_chains import Chain, scan_chains  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -77,6 +85,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 DEFAULT_GLOBS = "*.qmd"
 DEFAULT_MIN_EQUATIONS = 3
+DEFAULT_CHAINS = "warn"
 _DEFAULT_FAIL = True
 ALLOW_RE = re.compile(r"check-equation-runs:\s*allow:\s*[^\s-]")
 
@@ -247,6 +256,14 @@ def format_message(found: Finding) -> str:
             f"Fix: {ADVICE}")
 
 
+def format_chain(found: Chain) -> str:
+    snippet = found.row if len(found.row) <= 90 else found.row[:87] + "..."
+    return (f"{found.count} equals signs on one row of math ({snippet}). "
+            "Fix: write an aligned display with one equality on each row, each row "
+            "starting with &=, or split the chain into separate statements; or add "
+            "<!-- check-equation-runs: allow: <reason> --> if the chain is shown on purpose")
+
+
 # -- Git plumbing ------------------------------------------------------------
 
 compile_ignores = diffscope.compile_ignores
@@ -257,10 +274,11 @@ class Report(NamedTuple):
     findings: List[Tuple[str, Finding]]
     files: int
     skipped: bool
+    chains: Tuple[Tuple[str, Chain], ...] = ()
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool, min_equations: int) -> Report:
+              whole_tree: bool, min_equations: int, chains: bool = False) -> Report:
     """Scan files with an added line since ``base_ref``, or all when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
@@ -288,6 +306,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                            if text.strip() and text not in deleted}
 
     findings: List[Tuple[str, Finding]] = []
+    chained: List[Tuple[str, Chain]] = []
     files = 0
     for rel in sorted(wanted):
         content = diffscope.read_lines(rel)
@@ -298,7 +317,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         for found in scan(content, min_equations):
             if keep is None or keep.intersection(found.lines):
                 findings.append((rel, found))
-    return Report(findings, files, False)
+        for chain in scan_chains(content) if chains else []:
+            if keep is None or keep.intersection(chain.lines):
+                chained.append((rel, chain))
+    return Report(findings, files, False, tuple(chained))
 
 
 def main() -> int:
@@ -315,10 +337,15 @@ def main() -> int:
     if min_equations < 2:
         print(f"::error::CER_MIN_EQUATIONS must be at least 2, got {min_equations}.")
         return 2
+    chains = os.environ.get("CER_CHAINS", "").strip().lower() or DEFAULT_CHAINS
+    if chains not in ("warn", "fail", "off"):
+        print(f"::error::CER_CHAINS must be warn, fail or off, got '{chains}'.")
+        return 2
     fail = diffscope.env_flag("CER_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("CER_WHOLE_TREE", False)
 
-    report = run_check(base_ref, globs, ignores, whole_tree, min_equations)
+    report = run_check(base_ref, globs, ignores, whole_tree, min_equations,
+                       chains != "off")
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -334,11 +361,16 @@ def main() -> int:
     severity = "error" if fail else "warning"
     for rel, found in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found)}")
-    if not report.findings:
-        print("No examined sentence holds a run of inline equations.")
+    chain_fails = fail and chains == "fail"
+    for rel, chain in report.chains:
+        print(f"::{'error' if chain_fails else 'warning'} file={diffscope.escape_property(rel)},"
+              f"line={chain.line}::{format_chain(chain)}")
+    if not report.findings and not report.chains:
+        print("No examined sentence holds a run of inline equations, and no row a chain.")
         return 0
-    print(f"\n{len(report.findings)} sentence(s) with a run of inline equations.")
-    return 1 if fail else 0
+    print(f"\n{len(report.findings)} sentence(s) with a run of inline equations, "
+          f"{len(report.chains)} row(s) of math with a chain.")
+    return 1 if (fail and report.findings) or (chain_fails and report.chains) else 0
 
 
 if __name__ == "__main__":

@@ -5,6 +5,8 @@ description: >-
   "and" or "or"), which belong in a display, one equation on each row.
   `<!-- check-equation-runs: allow: <reason> -->` on one of the sentence's
   lines or the line before its paragraph exempts it.
+  Also warns about a row of math with two or more equals signs, such as
+  `$a = b = c$` (input `chains`).
 inputs:
   python-version:
     description: Python version to set up.
@@ -35,6 +37,11 @@ inputs:
       Fewest inline equations, listed one after another in a sentence, that
       is reported. At least 2.
     default: '3'
+  chains:
+    description: >-
+      What to do about a row of math that chains two or more equals signs:
+      `warn`, `fail` (report it as the `fail` input says), or `off`.
+    default: 'warn'
   fail:
     description: >-
       Fail the action on a finding. Defaults to 'true': the check reads only
@@ -57,5 +64,6 @@ runs:
         CER_GLOBS: ${{ inputs.globs }}
         CER_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CER_MIN_EQUATIONS: ${{ inputs.min-equations }}
+        CER_CHAINS: ${{ inputs.chains }}
         CER_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-equation-runs.py"
