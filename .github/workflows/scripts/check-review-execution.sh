@@ -48,6 +48,9 @@
 #     stub_review must NOT fire for it (an earlier version of this fix
 #     claimed this exclusion without actually implementing it — caught in
 #     review on gha#201);
+#   - fails, with stub_review=true at any denial count, when the schema-checked
+#     verdict is not CLEAN but the review text still classifies clean
+#     (gha#2998);
 #   - otherwise writes review_text_file=<path> to $GITHUB_OUTPUT and exits 0.
 #     That file holds the span of verdict-bearing assistant blocks -- from
 #     the first block carrying a verdict line through the last, blocks
@@ -69,8 +72,8 @@
 #     (gha#536: 8 stub attempts across 3 PRs, 2 recoveries; gha#551).
 #   - on every path that exits 1, first writes failure_kind=<kind> to
 #     $GITHUB_OUTPUT: `short-circuit`, `hard-error`, `no-output`, `stub`,
-#     `high-denial`, `background-agent`, `deferred`, or `auth-rejected`
-#     (an API 401, gha#1005). This script is the
+#     `high-denial`, `background-agent`, `deferred`, `contradictory-verdict`,
+#     `too-short`, or `auth-rejected` (an API 401, gha#1005). This script is the
 #     thing that KNOWS which one happened, so it says so, rather than
 #     leaving claude-code-review.yml
 #     to re-derive it from the other outputs -- a second copy of one
@@ -136,12 +139,12 @@ subtype="$(jq -r '.subtype // ""' <<< "$result")"
 # CLEAN, every earlier review-data block is replaced with the checked one, so
 # whichever block a reader finds states it. Then the text is classified again,
 # and one that still reads clean (it had no block of its own) fails the attempt
-# as a retryable stub, because its posted text would contradict its verdict.
+# as contradictory-verdict, which is retried, because its posted text would contradict its verdict.
 # Every "<" and ">" is written as "\u003c" / "\u003e", which is the same JSON
 # (they occur only inside strings) but cannot close the HTML comment early,
 # by "-->" or by HTML5's "--!>".
 append_structured_payload() {
-  local file="$1" payload verdict
+  local file="$1" payload verdict head_sha
   payload="$(jq -c '
     .structured_output
     | select(type == "object"
@@ -188,10 +191,15 @@ print(json.dumps(out))
   fi
   printf '\n\n<!-- review-data:\n%s\n-->\n' "$payload" >> "$file"
   echo "Appended the schema-checked structured_output verdict to the review text (gha#2494)."
-  if [[ "$verdict" != "CLEAN" ]] && text_classifies_clean "$file"; then
+  # Classified the way find-newer-review-verdict.py will classify the posted
+  # text: with the head SHA, which lets the classifier read past a stray fence
+  # (gha#1021), and with no unreviewed-commit count, so a claim of no new
+  # commits cannot hide a clean reading here.
+  head_sha="${REVIEWED_COMMIT:-$(jq -r '.commit_sha // ""' <<< "$payload")}"
+  if [[ "$verdict" != "CLEAN" ]] && HEAD_SHA="$head_sha" UNREVIEWED_COMMITS=0 text_classifies_clean "$file"; then
     echo "stub_review=true" >> "$GITHUB_OUTPUT"
-    echo "failure_kind=stub" >> "$GITHUB_OUTPUT"
-    echo "::error::The schema-checked verdict is $verdict but the review text still reads as ready for merge, for example because it ends in an open code fence; marking as a retryable stub review (gha#2998)."
+    echo "failure_kind=contradictory-verdict" >> "$GITHUB_OUTPUT"
+    echo "::error::The schema-checked verdict is $verdict but the review text still reads as ready for merge, for example because it ends in an open code fence; marking as retryable (gha#2998)."
     exit 1
   fi
 }

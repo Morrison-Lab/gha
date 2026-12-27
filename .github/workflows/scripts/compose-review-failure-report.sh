@@ -39,7 +39,8 @@
 # Inputs come from the environment so a caller never has to quote a denied
 # command string onto an argv:
 #   FAILURE_KIND  `high-denial`, `stub`, `short-circuit`, `hard-error`,
-#                 `no-output`, `deferred`, or `auth-rejected`, as written by
+#                 `no-output`, `deferred`, `contradictory-verdict`, or
+#                 `auth-rejected`, as written by
 #                 check-review-execution.sh. Two of them also come straight
 #                 from claude-code-review.yml's own "Resolve final review
 #                 outcome" step: `short-circuit`, which that step sets as
@@ -80,7 +81,7 @@ TOTAL_COST="${TOTAL_COST:-}"
 ATTEMPTS="${ATTEMPTS:-}"
 
 case "$FAILURE_KIND" in
-  high-denial|stub|background-agent|short-circuit|hard-error|no-output|deferred|bad-credential|auth-rejected) kind="$FAILURE_KIND" ;;
+  high-denial|stub|background-agent|short-circuit|hard-error|no-output|deferred|contradictory-verdict|bad-credential|auth-rejected) kind="$FAILURE_KIND" ;;
   *) kind=unknown ;;
 esac
 
@@ -133,6 +134,9 @@ case "$kind" in
   deferred)
     headline="Claude review did not run: the reviewer stood down over a session-lock claim comment."
     ;;
+  contradictory-verdict)
+    headline="Claude review is not usable: its schema-checked verdict was not clean, but its text reads as clean."
+    ;;
   bad-credential)
     headline="Claude review did not run: the configured API credential is unusable."
     ;;
@@ -163,6 +167,8 @@ printf '\n'
 # already avoids "ran to completion".
 if [[ "$kind" == "bad-credential" ]]; then
   printf 'No review ran at all, so **this PR has not been reviewed**. This comment exists so that fact is visible from the PR itself rather than only from the run log (gha#543).\n\n'
+elif [[ "$kind" == "contradictory-verdict" ]]; then
+  printf 'The review finished, but its two verdicts disagree, so **this PR has no usable review**. This comment exists so that fact is visible from the PR itself rather than only from the run log (gha#543).\n\n'
 else
   printf 'The review finished without producing a `### Verdict`, so **this PR has not been reviewed**. This comment exists so that fact is visible from the PR itself rather than only from the run log (gha#543).\n\n'
 fi
@@ -217,6 +223,10 @@ case "$kind" in
   deferred)
     printf 'The reviewer read a session-lock claim comment on this PR (`paws off until I am done`, `back off until done`, or similar) as an instruction to itself, and stopped without reviewing the diff (gha#527).\n\n'
     printf 'Those comments coordinate parallel **write** sessions. They are not addressed to automated review, and they never mean a review already ran. Re-trigger the review by pushing a commit; if it defers again, the claim comment is worth rewording.\n\n'
+    ;;
+  contradictory-verdict)
+    printf 'The reviewer returned a schema-checked verdict that is not clean, while the review text reads as clean and hides the checked verdict, for example inside a code fence that was never closed (gha#2998). The text was not posted, because it would read as an approval.\n\n'
+    printf 'Pushing a new commit re-triggers the review. The transcript in the linked run holds the findings of this one.\n\n'
     ;;
   bad-credential)
     printf 'The pre-flight check found that every configured API credential secret carries whitespace inside its value, so it cannot be sent as an HTTP `Authorization` header. The request would be rejected at the door, so the review was not attempted and no money was spent.\n\n'
@@ -291,7 +301,7 @@ if [[ "$kind" != "bad-credential" && -n "$TOTAL_COST" ]]; then
     printf ' across %s attempt' "$ATTEMPTS"
     [[ "$ATTEMPTS" == "1" ]] || printf 's'
   fi
-  printf ', spent on a run that produced no review.\n\n'
+  printf ', spent on a run that produced no usable review.\n\n'
 fi
 
 printf 'Until an external verdict lands, this PR is **not** clean. The red `require-review` is correct rather than a flake, and a self-review stands in for the missing verdict without replacing it.\n'

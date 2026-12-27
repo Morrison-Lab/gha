@@ -32,6 +32,8 @@ declare -A expected=(
   # a text with no block of its own still reads clean, so the attempt fails.
   [structured-output-open-fence-after-payload.json]=pass
   [structured-output-open-fence-no-payload.json]=fail-stub
+  [structured-output-stray-fence-rerun.json]=fail-stub
+  [structured-output-no-new-commits-claim.json]=fail-stub
   [structured-output-malformed-ignored.json]=pass
   [structured-output-cannot-add-non-code.json]=pass
   [structured-output-superseded-non-code-not-relayed.json]=pass
@@ -622,6 +624,8 @@ declare -A expected_cost=(
   [stub-denied-bg-spawns-in-transcript.json]=4.16
   [stub-pr171-waiting-background-agents.json]=0.05
   [structured-output-open-fence-no-payload.json]=0.5
+  [structured-output-stray-fence-rerun.json]=0.5
+  [structured-output-no-new-commits-claim.json]=0.5
   [stub-pr171-remaining-review-agents.json]=0.08
   [stub-sparta590-scheduled-wakeup.json]=0.03
   [stub-sparta590-unnecessary-call.json]=0.03
@@ -669,7 +673,13 @@ declare -A expected_cost=(
 # happen.
 declare -A expected_kind=(
   [stub-pr171-waiting-background-agents.json]=stub
-  [structured-output-open-fence-no-payload.json]=stub
+  [structured-output-open-fence-no-payload.json]=contradictory-verdict
+  # Only a classification with the head SHA reads past the stray fence of a
+  # quoted diff (gha#1021) and finds the prose verdict clean.
+  [structured-output-stray-fence-rerun.json]=contradictory-verdict
+  # The text claims no new commits, which only a nonzero count holds against
+  # it, and the later readers use a count of 0.
+  [structured-output-no-new-commits-claim.json]=contradictory-verdict
   [stub-pr171-remaining-review-agents.json]=stub
   [stub-sparta590-scheduled-wakeup.json]=stub
   [stub-sparta590-unnecessary-call.json]=stub
@@ -916,6 +926,7 @@ assert_no_stale_quota_reason() {
 # gha#2871: the unreviewed range a fixture's run sees, as claude-code-review.yml
 # passes it to the guard step. Unset means none, as before.
 declare -A fixture_unreviewed_commits=(
+  [structured-output-no-new-commits-claim.json]=1
   [structured-output-superseded-non-code-not-relayed.json]=1
   [structured-output-non-code-range-relayed.json]=1
   [structured-output-non-code-range-mismatch-not-relayed.json]=1
