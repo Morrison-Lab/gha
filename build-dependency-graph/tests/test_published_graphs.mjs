@@ -53,6 +53,8 @@ const graphs = {};
 const siteOf = {};
 const server = createServer((request, response) => {
   const [, site, file] = new URL(request.url, 'http://localhost').pathname.split('/');
+  // Chrome also asks for /favicon.ico.
+  if (site !== 'all' && !graphs[site]) return response.writeHead(404).end();
   const send = (type, body) => response.writeHead(200, { 'Content-Type': type }).end(body);
   if (file === 'dependency-graph.js') return send('text/javascript', SCRIPT);
   if (file === 'dependency-graph.json') return send('application/json', JSON.stringify(graphs[site]));
@@ -95,6 +97,7 @@ async function withPage(path, body) {
   page.on('pageerror', (e) => errors.push(e.message));
   try {
     await page.goto(`${origin}/${path}`);
+    assert.equal((await page.request.get(`${origin}/favicon.ico`)).status(), 404);
     await page.locator('.dg-frame .dg-node').first().waitFor();
     await body(page);
     assert.deepEqual(errors, []);
