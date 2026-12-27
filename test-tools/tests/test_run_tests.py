@@ -56,11 +56,20 @@ def test_a_failure_does_not_stop_the_rest(site):
 
 
 def test_a_passing_test_that_prints_an_error_makes_no_annotation(site):
-    add(site, "test_prints.py", "print('::error::expected by the test')\n")
+    add(site, "test_prints.py", "import sys\nprint('::error::expected by the test')\n"
+        "print('::warning::on the error stream', file=sys.stderr)\n")
     done = run(site)
     assert done.returncode == 0
     assert "::error::expected by the test" in done.stdout
     assert errors(done.stdout) == []
+    assert done.stderr == ""  # GitHub reads that stream too, so it is muted with the other
+
+
+def test_a_name_that_holds_a_command_is_refused(site):
+    add(site, "test_::error::x.py", "")
+    done = run(site)
+    assert done.returncode == 1
+    assert "Rename this file" in done.stdout
 
 
 @pytest.mark.parametrize("tests", [GLOB, "", "none/*.py"])
