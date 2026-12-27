@@ -263,6 +263,13 @@ def _lines(report):
     return sorted((p, f.line) for p, f in report.findings)
 
 
+def test_a_bare_x_next_to_a_transpose_names_the_matrix_macro():
+    findings, _ = lml.scan_file(["The estimate is $(X^\\top X)^{-1} X^\\top \\outvar$."])
+    assert len(findings) == 1
+    message = lml.format_message(("X",))
+    assert r"\Predvar" in message and r"\mX" in message
+
+
 def test_added_line_is_flagged_and_existing_line_is_not(repo):
     (repo / "a.qmd").write_text("Old line with $y$.\n")
     _commit(repo, "base")

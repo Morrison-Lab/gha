@@ -156,7 +156,7 @@ LATIN_SUGGESTIONS = {
     "y": r"\outvar if this is the outcome variable",
     "Y": r"\Outvar if this is the random outcome variable",
     "x": r"\predvar if this is the predictor variable",
-    "X": r"\Predvar if this is the random predictor variable",
+    "X": r"\Predvar if this is the random predictor variable, or \mX if this is the predictor matrix, as in X^\top X",
     "n": r"\nobs if this is the number of observations",
     "L": r"\loss if this is the loss function",
     "e": r"\euler (or \e{...} for a power) if this is Euler's number",

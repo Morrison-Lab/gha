@@ -33,7 +33,8 @@ The check flags, inside inline (`$...$`) and display (`$$...$$`,
 Each finding names the letters on the line.
 Where the macro library has a macro for the letter,
 the message suggests it:
-`y` for `\outvar`, `Y` for `\Outvar`, `x` for `\predvar`, `X` for `\Predvar`,
+`y` for `\outvar`, `Y` for `\Outvar`, `x` for `\predvar`,
+`X` for `\Predvar` (or `\mX` for the predictor matrix, as in `X^\top X`),
 `n` for `\nobs`, `L` for `\loss`,
 `\theta` for `\param`, `\beta` for `\regcoef`,
 `\varepsilon` for `\noise`, and `\mu` for `\mean`.
