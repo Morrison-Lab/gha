@@ -664,7 +664,7 @@
     "href": "reference/lint-changed-lines.html#before-a-push",
     "title": "lint-changed-lines.yml",
     "section": "Before a push",
-    "text": "Before a push\nWith no pull request yet, run the script itself from the root of your repository, with a clone of gha beside it:\nLINT_BASE=origin/main Rscript ../gha/lint-changed-lines/lint-changed-lines.R\nIt takes the changed lines from git, compared with the commit where your branch left LINT_BASE, and counts uncommitted edits to tracked files too. From a subfolder it stops with an error. It needs lintr, but neither gh nor a token (ai-config#4760).",
+    "text": "Before a push\nWith no pull request yet, run the script itself from the root of your repository, with a clone of gha beside it:\nLINT_BASE=origin/main Rscript ../gha/lint-changed-lines/lint-changed-lines.R\nIt takes the changed lines from git, compared with the commit where your branch left LINT_BASE, and counts uncommitted edits to tracked files too. From a subfolder it stops with an error. It needs lintr, but neither gh nor a token (ai-config#4760).\nIf your workflow sets lms-ref, CI lints with the lab’s lms package at that commit. To use the same linters without installing the package, clone psc, check out that commit, and name its lms folder in LINT_LMS_DIR:\nLINT_BASE=origin/main LINT_LMS_DIR=../psc/lms \\\n  LINT_FILE_PATTERN='[.]([Rr]|[Rr]md|[Qq]md)$' \\\n  Rscript ../gha/lint-changed-lines/lint-changed-lines.R\nThis needs the lintr, cyclocomp, rex, and xml2 packages.",
     "crumbs": [
       "Overview",
       "Reference",
