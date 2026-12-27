@@ -40,3 +40,27 @@ for script in lint-changed-files lint-changed-lines; do
   expect fail sub 'from the repository root' "$script"
 done
 echo "Both linters read LINT_BASE."
+
+# LINT_LMS_DIR: linters read from a source folder replace the default ones. The
+# stand-in package flags `banned()` alone, through a helper in another file.
+mkdir -p "$repo/../lms-$$/R"
+lms="$(cd "$repo/../lms-$$" && pwd)"
+trap 'rm -rf "$repo" "$lms"' EXIT
+printf 'banned_names <- function() c("banned" = "no")\n' > "$lms/R/zz-helper.R"
+cat > "$lms/R/default_linters.R" <<'EOF_R'
+default_linters <- function(nested_calls = FALSE) {
+  stopifnot(nested_calls)
+  lintr::linters_with_defaults(
+    defaults = list(),
+    lintr::undesirable_function_linter(fun = banned_names())
+  )
+}
+EOF_R
+export LINT_LMS_DIR="$lms"
+printf 'bad = 1\n' > "$repo/new.R"
+expect pass . 'No lints on changed' lint-changed-lines
+printf 'banned(1)\n' > "$repo/new.R"
+expect fail . 'new.R' lint-changed-lines
+export LINT_LMS_DIR="$repo/no-such-folder"
+expect fail . 'holds no R/ folder' lint-changed-lines
+echo "lint-changed-lines reads LINT_LMS_DIR."
