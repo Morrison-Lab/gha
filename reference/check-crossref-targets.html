@@ -1768,7 +1768,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Check that flags a Quarto crossref, such as <code>@exr-squares</code>, whose id nothing defines. Quarto prints such a crossref as <code>?@exr-squares</code> and goes on rendering, so the reader sees the broken label while the build stays green.</p>
+<p>Check that flags a Quarto crossref, such as <code>@exr-squares</code>, or a link, such as <code>[squares](#exr-squares)</code>, whose id nothing defines. Quarto prints such a crossref as <code>?@exr-squares</code> and goes on rendering, so the reader sees the broken label while the build stays green. A dead link looks like any other link, and a click on it goes nowhere.</p>
 <p>Flagged, in a homework document that no longer includes the exercise it cites:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>{{&lt; include ../exercises/_exr-squares-mod-four.qmd &gt;}}</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -1790,20 +1790,22 @@ cookieconsent.run({
 <p>An id is defined by:</p>
 <ul>
 <li>a <code>#id</code> in an attribute block, as in <code>::: {#exr-a}</code>, <code>## Title {#sec-a}</code>, <code>$$ ... $$ {#eq-a}</code>, or the attribute block after an image;</li>
-<li>a <code>label:</code> or <code>lst-label:</code> chunk option.</li>
+<li>a <code>label:</code> or <code>lst-label:</code> chunk option;</li>
+<li>an <code>aliases="def-old"</code> attribute, which lists a renamed div’s earlier ids for qwx’s cross-page-refs filter.</li>
 </ul>
 <p>A numbered subfigure, such as <code>@fig-a-2</code>, counts as defined when its chunk’s label, <code>fig-a</code>, is.</p>
 </section>
 <section id="what-it-does-not-flag" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
 <ul>
-<li>a crossref whose prefix is not in <code>prefixes</code>, such as a footnote;</li>
+<li>a crossref whose prefix is not in <code>prefixes</code>, such as a footnote, or a link to a heading’s automatic id;</li>
+<li>a link that names the page, such as <code>[squares](page.qmd#exr-squares)</code>, which <a href="../reference/check-quarto-links.html"><code>check-quarto-links</code></a> covers;</li>
 <li>a crossref to another lab site, such as <code>@mcs:def-function</code>, which <code>check-cross-site-links</code> covers;</li>
 <li>an email address;</li>
 <li>code, HTML comments, and front matter;</li>
 <li>a line with a comment <code>check-crossref-targets: allow: &lt;reason&gt;</code> on it or on the line before. The reason is required.</li>
 </ul>
-<p>Writers: when you move, rename, or drop an exercise or a figure, search the documents that include it for crossrefs to its id. Reviewers: the check cannot tell that a crossref names the right exercise, only that it names one that exists. Read the sentence around each crossref a pull request adds.</p>
+<p>Writers: when you move, rename, or drop an exercise or a figure, search the documents that include it for crossrefs and links to its id. Reviewers: the check cannot tell that a crossref or a link names the right exercise, only that it names one that exists. Read the sentence around each one a pull request adds.</p>
 </section>
 <section id="scope-of-a-run" class="level2">
 <h2 class="anchored" data-anchor-id="scope-of-a-run">Scope of a run</h2>
