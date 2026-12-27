@@ -3028,7 +3028,19 @@
     "href": "reference/check-equation-runs.html",
     "title": "check-equation-runs.yml",
     "section": "",
-    "text": "Diff-scoped, blocking check for psw’s rule, in its “One equals sign per line” section, that three or more equations listed one after another in a sentence go in a display, one equation on each row (Ezra, 2026-12-17). The motivating sentence was the solution to the recursion-tracing item of the prerequisite self-test in Morrison-Lab/csci201:\nThe reader has to pick each equation out of the prose, and cannot see that each one rewrites the one before. As an aligned display, one equation on each row, the chain reads top to bottom.\nThe check counts two kinds of equation:\n==, &lt;=, &gt;=, !=, and := are not equals signs. A span that holds a whole chain counts once. A run is a list of equations joined only by a comma, a semicolon, “and”, or “or”. Equations with other words between them, as in $a = 1$ gives $b = 2$, so $c = 3$, are an argument, not a list, and are not a run. A run is reported when it holds at least min-equations equations (3 by default) in one sentence.\nIt skips:\nEach list item is read on its own, so a bullet list of equations is not a run.",
+    "text": "Diff-scoped, blocking check for psw’s rule, in its “One equals sign per line” section, that three or more equations listed one after another in a sentence go in a display, one equation on each row (Ezra, 2026-12-17). The motivating sentence was the solution to the recursion-tracing item of the prerequisite self-test in Morrison-Lab/csci201:\nThe reader has to pick each equation out of the prose, and cannot see that each one rewrites the one before. As an aligned display, one equation on each row, the chain reads top to bottom.\nThe check counts two kinds of equation:\n==, &lt;=, &gt;=, !=, and := are not equals signs. A span that holds a whole chain counts once, and the check reports the chain itself as well. A run is a list of equations joined only by a comma, a semicolon, “and”, or “or”. Equations with other words between them, as in $a = 1$ gives $b = 2$, so $c = 3$, are an argument, not a list, and are not a run. A run is reported when it holds at least min-equations equations (3 by default) in one sentence.\nLooking for runs, it skips:\nEach list item is read on its own, so a bullet list of equations is not a run.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-equation-runs.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-equation-runs.html#chains",
+    "href": "reference/check-equation-runs.html#chains",
+    "title": "check-equation-runs.yml",
+    "section": "Chains",
+    "text": "Chains\nThe same rule asks for one equals sign on each row of math. The check also warns about a row that chains two or more, whether the math is inline or in a display:\n\n❌ $\\bar{x} = \\frac{6}{3} = 2$ in a sentence;\n❌ &= b = c \\\\ in an aligned display.\n\nIt counts only equals signs outside braces, parentheses, and brackets, so the index of \\sum_{i=1}^n and the event of \\Pr(X = x) do not count. A comma, a semicolon, \\quad, \\text{...}, or an implication ends a chain, and so does a column break in a cases or array row. So x = 1, \\quad y = 2 passes. \\eqdef and := do not count.\nSet chains: fail to block a chain, or chains: off not to look.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3040,7 +3052,7 @@
     "href": "reference/check-equation-runs.html#writer-instruction",
     "title": "check-equation-runs.yml",
     "section": "Writer instruction",
-    "text": "Writer instruction\nWhen a sentence lists three or more equations, set them as a display, one equation on each row. When each equation rewrites the result of the one before, write one aligned chain, so the reader sees each step under the last. Use a bullet list instead only when each equation needs words of its own, such as a case label or a reason.\nKeep the run in the sentence only when it is shown on purpose, such as a counter-example of this rule. Mark it with &lt;!-- check-equation-runs: allow: reason --&gt; on one of the sentence’s lines or on the line before its paragraph, and give the reason in words a reviewer can check.",
+    "text": "Writer instruction\nSet a chain of equalities as an aligned display, with one equality on each row and each row starting with &=. In a sentence, split a short chain into two statements instead, or keep only the ends that the sentence needs.\nWhen a sentence lists three or more equations, set them as a display, one equation on each row. When each equation rewrites the result of the one before, write one aligned chain, so the reader sees each step under the last. Use a bullet list instead only when each equation needs words of its own, such as a case label or a reason.\nKeep the run in the sentence only when it is shown on purpose, such as a counter-example of this rule. Mark it with &lt;!-- check-equation-runs: allow: reason --&gt; on one of the sentence’s lines or on the line before its paragraph, and give the reason in words a reviewer can check.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3052,7 +3064,7 @@
     "href": "reference/check-equation-runs.html#reviewer-instruction",
     "title": "check-equation-runs.yml",
     "section": "Reviewer instruction",
-    "text": "Reviewer instruction\nFor each flagged sentence, and for any run the check cannot see (equations written as plain text, or two runs of two), ask whether the equations connect. If each rewrites the one before, ask for an aligned chain. If each needs a label or a reason, ask for a bullet list. Accept an allow comment only when its reason says why the run must stay in the sentence. A reason such as “short” or “fine” is not enough.",
+    "text": "Reviewer instruction\nFor each flagged chain, ask for the aligned display unless the sentence needs only the first and last expressions.\nFor each flagged sentence, and for any run the check cannot see (equations written as plain text, or two runs of two), ask whether the equations connect. If each rewrites the one before, ask for an aligned chain. If each needs a label or a reason, ask for a bullet list. Accept an allow comment only when its reason says why the run must stay in the sentence. A reason such as “short” or “fine” is not enough.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3064,7 +3076,7 @@
     "href": "reference/check-equation-runs.html#measurements",
     "title": "check-equation-runs.yml",
     "section": "Measurements",
-    "text": "Measurements\nMeasured 2026-12-17 with whole-tree: true and the default globs and min-equations:\n\n\n\nRepository\nFindings\n\n\n\n\nMorrison-Lab/mcsg\n45\n\n\nMorrison-Lab/mcs\n15\n\n\nMorrison-Lab/csci201\n9\n\n\nMorrison-Lab/dsc\n7\n\n\nMorrison-Lab/ifp\n1\n\n\nMorrison-Lab/psw\n1\n\n\nMorrison-Lab/afl\n0\n\n\nMorrison-Lab/dsa\n0\n\n\n\n\nMost findings read by hand were real lists: the values of a function, the degrees of a graph’s vertices, the values of a recurrence, and set-up sentences such as “let $U = ...$, $A = ...$, and $B = ...$”. The psw finding is the counter-example of the rule.\n\nA few are judgment calls, such as “for $n = 1$, $n = 2$, and $n = 3$”, which reads well in a sentence. The check still blocks by default, because it reads only the lines a pull request adds: the writer displays the run, or marks a judgment call with an allow comment and its reason. Set fail: false to report warnings only.",
+    "text": "Measurements\nMeasured 2026-12-17 with whole-tree: true and the default globs and min-equations:\n\n\n\nRepository\nFindings\n\n\n\n\nMorrison-Lab/mcsg\n45\n\n\nMorrison-Lab/mcs\n15\n\n\nMorrison-Lab/csci201\n9\n\n\nMorrison-Lab/dsc\n7\n\n\nMorrison-Lab/ifp\n1\n\n\nMorrison-Lab/psw\n1\n\n\nMorrison-Lab/afl\n0\n\n\nMorrison-Lab/dsa\n0\n\n\n\n\nMost findings read by hand were real lists: the values of a function, the degrees of a graph’s vertices, the values of a recurrence, and set-up sentences such as “let $U = ...$, $A = ...$, and $B = ...$”. The psw finding is the counter-example of the rule.\n\nA few are judgment calls, such as “for $n = 1$, $n = 2$, and $n = 3$”, which reads well in a sentence. The check still blocks by default, because it reads only the lines a pull request adds: the writer displays the run, or marks a judgment call with an allow comment and its reason. Set fail: false to report warnings only.\nThe chains were measured on 2026-12-27, also with whole-tree: true:\n\n\n\nRepository\nChains\n\n\n\n\nMorrison-Lab/mcs\n144\n\n\nMorrison-Lab/lds\n123\n\n\nMorrison-Lab/pds\n88\n\n\nMorrison-Lab/sds\n43\n\n\nMorrison-Lab/mds\n20\n\n\nMorrison-Lab/psw\n5\n\n\n\nA sample of 85 of them was read by hand, and every one was a real chain. Those in psw are the rule’s own examples.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3076,7 +3088,7 @@
     "href": "reference/check-equation-runs.html#scope",
     "title": "check-equation-runs.yml",
     "section": "Scope",
-    "text": "Scope\nA sentence is reported when the pull request adds one of its lines. The whole file is parsed, since a sentence can open on a line above the one that changed. An added line whose exact text was also deleted in the same diff counts as moved rather than new. With no base to diff against, the check skips instead of scanning the whole tree, so existing runs are displayed when someone edits them anyway.",
+    "text": "Scope\nA sentence or a row of math is reported when the pull request adds one of its lines. The whole file is parsed, since a sentence can open on a line above the one that changed. An added line whose exact text was also deleted in the same diff counts as moved rather than new. With no base to diff against, the check skips instead of scanning the whole tree, so existing runs are displayed when someone edits them anyway.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -3088,7 +3100,7 @@
     "href": "reference/check-equation-runs.html#inputs",
     "title": "check-equation-runs.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nmin-equations\n3\nFewest equations in a run that is reported; at least 2\n\n\nfail\ntrue\nFail on a finding; false reports warnings only\n\n\nwhole-tree\nfalse\nCheck every line, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nmin-equations\n3\nFewest equations in a run that is reported; at least 2\n\n\nchains\nwarn\nA row of math with two or more equals signs: warn, fail, or off\n\n\nfail\ntrue\nFail on a finding; false reports warnings only\n\n\nwhole-tree\nfalse\nCheck every line, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
     "crumbs": [
       "Overview",
       "Reference",

@@ -1700,7 +1700,8 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#writer-instruction" id="toc-writer-instruction" class="nav-link active" data-scroll-target="#writer-instruction">Writer instruction</a></li>
+  <li><a href="#chains" id="toc-chains" class="nav-link active" data-scroll-target="#chains">Chains</a></li>
+  <li><a href="#writer-instruction" id="toc-writer-instruction" class="nav-link" data-scroll-target="#writer-instruction">Writer instruction</a></li>
   <li><a href="#reviewer-instruction" id="toc-reviewer-instruction" class="nav-link" data-scroll-target="#reviewer-instruction">Reviewer instruction</a></li>
   <li><a href="#measurements" id="toc-measurements" class="nav-link" data-scroll-target="#measurements">Measurements</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
@@ -1742,21 +1743,33 @@ cookieconsent.run({
 <li>an inline math span holding an equals sign;</li>
 <li>a code span holding an equals sign with a space on each side.</li>
 </ul>
-<p><code>==</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>!=</code>, and <code>:=</code> are not equals signs. A span that holds a whole chain counts once. A run is a list of equations joined only by a comma, a semicolon, “and”, or “or”. Equations with other words between them, as in <code>$a = 1$ gives $b = 2$, so $c = 3$</code>, are an argument, not a list, and are not a run. A run is reported when it holds at least <code>min-equations</code> equations (3 by default) in one sentence.</p>
-<p>It skips:</p>
+<p><code>==</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>!=</code>, and <code>:=</code> are not equals signs. A span that holds a whole chain counts once, and the check reports the chain itself as well. A run is a list of equations joined only by a comma, a semicolon, “and”, or “or”. Equations with other words between them, as in <code>$a = 1$ gives $b = 2$, so $c = 3$</code>, are an argument, not a list, and are not a run. A run is reported when it holds at least <code>min-equations</code> equations (3 by default) in one sentence.</p>
+<p>Looking for runs, it skips:</p>
 <ul>
 <li>code fences and display math;</li>
 <li>HTML comments, including ones that span lines;</li>
 <li>front matter, headings, tables, and div fences.</li>
 </ul>
 <p>Each list item is read on its own, so a bullet list of equations is not a run.</p>
+<section id="chains" class="level2">
+<h2 class="anchored" data-anchor-id="chains">Chains</h2>
+<p>The same rule asks for one equals sign on each row of math. The check also warns about a row that chains two or more, whether the math is inline or in a display:</p>
+<ul>
+<li>❌ <code>$\bar{x} = \frac{6}{3} = 2$</code> in a sentence;</li>
+<li>❌ <code>&amp;= b = c \\</code> in an aligned display.</li>
+</ul>
+<p>It counts only equals signs outside braces, parentheses, and brackets, so the index of <code>\sum_{i=1}^n</code> and the event of <code>\Pr(X = x)</code> do not count. A comma, a semicolon, <code>\quad</code>, <code>\text{...}</code>, or an implication ends a chain, and so does a column break in a <code>cases</code> or <code>array</code> row. So <code>x = 1, \quad y = 2</code> passes. <code>\eqdef</code> and <code>:=</code> do not count.</p>
+<p>Set <code>chains: fail</code> to block a chain, or <code>chains: off</code> not to look.</p>
+</section>
 <section id="writer-instruction" class="level2">
 <h2 class="anchored" data-anchor-id="writer-instruction">Writer instruction</h2>
+<p>Set a chain of equalities as an aligned display, with one equality on each row and each row starting with <code>&amp;=</code>. In a sentence, split a short chain into two statements instead, or keep only the ends that the sentence needs.</p>
 <p>When a sentence lists three or more equations, set them as a display, one equation on each row. When each equation rewrites the result of the one before, write one aligned chain, so the reader sees each step under the last. Use a bullet list instead only when each equation needs words of its own, such as a case label or a reason.</p>
 <p>Keep the run in the sentence only when it is shown on purpose, such as a counter-example of this rule. Mark it with <code>&lt;!-- check-equation-runs: allow: reason --&gt;</code> on one of the sentence’s lines or on the line before its paragraph, and give the reason in words a reviewer can check.</p>
 </section>
 <section id="reviewer-instruction" class="level2">
 <h2 class="anchored" data-anchor-id="reviewer-instruction">Reviewer instruction</h2>
+<p>For each flagged chain, ask for the aligned display unless the sentence needs only the first and last expressions.</p>
 <p>For each flagged sentence, and for any run the check cannot see (equations written as plain text, or two runs of two), ask whether the equations connect. If each rewrites the one before, ask for an aligned chain. If each needs a label or a reason, ask for a bullet list. Accept an allow comment only when its reason says why the run must stay in the sentence. A reason such as “short” or “fine” is not enough.</p>
 </section>
 <section id="measurements" class="level2">
@@ -1808,10 +1821,46 @@ cookieconsent.run({
 <p>Most findings read by hand were real lists: the values of a function, the degrees of a graph’s vertices, the values of a recurrence, and set-up sentences such as “let <code>$U = ...$</code>, <code>$A = ...$</code>, and <code>$B = ...$</code>”. The psw finding is the counter-example of the rule.</p>
 <!-- check-equation-runs: allow: quoted finding -->
 <p>A few are judgment calls, such as “for <code>$n = 1$</code>, <code>$n = 2$</code>, and <code>$n = 3$</code>”, which reads well in a sentence. The check still blocks by default, because it reads only the lines a pull request adds: the writer displays the run, or marks a judgment call with an allow comment and its reason. Set <code>fail: false</code> to report warnings only.</p>
+<p>The chains were measured on 2026-12-27, also with <code>whole-tree: true</code>:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Repository</th>
+<th>Chains</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Morrison-Lab/mcs</td>
+<td>144</td>
+</tr>
+<tr class="even">
+<td>Morrison-Lab/lds</td>
+<td>123</td>
+</tr>
+<tr class="odd">
+<td>Morrison-Lab/pds</td>
+<td>88</td>
+</tr>
+<tr class="even">
+<td>Morrison-Lab/sds</td>
+<td>43</td>
+</tr>
+<tr class="odd">
+<td>Morrison-Lab/mds</td>
+<td>20</td>
+</tr>
+<tr class="even">
+<td>Morrison-Lab/psw</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
+<p>A sample of 85 of them was read by hand, and every one was a real chain. Those in psw are the rule’s own examples.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>A sentence is reported when the pull request adds one of its lines. The whole file is parsed, since a sentence can open on a line above the one that changed. An added line whose exact text was also deleted in the same diff counts as moved rather than new. With no base to diff against, the check skips instead of scanning the whole tree, so existing runs are displayed when someone edits them anyway.</p>
+<p>A sentence or a row of math is reported when the pull request adds one of its lines. The whole file is parsed, since a sentence can open on a line above the one that changed. An added line whose exact text was also deleted in the same diff counts as moved rather than new. With no base to diff against, the check skips instead of scanning the whole tree, so existing runs are displayed when someone edits them anyway.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1845,21 +1894,26 @@ cookieconsent.run({
 <td>Fewest equations in a run that is reported; at least 2</td>
 </tr>
 <tr class="even">
+<td><code>chains</code></td>
+<td><code>warn</code></td>
+<td>A row of math with two or more equals signs: <code>warn</code>, <code>fail</code>, or <code>off</code></td>
+</tr>
+<tr class="odd">
 <td><code>fail</code></td>
 <td><code>true</code></td>
 <td>Fail on a finding; <code>false</code> reports warnings only</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Check every line, to measure a corpus</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
 <td>Runner label; a self-hosted label only for a private repository</td>
