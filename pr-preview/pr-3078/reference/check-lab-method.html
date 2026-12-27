@@ -1748,7 +1748,7 @@ cookieconsent.run({
    
   <ul>
   <li><a href="#what-the-check-reads" id="toc-what-the-check-reads" class="nav-link active" data-scroll-target="#what-the-check-reads">What the check reads</a></li>
-  <li><a href="#what-it-misses" id="toc-what-it-misses" class="nav-link" data-scroll-target="#what-it-misses">What it misses</a></li>
+  <li><a href="#what-it-gets-wrong" id="toc-what-it-gets-wrong" class="nav-link" data-scroll-target="#what-it-gets-wrong">What it gets wrong</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1780,27 +1780,27 @@ cookieconsent.run({
 
 
 <p>Diff-scoped, warn-only check that flags a lab section whose exercises never use the method its heading names. A lab section’s exercises apply the method in its heading (Ezra, 2026-11-12; psw’s rule <a href="https://morrison-lab.github.io/psw/chapters/teaching-code.html#write-labs-for-both-languages-and-any-computer">Write labs for both languages and any computer</a>). A lab section on discriminant analysis has the reader fit and interpret a discriminant analysis model, after any data loading and exploration.</p>
-<p>A lab page is a tracked file that the <code>pages</code> pathspecs match (default <code>*-lab.qmd</code>). Its content is the page with each <code>{{&lt; include &gt;}}</code> expanded in place, transitively, so a section split across subfiles reads as one. An include target resolves against the lab page’s directory, and then against the including file’s directory. An escaped include (<code>{{&lt; include ... &gt;}}</code>) is not followed.</p>
+<p>A lab page is a tracked file that the <code>pages</code> pathspecs match (default <code>*-lab.qmd</code>). Its content is the page with each <code>{{&lt; include &gt;}}</code> expanded in place, transitively, so a section split across subfiles reads as one. An include target resolves as Quarto resolves it: against the lab page’s directory or an ancestor, and from the repository root when it starts with <code>/</code>. An escaped include (<code>{{&lt; include ... &gt;}}</code>) is not followed.</p>
 <section id="what-the-check-reads" class="level2">
 <h2 class="anchored" data-anchor-id="what-the-check-reads">What the check reads</h2>
-<p>A section runs from a heading to the next heading of the same or a higher level, so a heading’s section holds its subsections. Its exercises are the divs whose id has one of the <code>prefixes</code> (default <code>exr</code>), with the code chunks inside them.</p>
-<p>The heading names a method through its content words: the words left once the stop words are dropped. The stop words are the lab’s own vocabulary (lab, exercise, practice), the steps that come before a method (data, load, explore, clean), and the verbs of working with any model (fit, plot, interpret, compute). A heading with no content word names no method and is skipped, as “Load and explore the data” is. Add words with <code>stopwords</code>.</p>
+<p>A section runs from a heading to the next heading of the same or a higher level, so a heading’s section holds its subsections. A subsection that names a method answers for its own exercises, so “Classification” is not flagged when its “LDA” and “KNN” subsections each use their method. Its exercises are the divs whose id has one of the <code>prefixes</code> (default <code>exr</code>), with the code chunks and the title heading inside them. Front matter and HTML comments are not read.</p>
+<p>The heading names a method through its content words: the words left once the stop words are dropped. The stop words are the lab’s own vocabulary (lab, exercise), the steps before a method (data, load, explore), and the verbs of working with any model (fit, plot, interpret). A heading with no content word names no method and is skipped, as “Load the data” is. Add words with <code>stopwords</code>.</p>
 <p>A section that holds an exercise is flagged when none of the exercises holds a word that starts like one of the heading’s content words. “Starts like” drops up to three trailing letters from a word of five letters or more, so “clustering” matches “cluster” and “regression” matches “regress”. Code counts, so <code>lda(</code> and <code>fit_lda</code> match a heading about LDA.</p>
 </section>
-<section id="what-it-misses" class="level2">
-<h2 class="anchored" data-anchor-id="what-it-misses">What it misses</h2>
-<p>The mapping from a heading to a method is a heuristic, so the check prefers a miss to a wrong warning:</p>
+<section id="what-it-gets-wrong" class="level2">
+<h2 class="anchored" data-anchor-id="what-it-gets-wrong">What it gets wrong</h2>
+<p>The mapping from a heading to a method is a heuristic, with two failure modes:</p>
 <ul>
-<li>a function whose name shares no word with the heading, such as <code>prcomp</code> under “Principal components”;</li>
-<li>a heading word common enough to appear in any exercise.</li>
+<li>a wrong warning, when a function’s name shares no word with the heading, such as <code>prcomp</code> under “Principal components”;</li>
+<li>a miss, when a heading word is common enough to appear in any exercise.</li>
 </ul>
-<p>The first kind raises a wrong warning, since the section does use its method. Name the method’s other words in <code>terms</code>, one <code>phrase: term, term</code> line per heading, as in <code>principal component: prcomp, pca</code>.</p>
+<p>Name the method’s other words in <code>terms</code>, one <code>phrase: term, term</code> line per heading, as in <code>principal component: prcomp, pca</code>, to remove the first kind.</p>
 <p>A section is exempt when its heading line, or one of the three lines after it, holds <code>&lt;!-- lab-method-ok: reason --&gt;</code> with a non-empty reason. The search stops at the next heading or div opener. Use <code>paths-ignore</code> to exempt whole paths, such as an outtakes directory.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>Only a section whose heading line, or a line of one of its exercises, is added by a pull request is reported, so the sections that already miss their method are not reflagged on every PR. A moved line is not new.</p>
-<p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every lab page on purpose, which lists the sections that miss their method. Every run prints how many lab pages, files, and sections it examined.</p>
+<p>With no <code>base-ref</code>, the check skips and says so in the log, and when the diff cannot be computed, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every lab page on purpose, which lists the sections that miss their method. Every run prints how many lab pages, files, and sections it examined.</p>
 <p>The check is warn-only by default, because the heading-to-method mapping has not been measured over the notes repositories (<a href="https://github.com/Morrison-Lab/gha/issues/2687">#2687</a>). A warning annotation still fails a repository’s annotation gate, so set <code>fail: true</code> only after a whole-tree run shows the hits are real.</p>
 </section>
 <section id="inputs" class="level2">
