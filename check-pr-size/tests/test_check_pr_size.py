@@ -1,5 +1,7 @@
 """Tests for check-pr-size (gha#1188). Fixture repos are built in tmp_path."""
+import hashlib
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -123,6 +125,46 @@ def test_linguist_generated_paths_are_not_counted(tmp_path, attr, counted):
     else:
         assert code == 0
         assert "1 file(s), 10 changed line(s)" in out
+
+
+def _synced_repo(tmp_path, manifest=".github/site-scaffolding.json", edit=False,
+                 source_repo="Morrison-Lab/gha"):
+    """A first refresh of a site's shared files, as in cie#122 (gha#3032)."""
+    copy = "".join(f"line {i}\n" for i in range(500))
+    entry = {"path": "dependency-graph.js", "sha256": hashlib.sha256(copy.encode()).hexdigest()}
+    if source_repo:
+        entry["source_repo"] = source_repo
+    (tmp_path / manifest).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / manifest).write_text(json.dumps({"files": [entry]}, indent=2) + "\n")
+    repo = make_repo(tmp_path, {"dependency-graph.js": 500, "x.qmd": 10})
+    if edit:
+        (repo / "dependency-graph.js").write_text(copy + "edited here\n")
+        git(repo, "commit", "-q", "-a", "--amend", "-m", "change")
+    return repo
+
+
+@pytest.mark.parametrize("manifest", [".github/site-scaffolding.json",
+                                      "shared/vendored/MANIFEST.json"])
+def test_synced_copies_are_not_counted(tmp_path, manifest):
+    code, out = run(_synced_repo(tmp_path, manifest))
+    assert code == 0
+    assert "1 file(s), 10 changed line(s)" in out
+
+
+def test_a_synced_copy_edited_here_counts(tmp_path):
+    code, out = run(_synced_repo(tmp_path, edit=True))
+    assert code == 1
+    assert "511 lines changed (cap 300)" in out
+
+
+def test_json_that_is_no_sync_manifest_exempts_nothing(tmp_path):
+    assert run(_synced_repo(tmp_path, source_repo=None))[0] == 1
+
+
+@pytest.mark.parametrize("text", ["", "[1]", "{}", '{"files": ["a.js"]}', '{"files": {"a": 1}}'])
+def test_manifest_entries_ignores_other_json(tmp_path, text):
+    (tmp_path / "x.json").write_text(text)
+    assert cps.manifest_entries(tmp_path / "x.json") == []
 
 
 def test_new_figure_subfile_lines_are_free_but_files_count(tmp_path):

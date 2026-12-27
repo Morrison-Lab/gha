@@ -15,7 +15,9 @@ Env (all optional except where noted):
 The lines (not the files) of a newly added `_fig-*` subfile are not counted
 (ai-config#4928), and neither is a path `.gitattributes` marks
 `linguist-generated` (gha#1959), nor a file the PR deletes whole whose path
-`.gitignore` ignores, such as untracked render output (gha#2522).
+`.gitignore` ignores, such as untracked render output (gha#2522), nor a file
+that sync-shared-fragments.yml copied in, while its hash matches the manifest
+(gha#3032).
   PRS_EXEMPT        'true' when the PR carries the exemption label
   PRS_PR_BODY       the PR description (read again from the API when
                     PR_BODY_TOKEN is set, check-common/prbody.py); one
@@ -35,6 +37,8 @@ macro renamed across many files. The check prints the map.
   PRS_FAIL          'false' to warn instead of block (default true)
 """
 import difflib
+import hashlib
+import json
 import os
 import re
 import subprocess
@@ -370,6 +374,47 @@ def generated_paths(paths):
     return frozenset(f[i] for i in range(0, len(f) - 2, 3) if f[i + 2] in ("set", "true"))
 
 
+def manifest_entries(path):
+    """The entries of a sync-shared-fragments manifest, or [] for another JSON file."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    entries = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return []
+    keys = ("path", "sha256", "source_repo")
+    return [e for e in entries
+            if isinstance(e, dict) and all(isinstance(e.get(k), str) for k in keys)]
+
+
+def synced_copies(changed):
+    """The changed files that sync-shared-fragments.yml copied in, and its manifests.
+
+    Such a file is written and reviewed in the repository that owns it. The
+    manifest that names it may be any tracked JSON file. A copy whose hash
+    differs from the manifest was edited here, so it counts (gha#3032).
+    """
+    manifests = diffscope.git_paths(["ls-files", "--", "*.json"]) or []
+    found = set()
+    for manifest in manifests:
+        entries = manifest_entries(manifest)
+        if entries:
+            found.add(manifest)
+        for entry in entries:
+            if entry["path"] not in changed:
+                continue
+            try:
+                with open(entry["path"], "rb") as handle:
+                    digest = hashlib.sha256(handle.read()).hexdigest()
+            except OSError:
+                continue
+            if digest == entry["sha256"]:
+                found.add(entry["path"])
+    return frozenset(found)
+
+
 def ignored_deletions(base):
     """Paths the diff deletes whole that `.gitignore` now ignores.
 
@@ -417,7 +462,8 @@ def main():
     patterns = BUILTIN_IGNORE + diffscope.split_list(os.environ.get("PRS_PATHS_IGNORE", ""))
     regexes = diffscope.compile_ignores(patterns)
     # A deleted file that is now git-ignored counts as neither a file nor lines.
-    generated = generated_paths([p for p, _ in rows]) | ignored_deletions(base)
+    changed = [p for p, _ in rows]
+    generated = generated_paths(changed) | ignored_deletions(base) | synced_copies(changed)
     rows = [(p, n) for p, n in rows if p not in generated]
     diff = substitution_diff(base)
     texts = None if diff is None else changed_texts(diff)
