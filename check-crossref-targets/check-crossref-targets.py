@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 """
-Flag a crossref, such as ``@exr-squares``, whose id nothing defines.
+Flag a crossref, such as ``@exr-squares``, or a link, such as
+``[squares](#exr-squares)``, whose id nothing defines.
 
 Quarto prints a crossref it cannot resolve as ``?@exr-squares`` and goes on
 rendering, so the reader sees the broken label and the build stays green
-(Morrison-Lab/mcsg#288, csci201g#452). Two scopes:
+(Morrison-Lab/mcsg#288, csci201g#452). It says nothing at all about a dead
+``](#exr-squares)``, which a click leaves where it is (gha#1273). Two scopes:
 
 - ``document`` (for repositories of standalone documents, such as homework
   and exams): the id must be defined in the same document, that is in the
@@ -24,8 +26,11 @@ An id is defined by a ``#id`` in an attribute block (``::: {#exr-x}``,
 ``## Title {#sec-x}``, ``$$ ... $$ {#eq-x}``, ``![](a.png){#fig-x}``) or by a
 ``label:`` or ``lst-label:`` chunk option. A numbered subfigure id
 (``fig-x-2``) counts as defined when its chunk's label (``fig-x``) is.
-Only crossrefs with one of the ``prefixes`` count,
-so ``@mcs:def-x`` (another site) and an email address do not.
+An ``aliases="def-old"`` attribute defines the ids it lists, as qwx's
+cross-page-refs filter reads it.
+Only crossrefs and links with one of the ``prefixes`` count,
+so ``@mcs:def-x`` (another site), an email address, and a link to a heading's
+automatic id do not.
 
 - **Diff-scoped by default.** The check reads the tree at HEAD and at the
   merge base, and reports the findings the base lacks, matched by document,
@@ -76,24 +81,26 @@ ID_CHARS = r"[\w:.-]*\w"
 ALLOW_RE = re.compile(r"<!--\s*check-crossref-targets:\s*allow:\s*[^\s>-][^>]*-->")
 FRONT_MATTER_RE = re.compile(r"^---\s*$")
 SUBFIGURE_RE = re.compile(r"^(.+)-\d+$")
+ALIASES_RE = re.compile(r"\{[^{}]*?\baliases=[\"']([^\"']*)[\"']")
 # Folders a site scan never reads: build output, caches, and hidden folders.
 SKIP_DIRS = {"_site", "_freeze", "node_modules", "site_libs"}
 
 
 class Finding(NamedTuple):
-    """A crossref whose id nothing defines."""
+    """A crossref or a link whose id nothing defines."""
 
     document: str
     source: str
     line: int
     id: str
     text: str
+    is_link: bool
 
 
 def patterns(prefixes: List[str]) -> Tuple["re.Pattern[str]", "re.Pattern[str]", "re.Pattern[str]"]:
-    """The regexes for a crossref, an attribute-block id, and a chunk label."""
+    """The regexes for a crossref or a link, an attribute-block id, and a chunk label."""
     alt = "|".join(re.escape(p) for p in prefixes)
-    ref = re.compile(r"(?<![\w@.\\/])@((?:%s)-%s)" % (alt, ID_CHARS))
+    ref = re.compile(r"(?:(?<![\w@.\\/])@|(?P<link>\]\(#))(?P<id>(?:%s)-%s)" % (alt, ID_CHARS))
     attr = re.compile(r"\{[^{}]*?#((?:%s)-%s)" % (alt, ID_CHARS))
     label = re.compile(r"^\s*(?:#\||%%\||//\|)\s*(?:lst-)?label:\s*[\"']?((?:%s)-%s)" % (alt, ID_CHARS))
     return ref, attr, label
@@ -107,14 +114,14 @@ class Reader:
         self.ref, self.attr, self.label = ref, attr, label
 
     def scan(self, lines: Iterator[Tuple[str, Path, int]]
-             ) -> Tuple[Set[str], List[Tuple[str, Path, int, str]]]:
-        """The ids the lines define, and each (id, source, line, text) they cite.
+             ) -> Tuple[Set[str], List[Tuple[str, Path, int, str, bool]]]:
+        """The ids the lines define, and each (id, source, line, text, is a link) they cite.
 
         The front matter is the ``---`` block on a file's first line; each file
         an include brings in may open with one, and Quarto drops it.
         """
         defined: Set[str] = set()
-        cited: List[Tuple[str, Path, int, str]] = []
+        cited: List[Tuple[str, Path, int, str, bool]] = []
         fence = ""
         in_comment = False
         front: Optional[Path] = None  # the file whose front matter is open
@@ -145,9 +152,10 @@ class Reader:
             allowed_next = bool(ALLOW_RE.search(raw))
             masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
             defined.update(m.group(1) for m in self.attr.finditer(masked))
+            defined.update(id_ for m in ALIASES_RE.finditer(masked) for id_ in m.group(1).split())
             if allowed:
                 continue
-            cited.extend((m.group(1), source, number, raw.strip())
+            cited.extend((m["id"], source, number, raw.strip(), bool(m["link"]))
                          for m in self.ref.finditer(masked))
         return defined, cited
 
@@ -194,8 +202,8 @@ def tree_findings(root: Path, names: List[str], scope: str, reader: Reader) -> L
     found: List[Finding] = []
     for name, (defined, cited) in pages.items():
         known = everywhere if scope == "site" else defined
-        found.extend(Finding(name, rel(source), number, id_, text)
-                     for id_, source, number, text in cited if not resolves(id_, known))
+        found.extend(Finding(name, rel(source), number, id_, text, is_link)
+                     for id_, source, number, text, is_link in cited if not resolves(id_, known))
     return found
 
 
@@ -221,19 +229,21 @@ def documents(names: Optional[List[str]], globs: List[str], ignores: List["re.Pa
 
 
 def report(findings: List[Finding], scope: str, fail: bool) -> None:
-    """Print one annotation for each crossref line, naming the documents it dangles in."""
-    by_line: Dict[Tuple[str, int, str], List[str]] = {}
+    """Print one annotation for each crossref or link, naming the documents it dangles in."""
+    by_line: Dict[Tuple[str, int, str, bool], List[str]] = {}
     for f in findings:
-        by_line.setdefault((f.source, f.line, f.id), []).append(f.document)
+        by_line.setdefault((f.source, f.line, f.id, f.is_link), []).append(f.document)
     severity = "error" if fail else "warning"
     where = ("in the same document, a page or a file it includes" if scope == "document"
              else "in any .qmd or .md file of the repository")
-    for (source, line, id_), docs in sorted(by_line.items()):
+    for (source, line, id_, is_link), docs in sorted(by_line.items()):
         named = ", ".join(sorted(set(docs)))
+        cited = f"](#{id_})" if is_link else f"@{id_}"
+        effect = "the link goes nowhere" if is_link else f"Quarto prints ?@{id_}"
         print(f"::{severity} file={diffscope.escape_property(source)},line={line}::"
-              f"@{id_} names an id that nothing defines {where} (in {named}), so Quarto "
-              f"prints ?@{id_}. Define it, include the file that does, or drop the "
-              "crossref. Mark a deliberate use with "
+              f"{cited} names an id that nothing defines {where} (in {named}), so {effect}. "
+              "Define it, include the file that does, or drop the "
+              f"{'link' if is_link else 'crossref'}. Mark a deliberate use with "
               "<!-- check-crossref-targets: allow: <reason> -->.")
 
 
@@ -277,7 +287,7 @@ def main() -> int:
     span = "whole tree" if whole_tree else f"findings the merge base of {base_ref} does not have"
     print(f"Read {len(docs_now)} document(s) in {scope} scope ({span}).")
     if not findings:
-        print("Every crossref names an id that is defined.")
+        print("Every crossref and link names an id that is defined.")
         return 0
     report(findings, scope, fail)
     print(f"\n{len(findings)} finding(s).")
