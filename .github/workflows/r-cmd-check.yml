@@ -301,7 +301,7 @@ jobs:
 
       - name: Set up Pandoc
         if: inputs.setup-pandoc
-        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
 
       - name: Set up Julia
         if: inputs.setup-julia
@@ -357,13 +357,13 @@ jobs:
         uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b  # v2.2.0
 
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         with:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
 
       - name: Set up R dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         with:
           working-directory: ${{ inputs.path }}
           extra-packages: |
@@ -381,7 +381,7 @@ jobs:
             -e "using Pkg; Pkg.instantiate(); Pkg.precompile()"
 
       - name: Check
-        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/check-r-package@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         env:
           NOT_CRAN: ${{ inputs.not-cran && 'true' || '' }}
         with:
@@ -462,7 +462,7 @@ jobs:
 
       - name: Set up Pandoc
         if: inputs.setup-pandoc
-        uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
 
       - name: Set up Julia
         if: inputs.setup-julia
@@ -499,10 +499,10 @@ jobs:
         uses: Morrison-Lab/gha/.github/actions/install-quarto@v3
 
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
 
       - name: Set up R dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         with:
           working-directory: ${{ inputs.path }}
           dependencies: '"hard"'
@@ -529,7 +529,7 @@ jobs:
             -e "using Pkg; Pkg.instantiate(); Pkg.precompile()"
 
       - name: Check
-        uses: r-lib/actions/check-r-package@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/check-r-package@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         env:
           NOT_CRAN: ${{ inputs.not-cran && 'true' || '' }}
         with:

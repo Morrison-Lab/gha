@@ -354,7 +354,7 @@ jobs:
         run: bash scripts/pick-apt-mirror.sh
       # install-cluster-r-packages.R's tests run the script itself.
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
       - name: Run redirect-stubs tests
         env:
           REQUIRE_RSCRIPT: '1'
@@ -725,9 +725,9 @@ jobs:
       - name: Pick a fast apt mirror
         run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
       - name: Set up R dependencies for ghatools
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         env:
           GITHUB_PAT: ${{ github.token }}
         with:
@@ -755,7 +755,7 @@ jobs:
       - name: Pick a fast apt mirror
         run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
       - name: Install lintr from CRAN
         shell: bash
         run: |
@@ -4384,7 +4384,7 @@ jobs:
       - name: Pick a fast apt mirror
         run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
       # version-check.yml's live-label exemption cannot be exercised end to
       # end here --- it needs a live pull_request event and a labelled PR ---
       # so its contract is asserted against the YAML instead, the same way
@@ -5983,7 +5983,7 @@ jobs:
         run: bash scripts/pick-apt-mirror.sh
       # test_prefer_posit_binaries.py asks R which repository it uses.
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
       - name: Run the changed-chapters unit tests
         shell: bash
         # PyYAML is for test_action_wiring.py, which parses the composite and

@@ -121,7 +121,7 @@ jobs:
 
       - name: Fetch PR branch
         if: inputs.pr-mode
-        uses: r-lib/actions/pr-fetch@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/pr-fetch@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         with:
           repo-token: ${{ github.token }}
 
@@ -207,7 +207,7 @@ jobs:
 
       - name: Set up R
         if: ${{ steps.toolchain.outputs.preinstalled != 'true' }}
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
 
       - name: Keep renv from activating (preinstalled R)
         if: steps.toolchain.outputs.preinstalled == 'true'
@@ -236,7 +236,7 @@ jobs:
 
       - name: Set up R dependencies
         if: ${{ steps.toolchain.outputs.preinstalled != 'true' }}
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         with:
           extra-packages: ${{ inputs.extra-packages }}
           needs: ${{ inputs.needs }}
@@ -342,7 +342,7 @@ jobs:
 
       - name: Fetch PR branch
         if: inputs.pr-mode
-        uses: r-lib/actions/pr-fetch@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05  # v2.14.0
+        uses: r-lib/actions/pr-fetch@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
         with:
           repo-token: ${{ github.token }}
 
