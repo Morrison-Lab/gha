@@ -16,8 +16,8 @@ A new test file is picked up by its name.
 
 - When a test exits non-zero, the job fails and names the file.
   The other tests still run.
-- When no file matches, the job fails,
-  because a run that tested nothing proves nothing.
+- When a glob matches no file, the job fails.
+  Otherwise a renamed folder would drop its tests with nothing red.
 - A test may print a line such as `::error::` on purpose.
   It shows in the log and makes no annotation on the pull request.
 
@@ -28,8 +28,8 @@ For a `pytest` suite, use a workflow of your own.
 
 | Input            | Type    | Default                   | Description |
 | ---------------- | ------- | ------------------------- | ----------- |
-| `tests`          | string  | `'tools/tests/test_*.py'` | Space-separated globs of the test files to run, from the repository root. |
-| `packages`       | string  | `'pyyaml==6.0.5'`         | Space-separated Python packages to install first. Empty installs none. |
+| `tests`          | string  | `'tools/tests/test_*.py'` | Globs of the test files to run, from the repository root, separated by spaces or line breaks. `**` matches folders at any depth. |
+| `packages`       | string  | `'pyyaml==6.0.5'`         | Python packages to install first, separated by spaces or line breaks. Empty installs none. |
 | `quarto`         | boolean | `false`                   | Install Quarto first, for a test that runs `quarto` or its Pandoc. |
 | `python-version` | string  | `'3.x'`                   | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -60,12 +60,12 @@ on:
       - main
     paths:
       - 'tools/**'
-      - '*.lua'
+      - '**.lua'
       - '.github/workflows/test-tools.yml'
   pull_request:
     paths:
       - 'tools/**'
-      - '*.lua'
+      - '**.lua'
       - '.github/workflows/test-tools.yml'
   workflow_dispatch:
 

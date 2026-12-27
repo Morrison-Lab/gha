@@ -2,15 +2,18 @@ name: Test tools
 description: >-
   Runs a repository's self-tests for its own scripts and filters: every file
   that matches `tests`, with `python3`, from the repository root (gha#3075).
-  Fails when a test fails, after running the rest, and when no file matches.
+  Fails when a test fails, after running the rest, and when a glob matches
+  no file.
 inputs:
   tests:
     description: >-
-      Space-separated globs of the test files to run, from the repository root.
+      Globs of the test files to run, from the repository root, separated by
+      spaces or line breaks. `**` matches folders at any depth. A glob that
+      matches nothing is an error.
     default: 'tools/tests/test_*.py'
   packages:
     description: >-
-      Space-separated Python packages to install first. The default suits a
+      Python packages to install first, separated by spaces or line breaks. The default suits a
       script that reads a YAML file. Empty installs none.
     default: 'pyyaml==6.0.5'
   quarto:
@@ -34,7 +37,7 @@ runs:
       env:
         TT_PACKAGES: ${{ inputs.packages }}
       run: |
-        read -ra packages <<< "$TT_PACKAGES"
+        read -rd '' -a packages <<< "$TT_PACKAGES" || true  # returns 1 at the end of the text
         python3 -m pip install --quiet -- "${packages[@]}"
 
     - name: Install Quarto

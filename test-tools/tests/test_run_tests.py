@@ -79,6 +79,20 @@ def test_no_match_is_an_error(tmp_path, tests):
     assert len(errors(done.stdout)) == 1
 
 
+@pytest.mark.parametrize("separator", [" ", "\n"])
+def test_a_glob_that_matches_nothing_beside_one_that_does(site, separator):
+    done = run(site, GLOB + separator + "filters/test_*.py")
+    assert done.returncode == 1
+    assert "'filters/test_*.py'" in errors(done.stdout)[0]
+
+
+def test_two_stars_match_any_depth(site):
+    (site / "tools" / "a" / "b").mkdir(parents=True)
+    for folder in ("tools", "tools/a/b"):
+        (site / folder / "test_deep.py").write_text("", encoding="utf-8")
+    assert "Ran 3 test file(s); 0 failed." in run(site, "tools/**/test_*.py").stdout
+
+
 def test_several_globs(site):
     (site / "filters").mkdir()
     (site / "filters" / "test_x.py").write_text("print('filter ran')\n", encoding="utf-8")
@@ -99,7 +113,20 @@ def default(path, name):
     return re.search(r"^ +default: (.*)$", block, re.M).group(1).strip("'")
 
 
-@pytest.mark.parametrize("name", ["tests", "packages", "quarto", "python-version"])
-def test_the_action_and_the_workflow_agree(name):
-    assert default("test-tools/action.yml", name) == default(
-        ".github/workflows/test-tools.yml", name)
+def action_inputs():
+    """The names of the action's inputs."""
+    text = (ROOT / "test-tools/action.yml").read_text(encoding="utf-8")
+    block = text.split("\ninputs:\n")[1].split("\nruns:\n")[0]
+    return re.findall(r"^  ([\w-]+):$", block, re.M)
+
+
+def test_the_action_has_inputs():
+    assert {"tests", "packages"} <= set(action_inputs())
+
+
+@pytest.mark.parametrize("name", action_inputs())
+def test_the_workflow_passes_on_each_input_with_its_default(name):
+    workflow = ".github/workflows/test-tools.yml"
+    assert default("test-tools/action.yml", name) == default(workflow, name)
+    passed = "          " + name + ": ${{ inputs." + name + " }}\n"
+    assert passed in (ROOT / workflow).read_text(encoding="utf-8")

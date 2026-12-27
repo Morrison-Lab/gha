@@ -12,14 +12,15 @@ on:
         default: ''
       tests:
         description: >-
-          Space-separated globs of the test files to run, from the repository
-          root.
+          Globs of the test files to run, from the repository root, separated
+          by spaces or line breaks. `**` matches folders at any depth. A glob
+          that matches nothing is an error.
         type: string
         default: 'tools/tests/test_*.py'
       packages:
         description: >-
-          Space-separated Python packages to install first. Empty installs
-          none.
+          Python packages to install first, separated by spaces or line
+          breaks. Empty installs none.
         type: string
         default: 'pyyaml==6.0.5'
       quarto:

@@ -6680,17 +6680,34 @@ jobs:
           printf 'import subprocess\nsubprocess.run(["quarto", "pandoc", "--version"], check=True)\n' \
             > _ci-tt/test_quarto.py
           printf 'raise SystemExit(1)\n' > _ci-tt/bad.py
+          printf 'import sys, tabulate\nassert sys.version_info[:2] == (3, 12), sys.version\n' \
+            > _ci-tt/inputs.py
+          printf 'print("standard library only")\n' > _ci-tt/plain.py
       - name: Run the staged tests with Quarto
         uses: ./test-tools
         with:
           tests: '_ci-tt/test_*.py'
           quarto: 'true'
+      # Each of these fails if the action ignores the input it names.
+      - name: Run a test that needs another package and Python version
+        uses: ./test-tools
+        with:
+          tests: '_ci-tt/inputs.py'
+          packages: |
+            pyyaml==6.0.5
+            tabulate==0.9.0
+          python-version: '3.12'
+      - name: Run with no package to install
+        uses: ./test-tools
+        with:
+          tests: '_ci-tt/plain.py'
+          packages: ''
       - name: Run a failing test, expecting a failure
         id: tt-bad
         continue-on-error: true
         uses: ./test-tools
         with:
-          tests: '_ci-tt/*.py'
+          tests: '_ci-tt/bad.py _ci-tt/plain.py'
       - name: Run with no test to find, expecting a failure
         id: tt-none
         continue-on-error: true

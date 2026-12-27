@@ -11,12 +11,12 @@ on:
       - main
     paths:
       - 'tools/**'
-      - '*.lua'
+      - '**.lua'
       - '.github/workflows/test-tools.yml'
   pull_request:
     paths:
       - 'tools/**'
-      - '*.lua'
+      - '**.lua'
       - '.github/workflows/test-tools.yml'
   workflow_dispatch:
 
