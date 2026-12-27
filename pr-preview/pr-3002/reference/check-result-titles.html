@@ -819,6 +819,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../reference/check-deleted-files.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">check-deleted-files.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../reference/check-quoted-titles.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-quoted-titles.yml</span></a>
   </div>
@@ -1756,7 +1762,7 @@ cookieconsent.run({
 <li>An auxiliary or copula (<code>is</code>, <code>are</code>, <code>has</code>, <code>does</code>, <code>can</code>, …) counts.</li>
 <li>A verb from the script’s <code>VERB_STEMS</code> list counts, in its base form or its third-person form (<code>equal</code>, <code>equals</code>, <code>converges</code>, <code>separates</code>, …).</li>
 <li>A word that is more often a noun in a title, such as <code>estimate</code>, <code>bounds</code>, <code>squares</code>, or <code>weights</code>, does not count, so “Bounds on the leverage” is flagged.</li>
-<li>Some of those words, such as <code>controls</code>, <code>estimates</code>, <code>maps</code>, and <code>sums</code>, count when a word that opens an object follows, such as <code>the</code>, <code>a</code>, or <code>no</code>. So “The ones vector sums the entries” passes, and “Level sets of a linear function” is flagged. “Sum to” counts before a total, as in “The deviations sum to zero”.</li>
+<li>Some of those words, such as <code>controls</code>, <code>estimates</code>, <code>maps</code>, and <code>sums</code>, count when a word that opens an object follows, such as <code>the</code>, <code>a</code>, or <code>no</code>. So “The ones vector sums the entries” passes, and “Partial sums of the series” is flagged. “Sum to” counts before a total, as in “The deviations sum to zero”.</li>
 <li>The first word of the title never counts.</li>
 <li>Words after <code>that</code>, <code>which</code>, <code>when</code>, <code>if</code>, and other clause openers are dropped first, so a verb in a relative clause, as in “Number of models that best subset selection fits”, does not count.</li>
 </ul>
