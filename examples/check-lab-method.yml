@@ -1,0 +1,28 @@
+# Copy to .github/workflows/check-lab-method.yml in your repo.
+# Diff-scoped check: warns when a lab section that a PR touches has exercises that
+# never use the method its heading names. Add an exercise that applies the method,
+# retitle the section, list the method's other names in `terms`, or add
+# <!-- lab-method-ok: reason -->.
+# Warn-only by default; a warning still fails a repository's annotation gate.
+# It needs only contents: read, granted on the job.
+name: Check lab method
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-lab-method.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # pages: 'chapters/*-lab.qmd'            # pathspecs of the lab pages
+      # terms: |                               # other names for a heading's method
+      #   principal component: prcomp, pca
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set true to block (defaults to false)

@@ -1,0 +1,132 @@
+---
+title: "check-lab-method.yml"
+---
+
+Diff-scoped, warn-only check that flags a lab section whose exercises never use the method its heading names.
+A lab section's exercises apply the method in its heading
+(Ezra, 2026-11-12; psw's rule
+[Write labs for both languages and any computer](https://morrison-lab.github.io/psw/chapters/teaching-code.html#write-labs-for-both-languages-and-any-computer)).
+A lab section on discriminant analysis has the reader fit and interpret a discriminant analysis model,
+after any data loading and exploration.
+
+A lab page is a tracked file that the `pages` pathspecs match
+(default `*-lab.qmd`).
+Its content is the page and every file it pulls in through `{{< include >}}`,
+followed transitively and expanded in place,
+so a section split across subfiles reads as one.
+An include target resolves against the lab page's directory,
+and then against the including file's directory.
+An escaped include (`{{</* include ... */>}}`) is not followed.
+
+## What the check reads
+
+A section runs from a heading to the next heading of the same or a higher level,
+so a heading's section holds its subsections.
+Its exercises are the divs whose id has one of the `prefixes` (default `exr`),
+with the code chunks inside them.
+
+The heading names a method through its content words:
+the words left once the stop words are dropped.
+The stop words are the lab's own vocabulary (lab, exercise, practice),
+the steps that come before a method (data, load, explore, clean),
+and the verbs of working with any model (fit, plot, interpret, compute).
+A heading with no content word, such as "Load and explore the data", names no method and is skipped.
+Add words with `stopwords`.
+
+A section that holds an exercise is flagged
+when none of the exercises holds a word that starts like one of the heading's content words.
+"Starts like" drops up to three trailing letters from a word of five letters or more,
+so "clustering" matches "cluster" and "regression" matches "regress".
+Code counts, so `lda(` and `fit_lda` match a heading about LDA.
+
+## What it misses
+
+The mapping from a heading to a method is a heuristic, so the check prefers a miss to a wrong warning:
+
+- a function whose name shares no word with the heading,
+  such as `prcomp` under "Principal components";
+- a heading word common enough to appear in any exercise.
+
+The first kind is also a wrong warning, since the section does use its method.
+Name the method's other words in `terms`, one `phrase: term, term` line per heading,
+as in `principal component: prcomp, pca`.
+The terms count whenever the heading contains the phrase.
+
+A section is exempt when its heading line,
+or one of the three lines after it,
+holds `<!-- lab-method-ok: reason -->` with a non-empty reason.
+The search stops at the next heading or div opener.
+Use `paths-ignore` to exempt whole paths, such as an outtakes directory.
+
+## Scope
+
+Only a section whose heading line, or a line of one of its exercises, is added by a pull request is reported,
+so the sections that already miss their method are not reflagged on every PR.
+An added line whose exact text was also deleted in the same diff counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed,
+the check skips with a warning instead of scanning the whole tree.
+Set `whole-tree: true` to scan every lab page on purpose,
+which lists the sections that miss their method.
+Every run prints how many lab pages, files, and sections it examined.
+
+The check is warn-only by default,
+because the heading-to-method mapping has not been measured over the notes repositories ([#2687](https://github.com/Morrison-Lab/gha/issues/2687)).
+A warning annotation still fails a repository's annotation gate,
+so set `fail: true` only after a whole-tree run shows the hits are real.
+
+## Inputs
+
+| Input          | Type    | Default       | Description |
+| -------------- | ------- | ------------- | ----------- |
+| `pages`        | string  | `'*-lab.qmd'` | Space-separated git pathspecs of the lab pages (recursive by default). |
+| `prefixes`     | string  | `'exr'`       | Space-separated div-id prefixes that count as exercises. |
+| `stopwords`    | string  | `''`          | Space-separated words to add to the stop words. |
+| `terms`        | string  | `''`          | Newline-separated `phrase: term, term` lines that add terms for a heading containing the phrase. |
+| `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip, as lab pages and as included files. Supports `*`, `?` and recursive `**`. |
+| `fail`         | boolean | `false`       | Fail the workflow when a lab section misses its method. Leave `false` for warning annotations only. |
+| `whole-tree`   | boolean | `false`       | Scan every lab page in full instead of only a PR's touched sections. |
+| `python-version` | string | `'3.x'`      | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-lab-method.yml in your repo.
+# Diff-scoped check: warns when a lab section that a PR touches has exercises that
+# never use the method its heading names. Add an exercise that applies the method,
+# retitle the section, list the method's other names in `terms`, or add
+# <!-- lab-method-ok: reason -->.
+# Warn-only by default; a warning still fails a repository's annotation gate.
+# It needs only contents: read, granted on the job.
+name: Check lab method
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-lab-method.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # pages: 'chapters/*-lab.qmd'            # pathspecs of the lab pages
+      # terms: |                               # other names for a heading's method
+      #   principal component: prcomp, pca
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # set true to block (defaults to false)
+```
+
+See
+[`examples/check-lab-method.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-lab-method.yml)
+for the full caller stub.

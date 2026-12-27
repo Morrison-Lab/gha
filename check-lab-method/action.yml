@@ -1,0 +1,88 @@
+name: Check lab method
+description: >-
+  Diff-scoped check that warns when a lab section's exercises never use the
+  method its heading names. A lab section's exercises apply the method in its
+  heading (Ezra, 2026-11-12, psw "Write labs for both languages and any
+  computer"). A section runs from a heading to the next heading of the same
+  or a higher level, and its exercises are the `exr-` divs inside it, code
+  chunks included. The heading's content words, after the stop words (lab,
+  data, model, fit, plot, and the like), name the method; the section is
+  flagged when none of them starts a word in the exercises. A lab page is a
+  tracked file the `pages` pathspecs match; includes are expanded in place.
+  `<!-- lab-method-ok: reason -->` on the heading or one of the three lines
+  after it exempts one section. Scoped to sections whose heading or exercise
+  line a diff adds. Warn-only by default, because the heading-to-method
+  mapping is a heuristic (gha#2687).
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only sections whose heading or exercise
+      lines were added since this ref are checked. On a pull request the
+      reusable workflow passes `HEAD^1`, the base tip GitHub built the merge
+      ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every lab section that already misses its method.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every lab page in full instead of only the sections touched since
+      base-ref. Use it to list the lab sections that miss their method;
+      `base-ref` is ignored when this is 'true'.
+    default: 'false'
+  pages:
+    description: >-
+      Space-separated git pathspecs of the lab pages. Git pathspecs match
+      at any depth, so this is recursive by default.
+    default: '*-lab.qmd'
+  prefixes:
+    description: >-
+      Space-separated div-id prefixes that count as exercises.
+    default: 'exr'
+  stopwords:
+    description: >-
+      Space-separated words to add to the stop words, which are the heading
+      words that do not name a method.
+    default: ''
+  terms:
+    description: >-
+      Newline-separated `phrase: term, term` lines. When a heading contains
+      the phrase, the terms also count as using the method, as in
+      `principal component: prcomp, pca`.
+    default: ''
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip, as
+      lab pages and as included files.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a lab section misses its method (else warning
+      annotations only). Defaults to 'false'.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check lab method
+      shell: bash
+      env:
+        CLM_BASE_REF: ${{ inputs.base-ref }}
+        CLM_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CLM_PAGES: ${{ inputs.pages }}
+        CLM_PREFIXES: ${{ inputs.prefixes }}
+        CLM_STOPWORDS: ${{ inputs.stopwords }}
+        CLM_TERMS: ${{ inputs.terms }}
+        CLM_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CLM_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-lab-method.py"
