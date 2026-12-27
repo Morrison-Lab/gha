@@ -46,8 +46,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
-# The readers of fences, definition divs and displays are
-# check-definition-equations', so the two checks cannot drift apart on them.
+# What one line or display is (a fence, a definition div, an equation) comes from
+# check-definition-equations. The walk over a file is this script's own: unlike
+# find_divs there, it skips HTML comments and reads on past an unclosed fence.
 _DE_PATH = (Path(__file__).resolve().parent.parent
             / "check-definition-equations" / "check-definition-equations.py")
 _de_spec = importlib.util.spec_from_file_location("check_definition_equations_base", _DE_PATH)
