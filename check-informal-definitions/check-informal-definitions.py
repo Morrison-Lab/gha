@@ -29,6 +29,9 @@ This check flags:
 6. A `::: {#def-...}` div with prose and no hyperlink or cross-reference
    (`no-link-in-definition`): every technical term is linked on first use in
    each div (ai-config#4600). Warn-only like the rest; `allow` opts out.
+7. A `::: {#def-...}` div that gives one alias twice (`repeated-alias`): "(also
+   called the **conditional**)" and, later, "is also called a conditional"
+   (gha#3010).
 
 Opt-out directives:
 - Line/block level: `<!-- check-informal-definitions: allow -->` or
@@ -394,6 +397,13 @@ ALIAS_CUE_RE = re.compile(
     r"|known\s+as|called|or|aka|a\.k\.a\.|termed"
     r"|other\s+(?:names?|terms?)|synonyms?)\s*:?\s*(?:(?:the|a|an)\s*)?$"
 )
+# A cue that gives a name, and the list of names after it, up to the end of its
+# clause. "or" and a bare "called" are left out: they also join and name other things.
+ALIAS_LIST_RE = re.compile(
+    r"(?i)\b(?:(?:also|sometimes)\s+(?:called|known\s+as|termed)|known\s+as|aka|a\.k\.a\.)\s+"
+    r"(?P<names>(?:[^.;:()\n]|\n(?!\s*\n))+)"
+)
+ALIAS_SPLIT_RE = re.compile(r"\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+")
 DEF_ID_RE = re.compile(r"#def-")
 # The text between two bold aliases of one list: "A, B", "A and B", "A, or a B".
 # An article needs a comma, "and", or "or" before it.
@@ -581,6 +591,32 @@ def _nested_terms(prose: str, prev_prose: str) -> List[str]:
     return [n for n in names if _is_countable_term(n, "")]
 
 
+def _repeated_aliases(prose: List[Tuple[int, str]]) -> List[Tuple[int, int, str]]:
+    """(line, line it was first given on, name) of each alias a def div gives twice.
+
+    ``prose`` is the div's lines with their numbers. Names are compared without
+    case, markup, a leading article, or a plural "s".
+    """
+    text = "\n".join(line for _, line in prose)
+    first: Dict[str, int] = {}
+    repeated: List[Tuple[int, int, str]] = []
+    for cue in ALIAS_LIST_RE.finditer(text):
+        names = re.sub(r"\]\([^)]*\)|\[[^\]]*@[^\]]*\]", "", cue.group("names"))
+        number = prose[text.count("\n", 0, cue.start("names"))][0]
+        given: Set[str] = set()
+        for raw in ALIAS_SPLIT_RE.split(names):
+            name = re.sub(r"[*\"'\[\]\u2018-\u201d]", "", raw).strip()
+            name = re.sub(r"(?i)^(?:the|an?)\s+", "", re.sub(r"\s+", " ", name))
+            key = _term_key(name)
+            if not re.search(r"[A-Za-z]{2}", key) or key in given:
+                continue
+            given.add(key)
+            if key in first:
+                repeated.append((number, first[key], name))
+            first.setdefault(key, number)
+    return repeated
+
+
 def scan_def_div_terms(
     path: Path, lines: Sequence[str], added_lines: Optional[Set[int]] = None
 ) -> List[Finding]:
@@ -614,6 +650,7 @@ def scan_def_div_terms(
     has_prose = False
     title = ""
     nested: List[Tuple[int, str]] = []  # terms defined by the way, with their lines
+    own_prose: List[Tuple[int, str]] = []  # the div's own lines, for repeated aliases
     div_words: Set[str] = set()  # word stems in the div's prose
     own_words: Set[str] = set()  # word stems of the div's own title
 
@@ -637,6 +674,23 @@ def scan_def_div_terms(
                     message=(
                         f"Definition div also defines '{name}': give it its own "
                         "def div and link to it here, or drop the name."
+                    ),
+                    snippet=lines[number - 1].strip(),
+                )
+            )
+        for number, earlier, name in _repeated_aliases(own_prose):
+            if added_lines is not None and not {number, earlier} & added_lines:
+                continue
+            findings.append(
+                Finding(
+                    file=path,
+                    line=number,
+                    rule="repeated-alias",
+                    term=name,
+                    message=(
+                        f"Definition div already gives the name '{name}' on line {earlier}: "
+                        "drop one of the two. If they name different things, give the "
+                        "second its own def div."
                     ),
                     snippet=lines[number - 1].strip(),
                 )
@@ -712,7 +766,7 @@ def scan_def_div_terms(
                 has_link, has_prose = False, False
                 attr_title = re.search(r'title="([^"]*)"', m_open.group("attrs"))
                 title, nested = attr_title.group(1) if attr_title else "", []
-                div_words, own_words = set(), set()
+                div_words, own_words, own_prose = set(), set(), []
             continue
         if m_close and stack:
             if len(m_close.group("fence")) >= stack[-1]:
@@ -741,6 +795,7 @@ def scan_def_div_terms(
         if LINK_RE.search(prose):
             has_link = True
         prose = INLINE_MATH_RE.sub(_blank, prose)
+        own_prose.append((idx, prose))
         if prose.strip() and not TITLE_RE.match(stripped):
             has_prose = True
         for m in BOLD_SPAN_RE.finditer(prose):

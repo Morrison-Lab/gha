@@ -14,7 +14,7 @@ cannot be cited downstream,
 break hyperlink-on-first-mention requirements,
 and escape cross-repository consistency audits.
 
-The check flags:
+## What it flags
 
 - **Bold terms followed by defining language.**
   A bolded term followed by "is", "are", "means", "refers to",
@@ -60,6 +60,18 @@ The check flags:
   nor is an alias ("also called") or a linked term.
   Reviewers: a name set off in any other way, and a one-word label that is a term,
   are left for you to catch.
+- **An alias given twice in one def div.**
+  "(also called the \*\*conditional\*\*)" and, later in the div,
+  "is also called a conditional"
+  ([gha#3010](https://github.com/Morrison-Lab/gha/issues/3010)).
+  Drop one of the two.
+  When the second sentence names a different thing, give that its own def div.
+  The check reads the names after "also called", "also known as",
+  "also termed", "sometimes called", "known as", and "aka",
+  and compares them without case, bold, a leading article, or a plural "s".
+  A name used again in ordinary prose is not flagged.
+
+## What it leaves alone
 
 Sections titled "Notation", "Typographic Conventions", or "Symbols" are
 recognized as notation guides and exempt from definition requirements.
