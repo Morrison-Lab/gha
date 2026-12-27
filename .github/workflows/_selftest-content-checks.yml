@@ -2607,7 +2607,7 @@ jobs:
           whole-tree: 'true'
           globs: '_ci-axt/*.py'
           fail: 'true'
-      # Its one label is a plain word, so only the missing y label can fail it.
+      # Its one label is a plain word, so the finding is the missing y label.
       - name: Stage a page with a figure that has no y label
         shell: bash
         run: |
@@ -2633,6 +2633,16 @@ jobs:
             echo "::error::expected check-axis-titles to fail on a figure with no y label, got outcome='$OUTCOME'"
             exit 1
           fi
+      # The same page with a y label, so a crash cannot pass for the finding.
+      - name: Label the figure's y axis
+        shell: bash
+        run: sed -i 's/^ax.set_xlabel/ax.set_ylabel("Horsepower")\n&/' _ci-axt/figure.qmd
+      - name: Check the labeled figure
+        uses: ./check-axis-titles
+        with:
+          whole-tree: 'true'
+          globs: '_ci-axt/*.qmd'
+          fail: 'true'
       - name: Remove the staged page
         if: always()
         shell: bash

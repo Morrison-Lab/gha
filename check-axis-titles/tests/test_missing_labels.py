@@ -1,7 +1,7 @@
 """Unit tests for the unlabeled-axis rule of check-axis-titles (gha#2337).
 
 Covers which chunks draw a figure, the ways to label or hide an axis, the
-exemption, and which drawing call a finding sits on.
+chunks left alone, the exemption, and which line a finding sits on.
 """
 
 import importlib.util
@@ -19,9 +19,11 @@ axt = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(axt)
 
 OPEN = "fig, ax = plt.subplots()\n"
+DRAW = OPEN + "ax.plot(x, y)\n"
 X = '\nax.set_xlabel("Weight")'
 Y = '\nax.set_ylabel("Horsepower")'
 Z = '\nax.set_zlabel("Fuel")'
+NOTE = "axis-title-ok: the panel titles name the values"
 
 
 def page(code: str, opener: str = "```{python}") -> list:
@@ -29,33 +31,53 @@ def page(code: str, opener: str = "```{python}") -> list:
 
 
 def missing(code: str, opener: str = "```{python}", keep=None):
-    return [(t.line, t.missing) for t in axt.scan_missing(page(code, opener), keep)]
+    return [(t.line, t.missing) for t in axt.scan_missing(page(code, opener), keep)[0]]
 
 
 def axes(code: str) -> str:
     return "".join(found for _, found in missing(code))
 
 
+def examined(code: str, keep=None) -> int:
+    return axt.scan_missing(page(code), keep)[1]
+
+
 # -- what is flagged ----------------------------------------------------------
 
 def test_a_figure_with_no_labels_is_reported_on_its_first_drawing_call():
-    assert missing(OPEN + "ax.plot(x, y)\nax.scatter(x, y)") == [(5, "xy")]
+    assert missing(DRAW + "ax.scatter(x, y)") == [(5, "xy")]
 
 
 def test_only_the_axes_left_out_are_named():
-    assert axes(OPEN + "ax.plot(x, y)" + X) == "y"
-    assert axes(OPEN + "ax.plot(x, y)" + Y) == "x"
-    assert axes(OPEN + "ax.plot(x, y)" + X + Y) == ""
+    assert axes(DRAW + X) == "y"
+    assert axes(DRAW + Y) == "x"
+    assert axes(DRAW + X + Y) == ""
 
 
 def test_a_3d_figure_needs_a_z_label():
     code = 'ax = plt.figure().add_subplot(projection="3d")\nax.plot_surface(a, b, c)' + X + Y
     assert axes(code) == "z"
     assert axes(code + Z) == ""
+    assert axes(DRAW + 'mode = "3d"' + X + Y) == ""
 
 
-def test_pyplot_draws_without_opening_a_figure():
-    assert axes("plt.hist(x)") == "xy"
+@pytest.mark.parametrize("code", [
+    "plt.hist(x)",
+    "plt.figure()\nplt.plot(x, y)",
+    "plt.figure().add_subplot().plot(x, y)",
+    "plt.gca().plot(x, y)",
+    "fig = plt.figure()\nax = fig.add_subplot()\nax.plot(x, y)",
+    "fig, axs = plt.subplots(2, 2)\naxs[0, 1].plot(x, y)",
+    "fig, axs = plt.subplots(2, 2)\ncells = axs.ravel()\ncells[0].plot(x, y)",
+    "fig, axs = plt.subplots(2)\nfor ax in axs:\n    ax.plot(x, y)",
+    "fig, axs = plt.subplots(2)\n[ax.plot(x, y) for ax in axs]",
+    # The number paired with each panel is not a figure, so passing it on is fine.
+    "fig, axs = plt.subplots(2)\nfor ax, d in zip(axs.flat, [1, 2]):\n    ax.plot(x, basis(d))",
+    "fig, axs = plt.subplots(2)\nfor i, ax in enumerate(axs):\n    ax.plot(x, basis(i))",
+    "fig, axs = plt.subplots(2)\nprint(len(axs))\naxs[0].plot(x, y)",
+])
+def test_each_way_to_open_and_draw_a_figure(code):
+    assert axes(code) == "xy"
 
 
 def test_the_lds_figure_with_titles_but_no_vertical_label():
@@ -70,48 +92,56 @@ def test_the_lds_figure_with_titles_but_no_vertical_label():
     "plt.ylabel(name)",
     'fig.supylabel("Horsepower")',
     'ax.set(ylabel="Horsepower")',
-    "ax.set(**labels)",
-    'ax.set_yticks([1, 2], ["US", "Japan"])',
-    "ax.set_yticks([1, 2], labels=regions)",
+    'ax.yaxis.set_label_text("Horsepower")',
+    'plt.setp(ax, **{"ylabel": "Horsepower"})',
+    "ax.set_yticks([1, 2])",
     "ax.set_yticklabels(regions)",
-    "ax.set_yticks([])",
+    "ax.set(yticks=[])",
     'plt.yticks([0, 1], ["no", "yes"])',
-    "ax.yaxis.set_visible(False)",
     "ax.get_yaxis().set_visible(False)",
+    "ax.tick_params(left=False, labelleft=False)",
     "ax.set_axis_off()",
     'ax.axis("off")',
+    "ax.axis(False)",
+    "ax.axis(visible=False)",
 ])
-def test_the_vertical_axis_is_settled(line):
-    assert axes(OPEN + "ax.plot(x, y)" + X + "\n" + line) == ""
+def test_the_vertical_axis_passes(line):
+    assert axes(DRAW + X + "\n" + line) == ""
 
 
 @pytest.mark.parametrize("line", [
-    "ax.set_yticks([1, 2])",
-    "ax.yaxis.set_visible(True)",
-    "ax.legend_.set_visible(False)",
     'ax.axis("equal")',
     "ax.set(title=name)",
-    'ax.set_title("Horsepower")',
+    'ax.set_title("the ylabel of a figure")',
     'ax.set_xticks([1, 2], ["US", "Japan"])',
+    "ax.tick_params(labelbottom=False)",
+    "ax.sharey(other)",
 ])
-def test_the_vertical_axis_is_not_settled(line):
-    assert axes(OPEN + "ax.plot(x, y)" + X + "\n" + line) == "y"
+def test_the_vertical_axis_is_still_missing(line):
+    assert axes(DRAW + X + "\n" + line) == "y"
 
 
 @pytest.mark.parametrize("draw, left", [
     ('ax.bar(["US", "Japan"], y)', "y"),
-    ('ax.bar("US", y)', "y"),
-    ('ax.bar([f"{a} cars", f"{b} cars"], y)', "y"),
+    ('ax.plot("US", y)', "y"),
+    ('ax.plot([f"{a} cars", f"{b} cars"], y)', "y"),
     ('regions = ["US", "Japan"]\nax.plot(regions, y)', "y"),
     ('ax.barh(["US", "Japan"], y)', "x"),
     ("ax.boxplot(groups, tick_labels=regions)", "y"),
     ("ax.boxplot(groups, labels=regions)", "y"),
     ("ax.boxplot(groups, vert=False, tick_labels=regions)", ""),
-    ("ax.bar(regions, y)", "xy"),
+    ("ax.boxplot(groups)", "xy"),
+    # A bar chart's positions are names unless they are plainly numbers.
+    ('ax.bar(d["region"], y)', "y"),
+    ("ax.bar(list(counts), y)", "y"),
+    ("ax.bar(*zip(*counts.items()))", "y"),
+    ("ax.bar([1, 2], y)", "xy"),
+    ("ax.bar(range(3), y)", "xy"),
+    ("ax.bar(np.arange(3), y)", "xy"),
     ('ax.plot(x, y, label="US")', "xy"),
     ('ax.plot(x, y, "o")', "xy"),
 ])
-def test_named_categories_label_their_axis(draw, left):
+def test_named_positions_label_their_axis(draw, left):
     assert axes(OPEN + draw) == left
 
 
@@ -121,56 +151,102 @@ def test_named_categories_label_their_axis(draw, left):
     "ax.plot(x, y)",                                      # axes from an earlier chunk
     OPEN + "ax.axhline(0)",                               # a reference line alone
     OPEN + "ax.imshow(image)",                            # a picture
-    "fig = plt.figure()\ndf.plot(x='a', y='b')",          # pandas names its axes
-    "fig = plt.figure()\ndf.plot.scatter('a', 'b')",
-    OPEN + "ax.plot(x, y)\nsns.scatterplot(d, x='a', y='b', ax=ax)",
+    OPEN + "optimizer.step(1)",                           # not a figure's method
+    "canvas = bokeh.figure()\ncanvas.scatter(x, y)",      # not matplotlib's figure
     OPEN + "levels = ax.contour(a, b, c)\nplt.close()",   # drawn to compute
-    "#| eval: false\n" + OPEN + "ax.plot(x, y)",
-    "#| include: false\n" + OPEN + "ax.plot(x, y)",
     "fig, ax = plt.subplots(\nax.plot(x, y)",             # not Python
+    # Another library labels its own axes.
+    "fig = plt.figure()\ndf.plot('a', 'b')\nplt.plot([0, 1], [0, 1])",
+    "fig = plt.figure()\ndf.plot.scatter('a', 'b')\nplt.plot([0, 1], [0, 1])",
+    "df.hist('a')\nplt.plot([0, 1], [0, 1])",
+    "sns.heatmap(d)\nplt.plot([0, 1], [0, 1])",
+    "sb.lmplot(d, x='a', y='b')\nplt.plot([0, 1], [0, 1])",
+    # Other code can set the label.
+    DRAW + "sns.heatmap(d, ax=ax)",
+    DRAW + "label_axes(ax)",
+    DRAW + "label_axes(target=ax)",
+    DRAW + "label_axes(plt.gca())",
+    DRAW + "style.finish([ax], names)",
+    DRAW + "setattr(ax, name, value)",
+    DRAW + "ax.set(**labels)",
+    "fig, ax = plt.subplots(**options)\nax.plot(x, y)",
+    # A polar plot or a map has no x and y axes.
+    'fig, ax = plt.subplots(subplot_kw={"projection": "polar"})\nax.plot(x, y)',
+    "ax = plt.subplot(polar=True)\nax.plot(x, y)",
+    "ax = plt.axes(projection=ccrs.PlateCarree())\nax.plot(x, y)",
 ])
 def test_a_chunk_that_is_not_judged(code):
     assert missing(code) == []
+    assert examined(code) == 0
+
+
+@pytest.mark.parametrize("option", [
+    "eval: false", "include: false", "eval: False", "eval : false", "output: false", "fig-show: hide",
+])
+def test_a_chunk_whose_figure_no_reader_sees(option):
+    assert missing(f"#| {option}\n" + DRAW) == []
+    assert axes("#| echo: false\n" + DRAW) == "xy"
+
+
+def test_a_function_counts_only_when_the_chunk_uses_it():
+    code = "def draw(x):\n    fig, ax = plt.subplots()\n    ax.plot(x, x)\n"
+    assert missing(code) == []
+    assert axes(code + "draw(x)") == "xy"
+
+
+def test_a_call_that_reads_the_figure_does_not_hide_it():
+    assert axes(DRAW + "ax.plot(np.linspace(0, 1), y, **style)") == "xy"
+    assert axes(DRAW + "plt.sca(ax)") == "xy"
+    assert axes(DRAW + "fig.colorbar(points, ax=ax)") == "xy"
+    assert axes(DRAW + "limits = ax.get_xlim()\nax.scatter(grid(limits), y)") == "xy"
 
 
 def test_only_a_chunk_that_runs_is_read():
-    code = OPEN + "ax.plot(x, y)"
-    assert missing(code, "```python") == []
-    assert missing(code, "```{r}") == []
-    shown = ["````markdown", *page(code), "````"]
-    assert axt.scan_missing(shown, None) == []
+    assert missing(DRAW, "```python") == []
+    assert missing(DRAW, "```{r}") == []
+    shown = ["````markdown", *page(DRAW), "````"]
+    assert axt.scan_missing(shown, None) == ([], 0)
 
 
 # -- exemption and scope ------------------------------------------------------
 
 def test_an_exemption_needs_a_reason_and_a_drawing_call():
-    note = "axis-title-ok: the panel titles name the values"
-    assert axes(OPEN + f"ax.plot(x, y)  # {note}") == ""
-    assert axes(OPEN + f"# {note}\nax.plot(x, y)") == ""
-    assert axes(OPEN + f"ax.plot(\n  x, y  # {note}\n)") == ""
+    assert axes(OPEN + f"ax.plot(x, y)  # {NOTE}") == ""
+    assert axes(OPEN + f"# {NOTE}\nax.plot(x, y)") == ""
+    assert axes(OPEN + f"ax.plot(\n  x, y  # {NOTE}\n)") == ""
     assert axes(OPEN + "ax.plot(x, y)  # axis-title-ok:") == "xy"
-    assert axes(OPEN + f"ax.plot(x, y)\nax.legend()\nax.grid()  # {note}") == "xy"
+    assert axes(DRAW + f"ax.legend()\nax.grid()  # {NOTE}") == "xy"
 
 
-def test_a_figure_is_reported_only_on_a_drawing_call_the_diff_adds():
-    code = OPEN + "ax.plot(x, y)\nax.scatter(x, y)\nax.legend()"
-    assert missing(code, keep={6}) == [(6, "xy")]
-    assert missing(code, keep={4, 7}) == []
+def test_another_titles_exemption_does_not_cover_the_figure():
+    assert axes(OPEN + 'ax.set_xlabel("x")  # axis-title-ok: the algebra uses x\nax.plot(x, y)') == "y"
+
+
+def test_an_exempt_figure_is_still_examined():
+    assert examined(OPEN + f"ax.plot(x, y)  # {NOTE}") == 1
+
+
+def test_a_figure_is_reported_on_the_drawing_line_the_diff_touches():
+    code = OPEN + "ax.plot(\n  x, y\n)\nax.scatter(x, y)\nax.legend()"
+    assert missing(code, keep={8}) == [(8, "xy")]
+    assert missing(code, keep={6, 8}) == [(6, "xy")]
+    assert missing(code, keep={4, 9}) == []
+    assert examined(code, keep={4, 9}) == 0
 
 
 def test_the_message_names_each_call_to_add():
-    found = axt.scan_missing(page(OPEN + "ax.plot(x, y)"), None)
+    found, _ = axt.scan_missing(page(DRAW), None)
     message = axt.format_message(found[0])
     assert 'ax.set_xlabel("...") and ax.set_ylabel("...")' in message
 
 
 def test_run_check_reads_pages_and_not_scripts(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    code = OPEN + "ax.plot(x, y)"
-    (tmp_path / "a.qmd").write_text("\n".join(page(code)))
+    (tmp_path / "a.qmd").write_text("\n".join(page(DRAW)))
     # A script's docstring can show a chunk, which is not a figure.
-    (tmp_path / "helper.py").write_text("\n".join(page(code)))
+    (tmp_path / "helper.py").write_text("\n".join(page(DRAW)))
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
     monkeypatch.chdir(tmp_path)
     report = axt.run_check("", axt.DEFAULT_GLOBS.split(), [], True)
     assert [(rel, t.missing) for rel, t in report.findings] == [("a.qmd", "xy")]
+    assert report.figures == 1
