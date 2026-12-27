@@ -170,6 +170,8 @@ E = div("exm-b")
     (B + E, E + "\n" + B),
     (B + div("exm-b", "By @thm-b."), "<!--\n" + B + "-->\n" + div("exm-b", "By @thm-b.")),
     (B + div("exm-b", "By @mcs:def-z."), div("exm-b", "By @mcs:def-z.")),
+    # It follows a definition now, but links another one, as before.
+    (div("def-c") + "\n" + A + B + div("exm-b", "By @def-c."), div("def-c") + "\n" + A + div("exm-b", "By @def-c.")),
     (B + E, div("exm-b", "By @fig-z and @exm-z.")),
 ])
 def test_an_example_that_lost_its_partner_is_an_orphan(tmp_path, before, after):
@@ -181,6 +183,7 @@ def test_an_example_that_lost_its_partner_is_an_orphan(tmp_path, before, after):
     (B + E, div("thm-renamed") + "\n" + E),                     # renamed
     (B + E, div("exm-b", "By [B](https://x.org/p.html#thm-b).")),  # links where it went
     (B + E, A + div("exm-b", "By @def-a.")),                    # says what it illustrates now
+    (A + B + div("exm-b", "By @def-a."), A + div("exm-b", "By @def-a.") + "\n" + B),  # moved to the one it links
     (E, E),                                                     # never had one
     (B + "## Two\n\n" + E, "## Two\n\n" + E),                  # nor here
     (B + E, "New.\n\n" + div("exm-new")),                      # a new example

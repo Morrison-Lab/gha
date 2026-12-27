@@ -15,7 +15,7 @@ The lab's notes follow each definition and each result with an example of it
   (Morrison-Lab/lds#3972, gha#2500).
 - ``orphan-example``: an example that had a definition or result before it at
   the merge base and lost it, with no new link to say what it illustrates
-  (gha#2411). Moving a theorem to another page, or commenting out its include,
+  and no link to the definition or result it follows now (gha#2411, gha#3013). Moving a theorem to another page, or commenting out its include,
   leaves its examples like that. It needs a base to compare with, so a
   whole-tree run does not report it.
 - ``stray-example``: a new example in a section where no definition or result
@@ -354,11 +354,12 @@ def orphan_examples(old: Dict[str, List[Block]], new: Dict[str, List[Block]]) ->
             replaced = now.get(block.id, "") not in old_ids | {""}
             if not lost or lost & seen or replaced or block.allowed:
                 continue
-            # A link counts when it leads somewhere, and either names the lost
-            # partner or was added by the change that moved it.
+            # A link counts when it leads somewhere, and names the lost partner or
+            # the new one, or was added by the change that moved the example.
             links = {(local, r) for local, r in block.refs
                      if not r.startswith("exm-") and (not local or r in ids)}
-            if any(r in lost for _, r in links) or links - old_refs[block.id]:
+            settled = any(r in lost for _, r in links) or (True, now.get(block.id, "")) in links
+            if settled or links - old_refs[block.id]:
                 continue
             gone = " and ".join(f"#{r}" for r in sorted(lost))
             yield Finding(
