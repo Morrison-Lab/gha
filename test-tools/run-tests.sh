@@ -5,6 +5,9 @@
 set -euo pipefail
 shopt -s nullglob
 
+# shellcheck source-path=SCRIPTDIR source=../check-common/command_names.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../check-common/command_names.sh"
+
 # shellcheck disable=SC2206  # split into globs and expand them, on purpose
 tests=(${TT_TESTS:-})
 if [ ${#tests[@]} -eq 0 ]; then
@@ -14,17 +17,14 @@ fi
 
 failed=0
 for test in "${tests[@]}"; do
-  # A test may print a line such as `::error::` on purpose. Between these two
-  # markers GitHub reads no command, so it makes no annotation on the PR.
-  token="test-tools-$RANDOM$RANDOM$RANDOM"
+  refuse_command_name "$test"
   echo "::group::$test"
-  echo "::stop-commands::$token"
   code=0
-  python3 "$test" || code=$?
-  echo "::$token::"
+  # A test may print a line such as `::error::` on purpose; it makes no annotation.
+  without_commands python3 "$test" || code=$?
   echo "::endgroup::"
   if [ "$code" -ne 0 ]; then
-    echo "::error file=$test::$test failed (exit $code)."
+    echo "::error file=$(escape_property "$test")::$test failed (exit $code)."
     failed=$((failed + 1))
   fi
 done
