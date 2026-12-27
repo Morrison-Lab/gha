@@ -26,8 +26,8 @@ submodule would recurse).
 
 A bundle is a CSV file in this repository's `vendor-shared-files/bundles/` folder,
 with one row per file: its repository, its path there, and its destination.
-To send a new shared file to every site, add its row there;
-no site's workflow changes.
+To send a new shared file to every site, add its row there.
+No site's workflow changes.
 A bundle cannot write under `.github/workflows/`.
 
 | Bundle             | Files                                                                                                  |
