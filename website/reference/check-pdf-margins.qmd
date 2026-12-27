@@ -1,0 +1,115 @@
+---
+title: "check-pdf-margins.yml"
+---
+
+Part of the PR-preview family, beside `preview.yml`, `preview-deploy.yml`, and
+`check-slide-overflow.yml`.
+Triggered when the build workflow finishes,
+it downloads the same `pr-preview-site` artifact,
+reads every PDF in it with poppler's `pdftotext`,
+and reports the lines that the edge of a page cuts off.
+
+LaTeX sets a line that does not fit past the margin,
+and the build still passes,
+so the end of the line is missing from the handout.
+A long line of code, a derivation step with a long reason,
+a long address, and a wide table all do this.
+[dds#167](https://github.com/Morrison-Lab/dds/issues/167) is an example.
+
+A line is reported when one of its words is closer to an edge of the page than
+`side-margin` (left and right) or `bottom-margin` (top and bottom).
+`pdftotext` leaves out the characters that fall wholly off the page,
+so the check looks for text that touches the edge, not for text past it.
+Text in a figure counts only when the figure is a vector image,
+because a bitmap holds no words.
+The two defaults come from 65 published handouts of eight of the lab's sites:
+each line that ended within 18 points of a side was cut off,
+and one site prints its page numbers 6 points from the bottom,
+so the limit there is smaller.
+
+The preview must hold the PDFs.
+A build that leaves them out needs `per-file-formats: pdf`
+(see [`preview.yml`](preview.qmd));
+when there is no PDF, the check says so in its log and passes.
+
+## What it reports
+
+The check compares the preview with the published site on `baseline-branch`
+(its `pr-preview/` directory left out)
+and reports only the lines that are not cut off there too.
+Lines are matched by the PDF's path, the edge, and the text up to the edge,
+not by page,
+so adding a page does not report every line after it.
+A PDF with no published copy has all its cut-off lines reported.
+
+A finding names the PDF, the page, and the edge,
+and quotes up to 60 characters of the line.
+Annotations from a `workflow_run` job attach to the default branch rather than
+the pull request, so the workflow also posts one pull request comment
+(updated on each run, and edited to say so once nothing is reported).
+Each finding in it links to the page of the PDF in the PR preview.
+
+A PDF that cannot be read is listed in the comment as not checked,
+and the run fails when none can be read.
+
+## Writer instructions
+
+- Break a long line of code, or a long string in it, over several lines.
+- Put a long reason in a derivation on its own line,
+  or state it in the sentence before the display.
+- Narrow a table or a figure that runs off the page, or split it in two.
+- Do not shrink the page's margins or its font to make a line fit.
+
+## Reviewer instructions
+
+- Read the pull request comment and open each linked page of the PDF.
+- A line the check reports is a finding to fix in the same pull request,
+  unless the pull request did not touch that content
+  (a change to a shared style can also move a line).
+- Do not ask for unrelated cut-off lines to be fixed in the same pull request:
+  the lab fixes existing lines as they are edited, not in a sweep.
+
+## Inputs
+
+| Input  | Type    | Default | Description |
+| ------ | ------- | ------- | ----------- |
+| `fail` | boolean | `false` | Fail the workflow run when a line is reported. |
+| `baseline-branch` | string | `gh-pages` | Branch holding the published site to compare against. Empty reports every cut-off line in the preview. |
+| `comment` | boolean | `true` | Comment the findings on the pull request. |
+| `pages-base-url` | string | empty (`https://<owner>.github.io/<repo>`) | Root URL of the published site, used to link each page in its preview. |
+| `files` | string | `**/*.pdf` | Space-separated globs of the PDFs to check, relative to the site. |
+| `side-margin` | string | `'18'` | Points of clear space a line needs at the left and right edges. |
+| `bottom-margin` | string | `'4'` | Points of clear space a line needs at the top and bottom edges. |
+
+## Permissions
+
+Grant `contents: read` (check out the published site),
+`actions: read` (download the build artifact),
+and `pull-requests: write` (comment the findings).
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-pdf-margins.yml in your repo.
+name: Check PDF Margins
+
+on:
+  workflow_run:
+    workflows: ["Quarto Preview Build"]
+    types: [completed]
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      actions: read  # download the build artifact
+      pull-requests: write  # comment the findings
+    uses: Morrison-Lab/gha/.github/workflows/check-pdf-margins.yml@v3
+    # with:
+    #   fail: true   # fail the run when a line is reported (default: warn)
+    #   baseline-branch: ''   # report every cut-off line, not only new ones
+    #   comment: false   # do not comment on the pull request
+```
+
+See the [`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
+directory for the full caller stub (`check-pdf-margins.yml`).
