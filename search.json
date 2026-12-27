@@ -6520,7 +6520,19 @@
     "href": "reference/check-forward-crossrefs.html",
     "title": "check-forward-crossrefs.yml",
     "section": "",
-    "text": "Diff-scoped check, warn-only by default, that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (gha#2453). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s Keep the text in reading order. ai-config#6735 proposes that a change moving content between pages state how many forward references the move adds and removes.\nThe check reads each page the sidebar of _quarto-website.yml lists, in order, with its includes expanded, and reports four kinds of use:\nPlain mentions are matched only for terms of two or more words (mention-min-words), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (prior-repos) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count. A whole-tree run reports each term once per page, at its first mention before its definition. A diff-scoped run reports each forward mention at the head that the merge base’s run lacks, matched by its line’s text and its term, so an added mention after an untouched one is reported too. A link to another site (https://...#tbl-x) names that site’s label, so it is never read as a citation of this site’s label.\n&lt;!-- check-forward-crossrefs: allow: &lt;reason&gt; --&gt; on the use’s line exempts it. A pragma with no reason exempts nothing.",
+    "text": "Diff-scoped check, warn-only by default, that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (gha#2453). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s Keep the text in reading order. ai-config#6735 proposes that a change moving content between pages state how many forward references the move adds and removes.\nThe check reads each page the sidebar of _quarto-website.yml lists, in order, with its includes expanded, and reports four kinds of forward use, and one kind of link:",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-forward-crossrefs.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-forward-crossrefs.html#what-counts-as-a-use",
+    "href": "reference/check-forward-crossrefs.html#what-counts-as-a-use",
+    "title": "check-forward-crossrefs.yml",
+    "section": "What counts as a use",
+    "text": "What counts as a use\nPlain mentions are matched only for terms of two or more words (mention-min-words), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (prior-repos) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count. A whole-tree run reports each term once per page, at its first mention before its definition. A diff-scoped run reports each forward mention at the head that the merge base’s run lacks, matched by its line’s text and its term, so an added mention after an untouched one is reported too. A link to another site (https://...#tbl-x) names that site’s label, so it is never read as a citation of this site’s label.\n&lt;!-- check-forward-crossrefs: allow: &lt;reason&gt; --&gt; on the use’s line exempts it. A pragma with no reason exempts nothing.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -6532,7 +6544,7 @@
     "href": "reference/check-forward-crossrefs.html#writing-and-reviewing",
     "title": "check-forward-crossrefs.yml",
     "section": "Writing and reviewing",
-    "text": "Writing and reviewing\n\nWriters: before moving content between pages, run the check with whole-tree: true to find the uses the move strands, count those uses by hand, and state the count in the pull request. The total misses repeated mentions and short terms, so it is not that count. Fix a finding by moving the use below its target, by moving the target up, or by rewording so the passage does not rely on the term.\nReviewers: read the page top to bottom as a student, and treat an unexplained finding as a request to reorder, not to add an allow comment.",
+    "text": "Writing and reviewing\n\nWriters: before moving content between pages, run the check with whole-tree: true to find the uses the move strands, count those uses by hand, and state the count in the pull request. The total misses repeated mentions and short terms, so it is not that count. Fix a finding by moving the use below its target, by moving the target up, or by rewording so the passage does not rely on the term.\nWriters: link a term to the nearest definition the reader has already met. When the page defines the term itself, write @def-x, not @sds:def-x.\nReviewers: read the page top to bottom as a student, and treat an unexplained finding as a request to reorder, not to add an allow comment.\nReviewers: for a link to another site’s definition, look for a definition of the same term earlier on the page, under another id too, which the check does not match.",
     "crumbs": [
       "Overview",
       "Reference",

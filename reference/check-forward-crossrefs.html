@@ -1729,7 +1729,8 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#writing-and-reviewing" id="toc-writing-and-reviewing" class="nav-link active" data-scroll-target="#writing-and-reviewing">Writing and reviewing</a></li>
+  <li><a href="#what-counts-as-a-use" id="toc-what-counts-as-a-use" class="nav-link active" data-scroll-target="#what-counts-as-a-use">What counts as a use</a></li>
+  <li><a href="#writing-and-reviewing" id="toc-writing-and-reviewing" class="nav-link" data-scroll-target="#writing-and-reviewing">Writing and reviewing</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1761,20 +1762,26 @@ cookieconsent.run({
 
 
 <p>Diff-scoped check, warn-only by default, that flags a use of content the reader has not reached yet, in the reading order of the site’s sidebar (<a href="https://github.com/Morrison-Lab/gha/issues/2453">gha#2453</a>). The lab’s notes are read in order, so a reader should meet a table, figure, term, or result before anything uses it. The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order">Keep the text in reading order</a>. <a href="https://github.com/Morrison-Lab/ai-config/pull/6735">ai-config#6735</a> proposes that a change moving content between pages state how many forward references the move adds and removes.</p>
-<p>The check reads each page the sidebar of <code>_quarto-website.yml</code> lists, in order, with its includes expanded, and reports four kinds of use:</p>
+<p>The check reads each page the sidebar of <code>_quarto-website.yml</code> lists, in order, with its includes expanded, and reports four kinds of forward use, and one kind of link:</p>
 <ul>
 <li>An exercise, example, solution, definition, or result div that cites a label defined further down the same page, outside that div, with <code>@id</code> or a same-page link ending in <code>#id</code>. An exercise placed above the table it asks about is this case.</li>
 <li>An <code>@id</code> citation of, or link to, a label first defined on a later page.</li>
 <li>A plain mention of a term whose definition div is on a later page or further down the same page. A term is a definition div’s title or bold term, learned as <code>check-term-links</code> learns them. Moving a definition to a later page turns every earlier mention into this case.</li>
 <li>A link to a site that comes later in the course sequence, by URL or as <code>@sds:id</code>, when <code>later-sites</code> names that site (<a href="https://github.com/Morrison-Lab/gha/issues/2561">#2561</a>). A link in a <code>.reading</code> or <code>.videos</code> box passes, and so does one under a heading that says “Further reading”, “Additional resources”, or “See also”, since further reading may point ahead. A reference-style link is judged on the line that holds its URL. Runs with <code>whole-tree: true</code> on 2026-12-22 found 41 such links in mcs, 77 in mds, 15 in lads, 29 in pds, and 117 in sds.</li>
+<li>A link to another lab site’s label, by URL or as <code>@sds:id</code>, below a div on the same page that defines the same id (<a href="https://github.com/Morrison-Lab/gha/issues/3034">#3034</a>). The two definitions can differ, and the reader has just met this one. The link passes in four cases: the page’s own div links to the other site’s label, so it restates it; the link is in further reading; its paragraph speaks of the other site’s “notes”; or it leads to this site itself. Runs with <code>whole-tree: true</code> on 2026-12-27 found 5 such links in lds and none in mcs, mds, lads, vcods, pds, sds, or psw.</li>
 </ul>
+<section id="what-counts-as-a-use" class="level2">
+<h2 class="anchored" data-anchor-id="what-counts-as-a-use">What counts as a use</h2>
 <p>Plain mentions are matched only for terms of two or more words (<code>mention-min-words</code>), because a one-word term such as “label” or “group” is usually an ordinary word where it appears. A term that a site earlier in the course sequence defines (<code>prior-repos</code>) counts as already introduced. Mentions inside links, code, math, comments, and headings do not count. A whole-tree run reports each term once per page, at its first mention before its definition. A diff-scoped run reports each forward mention at the head that the merge base’s run lacks, matched by its line’s text and its term, so an added mention after an untouched one is reported too. A link to another site (<code>https://...#tbl-x</code>) names that site’s label, so it is never read as a citation of this site’s label.</p>
 <p><code>&lt;!-- check-forward-crossrefs: allow: &lt;reason&gt; --&gt;</code> on the use’s line exempts it. A pragma with no reason exempts nothing.</p>
+</section>
 <section id="writing-and-reviewing" class="level2">
 <h2 class="anchored" data-anchor-id="writing-and-reviewing">Writing and reviewing</h2>
 <ul>
 <li>Writers: before moving content between pages, run the check with <code>whole-tree: true</code> to find the uses the move strands, count those uses by hand, and state the count in the pull request. The total misses repeated mentions and short terms, so it is not that count. Fix a finding by moving the use below its target, by moving the target up, or by rewording so the passage does not rely on the term.</li>
+<li>Writers: link a term to the nearest definition the reader has already met. When the page defines the term itself, write <code>@def-x</code>, not <code>@sds:def-x</code>.</li>
 <li>Reviewers: read the page top to bottom as a student, and treat an unexplained finding as a request to reorder, not to add an allow comment.</li>
+<li>Reviewers: for a link to another site’s definition, look for a definition of the same term earlier on the page, under another id too, which the check does not match.</li>
 </ul>
 </section>
 <section id="scope" class="level2">
