@@ -241,6 +241,44 @@ Not indented paragraph, containing a tab\tcharacter in the middle of this line.
     assert.ok(stdout.includes(`file=${name},line=12::`), `Expected a finding on line 12 of ${JSON.stringify(name)}`);
   }
 
+  // A pull_request run: HEAD merges the PR into the base branch's tip, and the
+  // event still names the older commit the PR was opened on (gha#3037).
+  const stale = String(git('rev-parse', 'HEAD')).trim();
+  const eventPath = join(repoDir, '.git', 'event.json');
+  const runMerged = (prText, base = stale, event = true) => {
+    git('checkout', '-q', '-B', 'pr', stale);
+    writeFileSync(join(repoDir, 'pr.md'), prText);
+    git('add', '-A');
+    git('commit', '-qm', 'the PR');
+    const head = String(git('rev-parse', 'HEAD')).trim();
+    git('checkout', '-q', '-B', 'base', stale);
+    writeFileSync(join(repoDir, 'base.md'), spliceContent);
+    git('add', '-A');
+    git('commit', '-qm', 'the base moves on, with a splice of its own');
+    git('merge', '-q', '--no-ff', '-m', 'merge ref', 'pr');
+    writeFileSync(eventPath, JSON.stringify({ pull_request: { base: { sha: stale }, head: { sha: head } } }));
+    try {
+      return execFileSync('node', [scriptPath], {
+        cwd: repoDir,
+        env: {
+          ...process.env,
+          MARKDOWNLINT_GLOBS: '*.md',
+          LIST_ITEM_SPLICE_BASE_REF: base,
+          GITHUB_EVENT_PATH: event ? eventPath : '',
+        },
+        encoding: 'utf8',
+      });
+    } catch (err) {
+      return err.stdout || '';
+    }
+  };
+  assert.match(runMerged('Clean text.\n'), /No list-item merge splices found/, "the base's own splice is not the PR's");
+  const ownSplice = runMerged(spliceContent);
+  assert.match(ownSplice, /file=pr\.md/, "the PR's own splice is still found");
+  assert.doesNotMatch(ownSplice, /file=base\.md/);
+  assert.match(runMerged('Clean text.\n', stale, false), /file=base\.md/, 'control: with no event the ref is used as given');
+  assert.match(runMerged('Clean text.\n', `${stale}~1`), /file=base\.md/, 'control: another ref is used as given');
+
   console.log('✓ All list-item merge splice tests passed!');
 
 } finally {
