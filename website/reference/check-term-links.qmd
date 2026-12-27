@@ -41,6 +41,8 @@ The check learns them from the files it scans, so it needs no list:
 A term is one to five words of letters, at least three characters, and not
 a label such as "note" or "example".
 `allow-file` removes terms that are ordinary English in the corpus.
+A word there covers its singular and its plural, so `lists` also leaves out "list"
+([gha#1928](https://github.com/Morrison-Lab/gha/issues/1928)).
 
 A phrase can mean something other than its first word:
 a "data frame" is not a data set,
@@ -170,7 +172,7 @@ A one-word term from the built-in list of ordinary English words
 (`linear`, `sum`, `memory`, and similar) is learned only from a def-div title
 or bold term, not from a link to a `#def-` anchor,
 because such a link usually wraps the word inside a sentence.
-"Number", "value", "product", and "equals" are never terms by themselves.
+"Number", "value", "product", and "equal" are never terms by themselves.
 Use `allow-file` for other ordinary words.
 Findings are reported only on lines the pull request adds, so adopting the
 check does not reflag what the corpus already carries.

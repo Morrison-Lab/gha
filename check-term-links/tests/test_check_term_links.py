@@ -1457,6 +1457,29 @@ def test_a_defined_compound_is_a_term():
     assert rules(run_text("A data frame holds columns.\n", defs)) == [("unlinked-first-use", "data frame")]
 
 
+@pytest.mark.parametrize(("title", "text", "allowed"), [
+    ("List", "Canvas lists every due date.\n", "lists"),
+    ("Lists", "Make two lists.\n", "list"),
+    ("Leaf", "She leaves early.\n", "leaves"),
+    ("Data set", "Two data sets.\n", "data sets"),
+])
+def test_an_allowed_word_covers_its_singular_and_plural(title, text, allowed):  # gha#1928
+    defs = {"defs.qmd": f"::: {{#def-x}}\n\n# {title}\n\n:::\n"}
+    assert rules(run_text(text, defs)) != []
+    assert run_text(text, defs, allowed=frozenset({allowed})) == []
+
+
+def test_an_allowed_word_leaves_out_no_other_term():
+    defs = {"defs.qmd": "::: {#def-x}\n\n# Linked list\n\n:::\n"}
+    found = run_text("A linked list.\n", defs, allowed=frozenset({"lists"}))
+    assert rules(found) == [("unlinked-first-use", "linked list")]
+
+
+def test_equal_is_not_a_term():  # gha#1928
+    defs = {"defs.qmd": "::: {#def-matrix-equality}\n\nTwo matrices are **equal** if so.\n\n:::\n"}
+    assert run_text("The priors are equal.\n", defs) == []
+
+
 def test_a_phrase_in_the_allow_file_is_passed_over_whole():
     text = "The data pipeline runs.\n"
     assert rules(run_text(text, DATA_DEF)) == [("unlinked-first-use", "data")]
