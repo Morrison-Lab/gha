@@ -44,7 +44,7 @@ gha#1568):
 
 - **trailing parenthetical links**: a crossref such as "differentiable at $c$
   (@def-differentiable)" after a word, the same with a site prefix such as
-  "(@mcs:def-x)",  or a "([why](url))" link after a claim.
+  "(@mcs:def-x)", or a "([why](url))" link after a claim.
   Link the term itself, or make the whole claim the link text (gha#1402).
   A parenthetical that holds only a link, as in "gradient descent
   ([Gradient Descent](gd.qmd))", is flagged too (gha#2034).
