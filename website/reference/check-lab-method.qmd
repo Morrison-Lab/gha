@@ -11,7 +11,7 @@ after any data loading and exploration.
 
 A lab page is a tracked file that the `pages` pathspecs match
 (default `*-lab.qmd`).
-Its content is the page and every file it pulls in through `{{< include >}}`,
+Its content is the page, plus every file it pulls in through `{{< include >}}`,
 followed transitively and expanded in place,
 so a section split across subfiles reads as one.
 An include target resolves against the lab page's directory,
@@ -30,7 +30,8 @@ the words left once the stop words are dropped.
 The stop words are the lab's own vocabulary (lab, exercise, practice),
 the steps that come before a method (data, load, explore, clean),
 and the verbs of working with any model (fit, plot, interpret, compute).
-A heading with no content word, such as "Load and explore the data", names no method and is skipped.
+A heading with no content word names no method and is skipped,
+as "Load and explore the data" is.
 Add words with `stopwords`.
 
 A section that holds an exercise is flagged

@@ -1,5 +1,5 @@
 - `check-lab-method`:
-  add a composite action and a reusable workflow, diff-scoped and warn-only, that flag a lab section
+  add a diff-scoped, warn-only check, as a composite action with a reusable workflow, that flags a lab section
   whose exercises never use the method its heading names.
   A lab section's exercises apply the method in its heading (Ezra, 2026-11-12).
   The heading's content words, after a list of stop words, name the method,
