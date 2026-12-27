@@ -1,0 +1,88 @@
+---
+title: "check-deleted-files.yml"
+---
+
+Check that fails when a pull request deletes a kept file
+and gives no reason for it.
+Some files stay in a repository even when nothing uses them,
+such as the fragments of a question bank,
+which a later assessment can draw on.
+A pull request may still delete one for a real reason,
+and the reason then goes in a ledger.
+
+The ledger is a Markdown file, `DELETED.md` by default,
+whose table has a row for each deleted path:
+
+```markdown
+| Path | Why it was deleted |
+| --- | --- |
+| `exercises/sets/_exr-old.qmd` | Copied from a textbook's answer key. |
+```
+
+## What counts as a deletion
+
+- a kept file deleted outright;
+- a kept file renamed to a path that `globs` does not match,
+  such as a move out of `exercises/`.
+
+A rename that `globs` still matches, such as a new slug or folder, keeps the file.
+
+The first cell of a row is the path, in backticks or not.
+A row whose second cell is empty does not count.
+
+Writers: before you delete a kept file, add its row to the ledger
+in the same pull request.
+Reviewers: read each new row's reason,
+since the check only sees that one is there.
+
+## Scope of a run
+
+The check compares the merge base with `base-ref`
+against the working tree, which a CI checkout leaves at HEAD.
+With no `globs`, it examines nothing,
+so the content-checks bundle runs it only in a repository that names its kept files.
+With no `base-ref`, or a merge base git cannot read, the check skips.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `''`    | Space-separated globs of the kept files. A `*` also matches a slash. Empty examines nothing. |
+| `ledger`         | string  | `'DELETED.md'` | Path of the Markdown file whose rows name each deleted kept file and why it went. |
+| `fail`           | boolean | `true`  | Fail the workflow when a kept file is deleted with no row. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-deleted-files.yml in your repo.
+# Fails when a PR deletes a kept file, such as a question-bank fragment, and
+# DELETED.md has no table row naming its path and why it went.
+# It needs only contents: read, granted on the job.
+name: Check deleted files
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-deleted-files.yml@v3
+    with:
+      globs: 'exercises/*/_exr-*.qmd'           # the kept files
+      # ledger: 'exercises/DELETED.md'           # where the reasons go
+      # fail: false                              # warn instead of block
+```
+
+See
+[`examples/check-deleted-files.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-deleted-files.yml)
+for the full caller stub.
