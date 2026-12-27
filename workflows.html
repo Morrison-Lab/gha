@@ -928,6 +928,12 @@ cookieconsent.run({
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="./reference/test-tools.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">test-tools.yml</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="./reference/check-lone-subfloats.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">check-lone-subfloats.yml</span></a>
   </div>
@@ -2819,21 +2825,26 @@ cookieconsent.run({
 <td><code>path</code>, <code>install-quarto</code>, <code>extra-packages</code>, <code>fail-ci-if-error</code>, <code>upload-test-results</code>, <code>setup-python</code>, <code>not-cran</code>, <code>examples-coverage</code>, <code>min-coverage</code>, <code>cluster-check</code>, <code>cluster-runs-on</code>, <code>cluster-head</code>, <code>cluster-image</code>, <code>cluster-image-file</code></td>
 </tr>
 <tr class="odd">
+<td><a href="./reference/test-tools.html"><code>test-tools.yml</code></a></td>
+<td>Runs a repository’s self-tests for its own tools.</td>
+<td><code>tests</code>, <code>packages</code>, <code>quarto</code></td>
+</tr>
+<tr class="even">
 <td><a href="./reference/triage-backlog.html"><code>triage-backlog.yml</code></a></td>
 <td>Backlog triage that labels and never closes.</td>
 <td><code>dry-run</code>, <code>ceiling</code>, <code>limit</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/update-quarto-extensions.html"><code>update-quarto-extensions.yml</code></a></td>
 <td>Update vendored Quarto extensions in-place to upstream semver tags and open or refresh an automation pull request when newer versions are available.</td>
 <td><code>extension-repos</code>, <code>extensions-dir</code>, <code>base-branch</code>, <code>pr-branch</code>, <code>labels</code>, <code>dry-run</code>, <code>allow-local-edits</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><a href="./reference/update-snapshots.html"><code>update-snapshots.yml</code></a></td>
 <td>Regenerate <a href="https://testthat.r-lib.org/articles/snapshotting.html">testthat snapshots</a> for an R package: run the test suite, accept the output the code now produces (<code>testthat::snapshot_accept()</code>), re-run the tests, then commit and push the changed files under <code>tests/testthat/_snaps/</code>.</td>
 <td><code>ref</code>, <code>pr-mode</code>, <code>julia</code>, <code>julia-version</code>, <code>julia-project</code>, <code>extra-packages</code>, <code>needs</code>, <code>apt-packages</code>, <code>preinstalled-toolchain</code>, <code>commit-message</code>, <code>committer-name</code>, <code>committer-email</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><a href="./reference/version-check.html"><code>version-check.yml</code></a></td>
 <td>Fail a PR whose <code>DESCRIPTION</code> <code>Version:</code> differs from the base branch’s.</td>
 <td><code>description-path</code>, <code>no-version-increment-label</code>, <code>bump-branch</code>, <code>preinstalled-toolchain</code></td>
