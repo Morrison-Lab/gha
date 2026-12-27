@@ -1,0 +1,135 @@
+---
+title: "check-cdf-steps.yml"
+---
+
+Diff-scoped check that flags the CDF or quantile function
+of a discrete distribution when its plot has vertical connectors.
+The lab's rule (Ezra, 2026-12-14,
+[ai-config#6734](https://github.com/Morrison-Lab/ai-config/issues/6734))
+is that such a plot shows its jumps:
+one horizontal segment per flat piece,
+with a closed dot at the end that holds the value
+and an open dot at the end that skips it.
+A vertical line between the pieces hides
+which value the function takes at a jump.
+
+- ❌ `geom_step()` through the CDF of a coin-flip count
+- ✅ `geom_segment()` for each flat piece,
+  with `geom_point()` for the closed dots
+  and `geom_point(shape = 21, fill = "white")` for the open ones
+
+The
+[pmf, CDF, and quantile figure](https://morrison-lab.github.io/pds/random-variables.html#fig-pmf-cdf-quantile)
+in the probability notes is a worked example.
+
+The check reads the code chunks of `.qmd` and `.Rmd` files,
+and `.R` and `.py` files.
+It flags two groups of calls on the lines a pull request adds:
+
+- **Always:** `stat_ecdf()`, `plot(ecdf(...))`, matplotlib's `.ecdf()`,
+  and seaborn's `ecdfplot()`
+- **Beside a distribution word:** `geom_step()`,
+  `.step()` or `drawstyle="steps"` in matplotlib,
+  and a plotly line whose `shape` is `"hv"`
+
+A distribution word is "CDF", "cumulative distribution",
+"quantile function", or a call such as `pbinom()` or `qpois()`,
+anywhere in the same chunk, options included, or in the same script.
+
+## What passes
+
+The check does not flag:
+
+- a step plot of something else, such as a survival curve,
+  a cumulative hazard, or an ROC curve;
+- prose, code that does not run, and commented-out lines;
+- a line carrying, or following, a comment
+  that holds `check-cdf-steps: allow: <reason>`.
+  The reason is required.
+
+Put `<!-- check-cdf-steps: allow: <reason> -->` right before a chunk
+to cover the whole chunk without showing the comment to readers.
+
+## Why it warns
+
+A line or two of code cannot show
+whether a distribution is discrete or continuous,
+and a step plot of an empirical CDF can be the right choice
+for a large sample.
+On 2026-12-27 the seven notes repositories measured
+held 36 chunks with a step plot.
+The check flags three of them, each a CDF, and none of the rest.
+Set `fail: true` to make a finding an error.
+
+## Scope
+
+Only lines a pull request adds are reported.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+## Limitations
+
+- A chunk that plots a CDF without naming it is not seen.
+  Reviewers still check a discrete CDF or quantile figure by eye.
+- A pull request that adds only the distribution word,
+  beside an older step plot, is not reported.
+- The check does not see whether the open and closed dots are right.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd *.Rmd *.R *.py'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `false` | Fail the workflow on a finding. The default is warning annotations only. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-cdf-steps.yml in your repo.
+# Diff-scoped check: flags a discrete CDF or quantile function drawn with
+# vertical connectors, such as `stat_ecdf()`, on lines a PR adds. A survival
+# curve or another step plot passes. Warns by default.
+# It needs only contents: read, granted on the job.
+name: Check CDFs drawn with vertical connectors
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-cdf-steps.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # fail: true                             # block on a finding (defaults to false)
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
+```
+
+See
+[`examples/check-cdf-steps.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-cdf-steps.yml)
+for the full caller stub.
