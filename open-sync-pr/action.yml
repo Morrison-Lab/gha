@@ -139,8 +139,13 @@ runs:
         fi
         echo "pr-url=${url}" >> "$GITHUB_OUTPUT"
         if [ -n "$LABELS" ]; then
+          # The REST API, because `gh pr edit` in the older gh on the lab's own
+          # runners also reads classic projects, which GitHub removed, and fails.
+          # The REST call would create an unknown label, so look it up first.
+          known=$(gh api --paginate "repos/${REPO}/labels?per_page=100" --jq '.[].name' || true)
           while IFS= read -r label; do
-            if ! gh pr edit "$url" --repo "$REPO" --add-label "$label"; then
+            if ! grep -qixF -e "$label" <<< "$known" ||
+              ! gh api --silent "repos/${REPO}/issues/${url##*/}/labels" -f "labels[]=${label}"; then
               echo "::warning title=open-sync-pr::Could not add label '${label}' to ${url} (the label may not exist in this repository)."
             fi
           done < <(bash "$SPLIT_SCRIPT" "$LABELS")

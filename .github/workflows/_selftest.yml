@@ -4216,6 +4216,8 @@ jobs:
             exit 1
           fi
           echo "open-sync-pr correctly no-opped on a clean tree."
+      - name: open-sync-pr adds labels through the REST API
+        run: python3 .github/workflows/scripts/tests/run-open-sync-pr-label-tests.py
       - name: Run the leftover-repository tests
         run: python3 .github/workflows/scripts/tests/run-stray-repositories-tests.py
       - name: No commit step runs a command that a file name holds (gha#2945)
