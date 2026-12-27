@@ -1,0 +1,13 @@
+https://morrison-lab.github.io/mds/dependency-graph.json
+https://morrison-lab.github.io/pds/dependency-graph.json
+https://morrison-lab.github.io/sds/dependency-graph.json
+https://morrison-lab.github.io/lads/dependency-graph.json
+https://morrison-lab.github.io/vcods/dependency-graph.json
+https://morrison-lab.github.io/mcs/dependency-graph.json
+https://morrison-lab.github.io/acc/dependency-graph.json
+https://morrison-lab.github.io/cie/dependency-graph.json
+https://morrison-lab.github.io/itds/dependency-graph.json
+https://morrison-lab.github.io/lds/chapters/dependency-graph.json
+https://morrison-lab.github.io/dds/chapters/dependency-graph.json
+https://morrison-lab.github.io/rme/chapters/dependency-graph.json
+https://morrison-lab.github.io/win/chapters/dependency-graph.json

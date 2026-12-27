@@ -5267,9 +5267,10 @@ jobs:
           python3 -m pip install --quiet pyyaml==6.0.3
           python3 .github/workflows/scripts/tests/run-pr-ci-watchdog-tests.py
 
-  # Pins the layout modes of sync-shared-fragments.yml's vendoring step
-  # (gha#1796). The workflow itself opens a PR, a write side effect selftest
-  # cannot run, so this runs the step's own script against a stub gh.
+  # Pins what sync-shared-fragments.yml's vendoring step copies and where
+  # (gha#1796, gha#3009). The workflow itself opens a PR, a write side effect
+  # selftest cannot run, so the tests run the step's script against a stub gh,
+  # and the last step runs the action for real on this repository's own bundle.
   sync-shared-fragments-vendor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -5279,9 +5280,34 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - name: Run the vendoring table test
+      - name: Run the vendoring tests
         shell: bash
-        run: bash .github/workflows/scripts/tests/run-sync-shared-fragments-tests.sh
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest vendor-shared-files/tests/ -q
+
+      - name: Copy the dependency-graph bundle
+        id: copy
+        uses: ./vendor-shared-files
+        with:
+          bundles: dependency-graph
+          skip-files: Morrison-Lab/gha:build-dependency-graph/no-such-file.js
+          dest-files: |
+            Morrison-Lab/gha:build-dependency-graph/dependency-graph.js=_ci-vendored/chapters/dependency-graph.js
+          manifest-path: _ci-vendored/manifest.json
+          token: ${{ github.token }}
+
+      - name: Assert what it copied and reported
+        shell: bash
+        env:
+          PROBLEMS: ${{ steps.copy.outputs.problems }}
+        run: |
+          set -euo pipefail
+          test -s _ci-vendored/chapters/dependency-graph.js
+          test -s tools/build_dependency_graph.py
+          jq -e '.files | length == 3' _ci-vendored/manifest.json
+          grep -q 'no-such-file.js' <<< "$PROBLEMS"
 
   # Covers the open-failure-issue action used by report-failure.yml and
   # check-links.yml.
@@ -6219,6 +6245,15 @@ jobs:
           set -euo pipefail
           npm install --silent --no-audit --no-fund --prefix "${RUNNER_TEMP}/pw" playwright-core@1.66.0
           NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_highlight_clicks.mjs
+      # A site's build does not run the script, so test it here on what the sites
+      # publish, before the shared-file sync sends a change to all of them (gha#3009).
+      - name: Draw every site's published graph in a browser
+        shell: bash
+        env:
+          DG_BROWSER_CHANNEL: chrome
+        run: |
+          set -euo pipefail
+          NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_published_graphs.mjs
       - name: Generate a fixture site
         shell: bash
         run: |
