@@ -36,7 +36,7 @@ the message suggests it:
 `y` for `\outvar`, `Y` for `\Outvar`, `x` for `\predvar`, `X` for `\Predvar`,
 `n` for `\nobs`, `L` for `\loss`,
 `\theta` for `\param`, `\beta` for `\regcoef`,
-`\varepsilon` for `\eps` and `\mu` for `\mean`.
+`\varepsilon` for `\noise` and `\mu` for `\mean`.
 These suggestions are conditional ("if this is the outcome variable"),
 since a letter alone does not say what it names.
 

@@ -604,8 +604,12 @@ def test_load_deprecated_reads_the_use_instruction(tmp_path):
         "\\truemeanfn\ttrue mean function; deprecated, use \\truemean\n"
         "\\truemean\ttrue mean function; replaces the deprecated \\truemeanfn\n"
         "\\other\tplain description\n"
+        "\\eps\tdeprecated, use \\noise for noise, or \\erf for an error; see macros#465\n"
     )
-    assert lml.load_deprecated(str(tsv)) == {"truemeanfn": r"\truemean"}
+    assert lml.load_deprecated(str(tsv)) == {
+        "truemeanfn": r"\truemean",
+        "eps": r"\noise for noise, or \erf for an error",
+    }
 
 
 def test_load_deprecated_missing_file_yields_no_rules(tmp_path, capsys):
