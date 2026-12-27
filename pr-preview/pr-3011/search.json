@@ -12007,7 +12007,55 @@
     "href": "reference/check-def-wiktionary.html",
     "title": "check-def-wiktionary.yml",
     "section": "",
-    "text": "Diff-scoped, warn-only check that flags a definition div whose first bolded defined term does not cite its Wiktionary entry. The lab’s rule (Ezra, 2026-11-06) is that the reader sees the ordinary meaning of a word before its technical one. Since 2026-12-16 the entry is cited like any other source, with a [@key] citation at the end of the defining sentence, and the bold carries no link (Ezra: “instead of hyperlinking definitions to Wiktionary/Wikipedia, let’s just cite them normally”; psw#835). This implements gha#1558, for the rule in psw#505.\nThe terms are the comma-separated names in the title of a #def- div, ignoring math. A bolded instance is **term**, **[term](url)**, or [**term**](url). The check reports a definition the pull request edits when\nA citation counts when its key’s bibliography entry has the entry’s URL. The URLs are compared without their fragment, with underscores read as spaces and case ignored, so @wiktionary_tree and a key of another name with the same URL both count. The bib input names the bibliography files. Left empty, the check reads every tracked *.bib file, including those in checked-out submodules.\nAn entry is a Wiktionary page or, where Wiktionary has none, a Wikipedia article. A Wikipedia disambiguation page does not count. Only an entry for the whole name counts (Ezra, 2026-12-27: “No, only for names with an entry”). “standard deviation” has a Wiktionary entry, so its definition cites it, and “direct proof” cites its Wikipedia article. “Training-size gap” has neither, so it needs no citation, not even for “gap”. Function words such as “of” or “the” at either end of a name are ignored. A name holding math is skipped. A name whose entry means something else, such as Wikipedia’s “Inner function” (a topic in complex analysis), takes &lt;!-- wiktionary-link: wrong-sense: &lt;name&gt;, ... --&gt;. It then needs no citation.\nA Wikipedia title may be a redirect. When the article it leads to shares no word with the phrase, the check asks which of two cases it is. “Bell curve” leads to “Normal distribution”, which is the same topic: cite that article by its own URL. “Big-Omega” leads to “Omega function”, a function in number theory: add the wrong-sense comment. The fix mode leaves such a phrase alone. A redirect to a disambiguation page does not count as an article.\nWiktionary page titles are case-sensitive, so the lower-cased text is tried first, then the text with its first letter lowered, then the text as written. Wikipedia capitalizes a title’s first letter, so the text is tried with its first letter raised, then also with the rest lowered. A network failure skips the definition with a warning that names the error, such as an HTTP status, and never fails the run. A rate limit (HTTP 429 or 503) is retried up to three times, after the wait the server asks for. Requests send a User-Agent with a contact URL, as Wikimedia’s User-Agent policy asks. &lt;!-- wiktionary-link: allow: &lt;reason&gt; --&gt; in the definition exempts it, such as when the entry is the wrong sense.\nRun the script by hand to fix a corpus: DWK_WHOLE_TREE=true DWK_FIX=true removes the wiki links from each flagged bold term, cites each missing entry at the end of the defining sentence, and exits 0. A citation joins an existing citation bracket there, such as [@casella2002, p. 4; @wiktionary_variance]. The entries the citations need are appended to DWK_BIB_FILE (default references.bib) as @misc entries keyed wiktionary_&lt;entry&gt; or wikipedia_&lt;article&gt;. Where Wiktionary or Wikipedia is unreachable, DWK_LIST_TITLES=true prints every title the run would look up, with wikipedia: before each Wikipedia title, and DWK_CACHE=&lt;file&gt; reads the answers from a JSON object that maps each such title to true or false, and is then the only source: a title it lacks is skipped with a note.\nAn untouched definition is never reflagged. With no base ref the check skips instead of scanning the whole tree; whole-tree measures a corpus.",
+    "text": "Diff-scoped, warn-only check that flags a definition div whose first bolded defined term does not cite its Wiktionary entry. The lab’s rule (Ezra, 2026-11-06) is that the reader sees the ordinary meaning of a word before its technical one. Since 2026-12-16 the entry is cited like any other source, with a [@key] citation at the end of the defining sentence, and the bold carries no link (Ezra: “instead of hyperlinking definitions to Wiktionary/Wikipedia, let’s just cite them normally”; psw#835). This implements gha#1558, for the rule in psw#505.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-def-wiktionary.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-def-wiktionary.html#what-it-reports",
+    "href": "reference/check-def-wiktionary.html#what-it-reports",
+    "title": "check-def-wiktionary.yml",
+    "section": "What it reports",
+    "text": "What it reports\nThe terms are the comma-separated names in the title of a #def- div, ignoring math. A bolded instance is **term**, **[term](url)**, or [**term**](url). The check reports a definition the pull request edits when\n\nthe first bolded instance of a title name links to Wiktionary or Wikipedia,\nthat name has an entry and the definition does not cite it, or\nthe definition cites a Wiktionary page or Wikipedia article that does not exist.\n\nA citation counts when its key’s bibliography entry has the entry’s URL. The URLs are compared without their fragment, with underscores read as spaces and case ignored, so @wiktionary_tree and a key of another name with the same URL both count. The bib input names the bibliography files. Left empty, the check reads every tracked *.bib file, including those in checked-out submodules.\nAn untouched definition is never reflagged. With no base ref the check skips instead of scanning the whole tree; whole-tree measures a corpus.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-def-wiktionary.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-def-wiktionary.html#what-counts-as-an-entry",
+    "href": "reference/check-def-wiktionary.html#what-counts-as-an-entry",
+    "title": "check-def-wiktionary.yml",
+    "section": "What counts as an entry",
+    "text": "What counts as an entry\nAn entry is a Wiktionary page or, where Wiktionary has none, a Wikipedia article. A Wikipedia disambiguation page does not count. Only an entry for the whole name counts (Ezra, 2026-12-27: “No, only for names with an entry”). “standard deviation” has a Wiktionary entry, so its definition cites it, and “direct proof” cites its Wikipedia article. “Training-size gap” has neither, so it needs no citation, not even for “gap”. Function words such as “of” or “the” at either end of a name are ignored. A name holding math is skipped. A name whose entry means something else, such as Wikipedia’s “Inner function” (a topic in complex analysis), takes &lt;!-- wiktionary-link: wrong-sense: &lt;name&gt;, ... --&gt;. It then needs no citation.\nA Wikipedia title may be a redirect. When the article it leads to shares no word with the phrase, the check asks which of two cases it is. “Bell curve” leads to “Normal distribution”, which is the same topic: cite that article by its own URL. “Big-Omega” leads to “Omega function”, a function in number theory: add the wrong-sense comment. The fix mode leaves such a phrase alone. A redirect to a disambiguation page does not count as an article.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-def-wiktionary.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-def-wiktionary.html#how-it-looks-a-name-up",
+    "href": "reference/check-def-wiktionary.html#how-it-looks-a-name-up",
+    "title": "check-def-wiktionary.yml",
+    "section": "How it looks a name up",
+    "text": "How it looks a name up\nWiktionary page titles are case-sensitive, so the lower-cased text is tried first, then the text with its first letter lowered, then the text as written. Wikipedia capitalizes a title’s first letter, so the text is tried with its first letter raised, then also with the rest lowered. A network failure skips the definition with a warning that names the error, such as an HTTP status, and never fails the run. A rate limit (HTTP 429 or 503) is retried up to three times, after the wait the server asks for. Requests send a User-Agent with a contact URL, as Wikimedia’s User-Agent policy asks. &lt;!-- wiktionary-link: allow: &lt;reason&gt; --&gt; in the definition exempts it, such as when the entry is the wrong sense.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-def-wiktionary.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-def-wiktionary.html#fixing-a-corpus",
+    "href": "reference/check-def-wiktionary.html#fixing-a-corpus",
+    "title": "check-def-wiktionary.yml",
+    "section": "Fixing a corpus",
+    "text": "Fixing a corpus\nRun the script by hand to fix a corpus: DWK_WHOLE_TREE=true DWK_FIX=true removes the wiki links from each flagged bold term, cites each missing entry at the end of the defining sentence, and exits 0. A citation joins an existing citation bracket there, such as [@casella2002, p. 4; @wiktionary_variance]. The entries the citations need are appended to DWK_BIB_FILE (default references.bib) as @misc entries keyed wiktionary_&lt;entry&gt; or wikipedia_&lt;article&gt;. Where Wiktionary or Wikipedia is unreachable, DWK_LIST_TITLES=true prints every title the run would look up, with wikipedia: before each Wikipedia title, and DWK_CACHE=&lt;file&gt; reads the answers from a JSON object that maps each such title to true or false, and is then the only source: a title it lacks is skipped with a note.",
     "crumbs": [
       "Overview",
       "Reference",
