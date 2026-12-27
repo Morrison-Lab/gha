@@ -2613,7 +2613,7 @@ jobs:
           mv check-deleted-files/NOTES.md "$RUNNER_TEMP/cdf-NOTES.md"
           mkdir -p _ci-deleted-files
           printf '%s\n' '| Path | Why |' '| --- | --- |' \
-            '| `check-deleted-files/NOTES.md` | A selftest fixture. |' \
+            '| check-deleted-files/NOTES.md | A selftest fixture. |' \
             > _ci-deleted-files/DELETED.md
       - name: Check the deletion with no row, expecting a failure
         id: deleted-files-expected-failure
