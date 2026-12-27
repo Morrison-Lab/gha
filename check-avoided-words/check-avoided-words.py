@@ -43,7 +43,8 @@ gha#1568):
   none, find one rather than dropping the claim (psw#503, gha#1555).
 
 - **trailing parenthetical links**: a crossref such as "differentiable at $c$
-  (@def-differentiable)" after a word, or a "([why](url))" link after a claim.
+  (@def-differentiable)" after a word, the same with a site prefix such as
+  "(@mcs:def-x)", or a "([why](url))" link after a claim.
   Link the term itself, or make the whole claim the link text (gha#1402).
   A parenthetical that holds only a link, as in "gradient descent
   ([Gradient Descent](gd.qmd))", is flagged too (gha#2034).
@@ -239,8 +240,11 @@ VAGUE_RE = re.compile(
     r"|it\s+is\s+well[\s-]known\b"
     r"|experts\s+agree\b)"
 )
+# A crossref to another site carries the site before the label, "@mcs:def-x"
+# (gha#3071).
+_SITE = r"(?:[A-Za-z][\w-]*:)?"
 PARENREF_RE = re.compile(
-    r"(?i)[^\s(]\s+\(@(?:def|thm|lem|prp|cor)-[\w-]+\)"
+    r"(?i)[^\s(]\s+\(@" + _SITE + r"(?:def|thm|lem|prp|cor)-[\w-]+\)"
     r"|\(\[(?:why|proof|here|details?)\]\([^)\s]+\)\)"
     r"|[^\s(]\s+\(\[[^\]]+\]\([^)\s]+\)\)"
     # "gradient descent (see [Gradient Descent](gd.qmd))": the link repeats the
@@ -253,7 +257,7 @@ PARENREF_RE = re.compile(
 # term itself, linked, says what the thing is (Ezra, 2026-11-23). "as in
 # @def-x" and "by @def-x" name the definition as a whole and pass.
 NOUNREF_RE = re.compile(
-    r"(?i)(?<![\w-])(?P<phrase>(?:an?|the|is|are|was|were|be)\s+@def-[\w-]+)"
+    r"(?i)(?<![\w-])(?P<phrase>(?:an?|the|is|are|was|were|be)\s+@" + _SITE + r"def-[\w-]+)"
 )
 _LP_CONTEXT = (
     r"(?:\\eta\b|\u03b7|linear\s+predictors?|log-?odds|\blogits?\b|sigmoid|"
