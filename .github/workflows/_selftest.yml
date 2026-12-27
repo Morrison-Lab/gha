@@ -6397,9 +6397,8 @@ jobs:
         shell: bash
         run: bash .github/workflows/scripts/tests/run-runner-group-is-private-tests.sh
 
-  # The triage-backlog script is vendored from Morrison-Lab/ai-config
-  # (gha#1900). Its reusable workflow comes in a later PR, so this job runs
-  # the script's own tests and then the composite action from local source.
+  # Runs the triage-backlog script's own tests, then the composite action
+  # from local source.
   # Every call of the action here is a dry run, so the job changes no label
   # and needs only issues: read.
   triage-backlog-tests:

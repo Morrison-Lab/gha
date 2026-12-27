@@ -236,6 +236,11 @@ check("deleting a label that is gone is done", gh_answer(1, GONE, "-X", "DELETE"
 check("another failed delete stops the run", gh_answer(1, "gh: (HTTP 403)", "-X", "DELETE") == "gh: (HTTP 403)")
 check("a 404 on any other call stops the run", gh_answer(1, GONE, "-X", "POST") == GONE)
 
+# `gh api` itself replaces {owner} and {repo} with the checkout's repository
+# (https://cli.github.com/manual/gh_api), so the literal braces are correct.
+check("with no -R, gh fills in the checkout's repository",
+      tb.repo_path(None) == "repos/{owner}/{repo}" and tb.repo_path("o/r") == "repos/o/r")
+
 check("comment count reads ints", tb.comment_count(3) == 3)
 check("comment count reads lists", tb.comment_count([{}, {}]) == 2)
 check("comment count reads gh totalCount objects", tb.comment_count({"totalCount": 4}) == 4)
