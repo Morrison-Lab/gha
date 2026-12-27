@@ -374,6 +374,12 @@ def generated_paths(paths):
     return frozenset(f[i] for i in range(0, len(f) - 2, 3) if f[i + 2] in ("set", "true"))
 
 
+# The keys that vendor-shared-files writes on every manifest entry. A manifest of
+# one source repository names that repository only at its top, so `source_repo`
+# is not among them.
+MANIFEST_KEYS = ("path", "source_path", "commit", "sha256", "source_url")
+
+
 def manifest_entries(path):
     """The entries of a sync-shared-fragments manifest, or [] for another JSON file."""
     try:
@@ -384,9 +390,8 @@ def manifest_entries(path):
     entries = data.get("files") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         return []
-    keys = ("path", "sha256", "source_repo")
     return [e for e in entries
-            if isinstance(e, dict) and all(isinstance(e.get(k), str) for k in keys)]
+            if isinstance(e, dict) and all(isinstance(e.get(k), str) for k in MANIFEST_KEYS)]
 
 
 def synced_copies(changed):
@@ -405,12 +410,10 @@ def synced_copies(changed):
         for entry in entries:
             if entry["path"] not in changed:
                 continue
-            try:
-                with open(entry["path"], "rb") as handle:
-                    digest = hashlib.sha256(handle.read()).hexdigest()
-            except OSError:
-                continue
-            if digest == entry["sha256"]:
+            blob = subprocess.run(["git", "show", f"HEAD:{entry['path']}"],
+                                  capture_output=True, check=False)
+            digest = hashlib.sha256(blob.stdout).hexdigest()
+            if blob.returncode == 0 and digest == entry["sha256"]:
                 found.add(entry["path"])
     return frozenset(found)
 
