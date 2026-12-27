@@ -69,12 +69,36 @@ Read a visibility test for its direction too:
 the check passes `!github.event.repository.private && vars.CI_RUNNER`,
 which picks the wrong runner.
 
+## The workflow list of report-main-failure
+
+A caller of [`report-main-failure.yml`](report-main-failure.qmd)
+lists the workflows it watches by name,
+because `workflow_run` takes no globs.
+In a repository with such a caller, the check fails
+
+- on a workflow that runs on a push to the watched branch, or on a schedule,
+  and that the list leaves out, because its failures there stay unseen;
+- on a listed name that no workflow has, because the trigger never fires for it.
+
+A workflow may stay off the list for a reason,
+given in a comment in the caller:
+
+```yaml
+# not-watched: Nightly experiment -- fails often, read by hand
+```
+
+**Writers:** when you add a workflow that runs on `main`,
+or rename one, change the list in the same pull request.
+
+**Reviewers:** read each `not-watched` reason,
+since the check accepts any text there.
+
 ## Inputs
 
 | Input          | Type    | Default               | Description |
 | -------------- | ------- | --------------------- | ----------- |
 | `workflows-dir` | string | `'.github/workflows'` | Directory holding the caller workflows. |
-| `fail`         | boolean | `true`                | Fail the workflow when a caller lacks a required grant, or a public repository names a self-hosted runner. Set `false` for warning annotations only. |
+| `fail`         | boolean | `true`                | Fail the workflow when a caller lacks a required grant, a public repository names a self-hosted runner, or the workflow list of `report-main-failure` is wrong. Set `false` for warning annotations only. |
 | `python-version` | string | `'3.x'`              | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it. |
 
