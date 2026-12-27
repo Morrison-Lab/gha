@@ -149,7 +149,10 @@ def main(argv):
             timings.append((rel, fmt, seconds))
             rendered += 1
             if code != 0:
-                (failures if fmt in declared[rel] else warnings).append(f"{rel} ({fmt})")
+                if fmt in declared[rel]:
+                    failures.append(f"{rel} ({fmt})")
+                else:
+                    warnings.append(f"{rel} ({fmt}, exit {code})")
     print(f"Rendered {rendered} file/format pairs, each in its own process.")
     if timings:
         summary = timing_summary(timings)
@@ -168,7 +171,12 @@ def main(argv):
         print("::error::per-file-formats matched no file; check the format names.")
         return 1
     for item in warnings:
-        print(f"::warning::{item} did not build; the page does not declare that format.")
+        # Say that the render failed: "does not declare" alone read as the
+        # cause and hid a missing LaTeX package (gha#2872).
+        print(
+            f"::warning::{item} failed to render; the log above gives the cause. "
+            "It warns rather than fails because the page does not declare that format."
+        )
     if failures:
         for item in failures:
             print(f"::error::per-file render failed: {item}")

@@ -218,6 +218,23 @@ and not a new outcome that is independent of the training set. Do
 not flag a condition that only fixes the setting or the type of a
 symbol ("Let $\vx$ be a vector"), or one that the cited source
 makes part of the definition.
+(17) An interactive figure has a static version for the formats
+that cannot run it, such as PDF and Word (Ezra, 2026-11-10,
+gha#1822; psw's "Scientific figures").
+The `check-static-figures` check reports a note that sends readers
+to the HTML page and a widget that runs only in HTML, so do not
+repeat those findings. For an interactive figure that the diff
+adds or changes, report as blocking what the check cannot see: a
+figure built with a tool the check does not name, and a static
+version of another figure in the same file standing in for a
+missing one. Read the static version's code, and report as
+blocking one that would draw nothing or that shows a different
+function, data set or model than the interactive figure. A widget
+that runs in every format needs no second chunk, because knitr
+takes a picture of it when webshot2 is installed. Do not flag a
+file that carries `<!-- static-version: reason -->` with a reason
+that holds, such as a figure whose content is the interaction
+itself.
 
 **Watch for AI hallucinations.** This diff may be partly
 machine-authored, so scrutinize it for confident-but-fabricated
