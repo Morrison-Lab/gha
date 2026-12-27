@@ -83,6 +83,9 @@ ID_RE = re.compile(r"#([A-Za-z][\w:.-]*)")
 CLASS_RE = re.compile(r"\.([A-Za-z][\w-]*)")
 HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s")
 BREAK_RE = re.compile(r"^\s*\{\{<\s*(?:slide|page)break\b.*>\}\}\s*$")
+# A line such as `---`, `***` or `* * *`. Pandoc reads it as a horizontal rule,
+# and in revealjs it starts a new slide.
+RULE_RE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 CHUNK_FIG_RE = re.compile(r"^\s*(?:#\||%%\||//\|)\s*label:\s*[\"']?fig-", re.M)
 # An image, or a linked image, whose paragraph ends with its #fig- attributes.
 IMAGE_FIG_RE = re.compile(r"\s*\[?!\[.*\{[^\n]*#fig-.*\}\s*", re.S)
@@ -216,7 +219,9 @@ def page_blocks(page: Path, root: Path) -> List[Block]:
         if depth:
             body.append(text)
             continue
-        if not text.strip() or BREAK_RE.match(text):
+        # Right under a paragraph, `---` underlines a heading, so the rule needs
+        # a blank line, a div, or a heading before it.
+        if not text.strip() or BREAK_RE.match(text) or (not body and RULE_RE.match(text)):
             if body:
                 close("text")
             continue
