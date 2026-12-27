@@ -74,6 +74,11 @@ def test_term_line_is_reported_with_the_finding():
     ("A **proof by cases** [@k], also called a **proof by exhaustion**, is x.",
      "**proof by cases**"),
     ("$f$ is **odd** [@k] if $f(-x) = -f(x)$.", "**odd**"),
+    # A second defined term, not an alias: the verb follows its citation.
+    ("A **norm** is a length. A **unit vector** [@k] is x.", "**unit vector**"),
+    # A bold alias with words before its citation, and an italic one.
+    ("A **term**, or **alias** in one book [@k], is x.", "**alias**"),
+    ("A **term**, or *alias* [@k], is x.", "*alias*"),
 ])
 def test_flagged_forms(body, term):
     hits = found(in_def(body))
@@ -114,6 +119,10 @@ def test_prefixes_widen_the_divs_read():
     "A **term**, with commas, [@k] is a thing.",
     "A **term** of one two three four five six seven eight nine [@k] is x.",
     "A **term** `[@k]` is a thing.",
+    # psw, "Cite an alias directly" (gha#3022, seen on Morrison-Lab/lds#4353).
+    "The **mean** $m$,\nalso called the **regression function** [@k, p. 2]\n"
+    "or the **target function** [@j, p. 3],\nis the x of y.",
+    "The __term__ (or __alias__ [@k] in short) is a thing.",
     "A **term** <!-- [@k] --> is a thing.",
 ])
 def test_unflagged_forms(body):

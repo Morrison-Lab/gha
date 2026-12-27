@@ -50,6 +50,14 @@ A div with no id, such as a callout, takes the kind of the div around it.
 
 - a citation that ends its sentence or clause,
   as in `are the **normal equations** [@key].`;
+- a citation right after an alias,
+  as in `The **mean**, also called the **alias** [@key], is ...`,
+  which is where psw's
+  [Cite an alias directly](https://morrison-lab.github.io/psw/chapters/citations-evidence.html#cite-an-alias-directly)
+  puts it.
+  An alias is a bold term with an earlier bold term in its paragraph.
+  With a verb such as "is" right after the citation,
+  the bold term is the one being defined, and the citation is flagged;
 - a citation after a copula,
   as in `A **unit vector** is a vector [@key] of norm 1`,
   which sits in the claim rather than in the term;
@@ -65,6 +73,7 @@ A div with no id, such as a callout, takes the kind of the div around it.
 
 Writer: put the citation after the last word of the sentence or clause it supports,
 before its closing punctuation.
+Put a source that uses an alias right after the bold alias.
 A source for the term alone, such as a Wikipedia entry for its name,
 still goes at the end of the defining sentence.
 
