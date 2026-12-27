@@ -140,3 +140,87 @@ def test_allow_comment_exempts():
 def test_body_of_nested_div_is_whole_definition():
     text = (":::{#def-a}\n\n#### A, B\n\n::: {.callout-note}\nEquivalently x.\n:::\n\n:::\n")
     assert "Equivalently" in _body(text)[3]
+
+
+TWO_DEFINITIONS = "$$\nL := a\n$$\n\n$$\nL := b\n$$"
+ALIASED = f":::{{#def-a}}\n\n#### A, B\n\n{TWO_DEFINITIONS}\n\n:::"
+
+
+def _stated_twice(text):
+    """The titles in ``text`` whose definition states the term twice."""
+    lines = text.split("\n")
+    bodies = dts.def_bodies(lines)
+    return [title for number, title in dts.def_titles(lines)
+            if dts.two_definitions(title, bodies.get(number, ""))]
+
+
+@pytest.mark.parametrize("text", [
+    f"::: {{.callout-note}}\n\n{ALIASED}\n\n:::",
+    f"::::: {{.panel-tabset}}\n\n## One\n\n{ALIASED}\n\n:::::",
+], ids=["callout", "tabset"])
+def test_definition_inside_another_div_is_read(text):
+    assert _stated_twice(text) == ["A, B"]
+
+
+@pytest.mark.parametrize("before", [
+    "```\n::: {.x}\n```",
+    "~~~\n:::\n::: {.x}\n~~~",
+    "<!--\n::: {.x}\n-->",
+    "<!--\n```\n-->",
+], ids=["backticks", "tildes", "comment", "fence in a comment"])
+def test_markers_in_code_or_comment_do_not_hide_a_later_definition(before):
+    assert _stated_twice(f"{before}\n\n{ALIASED}") == ["A, B"]
+
+
+def test_nested_definitions_each_keep_their_own_body():
+    inner = ":::{#def-in}\n\n#### C, D\n\nOne definition.\n\n:::"
+    text = f"::::{{#def-out}}\n\n#### A, B\n\nEquivalently, x.\n\n{inner}\n\n::::"
+    assert _stated_twice(text) == ["A, B"]
+
+
+@pytest.mark.parametrize("hidden", [
+    "<!-- Equivalently, x. -->",
+    "```\nEquivalently, x.\n```",
+], ids=["comment", "code"])
+def test_equivalence_that_readers_do_not_see_passes(hidden):
+    assert _stated_twice(f":::{{#def-a}}\n\n#### A, B\n\n{hidden}\n\n:::") == []
+
+
+@pytest.mark.parametrize("body", [
+    TWO_DEFINITIONS.replace(":=", "\\doteq"),
+    "\\begin{align}\na := b\n\\end{align}\n\n\\begin{align}\na := c\n\\end{align}",
+], ids=["doteq", "align"])
+def test_other_defining_displays_are_read(body):
+    assert _stated_twice(f":::{{#def-a}}\n\n#### A, B\n\n{body}\n\n:::") == ["A, B"]
+
+
+def test_title_shown_in_a_code_fence_is_not_a_title():
+    assert dts.def_titles(["```", ":::{#def-a}", "#### Mean (average)", ":::", "```"]) == []
+
+
+def test_comment_beside_a_title_is_not_part_of_it():
+    assert dts.def_titles([":::{#def-a}", "#### Mean, average <!-- (see x) -->", ":::"]) == [
+        (2, "Mean, average")]
+
+
+def test_heading_after_a_comment_or_code_is_not_a_title():
+    for hidden in ("<!-- note -->", "```\nx\n```"):
+        assert dts.def_titles([":::{#def-a}", *hidden.split("\n"), "#### Mean (average)"]) == []
+
+
+def test_def_id_in_a_quoted_attribute_is_not_a_definition():
+    assert dts.def_titles(['::: {#thm-a title="On #def-a (b)"}', "x", ":::"]) == []
+
+
+def test_empty_title_attribute_does_not_crash():
+    titles = dts.def_titles(['::: {#def-a title=""}', "x", ":::"])
+    assert titles == [(1, "")] and not dts.bad_title("")
+
+
+def test_main_flags_a_definition_stated_twice_in_a_callout(repo, monkeypatch, capsys):
+    (repo / "twice.qmd").write_text(f"::: {{.callout-note}}\n\n{ALIASED}\n\n:::\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "twice")
+    code, out = _run(repo, monkeypatch, capsys, DTS_BASE_REF="HEAD~1", DTS_FAIL="true")
+    assert code == 1
+    assert "::error file=twice.qmd,line=5" in out and "states the term twice" in out

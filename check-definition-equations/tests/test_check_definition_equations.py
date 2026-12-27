@@ -347,3 +347,9 @@ def test_prose_only_default_agrees_in_script_action_and_workflow():
                  ".github/workflows/check-definition-equations.yml"):
         block = (root / path).read_text().split("prose-only:")[1]
         assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_PROSE_ONLY}'"), path
+
+
+def test_def_id_in_a_quoted_attribute_is_not_a_definition():
+    body = "$$\na = b = c\n$$"
+    quoted = f"::: {{#thm-a title=\"On #def-a\"}}\n\n{body}\n\n:::\n"
+    assert msgs(quoted) == [] and msgs(div(body)) != []

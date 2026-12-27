@@ -15,6 +15,11 @@ parenthesis, "also called", "also known as", "a.k.a.", "aka" or "or simply".
 Math (``$...$``) and a parenthetical that contains math are ignored, because
 "Almost everywhere ($f = g$ a.e.)" gives notation, not a synonym.
 
+A title that lists two or more names is also flagged when its definition states
+the term twice: two display equations that each carry a defining operator, or
+prose such as "equivalently". The definition may sit inside another div, such as
+a callout or a tabset. Code fences and HTML comments are not read.
+
 Diff-scoped like check-one-div-per-subfile: only an added line is reported, an
 untouched title keeps its form, and with no base ref the check skips rather
 than scanning the whole tree. ``DTS_WHOLE_TREE=true`` measures a corpus.
@@ -28,22 +33,36 @@ Configuration (environment variables, set by the composite action):
   DTS_WHOLE_TREE  "true" => scan every tracked matching file in full.
 """
 
+import importlib.util
 import os
 import re
 import sys
+from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
+
+# The readers of fences, definition divs and displays are
+# check-definition-equations', so the two checks cannot drift apart on them.
+_DE_PATH = (Path(__file__).resolve().parent.parent
+            / "check-definition-equations" / "check-definition-equations.py")
+_de_spec = importlib.util.spec_from_file_location("check_definition_equations_base", _DE_PATH)
+assert _de_spec is not None and _de_spec.loader is not None
+base = importlib.util.module_from_spec(_de_spec)
+_de_spec.loader.exec_module(base)
 
 DEFAULT_GLOBS = "*.qmd"
 ADVICE = ('write the title as a comma list with the primary term first, '
           'for example "Logistic function, sigmoid, expit"')
 
-DEF_OPEN_RE = re.compile(r"^ {0,3}:{3,}\s*\{[^}]*#def-[^}]*\}")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
-TITLE_ATTR_RE = re.compile(r"""title\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+TITLE_ATTR_RE = re.compile(r"""title\s*=\s*(["'])(.*?)\1""")
+# Stands for a line that held only code or a comment. It is not blank, since a
+# heading after it is not the first thing in its div and so is no title.
+HIDDEN = "\x00"
 MATH_RE = re.compile(r"\$[^$]*\$")
 BAD_RE = re.compile(r"[()]|\balso (?:called|known as)\b|\ba\.k\.a\.|\baka\b|\bor simply\b",
                     re.IGNORECASE)
@@ -58,57 +77,74 @@ def bad_title(title: str) -> bool:
     return bool(BAD_RE.search(plain))
 
 
+def visible_lines(lines: List[str]) -> List[str]:
+    """The lines, with code fences and HTML comments hidden."""
+    out: List[str] = []
+    fence: Optional[Tuple[str, int]] = None
+    in_comment = False
+    for raw in lines:
+        if not in_comment:
+            before, fence = fence, base.next_fence(fence, raw)
+            if before or fence:
+                out.append(HIDDEN)
+                continue
+        text, in_comment = mdmask.strip_comments(raw, in_comment)
+        out.append(HIDDEN if raw.strip() and not text.strip() else text)
+    return out
+
+
+def opens_def(text: str) -> bool:
+    """True when the line opens a ``#def-`` div."""
+    div = base.DIV_RE.match(text)
+    return bool(div and base.def_ident(div.group(2)))
+
+
 def def_titles(lines: List[str]) -> List[Tuple[int, str]]:
     """``(line number, title)`` of each ``#def-`` div's title."""
     found: List[Tuple[int, str]] = []
     waiting = False
-    for idx, raw in enumerate(lines):
-        if DEF_OPEN_RE.match(raw):
-            attr = TITLE_ATTR_RE.search(raw)
+    for idx, text in enumerate(visible_lines(lines)):
+        if opens_def(text):
+            attr = TITLE_ATTR_RE.search(text)
             if attr:
-                found.append((idx + 1, attr.group(1) or attr.group(2)))
+                found.append((idx + 1, attr.group(2)))
                 waiting = False
             else:
                 waiting = True
             continue
-        if waiting and raw.strip():
-            heading = HEADING_RE.match(raw)
+        if waiting and text.strip():
+            heading = HEADING_RE.match(text)
             if heading:
                 found.append((idx + 1, heading.group(1)))
             waiting = False
     return found
 
 
-FENCE_LINE_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
-DEFINER_RE = re.compile(r":=|\\eqdef\b|\\coloneqq\b|\\triangleq\b")
 EQUIV_RE = re.compile(
     r"\b(?:equivalently|in other words|is equivalent to|is the same as|"
     r"also defined as|alternatively)\b", re.IGNORECASE)
-DISPLAY_RE = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
 ALLOW_RE = re.compile(r"<!--\s*def-title-synonyms\s*:\s*allow\b", re.IGNORECASE)
 
 
 def def_bodies(lines: List[str]) -> Dict[int, str]:
-    """Body text of each ``#def-`` div, keyed by the line number of its title."""
-    titles = dict(def_titles(lines))
+    """Source text of each ``#def-`` div, keyed by the line number of its title."""
+    numbers = [number for number, _title in def_titles(lines)]
     bodies: Dict[int, str] = {}
-    depth, start = 0, None
-    for idx, raw in enumerate(lines):
-        m = FENCE_LINE_RE.match(raw)
-        if not m:
+    open_divs: List[Tuple[int, bool]] = []  # line index, and whether it is a definition
+    for idx, text in enumerate(visible_lines(lines)):
+        div = base.DIV_RE.match(text)
+        if not div:
             continue
-        if m.group(2):
-            if depth == 0 and DEF_OPEN_RE.match(raw):
-                start = idx
-            depth += 1
-        elif depth > 0:
-            depth -= 1
-            if depth == 0 and start is not None:
-                inner = lines[start + 1:idx]
-                for number in titles:
-                    if start + 1 <= number <= idx + 1:
-                        bodies[number] = "\n".join(inner)
-                start = None
+        if div.group(2):
+            open_divs.append((idx, opens_def(text)))
+            continue
+        start, is_def = open_divs.pop() if open_divs else (idx, False)
+        if not is_def:
+            continue
+        # An inner definition closes first, so its title keeps its own body.
+        for number in numbers:
+            if start < number <= idx:
+                bodies.setdefault(number, "\n".join(lines[start + 1:idx]))
     return bodies
 
 
@@ -126,9 +162,9 @@ def two_definitions(title: str, body: str) -> bool:
     """
     if len(alias_names(title)) < 2 or ALLOW_RE.search(body):
         return False
-    displays = [d for d in DISPLAY_RE.findall(body) if DEFINER_RE.search(d)]
-    prose = DISPLAY_RE.sub(" ", body)
-    return len(displays) >= 2 or bool(EQUIV_RE.search(prose))
+    text = "\n".join(visible_lines(body.split("\n")))
+    defining = [d for d in base.displays(text) if base.DEFINER_RE.search(d)]
+    return len(defining) >= 2 or bool(EQUIV_RE.search(base.outside_displays(text)))
 
 
 def added_lines(diff: str) -> Dict[str, Set[int]]:
