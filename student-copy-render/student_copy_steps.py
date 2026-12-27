@@ -2,7 +2,8 @@
 """Write a student-copy check's condor-batch steps: both profiles, each question, the check.
 
 Inputs come from the student-copy-render composite's SC_* environment. The first question
-renders alone so the pre-render scripts finish first; the rest run in parallel. Each writes its own
+renders alone so the pre-render scripts finish first; the rest run in parallel, `batch-size` to each
+`quarto render`. Each writes its own
 page and `_files` folder, but they share `.quarto/` and the output directory, so a post-render script
 that reads the whole output directory can see another question's half-written page.
 """
@@ -24,6 +25,7 @@ def build(env: dict[str, str]) -> list[str]:
         fail("check must be one line; condor-batch runs each line in its own shell")
     parallel = whole_number("parallel", env.get("SC_PARALLEL", "4"), "4")
     minutes = whole_number("fragment-minutes", env.get("SC_FRAGMENT_MINUTES", "20"), "20")
+    batch = whole_number("batch-size", env.get("SC_BATCH_SIZE", "1"), "1")
     documents = env.get("SC_DOCUMENTS", "all").strip()
     if documents == "all":
         renders = ["quarto render", "quarto render --profile solution"]
@@ -34,7 +36,7 @@ def build(env: dict[str, str]) -> list[str]:
                    for p in ("", " --profile solution")]
     fragments = env.get("SC_FRAGMENTS", "all").strip()
     glob = env.get("SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd").strip()
-    return [*renders, fragment_line(fragments, glob, parallel, minutes), check]
+    return [*renders, fragment_line(fragments, glob, parallel, minutes, batch), check]
 
 
 if __name__ == "__main__":

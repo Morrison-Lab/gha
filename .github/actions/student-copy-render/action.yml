@@ -21,6 +21,12 @@ inputs:
   fragment-minutes:
     description: Minutes one question may take to render alone, from 1 to 9999, before it is stopped and fails by name.
     default: '20'
+  batch-size:
+    description: >-
+      Questions each `quarto render` gets after the first, from 1 to 9999. Above 1, starting Quarto once
+      per batch saves about 3 s of processor time per question, a batch may take `fragment-minutes` per
+      question, and a batch that fails renders its questions again one at a time to name the one that failed.
+    default: '1'
   head:
     description: Passed to condor-batch.
     default: csci-lab-head.cs.wwu.edu:922
@@ -49,6 +55,7 @@ runs:
         SC_FRAGMENT_GLOB: ${{ inputs.fragment-glob }}
         SC_PARALLEL: ${{ inputs.parallel }}
         SC_FRAGMENT_MINUTES: ${{ inputs.fragment-minutes }}
+        SC_BATCH_SIZE: ${{ inputs.batch-size }}
         SCRIPT: ${{ github.action_path }}/../../../student-copy-render/student_copy_steps.py
       run: |
         set -euo pipefail
