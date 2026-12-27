@@ -5213,6 +5213,8 @@ jobs:
         env:
           CCP_WORKFLOWS_DIR: examples
           CCP_GHA_DIR: .
+          # The stubs are not one repository's workflows, so no list can name them.
+          CCP_WATCH_LISTS: 'false'
         run: python3 check-caller-permissions/check-caller-permissions.py
 
   # check-code-similarity wraps JPlag against a caller-supplied corpus

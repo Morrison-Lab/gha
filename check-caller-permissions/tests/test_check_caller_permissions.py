@@ -330,6 +330,11 @@ def test_a_reason_excuses_a_workflow_and_a_bare_comment_does_not(watch):
     assert watch(listed, workflow("push"), "# not-watched: Other -- read by hand\n")[0] == 1
 
 
+def test_a_folder_of_examples_can_skip_the_list(monkeypatch, watch):
+    monkeypatch.setenv("CCP_WATCH_LISTS", "false")
+    assert watch("[Old name]", workflow("push")) == (0, "")
+
+
 def test_no_reporter_means_no_list_to_check(monkeypatch, tree):
     _, wf = tree
     (wf / "publish.yml").write_text(workflow("push"))

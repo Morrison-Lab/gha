@@ -28,7 +28,9 @@ For a caller of ``report-main-failure.yml`` it compares the listed workflow
 names with the repository's workflows (``watched_workflows.py``, gha#3047).
 
 Environment: CCP_WORKFLOWS_DIR (default .github/workflows), CCP_FAIL (default
-true), CCP_PUBLIC (true when the repository is public), CCP_GHA_DIR (a local gha checkout to read callees from instead of
+true), CCP_PUBLIC (true when the repository is public), CCP_WATCH_LISTS (default
+true; false for a folder of examples, which are not one repository's workflows),
+CCP_GHA_DIR (a local gha checkout to read callees from instead of
 fetching them, for tests and offline runs). By default each callee is read at
 the ref its caller pins, from one archive of gha at that ref, so a repository
 with many callers makes one request per ref and not one per workflow (gha#2935).
@@ -241,11 +243,12 @@ def calls_reporter(doc: dict) -> bool:
 
 def check_watch_lists(paths: list[pathlib.Path]) -> list[str]:
     """Return an error line for each mistake in a report-main-failure caller's list."""
-    docs = {str(path): load_yaml_str(path.read_text(), str(path)) for path in paths}
+    texts = {str(path): path.read_text() for path in paths}
+    docs = {path: load_yaml_str(text, path) for path, text in texts.items()}
     lines = []
-    for path in paths:
-        if calls_reporter(docs[str(path)]):
-            lines += check_watch_list(str(path), path.read_text(), docs)
+    for path, doc in docs.items():
+        if calls_reporter(doc):
+            lines += check_watch_list(path, texts[path], docs)
     return lines
 
 
@@ -254,6 +257,7 @@ def main() -> int:
     fail = os.environ.get("CCP_FAIL", "true").lower() in ("true", "1", "yes")
     gha_dir = os.environ.get("CCP_GHA_DIR") or None
     public = os.environ.get("CCP_PUBLIC", "false").lower() == "true"
+    watch_lists = os.environ.get("CCP_WATCH_LISTS", "true").lower() == "true"
     counts = {"ok": 0, "unchecked": 0, "missing": 0}
     runners = 0
     if gha_dir:
@@ -263,7 +267,7 @@ def main() -> int:
         )
     try:
         paths = require_workflows(workflows_dir)
-        watch = check_watch_lists(paths)
+        watch = check_watch_lists(paths) if watch_lists else []
         for line in watch:
             print(f"::error::{line}", file=sys.stderr)
         for path in paths:
@@ -289,7 +293,10 @@ def main() -> int:
         f"Self-hosted runners named: {runners}." if public
         else "Runner labels not checked: the repository is not known to be public."
     )
-    print(f"Mistakes in a report-main-failure workflow list: {len(watch)}.")
+    print(
+        f"Mistakes in a report-main-failure workflow list: {len(watch)}." if watch_lists
+        else "Lists of watched workflows not checked: CCP_WATCH_LISTS is false."
+    )
     return 1 if (counts["missing"] or runners or watch) and fail else 0
 
 
