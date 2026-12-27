@@ -1723,7 +1723,9 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
+  <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link active" data-scroll-target="#what-it-flags">What it flags</a></li>
+  <li><a href="#what-it-leaves-alone" id="toc-what-it-leaves-alone" class="nav-link" data-scroll-target="#what-it-leaves-alone">What it leaves alone</a></li>
+  <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
   </ul>
@@ -1753,7 +1755,8 @@ cookieconsent.run({
 
 
 <p>Flags technical concepts defined in running prose rather than inside formal Quarto definition divs (<code>::: {#def-...}</code>). In content repositories (such as Quarto books and sites using theorem-type cross-reference divs), technical concepts must be formally defined in dedicated theorem divs (<code>::: {#def-...}</code>), never left in running prose. Concepts defined only in prose lack stable cross-reference IDs, cannot be cited downstream, break hyperlink-on-first-mention requirements, and escape cross-repository consistency audits.</p>
-<p>The check flags:</p>
+<section id="what-it-flags" class="level2">
+<h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
 <ul>
 <li><strong>Bold terms followed by defining language.</strong> A bolded term followed by “is”, “are”, “means”, “refers to”, “is defined as”, <code>\eqdef</code>, or <code>\triangleq</code> outside a formal <code>::: {#def-...}</code> (or sibling theorem) div. A bold label that opens a line or list item (“- <strong>Label</strong>: …”) and notation (<code>**X** is denoted $x$</code>) are not definitions.</li>
 <li><strong>Mathematical definition operators outside def divs.</strong> <code>\eqdef</code> or <code>\triangleq</code> used in inline or display math outside a def div. A local abbreviation (<code>Let $S_n \eqdef ...$</code>) is not a definition, and a proof or solution div (<code>::: proof</code>, <code>.sol</code>) is skipped like a theorem div.</li>
@@ -1761,13 +1764,18 @@ cookieconsent.run({
 <li><strong>Naming sentences before display math.</strong> Sentences ending in “is:” or “are:” immediately preceding display math (<code>$$...$$</code>) outside a def div, when the sentence names a term: a bold term, “called”, “defined”, “known as”, “termed”, or “we define”. A leading bold label such as “<strong>Note</strong>:” is not a bold term. “The inner derivative is:” computes a value and is not flagged.</li>
 <li><strong>More than one term in one def div.</strong> A <code>::: {#def-...}</code> div whose body bolds more than one distinct term that is not introduced as an alias (“also called <strong>x</strong>”, “or <strong>x</strong>”). A list of aliases (“also called <strong>x</strong>, a <strong>y</strong>, or a <strong>z</strong>”) may run over several lines of one paragraph. A repeated term, a bare abbreviation, a symbol, a gloss in parentheses or quotes, and bold inside a nested div are not counted. Nor is a bold label (a term ending in a period, opening a list item, or in a table row), or a variant of a counted term (“convergent” after “converges”). One definition per div, so each term gets its own cross-reference ID.</li>
 <li><strong>A term defined by the way in another term’s def div.</strong> After the div’s own bold term, the check flags three forms: “whose elements are called *edges*”, a name in parentheses “(*additivity*)”, and a list label of two or more words, such as “1. **Base case:**”. Give the second term its own def div and link to it, as psw’s “Don’t nest definitions” says. A label of one word (“<strong>Positive:</strong>”) and one that opens with an article (“<strong>The first interval:</strong>”) name a case and are not flagged, nor is an alias (“also called”) or a linked term. Reviewers: a name set off in any other way, and a one-word label that is a term, are left for you to catch.</li>
+<li><strong>An alias given twice in one def div.</strong> “(also called the **conditional**)” and, later in the div, “is also called a conditional” (<a href="https://github.com/Morrison-Lab/gha/issues/3010">gha#3010</a>). Drop one of the two. When the second sentence names a different thing, give that its own def div. The check reads the names after “also called”, “also known as”, “also termed”, “sometimes called”, “known as”, and “aka”, and compares them without case, bold, a leading article, or a plural “s”. A name used again in ordinary prose is not flagged.</li>
 </ul>
+</section>
+<section id="what-it-leaves-alone" class="level2">
+<h2 class="anchored" data-anchor-id="what-it-leaves-alone">What it leaves alone</h2>
 <p>Sections titled “Notation”, “Typographic Conventions”, or “Symbols” are recognized as notation guides and exempt from definition requirements.</p>
 <p>Individual lines or files can opt out using directive comments:</p>
 <ul>
 <li>Line or block level: <code>&lt;!-- check-informal-definitions: allow --&gt;</code> or <code>&lt;!-- check-informal-definitions: ignore --&gt;</code></li>
 <li>File level: <code>&lt;!-- check-informal-definitions: ignore-file --&gt;</code></li>
 </ul>
+</section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
