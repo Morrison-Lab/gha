@@ -33,6 +33,11 @@ What is not flagged:
 
 - a citation that ends its sentence or clause, ``are the **normal
   equations** [@key].``;
+- a citation right after an alias, ``also called the **alias** [@key], is``:
+  a bold term with an earlier bold term in its paragraph. It supports the
+  alias's name, and psw's "Cite an alias directly" puts it there (gha#3022).
+  A verb such as "is" right after the citation makes the bold term the one
+  being defined, so that citation is still flagged;
 - a crossref in brackets (``[@def-x]``, ``[@fig-x]`` and the other Quarto
   prefixes), a link ``[@key](url)``, and a span ``[@key]{.x}``;
 - code fences and code spans, display math, HTML comments, headings (a div's
@@ -114,6 +119,7 @@ CITE = r"(?P<cite>\[[^\[\]]*?(?<![\w@])-?@[A-Za-z0-9_][^\[\]]*\])(?![(\[{])"
 # More of the same sentence after the citation.
 AFTER = r"[ \t]*\n?[ \t]*(?=[^\s.:;!?)\]])"
 PATTERN = re.compile(rf"(?P<term>{TERM}){GAP}[ \t]*\n?[ \t]*{CITE}{AFTER}")
+BOLD_RE = re.compile(r"\*\*(?=\S)[^*\n]+?(?<=\S)\*\*|__(?=\S)[^_\n]+?(?<=\S)__")
 
 COPULA_RE = re.compile(
     r"\b(?:is|are|was|were|be|means|mean|denotes|denote|equals|equal|"
@@ -155,6 +161,15 @@ def _is_citation(bracket: str) -> bool:
         if "-" not in m.group(1) or prefix not in CROSSREF_PREFIXES:
             return True
     return False
+
+
+def _is_alias(para: str, match: "re.Match[str]") -> bool:
+    """True when the citation directly follows a further bold name for the term."""
+    term_start = match.start("term")
+    return (not match.group("gap")
+            and BOLD_RE.match(para, term_start) is not None
+            and BOLD_RE.search(para, 0, term_start) is not None
+            and COPULA_RE.match(para, match.end()) is None)
 
 
 def prose_lines(lines: List[str], prefixes: Iterable[str]) -> List[Tuple[Optional[str], Optional[str]]]:
@@ -240,7 +255,8 @@ def scan(lines: List[str], prefixes: Iterable[str]) -> List[Finding]:
             return number
 
         for m in PATTERN.finditer(para):
-            if COPULA_RE.search(m.group("gap")) or not _is_citation(m.group("cite")):
+            if (COPULA_RE.search(m.group("gap")) or _is_alias(para, m)
+                    or not _is_citation(m.group("cite"))):
                 continue
             cite_idx = line_of(m.start("cite"))
             if ALLOW_RE.search(lines[cite_idx]) or (

@@ -205,6 +205,7 @@ website:
           - reference/check-number-sets.qmd
           - reference/check-raw-operatorname.qmd
           - reference/check-coef-subscripts.qmd
+          - reference/check-cdf-steps.qmd
           - reference/check-cross-site-links.qmd
           - reference/check-bare-mid.qmd
           - reference/check-recall-links.qmd
@@ -242,6 +243,7 @@ website:
           - reference/preview-deploy.qmd
           - reference/check-equation-renders.qmd
           - reference/check-slide-overflow.qmd
+          - reference/check-pdf-margins.qmd
           - reference/check-accessibility.qmd
           - reference/cleanup-pr-previews.qmd
           - reference/claude.qmd

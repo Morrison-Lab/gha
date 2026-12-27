@@ -1,0 +1,70 @@
+name: Copy shared files from their home repositories
+description: >-
+  Step of sync-shared-fragments.yml. Copies the files of the named bundles, or
+  the files a caller lists, into the working tree, each pinned to the last
+  commit that touched it, and records them in a manifest. A file its repository
+  no longer has is reported in `problems` and the others are still copied.
+inputs:
+  bundles:
+    description: >-
+      Newline-separated names of the lists in this action's bundles/ folder.
+    default: ''
+  skip-files:
+    description: >-
+      Newline-separated bundle files to leave out, each as owner/name:path.
+    default: ''
+  source-repo:
+    description: Repository, in owner/name form, of each source that names none.
+    default: ''
+  source-ref:
+    description: >-
+      Branch, tag, or SHA to read source-repo at. Other repositories are read
+      at main.
+    default: main
+  source-paths:
+    description: Newline-separated paths in source-repo, copied into dest-dir.
+    default: ''
+  dest-dir:
+    description: Folder that receives the files of source-paths.
+    default: ''
+  dest-files:
+    description: >-
+      Newline-separated source=destination pairs. A source is a path in
+      source-repo, or owner/name:path.
+    default: ''
+  manifest-path:
+    description: Path of the JSON manifest to write. Empty writes none.
+    default: ''
+  token:
+    description: Token that can read every source repository.
+    required: true
+outputs:
+  paths:
+    description: Space-separated paths this step wrote.
+    value: ${{ steps.copy.outputs.paths }}
+  sources:
+    description: Comma-separated source repositories.
+    value: ${{ steps.copy.outputs.sources }}
+  source-links:
+    description: The source repositories as Markdown links.
+    value: ${{ steps.copy.outputs.source-links }}
+  problems:
+    description: What could not be synced, in words. Empty when all of it was.
+    value: ${{ steps.copy.outputs.problems }}
+runs:
+  using: composite
+  steps:
+    - name: Copy the files
+      id: copy
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        BUNDLES: ${{ inputs.bundles }}
+        SKIP_FILES: ${{ inputs.skip-files }}
+        SOURCE_REPO: ${{ inputs.source-repo }}
+        SOURCE_REF: ${{ inputs.source-ref }}
+        SOURCE_PATHS: ${{ inputs.source-paths }}
+        DEST_DIR: ${{ inputs.dest-dir }}
+        DEST_FILES: ${{ inputs.dest-files }}
+        MANIFEST_PATH: ${{ inputs.manifest-path }}
+      run: python3 -u "$GITHUB_ACTION_PATH/vendor_shared_files.py"

@@ -979,6 +979,25 @@ jobs:
             | diff - "$FX/quarto.log"
           grep -qx checked "$FX/check.out"
           rm "$FX/quarto.log" "$FX/check.out"
+          touch "$FX/exercises/logic/_exr-c.qmd"
+      # batch-size (gha#2826): the first question alone, then one render for the other two.
+      - name: Run the composite with batches of two
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          documents: docs.txt
+          batch-size: '2'
+          check: echo checked > check.out
+      - name: Check that the batch rendered in one call
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'render %s\n' Homework/hw1.qmd 'Homework/hw1.qmd --profile solution' \
+            'exercises/logic/_exr-a.qmd --to html' \
+            'exercises/logic/_exr-b.qmd exercises/logic/_exr-c.qmd --to html' \
+            | diff - "$FX/quarto.log"
+          grep -qx checked "$FX/check.out"
+          rm "$FX/quarto.log" "$FX/check.out"
       # The two ways a caller's job has to go red: a refused input and a render that fails.
       - name: Run the composite on a bad input
         id: sc-refused
@@ -4114,6 +4133,68 @@ jobs:
             exit 1
           fi
           echo "check-slide-overflow reported the tall slide and the eight wide slides and passed against the baseline."
+  # check-pdf-margins is new, so it is exercised through the local composite
+  # until the v3 slide. The fixture has one handout that fits its page and one
+  # with a line that the right edge cuts off. A blocking run must report exactly
+  # that line, and a run with the fixture as its own baseline must pass, which
+  # proves the baseline input arrives.
+  pdf-margins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Generate the fixture site
+        shell: bash
+        run: python3 check-pdf-margins/tests/make_fixture.py _ci-pdf-fixture
+      - name: Check PDF margins (expect failure)
+        id: check
+        continue-on-error: true
+        uses: ./check-pdf-margins
+        with:
+          site-dir: _ci-pdf-fixture
+          fail: 'true'
+      - name: Assert that the report names the page
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '.quiet == false and (.body | contains("`cut-off-handout.pdf`, page 2 | right |"))' \
+            "$RUNNER_TEMP/pdf-margins.json"
+      - name: Check PDF margins against itself as baseline (expect success)
+        id: check-baseline
+        continue-on-error: true
+        uses: ./check-pdf-margins
+        with:
+          site-dir: _ci-pdf-fixture
+          baseline-dir: _ci-pdf-fixture
+          fail: 'true'
+      - name: Assert the outcome of each run
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+          COUNT: ${{ steps.check.outputs.count }}
+          BASELINE: ${{ steps.check-baseline.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "1" ]; then
+            echo "::error::check-pdf-margins should have reported the one cut-off line (outcome=$OUTCOME, count=$COUNT)"
+            exit 1
+          fi
+          if [ "$BASELINE" != "success" ]; then
+            echo "::error::check-pdf-margins should have passed with the fixture as its own baseline (outcome=$BASELINE)"
+            exit 1
+          fi
+          echo "check-pdf-margins reported the cut-off line and passed against the baseline."
+      # The action has installed poppler by now, which the tests need.
+      - name: Run the unit tests
+        shell: bash
+        env:
+          PDFM_REQUIRE_POPPLER: '1'
+        run: |
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-pdf-margins/tests/ -q
   # check-accessibility is new, so it is exercised through the local composite
   # until the v3 slide. The fixture has one clean page, one page with an image
   # missing its alt text, and a deck and a site_libs page that would fail but
@@ -5132,6 +5213,8 @@ jobs:
         env:
           CCP_WORKFLOWS_DIR: examples
           CCP_GHA_DIR: .
+          # The stubs are not one repository's workflows, so no list can name them.
+          CCP_WATCH_LISTS: 'false'
         run: python3 check-caller-permissions/check-caller-permissions.py
 
   # check-code-similarity wraps JPlag against a caller-supplied corpus
@@ -5267,9 +5350,10 @@ jobs:
           python3 -m pip install --quiet pyyaml==6.0.3
           python3 .github/workflows/scripts/tests/run-pr-ci-watchdog-tests.py
 
-  # Pins the layout modes of sync-shared-fragments.yml's vendoring step
-  # (gha#1796). The workflow itself opens a PR, a write side effect selftest
-  # cannot run, so this runs the step's own script against a stub gh.
+  # Pins what sync-shared-fragments.yml's vendoring step copies and where
+  # (gha#1796, gha#3009). The workflow itself opens a PR, a write side effect
+  # selftest cannot run, so the tests run the step's script against a stub gh,
+  # and the last step runs the action for real on this repository's own bundle.
   sync-shared-fragments-vendor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -5279,9 +5363,34 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - name: Run the vendoring table test
+      - name: Run the vendoring tests
         shell: bash
-        run: bash .github/workflows/scripts/tests/run-sync-shared-fragments-tests.sh
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest vendor-shared-files/tests/ -q
+
+      - name: Copy the dependency-graph bundle
+        id: copy
+        uses: ./vendor-shared-files
+        with:
+          bundles: dependency-graph
+          skip-files: Morrison-Lab/gha:build-dependency-graph/no-such-file.js
+          dest-files: |
+            Morrison-Lab/gha:build-dependency-graph/dependency-graph.js=_ci-vendored/chapters/dependency-graph.js
+          manifest-path: _ci-vendored/manifest.json
+          token: ${{ github.token }}
+
+      - name: Assert what it copied and reported
+        shell: bash
+        env:
+          PROBLEMS: ${{ steps.copy.outputs.problems }}
+        run: |
+          set -euo pipefail
+          test -s _ci-vendored/chapters/dependency-graph.js
+          test -s tools/build_dependency_graph.py
+          jq -e '.files | length == 3' _ci-vendored/manifest.json
+          grep -q 'no-such-file.js' <<< "$PROBLEMS"
 
   # Covers the open-failure-issue action used by report-failure.yml and
   # check-links.yml.
@@ -6219,6 +6328,15 @@ jobs:
           set -euo pipefail
           npm install --silent --no-audit --no-fund --prefix "${RUNNER_TEMP}/pw" playwright-core@1.66.0
           NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_highlight_clicks.mjs
+      # A site's build does not run the script, so test it here on what the sites
+      # publish, before the shared-file sync sends a change to all of them (gha#3009).
+      - name: Draw every site's published graph in a browser
+        shell: bash
+        env:
+          DG_BROWSER_CHANNEL: chrome
+        run: |
+          set -euo pipefail
+          NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_published_graphs.mjs
       - name: Generate a fixture site
         shell: bash
         run: |
@@ -6343,9 +6461,8 @@ jobs:
         shell: bash
         run: bash .github/workflows/scripts/tests/run-runner-group-is-private-tests.sh
 
-  # The triage-backlog script is vendored from Morrison-Lab/ai-config
-  # (gha#1900). Its reusable workflow comes in a later PR, so this job runs
-  # the script's own tests and then the composite action from local source.
+  # Runs the triage-backlog script's own tests, then the composite action
+  # from local source.
   # Every call of the action here is a dry run, so the job changes no label
   # and needs only issues: read.
   triage-backlog-tests:

@@ -25,6 +25,13 @@
 #      host, started some other way (a bare `nohup ./run.sh`). It names the PID.
 # Either refusal exits 75 (EX_TEMPFAIL) and starts nothing.
 #
+# GitHub deletes the registration of a runner that stays off for weeks. The
+# listener then stops with an error, but run.sh exits 0 on it, so the unit
+# restarted it 7 to 8 times a minute (gha#2774). After run.sh ends, this script
+# looks for that error in the listener's own log of this run and exits 78, which
+# the unit keeps failed. register-self-hosted-runner.sh says how to register the
+# runner again.
+#
 # The script stays in the foreground as run.sh's parent and passes SIGTERM and
 # SIGINT on to it, so systemd (scripts/gha-runner@.service) still stops the
 # runner gracefully. run.sh gets the lock's descriptor closed, so a job's
@@ -56,6 +63,9 @@ if ! flock -n 9; then
   exit 75
 fi
 
+# The logs of this run are the ones newer than this file.
+touch .listener.lock
+
 listeners=""
 for pid in $(pgrep -x Runner.Listener || true); do
   if [ "$(tr '\0' '\n' < "/proc/$pid/cmdline" 2> /dev/null | head -n 1)" \
@@ -79,4 +89,12 @@ while kill -0 "$child" 2> /dev/null; do
   status=0
   wait "$child" || status=$?
 done
+gone="The runner registration has been deleted from the server"
+logs=$(find _diag -maxdepth 1 -name 'Runner_*.log' -newer .listener.lock \
+  -exec grep -lF "$gone" {} + 2> /dev/null || true)
+if [ -n "$logs" ]; then
+  echo "GitHub has deleted the registration of the runner in $physical_dir, so restarting it cannot help." \
+    "Register it again; the header of scripts/register-self-hosted-runner.sh has the steps (gha#2774)." >&2
+  exit 78
+fi
 exit "$status"

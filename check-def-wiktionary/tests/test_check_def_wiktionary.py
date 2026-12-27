@@ -114,16 +114,15 @@ def test_bold_link_alone_is_flagged_twice():
     assert len(msgs) == 2
 
 
-def test_word_without_entry_needs_no_entry_comment():
-    msgs = run("Squarish", "A **squarish** shape.")
-    assert len(msgs) == 1 and "no-entry: squarish" in msgs[0]
+def test_a_name_without_an_entry_needs_nothing():
+    assert not run("Squarish", "A **squarish** shape.")
+    # A no-entry note from before 2026-12-27 does no harm.
     assert not run("Squarish", "<!-- wiktionary-link: no-entry: squarish -->\nA **squarish** shape.")
 
 
-def test_phrase_without_entry_cites_its_words():
-    msgs = run("Residual estimator", "The **residual estimator** is 1.")
-    assert len(msgs) == 1
-    assert "[@wiktionary_residual; @wiktionary_estimator]" in msgs[0]
+def test_a_made_up_phrase_needs_no_citation_for_its_words():
+    # gha#2530: "gap" and "effect" have entries, and "training-size gap" has none.
+    assert not run("Residual estimator", "The **residual estimator** is 1.")
 
 
 def test_phrase_with_cited_words_passes():
@@ -131,21 +130,20 @@ def test_phrase_with_cited_words_passes():
     assert not run("Residual estimator", body)
 
 
-def test_phrase_with_one_word_cited_is_flagged_for_the_other():
-    msgs = run("Residual estimator", "The **residual estimator** is 1 [@wiktionary_residual].")
-    assert len(msgs) == 1 and "'estimator'" in msgs[0] and "'residual'" not in msgs[0]
+def test_a_phrase_with_its_own_entry_cites_it():
+    look = lambda title: title in {"standard deviation", "standard", "deviation"}  # noqa: E731
+    msgs = run("Standard deviation", "The **standard deviation** is 1.", look=look)
+    assert len(msgs) == 1 and "[@wiktionary_standard_deviation]" in msgs[0]
 
 
-def test_longest_subphrase_wins_and_function_words_are_skipped():
-    entries = {"strongly connected", "component", "strongly", "connected", "set"}
-    segs = dwk.segments("strongly connected component of a set", lambda t: t in entries)
-    text = "strongly connected component of a set"
-    assert [text[s:e] for s, e, _ in segs] == ["strongly connected", "component", "set"]
+def test_function_words_at_the_ends_of_a_name_are_ignored():
+    for text in ("the variance", "variance of a", "the variance of the"):
+        assert dwk.core_name(text) == "variance"
+    assert dwk.core_name("of the") == ""
 
 
 def test_whole_words_only():
-    segs = dwk.segments("bijective", lambda t: t == "bi")
-    assert segs == [(0, 9, None)]
+    assert not run("Bijective", "A **bijective** map.", look=lambda t: t == "bi")
 
 
 def test_fix_cites_at_the_end_of_the_sentence():
@@ -212,10 +210,10 @@ def test_cited_keys_ignores_emails_and_reads_suppressed_author():
     assert dwk.cited_keys("x [-@a; @b_c.] me@ex.org") == ["a", "b_c"]  # phi-allow
 
 
-def test_titles_to_look_up_lists_every_subphrase():
+def test_titles_to_look_up_lists_only_the_whole_name():
     t, b = block("Residual estimator", "The **residual estimator** is 1.")
     titles = dwk.titles_to_look_up(t, b)
-    assert {"residual estimator", "residual", "estimator"} <= titles
+    assert "residual estimator" in titles and not {"residual", "estimator"} & titles
 
 
 def test_cached_lookup_offline_uses_cache():
@@ -289,40 +287,26 @@ def test_request_names_a_contact_url():
     assert seen and "https://github.com/Morrison-Lab/gha" in seen[0]
 
 
-def test_no_entry_comment_covers_a_word_with_neither_entry():
-    body = "<!-- wiktionary-link: no-entry: big-O -->\nWe write **big-O** for it."
-    assert not run("Big-O", body, look=lambda _title: False)
-
-
 def wp_lookup(entries, articles):
     return lambda key: (key[len(dwk.WP_KEY):] in articles if key.startswith(dwk.WP_KEY)
                         else key in entries)
 
 
-def test_phrase_with_only_a_wikipedia_article_is_one_segment():
+def test_phrase_with_only_a_wikipedia_article_cites_it():
     look = wp_lookup({"direct", "proof"}, {"Direct proof"})
-    segs = dwk.segments("direct proof", look)
-    assert segs == [(0, 12, "https://en.wikipedia.org/wiki/Direct_proof")]
+    assert dwk.entry_url("direct proof", look) == "https://en.wikipedia.org/wiki/Direct_proof"
 
 
-def test_wiktionary_is_preferred_at_the_same_length():
+def test_wiktionary_is_preferred_when_both_have_an_entry():
     look = wp_lookup({"variance"}, {"Variance"})
-    assert dwk.segments("variance", look)[0][2] == "https://en.wiktionary.org/wiki/variance"
+    assert dwk.entry_url("variance", look) == "https://en.wiktionary.org/wiki/variance"
 
 
-def test_longer_wikipedia_phrase_beats_shorter_wiktionary_words():
-    look = wp_lookup({"strongly", "connected", "component"}, {"Strongly connected component"})
-    segs = dwk.segments("strongly connected component", look)
-    assert [s[2] for s in segs] == ["https://en.wikipedia.org/wiki/Strongly_connected_component"]
-
-
-def test_wrong_sense_comment_splits_the_phrase():
-    body = ("<!-- wiktionary-link: wrong-sense: inner function -->\n"
-            "$g$ is the **inner function** [@wiktionary_inner; @wiktionary_function].")
-    bib = {"wiktionary_inner": WIKT + "inner", "wiktionary_function": WIKT + "function"}
+def test_wrong_sense_comment_needs_no_citation():
+    body = "<!-- wiktionary-link: wrong-sense: inner function -->\n$g$ is the **inner function**."
     look = wp_lookup({"inner", "function"}, {"Inner function"})
-    assert not run("Inner function", body, look=look, bib=bib)
-    assert run("Inner function", body.split("\n", 1)[1], look=look, bib=bib)
+    assert not run("Inner function", body, look=look)
+    assert run("Inner function", body.split("\n", 1)[1], look=look)
 
 
 def test_wikipedia_citation_passes_and_split_word_citations_are_flagged():
@@ -411,8 +395,7 @@ def test_a_redirect_is_settled_by_the_article_itself_or_the_wrong_sense_note():
     look = lambda title: pages.get(title, False)  # noqa: E731
     bib = {"n": "https://en.wikipedia.org/wiki/Normal_distribution"}
     assert run("Bell curve", "The **bell curve** [@n].", look=look, bib=bib) == []
-    msgs = run("Bell curve", "The **bell curve**. <!-- wiktionary-link: wrong-sense: bell curve -->", look=look)
-    assert msgs and "redirects to" not in msgs[0]
+    assert not run("Bell curve", "The **bell curve**. <!-- wiktionary-link: wrong-sense: bell curve -->", look=look)
 
 
 def test_names_that_redirect_to_a_cited_article_need_no_citation_of_their_own():
@@ -506,3 +489,11 @@ def test_main_reads_the_fix_file_beside_an_explicit_bib(tmp_path):
     out = subprocess.run(["python3", str(_SCRIPT)], cwd=tmp_path, env=env,
                          capture_output=True, text=True, check=True).stdout
     assert "1 flagged" in out
+
+
+def test_a_refused_submodule_listing_still_reads_the_repositorys_own_bibliography(tmp_path, monkeypatch):
+    (tmp_path / "own.bib").write_text("@misc{own, url = {https://en.wiktionary.org/wiki/own}}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(dwk.diffscope, "git_paths",
+                        lambda args: None if "--recurse-submodules" in args else ["own.bib"])
+    assert dwk.load_bibs("") == {"own": "https://en.wiktionary.org/wiki/own"}

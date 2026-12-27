@@ -51,7 +51,8 @@ inputs:
     description: >-
       Which definitions must be followed by an example with a figure:
       'geometric' (a definition whose title or bold term names a geometric
-      object) or 'all' (every `#def-` div).
+      object), 'new' (those, and every definition the diff adds) or 'all'
+      (every `#def-` div the diff touches).
     default: 'geometric'
   fail:
     description: >-

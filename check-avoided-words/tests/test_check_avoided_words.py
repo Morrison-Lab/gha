@@ -547,9 +547,27 @@ def test_a_random_dataset_with_a_source_or_another_meaning(text):
 
 
 def test_random_data_is_read_in_linear_time():
-    start = time.monotonic()
-    found("random sample of " * 4000 + "drawn " * 4000)
-    assert time.monotonic() - start < 2
+    # The ratio, and processor time, do not depend on how fast the runner is (gha#3050).
+    def seconds(size):
+        text = "random sample of " * size + "drawn " * size
+        runs = []
+        for _ in range(3):
+            start = time.process_time()
+            wi.RANDOM_DATA_RE.search(text)
+            runs.append(time.process_time() - start)
+        return min(runs)
+    # Eight times the text takes about 8 times as long, or 64 if the time is quadratic.
+    assert seconds(16000) < 24 * seconds(2000)
+
+
+@pytest.mark.parametrize("text, flagged", [
+    ("We chose it; the error on a random dataset is large.", True),
+    ("Units are drawn by hand; the error on a random dataset is large.", True),
+    ("Units are drawn, then drawn again, from a list, so a random dataset is large.", False),
+    ("It ends. The points are taken from a list, so a random dataset is large.", False),
+])
+def test_a_source_counts_only_in_the_clause_of_its_verb(text, flagged):
+    assert bool(found(text)) == flagged
 
 
 def test_nounref_only_warns_even_when_fail_is_on(tmp_path, monkeypatch, capsys):

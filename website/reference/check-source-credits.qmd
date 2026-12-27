@@ -41,7 +41,8 @@ Two things name a source:
   has at least three characters,
   and is not a common word, a tool name, a part of a document or course
   (such as "Section" or "Week"),
-  an entry of `ignore-names`, or a word of the own-works `names`.
+  a Git commit id, an entry of `ignore-names`,
+  or a word of the own-works `names`.
   "Based on the review" names no source.
 
 ## What counts as a credit
@@ -50,7 +51,8 @@ A source is credited when a changed content file,
 or a tracked bibliography file,
 holds one of these strings, ignoring case:
 
-- for a URL, the URL itself, its host, its registrable domain
+- for a URL, the URL itself without its `#fragment`, its host,
+  its registrable domain
   (such as `stanford.edu`), a DOI in its path,
   or a path word that mixes letters and digits
   (such as `cs103`, matched as a whole word).
@@ -97,6 +99,30 @@ The other was a link to Canvas's source code
 that a description gave as evidence for a format, not as a model.
 The trigger pull request fails at its second commit
 and passes at its third, which adds the credit.
+
+Measured again on 2026-12-27 in 15 repositories that do not call the check
+(cie, data571, dds, dlg, lads, lds, macros, mds,
+mlg, pds, psc, psw, rme, sds, and vcods),
+over 1,115 merged pull requests, up to 100 of the latest in each repository.
+The check flagged 25 of the 759 pull requests that change a content file.
+None left out a credit.
+Most of the 25 link a free copy or a publisher's page of a work
+that the page cites through its bibliography under another address.
+Others link a version number, a schedule, or a changelog as evidence.
+Three were errors in the check,
+which now ignores a URL's fragment and a Git commit id.
+
+## Repositories that should call this check
+
+Call this check where pages often adapt another course's material
+without a bibliography entry,
+such as a syllabus, a calendar, or a worksheet.
+The course repositories csci201, mcs, dsc, ifp, and mcsg call it.
+The notes repositories above cite sources through a bibliography,
+and there the check raised a false alarm in about one of 30 pull requests
+and found nothing.
+They rely on the reviewer rule in "Writer and reviewer instructions" instead
+([gha#2362](https://github.com/Morrison-Lab/gha/issues/2362)).
 
 ## Writer and reviewer instructions
 

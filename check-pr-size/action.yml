@@ -6,7 +6,8 @@ description: >-
   minimal batches. Generated, lock, image and data paths are not counted,
   nor any path `.gitattributes` marks `linguist-generated`, nor a file the
   PR deletes whole whose path `.gitignore` ignores (untracked render
-  output; every other deletion counts), and
+  output; every other deletion counts), nor a file that
+  sync-shared-fragments.yml copied in unedited, and
   neither are the lines of a newly added `_fig-*` figure subfile (each still
   counts as a file), and a pure rename does not count toward the file cap.
   A line moved unchanged, within a file or between files, does not count,

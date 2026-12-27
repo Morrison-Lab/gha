@@ -38,8 +38,9 @@ on:
       definitions:
         description: >-
           Which definitions must be followed by an example with a figure:
-          'geometric' (a definition naming a geometric object) or 'all'
-          (every `#def-` div).
+          'geometric' (a definition naming a geometric object), 'new' (those,
+          and every definition the pull request adds) or 'all' (every `#def-`
+          div it touches).
         type: string
         default: 'geometric'
       fail:

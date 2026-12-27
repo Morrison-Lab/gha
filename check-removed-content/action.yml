@@ -5,7 +5,8 @@ description: >-
   Morrison-Lab/gha#1791). A moved or reflowed sentence passes; a deliberate
   removal is opted out with `removed-content-ok: reason` in the PR body.
   Also fails one that keeps a sentence but drops a cross-reference link in it
-  (Morrison-Lab/gha#2132). Fails by default.
+  (Morrison-Lab/gha#2132), or that removes an id, a function, or a code file
+  with no new home (Morrison-Lab/gha#1211). Fails by default.
 inputs:
   python-version:
     description: Python version to set up.
@@ -57,6 +58,21 @@ inputs:
       `dropped-formula-ok: reason` is in the PR body or in an added HTML
       comment (gha#2841).
     default: 'true'
+  ids:
+    description: >-
+      Also report an id, such as `def-x`, that the pull request removes and
+      that nothing in the repository sets or forwards afterwards, unless the
+      PR body names it (gha#1211).
+    default: 'true'
+  code:
+    description: >-
+      Also report a top-level function, or a whole code file, that the pull
+      request removes and that no file holds afterwards, unless the PR body
+      names it (gha#1211).
+    default: 'true'
+  code-globs:
+    description: Space-separated git pathspecs of the code files to check.
+    default: '*.R *.r *.py *.jl'
 runs:
   using: composite
   steps:
@@ -77,4 +93,7 @@ runs:
         RCO_FAIL: ${{ inputs.fail }}
         RCO_CROSSREFS: ${{ inputs.crossrefs }}
         RCO_FORMULAS: ${{ inputs.formulas }}
+        RCO_IDS: ${{ inputs.ids }}
+        RCO_CODE: ${{ inputs.code }}
+        RCO_CODE_GLOBS: ${{ inputs.code-globs }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-removed-content.py"

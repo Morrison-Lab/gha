@@ -45,6 +45,23 @@ on:
           PR body or in an added HTML comment (gha#2841).
         type: boolean
         default: true
+      ids:
+        description: >-
+          Also report an id that the pull request removes and that nothing
+          sets or forwards afterwards, unless the PR body names it (gha#1211).
+        type: boolean
+        default: true
+      code:
+        description: >-
+          Also report a top-level function, or a whole code file, that the
+          pull request removes and that no file holds afterwards, unless the
+          PR body names it (gha#1211).
+        type: boolean
+        default: true
+      code-globs:
+        description: Space-separated git pathspecs of the code files to check.
+        type: string
+        default: '*.R *.r *.py *.jl'
 
 jobs:
   check-removed-content:
@@ -75,6 +92,9 @@ jobs:
           fail: ${{ inputs.fail }}
           crossrefs: ${{ inputs.crossrefs }}
           formulas: ${{ inputs.formulas }}
+          ids: ${{ inputs.ids }}
+          code: ${{ inputs.code }}
+          code-globs: ${{ inputs.code-globs }}
           pr-body: ${{ github.event.pull_request.body }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base
           # tip it was built on; a push has no base, so the check is skipped.

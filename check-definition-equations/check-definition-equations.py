@@ -100,16 +100,17 @@ ADVICE = (
     "<!-- def-equiv-ok: reason --> to the definition"
 )
 
+# Stands for a line that held only code or a comment. It is not blank, so
+# check-def-title-synonyms reads no heading after it as its div's title.
+HIDDEN = "\x00"
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ID_RE = re.compile(r"#(def-[A-Za-z0-9_-]+)")
+QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 ALLOW_RE = re.compile(r"<!--\s*def-equiv-ok\b", re.IGNORECASE)
 LHS_ALLOW_RE = re.compile(r"<!--\s*def-lhs-ok\b", re.IGNORECASE)
 PROSE_ALLOW_RE = re.compile(r"<!--\s*def-prose-ok:\s*(?!-->)\S", re.IGNORECASE)
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s")
-# The raw TeX display environments that displays() does not read.
-TEX_DISPLAY_RE = re.compile(
-    r"\\begin\{(?:equation|alignat|flalign|gather|multline|displaymath)\*?\}")
 # Pandoc's rule: no space inside the dollars, and no digit after the closing one.
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?=\S)[^$]*(?<=\S)\$(?!\d)")
 # Any one of these in a display's math gives it a left-hand side. ``:`` covers
@@ -124,9 +125,12 @@ RELATION_RE = re.compile(
     r"rightarrow|longrightarrow|leftarrow|xrightarrow|downarrow|uparrow|nearrow|searrow"
     r")(?![A-Za-z])")
 DISPLAY_RE = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
-ALIGN_RE = re.compile(r"\\begin\{(align\*?|aligned|eqnarray\*?)\}(.+?)\\end\{\1\}",
-                      re.DOTALL)
-BA_RE = re.compile(r"\\ba\b(.+?)\\ea\b", re.DOTALL)
+# One pattern for all, so an environment inside another is not a second display.
+# Pandoc reads ``\[`` as a literal bracket, so it opens no display.
+TEX_DISPLAY_RE = re.compile(
+    r"\\begin\{(aligned|(?:align|alignat|displaymath|eqnarray|equation|flalign|"
+    r"gather|multline)\*?)\}(.+?)\\end\{\1\}|\\ba\b(.+?)\\ea\b",
+    re.DOTALL)
 CASES_RE = re.compile(r"\\begin\{cases\}.*?\\end\{cases\}", re.DOTALL)
 QQUAD_RE = re.compile(r"\\q?quad")
 TEXT_RE = re.compile(r"\\(?:text|textrm|mathrm|operatorname)\{[^{}]*\}")
@@ -171,49 +175,94 @@ def next_fence(fence: Optional[Tuple[str, int]],
     return char, length
 
 
+def fence_end(lines: List[str], start: int, fence: Tuple[str, int]) -> Optional[int]:
+    """Index of the line that closes ``fence``, opened at ``start``, or None."""
+    for idx in range(start + 1, len(lines)):
+        if not next_fence(fence, lines[idx]):
+            return idx
+    return None
+
+
+def visible_lines(lines: List[str]) -> List[str]:
+    """The lines, with code fences and HTML comments hidden.
+
+    A fence or a ``<!--`` that nothing closes is plain text to Pandoc, so it
+    hides no line after it.
+    """
+    out: List[str] = []
+    last_close = max((i for i, raw in enumerate(lines) if "-->" in raw), default=-1)
+    in_comment = False
+    # The shortest fence of each character found unclosed. A later one at least as
+    # long is unclosed too, so it needs no search to the end of the file.
+    unclosed: Dict[str, int] = {}
+    for idx, raw in enumerate(lines):
+        if idx < len(out):  # inside a fence already hidden
+            continue
+        fence = None if in_comment else next_fence(None, raw)
+        if fence and fence[1] < unclosed.get(fence[0], sys.maxsize):
+            end = fence_end(lines, idx, fence)
+            if end is not None:
+                out += [HIDDEN] * (end + 1 - idx)
+                continue
+            unclosed[fence[0]] = fence[1]
+        text, in_comment = mdmask.strip_comments(raw, in_comment)
+        if in_comment and idx >= last_close:
+            text, in_comment = raw, False
+        out.append(HIDDEN if raw.strip() and not text.strip() else text)
+    return out
+
+
+def def_ident(attrs: str) -> Optional[str]:
+    """The ``def-`` id in a div's attributes; one inside a quoted value is text."""
+    found = ID_RE.search(QUOTED_RE.sub("", attrs))
+    return found.group(1) if found else None
+
+
 def find_divs(lines: List[str]) -> List[Div]:
-    """Outermost divs with a ``def-`` id, outside code fences."""
-    fence: Optional[Tuple[str, int]] = None
+    """Outermost divs with a ``def-`` id, outside code fences and comments.
+
+    A div that nothing closes runs to the end of the file, as Pandoc reads it
+    outside a list.
+    """
     depth = 0
     cur: Optional[Tuple[int, str, int]] = None
     found: List[Div] = []
-    for idx, raw in enumerate(lines):
-        before, fence = fence, next_fence(fence, raw)
-        if before or fence:
-            continue
-        dm = DIV_RE.match(raw)
+    for idx, text in enumerate(visible_lines(lines)):
+        dm = DIV_RE.match(text)
         if not dm:
             continue
         if dm.group(2):
-            im = ID_RE.search(dm.group(2))
-            if cur is None and im:
-                cur = (idx, im.group(1), depth)
+            ident = def_ident(dm.group(2))
+            if cur is None and ident:
+                cur = (idx, ident, depth)
             depth += 1
         elif depth > 0:
             depth -= 1
             if cur is not None and depth == cur[2]:
                 found.append(Div(cur[1], cur[0], idx, tuple(lines[cur[0] + 1:idx])))
                 cur = None
+    if cur is not None:
+        found.append(Div(cur[1], cur[0], len(lines) - 1, tuple(lines[cur[0] + 1:])))
     return found
 
 
 def strip_fences(body: Tuple[str, ...]) -> str:
-    out: List[str] = []
-    fence: Optional[Tuple[str, int]] = None
-    for raw in body:
-        before, fence = fence, next_fence(fence, raw)
-        if not before and not fence:
-            out.append(raw)
-    return mdmask.replace_comments("\n".join(out), bang=True)
+    """The body's text without its code fences and comments."""
+    shown = [text for text in visible_lines(list(body)) if text != HIDDEN]
+    return mdmask.replace_comments("\n".join(shown), bang=True)
 
 
 def displays(text: str) -> List[str]:
-    """The math of each display equation: ``$$...$$``, ``align`` and ``\\ba...\\ea``."""
+    """The math of each display equation: ``$$...$$`` or a TeX display environment."""
     found = [m.group(1) for m in DISPLAY_RE.finditer(text)]
     rest = DISPLAY_RE.sub(" ", text)
-    found += [m.group(2) for m in ALIGN_RE.finditer(rest)]
-    found += [m.group(1) for m in BA_RE.finditer(rest)]
+    found += [m.group(2) or m.group(3) for m in TEX_DISPLAY_RE.finditer(rest)]
     return [LABEL_RE.sub("", d) for d in found]
+
+
+def outside_displays(text: str) -> str:
+    """The text with the display equations that ``displays`` reads taken out."""
+    return TEX_DISPLAY_RE.sub(" ", DISPLAY_RE.sub(" ", text))
 
 
 def top_level_equals(math: str) -> List[int]:
@@ -280,8 +329,7 @@ def reasons(div: Div) -> List[str]:
     carries_definer = [d for d in shown if DEFINER_RE.search(CASES_RE.sub(" ", d))]
     if len(shown) > 1 and len(carries_definer) < len(shown):
         out.append(f"the definition displays {len(shown)} equations")
-    prose_only = ALIGN_RE.sub(" ", BA_RE.sub(" ", DISPLAY_RE.sub(" ", text)))
-    if EQUIV_RE.search(prose_only):
+    if EQUIV_RE.search(outside_displays(text)):
         out.append("the prose states an equivalence")
     return out
 
@@ -329,7 +377,7 @@ def lacks_display(div: Div) -> bool:
     if any(PROSE_ALLOW_RE.search(line) for line in div.body):
         return False
     text = strip_fences(div.body)
-    return not (displays(text) or TEX_DISPLAY_RE.search(text) or INCLUDE_RE.search(text))
+    return not (displays(text) or INCLUDE_RE.search(text))
 
 
 def check_prose_only(path: str, lines: List[str],

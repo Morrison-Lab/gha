@@ -8,8 +8,9 @@
 # run-runner-exclusive.sh refuses to start a second listener for the runner
 # (gha#1370); the install script replaces @GHA_SCRIPTS@ with its own directory.
 # With RUNNER_INSTANCE set it also refuses, with exit 78, an instance that has
-# no ConditionHost= drop-in (gha#2244); RestartPreventExitStatus keeps that
-# refusal failed instead of restarting it.
+# no ConditionHost= drop-in (gha#2244), and it exits 78 when GitHub has deleted
+# the runner's registration (gha#2774); RestartPreventExitStatus keeps either
+# one failed instead of restarting it.
 [Unit]
 Description=GitHub Actions self-hosted runner %i
 

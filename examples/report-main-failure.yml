@@ -4,9 +4,13 @@
 # List the workflows to watch by name: `workflow_run` takes names, not globs.
 # A cancelled run is ignored; an infrastructure-looking failure is re-run once;
 # any other failure files one issue per workflow, and a later success closes it.
+#
+# check-caller-permissions fails when the list leaves out a workflow that runs
+# on main. To leave one out on purpose, say why in a comment here:
+#   not-watched: <workflow name> -- <reason>
 name: Report main failure
 
-on:
+on:  # zizmor: ignore[dangerous-triggers] -- the job checks out nothing and runs no code from the triggering run
   workflow_run:
     workflows: [Check links, Quarto Publish]  # replace with your workflow names
     types: [completed]

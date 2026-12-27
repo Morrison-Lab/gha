@@ -6,7 +6,7 @@ The backlog grew from 15 to 410 open issues between 2026-07-20 and
 2026-09-03 (ai-config#3134) with no triage step anywhere in the corpus:
 nothing filed was ever declined, and 67% of open issues had never been
 commented on.  This instrument is the deterministic half of the weekly
-triage pass in shared/workflow/triage-backlog.md.  It reads the open issues,
+triage pass in ai-config's shared/workflow/triage-backlog.md.  It reads the open issues,
 assigns each one of P1 / P2 / P3 / not-planned / duplicate from the title
 and existing labels, and prints the plan.  With --apply it performs the
 label and close operations through gh.
@@ -18,18 +18,18 @@ reports how many were examined, so a zero in any bucket is visible as a
 zero rather than as an unrun check.
 
 Usage:
-    python3 scripts/triage-backlog.py                   # fetch via gh, print plan
-    python3 scripts/triage-backlog.py --input open.json # offline plan
-    python3 scripts/triage-backlog.py --override 2937=P3 --override 3099=P1
-    python3 scripts/triage-backlog.py --json > plan.json
-    python3 scripts/triage-backlog.py --apply           # label and close via gh
-    python3 scripts/triage-backlog.py --apply --labels-only   # label, never close
-    python3 scripts/triage-backlog.py --ceiling 600     # report the count against a ceiling
+    python3 triage-backlog/triage-backlog.py                   # fetch via gh, print plan
+    python3 triage-backlog/triage-backlog.py --input open.json # offline plan
+    python3 triage-backlog/triage-backlog.py --override 2937=P3 --override 3099=P1
+    python3 triage-backlog/triage-backlog.py --json > plan.json
+    python3 triage-backlog/triage-backlog.py --apply           # label and close via gh
+    python3 triage-backlog/triage-backlog.py --apply --labels-only   # label, never close
+    python3 triage-backlog/triage-backlog.py --ceiling 600     # report the count against a ceiling
 
 --labels-only is the mode for an unattended, scheduled run (ai-config#3147).
 A wrong priority costs one label edit, so the heuristics may apply it with
 nobody reading; a close stays behind the read-every-close-row step in
-skills/triage/SKILL.md.  A row the plan would close is left exactly as it
+ai-config's skills/triage/SKILL.md.  A row the plan would close is left exactly as it
 is, so the attended pass proposes the same close again.
 
 --ceiling N reports the open count against N, the bound the backlog is meant

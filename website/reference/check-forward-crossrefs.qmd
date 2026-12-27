@@ -17,7 +17,7 @@ the move adds and removes.
 
 The check reads each page the sidebar of `_quarto-website.yml` lists,
 in order, with its includes expanded,
-and reports four kinds of use:
+and reports four kinds of forward use, and one kind of link:
 
 - An exercise, example, solution, definition, or result div
   that cites a label defined further down the same page, outside that div,
@@ -42,6 +42,19 @@ and reports four kinds of use:
   A reference-style link is judged on the line that holds its URL.
   Runs with `whole-tree: true` on 2026-12-22 found
   41 such links in mcs, 77 in mds, 15 in lads, 29 in pds, and 117 in sds.
+- A link to another lab site's label, by URL or as `@sds:id`,
+  below a div on the same page that defines the same id
+  ([#3034](https://github.com/Morrison-Lab/gha/issues/3034)).
+  The two definitions can differ, and the reader has just met this one.
+  The link passes in four cases:
+  the page's own div links to the other site's label, so it restates it;
+  the link is in further reading;
+  its paragraph speaks of the other site's "notes";
+  or it leads to this site itself.
+  Runs with `whole-tree: true` on 2026-12-27 found 5 such links in lds
+  and none in mcs, mds, lads, vcods, pds, sds, or psw.
+
+## What counts as a use
 
 Plain mentions are matched only for terms of two or more words
 (`mention-min-words`),
@@ -74,10 +87,17 @@ A pragma with no reason exempts nothing.
   Fix a finding by moving the use below its target,
   by moving the target up,
   or by rewording so the passage does not rely on the term.
+- Writers:
+  link a term to the nearest definition the reader has already met.
+  When the page defines the term itself, write `@def-x`, not `@sds:def-x`.
 - Reviewers:
   read the page top to bottom as a student,
   and treat an unexplained finding as a request to reorder,
   not to add an allow comment.
+- Reviewers:
+  for a link to another site's definition,
+  look for a definition of the same term earlier on the page,
+  under another id too, which the check does not match.
 
 ## Scope
 

@@ -32,7 +32,12 @@ A line introduces a form when one of these conditions holds:
 - the form sits left of a defining relation in the same math span:
   `\eqdef`, `\coloneqq`, `\defeq`, `\triangleq`, or `:=`;
 - the line is inside a `.notation` div,
-  or in a file whose name matches `notation-files`;
+  or in a file whose name matches `notation-files`:
+  by default a page with "notation" in its name,
+  or a `_notation*` or `_sec-notation*` subfile.
+  Another subfile, such as `_congruence-notation_rem.qmd`, does not count,
+  because a remark about notation uses macros it does not introduce
+  ([gha#3014](https://github.com/Morrison-Lab/gha/issues/3014));
 - the line's prose says it gives notation,
   with a word such as "denotes",
   "stands for", "shorthand for", or "notation for".
@@ -181,7 +186,7 @@ Every run prints how many lines and files it examined.
 | `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). Introductions are read from every file these match. |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `forms-file`     | string  | `''`    | Path to a CSV of extra forms, with the columns `id`, `pattern`, and `name`. A row whose id matches a bundled form replaces it. |
-| `notation-files` | string  | `'*notation*'` | Space-separated base-name globs of notation pages. |
+| `notation-files` | string  | `'notation* [!_]*notation* _notation* _sec-notation*'` | Space-separated base-name globs of notation pages. |
 | `fail`           | boolean | `true`  | Fail the workflow when undefined notation is found. Set `false` to warn only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |

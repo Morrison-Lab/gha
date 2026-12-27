@@ -34,8 +34,11 @@ boundary, region and the rest) is followed by an example with a figure.
 Ezra widened the rule to every definition on 2026-12-01: definitions need
 examples with figures, rather than figures inside the definitions, so a
 definition stays general and the picture goes where the specifics are.
-``GEOM_DEFINITIONS=all`` checks every ``#def-`` div; the default,
-``geometric``, keeps the narrower set for callers that have not opted in.
+``GEOM_DEFINITIONS=all`` checks every ``#def-`` div the diff touches;
+``new`` checks a definition of a geometric term the same way, and any other
+definition only when the diff adds its opening line, so an old definition can
+be edited before its backfill (gha#2262). The default, ``geometric``, keeps
+the narrower set for callers that have not opted in.
 ``check_definitions`` finds the next ``#exm-`` div after the definition,
 following ``include`` shortcodes in the definition's file and, for a
 subfile, in each parent page after its include. It stops at the next
@@ -66,7 +69,9 @@ Configuration (environment variables, set by the composite action):
   GEOM_WHOLE_TREE    "true" => scan every tracked matching file in full.
   GEOM_WINDOW        Lines either side of a claim searched for a figure.
   GEOM_DEFINITIONS   "geometric" (default) => only a definition of a geometric
-                     term needs a figured example; "all" => every definition.
+                     term needs a figured example; "all" => every definition;
+                     "new" => every definition the diff adds, plus the
+                     geometric ones it touches.
 """
 
 import importlib.util
@@ -432,10 +437,12 @@ def touched(keep: Optional[Set[int]], start: int, end: int) -> bool:
 def check_definitions(files: Dict[str, List[str]],
                       wanted: Optional[Dict[str, Optional[Set[int]]]],
                       all_definitions: bool = False,
+                      new_definitions: bool = False,
                       ) -> Tuple[List[Tuple[str, int, str]], int]:
     """Definitions whose next example has no figure.
 
-    Only definitions of a geometric term, unless ``all_definitions``.
+    Only definitions of a geometric term, unless ``all_definitions``, or
+    ``new_definitions`` and the diff adds the definition's opening line.
 
     ``files`` maps every scanned path to its lines; ``wanted`` maps the paths
     a diff touched to their added lines (None for the whole tree). A
@@ -472,7 +479,9 @@ def check_definitions(files: Dict[str, List[str]],
             if not div_id(d.attrs).startswith("def-"):
                 continue
             word = geometric_term(content, d)
-            if word is None and not all_definitions:
+            in_def, keep = keep_of(rel)
+            if word is None and not all_definitions and not (
+                    new_definitions and in_def and touched(keep, d.start, d.start)):
                 continue
             seen += 1
             body = content[d.start - 1:d.end]
@@ -481,7 +490,6 @@ def check_definitions(files: Dict[str, List[str]],
             example = next_example(rel, content, d, reader, parents)
             if example is None:
                 continue  # check-example-after-def's job
-            in_def, keep = keep_of(rel)
             hit = in_def and touched(keep, d.start, d.end)
             in_ex, ex_keep = keep_of(example.path)
             ex = example.div
@@ -518,7 +526,8 @@ class Report(NamedTuple):
 
 def run_check(base_ref: str, globs: List[str], ignores: list,
               whole_tree: bool, window: int,
-              all_definitions: bool = False) -> Report:
+              all_definitions: bool = False,
+              new_definitions: bool = False) -> Report:
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
         out = diffscope.git_paths(["ls-files", "--", *globs])
@@ -568,7 +577,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         left = load_site(globs).still_missing([(rel, n) for rel, n, _ in findings], window)
         findings = [f for f in findings if f[:2] in left]
     defs, geo_defs = check_definitions(corpus, None if whole_tree else wanted,
-                                       all_definitions)
+                                       all_definitions, new_definitions)
     return Report(findings, files, lines, claims, False, defs, geo_defs)
 
 
@@ -585,14 +594,14 @@ def main() -> int:
         window = DEFAULT_WINDOW
 
     mode = os.environ.get("GEOM_DEFINITIONS", "geometric").strip().lower()
-    if mode not in ("geometric", "all"):
-        print(f"::warning::GEOM_DEFINITIONS='{mode}' is neither 'geometric' "
-              "nor 'all'; using 'geometric'.")
+    if mode not in ("geometric", "new", "all"):
+        print(f"::warning::GEOM_DEFINITIONS='{mode}' is not 'geometric', "
+              "'new' or 'all'; using 'geometric'.")
         mode = "geometric"
     all_definitions = mode == "all"
 
     report = run_check(base_ref, globs, ignores, whole_tree, window,
-                       all_definitions)
+                       all_definitions, mode == "new")
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -605,7 +614,7 @@ def main() -> int:
     print(f"Examined {report.lines} line(s) across {report.files} file(s), "
           f"{report.claims} geometric claim line(s) (scope: {scope}).")
     severity = "error" if fail else "warning"
-    kind = "" if all_definitions else " of a geometric term"
+    kind = {"all": "", "new": " new or of a geometric term"}.get(mode, " of a geometric term")
     print(f"Found {report.geometric_defs} definition(s){kind}.")
     for rel, line, text in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={line}::{format_message(text)}")
@@ -619,7 +628,7 @@ def main() -> int:
     if report.findings:
         print(f"\n{len(report.findings)} geometric claim(s) have no figure nearby.")
     if report.definitions:
-        print(f"\n{len(report.definitions)} geometric definition(s) have an "
+        print(f"\n{len(report.definitions)} definition(s) have an "
               "example with no figure.")
     return 1 if fail else 0
 

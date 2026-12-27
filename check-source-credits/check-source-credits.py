@@ -35,9 +35,9 @@ A source is credited when a changed content file (one the diff adds a line to,
 matched by ``CSRC_GLOBS``) or a tracked bibliography file (``CSRC_BIB_GLOBS``)
 holds, case-insensitively:
 
-- for a URL: the URL itself, its host, its registrable domain (such as
-  ``stanford.edu``), a DOI in its path, or a path word mixing letters and
-  digits (such as ``cs103``) as a whole word. On a host that serves many
+- for a URL: the URL without its fragment, its host, its registrable domain
+  (such as ``stanford.edu``), a DOI in its path, or a path word mixing letters
+  and digits (such as ``cs103``) as a whole word. On a host that serves many
   works (``github.com``, ``wikipedia.org``, ``doi.org`` and the like) the
   domain credits nothing: the host and the first two path segments do. On a
   hosting domain whose subdomain is the work's own (``github.io``,
@@ -107,6 +107,10 @@ DANGLING_CREDIT_RE = re.compile(
     r"((?:" + CREDIT_RE.pattern + r")[ \t]*:?)[ \t]*\n[ \t]*(?:[-*+][ \t]+)?", re.I)
 WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9&'’-]*")
 NAME_WINDOW = 8
+# An abbreviated or full Git commit id ("based on main (88f837b)") names no source.
+# Git prints ids in lowercase, so an uppercase code such as "AB12345" can still
+# name one.
+COMMIT_ID_RE = re.compile(r"(?=[0-9a-f]*\d)[0-9a-f]{7,40}")
 STOPWORDS = {
     "the", "this", "that", "these", "those", "and", "for", "with", "from",
     "its", "his", "her", "their", "our", "your", "what", "which", "who",
@@ -228,7 +232,8 @@ def url_source(url: str, ignore: List[str], origin: str,
     # balanced pair inside it is (a Wikipedia article such as Foo_(bar)).
     while url.endswith(")") and url.count(")") > url.count("("):
         url = url[:-1].rstrip(".,;:!?*_'’")
-    bare = re.sub(r"^https?://", "", url, flags=re.I)
+    # A link to a part of a page names the page: a fragment is not in the key.
+    bare = re.sub(r"^https?://", "", url, flags=re.I).partition("#")[0]
     host, _, path = bare.partition("/")
     host = host.lower().split("@")[-1].split(":")[0].rstrip(".")
     if host.startswith("www."):
@@ -253,10 +258,10 @@ def url_source(url: str, ignore: List[str], origin: str,
         phrases = {hostpath, host, domain}
     # A DOI in the URL (doi.org, a publisher's page) also matches the
     # bibliography entry that carries the DOI without the resolver.
-    doi = re.search(r"10\.\d{4,9}/[^\s?#]+", path)
+    doi = re.search(r"10\.\d{4,9}/[^\s?]+", path)
     if doi:
         phrases.add(doi.group(0).lower().rstrip("/"))
-    words = {w for w in re.split(r"[/._\-?#=&+%~]+", path.lower())
+    words = {w for w in re.split(r"[/._\-?=&+%~]+", path.lower())
              if len(w) >= 3 and re.search(r"[a-z]", w) and re.search(r"\d", w)}
     return Source(url, origin, snippet, tuple(sorted(phrases)),
                   tuple(sorted(words)))
@@ -266,7 +271,7 @@ def distinctive(word: str, ignore: Set[str]) -> bool:
     word = re.sub(r"['’]s?$", "", word)
     if len(word) < 3 or word.lower() in STOPWORDS or word.lower() in ignore:
         return False
-    if word.isdigit():
+    if word.isdigit() or COMMIT_ID_RE.fullmatch(word):
         return False
     return word[0].isupper() or bool(re.search(r"\d", word))
 

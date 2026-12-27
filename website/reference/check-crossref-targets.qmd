@@ -2,9 +2,11 @@
 title: "check-crossref-targets.yml"
 ---
 
-Check that flags a Quarto crossref, such as `@exr-squares`, whose id nothing defines.
+Check that flags a Quarto crossref, such as `@exr-squares`,
+or a link, such as `[squares](#exr-squares)`, whose id nothing defines.
 Quarto prints such a crossref as `?@exr-squares` and goes on rendering,
 so the reader sees the broken label while the build stays green.
+A dead link looks like any other link, and a click on it goes nowhere.
 
 Flagged, in a homework document that no longer includes the exercise it cites:
 
@@ -45,14 +47,19 @@ An id is defined by:
 
 - a `#id` in an attribute block, as in `::: {#exr-a}`, `## Title {#sec-a}`,
   `$$ ... $$ {#eq-a}`, or the attribute block after an image;
-- a `label:` or `lst-label:` chunk option.
+- a `label:` or `lst-label:` chunk option;
+- an `aliases="def-old"` attribute,
+  which lists a renamed div's earlier ids for qwx's cross-page-refs filter.
 
 A numbered subfigure, such as `@fig-a-2`,
 counts as defined when its chunk's label, `fig-a`, is.
 
 ## What it does not flag
 
-- a crossref whose prefix is not in `prefixes`, such as a footnote;
+- a crossref whose prefix is not in `prefixes`, such as a footnote,
+  or a link to a heading's automatic id;
+- a link that names the page, such as `[squares](page.qmd#exr-squares)`,
+  which [`check-quarto-links`](check-quarto-links.qmd) covers;
 - a crossref to another lab site, such as `@mcs:def-function`,
   which `check-cross-site-links` covers;
 - an email address;
@@ -62,10 +69,10 @@ counts as defined when its chunk's label, `fig-a`, is.
   The reason is required.
 
 Writers: when you move, rename, or drop an exercise or a figure,
-search the documents that include it for crossrefs to its id.
-Reviewers: the check cannot tell that a crossref names the right exercise,
+search the documents that include it for crossrefs and links to its id.
+Reviewers: the check cannot tell that a crossref or a link names the right exercise,
 only that it names one that exists.
-Read the sentence around each crossref a pull request adds.
+Read the sentence around each one a pull request adds.
 
 ## Scope of a run
 

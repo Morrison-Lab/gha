@@ -42,7 +42,8 @@ inputs:
       Git ref/SHA to diff against. If set, only newly added lines in the diff
       are checked for list-item merge splices. Defaults to empty (skips check
       to avoid whole-tree false-positives on legacy files). Pass 'all' to scan
-      all lines.
+      all lines. On a pull request, pass 'HEAD^1'; the base SHA in the event
+      can be out of date, and is read as 'HEAD^1'.
     default: ''
 
   fail-on-item-splices:

@@ -150,7 +150,7 @@ DISPLAY_ENVIRONMENTS = ("equation", "align", "alignat", "gather", "multline",
 # Suggested macros, each verified against Morrison-Lab/macros `macros.qmd`
 # and `interpretations.tsv` (2026-10-16): \outvar prints y, \Outvar prints Y,
 # \predvar prints x, \Predvar prints X, \nobs is `n`, \loss is `L`,
-# \param is `\theta`, \regcoef is `\beta`, \eps is `\varepsilon`,
+# \param is `\theta`, \regcoef is `\beta`, \noise is `\varepsilon`,
 # \mean is `\mu`.
 LATIN_SUGGESTIONS = {
     "y": r"\outvar if this is the outcome variable",
@@ -165,7 +165,7 @@ LATIN_SUGGESTIONS = {
 GREEK_SUGGESTIONS = {
     "theta": r"\param if this is a generic parameter",
     "beta": r"\regcoef if this is a regression coefficient",
-    "varepsilon": r"\eps if this is the error term",
+    "varepsilon": r"\noise if this is the noise",
     "mu": r"\mean if this is the population mean",
 }
 # A line that names the log-odds (or logit) and writes it as a bare `z` or
@@ -259,10 +259,14 @@ KNOWN_ONLY = False
 ONLY_LETTERS: Set[str] = set()
 
 # Macros the library marks "deprecated, use \x" in interpretations.tsv:
-# name (no backslash) -> replacement (with backslash). Loaded from
+# name (no backslash) -> what to use instead (with backslash). Loaded from
 # LML_DEPRECATED_FILES; a use of one is flagged in either mode.
 DEPRECATED: Dict[str, str] = {}
-DEPRECATED_RE = re.compile(r"deprecated,\s*use\s+(\\[A-Za-z]+)")
+# The file read when a caller names none. A repository without it has no macro
+# library, so its absence is a log line and not a warning.
+DEFAULT_DEPRECATED_FILE = "latex-macros/interpretations.tsv"
+# The whole instruction, since a name such as \eps has one replacement per meaning.
+DEPRECATED_RE = re.compile(r"deprecated,\s*use\s+(\\[A-Za-z]+[^;\t\n]*)")
 
 # Generic notation wrappers (``\vecf``, ``\vec``): macros that only mark a
 # symbol's type, so a direct use in content means no semantic macro names the
@@ -448,8 +452,8 @@ def load_deprecated(path: str) -> Dict[str, str]:
 
     A row reads ``\\name<TAB>description``; a description containing
     ``deprecated, use \\other`` marks ``name`` as deprecated in favor of
-    ``\\other``. A missing file is reported and yields no rules, so the rest
-    of the check still runs.
+    ``\\other``. A missing file yields no rules, so the rest of the check still
+    runs. It is a warning, except for the default file.
     """
     found: Dict[str, str] = {}
     try:
@@ -458,9 +462,10 @@ def load_deprecated(path: str) -> Dict[str, str]:
                 name, _, description = row.partition("\t")
                 match = DEPRECATED_RE.search(description)
                 if name.startswith("\\") and match:
-                    found[name[1:].strip()] = match.group(1)
+                    found[name[1:].strip()] = match.group(1).rstrip(" .")
     except OSError:
-        print(f"::warning::Could not read the deprecated-macro file '{path}'; "
+        level = "" if path == DEFAULT_DEPRECATED_FILE else "::warning::"
+        print(f"{level}Could not read the deprecated-macro file '{path}'; "
               f"skipping the deprecated-alias rule.")
     return found
 
@@ -950,7 +955,7 @@ def main() -> int:
         print(f"::error::LML_MODE must be 'all' or 'known', not '{mode}'.")
         return 2
     KNOWN_ONLY = mode == "known"
-    for path in os.environ.get("LML_DEPRECATED_FILES", "").split():
+    for path in os.environ.get("LML_DEPRECATED_FILES", DEFAULT_DEPRECATED_FILE).split():
         DEPRECATED.update(load_deprecated(path))
     WRAPPERS.clear()
     WRAPPERS.update(w.lstrip("\\") for w in os.environ.get("LML_WRAPPERS", "").split())

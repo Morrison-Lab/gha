@@ -30,6 +30,21 @@ function unquoteGitPath(target) {
   );
 }
 
+// On pull_request, HEAD is GitHub's merge ref, built on the base branch's tip,
+// while the event's `pull_request.base.sha` can stay at an older commit. A diff
+// from it blames the base's newer lines on the PR (gha#3037), so a caller that
+// passes that value gets the merge ref's first parent instead.
+function currentBase(baseRef) {
+  try {
+    const pr = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
+    if (baseRef !== pr.base.sha) return baseRef;
+    const parents = execFileSync('git', ['rev-parse', 'HEAD^@'], { encoding: 'utf8' }).trim().split('\n');
+    return parents.length === 2 && parents[1] === pr.head.sha ? parents[0] : baseRef;
+  } catch {
+    return baseRef; // not a pull request run, or not the merge ref
+  }
+}
+
 function getAddedLines(baseRef, pathspecs) {
   try {
     const diff = execFileSync(
@@ -196,7 +211,7 @@ function main() {
 
   let addedLinesMap = null;
   if (baseRef.toLowerCase() !== 'all') {
-    addedLinesMap = getAddedLines(baseRef, pathspecs);
+    addedLinesMap = getAddedLines(currentBase(baseRef), pathspecs);
     if (!addedLinesMap) {
       console.log(`::warning::Could not compute diff against base-ref '${baseRef}'; skipping list-item merge splice check.`);
       return;

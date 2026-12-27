@@ -39,6 +39,11 @@ Dropped formulas (gha#2841). A formula in a code comment or a plot label, such a
 files after the change, whatever its letters (dropped_formulas.py). To drop one
 on purpose, write ``dropped-formula-ok: reason`` in the same places.
 
+Lost ids and code (gha#1211). An id that a div, heading, equation or chunk label
+set, a top-level R, Python or Julia function, and a deleted code file must each
+still be somewhere in the tree after the change (lost_items.py). Naming the item
+in the PR body exempts it, and ``removed-content-ok: reason`` exempts them all.
+
 Diff-scoped: with no base ref the check skips rather than examining history.
 
 Configuration (environment variables, set by the composite action):
@@ -55,6 +60,11 @@ Configuration (environment variables, set by the composite action):
   RCO_CROSSREFS    "false" => do not look for dropped cross-references
                    (default "true").
   RCO_FORMULAS     "false" => do not look for dropped formulas (default "true").
+  RCO_IDS          "false" => do not look for lost ids (default "true").
+  RCO_CODE         "false" => do not look for lost functions and code files
+                   (default "true").
+  RCO_CODE_GLOBS   Space-separated git pathspecs of code files
+                   (default: '*.R *.r *.py *.jl').
 """
 
 import os
@@ -66,6 +76,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, os.pardir, "check-common"), HERE]
 import diffscope  # noqa: E402
 import dropped_formulas  # noqa: E402
+import lost_items  # noqa: E402
 import mdmask  # noqa: E402
 import prbody  # noqa: E402
 
@@ -94,6 +105,11 @@ FORMULA_ADVICE = ("put the formula back beside the words, or write "
 FORMULA_OK_RE = re.compile(r"dropped-formula-ok:[ \t]*(?!-->)\S", re.I)
 ADDED_FORMULA_OK_RE = re.compile(r"<!--\s*dropped-formula-ok:[ \t]*(?!-->)\S", re.I)
 ADDED_XREF_OK_RE = re.compile(r"<!--\s*dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
+LOST_ADVICE = {
+    "id": "A link to it from another page or site breaks. Fix: keep the id where its content went",
+    "function": "Fix: move it to another file",
+    "file": "Fix: move its content to another file",
+}
 # The ids asked for are those Quarto numbers, and section ids. Quarto also reads
 # a capital first letter, as in `@Fig-x`.
 XREF_ID = (r"((?:[Dd]ef|[Tt]hm|[Ll]em|[Cc]or|[Pp]rp|[Cc]nj|[Ee]xm|[Ee]xr|[Ss]ol|[Rr]em|[Pp]rf"
@@ -291,11 +307,14 @@ def dropped_crossrefs(removed: List[Removed], added: List[str], gone: Set[str],
     return found
 
 
+def names_it(name: str, body: str) -> bool:
+    """Whether the PR body holds ``name`` as a whole word."""
+    return bool(re.search(r"(?<![\w./-])" + re.escape(name) + r"(?![\w-])", body))
+
+
 def exempt_deleted(path: str, body: str) -> bool:
     """Whether the PR body names the deleted file (by path or file name)."""
-    names = (path, os.path.basename(path))
-    return any(re.search(r"(?<![\w./-])" + re.escape(n) + r"(?![\w-])", body)
-               for n in names)
+    return any(names_it(n, body) for n in (path, os.path.basename(path)))
 
 
 def shorten(text: str) -> str:
@@ -343,13 +362,29 @@ def lost_formulas(removed: List[Removed], base: str,
     return [item for item in before if item[2] in lost]
 
 
-def prose_only(removed: List[Removed], base: str) -> List[Removed]:
-    """Drop removed lines that sat inside fenced code or YAML front matter."""
+def code_and_yaml(removed: List[Removed], base: str) -> Dict[str, Set[int]]:
+    """Per path, the lines that sat inside fenced code or YAML front matter."""
     skips: Dict[str, Set[int]] = {}
     for path in {r.path for r in removed}:
         old = diffscope.run_git(["show", f"{base}:{path}"])
         skips[path] = non_prose_lines(old) if old else set()
-    return [r for r in removed if r.line not in skips[r.path]]
+    return skips
+
+
+def examined(diff: str, body: str, ignores: List) -> Tuple[List[Removed], List[str], Dict[str, bool]]:
+    """``parse_diff`` without the ignored files and the deleted ones that the PR body names."""
+    removed, added, deleted = parse_diff(diff)
+    deleted = {p: True for p in deleted if not diffscope.ignored(p, ignores)}
+    named = {p for p in deleted if exempt_deleted(p, body)}
+    removed = [r for r in removed if r.path not in named and not diffscope.ignored(r.path, ignores)]
+    return removed, added, {p: True for p in deleted if p not in named}
+
+
+def lost_code(base: str, body: str, ignores: List) -> List[lost_items.Lost]:
+    """The functions and code files that the PR drops."""
+    globs = os.environ.get("RCO_CODE_GLOBS", "").split() or lost_items.DEFAULT_CODE_GLOBS.split()
+    removed, _, deleted = examined(diff_since(base, globs) or "", body, ignores)
+    return lost_items.lost_code(removed, deleted, globs)
 
 
 def main() -> int:
@@ -364,7 +399,10 @@ def main() -> int:
         print(f"{level}Skipping the removed-content check for this run "
               f"({'could not diff against ' + repr(base_ref) if base_ref else 'no base-ref given'}).")
         return 0
-    removed, added, deleted = parse_diff(diff)
+    ignores = diffscope.compile_ignores(
+        diffscope.split_list(os.environ.get("RCO_PATHS_IGNORE", "")))
+    every, _, _ = parse_diff(diff)
+    removed, added, _ = examined(diff, body, ignores)
     removal_ok = bool(OK_RE.search(body)) or any(ADDED_OK_RE.search(a) for a in added)
     crossrefs_on = (diffscope.env_flag("RCO_CROSSREFS", True) and not XREF_OK_RE.search(body)
                     and not any(ADDED_XREF_OK_RE.search(a) for a in added))
@@ -375,14 +413,16 @@ def main() -> int:
                    and not any(ADDED_FORMULA_OK_RE.search(a) for a in added))
     if removal_ok and not crossrefs_on and not formulas_on:
         return 0
-    gone = targets([r.text for r in removed]) - targets(added)
-    ignores = diffscope.compile_ignores(
-        diffscope.split_list(os.environ.get("RCO_PATHS_IGNORE", "")))
-    removed = [r for r in removed if not diffscope.ignored(r.path, ignores)]
-    removed = [r for r in removed
-               if not (deleted.get(r.path) and exempt_deleted(r.path, body))]
+    gone = targets([r.text for r in every]) - targets(added)
     lost = lost_formulas(removed, base, globs) if formulas_on else []
-    removed = prose_only(removed, base)
+    fenced = code_and_yaml(removed, base)
+    items: List[lost_items.Lost] = []
+    if not removal_ok and diffscope.env_flag("RCO_IDS", True):
+        items += lost_items.lost_ids(removed, targets, fenced)
+    if not removal_ok and diffscope.env_flag("RCO_CODE", True):
+        items += lost_code(base, body, ignores)
+    groups = lost_items.by_path(items, lambda name: names_it(name, body))
+    removed = [r for r in removed if r.line not in fenced[r.path]]
     limits = (_number("RCO_MIN_OVERLAP", 0.6), int(_number("RCO_MIN_WORDS", 5)))
     found = [] if removal_ok else missing(removed, added, *limits)
     dropped = dropped_crossrefs(removed, added, gone, *limits) if crossrefs_on else []
@@ -397,10 +437,16 @@ def main() -> int:
         print(f"::{severity} file={diffscope.escape_property(path)},line={line}::The formula "
               f"'{shorten(formula)}' was dropped from a code comment or label. "
               f"Fix: {FORMULA_ADVICE}")
+    for (path, kind), group in groups.items():
+        print(f"::{severity} file={diffscope.escape_property(path)},line={group[0].line}::Removed {kind} "
+              f"that nothing in the repository replaces: {lost_items.listing(group)}. {LOST_ADVICE[kind]}, "
+              "or name it in the PR body with the reason (or write 'removed-content-ok: reason' "
+              "there, or in an HTML comment on an added line).")
     print(f"Examined {len(removed)} removed line(s); {len(found)} sentence(s) "
           f"not found among the added lines; {len(dropped)} cross-reference(s) and "
-          f"{len(lost)} formula(s) dropped.")
-    return 1 if (found or dropped or lost) and fail else 0
+          f"{len(lost)} formula(s) dropped; {sum(map(len, groups.values()))} id(s), "
+          "function(s) or code file(s) lost.")
+    return 1 if (found or dropped or lost or groups) and fail else 0
 
 
 if __name__ == "__main__":

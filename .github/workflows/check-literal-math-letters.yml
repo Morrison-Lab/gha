@@ -48,11 +48,11 @@ on:
       deprecated-files:
         description: >-
           Space-separated paths of interpretation files whose rows mark a
-          macro `deprecated, use \x` (for example
-          `latex-macros/interpretations.tsv`). A use of one is flagged. Needs
-          the file checked out (see submodules). Empty skips the rule.
+          macro `deprecated, use \x`. A use of one is flagged. Needs the file
+          checked out (see submodules). The default file may be missing.
+          Empty skips the rule.
         type: string
-        default: ''
+        default: 'latex-macros/interpretations.tsv'
       letters:
         description: >-
           Space-separated letters or Greek commands (for example `J`). When

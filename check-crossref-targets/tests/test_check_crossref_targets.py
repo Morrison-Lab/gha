@@ -87,6 +87,30 @@ def test_what_is_not_a_crossref_or_is_exempt(tmp_path, text):
     assert ids(tmp_path, **{"hw.qmd": text}) == []
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("The [squares](#exr-a) are even.\n", ["exr-a"]),
+    ("The [squares](#exr-b) are even.\n", []),
+    ("The [squares](#exr-b) follow @exr-a.\n", ["exr-a"]),
+    ("The [old name](#exr-old) still works, and so does @exr-older.\n", []),
+    ("A [heading](#an-automatic-id) has no crossref prefix.\n", []),
+    ("On [another page](other.qmd#exr-a), as `check-quarto-links` reads.\n", []),
+    ("On [another site](https://example.org/x.html#exr-a).\n", []),
+    ("Write `[squares](#exr-a)` to link it.\n", []),
+    ("See [squares](#exr-a). <!-- check-crossref-targets: allow: the lab site adds it -->\n", []),
+])
+def test_links_to_an_id(tmp_path, text, expected):
+    renamed = exr("exr-b").replace("#exr-b", '#exr-b aliases="exr-old exr-older"')
+    assert ids(tmp_path, **{"hw.qmd": renamed + "\n" + text}) == expected
+
+
+def test_a_dead_link_says_that_it_goes_nowhere(tmp_path, capsys):
+    write(tmp_path, {"p.qmd": "The [squares](#exr-a) and @exr-a.\n"})
+    cxt.report(cxt.tree_findings(tmp_path, ["p.qmd"], "site", READER), "site", False)
+    out = capsys.readouterr().out
+    assert "::](#exr-a) names an id" in out and "so the link goes nowhere." in out
+    assert "::@exr-a names an id" in out and "so Quarto prints ?@exr-a." in out
+
+
 def test_a_pragma_needs_a_reason(tmp_path):
     assert ids(tmp_path, **{"hw.qmd": "<!-- check-crossref-targets: allow -->\nSee @exr-a.\n"}) == ["exr-a"]
 

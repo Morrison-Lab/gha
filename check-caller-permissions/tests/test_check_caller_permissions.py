@@ -6,7 +6,8 @@ workflow-level block, a narrower-than-required ``none``), the calls reported
 as unchecked rather than clean, the non-calls (local refs, other owners),
 that an unreadable callee or caller fails closed, and that a failed download
 is retried only when trying again can help (gha#2858), and that one archive
-serves every call at one ref (gha#2935).
+serves every call at one ref (gha#2935). Also covers the workflow list of a
+report-main-failure caller (gha#3047).
 
 The script's name has a hyphen, so load it by path.
 """
@@ -234,6 +235,110 @@ def test_a_job_level_label_is_read_too(monkeypatch, tree, capsys):
     text = "on: push\njobs:\n  build:\n    runs-on: private-runner\n    steps: []\n"
     assert _main(monkeypatch, tree, text) == 1
     assert "job 'build'" in capsys.readouterr().err
+
+
+def reporter(listed, note=""):
+    """A report-main-failure caller that watches ``listed`` on main."""
+    return f"""\
+name: Report main failure
+{note}on:
+  workflow_run:
+    workflows: {listed}
+    branches: [main]
+jobs:
+  report:
+    permissions:
+      issues: write
+    uses: Morrison-Lab/gha/.github/workflows/report-main-failure.yml@v3
+"""
+
+
+REPORTER = """\
+on:
+  workflow_call:
+jobs:
+  report:
+    permissions:
+      issues: write
+    runs-on: ubuntu-latest
+    steps: []
+"""
+
+
+def workflow(on, name="Publish"):
+    return f"name: {name}\non: {on}\njobs:\n  j:\n    runs-on: ubuntu-latest\n    steps: []\n"
+
+
+@pytest.fixture
+def watch(monkeypatch, tree, capsys):
+    """Run main() on a reporter caller beside one other workflow; return its exit code and errors."""
+    gha, wf = tree
+    (gha / ".github" / "workflows" / "report-main-failure.yml").write_text(REPORTER)
+
+    def go(listed, other, note=""):
+        (wf / "publish.yml").write_text(other)
+        return _main(monkeypatch, tree, reporter(listed, note)), capsys.readouterr().err
+
+    return go
+
+
+@pytest.mark.parametrize("on, runs", [
+    ("push", True),
+    ("[push, pull_request]", True),
+    ("{push: }", True),
+    ("{push: {branches: main}}", True),
+    ("{push: {branches: ['**']}}", True),
+    ("{push: {paths: ['*.qmd']}}", True),
+    ("{push: {branches: ['release/**']}}", False),
+    ("{push: {branches: ['**', '!main']}}", False),
+    ("{push: {branches-ignore: [gh-pages]}}", True),
+    ("{push: {branches-ignore: [main]}}", False),
+    ("{push: {tags: ['v*']}}", False),
+    ("{push: {tags: ['v*'], branches: [main]}}", True),
+    ("{schedule: [{cron: '0 0 * * 0'}]}", True),
+    ("pull_request", False),
+    ("workflow_dispatch", False),
+    ("{workflow_run: {workflows: [Build]}}", False),
+])
+def test_a_workflow_that_runs_on_main_must_be_listed(watch, on, runs):
+    code, err = watch("[pages-build-deployment]", workflow(on))
+    assert code == int(runs)
+    assert ("does not list 'Publish'" in err) == runs
+
+
+def test_a_complete_list_passes(watch):
+    assert watch("[Publish]", workflow("push")) == (0, "")
+    assert watch("Publish", workflow("push")) == (0, "")
+
+
+def test_a_listed_name_that_no_workflow_has_fails(watch):
+    code, err = watch("[Publish, Old name]", workflow("push"))
+    assert code == 1
+    assert "lists 'Old name'" in err and "'Publish'" not in err
+
+
+def test_an_unnamed_workflow_goes_by_its_path(watch, tree):
+    unnamed = workflow("push").split("\n", 1)[1]
+    path = str(tree[1] / "publish.yml")
+    assert f"does not list '{path}'" in watch("[pages-build-deployment]", unnamed)[1]
+
+
+def test_a_reason_excuses_a_workflow_and_a_bare_comment_does_not(watch):
+    listed = "[pages-build-deployment]"
+    assert watch(listed, workflow("push"), "# not-watched: Publish -- read by hand\n")[0] == 0
+    assert watch(listed, workflow("push"), "# not-watched: Publish\n")[0] == 1
+    assert watch(listed, workflow("push"), "# not-watched: Other -- read by hand\n")[0] == 1
+
+
+def test_a_folder_of_examples_can_skip_the_list(monkeypatch, watch):
+    monkeypatch.setenv("CCP_WATCH_LISTS", "false")
+    assert watch("[Old name]", workflow("push")) == (0, "")
+
+
+def test_no_reporter_means_no_list_to_check(monkeypatch, tree):
+    _, wf = tree
+    (wf / "publish.yml").write_text(workflow("push"))
+    assert _main(monkeypatch, tree, caller(FULL)) == 0
 
 
 def test_main_missing_callee_fails_closed(monkeypatch, tree):

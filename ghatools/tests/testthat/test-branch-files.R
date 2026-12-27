@@ -16,11 +16,14 @@ test_that("branch_files lists what a branch changes, committed or not", {
     writeLines(c("a <- 1", "b <- 2"), "keep.R")
     writeLines("x", "gone.R")
     writeLines("same <- TRUE", "sub/old name.R")
+    writeLines(paste0("v", 1:9, " <- 1"), "edited-old.R")
     git("add", "-A")
     git("commit", "-qm", "base")
     git("checkout", "-qb", "work")
     file.remove("gone.R")
     file.rename("sub/old name.R", "sub/new name.R")
+    file.remove("edited-old.R")
+    writeLines(c(paste0("v", 1:9, " <- 1"), "added <- 2"), "edited-new.R")
     writeLines(c("a <- 1", "new <- 0", "b <- 2"), "keep.R")
     git("add", "-A")
     git("commit", "-qm", "work")
@@ -37,9 +40,13 @@ test_that("branch_files lists what a branch changes, committed or not", {
     names(statuses) <- vapply(files, function(f) f$filename, "")
     expect_equal(
       statuses[order(names(statuses))],
-      c("gone.R" = "removed", "keep.R" = "modified",
-        "sub/new name.R" = "added", "sub/old name.R" = "removed")
+      c("edited-new.R" = "renamed", "gone.R" = "removed", "keep.R" = "modified",
+        "sub/new name.R" = "renamed")
     )
+    # Moving a line to a new file name does not make it an added line.
+    lines_in <- function(name) added_lines(files[[which(names(statuses) == name)]]$patch)
+    expect_equal(lines_in("edited-new.R"), 10L)
+    expect_equal(lines_in("sub/new name.R"), integer(0))
     keep <- files[[which(names(statuses) == "keep.R")]]
     expect_equal(added_lines(keep$patch), c(2L, 4L))
 

@@ -39,6 +39,7 @@ def run_text(text, extra_files=None, added=None, touched_divs=False, allowed=fro
     rx = ctl.scan_regex(terms, allowed)
     return ctl.scan_file(
         Path("page.qmd"), text.splitlines(), terms, rx, added, def_words, touched_divs,
+        allowed_out=set(allowed),
     )
 
 
@@ -384,6 +385,46 @@ def test_allow_with_a_reason_is_clean():
         "<!-- check-term-links: allow: risk here is ordinary English -->\n\n:::\n"
     )
     assert run_text(page, {"d.qmd": RISK_DEF}) == []
+
+
+def phrase_page(reason):
+    return f"::: {{#exm-a}}\n\nThe true risk minimizer. <!-- check-term-links: allow: {reason} -->\n\n:::\n"
+
+
+@pytest.mark.parametrize("reason", [
+    "part of the phrase risk minimizer",
+    "part of the phrase \"risk minimizer\", not the expected loss",
+    "Part of the phrase the risk minimizer; see the text",
+    "risk here is part of the phrase risk minimizer",
+    "part of the phrase risk minimizer and not the expected loss",
+    "part of the phrase risk minimizer -- not the expected loss",
+])
+def test_allow_naming_an_undefined_phrase_is_flagged(reason):
+    # Morrison-Lab/lds#4318: "part of the phrase target function", a term with no definition (gha#3015).
+    found = run_text(phrase_page(reason), {"d.qmd": RISK_DEF})
+    assert rules(found) == [("undefined-phrase", "risk minimizer")]
+
+
+@pytest.mark.parametrize("reason", [
+    "part of the phrase population risk",
+    "part of the phrase population risks, not one risk",
+    "part of the phrase population risk and not one risk",
+    "part of the phrase population risk here",
+    "part of the name of a theorem",
+    "risk here is ordinary English",
+])
+def test_allow_naming_a_defined_phrase_or_no_phrase_passes(reason):
+    assert run_text(phrase_page(reason), {"d.qmd": RISK_DEF}) == []
+
+
+def test_listing_the_phrase_in_the_allow_file_leaves_the_pragma_unneeded():
+    page = phrase_page("part of the phrase risk minimizer")
+    assert rules(run_text(page, {"d.qmd": RISK_DEF}, allowed=frozenset({"risk minimizer"}))) == [("stale-allow", "")]
+
+
+def test_undefined_phrase_is_scoped_to_added_lines():
+    page = phrase_page("part of the phrase risk minimizer")
+    assert run_text(page, {"d.qmd": RISK_DEF}, added={1}) == []
 
 
 def test_allow_pragma_that_suppresses_nothing_is_stale():
