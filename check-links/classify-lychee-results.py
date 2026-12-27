@@ -6,6 +6,8 @@ lychee fails on every rejected link, including a 5xx from a host that is
 briefly down. A github.com outage then fails every PR in every consumer,
 for links in files the PR never touched. With a diff base, this script
 demotes such a 5xx to a warning unless the link sits on a line the PR adds.
+A link the merge base already holds is one the PR moved, not one it added,
+so it is demoted too (gha#2993).
 A host that cannot be reached at all (a timeout, or lychee's "Connection
 failed" network error) is treated the same way (gha#2121): it says the host
 is down, not that the link is dead. Every other failure (a 404, a DNS error,
@@ -20,7 +22,8 @@ Environment:
                    itself decides; empty means none do (no line is known to
                    be added, as on a push); anything else is a git ref, and
                    one blocks only when it is on a line added since the
-                   merge base of that ref and HEAD
+                   merge base of that ref and HEAD, and the merge base
+                   holds the link nowhere
   LINKS_FAIL       ``true`` (default) exits 1 on a blocking failure
   LINKS_FAIL_IF_EMPTY  ``true`` exits 1 when lychee found no links
 
@@ -117,11 +120,30 @@ def repo_path(path: str, root: str, cwd: str) -> Optional[str]:
     return _normalize_path(rel)
 
 
-class DiffScope:
-    """Blocks a 5xx only on a line the diff adds, or in a file git cannot place."""
+def link_in_tree(url: str, commit: str, root: str) -> bool:
+    """True when a text file of ``commit`` holds ``url`` as a whole link.
 
-    def __init__(self, added: Dict[str, Set[int]], tracked: Set[str], root: str, cwd: str):
+    lychee adds a slash to a bare host, so a closing slash is optional.
+    """
+    stem = url.rstrip("/")
+    if not stem:
+        return False
+    found = subprocess.run(
+        ["git", "-C", root, "grep", "-hIF", "-e", stem, commit, "--"],
+        capture_output=True, text=True, errors="replace",
+    )
+    # The lookahead keeps https://a.org/x from matching https://a.org/x.pdf.
+    whole = re.compile(re.escape(stem) + r"/?(?![\w/?=&%#~+:@-]|[.,;][\w/])")
+    return whole.search(found.stdout) is not None
+
+
+class DiffScope:
+    """Blocks a 5xx only on a link the diff adds, or in a file git cannot place."""
+
+    def __init__(self, added: Dict[str, Set[int]], tracked: Set[str], root: str, cwd: str,
+                 base: str):
         self.added, self.tracked, self.root, self.cwd = added, tracked, root, cwd
+        self.base = base
 
     @classmethod
     def from_git(cls, base_ref: str) -> "DiffScope":
@@ -130,7 +152,8 @@ class DiffScope:
             _normalize_path(p)
             for p in _git("-C", root, "ls-files", "-z").split("\0") if p
         }
-        return cls(added_lines(base_ref), tracked, root, os.getcwd())
+        base = _git("merge-base", base_ref, "HEAD").strip()
+        return cls(added_lines(base_ref), tracked, root, os.getcwd(), base)
 
     def blocks(self, path: str, entry: dict) -> bool:
         rel = repo_path(path, self.root, self.cwd)
@@ -139,10 +162,9 @@ class DiffScope:
             return True
         lines = self.added.get(rel, set())
         line = (entry.get("span") or {}).get("line")
-        if isinstance(line, int):
-            return line in lines
         # No span: treat the link as added if the file has any added line.
-        return bool(lines)
+        on_added_line = line in lines if isinstance(line, int) else bool(lines)
+        return on_added_line and not link_in_tree(entry.get("url") or "", self.base, self.root)
 
 
 def _status_code(entry: dict) -> Optional[int]:
@@ -319,7 +341,7 @@ def _summary(blocking, demoted, root: Optional[str] = None) -> str:
     out = ["## Link check", ""]
     out.append(f"{len(blocking)} blocking failure(s), {len(demoted)} demoted warning(s).")
     for title, rows in (("Blocking", blocking),
-                        ("Demoted (a 5xx or unreachable host not on an added line, "
+                        ("Demoted (a 5xx or unreachable host on a link not added here, "
                          "or an untrusted certificate)", demoted)):
         if rows:
             out += ["", f"### {title}", ""]
@@ -389,9 +411,9 @@ def main() -> int:
             why = (" (the host's certificate is not trusted, so the link is unverified, "
                    "not known dead; not failing the check)")
         elif _status_code(entry) is not None:
-            why = " (server error on a line this change does not add; not failing the check)"
+            why = " (server error on a link this change does not add; not failing the check)"
         else:
-            why = (" (host did not answer, on a line this change does not add; "
+            why = (" (host did not answer, on a link this change does not add; "
                    "not failing the check)")
         print(_annotate("warning", path, entry, why, root))
     for path, entry in blocking:
