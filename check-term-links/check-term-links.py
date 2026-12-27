@@ -363,13 +363,20 @@ def is_inflection_of_met(key: str, terms: Dict[str, Set[str]], met: Set[str]) ->
     return False
 
 
+def is_allowed_out(key: str, allowed_out: Set[str]) -> bool:
+    """Whether the allow file names this term in the singular or the plural (gha#1928)."""
+    head, space, last = key.rpartition(" ")
+    forms = plural_forms(last).union(singular_candidates(last))
+    return any(head + space + form in allowed_out for form in forms)
+
+
 def usable_term(term: str, allowed_out: Set[str]) -> bool:
     key = term_key(term)
     if len(key) < MIN_TERM_LEN or len(key.split()) > MAX_TERM_WORDS:
         return False
     if key in COMMON_LABELS or key in FUNCTION_WORDS or key in EMPHASIS_WORDS:
         return False
-    if key in GENERIC_NOUNS or key in allowed_out:
+    if key in GENERIC_NOUNS or is_allowed_out(key, allowed_out):
         return False
     # Words only: a term with math, a colon or other markup is not a prose term.
     return re.fullmatch(r"[^\W\d_][\w' ]*", key) is not None
