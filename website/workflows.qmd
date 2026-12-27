@@ -403,6 +403,7 @@ upstream a fork was cut from.
   recurse). It vendors a pinned copy of the named files into a `dest-dir`,
   records the source repo and commit in a JSON manifest, and opens a PR when the
   copy changes.
+  A site can name a bundle, a shared file list kept in gha, instead of the files.
 - `sync-upstream.yml` is for a fork that tracks the project it was cut from. A
   scheduled run merges the upstream branch into a fork-owned automation branch
   and opens a PR when the merge brings changes, so the fork's own changes are

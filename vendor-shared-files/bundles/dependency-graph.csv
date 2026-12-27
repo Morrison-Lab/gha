@@ -1,0 +1,4 @@
+source_repo,source_path,destination
+Morrison-Lab/gha,build-dependency-graph/dependency-graph.js,dependency-graph.js
+Morrison-Lab/gha,build-dependency-graph/build_dependency_graph.py,tools/build_dependency_graph.py
+Morrison-Lab/gha,build-dependency-graph/tests/test_build_dependency_graph.py,tools/tests/test_build_dependency_graph.py
