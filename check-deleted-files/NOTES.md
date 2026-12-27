@@ -10,6 +10,7 @@
   So a local run also counts a deletion that is not yet committed, and the selftest can stage one without a commit.
 - A ledger row is a Markdown table row whose first cell is the path, in backticks or not, and whose second cell is not empty.
   The ledger is read as it stands in the working tree.
+- `paths-ignore` (patterns compiled by `check-common/diffscope.py`'s `compile_ignores`) applies to a kept file's old path, so an ignored file's deletion or rename out of `globs` is not checked.
 - It is opt-in: with no `globs`, it examines nothing.
   The content-checks bundle runs every check with a `base-ref` input, so a default glob would start failing deletions in every repository that runs the bundle.
 - It fails by default, as diff-scoped checks here do.

@@ -47,6 +47,11 @@ def test_paths_ignore_skips_a_kept_file(tmp_path):
     assert "0 kept file(s) deleted" in res.stdout
 
 
+def test_paths_ignore_applies_to_a_rename_s_old_path():
+    ignores = cdf.diffscope.compile_ignores(["exercises/sets/**"])
+    assert cdf.gone(f"R095\t{OLD}\tattic/_exr-old.qmd\n", GLOBS, ignores) == []
+
+
 def test_a_ledger_row_names_its_path_with_or_without_backticks():
     rows = ["| Path | Why |", "| --- | --- |",
             f"| `{OLD}` | Copied from a textbook. |",
