@@ -69,6 +69,9 @@ def test_a_3d_figure_needs_a_z_label():
     "fig = plt.figure()\nax = fig.add_subplot()\nax.plot(x, y)",
     "fig, axs = plt.subplots(2, 2)\naxs[0, 1].plot(x, y)",
     "fig, axs = plt.subplots(2, 2)\ncells = axs.ravel()\ncells[0].plot(x, y)",
+    "fig, axs = plt.subplots(2, 2)\ncells = axs.flatten()\ncells[0].plot(x, y)",
+    "fig, axd = plt.subplot_mosaic('AB')\naxd['A'].plot(x, y)",
+    "fig, ax = plt.subplots()\nright = ax.twinx()\nright.plot(x, y)",
     "fig, axs = plt.subplots(2)\nfor ax in axs:\n    ax.plot(x, y)",
     "fig, axs = plt.subplots(2)\n[ax.plot(x, y) for ax in axs]",
     # The number paired with each panel is not a figure, so passing it on is fine.
@@ -104,6 +107,7 @@ def test_the_lds_figure_with_titles_but_no_vertical_label():
     'ax.axis("off")',
     "ax.axis(False)",
     "ax.axis(visible=False)",
+    "ax.scatter(x, regions)\nregions = ['US', 'Japan']",
 ])
 def test_the_vertical_axis_passes(line):
     assert axes(DRAW + X + "\n" + line) == ""
@@ -111,6 +115,7 @@ def test_the_vertical_axis_passes(line):
 
 @pytest.mark.parametrize("line", [
     'ax.axis("equal")',
+    "ax.axis(xmin=0, xmax=10)",
     "ax.set(title=name)",
     'ax.set_title("the ylabel of a figure")',
     'ax.set_xticks([1, 2], ["US", "Japan"])',
@@ -127,6 +132,16 @@ def test_the_vertical_axis_is_still_missing(line):
     ('ax.plot([f"{a} cars", f"{b} cars"], y)', "y"),
     ('regions = ["US", "Japan"]\nax.plot(regions, y)', "y"),
     ('ax.barh(["US", "Japan"], y)', "x"),
+    ('ax.fill_betweenx(["US", "Japan"], a, b)', "x"),
+    ('ax.scatter(x, ["US", "Japan"])', "x"),
+    ('names, n = ["US", "Japan"], 2\nax.plot(names, y)', "y"),
+    ('ax.plot(y, "o")', "xy"),
+    ('names = np.array(["US", "Japan"])\nax.errorbar(x, names, xerr=se)', "x"),
+    ('names = [f"model {k}" for k in ks]\nax.plot(names, y)', "y"),
+    ('ax.plot(d["weight"], d["mpg"])', "xy"),
+    ('x = d["weight"].to_numpy()\nax.plot(x, y)', "xy"),
+    ('ax.violinplot(groups, orientation="horizontal")', "xy"),
+    ('ax.boxplot(groups, orientation="horizontal", tick_labels=regions)', ""),
     ("ax.boxplot(groups, tick_labels=regions)", "y"),
     ("ax.boxplot(groups, labels=regions)", "y"),
     ("ax.boxplot(groups, vert=False, tick_labels=regions)", ""),
@@ -150,8 +165,8 @@ def test_named_positions_label_their_axis(draw, left):
 @pytest.mark.parametrize("code", [
     "ax.plot(x, y)",                                      # axes from an earlier chunk
     OPEN + "ax.axhline(0)",                               # a reference line alone
-    OPEN + "ax.imshow(image)",                            # a picture
-    OPEN + "optimizer.step(1)",                           # not a figure's method
+    OPEN + "ax.scatter(x=a, y=b)",                        # data given by name
+    OPEN + "loss = optimizer.step(1)",                       # not a figure's method
     "canvas = bokeh.figure()\ncanvas.scatter(x, y)",      # not matplotlib's figure
     OPEN + "levels = ax.contour(a, b, c)\nplt.close()",   # drawn to compute
     "fig, ax = plt.subplots(\nax.plot(x, y)",             # not Python
@@ -161,11 +176,21 @@ def test_named_positions_label_their_axis(draw, left):
     "df.hist('a')\nplt.plot([0, 1], [0, 1])",
     "sns.heatmap(d)\nplt.plot([0, 1], [0, 1])",
     "sb.lmplot(d, x='a', y='b')\nplt.plot([0, 1], [0, 1])",
+    "grid = sns.FacetGrid(d)\nplt.plot([0, 1], [0, 1])",
+    "curve = df.plot()\nplt.plot([0, 1], [0, 1])",
+    "curve = RocCurveDisplay.from_estimator(fit, x, y)\nplt.plot([0, 1], [0, 1])",
+    "nx.draw(graph)\nplt.scatter(x, y)",
+    # Text placed by hand can be the label.
+    DRAW + 'fig.text(0.5, 0.02, "Weight")',
+    DRAW + 'plt.figtext(0.5, 0.02, "Weight")',
+    OPEN + 'ax.imshow(image)\nax.plot(x, y, "r.")',
     # Other code can set the label.
     DRAW + "sns.heatmap(d, ax=ax)",
     DRAW + "label_axes(ax)",
-    DRAW + "label_axes(target=ax)",
-    DRAW + "label_axes(plt.gca())",
+    DRAW + 'label_axes("Weight", "Horsepower")',
+    DRAW + "limits = label_axes(ax)",
+    DRAW + "limits = label_axes(target=ax)",
+    DRAW + "limits = label_axes(plt.gca())",
     DRAW + "style.finish([ax], names)",
     DRAW + "setattr(ax, name, value)",
     DRAW + "ax.set(**labels)",
@@ -188,15 +213,18 @@ def test_a_chunk_whose_figure_no_reader_sees(option):
     assert axes("#| echo: false\n" + DRAW) == "xy"
 
 
-def test_a_function_counts_only_when_the_chunk_uses_it():
+def test_a_figure_drawn_in_a_function_is_not_judged():
     code = "def draw(x):\n    fig, ax = plt.subplots()\n    ax.plot(x, x)\n"
-    assert missing(code) == []
-    assert axes(code + "draw(x)") == "xy"
+    assert examined(code) == 0
+    assert examined(code + "draw(x)") == 0
+    assert axes(code + "plt.plot(x, y)") == "xy"
 
 
 def test_a_call_that_reads_the_figure_does_not_hide_it():
     assert axes(DRAW + "ax.plot(np.linspace(0, 1), y, **style)") == "xy"
     assert axes(DRAW + "plt.sca(ax)") == "xy"
+    assert axes(DRAW + "panels = []\npanels.append(1)\nprint(panels)") == "xy"
+    assert axes(DRAW + "colors = plt.cm.viridis\nshades = pick(colors)") == "xy"
     assert axes(DRAW + "fig.colorbar(points, ax=ax)") == "xy"
     assert axes(DRAW + "limits = ax.get_xlim()\nax.scatter(grid(limits), y)") == "xy"
 

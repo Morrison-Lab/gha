@@ -15,8 +15,10 @@ prefers a miss to a false alarm. An axis passes when the chunk
   positions are not plainly numbers).
 
 The chunk is judged as a whole, so a label on one panel covers the others.
-``is_judged()`` lists the chunks that are left alone, since their labels can come
-from code that the check cannot follow. Stdlib only.
+Labels can also come from code that the check cannot follow, in more ways than a
+list could hold. So ``is_plain()`` accepts one form of chunk, whose every call
+statement acts on the figure itself, and leaves any other chunk unread.
+Stdlib only.
 """
 
 import ast
@@ -30,12 +32,21 @@ DRAWING = {
     "plot_surface", "plot_wireframe", "quiver", "scatter", "semilogx", "semilogy",
     "stackplot", "stem", "step", "violinplot",
 }
-OPENING = {"add_subplot", "axes", "figure", "gca", "subplot", "subplot_mosaic", "subplots"}
+OPENING = {
+    "add_subplot", "axes", "figure", "gca", "inset_axes", "subplot", "subplot2grid",
+    "subplot_mosaic", "subplots", "twinx", "twiny",
+}
 # Drawing methods whose categories run along the vertical axis.
 SIDEWAYS = {"barh", "fill_betweenx"}
 BARS = {"bar", "barh"}
 # Builtins that set an attribute by name, which can be a label.
 BY_NAME = {"getattr", "setattr"}
+# Methods of Python's own containers, which draw nothing.
+CONTAINER_METHODS = {*dir(dict), *dir(list), *dir(set)}
+# Text placed by hand can stand in for a label, and an image needs none.
+UNREAD = {"figtext", "imshow", "matshow", "text"}
+# Another library's plot, which labels its own axes: df.plot(), RocCurveDisplay.
+OTHER_PLOT_RE = re.compile(r"display|plot|seaborn|\bsns\b", re.IGNORECASE)
 AXIS_WORD_RE = re.compile(r"(?:\w*_|sup)?([xyz])(?:label|tick|axis)\w*")
 TICK_LABEL_SIDES = {"labelbottom": "x", "labelleft": "y"}
 HIDDEN_CHUNK_RE = re.compile(
@@ -91,24 +102,25 @@ def figure_names(tree: ast.AST) -> Set[str]:
     """``plt`` and the variables that hold a figure or its axes, in reading order."""
     figures = {"plt"}
     bindings = [node for node in ast.walk(tree)
-                if isinstance(node, (ast.Assign, ast.NamedExpr, ast.For, ast.comprehension))]
+                if isinstance(node, (ast.Assign, ast.For, ast.comprehension))]
     for node in sorted(bindings, key=lambda node: getattr(node, "target", node).lineno):
-        if isinstance(node, (ast.For, ast.comprehension)):
-            for target, source in loop_pairs(node.target, node.iter):
-                if names_in(source) & figures - {"plt"}:
-                    figures |= names_in(target)
-        elif opens_figure(node.value, figures):
-            for target in getattr(node, "targets", None) or [node.target]:
+        if isinstance(node, ast.Assign):
+            if opens_figure(node.value, figures):
+                figures |= set().union(*map(names_in, node.targets))
+            continue
+        for target, source in loop_pairs(node.target, node.iter):
+            if names_in(source) & figures - {"plt"}:
                 figures |= names_in(target)
     return figures
 
 
-def is_names(node: ast.AST) -> bool:
-    """A quoted string, or a list or tuple that holds one."""
-    if isinstance(node, (ast.List, ast.Tuple)):
-        return any(map(is_names, node.elts))
-    return isinstance(node, ast.JoinedStr) or (
-        isinstance(node, ast.Constant) and isinstance(node.value, str))
+def holds_names(node: ast.AST) -> bool:
+    """An expression with a quoted string in it, other than a column's name in brackets."""
+    if isinstance(node, ast.Subscript):
+        return holds_names(node.value)
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, str)
+    return any(map(holds_names, ast.iter_child_nodes(node)))
 
 
 def is_numbers(node: ast.AST) -> bool:
@@ -122,28 +134,31 @@ def is_numbers(node: ast.AST) -> bool:
 
 def name_variables(tree: ast.AST) -> Set[str]:
     """The variables that a chunk sets to quoted names, as in ``steps = ["prior"]``."""
-    return {target.id for node in ast.walk(tree)
-            if isinstance(node, ast.Assign) and is_names(node.value)
-            for target in node.targets if isinstance(target, ast.Name)}
+    return set().union(*(names_in(target) for node in ast.walk(tree)
+                         if isinstance(node, ast.Assign) and holds_names(node.value)
+                         for target in node.targets))
 
 
 def named_axes(call: ast.Call, variables: Set[str]) -> Set[str]:
-    """The axis along which a drawing call has names; both when the call may turn the plot."""
-    first = call.args[0]
+    """The axes along which a drawing call has names; both when the call may turn the plot."""
     words = {word.arg for word in call.keywords}
-    if not (is_names(first) or getattr(first, "id", "") in variables
-            or method(call) in BARS and not is_numbers(first)
+    along, across = "yx" if method(call) in SIDEWAYS else "xy"
+    # A lone string in second place is a line format, as in plot(y, "o").
+    data = [(along, call.args[0])] + [
+        (across, arg) for arg in call.args[1:2] if not isinstance(arg, ast.Constant)]
+    named = {axis for axis, arg in data
+             if holds_names(arg) or getattr(arg, "id", "") in variables}
+    if (method(call) in BARS and not is_numbers(call.args[0])
             or words & {"labels", "tick_labels"}):
-        return set()
-    if words & {"orientation", "vert"}:
-        return set("xy")
-    return {"y" if method(call) in SIDEWAYS else "x"}
+        named.add(along)
+    return set("xy") if named and words & {"orientation", "vert"} else named
 
 
 def hides_axes(call: ast.Call) -> bool:
     """``ax.set_axis_off()``, ``ax.axis("off")``, or ``ax.axis(visible=False)``."""
     values = [*call.args, *(word.value for word in call.keywords)]
-    off = any(getattr(value, "value", None) in (False, "off") for value in values)
+    values = [getattr(value, "value", None) for value in values]
+    off = any(value is False or value == "off" for value in values)
     return method(call) == "set_axis_off" or method(call) == "axis" and off
 
 
@@ -166,50 +181,43 @@ def projections(tree: ast.AST) -> List[object]:
     return [getattr(value, "value", None) for value in values]
 
 
-def labels_elsewhere(call: ast.Call, figures: Set[str]) -> bool:
+def may_label(call: ast.Call, figures: Set[str]) -> bool:
     """A call through which code that the check does not follow can label the axes."""
-    name, start = method(call), root(call)
-    words = {word.arg for word in call.keywords}
-    if None in words and (name in OPENING or name == "set"):
-        return True
-    if name == "close" and start == "plt":  # drawn to compute, or to save a file
-        return True
-    if start in figures:
+    name = method(call)
+    if root(call) in figures:
+        # plt.close() means the figure is drawn to compute, or to save a file.
+        unpacks = None in {word.arg for word in call.keywords}
+        return name in UNREAD | {"close"} or unpacks and (name in OPENING or name == "set")
+    if isinstance(call.func, ast.Name) and hasattr(builtins, name) and name not in BY_NAME:
         return False
-    # Another library's plot labels its own axes: df.plot(), sns.lmplot(), sm.qqplot().
-    if start == "sns" or name == "hist" or "plot" in ast.unparse(call.func).lower():
-        return True
-    safe = isinstance(call.func, ast.Name) and hasattr(builtins, name) and name not in BY_NAME
     values = [*call.args, *(word.value for word in call.keywords)]
-    return not safe and any(names_in(value) & figures for value in values)
+    return bool(OTHER_PLOT_RE.search(ast.unparse(call.func))) or any(
+        names_in(value) & figures for value in values)
 
 
-def is_judged(tree: ast.AST, calls: List[ast.Call], figures: Set[str]) -> bool:
+def is_plain(tree: ast.AST, calls: List[ast.Call], figures: Set[str]) -> bool:
     """Whether the chunk's own code decides its labels, and it has x and y axes."""
     polar = any(word.arg == "polar" for call in calls for word in call.keywords)
-    return not polar and set(projections(tree)) <= {"3d"} and not any(
-        labels_elsewhere(call, figures) for call in calls)
-
-
-def unused_calls(tree: ast.AST) -> Set[ast.Call]:
-    """The calls inside functions that the chunk defines and never names again."""
-    used = names_in(tree) | {getattr(node, "attr", "") for node in ast.walk(tree)}
-    return {call for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef) and node.name not in used
-            for call in calls_in(node)}
+    statements = [node.value for node in ast.walk(tree)
+                  if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)]
+    on_figure = all(root(call) in figures or method(call) in CONTAINER_METHODS
+                    or hasattr(builtins, method(call)) for call in statements)
+    return on_figure and not polar and set(projections(tree)) <= {"3d"} and not any(
+        may_label(call, figures) for call in calls)
 
 
 def read_figure(tree: ast.AST, code: List[str]) -> Iterator[Figure]:
     """The chunk's figure, when it draws one that the check can judge."""
-    calls, figures, unused = calls_in(tree), figure_names(tree), unused_calls(tree)
+    calls, figures = calls_in(tree), figure_names(tree)
+    in_functions = {call for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+                    for call in calls_in(node)}
     drawings = [call for call in calls
                 if method(call) in DRAWING and isinstance(call.func, ast.Attribute)
-                and call.args and root(call) in figures and call not in unused]
-    if not drawings or not is_judged(tree, calls, figures):
+                and call.args and root(call) in figures and call not in in_functions]
+    if not drawings or not is_plain(tree, calls, figures):
         return
-    passed = mentioned_axes(tree)
-    for call in drawings:
-        passed |= named_axes(call, name_variables(tree))
+    variables = name_variables(tree)
+    passed = mentioned_axes(tree).union(*(named_axes(call, variables) for call in drawings))
     if any(map(hides_axes, calls)):
         passed = set("xyz")
     lines = {number for call in drawings

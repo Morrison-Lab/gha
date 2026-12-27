@@ -61,36 +61,44 @@ A chunk that opens a figure through `plt` and draws data on it,
 as `ax.plot(x, y)` does,
 needs a label for x, for y, and in a 3D figure for z.
 A finding fails a pull request,
-so the check reports only a figure whose own chunk shows that a label is missing.
+so the check reads only a chunk that does nothing but draw its own figure.
 An axis passes when the chunk:
 
 - names its label, its ticks, or its axis object anywhere,
   as in `ax.set_xlabel()`, `ax.set(xlabel=...)`, `ax.set_xticks()`,
   or `ax.xaxis`;
 - hides the axes, as in `ax.set_axis_off()`;
-- draws at named positions, as in `ax.plot(["US", "Japan"], y)`,
+- draws at names that it holds as quoted strings,
+  as in `ax.plot(["US", "Japan"], y)`,
   or draws bars at positions that are not plainly numbers.
 
+Names that the chunk reads from data, as in `ax.scatter(d["region"], y)`,
+look the same as numbers in the code,
+so such an axis needs a label or an [exception](#exceptions).
+
 On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw
-examined 329 figures and reported five,
+examined 307 figures and reported five,
 each a figure with an unlabeled axis.
 
 **Writers:** label every axis of every figure,
 even when a panel title names the value.
 
-**Reviewers:** look at the axes of the figures that the check passes unread:
+**Reviewers:** look at the axes of the figures that the check leaves unread,
+since code that it does not follow may have set their labels:
 
-- a figure in ggplot2, plotnine, seaborn, pandas, or another library,
-  which can take a column name as its label;
-- a plotly figure with no axis title;
-- a figure drawn by a function in a script,
+- a figure in ggplot2, plotnine, seaborn, pandas, plotly, or another library;
+- a figure drawn in a function,
   or on axes that an earlier chunk made;
-- a figure that the chunk hands to another function,
-  as in `label_axes(ax)` or `ax=ax`;
+- a figure in a chunk that hands the figure to another function,
+  or that has a statement calling anything other than the figure,
+  Python's built-in functions, or a list, as `label_axes("Weight")` does;
 - a figure in a chunk that unpacks arguments
   into `plt.subplots()` or `ax.set()`, or that calls `plt.close()`;
-- an image from `imshow()`, a polar plot, a map,
-  or a plot from a less common method such as `ax.stairs()`.
+- a figure in a chunk that places text with `ax.text()` or `fig.text()`,
+  which can stand in for a label, or that shows an image with `imshow()`;
+- a polar plot, a map, or a plot from a less common method
+  such as `ax.stairs()`;
+- a drawing call that names all its data, as in `ax.scatter(x=a, y=b)`.
 
 It also passes a figure that it does read in these cases:
 
@@ -120,7 +128,7 @@ With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked file on purpose,
 which measures how many titles a repository already carries.
-Every run prints how many lines, files and titles it examined.
+Every run prints how many lines, files, titles, and figures it examined.
 
 ## Inputs
 
