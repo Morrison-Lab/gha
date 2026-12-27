@@ -420,6 +420,40 @@ def test_paths_ignore_exempts_a_file(repo, table):
     assert report.findings == []
 
 
+# -- two indices in one script (gha#2996) ------------------------------------
+
+@pytest.fixture
+def indexed(tmp_path):
+    path = tmp_path / "indexed.qmd"
+    path.write_text("\\providecommand{\\genentb}[2]{{b_{#1 #2}}}\n"
+                    "\\providecommand{\\errf}[2]{{\\operatorname{err}_{#1, #2}}}\n")
+    return cme.load_expansions(str(path), set())
+
+
+@pytest.mark.parametrize("math", [
+    r"b_k c_k", r"b_{k} c_k", r"b_{k} c_{k}", r"\frac{a_k d_k}{b_k c_k}",
+    r"x_{b_k c_k}", r"\operatorname{err}_i, j",
+])
+def test_a_product_of_subscripted_letters_is_not_one_entry(indexed, math):
+    assert cme.expansion_hits(math, indexed) == []
+
+
+@pytest.mark.parametrize(("math", "name"), [
+    (r"b_{i j}", "genentb"), (r"b_{ij}", "genentb"), (r"b_{ {i} {j} }", "genentb"),
+    (r"x_{b_{i j}}", "genentb"), (r"c_k b_{k_1 j}", "genentb"),
+    (r"\operatorname{err}_{1, 2}", "errf"),
+])
+def test_two_indices_in_one_script_are_still_reported(indexed, math, name):
+    assert [names for names, _ in cme.expansion_hits(math, indexed)] == [(name,)]
+
+
+def test_an_index_used_before_the_script_does_not_hide_the_match(tmp_path):
+    path = tmp_path / "again.qmd"
+    path.write_text("\\providecommand{\\again}[2]{{#1 b_{#1 #2}}}\n")
+    hits = cme.expansion_hits(r"i b_{i j}", cme.load_expansions(str(path), set()))
+    assert [names for names, _ in hits] == [("again",)]
+
+
 # -- the defaults must agree -------------------------------------------------
 
 def _inputs(path: Path) -> str:
