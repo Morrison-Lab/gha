@@ -68,8 +68,9 @@ outputs:
   failure_kind:
     description: >-
       Which failure this attempt hit, on every path that exits non-zero:
-      `short-circuit`, `hard-error`, `no-output`, `stub`, `high-denial`, or
-      `deferred`. Per-attempt, like `stub_review` and `action_short_circuit`
+      `short-circuit`, `hard-error`, `no-output`, `stub`, `high-denial`,
+      `background-agent`, `deferred`, `contradictory-verdict`,
+      `too-short`, or `auth-rejected`. Per-attempt, like `stub_review` and `action_short_circuit`
       beside it -- deciding which attempt's kind stands is the caller's job
       (gha#543).
     value: ${{ steps.run.outputs.failure_kind }}

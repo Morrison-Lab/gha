@@ -1721,7 +1721,7 @@ jobs:
             attempt_denied_tools="${FCR_DENIED_TOOLS:-$FC_DENIED_TOOLS}"
             attempt_max_denials="${FCR_MAX_DENIALS:-$FC_MAX_DENIALS}"
             if [[ "${{ steps.fail-check-retry.outputs.stub_review }}" == "true" ]]; then
-              echo "::error::Attempt 1 failed and the retry ALSO ended without a verdict with a low denial count — treating as a failed review."
+              echo "::error::Attempt 1 failed and the retry ALSO ended without a usable verdict — treating as a failed review."
             elif [[ "${{ steps.fail-check-retry.outputs.action_short_circuit }}" == "true" ]]; then
               echo "::error::Attempt 1 failed and the retry ALSO failed due to action short-circuit / missing execution file (gha#368, gha#906; check the Run Claude Code Review step log for setup or allowed_bots failures) — treating as a failed review."
             else
@@ -1751,7 +1751,7 @@ jobs:
             attempt_denied_tools="$FC_DENIED_TOOLS"
             attempt_max_denials="$FC_MAX_DENIALS"
             if [[ "${{ steps.fail-check.outputs.stub_review }}" == "true" ]]; then
-              echo "::error::Attempt 1 produced a stub review (gha#185's low-denial signature) but the retry itself did not run to completion — treating as a failed review."
+              echo "::error::Attempt 1 ended without a usable verdict (gha#185, gha#2998) but the retry itself did not run to completion — treating as a failed review."
             elif [[ "${{ steps.fail-check.outputs.action_short_circuit }}" == "true" ]]; then
               echo "::error::Attempt 1 failed due to action short-circuit / missing execution file (gha#368, gha#906; check the Run Claude Code Review step log for setup or allowed_bots failures) but the retry itself did not run to completion — treating as a failed review."
             else
