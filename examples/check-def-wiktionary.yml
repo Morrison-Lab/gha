@@ -1,10 +1,9 @@
 # Copy to .github/workflows/check-def-wiktionary.yml in your repo.
-# Diff-scoped check: flags a #def- div whose first bolded defined term does
-# not cite, as a [@key] bibliography citation, the Wiktionary entry or else the
-# Wikipedia article of each longest run of its words that has one, a bold that
-# still carries a wiki link, a word with neither entry that is not marked
-# no-entry, and a citation of a page that does not exist. Warn-only by
-# default. Only contents:read is needed.
+# Diff-scoped check: flags a #def- div whose first bolded defined term has a
+# Wiktionary entry, or else a Wikipedia article, that it does not cite as a
+# [@key] bibliography citation, a bold that still carries a wiki link, and a
+# citation of a page that does not exist. Warn-only by default. Only
+# contents:read is needed.
 name: Check definition Wiktionary citations
 
 on:

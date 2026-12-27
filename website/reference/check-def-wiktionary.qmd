@@ -21,9 +21,7 @@ A bolded instance is `**term**`, `**[term](url)**`, or `[**term**](url)`.
 The check reports a definition the pull request edits when
 
 - the first bolded instance of a title name links to Wiktionary or Wikipedia,
-- the definition does not cite the entry of a subphrase of that instance,
-- a content word of that instance has no entry
-  and the definition does not say so, or
+- that name has an entry and the definition does not cite it, or
 - the definition cites a Wiktionary page or Wikipedia article
   that does not exist.
 
@@ -38,22 +36,18 @@ including those in checked-out submodules.
 An entry is a Wiktionary page or, where Wiktionary has none,
 a Wikipedia article.
 A Wikipedia disambiguation page does not count.
-A name of several words is split into its longest subphrases
-that have an entry, read left to right (Ezra, 2026-12-09:
-"link the maximal phrase with a wiktionary or wikipedia entry").
-"standard deviation" has a Wiktionary entry, so it stays whole,
+Only an entry for the whole name counts
+(Ezra, 2026-12-27: "No, only for names with an entry").
+"standard deviation" has a Wiktionary entry, so its definition cites it,
 and "direct proof" cites its Wikipedia article.
-When only "strongly connected" and "component" have entries,
-"strongly connected component" cites both.
-Only whole words count, never a prefix or a root,
-and a function word such as "of" or "the" is never cited on its own.
+"Training-size gap" has neither, so it needs no citation,
+not even for "gap".
+Function words such as "of" or "the" at either end of a name are ignored.
 A name holding math is skipped.
-A content word with no entry needs
-`<!-- wiktionary-link: no-entry: <word>, ... -->` in the definition.
-A phrase whose entry means something else,
+A name whose entry means something else,
 such as Wikipedia's "Inner function" (a topic in complex analysis),
-takes `<!-- wiktionary-link: wrong-sense: <phrase>, ... -->`,
-and the check then splits it into shorter spans.
+takes `<!-- wiktionary-link: wrong-sense: <name>, ... -->`.
+It then needs no citation.
 
 A Wikipedia title may be a redirect.
 When the article it leads to shares no word with the phrase,
@@ -90,7 +84,6 @@ such as `[@casella2002, p. 4; @wiktionary_variance]`.
 The entries the citations need are appended to `DWK_BIB_FILE`
 (default `references.bib`) as `@misc` entries
 keyed `wiktionary_<entry>` or `wikipedia_<article>`.
-A word with no entry still needs its `no-entry` note by hand.
 Where Wiktionary or Wikipedia is unreachable,
 `DWK_LIST_TITLES=true` prints every title the run would look up,
 with `wikipedia:` before each Wikipedia title,
