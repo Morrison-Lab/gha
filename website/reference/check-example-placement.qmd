@@ -35,6 +35,8 @@ of following every definition and result with an example
   to a definition or result,
   when it already links to the one that moved
   and that link still leads somewhere,
+  when it links to the one it follows now
+  ([gha#3013](https://github.com/Morrison-Lab/gha/issues/3013)),
   or when a definition or result with a new id took its place.
 
 `stray-example`
