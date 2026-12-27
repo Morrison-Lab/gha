@@ -18,5 +18,13 @@
 ## Tests
 
 `check-deleted-files/tests/test_check_deleted_files.py` is a pytest suite.
-It covers deletions, renames in both directions, the pathspec-style `*`, ledger rows with and without backticks, empty reasons, an uncommitted deletion, the skips with no globs, no base, and an unreadable base, `fail: false`, and the defaults of the script, `action.yml`, and the reusable workflow.
+It covers:
+
+- deletions, and renames in both directions;
+- the pathspec-style `*`;
+- ledger rows, backticked or bare, and empty reasons;
+- an uncommitted deletion;
+- the three skips (no globs, no base, an unreadable base) and `fail: false`;
+- the defaults of the script, `action.yml`, and the reusable workflow.
+
 CI runs it in the `deleted-files` job in `_selftest-content-checks-2.yml`, followed by real `uses: ./check-deleted-files` calls on a staged deletion.
