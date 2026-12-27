@@ -119,9 +119,11 @@ def test_a_name_without_an_entry_needs_nothing():
     # A no-entry note from before 2026-12-27 does no harm.
     assert not run("Squarish", "<!-- wiktionary-link: no-entry: squarish -->\nA **squarish** shape.")
 
+
 def test_a_made_up_phrase_needs_no_citation_for_its_words():
     # gha#2530: "gap" and "effect" have entries, and "training-size gap" has none.
     assert not run("Residual estimator", "The **residual estimator** is 1.")
+
 
 def test_phrase_with_cited_words_passes():
     body = "The **residual estimator** is 1 [@wiktionary_residual; @wiktionary_estimator]."
@@ -133,14 +135,16 @@ def test_a_phrase_with_its_own_entry_cites_it():
     msgs = run("Standard deviation", "The **standard deviation** is 1.", look=look)
     assert len(msgs) == 1 and "[@wiktionary_standard_deviation]" in msgs[0]
 
+
 def test_function_words_at_the_ends_of_a_name_are_ignored():
     for text in ("the variance", "variance of a", "the variance of the"):
-        start, end = dwk.core_name(text)
-        assert text[start:end] == "variance"
-    assert dwk.core_name("of the") == (0, 0)
+        assert dwk.core_name(text) == "variance"
+    assert dwk.core_name("of the") == ""
+
 
 def test_whole_words_only():
     assert not run("Bijective", "A **bijective** map.", look=lambda t: t == "bi")
+
 
 def test_fix_cites_at_the_end_of_the_sentence():
     lines, entries = fixed("Variance", "The **variance** of $X$ is 1. It is positive.")
@@ -292,6 +296,7 @@ def test_phrase_with_only_a_wikipedia_article_cites_it():
     look = wp_lookup({"direct", "proof"}, {"Direct proof"})
     assert dwk.entry_url("direct proof", look) == "https://en.wikipedia.org/wiki/Direct_proof"
 
+
 def test_wiktionary_is_preferred_when_both_have_an_entry():
     look = wp_lookup({"variance"}, {"Variance"})
     assert dwk.entry_url("variance", look) == "https://en.wiktionary.org/wiki/variance"
@@ -302,6 +307,7 @@ def test_wrong_sense_comment_needs_no_citation():
     look = wp_lookup({"inner", "function"}, {"Inner function"})
     assert not run("Inner function", body, look=look)
     assert run("Inner function", body.split("\n", 1)[1], look=look)
+
 
 def test_wikipedia_citation_passes_and_split_word_citations_are_flagged():
     look = wp_lookup({"direct", "proof"}, {"Direct proof"})

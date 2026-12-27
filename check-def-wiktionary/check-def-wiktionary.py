@@ -245,14 +245,14 @@ def words(text: str) -> List[Tuple[str, int, int]]:
     return [(m.group(0), m.start(), m.end()) for m in WORD_RE.finditer(text)]
 
 
-def core_name(text: str) -> Tuple[int, int]:
-    """The span of ``text`` without the function words at either end."""
+def core_name(text: str) -> str:
+    """``text`` without the function words at either end, or "" when it holds nothing else."""
     toks = words(text)
     while toks and toks[0][0].lower() in FUNCTION_WORDS:
         toks = toks[1:]
     while toks and toks[-1][0].lower() in FUNCTION_WORDS:
         toks = toks[:-1]
-    return (toks[0][1], toks[-1][2]) if toks else (0, 0)
+    return text[toks[0][1]:toks[-1][2]] if toks else ""
 
 
 def wiki_url(page: str) -> str:
@@ -467,8 +467,8 @@ def check_block(title: str, body: str, lookup: Lookup,
                 fixes.append((span, f"**{text}**"))
         LAST_ERROR["reason"] = ""
         try:
-            start, end = core_name(text)
-            entry = entry_url(text[start:end], lookup) if end else None
+            phrase = core_name(text)
+            entry = entry_url(phrase, lookup) if phrase else None
         except RuntimeError:
             reason = LAST_ERROR["reason"] or "no answer"
             messages.append(f"::NOTE::could not reach Wiktionary or Wikipedia to look up "
@@ -476,7 +476,6 @@ def check_block(title: str, body: str, lookup: Lookup,
             continue
         if not entry:
             continue
-        phrase = text[start:end]
         target = redirect_target(entry, lookup)
         if target and norm_url(wp_url(target)) in cited_urls:
             continue
@@ -538,10 +537,10 @@ def titles_to_look_up(title: str, body: str,
         first = next((s for s in spans if s[0].lower() == name.lower()), None)
         if first is None:
             continue
-        start, end = core_name(first[0])
-        if end:
-            out.update(candidates(first[0][start:end]))
-            out.update(WP_KEY + c for c in wp_candidates(first[0][start:end]))
+        phrase = core_name(first[0])
+        if phrase:
+            out.update(candidates(phrase))
+            out.update(WP_KEY + c for c in wp_candidates(phrase))
     for key in cited_keys(body):
         url = (bib or {}).get(key, "")
         if is_wikt(url):

@@ -15,6 +15,8 @@ This implements
 [gha#1558](https://github.com/Morrison-Lab/gha/issues/1558),
 for the rule in [psw#505](https://github.com/Morrison-Lab/psw/issues/505).
 
+## What it reports
+
 The terms are the comma-separated names in the title of a `#def-` div,
 ignoring math.
 A bolded instance is `**term**`, `**[term](url)**`, or `[**term**](url)`.
@@ -32,6 +34,12 @@ so `@wiktionary_tree` and a key of another name with the same URL both count.
 The `bib` input names the bibliography files.
 Left empty, the check reads every tracked `*.bib` file,
 including those in checked-out submodules.
+
+An untouched definition is never reflagged.
+With no base ref the check skips instead of scanning the whole tree;
+`whole-tree` measures a corpus.
+
+## What counts as an entry
 
 An entry is a Wiktionary page or, where Wiktionary has none,
 a Wikipedia article.
@@ -59,6 +67,8 @@ add the `wrong-sense` comment.
 The fix mode leaves such a phrase alone.
 A redirect to a disambiguation page does not count as an article.
 
+## How it looks a name up
+
 Wiktionary page titles are case-sensitive,
 so the lower-cased text is tried first,
 then the text with its first letter lowered,
@@ -75,6 +85,8 @@ as Wikimedia's User-Agent policy asks.
 `<!-- wiktionary-link: allow: <reason> -->` in the definition exempts it,
 such as when the entry is the wrong sense.
 
+## Fixing a corpus
+
 Run the script by hand to fix a corpus:
 `DWK_WHOLE_TREE=true DWK_FIX=true` removes the wiki links from each flagged
 bold term, cites each missing entry at the end of the defining sentence,
@@ -90,10 +102,6 @@ with `wikipedia:` before each Wikipedia title,
 and `DWK_CACHE=<file>` reads the answers from a JSON object
 that maps each such title to true or false,
 and is then the only source: a title it lacks is skipped with a note.
-
-An untouched definition is never reflagged.
-With no base ref the check skips instead of scanning the whole tree;
-`whole-tree` measures a corpus.
 
 ## Usage
 
