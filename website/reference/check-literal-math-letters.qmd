@@ -23,13 +23,20 @@ The check flags, inside inline (`$...$`) and display (`$$...$$`,
   `\alpha` through `\omega`, `\varepsilon`, `\varphi`, the capitals,
   and a literal Greek character such as the Greek small theta.
 
+- **A deprecated macro.**
+  A macro that the library's `latex-macros/interpretations.tsv` marks
+  `deprecated, use \x`.
+  The message names the replacement.
+  A repository without that file skips this rule
+  ([`deprecated-files`](#inputs)).
+
 Each finding names the letters on the line.
 Where the macro library has a macro for the letter,
 the message suggests it:
 `y` for `\outvar`, `Y` for `\Outvar`, `x` for `\predvar`, `X` for `\Predvar`,
 `n` for `\nobs`, `L` for `\loss`,
 `\theta` for `\param`, `\beta` for `\regcoef`,
-`\varepsilon` for `\eps` and `\mu` for `\mean`.
+`\varepsilon` for `\noise`, and `\mu` for `\mean`.
 These suggestions are conditional ("if this is the outcome variable"),
 since a letter alone does not say what it names.
 
@@ -265,7 +272,7 @@ so an allow-list for indices would remove little of the volume.
 | `whole-tree`   | boolean | `false`               | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`              | Python version to set up. |
 | `mode` | string | `'all'` | `all` flags every standalone letter. `known` flags only a letter or Greek command that has a semantic macro (`y`, `Y`, `x`, `X`, `n`, `L`, `e`, `J`, `\theta`, `\beta`, `\varepsilon`, `\mu`), so index letters pass. |
-| `deprecated-files` | string | `''` | Space-separated interpretation files (for example `latex-macros/interpretations.tsv`). A row saying `deprecated, use \x` marks that macro deprecated, and a use on an added line is flagged. |
+| `deprecated-files` | string | `'latex-macros/interpretations.tsv'` | Space-separated interpretation files. A row saying `deprecated, use \x` marks that macro deprecated, and a use on an added line is flagged. The default file may be missing; any other missing file is a warning. Empty skips the rule. |
 | `letters` | string | `''` | Space-separated letters or Greek commands (for example `J`). When set, only the named letters are flagged, in either mode, so a caller can block one letter whose macro is certain, such as `J` for `\objfn`, with `fail: true`. Deprecated macros are still flagged. |
 | `wrappers` | string | `''` | Space-separated generic wrapper macros (for example `\vecf \vec`) that only mark a symbol's type. A direct use of one on an added line is flagged in either mode, whatever `letters` says, because a semantic macro should name the quantity (Morrison-Lab/lds#2881, a private repository, wrote `\vecf{z}`). |
 | `macros-file` | string | `''` | A macros file (for example `latex-macros/macros.qmd`). The message then lists the macros in it that print the flagged letter, with their meanings. |
