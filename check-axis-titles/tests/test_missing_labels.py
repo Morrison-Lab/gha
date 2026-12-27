@@ -144,6 +144,11 @@ def test_the_vertical_axis_is_still_missing(line):
     ('means = {"US": 3, "Japan": 4}\nax.plot(list(means), y)', "y"),
     ('means = {"US": 3, "Japan": 4}\nfor k, v in means.items():\n    ax.scatter(k, v)', "y"),
     ('for g in ["US", "Japan"]:\n    ax.scatter([g] * 5, d[g])', "y"),
+    ('for g, v in [("US", 3), ("Japan", 4)]:\n    ax.scatter(g, v)', "y"),
+    # A name beside numbers in a loop names only its own column.
+    ('for g, u, v in [("US", a, b), ("Japan", c, d)]:\n    ax.plot(u, v, label=g)', "xy"),
+    ('for i, (g, v) in enumerate([("US", a), ("Japan", b)]):\n    ax.plot(x, v, label=g)', "xy"),
+    ('groups = [("US", a), ("Japan", b)]\nfor g, v in groups:\n    ax.plot(x, v)', "xy"),
     # Strings that name a file, a type, or a column are not names on the axis.
     ('x, y = np.loadtxt("mpg.csv", unpack=True)\nax.plot(x, y)', "xy"),
     ('x = np.array([1, 2], dtype="float")\nax.plot(x, y)', "xy"),

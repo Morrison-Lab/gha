@@ -92,7 +92,13 @@ def opens_figure(node: ast.AST, figures: Set[str]) -> bool:
 
 
 def loop_pairs(target: ast.AST, source: ast.AST) -> Iterator[Tuple[ast.AST, ast.AST]]:
-    """Each loop variable with what it runs over, through ``zip()`` and ``enumerate()``."""
+    """Each loop variable with what it runs over, column by column through rows of
+    values, ``zip()``, and ``enumerate()``."""
+    rows = getattr(source, "elts", None)
+    if isinstance(target, ast.Tuple) and rows and all(isinstance(row, ast.Tuple) for row in rows):
+        for part, column in zip(target.elts, zip(*(row.elts for row in rows))):
+            yield from loop_pairs(part, ast.List(elts=list(column)))
+        return
     name = method(source) if isinstance(source, ast.Call) else ""
     if name not in ("enumerate", "zip") or not isinstance(target, ast.Tuple):
         yield target, source
@@ -164,10 +170,11 @@ def name_variables(tree: ast.AST) -> Set[str]:
     """The variables that a chunk sets to quoted names, as in ``steps = ["prior"]``."""
     variables: Set[str] = set()
     for target, value, _ in bindings(tree):
-        if isinstance(value, ast.Call) and method(value) == "items" and isinstance(target, ast.Tuple):
+        if isinstance(value, ast.Call) and method(value) == "items" and getattr(target, "elts", None):
             target, value = target.elts[0], getattr(value.func, "value", value)
-        if holds_names(value, variables):
-            variables |= names_in(target)
+        # A tuple left whole here mixes names with values, so it settles nothing.
+        if isinstance(target, ast.Name) and holds_names(value, variables):
+            variables.add(target.id)
     return variables
 
 

@@ -78,7 +78,7 @@ look the same as numbers in the code,
 so such an axis needs a label or an [exception](#exceptions).
 
 On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw
-examined 307 figures and reported five,
+examined 308 figures and reported five,
 each a figure with an unlabeled axis.
 
 **Writers:** label every axis of every figure,
@@ -88,7 +88,7 @@ even when a panel title names the value.
 
 - a figure in ggplot2, plotnine, seaborn, pandas, plotly, or another library;
 - a figure drawn in a function,
-  or on axes that an earlier chunk made;
+  or on axes that an earlier chunk or a call such as `fig.add_axes()` made;
 - a figure in a chunk that hands the figure to another function,
   or that has a line such as `label_axes("Weight")`,
   which calls another function and keeps no result;

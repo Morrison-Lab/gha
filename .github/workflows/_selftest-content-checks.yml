@@ -2636,7 +2636,10 @@ jobs:
       # The same page with a y label, so a crash cannot pass for the finding.
       - name: Label the figure's y axis
         shell: bash
-        run: sed -i 's/^ax.set_xlabel/ax.set_ylabel("Horsepower")\n&/' _ci-axt/figure.qmd
+        run: |
+          set -euo pipefail
+          sed -i 's/^ax.set_xlabel/ax.set_ylabel("Horsepower")\n&/' _ci-axt/figure.qmd
+          git add -f _ci-axt/figure.qmd
       - name: Check the labeled figure
         uses: ./check-axis-titles
         with:
