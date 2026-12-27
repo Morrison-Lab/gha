@@ -5,4 +5,9 @@
 - `check-definition-equations/` (Python, stdlib only) takes its git, diff, and file helpers from `check-common/diffscope.py` (gha#1856) and its diff arguments from `check-write-idiom`'s engine, so keep both directories beside it.
   Its `prose-only` rule (gha#2346) warns about a definition with no display equation, and never blocks unless a caller sets `prose-only: fail`.
   It re-exports `_run_git`, `_read_lines`, `_split_list`, and `_env_flag` for `check-definition-expectation`, `check-results-in-remarks`, and `check-result-definition-links`, which load it as their base, until each moves onto the module directly.
-  `check-def-title-synonyms` also loads it, for `next_fence`, `DIV_RE`, `def_ident`, `displays`, `outside_displays`, and `DEFINER_RE`.
+  `check-def-title-synonyms` also loads it, for `visible_lines`, `DIV_RE`, `def_ident`, `displays`, `outside_displays`, and `DEFINER_RE`.
+- `visible_lines` hides code fences and comments, and it treats a fence or `<!--` that nothing closes as text, as Pandoc does.
+- A definition div that nothing closes runs to the end of the file, since the Pandoc in Quarto closes it there and prints only a warning.
+- `\[...\]` is not a display here: Quarto's Markdown reads `\[` as a literal bracket.
+- Two rows of one `\ba ... \ea`, each with a plain `=`, are flagged as a chain (gha#1347).
+  They are two equations rather than a chain, but a definition shows one equation, so the finding stands.

@@ -28,6 +28,10 @@ The check flags a `#def-` div when
 
 An `=` inside brackets or `\text{}`, and a `cases` display, do not count
 toward a chain.
+A display is `$$ ... $$`, `\ba ... \ea`,
+or a TeX environment such as `align`, `equation`, or `gather`.
+A `\[ ... \]` pair is not one,
+since Quarto reads `\[` as a plain bracket.
 
 ## Writer and reviewer instructions for a left-hand side
 

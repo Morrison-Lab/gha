@@ -76,9 +76,16 @@ INLINE_RE = re.compile(r"(?<![\\$])\$(?!\$)((?:\\.|[^$\\])+?)\$")
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 CONNECTIVE_RE = re.compile(r"^(?:if and only if|iff|and|or)$", re.IGNORECASE)
 CONNECTIVES = ("if and only if", "iff", "and", "or")
+# ``\in`` and ``\mid`` are left out: "$i \in S$" and "$Y \mid X$" name a thing
+# in a sentence of words more often than they state a condition.
 RELATION_RE = re.compile(
-    r"(?<![<>!:\\])=|\\(?:neq?|leq?|geq?|subseteq?|supseteq?|subset|supset|"
-    r"approx|sim|equiv|iff|implies|ne)\b|(?<![\\-])[<>]")
+    r"(?<![<>!:\\])=|\\(?:neq?|leq?|geq?|lt|gt|preceq|succeq|subseteq?|supseteq?|"
+    r"subset|supset|approx|sim|propto|perp|to|equiv|iff|implies)(?![A-Za-z])|"
+    r"(?<![\\-])[<>]")
+# What a reader does not read as words: a bracketed citation and a web address.
+# A bare "@key" stays, since it prints as a name.
+UNREAD_RE = re.compile(
+    r"\[[^][]*(?<![\w\\])@[^][]*\]|<?https?://[^\s<>()]*[^\s<>().,;:]>?")
 OPEN, CLOSE = "([{", ")]}"
 MIN_WORDS = 3
 
@@ -221,7 +228,7 @@ def tokens(sentence: str) -> List[str]:
             if m.group(2).startswith((",", ";", ":")):
                 out.append(",")
             continue
-        word = re.sub(r"[^A-Za-z',;:]", "", tok)
+        word = re.sub(r"[^\w',;:]|[\d_]", "", tok)
         if not word:
             continue
         trailing = word[-1] if word[-1] in ",;:" else ""
@@ -304,6 +311,17 @@ def inline_display(m: "re.Match[str]") -> str:
     return f" ${body}${stop} "
 
 
+def sentence_line(lines: List[str], start: int, last: int, sentence: str) -> int:
+    """Index of the line from ``start`` to ``last`` that begins ``sentence``.
+
+    Looks for the sentence's first words, so one that begins with a citation or a
+    display is not found and keeps ``start``, the line of the sentence before it.
+    """
+    opening = " ".join(sentence.split(" ")[:3])
+    return next((n for n in range(start, last + 1)
+                 if opening in " ".join(lines[n].split())), start)
+
+
 def check_file(path: str, lines: List[str],
                touched: Optional[Set[int]]) -> List[Finding]:
     findings: List[Finding] = []
@@ -316,10 +334,12 @@ def check_file(path: str, lines: List[str],
         prose = mdmask.replace_comments(
             DISPLAY_RE.sub(inline_display, DISPLAY_LABEL_RE.sub("", text)),
             " ", bang=True)
-        for sentence in SENTENCE_RE.split(prose):
+        line = first
+        for sentence in SENTENCE_RE.split(UNREAD_RE.sub(" ", prose)):
+            shown = " ".join(sentence.split())
+            line = sentence_line(lines, line, last, shown)
             if hybrid(sentence):
-                shown = " ".join(sentence.split())
-                findings.append(Finding(path, first + 1,
+                findings.append(Finding(path, line + 1,
                     f"hybrid sentence (heuristic): one condition is in words and "
                     f"another in math: \"{shown[:120]}\". A sentence is entirely in "
                     f"words or entirely in math. Fix: {ADVICE}"))

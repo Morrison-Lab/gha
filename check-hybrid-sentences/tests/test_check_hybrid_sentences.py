@@ -176,3 +176,41 @@ def test_touched_display_line_checks_its_sentence():
             "$$\nf'(z) = 0\n$$\n\n"
             "is a stationary point.")
     assert len(msgs(text, touched={4})) == 1
+
+
+def test_more_relations_are_read():
+    for math in (r"x \lt 1", r"x \gt 1", r"A \preceq B", r"A \succeq B", r"p \propto q",
+                 r"X \perp Y", r"n \to \infty", r"X \sim_{iid} F"):
+        assert msgs(f"The sample is large and ${math}$."), math
+
+
+def test_membership_and_conditioning_are_not_relations():
+    for math in (r"i \in S", r"Y \mid X", r"\top"):
+        assert msgs(f"The sample is large and ${math}$.") == [], math
+
+
+def test_citations_and_addresses_are_not_words():
+    for unread in ("[see @smith2020, p. 3; @lee21]", "[-@lee21, ch. 2]",
+                   "https://a.org/one-two/three", "<https://a.org/b>"):
+        assert msgs(f"We have $f = g$ and {unread} too.") == [], unread
+    assert msgs("We have $f = g$ and [the risk](https://a.org) is zero.")
+    assert msgs("We have $f = g$ and @smith2020 shows more.")
+
+
+def test_a_period_inside_a_citation_ends_no_sentence():
+    assert msgs("The risk is zero [@smith2020, p. 3] and $x = 1$.")
+
+
+def test_words_in_other_alphabets_count():
+    assert msgs("Риск равен нулю and $x = 1$.")
+
+
+def test_finding_names_the_line_of_its_sentence():
+    text = ("The model is linear.\nThe risk is\nzero and $x = 1$.\n"
+            "The mean is zero\nand $y = 1$.")
+    assert [f.line for f in hs.check_file("p.qmd", text.split("\n"), None)] == [2, 4]
+
+
+def test_a_sentence_that_cannot_be_found_gets_the_line_before_it():
+    text = "The model is linear.\nThe *mean* is zero <!-- c --> and $x = 1$.\n[@a] It and $y = 1$."
+    assert [f.line for f in hs.check_file("p.qmd", text.split("\n"), None)] == [2]
