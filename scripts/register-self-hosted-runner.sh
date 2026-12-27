@@ -44,6 +44,21 @@
 # DRY_RUN_CONFIG=1 prints the names and directories a run would use and exits.
 # If a runner with the same name is already registered, configuration fails:
 # remove the old one in the organization's runner settings first.
+#
+# A runner that stays off for weeks loses its registration on GitHub, and its
+# unit then stops with exit 78 (scripts/run-runner-exclusive.sh). This script
+# does not repair that, because the old .runner file makes it skip configuration.
+# These steps did, for two runners on 2026-12-23 (gha#2774):
+#   1. In the runner directory, move .runner, .runner_migrated, .credentials and
+#      .credentials_rsaparams into a mode-700 backup folder, and copy .env and
+#      .path there.
+#   2. Mint a registration token on a machine whose gh has admin:org, and pipe it
+#      over ssh standard input into ACTIONS_RUNNER_INPUT_TOKEN, so that it never
+#      appears on a command line.
+#   3. Run ./config.sh --unattended with the old name, group, labels and work
+#      folder. A submit-only runner also needs --no-default-labels.
+#   4. Compare .path with the copy and restore it, since config.sh rewrites it.
+#   5. Check the labels and the group, then start the unit.
 set -euo pipefail
 
 # Absolute, because the script cd-s into the runner directory before it calls its helpers.

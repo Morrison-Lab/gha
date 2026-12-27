@@ -110,6 +110,22 @@ XDG_CONFIG_HOME="$config" RUNNER_INSTANCE=f RUNNER_DIR="$work/f" bash "$script" 
   fail "a pinned instance should start"
 [ -f "$work/f/ran" ] || fail "a pinned instance should run run.sh"
 
+# GitHub deleted the registration: the listener logs it and run.sh exits 0 (gha#2774).
+gone='[ERR  Terminal] WRITE ERROR: Failed to create a session. The runner registration has been deleted from the server, please re-configure.'
+make_runner "$work/g" "mkdir -p _diag; sleep 0.05; echo \"$gone\" > _diag/Runner_new.log"
+out=$(RUNNER_DIR="$work/g" bash "$script" 2>&1)
+status=$?
+[ "$status" = 78 ] || fail "a deleted registration should exit 78, got $status"
+case "$out" in *"register-self-hosted-runner.sh"*) ;; *) fail "the exit should say how to register again: $out" ;; esac
+
+# The same error in an earlier run's log, or in a job's log, does not count.
+make_runner "$work/h" 'sleep 0.05; echo "Listening for Jobs" > _diag/Runner_new.log; cp job.log _diag/Worker_new.log'
+mkdir -p "$work/h/_diag"
+echo "$gone" | tee "$work/h/job.log" > "$work/h/_diag/Runner_old.log"
+sleep 0.05
+RUNNER_DIR="$work/h" bash "$script" > /dev/null 2>&1 ||
+  fail "an earlier run's error should not stop a runner that is registered again"
+
 # The unit passes the instance and keeps exit 78 from restarting.
 unit="$repo_root/scripts/gha-runner@.service"
 grep -q 'RUNNER_INSTANCE=%i ' "$unit" || fail "the unit should pass RUNNER_INSTANCE=%i"
