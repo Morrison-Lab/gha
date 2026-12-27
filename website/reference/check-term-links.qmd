@@ -145,6 +145,16 @@ Never link its first word alone to the other concept
   An opt-out pragma on a line the pull request adds, with no reason.
   Write `<!-- check-term-links: allow: why this line is exempt -->`,
   so a reviewer sees why each exemption exists.
+- **`undefined-phrase`.**
+  An opt-out pragma on a line the pull request adds,
+  whose reason is "part of the phrase X", when no definition covers X.
+  If X is a technical term, the pragma hides that it has no definition:
+  define X, or make it an alias of an existing definition, and link it.
+  If X is ordinary English, such as "in a row", list it in the `allow-file`
+  and delete the pragma, which is then unneeded
+  ([gha#3015](https://github.com/Morrison-Lab/gha/issues/3015)).
+  Reviewers: a reason that names the longer term in other words is left
+  for you to catch.
 
 It skips code fences and spans, math, HTML comments, YAML front matter,
 include shortcodes, headings, images, and the target of a link.

@@ -59,6 +59,10 @@ Findings:
   no finding. Delete it (gha#1771).
 - `bare-allow`: an opt-out pragma on an added line with no reason. Write
   `<!-- check-term-links: allow: why this line is exempt -->` (gha#1772).
+- `undefined-phrase`: an opt-out pragma on an added line whose reason is "part of the
+  phrase X", when no definition covers X. If X is a technical term, the pragma hides
+  that it has no definition: define X, or make it an alias, and link it. If X is
+  ordinary English, list it in the allow file and delete the pragma (gha#3015).
 
 Skipped: code fences and spans, math, HTML comments, YAML front matter, include
 shortcodes, headings, images, and the `(...)` of a link.
@@ -132,6 +136,13 @@ LINE_OPT_OUT_RE = re.compile(
 )
 # The same pragma with nothing after `allow`: it gives no reason (gha#1772).
 BARE_OPT_OUT_RE = re.compile(r"<!--\s*check-term-links:\s*(?:allow|ignore)(?:\s*:)?\s*-->", re.I)
+# A pragma whose reason names a longer phrase that holds the flagged word (gha#3015).
+PHRASE_OPT_OUT_RE = re.compile(
+    r"<!--\s*check-term-links:\s*(?:allow|ignore)\s*:(?:(?!-->).)*?\bpart\s+of\s+the\s+phrase\s+"
+    r"(?P<phrase>(?:(?!-->)[^,;.:()])+)", re.I
+)
+# Where the phrase ends when the reason goes on, unless the whole text is a known term.
+PHRASE_END_RE = re.compile(r"\s+(?:and|or|which|that|not|here)\b|\s+-", re.I)
 
 DISPLAY_MATH_RE = re.compile(r"\$\$.*?\$\$", re.S)
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$(?![\d$])")
@@ -1161,6 +1172,7 @@ def scan_file(
     touched_divs: bool = False,
     macros: Optional[Dict[str, str]] = None,
     aliases: Optional[Dict[str, Set[str]]] = None,
+    allowed_out: Optional[Set[str]] = None,
 ) -> List[Finding]:
     """Findings for one file; `touched_divs` also reads the old lines of each div or section the diff edits."""
     if FILE_OPT_OUT_RE.search("\n".join(lines)):
@@ -1192,6 +1204,21 @@ def scan_file(
                 message=(
                     "This check-term-links opt-out pragma gives no reason; write "
                     "`<!-- check-term-links: allow: <why this line is exempt> -->`."
+                ),
+            ))
+        phrase = PHRASE_OPT_OUT_RE.search(lines[n - 1])
+        # "part of the phrase risk minimizer and not the loss" names "risk minimizer".
+        names = [phrase["phrase"], PHRASE_END_RE.split(phrase["phrase"])[0]] if phrase else []
+        if names and (added is None or n in added) and not any(
+                lookup(x, terms) or is_allowed_out(term_key(x), allowed_out or set()) for x in names):
+            name = term_key(names[-1])
+            findings.append(Finding(
+                file=path, line=n, rule="undefined-phrase", term=name,
+                message=(
+                    f"This opt-out says the word is part of the phrase '{name}', which no definition "
+                    f"covers. If '{name}' is a technical term, define it (or make it an alias of an "
+                    "existing definition) and link it here. If it is ordinary English, list it in "
+                    "the allow file and delete this pragma."
                 ),
             ))
     # A pragma that suppresses nothing is dead weight, and being line-wide it would hide
@@ -1450,6 +1477,7 @@ def main() -> int:
             continue
         findings.extend(scan_file(
             f, lines, terms, rx, added, def_words, truthy(args.touched_divs), macros, aliases,
+            allowed_out,
         ))
     # One new link can make a word a term everywhere, so name that link (gha#2581).
     findings = [
