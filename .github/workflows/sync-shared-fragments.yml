@@ -64,7 +64,7 @@ on:
           Each source is a path in source-repo, or owner/name:path,
           and each destination is a path in this repo.
           Use this instead of source-paths and dest-dir.
-          Beside bundles, a pair whose source a bundle lists changes its destination,
+          With bundles too, a pair whose source a bundle lists overrides that file's destination,
           and any other pair adds a file.
           Only the listed destinations are staged.
           Two pairs sharing a destination are rejected.
