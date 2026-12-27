@@ -78,7 +78,7 @@ The check reports six mistakes:
   Keep the old id on the half that existing links mean.
   A comma earlier in the title makes the "and" end a list, as in "Sets, functions, and relations", which passes.
   The rule judges remarks only.
-  On 2026-12-26, the 158 titles with "and" in mcs, dsc, ifp and csci201 gave 7 remark titles with ", and", and 5 of them were worth splitting.
+  On 2026-12-26, the 158 titles with "and" in mcs, dsc, ifp, and csci201 gave 7 remark titles with ", and", and 5 of them were worth splitting.
   The same rule on examples and definitions was right in only 5 of 14 cases, such as "Euler without Hamilton, and Hamilton without Euler", where the pair is the point.
   A remark whose two halves make one point takes `<!-- check-and-in-titles: allow: <reason> -->`.
 

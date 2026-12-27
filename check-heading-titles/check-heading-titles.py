@@ -53,7 +53,7 @@ Flagged, in a heading the diff adds:
   the inclusive 'or'": such a remark makes two points, and each should be its
   own div with its own id (psw#1052, gha#3012). A comma before it makes the
   "and" end a list instead ("A, B, and C"), which passes. On 158 titles with
-  "and" in mcs, dsc, ifp and csci201, this rule flagged 7 remark titles, 5 of
+  "and" in mcs, dsc, ifp, and csci201, this rule flagged 7 remark titles, 5 of
   which were worth splitting; on examples and definitions the same rule was
   right 5 times in 14, so it does not judge them. A remark whose two halves
   are one point takes ``<!-- check-and-in-titles: allow: <reason> -->``.
