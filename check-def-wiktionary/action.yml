@@ -1,11 +1,10 @@
 name: Check definition Wiktionary citations
 description: >-
   Diff-scoped check that flags a `#def-` div whose first bolded defined term
-  does not cite, as a bibliography citation, the Wiktionary entry or else the
-  Wikipedia article of each longest run of its words that has one, whose
-  content word with neither is not marked no-entry, whose bold still carries
-  a wiki link, or that cites a page that does not exist (Ezra, 2026-11-06,
-  2026-12-09 and 2026-12-16; Morrison-Lab/psw#835). Warn-only by default.
+  has a Wiktionary entry, or else a Wikipedia article, that it does not cite
+  as a bibliography citation, whose bold still carries a wiki link, or that
+  cites a page that does not exist (Ezra, 2026-11-06, 2026-12-16 and
+  2026-12-27; Morrison-Lab/psw#835). Warn-only by default.
 inputs:
   python-version:
     description: Python version to set up.

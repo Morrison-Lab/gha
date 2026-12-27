@@ -7,20 +7,20 @@ its defined name.
 The lab's rule (psw "Cite the Wiktionary or Wikipedia entries for a defined
 name"; Ezra, 2026-12-16: "instead of hyperlinking definitions to
 Wiktionary/Wikipedia, let's just cite them normally"): in a ``#def-`` div,
-the entry for each longest run of words in a defined name is cited as an
-ordinary ``[@key]`` citation, and the bolded name carries no link. This
-replaced the rule of 2026-11-06 (Morrison-Lab/psw#505), which linked the bold.
-The names are the comma-separated names in the div title. Math in a title is
-ignored, and a name holding math is skipped.
+the entry for a defined name is cited as an ordinary ``[@key]`` citation, and
+the bolded name carries no link. This replaced the rule of
+2026-11-06 (Morrison-Lab/psw#505), which linked the bold. The names are the
+comma-separated names in the div title. Math in a title is ignored, and a name
+holding math is skipped.
 
-A name of several words is split into its longest subphrases that have a
-Wiktionary entry or a Wikipedia article, read left to right (Ezra,
-2026-12-09): "standard deviation" stays whole, while "strongly connected
-component" becomes "strongly connected" and "component" when only those have
-entries. At each length Wiktionary is tried first, then Wikipedia. Whole
-words only: a word is never split into a prefix or a root. Function words
-("of", "the", "a", ...) on their own need no entry. A Wikipedia
-disambiguation page does not count as an article.
+Only an entry for the whole name counts (Ezra, 2026-12-27, on a card that asked
+whether a made-up name still needs a citation for each word: "No, only for
+names with an entry"; gha#2530). "standard deviation" cites its entry, while
+"training-size gap", which has none, needs no citation for "gap". This replaced
+the rule of 2026-12-09, which cited each part of a name that had an entry.
+Wiktionary is tried first, then Wikipedia. Function words ("of", "the", "a",
+...) at either end of a name are ignored. A Wikipedia disambiguation page does
+not count as an article.
 
 A citation counts when its key's bibliography entry has the entry's URL.
 Keys are read from the tracked ``*.bib`` files (submodules included), or from
@@ -29,19 +29,16 @@ the files ``DWK_BIB`` names.
 A definition is flagged when
 
 - the first bolded instance of a name links to Wiktionary or Wikipedia,
-- the definition cites no key whose URL is a subphrase's entry,
-- a content word of that instance has neither entry and the definition does
-  not say so with ``<!-- wiktionary-link: no-entry: <word>, ... -->``,
-- the Wikipedia title of a subphrase redirects to an article whose title
+- the name has an entry and the definition cites no key with its URL,
+- the Wikipedia title of the name redirects to an article whose title
   shares no word with it, and the definition does not cite that article's own
   URL (gha#2389). "Big-Omega" redirects to "Omega function", a function in
   number theory, while "Bell curve" redirects to "Normal distribution", which
   is right, so a person has to look; the fix cites neither, or
 - it cites a Wiktionary page, or a Wikipedia article, that does not exist.
 
-``<!-- wiktionary-link: wrong-sense: <phrase>, ... -->`` names a subphrase
-whose entry has another meaning; it is treated as having none, so the split
-falls back to shorter spans.
+``<!-- wiktionary-link: wrong-sense: <name>, ... -->`` names a defined name
+whose entry has another meaning; it is treated as having none.
 
 Wiktionary page titles are case-sensitive, so the lower-cased text is tried
 first, then the text with only its first letter lowered, then the text as
@@ -112,8 +109,6 @@ HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 TITLE_ATTR_RE = re.compile(r"""title\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 MATH_RE = re.compile(r"\$[^$]*\$")
 ALLOW_RE = re.compile(r"<!--\s*wiktionary-link\s*:\s*allow\b", re.IGNORECASE)
-NO_ENTRY_RE = re.compile(r"<!--\s*wiktionary-link\s*:\s*no-entry\s*:(.*?)-->",
-                         re.IGNORECASE | re.DOTALL)
 WRONG_SENSE_RE = re.compile(r"<!--\s*wiktionary-link\s*:\s*wrong-sense\s*:(.*?)-->",
                             re.IGNORECASE | re.DOTALL)
 # Group 1/2: link around bold text; 3: bold text, which may hold links.
@@ -250,45 +245,14 @@ def words(text: str) -> List[Tuple[str, int, int]]:
     return [(m.group(0), m.start(), m.end()) for m in WORD_RE.finditer(text)]
 
 
-def subphrases(text: str) -> Iterable[str]:
-    """Every contiguous run of whole words in ``text``, as written."""
+def core_name(text: str) -> str:
+    """``text`` without the function words at either end, or "" when it holds nothing else."""
     toks = words(text)
-    for i in range(len(toks)):
-        for j in range(i + 1, len(toks) + 1):
-            yield text[toks[i][1]:toks[j - 1][2]]
-
-
-def segments(text: str, lookup: Lookup) -> List[Tuple[int, int, Optional[str]]]:
-    """Greedy longest-match split of ``text`` into ``(start, end, url)``.
-
-    ``url`` is the span's Wiktionary or Wikipedia URL, or None for a content
-    word with neither. Lone function words are left out. Raises on lookup
-    failure.
-    """
-    toks = words(text)
-    out: List[Tuple[int, int, Optional[str]]] = []
-    i = 0
-    while i < len(toks):
-        i = _next_segment(text, toks, i, lookup, out)
-    return out
-
-
-def _next_segment(text: str, toks: List[Tuple[str, int, int]], i: int,
-                  lookup: Lookup, out: List[Tuple[int, int, Optional[str]]]) -> int:
-    """Append the longest segment starting at token ``i``; return the next index."""
-    for j in range(len(toks), i, -1):
-        span = text[toks[i][1]:toks[j - 1][2]]
-        if j - i == 1 and span.lower() in FUNCTION_WORDS:
-            return i + 1
-        if j - i > 1 and (toks[i][0].lower() in FUNCTION_WORDS
-                          or toks[j - 1][0].lower() in FUNCTION_WORDS):
-            continue
-        url = entry_url(span, lookup)
-        if url:
-            out.append((toks[i][1], toks[j - 1][2], url))
-            return j
-    out.append((toks[i][1], toks[i][2], None))
-    return i + 1
+    while toks and toks[0][0].lower() in FUNCTION_WORDS:
+        toks = toks[1:]
+    while toks and toks[-1][0].lower() in FUNCTION_WORDS:
+        toks = toks[:-1]
+    return text[toks[0][1]:toks[-1][2]] if toks else ""
 
 
 def wiki_url(page: str) -> str:
@@ -299,11 +263,6 @@ def wiktionary_title(url: str) -> str:
     return urllib.parse.unquote(url[len(WIKI_PREFIX):].split("#")[0]).replace("_", " ")
 
 
-def no_entry_words(body: str) -> Set[str]:
-    return {w.strip().lower() for m in NO_ENTRY_RE.finditer(body)
-            for w in m.group(1).split(",") if w.strip()}
-
-
 def wrong_sense_phrases(body: str) -> Set[str]:
     return {w.strip().lower() for m in WRONG_SENSE_RE.finditer(body)
             for w in m.group(1).split(",") if w.strip()}
@@ -312,9 +271,8 @@ def wrong_sense_phrases(body: str) -> Set[str]:
 def skipping(lookup: Lookup, phrases: Set[str]) -> Lookup:
     """``lookup`` that answers no entry for each phrase in ``phrases``.
 
-    A phrase whose Wiktionary entry or Wikipedia article has another meaning
-    (Wikipedia's "Inner function" is about Hardy spaces) is then split into
-    shorter spans, as if it had no entry.
+    A name whose Wiktionary entry or Wikipedia article has another meaning
+    (Wikipedia's "Inner function" is about Hardy spaces) then needs no citation.
     """
     def inner(key: str) -> Optional[Answer]:
         bare = key[len(WP_KEY):] if key.startswith(WP_KEY) else key
@@ -485,7 +443,6 @@ def check_block(title: str, body: str, lookup: Lookup,
     bib = dict(bib or {})
     messages: List[str] = []
     spans = bold_spans(body)
-    exempt = no_entry_words(body)
     wrong = wrong_sense_phrases(body)
     if wrong:
         lookup = skipping(lookup, wrong)
@@ -510,55 +467,42 @@ def check_block(title: str, body: str, lookup: Lookup,
                 fixes.append((span, f"**{text}**"))
         LAST_ERROR["reason"] = ""
         try:
-            segs = segments(text, lookup)
+            phrase = core_name(text)
+            entry = entry_url(phrase, lookup) if phrase else None
         except RuntimeError:
             reason = LAST_ERROR["reason"] or "no answer"
             messages.append(f"::NOTE::could not reach Wiktionary or Wikipedia to look up "
                             f"'{name}' ({reason}); skipped.")
             continue
-        missing = []
-        for s, e, p in segs:
-            target = redirect_target(p, lookup) if p else ""
-            if not p or (target and norm_url(wp_url(target)) in cited_urls):
-                continue
-            if target and not same_topic(text[s:e], target):
-                messages.append(
-                    f"Wikipedia's '{entry_title(p)}' redirects to '{target}', which shares no "
-                    f"word with it and may be another topic. Fix: if the article is about "
-                    f"'{text[s:e]}', cite it by its own URL ({wp_url(target)}); otherwise add "
-                    f"<!-- wiktionary-link: wrong-sense: {text[s:e]} --> ({RULE_URL}).")
-            elif norm_url(p) not in cited_urls:
-                missing.append((text[s:e], p))
-        if missing:
-            # Propose an entry only where the fix can insert its citation,
-            # so the fix never leaves an unused entry in the bibliography.
-            spot = citation_spot(body, span[1])
-            keys = []
-            for _seg, url in missing:
-                key = proposed_key(url, bib)
-                if key not in bib:
-                    bib[key] = url
-                    if new_entries is not None and spot is not None:
-                        new_entries[key] = bib_entry(key, url)
-                keys.append(key)
-            cites = "; ".join(f"@{k}" for k in keys)
-            wanted = ", ".join(f"'{t}' ({u})" for t, u in missing)
+        if not entry:
+            continue
+        target = redirect_target(entry, lookup)
+        if target and norm_url(wp_url(target)) in cited_urls:
+            continue
+        if target and not same_topic(phrase, target):
             messages.append(
-                f"The definition of '{text}' does not cite the entry for {wanted}. "
-                f"Fix: cite [{cites}] at the end of the sentence that defines it, "
-                f"with a bibliography entry for each key ({RULE_URL}), or add "
-                f"<!-- wiktionary-link: wrong-sense: <phrase> --> if an entry has another meaning.")
-            if spot is not None:
-                inserts.setdefault(spot, []).extend(k for k in keys
-                                                    if k not in inserts.get(spot, []))
-        no_entry = [text[s:e] for s, e, p in segs
-                    if p is None and text[s:e].lower() not in exempt]
-        if no_entry:
-            listed = ", ".join(no_entry)
-            messages.append(
-                f"Neither Wiktionary nor Wikipedia has an entry for {listed} "
-                f"in the bolded '{text}'. "
-                f"Say so in the definition with <!-- wiktionary-link: no-entry: {listed} -->.")
+                f"Wikipedia's '{entry_title(entry)}' redirects to '{target}', which shares no "
+                f"word with it and may be another topic. Fix: if the article is about "
+                f"'{phrase}', cite it by its own URL ({wp_url(target)}); otherwise add "
+                f"<!-- wiktionary-link: wrong-sense: {phrase} --> ({RULE_URL}).")
+            continue
+        if norm_url(entry) in cited_urls:
+            continue
+        # Propose an entry only where the fix can insert its citation,
+        # so the fix never leaves an unused entry in the bibliography.
+        spot = citation_spot(body, span[1])
+        key = proposed_key(entry, bib)
+        if key not in bib:
+            bib[key] = entry
+            if new_entries is not None and spot is not None:
+                new_entries[key] = bib_entry(key, entry)
+        messages.append(
+            f"The definition of '{text}' does not cite the entry for '{phrase}' ({entry}). "
+            f"Fix: cite [@{key}] at the end of the sentence that defines it, "
+            f"with a bibliography entry for the key ({RULE_URL}), or add "
+            f"<!-- wiktionary-link: wrong-sense: {phrase} --> if the entry has another meaning.")
+        if spot is not None and key not in inserts.setdefault(spot, []):
+            inserts[spot].append(key)
     if fixes is not None:
         for (pos, inside), keys in inserts.items():
             cites = "; ".join(f"@{k}" for k in keys)
@@ -593,9 +537,10 @@ def titles_to_look_up(title: str, body: str,
         first = next((s for s in spans if s[0].lower() == name.lower()), None)
         if first is None:
             continue
-        for sub in subphrases(first[0]):
-            out.update(candidates(sub))
-            out.update(WP_KEY + c for c in wp_candidates(sub))
+        phrase = core_name(first[0])
+        if phrase:
+            out.update(candidates(phrase))
+            out.update(WP_KEY + c for c in wp_candidates(phrase))
     for key in cited_keys(body):
         url = (bib or {}).get(key, "")
         if is_wikt(url):
