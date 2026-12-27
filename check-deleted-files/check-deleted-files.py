@@ -16,8 +16,8 @@ deleted path::
 The check lists the files that left the repository between the merge base
 and the working tree (HEAD, in a CI checkout): a file deleted outright, and a file renamed to a path that ``globs``
 does not match (a rename that stays matched keeps the file). Each one whose
-old path ``globs`` matches needs a row in the ledger, as it reads at HEAD,
-whose first cell is the path (in backticks or not) and whose second cell is
+old path ``globs`` matches needs a row in the ledger, as it reads in the
+working tree, whose first cell is the path (in backticks or not) and whose second cell is
 not empty.
 
 - **Opt-in.** With no ``globs``, the check examines nothing, so the
