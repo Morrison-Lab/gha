@@ -255,6 +255,14 @@ jobs:
           replace-path: pr-preview/pr-${{ steps.meta.outputs.pr-number }}
           with-dir: ${{ github.workspace }}/_preview_download/site
 
+      # A preview copies the live site, Analytics tag included, so without this
+      # its visits count as the site's and search engines can index it.
+      - name: Mark the pages noindex and remove Google Analytics
+        if: steps.meta.outputs.action == 'deploy'
+        uses: Morrison-Lab/gha/.github/actions/mark-preview-pages@v3
+        with:
+          site-dir: ${{ github.workspace }}/_preview_download/site
+
       # A push to gh-pages cancels the GitHub Pages build already running.
       # A large site's build takes minutes, so on a busy day each preview
       # push cancelled the build before it, and the main site's publish never
