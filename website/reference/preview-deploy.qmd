@@ -45,6 +45,15 @@ reads `meta/pr-number.txt` and `meta/action.txt`,
 and publishes `site/` to `gh-pages`
 in the base repository context without running untrusted code.
 
+## Search engines and visitor counts
+
+A preview copies the live site, including its Google Analytics tag.
+So before it publishes a preview, the deploy adds
+`<meta name="robots" content="noindex">` to each page
+and removes the script that loads Google Analytics.
+The live site is not changed.
+A preview that is already online changes at its next deploy.
+
 ## When the site grows too large
 
 GitHub's own "pages build and deployment" run uploads the whole `gh-pages` branch,

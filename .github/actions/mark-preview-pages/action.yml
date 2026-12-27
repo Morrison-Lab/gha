@@ -1,0 +1,19 @@
+name: Mark PR-preview pages
+description: >-
+  Mark every HTML page of a PR preview `noindex` and remove its Google
+  Analytics loader, so previews stay out of search results and out of the
+  site's visitor counts. Edits the directory in place, before it is deployed.
+
+inputs:
+  site-dir:
+    description: The rendered preview to edit in place.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Mark the preview's pages
+      shell: bash
+      env:
+        SITE_DIR: ${{ inputs.site-dir }}
+      run: python3 "${{ github.action_path }}/mark_preview_pages.py"
