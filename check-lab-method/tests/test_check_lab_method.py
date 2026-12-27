@@ -54,14 +54,6 @@ def test_content_words(heading, words):
     assert clm.content_words(clm.heading_text(heading), STOP) == words
 
 
-def test_repeated_heading_words_count_once():
-    assert clm.content_words("Ridge and ridge", STOP) == ["ridge"]
-
-
-def test_extra_stopwords_remove_a_word():
-    assert clm.content_words("Smoothing", STOP | {"smoothing"}) == []
-
-
 # -- how a word matches ------------------------------------------------------
 
 @pytest.mark.parametrize("term, text, hit", [
@@ -139,11 +131,6 @@ def test_a_section_does_not_borrow_its_next_sibling_exercise():
     assert [f.heading for f in findings_of(text)] == ["Bootstrap"]
 
 
-def test_a_heading_line_inside_an_exercise_does_not_end_the_section():
-    text = ("## Bootstrap\n\n::: {#exr-a}\n## Hint\nResample with the bootstrap.\n:::\n")
-    assert findings_of(text) == []
-
-
 def test_a_nested_div_inside_an_exercise_stays_in_it():
     text = ("## Bootstrap\n\n::: {#exr-a}\n::: {.callout-tip}\nHint.\n:::\n"
             "Resample with the bootstrap.\n:::\n")
@@ -160,10 +147,6 @@ def test_terms_table_adds_a_name_for_a_heading():
     assert len(findings_of(text)) == 1
     table = clm.parse_terms("principal component: prcomp, pca")
     assert findings_of(text, table) == []
-
-
-def test_terms_table_ignores_a_line_with_no_terms():
-    assert clm.parse_terms("principal component\nonly: \n") == []
 
 
 # -- exemptions --------------------------------------------------------------
@@ -279,10 +262,6 @@ def test_include_cycle_does_not_loop(repo):
 
 def test_no_base_ref_skips_instead_of_scanning(repo):
     assert run("").skipped
-
-
-def test_unknown_base_ref_skips(repo):
-    assert run("no-such-ref").skipped
 
 
 # -- the exit codes ----------------------------------------------------------

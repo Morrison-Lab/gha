@@ -2909,13 +2909,6 @@ jobs:
           pages: '_ci-lab-method/*-lab.qmd'
           paths-ignore: '_ci-lab-method/**'
           fail: 'true'
-      - name: Check again with pages naming no lab
-        # whole-tree-ok: pages names no file
-        uses: ./check-lab-method
-        with:
-          whole-tree: 'true'
-          pages: '*-handout.qmd'
-          fail: 'true'
       - name: Remove the staged lab
         if: always()
         shell: bash

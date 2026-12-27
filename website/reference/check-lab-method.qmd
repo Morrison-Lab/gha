@@ -47,10 +47,9 @@ The mapping from a heading to a method is a heuristic, so the check prefers a mi
   such as `prcomp` under "Principal components";
 - a heading word common enough to appear in any exercise.
 
-The first kind is also a wrong warning, since the section does use its method.
+The first kind raises a wrong warning, since the section does use its method.
 Name the method's other words in `terms`, one `phrase: term, term` line per heading,
 as in `principal component: prcomp, pca`.
-The terms count whenever the heading contains the phrase.
 
 A section is exempt when its heading line,
 or one of the three lines after it,
@@ -62,7 +61,7 @@ Use `paths-ignore` to exempt whole paths, such as an outtakes directory.
 
 Only a section whose heading line, or a line of one of its exercises, is added by a pull request is reported,
 so the sections that already miss their method are not reflagged on every PR.
-An added line whose exact text was also deleted in the same diff counts as moved rather than new.
+A moved line is not new.
 
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.

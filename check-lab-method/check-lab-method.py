@@ -8,54 +8,15 @@ computer"): a lab section's exercises apply the method in its heading.
 A lab section on discriminant analysis has the reader fit and interpret a
 discriminant analysis model, after any data loading and exploration.
 
-A lab page is a tracked file matched by ``CLM_PAGES`` (default
-``*-lab.qmd``).
-Its content is the page plus every file it pulls in through
-``{{< include >}}``, followed transitively and expanded in place, so a
-section split across subfiles reads as one.
-An include target resolves against the top-level page's directory, then
-against the including file's directory.
-An escaped include (``{{</* include ... */>}}``) is not followed.
-
-A section runs from an ATX heading to the next heading of the same or a
-higher level, so a heading's section holds its subsections.
-Its exercises are the divs whose id has one of the ``CLM_PREFIXES``
-(default ``exr``), code chunks and all.
-
-The heading names a method through its content words: the words left after
-dropping the stop words (lab, data, model, fit, plot, and the like).
-A heading with no content word, such as "Load and explore the data", names
-no method and is skipped.
-A section is flagged when it holds an exercise and none of the exercises
-contains a word that starts like one of the heading's content words.
-"Starts like" strips up to three trailing letters from a long word, so
-"clustering" matches "cluster" and "regression" matches "regress".
-Code counts: ``lda(`` and ``fit_lda`` both match a heading about LDA.
-
-The heuristic misses what it cannot see: a function whose name shares no
-word with the heading (``prcomp`` for "Principal components") and a
-heading word that is common enough to appear anywhere.
-Prefer a miss to a wrong warning.
-``CLM_TERMS`` adds terms for a heading: one ``phrase: term, term`` per line,
-read when the heading contains the phrase, so ``principal component: prcomp,
-pca`` makes ``prcomp`` count under "Principal components".
-
-A section is exempt when its heading line, or one of the three lines after
-it, holds ``<!-- lab-method-ok: reason -->`` with a non-empty reason.
-The search stops at the next heading or div opener.
-
-Design notes, in the model of ``check-lab-exposition``:
-
-- **Diff-scoped by default.** A section is reported only when its heading
-  line, or a line of one of its exercises, is a line the diff adds.
-  An added line whose exact text was also deleted in the same diff is moved.
-- **Skip, not fall back.** With no base ref, or when the diff cannot be
-  computed, the check skips with a warning. ``CLM_WHOLE_TREE=true`` scans
-  every lab page in full.
-- **Warn-only by default** (``CLM_FAIL`` defaults to false), because the
-  mapping from heading to method is a heuristic that has not been measured
-  over the notes repositories (gha#2687).
-- **The search space is reported**: lab pages, files, sections examined.
+A lab page is a file matched by CLM_PAGES, with its includes expanded in
+place. A section runs from a heading to the next heading of the same or a
+higher level; its exercises are the divs whose id has a CLM_PREFIXES prefix.
+The heading's content words (what is left after the stop words) name the
+method, and a word matches when an exercise holds a word that starts like it
+(see stem()). CLM_TERMS adds other names for a heading's method. Prefer a
+miss to a wrong warning: the mapping is a heuristic, so the check is
+warn-only and diff-scoped, and skips instead of scanning the whole tree.
+The reference page, website/reference/check-lab-method.qmd, has the rules.
 
 Configuration (environment variables, set by the composite action):
   CLM_BASE_REF      Git ref/SHA to diff against. Empty and not whole-tree =>
