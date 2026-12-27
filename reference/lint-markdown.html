@@ -1811,7 +1811,7 @@ cookieconsent.run({
 <td><code>base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Git ref/SHA to diff against. If set, only newly added lines in the diff are checked for list-item merge splices. Defaults to empty (skips check to avoid whole-tree false-positives). Pass ‘all’ to scan all lines.</td>
+<td>Git ref/SHA to diff against. If set, only newly added lines in the diff are checked for list-item merge splices. Defaults to empty (skips check to avoid whole-tree false-positives). Pass ‘all’ to scan all lines. On a pull request, pass <code>HEAD^1</code>; the event’s <code>pull_request.base.sha</code> can be out of date, and is read as <code>HEAD^1</code>.</td>
 </tr>
 <tr class="even">
 <td><code>fail-on-item-splices</code></td>
