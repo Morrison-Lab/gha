@@ -396,6 +396,8 @@ def phrase_page(reason):
     "part of the phrase \"risk minimizer\", not the expected loss",
     "Part of the phrase the risk minimizer; see the text",
     "risk here is part of the phrase risk minimizer",
+    "part of the phrase risk minimizer and not the expected loss",
+    "part of the phrase risk minimizer -- not the expected loss",
 ])
 def test_allow_naming_an_undefined_phrase_is_flagged(reason):
     # Morrison-Lab/lds#4318: "part of the phrase target function", a term with no definition (gha#3015).
@@ -406,6 +408,8 @@ def test_allow_naming_an_undefined_phrase_is_flagged(reason):
 @pytest.mark.parametrize("reason", [
     "part of the phrase population risk",
     "part of the phrase population risks, not one risk",
+    "part of the phrase population risk and not one risk",
+    "part of the phrase population risk here",
     "part of the name of a theorem",
     "risk here is ordinary English",
 ])

@@ -141,6 +141,8 @@ PHRASE_OPT_OUT_RE = re.compile(
     r"<!--\s*check-term-links:\s*(?:allow|ignore)\s*:(?:(?!-->).)*?\bpart\s+of\s+the\s+phrase\s+"
     r"(?P<phrase>(?:(?!-->)[^,;.:()])+)", re.I
 )
+# Where the phrase ends when the reason goes on, unless the whole text is a known term.
+PHRASE_END_RE = re.compile(r"\s+(?:and|or|which|that|not|here)\b|\s+-", re.I)
 
 DISPLAY_MATH_RE = re.compile(r"\$\$.*?\$\$", re.S)
 INLINE_MATH_RE = re.compile(r"(?<![\\$])\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$(?![\d$])")
@@ -1205,9 +1207,11 @@ def scan_file(
                 ),
             ))
         phrase = PHRASE_OPT_OUT_RE.search(lines[n - 1])
-        if (phrase and (added is None or n in added) and not lookup(phrase["phrase"], terms)
-                and not is_allowed_out(term_key(phrase["phrase"]), allowed_out or set())):
-            name = term_key(phrase["phrase"])
+        # "part of the phrase risk minimizer and not the loss" names "risk minimizer".
+        names = [phrase["phrase"], PHRASE_END_RE.split(phrase["phrase"])[0]] if phrase else []
+        if names and (added is None or n in added) and not any(
+                lookup(x, terms) or is_allowed_out(term_key(x), allowed_out or set()) for x in names):
+            name = term_key(names[-1])
             findings.append(Finding(
                 file=path, line=n, rule="undefined-phrase", term=name,
                 message=(
