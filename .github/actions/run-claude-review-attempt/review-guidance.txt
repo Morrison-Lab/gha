@@ -235,6 +235,19 @@ launch after it. Use WebSearch/WebFetch to check for it (and fetch
 any URL the PR already cites for it) before flagging it as a
 possible hallucination.
 
+**Run a check the way CI runs it (gha#2321).** When you run one of
+gha's checks yourself, use the settings of the caller workflow or
+`.github/content-checks.yml`: the same base ref, so it judges
+only the lines this PR adds, and the page as it stands. A
+whole-tree run, or a run on a copy you edited, answers a
+different question and is a hint only. Do not report its output
+as a finding, and do not call an exemption comment (such as
+`check-term-links: allow`) stale because of it: deleting three
+such comments on that advice turned CI red. An exemption is stale
+only when the diff-scoped run says `stale-allow`. When your run
+and the CI job for this commit disagree, the CI job is right
+until you can say which setting differs.
+
 **A page or section locator in a source you cannot open.** Some
 cited books live only in private repositories or behind paywalls,
 so you may not be able to open the page a citation names

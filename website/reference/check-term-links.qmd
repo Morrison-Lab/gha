@@ -136,6 +136,9 @@ Never link its first word alone to the other concept
   line for it to suppress.
   Delete it: an exemption is line-wide, so a dead one also hides the next
   finding that lands on its line.
+  Trust a `stale-allow` from a run with `base-ref` set, as CI runs it.
+  A `whole-tree` run, or one on a copy with the comments removed,
+  can call a comment unneeded that the pull request still needs.
 - **`bare-allow`.**
   An opt-out pragma on a line the pull request adds, with no reason.
   Write `<!-- check-term-links: allow: why this line is exempt -->`,
