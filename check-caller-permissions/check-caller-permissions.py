@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 """Fail when a workflow calls a gha reusable workflow without the permissions it needs,
-or when a public repository's workflow names a self-hosted runner.
+when a public repository's workflow names a self-hosted runner,
+or when a report-main-failure caller's workflow list is wrong.
 
 A nested job cannot request more than its caller grants, so a caller that
 omits a permission the reusable workflow asks for fails at startup
@@ -22,6 +23,9 @@ input a job passes to a reusable workflow, and fails on a self-hosted runner:
 a pull request from a fork can run any code there (gha#1167). A caller copied
 from a private repository brought ``vars.CI_RUNNER`` along that way
 (Morrison-Lab/ai-config#4744).
+
+For a caller of ``report-main-failure.yml`` it compares the listed workflow
+names with the repository's workflows (``watched_workflows.py``, gha#3047).
 
 Environment: CCP_WORKFLOWS_DIR (default .github/workflows), CCP_FAIL (default
 true), CCP_PUBLIC (true when the repository is public), CCP_GHA_DIR (a local gha checkout to read callees from instead of
@@ -48,7 +52,7 @@ import urllib.request
 import zlib
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows" / "scripts"
-sys.path.insert(0, str(_SCRIPTS))
+sys.path[:0] = [str(_SCRIPTS), str(pathlib.Path(__file__).resolve().parent)]
 
 from audit_callee_permissions import (  # noqa: E402
     LEVELS,
@@ -58,6 +62,7 @@ from audit_callee_permissions import (  # noqa: E402
     normalize_permissions_block,
     union_of_job_grants,
 )
+from watched_workflows import CALLEE as REPORTER, check_watch_list  # noqa: E402
 from workflow_discovery import Discovery, Unparsable, require_workflows  # noqa: E402
 
 USES_RE = re.compile(
@@ -223,6 +228,27 @@ def check_workflow(path: pathlib.Path, gha_dir: str | None):
                 yield "ok", where
 
 
+def calls_reporter(doc: dict) -> bool:
+    """Whether a workflow has a job that calls gha's report-main-failure.yml."""
+    jobs = doc.get("jobs")
+    for job in (jobs if isinstance(jobs, dict) else {}).values():
+        uses = job.get("uses") if isinstance(job, dict) else None
+        match = USES_RE.match(uses) if isinstance(uses, str) else None
+        if match and match["name"] == REPORTER:
+            return True
+    return False
+
+
+def check_watch_lists(paths: list[pathlib.Path]) -> list[str]:
+    """Return an error line for each mistake in a report-main-failure caller's list."""
+    docs = {str(path): load_yaml_str(path.read_text(), str(path)) for path in paths}
+    lines = []
+    for path in paths:
+        if calls_reporter(docs[str(path)]):
+            lines += check_watch_list(str(path), path.read_text(), docs)
+    return lines
+
+
 def main() -> int:
     workflows_dir = pathlib.Path(os.environ.get("CCP_WORKFLOWS_DIR", ".github/workflows"))
     fail = os.environ.get("CCP_FAIL", "true").lower() in ("true", "1", "yes")
@@ -236,7 +262,11 @@ def main() -> int:
             "and not at the refs the callers pin. The result may not match what runs."
         )
     try:
-        for path in require_workflows(workflows_dir):
+        paths = require_workflows(workflows_dir)
+        watch = check_watch_lists(paths)
+        for line in watch:
+            print(f"::error::{line}", file=sys.stderr)
+        for path in paths:
             for line in check_runners(path) if public else ():
                 runners += 1
                 print(f"::error::{line}", file=sys.stderr)
@@ -259,7 +289,8 @@ def main() -> int:
         f"Self-hosted runners named: {runners}." if public
         else "Runner labels not checked: the repository is not known to be public."
     )
-    return 1 if (counts["missing"] or runners) and fail else 0
+    print(f"Mistakes in a report-main-failure workflow list: {len(watch)}.")
+    return 1 if (counts["missing"] or runners or watch) and fail else 0
 
 
 if __name__ == "__main__":
