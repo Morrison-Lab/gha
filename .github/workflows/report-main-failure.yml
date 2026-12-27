@@ -7,7 +7,8 @@ name: Report main failure (reusable)
 #   themselves on every merge, and a cancel is not a regression.
 # - A first attempt whose failed jobs all look like infrastructure (the job
 #   failed before its first real step, or no step failed at all, as when a
-#   runner is lost) is re-run once, and nothing is filed.
+#   runner is lost, or its cluster job never ran normally) is re-run once,
+#   and nothing is filed.
 # - Any other failure, or a second infrastructure-looking failure, files an
 #   issue titled `Main CI failing: <workflow>`, or comments on the one already
 #   open, through the `open-failure-issue` composite. A second
@@ -49,19 +50,32 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
+          # What `condor-batch` prints when the cluster gave it no result.
+          cluster_error='##[error]not running the steps on the runner (the cluster job did not run normally)'
           # A failed job is infrastructure-looking when its first failed step
           # is set-up or checkout, or when no step failed at all (runner lost,
-          # job cancelled by its timeout).
-          # One `true` or `false` line per failed job, from every page: `--jq`
-          # runs once per page, so the verdict is reduced here, not in jq.
-          verdicts="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" --paginate \
+          # job cancelled by its timeout), or when its log says that its
+          # cluster job did not run (gha#3073).
+          # One line per failed job, from every page: `true`, or the id of a
+          # job whose log decides. `--jq` runs once per page, so the verdict is
+          # reduced here, not in jq.
+          jobs="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" --paginate \
             --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")
               | ([.steps[] | select(.conclusion == "failure")] | first) as $s
-              | ($s == null) or ($s.name | test("^(Set up job|Run actions/checkout|Checkout)"; "i"))')"
+              | if ($s == null) or ($s.name | test("^(Set up job|Run actions/checkout|Checkout)"; "i"))
+                then "true" else .id end')"
           infra=false
-          if [ -n "$verdicts" ] && ! grep -qx false <<< "$verdicts"; then
-            infra=true
-          fi
+          [ -z "$jobs" ] || infra=true
+          for job in $jobs; do
+            [ "$job" != true ] || continue
+            # `##[error]` marks the message itself: the log also prints the
+            # step's script. A log that cannot be read leaves a real failure.
+            log="$(gh api "repos/${GH_REPO}/actions/jobs/${job}/logs")" || log=""
+            if ! grep -qF "$cluster_error" <<< "$log"; then
+              infra=false
+              break
+            fi
+          done
           echo "infra=${infra}" >> "$GITHUB_OUTPUT"
           echo "Failed jobs all look like infrastructure: ${infra}"
 
