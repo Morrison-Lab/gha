@@ -6245,6 +6245,15 @@ jobs:
           set -euo pipefail
           npm install --silent --no-audit --no-fund --prefix "${RUNNER_TEMP}/pw" playwright-core@1.66.0
           NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_highlight_clicks.mjs
+      # A site's build does not run the script, so test it here on what the sites
+      # publish, before the shared-file sync sends a change to all of them (gha#3009).
+      - name: Draw every site's published graph in a browser
+        shell: bash
+        env:
+          DG_BROWSER_CHANNEL: chrome
+        run: |
+          set -euo pipefail
+          NODE_PATH="${RUNNER_TEMP}/pw/node_modules" node --test build-dependency-graph/tests/test_published_graphs.mjs
       - name: Generate a fixture site
         shell: bash
         run: |
