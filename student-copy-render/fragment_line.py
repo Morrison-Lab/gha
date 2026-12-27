@@ -22,18 +22,37 @@ RENDER_ONE = (
     '[ "$rc" = 0 ]; }}; export -f render_one; '
 )
 
+# Starting Quarto costs about 3 s of processor time against about 0.5 s to render one question (gha#2826),
+# so `batch-size` above 1 gives each `quarto render` several questions, with the limit scaled to their number.
+# Quarto stops at the first bad file, so a batch that fails renders its questions again one at a time,
+# and render_one names the one that failed.
+RENDER_BATCH = (
+    'render_batch() {{ if [ "$#" = 1 ]; then render_one "$1"; return; fi; local rc=0 group f bad=0; '
+    'timeout -k 30 "$(( {minutes} * $# ))m" quarto render "$@" --to html & group=$!; '
+    'wait "$group" || rc=$?; kill -KILL -- "-$group" 2>/dev/null || true; '
+    '[ "$rc" = 0 ] && return 0; '
+    'echo "A batch of $# questions failed (exit $rc), so each renders alone to name the one that failed."; '
+    'for f in "$@"; do render_one "$f" || bad=1; done; [ "$bad" = 0 ]; }}; export -f render_batch; '
+)
 
-def fragment_line(fragments: str, glob: str, parallel: int, minutes: int) -> str:
+
+def fragment_line(fragments: str, glob: str, parallel: int, minutes: int, batch: int = 1) -> str:
     if fragments == "all":
         if not GLOB_RE.fullmatch(glob) or glob.startswith(("/", "-")) or any(c.startswith(".") for c in glob.split("/")):
             fail(f"fragment-glob must be a relative path inside the checkout of letters, digits and _ . / * ? [ ] ! -, not {glob!r}")
         listing = f"ls -1d -- {glob}"
     else:
         listing = f"cat -- {list_path('fragments', fragments)}"
+    helpers = RENDER_ONE.format(minutes=minutes)
+    if batch == 1:
+        rest = f'xargs -r -d "\\n" -P {parallel} -I{{}} bash -c \'render_one "$1"\' _ {{}}'
+    else:
+        helpers += RENDER_BATCH.format(minutes=minutes)
+        rest = f'xargs -r -d "\\n" -n {batch} -P {parallel} bash -c \'render_batch "$@"\' _'
     return (
         read_names(listing, "question")
         + 'if [ -z "$files" ]; then echo "No questions to render on their own."; else '
-        + RENDER_ONE.format(minutes=minutes)
+        + helpers
         + "first=${files%%$'\\n'*}; render_one \"$first\"; "
-        + f'printf "%s" "$files" | tail -n +2 | xargs -r -d "\\n" -P {parallel} -I{{}} bash -c \'render_one "$1"\' _ {{}}; fi'
+        + f'printf "%s" "$files" | tail -n +2 | {rest}; fi'
     )

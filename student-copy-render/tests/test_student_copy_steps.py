@@ -101,6 +101,7 @@ def test_a_question_that_fails_or_hangs_is_named(checkout: Path) -> None:
     ({"SC_CHECK": ""}, "check is required"), ({"SC_CHECK": "a\nb"}, "one line"),
     ({"SC_PARALLEL": "0"}, "parallel"), ({"SC_PARALLEL": "x"}, "parallel"), ({"SC_PARALLEL": "\u00b2"}, "parallel"), ({"SC_PARALLEL": "10000"}, "1 to 9999"),
     ({"SC_FRAGMENT_MINUTES": "0"}, "fragment-minutes"), ({"SC_FRAGMENT_MINUTES": "2.5"}, "fragment-minutes"),
+    ({"SC_BATCH_SIZE": "0"}, "batch-size"), ({"SC_BATCH_SIZE": "-2"}, "batch-size"),
     ({"SC_DOCUMENTS": "/etc/list"}, "relative path"), ({"SC_FRAGMENTS": "../list"}, "relative path"),
     ({"SC_FRAGMENT_GLOB": "a;rm -rf b"}, "fragment-glob"), ({"SC_FRAGMENT_GLOB": "../../*"}, "fragment-glob"),
     ({"SC_FRAGMENT_GLOB": "-la"}, "fragment-glob"), ({"SC_FRAGMENTS": "-n"}, "relative path"), ({"SC_DOCUMENTS": ""}, "relative path"),
@@ -118,6 +119,7 @@ def test_action_defaults_match_the_script() -> None:
     assert '"SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd"' in source
     assert "default: '4'" in action and '"SC_PARALLEL", "4"' in source
     assert "default: '20'" in action and '"SC_FRAGMENT_MINUTES", "20"' in source
+    assert "default: '1'" in action and '"SC_BATCH_SIZE", "1"' in source
 
 
 def failing_quarto(checkout: Path, word: str) -> None:
@@ -139,6 +141,39 @@ def test_any_question_that_fails_fails_the_line(checkout: Path, fragment: str) -
     rc, calls = run_line(checkout, steps(checkout)[2])
     assert rc != 0
     assert f"render {fragment} --to html" in calls
+
+
+def test_batch_size_gives_each_render_several_questions(checkout: Path) -> None:
+    # gha#2826: the first question still renders alone, then the rest go in batches, files before --to html.
+    extra = [f"exercises/sets/_exr-{n}.qmd" for n in ("d", "e", "f")]
+    for name in extra:
+        (checkout / name).write_text("x\n")
+    line = steps(checkout, SC_BATCH_SIZE="2", SC_PARALLEL="1")[2]
+    rc, calls = run_line(checkout, line)
+    assert rc == 0 and calls[0] == f"render {FRAGMENTS[0]} --to html"
+    rest = sorted([*FRAGMENTS[1:], *extra])
+    assert calls[1:] == [f"render {rest[0]} {rest[1]} --to html", f"render {rest[2]} {rest[3]} --to html",
+                         f"render {rest[4]} --to html"]
+    assert steps(checkout)[2] == steps(checkout, SC_BATCH_SIZE="1")[2] and "render_batch" not in steps(checkout)[2]
+
+
+def test_a_failed_batch_names_its_failing_question(checkout: Path) -> None:
+    failing_quarto(checkout, "_exr-c")
+    env = {"PATH": f"{checkout / 'bin'}:{os.environ['PATH']}", "QUARTO_LOG": str(checkout / "quarto.log"), "LC_ALL": "C"}
+    result = subprocess.run(["bash", "-c", steps(checkout, SC_BATCH_SIZE="5")[2]], cwd=checkout, env=env,
+                            capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    assert "A batch of 2 questions failed (exit 3)" in result.stdout
+    assert f"::error::{FRAGMENTS[2]} failed to render (exit 3)." in result.stdout
+    assert f"::error::{FRAGMENTS[1]}" not in result.stdout
+    calls = (checkout / "quarto.log").read_text().splitlines()
+    assert calls[1:] == [f"render {FRAGMENTS[1]} {FRAGMENTS[2]} --to html",
+                         f"render {FRAGMENTS[1]} --to html", f"render {FRAGMENTS[2]} --to html"]
+
+
+def test_a_batch_time_limit_scales_with_its_size(checkout: Path) -> None:
+    line = steps(checkout, SC_BATCH_SIZE="3", SC_FRAGMENT_MINUTES="7")[2]
+    assert '"$(( 7 * $# ))m" quarto render "$@"' in line
 
 
 def test_a_document_that_fails_fails_the_line(checkout: Path) -> None:
