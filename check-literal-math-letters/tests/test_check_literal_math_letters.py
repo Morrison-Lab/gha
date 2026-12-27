@@ -610,7 +610,13 @@ def test_load_deprecated_reads_the_use_instruction(tmp_path):
 
 def test_load_deprecated_missing_file_yields_no_rules(tmp_path, capsys):
     assert lml.load_deprecated(str(tmp_path / "absent.tsv")) == {}
-    assert "Could not read" in capsys.readouterr().out
+    assert "::warning::Could not read" in capsys.readouterr().out
+
+
+def test_load_deprecated_default_file_may_be_missing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert lml.load_deprecated(lml.DEFAULT_DEPRECATED_FILE) == {}
+    assert "::warning::" not in capsys.readouterr().out
 
 
 def test_cross_mark_counter_example_is_skipped_but_check_mark_line_is_flagged():
@@ -950,6 +956,29 @@ def _macros_run(tmp_path, monkeypatch, capsys, line, **env):
     for table in (lml.LETTER_MACROS, lml.OPERATOR_MACROS, lml.MEANINGS, lml.OPERATORS):
         table.clear()
     return code, capsys.readouterr().out
+
+
+def test_deprecated_macros_are_flagged_by_default(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(lml, "DEPRECATED", {})
+    monkeypatch.delenv("LML_DEPRECATED_FILES", raising=False)
+    code, out = _macros_run(tmp_path, monkeypatch, capsys, r"Take $\oldvar$.")
+    assert code == 1
+    assert r"\oldvar is deprecated -> \predvar" in out
+
+
+def test_empty_deprecated_files_turns_the_rule_off(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(lml, "DEPRECATED", {})
+    code, _ = _macros_run(
+        tmp_path, monkeypatch, capsys, r"Take $\oldvar$.", LML_DEPRECATED_FILES="")
+    assert code == 0
+
+
+def test_the_action_and_workflow_default_to_the_script_s_file():
+    root = Path(lml.__file__).resolve().parent.parent
+    for rel in ("check-literal-math-letters/action.yml",
+                ".github/workflows/check-literal-math-letters.yml"):
+        text = (root / rel).read_text(encoding="utf-8")
+        assert f"default: '{lml.DEFAULT_DEPRECATED_FILE}'" in text
 
 
 def test_the_message_lists_the_macros_that_print_the_letter(tmp_path, monkeypatch, capsys):

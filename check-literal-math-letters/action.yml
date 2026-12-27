@@ -60,11 +60,11 @@ inputs:
     default: 'all'
   deprecated-files:
     description: >-
-      Space-separated paths of tab-separated interpretation files (for
-      example `latex-macros/interpretations.tsv`). A row whose description
-      says `deprecated, use \x` marks that macro as deprecated, and a use of
-      it on an added line is flagged in either mode. Empty skips the rule.
-    default: ''
+      Space-separated paths of tab-separated interpretation files. A row whose
+      description says `deprecated, use \x` marks that macro as deprecated,
+      and a use of it on an added line is flagged in either mode. The default file may be
+      missing; any other missing file is a warning. Empty skips the rule.
+    default: 'latex-macros/interpretations.tsv'
   letters:
     description: >-
       Space-separated letters or Greek commands (for example `J` or

@@ -262,6 +262,9 @@ ONLY_LETTERS: Set[str] = set()
 # name (no backslash) -> replacement (with backslash). Loaded from
 # LML_DEPRECATED_FILES; a use of one is flagged in either mode.
 DEPRECATED: Dict[str, str] = {}
+# The file read when a caller names none. A repository without it has no macro
+# library, so its absence is a log line and not a warning.
+DEFAULT_DEPRECATED_FILE = "latex-macros/interpretations.tsv"
 DEPRECATED_RE = re.compile(r"deprecated,\s*use\s+(\\[A-Za-z]+)")
 
 # Generic notation wrappers (``\vecf``, ``\vec``): macros that only mark a
@@ -448,8 +451,8 @@ def load_deprecated(path: str) -> Dict[str, str]:
 
     A row reads ``\\name<TAB>description``; a description containing
     ``deprecated, use \\other`` marks ``name`` as deprecated in favor of
-    ``\\other``. A missing file is reported and yields no rules, so the rest
-    of the check still runs.
+    ``\\other``. A missing file yields no rules, so the rest of the check still
+    runs. It is a warning, except for the default file.
     """
     found: Dict[str, str] = {}
     try:
@@ -460,7 +463,8 @@ def load_deprecated(path: str) -> Dict[str, str]:
                 if name.startswith("\\") and match:
                     found[name[1:].strip()] = match.group(1)
     except OSError:
-        print(f"::warning::Could not read the deprecated-macro file '{path}'; "
+        level = "" if path == DEFAULT_DEPRECATED_FILE else "::warning::"
+        print(f"{level}Could not read the deprecated-macro file '{path}'; "
               f"skipping the deprecated-alias rule.")
     return found
 
@@ -950,7 +954,7 @@ def main() -> int:
         print(f"::error::LML_MODE must be 'all' or 'known', not '{mode}'.")
         return 2
     KNOWN_ONLY = mode == "known"
-    for path in os.environ.get("LML_DEPRECATED_FILES", "").split():
+    for path in os.environ.get("LML_DEPRECATED_FILES", DEFAULT_DEPRECATED_FILE).split():
         DEPRECATED.update(load_deprecated(path))
     WRAPPERS.clear()
     WRAPPERS.update(w.lstrip("\\") for w in os.environ.get("LML_WRAPPERS", "").split())
