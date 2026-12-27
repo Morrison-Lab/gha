@@ -35,9 +35,9 @@ A source is credited when a changed content file (one the diff adds a line to,
 matched by ``CSRC_GLOBS``) or a tracked bibliography file (``CSRC_BIB_GLOBS``)
 holds, case-insensitively:
 
-- for a URL: the URL without its fragment, its host, its registrable domain (such as
-  ``stanford.edu``), a DOI in its path, or a path word mixing letters and
-  digits (such as ``cs103``) as a whole word. On a host that serves many
+- for a URL: the URL without its fragment, its host, its registrable domain
+  (such as ``stanford.edu``), a DOI in its path, or a path word mixing letters
+  and digits (such as ``cs103``) as a whole word. On a host that serves many
   works (``github.com``, ``wikipedia.org``, ``doi.org`` and the like) the
   domain credits nothing: the host and the first two path segments do. On a
   hosting domain whose subdomain is the work's own (``github.io``,
@@ -108,6 +108,8 @@ DANGLING_CREDIT_RE = re.compile(
 WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9&'’-]*")
 NAME_WINDOW = 8
 # An abbreviated or full Git commit id ("based on main (88f837b)") names no source.
+# Git prints ids in lowercase, so an uppercase code such as "AB12345" can still
+# name one.
 COMMIT_ID_RE = re.compile(r"(?=[0-9a-f]*\d)[0-9a-f]{7,40}")
 STOPWORDS = {
     "the", "this", "that", "these", "those", "and", "for", "with", "from",
