@@ -4133,6 +4133,68 @@ jobs:
             exit 1
           fi
           echo "check-slide-overflow reported the tall slide and the eight wide slides and passed against the baseline."
+  # check-pdf-margins is new, so it is exercised through the local composite
+  # until the v3 slide. The fixture has one handout that fits its page and one
+  # with a line that the right edge cuts off. A blocking run must report exactly
+  # that line, and a run with the fixture as its own baseline must pass, which
+  # proves the baseline input arrives.
+  pdf-margins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Generate the fixture site
+        shell: bash
+        run: python3 check-pdf-margins/tests/make_fixture.py _ci-pdf-fixture
+      - name: Check PDF margins (expect failure)
+        id: check
+        continue-on-error: true
+        uses: ./check-pdf-margins
+        with:
+          site-dir: _ci-pdf-fixture
+          fail: 'true'
+      - name: Assert that the report names the page
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '.quiet == false and (.body | contains("`cut-off-handout.pdf`, page 2 | right |"))' \
+            "$RUNNER_TEMP/pdf-margins.json"
+      - name: Check PDF margins against itself as baseline (expect success)
+        id: check-baseline
+        continue-on-error: true
+        uses: ./check-pdf-margins
+        with:
+          site-dir: _ci-pdf-fixture
+          baseline-dir: _ci-pdf-fixture
+          fail: 'true'
+      - name: Assert the outcome of each run
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+          COUNT: ${{ steps.check.outputs.count }}
+          BASELINE: ${{ steps.check-baseline.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "1" ]; then
+            echo "::error::check-pdf-margins should have reported the one cut-off line (outcome=$OUTCOME, count=$COUNT)"
+            exit 1
+          fi
+          if [ "$BASELINE" != "success" ]; then
+            echo "::error::check-pdf-margins should have passed with the fixture as its own baseline (outcome=$BASELINE)"
+            exit 1
+          fi
+          echo "check-pdf-margins reported the cut-off line and passed against the baseline."
+      # The action has installed poppler by now, which the tests need.
+      - name: Run the unit tests
+        shell: bash
+        env:
+          PDFM_REQUIRE_POPPLER: '1'
+        run: |
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-pdf-margins/tests/ -q
   # check-accessibility is new, so it is exercised through the local composite
   # until the v3 slide. The fixture has one clean page, one page with an image
   # missing its alt text, and a deck and a site_libs page that would fail but

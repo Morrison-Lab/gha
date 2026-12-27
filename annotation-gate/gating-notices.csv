@@ -29,6 +29,7 @@ annotation-gate/annotation_gate.py,Annotation gate deferred,"the gate skips its 
 check-accessibility/check_accessibility.mjs,its baseline could not be loaded,a page was not checked
 check-derivations/check_derivations.py,no *.derivations.yml sidecar found,the caller runs a check that has nothing to check
 check-outtakes-duplicates/check-outtakes-duplicates.py,"else ""::notice::""","the caller gives no base-ref, so nothing was checked"
+check-pdf-margins/check_pdf_margins.py,The published copy of this PDF could not be read,a handout was not compared
 check-slide-overflow/check_slide_overflow.mjs,its baseline could not be measured,a deck was not checked
 content-checks/run-content-checks.py,turned off by the config,only a run that names its checks by hand prints it
 download-cache/cached-download.sh,Could not write $GHA_RELEASE_CACHE_DIR,the runner's cache folder is broken

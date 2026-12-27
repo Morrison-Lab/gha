@@ -1,0 +1,31 @@
+# Copy to .github/workflows/check-pdf-margins.yml in your repo.
+# Part of the PR-preview family, beside preview.yml, preview-deploy.yml and
+# check-slide-overflow.yml: triggered when the build workflow finishes, it
+# downloads the build artifact, reads every PDF handout in it, and comments on
+# the pull request with the lines that the edge of a page newly cuts off.
+#
+# The preview must hold the handouts, or there is nothing to check: with a
+# `render-profile` that leaves PDF out, set `per-file-formats: pdf` in the
+# build workflow.
+#
+# NOTE: the `workflows:` value below MUST match the `name:` of your build
+# workflow (examples/preview.yml). `workflow_run` triggers only fire when this
+# file lives on the default branch.
+name: Check PDF Margins
+
+on:
+  workflow_run:
+    workflows: ["Quarto Preview Build"]
+    types: [completed]
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      actions: read  # download the build artifact
+      pull-requests: write  # comment the findings
+    uses: Morrison-Lab/gha/.github/workflows/check-pdf-margins.yml@v3
+    # with:
+    #   fail: true   # fail the run when a line is reported (default: warn)
+    #   baseline-branch: ''   # report every cut-off line, not only new ones
+    #   comment: false   # do not comment on the pull request

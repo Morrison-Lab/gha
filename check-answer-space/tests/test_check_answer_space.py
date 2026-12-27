@@ -17,6 +17,9 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "check-common" / "tests"))
+from pdf_fixture import HEIGHT, write_pdf  # noqa: E402
+
 SPEC = importlib.util.spec_from_file_location("check_answer_space", HERE.parent / "check_answer_space.py")
 cas = importlib.util.module_from_spec(SPEC)
 sys.modules["check_answer_space"] = cas
@@ -29,8 +32,6 @@ pytestmark = pytest.mark.skipif(
     and not os.environ.get("CAS_REQUIRE_POPPLER"),
     reason="needs poppler's pdftotext and pdftoppm",
 )
-
-HEIGHT = 792
 
 
 def text(y: float, words: str, size: float = 11) -> str:
@@ -46,34 +47,6 @@ def box(y: float, h: float) -> str:
 
 def footer(n: int) -> str:
     return f"BT /F1 10 Tf 300 {HEIGHT - 740 - 10} Td ({n}) Tj ET"
-
-
-def write_pdf(path: Path, pages: list[list[str]]) -> Path:
-    """Write a PDF with one content stream per page."""
-    objects = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
-    kids = []
-    for ops in pages:
-        stream = "\n".join(ops).encode()
-        objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream.decode()}\nendstream")
-        content = len(objects)
-        objects.append(
-            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 {HEIGHT}] "
-            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {content} 0 R >>"
-        )
-        kids.append(f"{len(objects)} 0 R")
-    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += f"{number} 0 obj\n{body}\nendobj\n".encode()
-    xref = len(out)
-    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
-    for offset in offsets:
-        out += f"{offset:010d} 00000 n \n".encode()
-    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
-    path.write_bytes(bytes(out))
-    return path
 
 
 def pair(tmp_path: Path, student: list[list[str]], key: list[list[str]]) -> tuple[Path, Path]:
