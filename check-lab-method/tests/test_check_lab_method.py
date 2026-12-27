@@ -48,7 +48,11 @@ def findings_of(text: str, table=None, keep=None):
     ("Fitting a model", []),
     ("Lab 3: Bootstrap", ["bootstrap"]),
     ("Introduction", []),
-    ("[Cross-validation](cv.qmd) {#sec-cv}", ["cross", "validation"]),
+    ("[Cross-validation](cv.qmd) {#sec-cv}", ["cross", "validation", "crossvalidation"]),
+    ("K-means <!-- check-and-in-titles: allow: moved --> {#sec-k}", ["mean", "kmean"]),
+    ("Fitting SVMs and $\\hat{\\beta}$", ["svm"]),
+    ("Before you begin", []),
+    ("Look at the packages", []),
 ])
 def test_content_words(heading, words):
     assert clm.content_words(clm.heading_text(heading), STOP) == words
@@ -124,6 +128,66 @@ def test_a_section_does_not_borrow_its_next_sibling_exercise():
     text = ("## Bootstrap\n\n::: {#exr-a}\nPlot it.\n:::\n\n"
             "## Permutation tests\n\n::: {#exr-b}\nUse the bootstrap and a permutation test.\n:::\n")
     assert [f.heading for f in findings_of(text)] == ["Bootstrap"]
+
+
+TITLED = ("## Discriminant analysis\n\n"
+          "::: {#exr-fit}\n#### Confusion matrix\n\nFit a discriminant analysis model.\n:::\n\n"
+          "::: {#exr-roc}\n#### ROC curve\n\nDraw the curve.\n:::\n")
+
+
+def test_a_hyphenated_heading_matches_its_joined_function_name():
+    text = "## K-means\n\n::: {#exr-a}\nRun `kmeans(x, 3)`.\n:::\n"
+    assert findings_of(text) == []
+
+
+def test_an_exercise_title_is_not_a_section_heading():
+    assert [f.heading for f in findings_of(TITLED)] == []
+
+
+def test_an_exercise_title_counts_as_exercise_text():
+    text = "## Bootstrap\n\n::: {#exr-a}\n### The bootstrap\n\nDraw samples.\n:::\n"
+    assert findings_of(text) == []
+
+
+def test_a_same_level_exercise_title_does_not_cut_the_section():
+    text = "## Bootstrap\n\n::: {#exr-a}\n## Load\n:::\n\n::: {#exr-b}\nUse the bootstrap.\n:::\n"
+    assert findings_of(text) == []
+
+
+def test_a_callout_title_is_not_a_section():
+    text = ("## Bootstrap\n\n::: {.callout-tip}\n## Random seeds\nSet one.\n:::\n\n"
+            "::: {#exr-a}\nUse the bootstrap.\n:::\n")
+    assert findings_of(text) == []
+
+
+def test_a_section_does_not_borrow_a_sibling_that_names_no_method():
+    text = ("## Bootstrap\n\n::: {#exr-a}\nPlot it.\n:::\n\n"
+            "## Setup\n\n::: {#exr-b}\nUse the bootstrap.\n:::\n")
+    assert [f.heading for f in findings_of(text)] == ["Bootstrap"]
+
+
+def test_an_umbrella_heading_defers_to_its_subsections():
+    text = ("## Classification\n\n### LDA\n\n::: {#exr-a}\nCall `lda()`.\n:::\n\n"
+            "### KNN\n\n::: {#exr-b}\nCall `knn()`.\n:::\n")
+    assert findings_of(text) == []
+
+
+def test_front_matter_and_commented_out_content_are_not_read(tmp_path):
+    page = tmp_path / "a-lab.qmd"
+    page.write_text("---\n# shared slides settings\ntitle: x\n---\n\n"
+                    "<!--\n## Bootstrap\n\n::: {#exr-a}\nPlot.\n:::\n-->\n\n"
+                    "::: {#exr-b}\nPlot.\n:::\n")
+    flat = list(clm.flatten(str(page), []))
+    assert findings_of("\n".join(line.text for line in flat)) == []
+
+
+def test_a_root_relative_include_is_followed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "ch").mkdir()
+    (tmp_path / "ch" / "_e.qmd").write_text("::: {#exr-a}\nPlot.\n:::\n")
+    (tmp_path / "ch" / "a-lab.qmd").write_text("## Bootstrap\n\n{{< include /ch/_e.qmd >}}\n")
+    flat = list(clm.flatten("ch/a-lab.qmd", []))
+    assert [f.heading for f in findings_of("\n".join(line.text for line in flat))] == ["Bootstrap"]
 
 
 def test_a_nested_div_inside_an_exercise_stays_in_it():
@@ -284,6 +348,12 @@ def test_stopwords_input_reaches_the_script(repo, monkeypatch, capsys):
     code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
                          CLM_FAIL="true", CLM_STOPWORDS="discriminant")
     assert code == 0 and "1 section(s)" in out
+
+
+def test_pages_input_reaches_the_script(repo, monkeypatch, capsys):
+    code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
+                         CLM_FAIL="true", CLM_PAGES="*-handout.qmd")
+    assert code == 0 and "0 lab page(s)" in out
 
 
 def test_prefixes_input_reaches_the_script(repo, monkeypatch, capsys):

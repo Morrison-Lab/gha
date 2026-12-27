@@ -16,16 +16,20 @@ A lab page is a tracked file that the `pages` pathspecs match
 Its content is the page with each `{{< include >}}` expanded in place,
 transitively,
 so a section split across subfiles reads as one.
-An include target resolves against the lab page's directory,
-and then against the including file's directory.
+An include target resolves as Quarto resolves it: against the lab page's directory
+or an ancestor, and from the repository root when it starts with `/`.
 An escaped include (`{{</* include ... */>}}`) is not followed.
 
 ## What the check reads
 
 A section runs from a heading to the next heading of the same or a higher level,
 so a heading's section holds its subsections.
+A subsection that names a method answers for its own exercises,
+so "Classification" is not flagged
+when its "LDA" and "KNN" subsections each use their method.
 Its exercises are the divs whose id has one of the `prefixes` (default `exr`),
-with the code chunks inside them.
+with the code chunks and the title heading inside them.
+Front matter and HTML comments are not read.
 
 The heading names a method through its content words:
 the words left once the stop words are dropped.
@@ -44,19 +48,18 @@ from a word of five letters or more,
 so "clustering" matches "cluster" and "regression" matches "regress".
 Code counts, so `lda(` and `fit_lda` match a heading about LDA.
 
-## What it misses
+## What it gets wrong
 
-The mapping from a heading to a method is a heuristic,
-so the check prefers a miss to a wrong warning:
+The mapping from a heading to a method is a heuristic, with two failure modes:
 
-- a function whose name shares no word with the heading,
+- a wrong warning, when a function's name shares no word with the heading,
   such as `prcomp` under "Principal components";
-- a heading word common enough to appear in any exercise.
+- a miss, when a heading word is common enough to appear in any exercise.
 
-The first kind raises a wrong warning, since the section does use its method.
 Name the method's other words in `terms`,
 one `phrase: term, term` line per heading,
-as in `principal component: prcomp, pca`.
+as in `principal component: prcomp, pca`,
+to remove the first kind.
 
 A section is exempt when its heading line,
 or one of the three lines after it,
@@ -72,8 +75,9 @@ is added by a pull request is reported,
 so the sections that already miss their method are not reflagged on every PR.
 A moved line is not new.
 
-With no `base-ref`, or when the diff cannot be computed,
-the check skips with a warning instead of scanning the whole tree.
+With no `base-ref`, the check skips and says so in the log,
+and when the diff cannot be computed, it skips with a warning,
+instead of scanning the whole tree.
 Set `whole-tree: true` to scan every lab page on purpose,
 which lists the sections that miss their method.
 Every run prints how many lab pages, files, and sections it examined.

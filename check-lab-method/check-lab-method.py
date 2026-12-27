@@ -13,9 +13,9 @@ place. A section runs from a heading to the next heading of the same or a
 higher level; its exercises are the divs whose id has a CLM_PREFIXES prefix.
 The heading's content words (what is left after the stop words) name the
 method, and a word matches when an exercise holds a word that starts like it
-(see stem()). CLM_TERMS adds other names for a heading's method. Prefer a
-miss to a wrong warning: the mapping is a heuristic, so the check is
-warn-only and diff-scoped, and skips instead of scanning the whole tree.
+(see stem()). CLM_TERMS adds other names for a heading's method. The
+mapping is a heuristic, so the check is warn-only and diff-scoped, and
+skips instead of scanning the whole tree.
 The reference page, website/reference/check-lab-method.qmd, has the rules.
 
 Configuration (environment variables, set by the composite action):
@@ -47,6 +47,7 @@ for _stream in (sys.stdout, sys.stderr):
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import includes  # noqa: E402
 
 DEFAULT_PAGES = "*-lab.qmd"
 DEFAULT_PREFIXES = "exr"
@@ -56,6 +57,10 @@ _DEFAULT_FAIL = False
 # come before a method, and the verbs of working with any model.
 STOPWORDS = frozenset("""
 the and for with from into onto over under about using use used via vs per
+what how why when where which who your you our we this that these those it its
+are can will should look before begin beginning get got need needs next step steps
+package packages library libraries task tasks part parts section sections question
+questions
 lab labs exercise exercises practice review recap setup set up intro introduction
 overview basics basic getting started summary summaries wrap
 data dataset datasets load loading read reading import importing explore
@@ -78,7 +83,9 @@ OPENER_RE = re.compile(r"^\s*:{3,}\s*(\{|[A-Za-z])")
 CLOSER_RE = re.compile(r"^\s*:{3,}\s*$")
 EXEMPT_RE = re.compile(r"<!--\s*lab-method-ok:\s*(?!-->)\S")
 EXEMPT_REACH = 3
-WORD_RE = re.compile(r"[a-z][a-z0-9]*")
+WORD_RE = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+COMMENT_RE = re.compile(r"<!--.*?-->")
+MATH_RE = re.compile(r"\$[^$]*\$")
 
 
 class Line(NamedTuple):
@@ -115,23 +122,40 @@ class Report(NamedTuple):
     skipped: bool
 
 
-def resolve(target: str, page: str, including: str) -> Optional[str]:
+def resolve(target: str, including: str) -> Optional[str]:
     """The repository path an include target names, or None."""
-    for base in (os.path.dirname(page), os.path.dirname(including)):
-        cand = os.path.normpath(os.path.join(base, target))
-        if os.path.isfile(cand):
-            return cand
-    return None
+    cand = includes.resolve_include(including, target)
+    return cand if os.path.isfile(cand) else None
 
 
-def flatten(path: str, page: str, ignores: list, stack: Tuple[str, ...] = ()
+def front_matter_end(lines: List[str]) -> int:
+    """How many leading lines are YAML front matter, which holds no heading."""
+    if not lines or lines[0].strip() != "---":
+        return 0
+    end = next((k for k in range(1, len(lines)) if lines[k].strip() in ("---", "...")), None)
+    return 0 if end is None else end + 1
+
+
+def flatten(path: str, ignores: list, stack: Tuple[str, ...] = ()
             ) -> Iterator[Line]:
-    """The lines of a file with each include expanded in place."""
+    """The lines of a file with each include expanded in place.
+
+    Front matter is skipped, and a line inside a multi-line HTML comment is
+    blanked, since neither renders.
+    """
     lines = diffscope.read_lines(path)
     if lines is None or diffscope.ignored(path, ignores):
         return
     fence: Optional[str] = None
+    in_comment = False
+    skip = front_matter_end(lines)
     for n, text in enumerate(lines, 1):
+        if n <= skip:
+            continue
+        if in_comment:
+            in_comment = "-->" not in text
+            yield Line(path, n, "")
+            continue
         m = FENCE_RE.match(text)
         if fence is not None:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) \
@@ -143,10 +167,14 @@ def flatten(path: str, page: str, ignores: list, stack: Tuple[str, ...] = ()
             fence = m.group(1)
             yield Line(path, n, text)
             continue
+        if "<!--" in text and "-->" not in text.split("<!--", 1)[1]:
+            in_comment = True
+            yield Line(path, n, "" if text.lstrip().startswith("<!--") else text)
+            continue
         inc = INCLUDE_RE.match(text)
-        child = resolve(inc.group(1), page, path) if inc else None
+        child = resolve(inc.group(1), path) if inc else None
         if child is not None and child not in stack and child != path:
-            yield from flatten(child, page, ignores, stack + (path,))
+            yield from flatten(child, ignores, stack + (path,))
         else:
             yield Line(path, n, text)
 
@@ -158,17 +186,22 @@ def exercise_re(prefixes: List[str]) -> "re.Pattern[str]":
 
 def heading_text(raw: str) -> str:
     """A heading's words: no attribute block, link target, or inline markup."""
-    text = ATTRS_RE.sub("", raw)
-    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    return re.sub(r"[`*_$\\]", " ", text).strip()
+    text = ATTRS_RE.sub("", COMMENT_RE.sub("", raw))
+    text = ATTRS_RE.sub("", text)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", MATH_RE.sub(" ", text))
+    return re.sub(r"[`*_\\]", " ", text).strip()
 
 
 def content_words(heading: str, stop: Set[str]) -> List[str]:
     """The words of a heading that could name a method, in order, once each."""
     seen: List[str] = []
-    for word in WORD_RE.findall(heading.lower()):
-        if len(word) >= 3 and word not in stop and word not in seen:
-            seen.append(word)
+    for token in WORD_RE.findall(heading.lower()):
+        parts = token.split("-")
+        for word in parts + ["".join(parts)] * (len(parts) > 1):
+            if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+                word = word if word in stop else word[:-1]  # "SVMs" -> "svm"
+            if len(word) >= 3 and word not in stop and word not in seen:
+                seen.append(word)
     return seen
 
 
@@ -194,7 +227,8 @@ def parse_terms(raw: str) -> List[Tuple[str, List[str]]]:
     return out
 
 
-def sections_of(flat: List[Line], pattern: "re.Pattern[str]") -> List[Section]:
+def sections_of(flat: List[Line], pattern: "re.Pattern[str]",
+                stop: Set[str]) -> List[Section]:
     """Every heading of the flat page with the exercises inside its section."""
     heads: List[Tuple[int, int, str]] = []   # (index, level, text)
     exercises: List[Exercise] = []
@@ -213,7 +247,7 @@ def sections_of(flat: List[Line], pattern: "re.Pattern[str]") -> List[Section]:
             _record(stack, i)
             continue
         h = HEADING_RE.match(line.text)
-        if h:
+        if h and not stack:
             heads.append((i, len(h.group(1)), heading_text(h.group(2))))
             continue
         if CLOSER_RE.match(line.text) and stack:
@@ -228,10 +262,16 @@ def sections_of(flat: List[Line], pattern: "re.Pattern[str]") -> List[Section]:
             _record(stack, i)
             continue
         _record(stack, i)
+    spans = [(i, next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(flat)))
+             for k, (i, level, _) in enumerate(heads)]
     out: List[Section] = []
     for k, (i, level, text) in enumerate(heads):
-        end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(flat))
-        inside = [e for e in exercises if i < e.start < end]
+        end = spans[k][1]
+        # A subsection that names a method answers for its own exercises.
+        named = [spans[d] for d in range(k + 1, len(heads))
+                 if spans[d][0] < end and content_words(heads[d][2], stop)]
+        inside = [e for e in exercises if i < e.start < end
+                  and not any(a < e.start < b for a, b in named)]
         out.append(Section(i, text, inside))
     return out
 
@@ -264,7 +304,7 @@ def check_page(flat: List[Line], pattern: "re.Pattern[str]", stop: Set[str],
     """The findings of one flattened page, and how many sections it examined."""
     findings: List[Finding] = []
     examined = 0
-    for sec in sections_of(flat, pattern):
+    for sec in sections_of(flat, pattern, stop):
         words = content_words(sec.heading, stop)
         if not words or not sec.exercises or exempt(flat, sec.index):
             continue
@@ -317,7 +357,7 @@ def run_check(base_ref: str, pages_globs: List[str], prefixes: List[str],
     files: Set[str] = set()
     sections = 0
     for page in pages:
-        flat = list(flatten(page, page, ignores))
+        flat = list(flatten(page, ignores))
         files.update(line.path for line in flat)
         found, examined = check_page(flat, pattern, stop, table, page, keep)
         sections += examined
