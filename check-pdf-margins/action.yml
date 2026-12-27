@@ -1,0 +1,73 @@
+name: Check PDF margins
+description: >-
+  Report the lines of a built site's PDF handouts that the edge of a page cuts
+  off. LaTeX sets a line of code, a derivation step or a table row that does
+  not fit past the margin and the build still passes, so the end of the line is
+  missing from the PDF. With `baseline-dir`, only lines that are not cut off
+  there too are reported.
+inputs:
+  site-dir:
+    description: >-
+      Path to the built site directory (the directory holding the rendered
+      `.pdf` files).
+    required: true
+  baseline-dir:
+    description: >-
+      Optional path to another build of the same site, normally the published
+      one. When set, a line is reported only when the PDF at the same path
+      there does not cut off the same text at the same edge.
+    default: ''
+  files:
+    description: >-
+      Space-separated globs of the PDFs to check, relative to `site-dir`.
+    default: '**/*.pdf'
+  side-margin:
+    description: >-
+      Points of clear space a line needs at the left and right edges of the
+      page.
+    default: '18'
+  bottom-margin:
+    description: >-
+      Points of clear space a line needs at the top and bottom edges of the
+      page. It is smaller than `side-margin` because a page number can sit
+      close to the bottom edge.
+    default: '4'
+  fail:
+    description: Fail when a line is reported. The default only warns.
+    default: 'false'
+  preview-url:
+    description: >-
+      Root URL of the deployed preview, used to link each reported page.
+      Empty adds no links.
+    default: ''
+outputs:
+  count:
+    description: Number of findings, one for each line and edge.
+    value: ${{ steps.check.outputs.count }}
+runs:
+  using: composite
+  steps:
+    - name: Install poppler-utils
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v pdftotext >/dev/null; then
+          echo "pdftotext is already installed"
+        else
+          sudo apt-get update && sudo apt-get install -y poppler-utils
+        fi
+    - name: Check PDF margins
+      id: check
+      shell: bash
+      env:
+        PDFM_SITE_DIR: ${{ inputs.site-dir }}
+        PDFM_BASELINE_DIR: ${{ inputs.baseline-dir }}
+        PDFM_FILES: ${{ inputs.files }}
+        PDFM_SIDE: ${{ inputs.side-margin }}
+        PDFM_BOTTOM: ${{ inputs.bottom-margin }}
+        PDFM_FAIL: ${{ inputs.fail }}
+        PDFM_PREVIEW_URL: ${{ inputs.preview-url }}
+      run: |
+        set -euo pipefail
+        export PDFM_REPORT="$RUNNER_TEMP/pdf-margins.json"
+        python3 "$GITHUB_ACTION_PATH/check_pdf_margins.py"

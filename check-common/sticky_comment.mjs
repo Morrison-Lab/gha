@@ -4,7 +4,7 @@
 // request, so this comment is how a check run that way reaches the author.
 // With nothing to report and no earlier comment, nothing is posted; an earlier
 // comment is always edited, so a fixed problem never leaves a stale report.
-// Shared by check-slide-overflow and check-accessibility.
+// Shared by check-slide-overflow, check-pdf-margins and check-accessibility.
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL.
 
