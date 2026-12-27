@@ -1,0 +1,48 @@
+name: Test tools
+description: >-
+  Runs a repository's self-tests for its own scripts and filters: every file
+  that matches `tests`, with `python3`, from the repository root (gha#3075).
+  Fails when a test fails, after running the rest, and when no file matches.
+inputs:
+  tests:
+    description: >-
+      Space-separated globs of the test files to run, from the repository root.
+    default: 'tools/tests/test_*.py'
+  packages:
+    description: >-
+      Space-separated Python packages to install first. The default suits a
+      script that reads a YAML file. Empty installs none.
+    default: 'pyyaml==6.0.5'
+  quarto:
+    description: >-
+      Install Quarto first, for a test that runs `quarto` or its Pandoc.
+    default: 'false'
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install Python packages
+      if: inputs.packages != ''
+      shell: bash
+      env:
+        TT_PACKAGES: ${{ inputs.packages }}
+      run: |
+        read -ra packages <<< "$TT_PACKAGES"
+        python3 -m pip install --quiet -- "${packages[@]}"
+
+    - name: Install Quarto
+      if: inputs.quarto == 'true'
+      uses: Morrison-Lab/gha/.github/actions/install-quarto@v3
+
+    - name: Run the tests
+      shell: bash
+      env:
+        TT_TESTS: ${{ inputs.tests }}
+      run: bash "$GITHUB_ACTION_PATH/run-tests.sh"

@@ -1,0 +1,54 @@
+name: Test tools (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      tests:
+        description: >-
+          Space-separated globs of the test files to run, from the repository
+          root.
+        type: string
+        default: 'tools/tests/test_*.py'
+      packages:
+        description: >-
+          Space-separated Python packages to install first. Empty installs
+          none.
+        type: string
+        default: 'pyyaml==6.0.5'
+      quarto:
+        description: >-
+          Install Quarto first, for a test that runs `quarto` or its Pandoc.
+          Defaults to false.
+        type: boolean
+        default: false
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+
+jobs:
+  test-tools:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test tools
+        uses: Morrison-Lab/gha/test-tools@v3
+        with:
+          tests: ${{ inputs.tests }}
+          packages: ${{ inputs.packages }}
+          quarto: ${{ inputs.quarto }}
+          python-version: ${{ inputs.python-version }}

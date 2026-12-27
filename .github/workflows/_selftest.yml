@@ -6652,3 +6652,64 @@ jobs:
         if: always()
         shell: bash
         run: rm -rf _ci-cgf
+
+  test-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run test-tools unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest test-tools/tests/ -v
+      - name: Stage tests that need PyYAML and Quarto, and one that fails
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-tt
+          printf 'import yaml\n' > _ci-tt/test_yaml.py
+          printf 'import subprocess\nsubprocess.run(["quarto", "pandoc", "--version"], check=True)\n' \
+            > _ci-tt/test_quarto.py
+          printf 'raise SystemExit(1)\n' > _ci-tt/bad.py
+      - name: Run the staged tests with Quarto
+        uses: ./test-tools
+        with:
+          tests: '_ci-tt/test_*.py'
+          quarto: 'true'
+      - name: Run a failing test, expecting a failure
+        id: tt-bad
+        continue-on-error: true
+        uses: ./test-tools
+        with:
+          tests: '_ci-tt/*.py'
+      - name: Run with no test to find, expecting a failure
+        id: tt-none
+        continue-on-error: true
+        uses: ./test-tools
+        with:
+          tests: '_ci-tt/none_*.py'
+          packages: ''
+      - name: Assert both failing calls actually failed
+        shell: bash
+        env:
+          BAD: ${{ steps.tt-bad.outcome }}
+          NONE: ${{ steps.tt-none.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$BAD" != "failure" ] || [ "$NONE" != "failure" ]; then
+            echo "::error::expected test-tools to fail twice, got bad='$BAD' none='$NONE'"
+            exit 1
+          fi
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: rm -rf _ci-tt

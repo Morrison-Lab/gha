@@ -132,6 +132,7 @@ not reference `@main` from consumers.
 | `check-search-shortcut.yml` | Blocking check that flags a Quarto site whose search opens on Ctrl/Cmd-F or Ctrl/Cmd-S: a `_quarto*.yml` project that defines a `website:` or `book:` and sets no `keyboard-shortcut`, or any `keyboard-shortcut` that lists more than `"/"` ([#1287](https://github.com/Morrison-Lab/gha/issues/1287)). Reads the config files whole; `search: false` turns the site search off | `globs`, `paths-ignore`, `fail` |
 | `check-template-identity.yml` | Blocking check for a template repository: [fails a repository made from the template](https://github.com/Morrison-Lab/gha/issues/2154) while its config files still hold the template's repository URL (`github.com/<owner>/<name>`), Pages URL (`<owner>.github.io/<name>`), or a listed literal such as the template's title. Passes with a notice in the template itself; reads the named files whole | `template`, `files`, `strings`, `fail` |
 | `check-generated-files.yml` | Blocking check for a repository that commits generated files: runs the caller's generator and [fails when a committed generated file no longer matches its source](https://github.com/Morrison-Lab/ai-config/issues/6610), naming each stale file (read-only) | `command`, `setup`, `paths`, `submodules`, `fail` |
+| `test-tools.yml` | Runs a repository's self-tests for its own scripts and Lua filters: every file that matches `tests`, all of them even when one fails, and an error when none is found (read-only) | `tests`, `packages`, `quarto` |
 | `check-lone-subfloats.yml` | Diff-scoped, blocking check that flags a figure or table whose reader sees [one subfigure or subtable](https://github.com/Morrison-Lab/gha/issues/2173): a float with one subfloat, subfloats one per tab of a tabset (a language tabset whose chunks keep their `fig-` labels), or a chunk with a one-entry `fig-subcap`; `<!-- check-lone-subfloats: allow: reason -->` exempts one | `globs`, `paths-ignore`, `fail`, `whole-tree` |
 | `check-stub-sections.yml` | Diff-scoped, blocking check that flags a [stub section](https://github.com/Morrison-Lab/psw/pull/810): a heading whose short body only says, sentence by sentence, that its content moved to or is on another page; redirect its old ids to the new page, then delete the stub; `<!-- check-stub-sections: allow: reason -->` exempts one | `globs`, `paths-ignore`, `fail`, `whole-tree` |
 | `check-bitmap-figures.yml` | Diff-scoped, blocking check that flags a new bitmap figure where a script-generated vector graph would do (Morrison-Lab/lds#3086): a new `.png`/`.jpg`/`.gif`/`.bmp`/`.tif`/`.webp` file, a new image reference to one, or a new raster figure device (`fig-format: png`, `dev: png`, a `ggsave()` or `savefig()` writing a bitmap); `paths-ignore` allows a screenshot directory and `<!-- check-bitmap-figures: allow: reason -->` exempts a line | `globs`, `paths-ignore`, `fail`, `whole-tree` |
@@ -324,7 +325,7 @@ that need to write must have the **caller** grant it on the calling job:
   `check-r-package`, `check-repo-hygiene`, `check-secrets`, `check-source-overlap`,
   `check-typed-output`, `check-typos`,
   `cursor-code-review`, `lint-changed-files`, `lint-changed-lines`, `lint-markdown`, `lint-qmd`,
-  `lint-workflows`, `lint-yaml`, `preview`, `r-cmd-check`, `spellcheck`, `student-qmd`,
+  `lint-workflows`, `lint-yaml`, `preview`, `r-cmd-check`, `spellcheck`, `student-qmd`, `test-tools`,
   `test-coverage`, `version-check`<!--readonly-workflows:end--> → only
   `contents: read`.
   Grant it on the calling job all the same, as the stubs do:
@@ -997,7 +998,7 @@ they are too new to exist at the frozen `@v1` tag.
 `cleanup-pr-previews.yml`,
 `opposition-research.yml`, `pr-ci-watchdog.yml`,
 `report-main-failure.yml`, `triage-backlog.yml`,
-`student-qmd.yml`, `summary.yml`, `update-quarto-extensions.yml`,
+`student-qmd.yml`, `summary.yml`, `test-tools.yml`, `update-quarto-extensions.yml`,
 `update-snapshots.yml`, and the action-only `landing-page`
 only ever shipped at `@v3` (or moved to `@v3` for `check-equation-renders.yml`, `cleanup-pr-previews.yml`, `summary.yml`,
 `sync-shared-fragments.yml`, and
@@ -1149,7 +1150,7 @@ templates intentionally track the moving major tag (currently `@v1`, except
 `opposition-research.yml`, `pr-ci-watchdog.yml`,
 `report-main-failure.yml`, `triage-backlog.yml`,
 `sync-shared-fragments.yml`,
-`student-qmd.yml`, `summary.yml`, `update-quarto-extensions.yml`, and
+`student-qmd.yml`, `summary.yml`, `test-tools.yml`, `update-quarto-extensions.yml`, and
 `update-snapshots.yml` at `@v3` -- see the
 Versioning section above), and so are **not** SHA-pinned.
 

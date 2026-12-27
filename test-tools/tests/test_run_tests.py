@@ -1,0 +1,96 @@
+"""Tests for test-tools/run-tests.sh (gha#3075)."""
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "test-tools" / "run-tests.sh"
+GLOB = "tools/tests/test_*.py"
+
+
+def run(folder, tests=GLOB):
+    """The finished run of the script in FOLDER."""
+    return subprocess.run(["bash", str(SCRIPT)], cwd=folder, capture_output=True,
+                          encoding="utf-8", check=False,
+                          env={**os.environ, "TT_TESTS": tests})
+
+
+@pytest.fixture(name="site")
+def fixture_site(tmp_path):
+    """A repository with one passing test."""
+    (tmp_path / "tools" / "tests").mkdir(parents=True)
+    add(tmp_path, "test_good.py", "print('good ran')\n")
+    return tmp_path
+
+
+def add(site, name, text):
+    """Write a test file NAME into SITE."""
+    (site / "tools" / "tests" / name).write_text(text, encoding="utf-8")
+
+
+def errors(output):
+    """The error commands GitHub would read in OUTPUT, not the muted ones."""
+    live = re.sub(r"::stop-commands::(\S+)\n.*?\n::\1::\n", "", output, flags=re.S)
+    return [line for line in live.splitlines() if line.startswith("::error")]
+
+
+def test_passes_and_counts(site):
+    add(site, "helper.py", "raise SystemExit(1)\n")
+    done = run(site)
+    assert done.returncode == 0
+    assert "good ran" in done.stdout
+    assert "Ran 1 test file(s); 0 failed." in done.stdout
+
+
+def test_a_failure_does_not_stop_the_rest(site):
+    add(site, "test_bad.py", "raise SystemExit(3)\n")
+    done = run(site)
+    assert done.returncode == 1
+    assert "good ran" in done.stdout
+    assert errors(done.stdout) == [
+        "::error file=tools/tests/test_bad.py::tools/tests/test_bad.py failed (exit 3)."]
+    assert "Ran 2 test file(s); 1 failed." in done.stdout
+
+
+def test_a_passing_test_that_prints_an_error_makes_no_annotation(site):
+    add(site, "test_prints.py", "print('::error::expected by the test')\n")
+    done = run(site)
+    assert done.returncode == 0
+    assert "::error::expected by the test" in done.stdout
+    assert errors(done.stdout) == []
+
+
+@pytest.mark.parametrize("tests", [GLOB, "", "none/*.py"])
+def test_no_match_is_an_error(tmp_path, tests):
+    done = run(tmp_path, tests)
+    assert done.returncode == 1
+    assert len(errors(done.stdout)) == 1
+
+
+def test_several_globs(site):
+    (site / "filters").mkdir()
+    (site / "filters" / "test_x.py").write_text("print('filter ran')\n", encoding="utf-8")
+    done = run(site, GLOB + " filters/test_*.py")
+    assert done.returncode == 0
+    assert "good ran" in done.stdout and "filter ran" in done.stdout
+
+
+def test_a_test_runs_from_the_repository_root(site):
+    add(site, "test_root.py", "import pathlib\nassert pathlib.Path('tools').is_dir()\n")
+    assert run(site).returncode == 0
+
+
+def default(path, name):
+    """The default of input NAME in the YAML file at PATH, by a line scan."""
+    text = (ROOT / path).read_text(encoding="utf-8")
+    block = re.search(rf"^( +){name}:\n((?:\1 +.*\n)+)", text, re.M).group(2)
+    return re.search(r"^ +default: (.*)$", block, re.M).group(1).strip("'")
+
+
+@pytest.mark.parametrize("name", ["tests", "packages", "quarto", "python-version"])
+def test_the_action_and_the_workflow_agree(name):
+    assert default("test-tools/action.yml", name) == default(
+        ".github/workflows/test-tools.yml", name)
