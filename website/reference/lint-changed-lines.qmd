@@ -55,6 +55,20 @@ and counts uncommitted edits to tracked files too.
 From a subfolder it stops with an error.
 It needs `lintr`, but neither `gh` nor a token ([ai-config#4760](https://github.com/Morrison-Lab/ai-config/issues/4760)).
 
+If your workflow sets `lms-ref`,
+CI lints with the lab's `lms` package at that commit.
+To use the same linters without installing the package,
+clone [psc](https://github.com/Morrison-Lab/psc), check out that commit,
+and name its `lms` folder in `LINT_LMS_DIR`:
+
+```bash
+LINT_BASE=origin/main LINT_LMS_DIR=../psc/lms \
+  LINT_FILE_PATTERN='[.]([Rr]|[Rr]md|[Qq]md)$' \
+  Rscript ../gha/lint-changed-lines/lint-changed-lines.R
+```
+
+This needs the `lintr`, `cyclocomp`, `rex`, and `xml2` packages.
+
 ## Inputs
 
 | Input                | Type    | Default | Description                                                                                                                                                       |

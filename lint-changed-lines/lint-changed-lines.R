@@ -25,6 +25,8 @@
 #   LINT_FAIL          "false" to warn instead of failing (default: fail)
 #   LINT_FILE_PATTERN  regex of repo-relative paths to lint (default: R files)
 #   LINT_LMS           "true" to lint with lms::default_linters(nested_calls = TRUE)
+#   LINT_LMS_DIR       lint with the same linters, read from this copy of the
+#                      package's source folder instead of the installed package
 #   GITHUB_ACTION_PATH the composite action's path (to source added-lines.R)
 
 action_path <- Sys.getenv("GITHUB_ACTION_PATH")
@@ -34,6 +36,7 @@ if (!nzchar(action_path)) {
   action_path <- dirname(sub("^--file=", "", script[1]))
 }
 source(file.path(action_path, "added-lines.R"))
+source(file.path(action_path, "lms-from-source.R"))
 
 base <- Sys.getenv("LINT_BASE")
 repo <- Sys.getenv("GITHUB_REPOSITORY")
@@ -41,9 +44,12 @@ pr <- Sys.getenv("PR_NUMBER")
 fail <- !identical(tolower(Sys.getenv("LINT_FAIL", "true")), "false")
 file_pattern <- Sys.getenv("LINT_FILE_PATTERN", DEFAULT_LINT_FILE_PATTERN)
 use_lms <- identical(tolower(Sys.getenv("LINT_LMS", "false")), "true")
+lms_dir <- Sys.getenv("LINT_LMS_DIR")
 # With lms the lab's linters (including the no-nested-calls rules) replace the
 # repository's own linter list; its exclusions in .lintr.R still apply.
-linters <- if (use_lms) {
+linters <- if (nzchar(lms_dir)) {
+  lms_from_source(lms_dir)
+} else if (use_lms) {
   lms::default_linters(nested_calls = TRUE)
 } else {
   NULL # lintr then uses the linters configured in .lintr.R
