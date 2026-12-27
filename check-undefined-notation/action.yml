@@ -52,7 +52,7 @@ inputs:
     description: >-
       Space-separated base-name globs of notation pages, every line of which
       introduces the notation it uses.
-    default: '*notation*'
+    default: 'notation* [!_]*notation* _notation* _sec-notation*'
   fail:
     description: >-
       Fail the action when undefined notation is found (else non-blocking).

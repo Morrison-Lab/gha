@@ -19,7 +19,8 @@ the form. A line introduces a form when one of these holds:
   ``\defeq``, ``\triangleq``, ``:=``) in the same math span, so
   ``\E{X} \eqdef \int x \Pr(X \in dx)`` defines ``\E{X}``, not ``dx``;
 * the line is inside a ``.notation`` div, or in a file whose name matches
-  ``notation-files`` (default ``*notation*``);
+  ``notation-files`` (by default a page with "notation" in its name, or a
+  ``_notation*`` or ``_sec-notation*`` subfile, but no other subfile);
 * the line's prose says it is giving notation (``denote``, ``stands for``,
   ``shorthand``, ``notation``). "We write" does not count: psw names
   notation with "denote" (psw#671);
@@ -84,7 +85,9 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 DEFAULT_GLOBS = "*.qmd *.Rmd *.md"
-DEFAULT_NOTATION_FILES = "*notation*"
+# A page, or a page's own notation section. A remark, note, or example about some notation,
+# such as _congruence-notation_rem.qmd, uses macros that it does not introduce (gha#3014).
+DEFAULT_NOTATION_FILES = "notation* [!_]*notation* _notation* _sec-notation*"
 _DEFAULT_FAIL = True
 BUNDLED_FORMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forms.csv")
 

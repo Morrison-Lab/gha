@@ -414,3 +414,35 @@ def test_whole_tree_reports_no_removals(defined):
     result = run(defined, {"CUN_WHOLE_TREE": "true"})
     assert result.returncode == 0, result.stdout
     assert "removed the last introduction" not in result.stdout
+
+
+@pytest.mark.parametrize("name, is_page", [
+    ("notation.qmd", True),
+    ("notational-shorthands.qmd", True),
+    ("names-and-notation.qmd", True),
+    ("_notation.qmd", True),
+    ("_sec-notational-shorthands.qmd", True),
+    ("_congruence-notation_rem.qmd", False),
+    ("_rem-log-notation.qmd", False),
+    ("_exm-set-predicate-notation.qmd", False),
+    ("numbers.qmd", False),
+])
+def test_default_notation_pages(name, is_page):
+    # A remark about notation uses macros that it does not introduce (gha#3014).
+    assert cun._notation_file(f"chapters/{name}", cun.DEFAULT_NOTATION_FILES.split()) is is_page
+
+
+def test_moving_a_sentence_out_of_a_remark_removes_no_introduction(defined):
+    # The mcs case of gha#3014: the remark only used the macro.
+    remark = defined / "_congruence-notation_rem.qmd"
+    remark.write_text("The value is $\\vx$.\n")
+    (defined / "use.qmd").write_text("Add $\\vx$.\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "remark")
+    git(defined, "branch", "-f", "main")
+    remark.write_text("Nothing here.\n")
+    (defined / "_operator_rem.qmd").write_text("The value is $\\vx$.\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "split")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
