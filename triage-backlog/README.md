@@ -3,7 +3,8 @@
 `triage-backlog.py` gives each open issue a priority, or proposes closing it.
 This is its only home ([gha#3029](https://github.com/Morrison-Lab/gha/issues/3029)).
 [`Morrison-Lab/ai-config`](https://github.com/Morrison-Lab/ai-config)'s `triage` skill fetches the script from here at the `v3` tag,
-and its weekly workflow calls the reusable workflow below,
+and its [weekly workflow](https://github.com/Morrison-Lab/ai-config/blob/main/.github/workflows/triage-backlog.yml)
+calls the reusable workflow [`triage-backlog.yml`](../.github/workflows/triage-backlog.yml),
 so a change to the script reaches both when the tag moves.
 
 The rules that the script applies are described in ai-config's
