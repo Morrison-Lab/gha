@@ -22,12 +22,12 @@ are not examined.
 
 Two opt-outs cover a deliberate removal:
 
-- `removed-content-ok: reason` in the pull request body,
-  or in an added HTML comment (which counts on any run),
-  exempts the whole pull request,
-  [lost ids and code](#lost-ids-and-code) included,
-  except for a [dropped cross-reference](#dropped-cross-references)
+- `removed-content-ok: reason` exempts the whole pull request.
+  That covers [lost ids and code](#lost-ids-and-code),
+  but not a [dropped cross-reference](#dropped-cross-references)
   or a [dropped formula](#dropped-formulas).
+  It goes in the pull request body or in an added HTML comment,
+  and the comment counts on any run.
 - A deleted file whose path or file name the pull request body names
   is exempt.
 
@@ -101,16 +101,16 @@ so the check also looks for these three
 Each one that the pull request removes
 must still be somewhere in the repository afterwards.
 
-- **An id**, such as `def-x`,
+- An id, such as `def-x`,
   that a div, a heading, an equation, or a chunk label set.
   Other pages and sites link to it, and those links would go nowhere.
   A moved id passes.
   So does an old id that a file still holds in quotes,
   as in `aliases="def-x"` or the map of a script that forwards readers.
   A renamed id is reported, since links to the old one break.
-- **A function** at the top level of an R, Python, or Julia file.
+- A function at the top level of an R, Python, or Julia file.
   Names that start with `_`, `.`, or `test_` are not asked for.
-- **A code file** that is deleted and defined no such function.
+- A code file that is deleted and defined no such function.
   A renamed file passes.
 
 To remove one on purpose, name it in the pull request body with the reason.

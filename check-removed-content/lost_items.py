@@ -74,13 +74,14 @@ def lost_ids(removed: List, targets: Callable[[List[str]], Set[str]],
 def lost_code(removed: List, deleted: Dict[str, bool], globs: List[str]) -> List[Lost]:
     """The functions gone from every code file, and the deleted files that had none."""
     before: Dict[str, Lost] = {}
+    had: Set[str] = set()  # files that lost a function
     for path, line, text in removed:
         name = function_name(text)
         if name:
+            had.add(path)
             before.setdefault(name, Lost(path, line, "function", name))
     # A notebook page can take over a function, so the pages are searched too.
     now = {function_name(t) for t in grep(before, [*globs, "*.qmd"])} if before else set()
-    had = {item.path for item in before.values()}
     files = [Lost(path, 1, "file", path) for path in deleted if path not in had]
     return [item for name, item in before.items() if name not in now] + files
 

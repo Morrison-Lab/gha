@@ -66,6 +66,14 @@ def test_a_removed_function_needs_a_home(tmp_path, monkeypatch, after, code):
     assert run(tmp_path, monkeypatch, {"R/a.R": "y <- 1\n" + FUN}, after) == code
 
 
+def test_two_deleted_files_that_share_a_function_name(tmp_path, monkeypatch, capsys):
+    before = {"R/a.R": FUN, "R/b.R": FUN}
+    assert run(tmp_path, monkeypatch, before, dict.fromkeys(before)) == 1
+    out = capsys.readouterr().out
+    assert out.count("::error") == 1
+    assert "'fit'" in out
+
+
 @pytest.mark.parametrize("body,extra,code", [
     ("", {}, 1),
     ("", {"RCO_CODE": "false"}, 0),

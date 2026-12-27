@@ -104,12 +104,12 @@ FORMULA_ADVICE = ("put the formula back beside the words, or write "
                   "comment on an added line")
 FORMULA_OK_RE = re.compile(r"dropped-formula-ok:[ \t]*(?!-->)\S", re.I)
 ADDED_FORMULA_OK_RE = re.compile(r"<!--\s*dropped-formula-ok:[ \t]*(?!-->)\S", re.I)
+ADDED_XREF_OK_RE = re.compile(r"<!--\s*dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
 LOST_ADVICE = {
     "id": "A link to it from another page or site breaks. Fix: keep the id where its content went",
     "function": "Fix: move it to another file",
     "file": "Fix: move its content to another file",
 }
-ADDED_XREF_OK_RE = re.compile(r"<!--\s*dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
 # The ids asked for are those Quarto numbers, and section ids. Quarto also reads
 # a capital first letter, as in `@Fig-x`.
 XREF_ID = (r"((?:[Dd]ef|[Tt]hm|[Ll]em|[Cc]or|[Pp]rp|[Cc]nj|[Ee]xm|[Ee]xr|[Ss]ol|[Rr]em|[Pp]rf"
