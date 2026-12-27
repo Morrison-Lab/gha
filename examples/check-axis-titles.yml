@@ -1,6 +1,7 @@
 # Copy to .github/workflows/check-axis-titles.yml in your repo.
 # Diff-scoped check: flags an axis title made only of a symbol or expression
 # ("x", "f(x)") when a PR adds it. Name the quantity in plain words, or add axis-title-ok: reason.
+# Also flags a matplotlib figure whose code sets no label for an axis.
 # Blocking by default.
 # It needs only contents: read, granted on the job.
 name: Check axis titles

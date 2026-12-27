@@ -35,6 +35,11 @@ later (for a Python or Observable figure) the browser shows no title. On lds#375
 the axes read "x", "y" and "z". Write ``title = list(text = "Horsepower")``.
 A Python ``dict(title="...")`` is not flagged.
 
+A third finding (gha#2337) is a matplotlib figure in a page's ``{python}`` chunk
+whose code gives an axis no label at all; ``missing_labels.py`` has the rule. It
+is reported on a drawing call the diff touches, and ``axis-title-ok: reason`` counts
+on any of the figure's drawing calls or in a comment line right before one.
+
 A title made only of a unit or a two-letter name ("pH", "Hz", "1/s") is
 flagged too; give it a word ("Acidity, pH") or exempt it.
 A call is read up to its closing parenthesis (at most 25 lines), commented-out
@@ -93,12 +98,15 @@ def _load_sibling(name: str):
 
 
 ods = _load_sibling("check-one-div-per-subfile")
+pychunks = _load_sibling("check-nested-python-calls")
 
 # The git and file helpers come from check-common (gha#1856);
 # the div and fence parsing still comes from check-one-div-per-subfile.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import missing_labels  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd *.Rmd *.R *.py"
 _DEFAULT_FAIL = True
@@ -157,6 +165,7 @@ class Title(NamedTuple):
     text: str
     expr: bool = False  # the body of an expression()/bquote() title
     bare: bool = False  # a plain string in an R plotly axis list()
+    missing: str = ""  # axes with no label at all, such as "xy"
 
 
 def has_plain_word(title: str) -> bool:
@@ -256,7 +265,29 @@ def scan_file(lines: List[str], keep: Optional[Set[int]]) -> Tuple[List[Title], 
     return bad, len(titles)
 
 
+def scan_missing(lines: List[str], keep: Optional[Set[int]]) -> Tuple[List[Title], int]:
+    """(figures with an unlabeled axis, figures examined).
+
+    A figure is examined when ``keep`` holds a line of one of its drawing calls,
+    and reported on the first such line.
+    """
+    bad: List[Title] = []
+    seen = 0
+    for figure in missing_labels.figures_in(lines, pychunks):
+        line = next((n for n in figure.lines if keep is None or n in keep), 0)
+        seen += bool(line)
+        exempt = any(EXEMPT_RE.search(lines[n - 1]) for n in figure.marks)
+        if line and figure.axes and not exempt:
+            bad.append(Title(line, "", missing=figure.axes))
+    return bad, seen
+
+
 def format_message(title: Title) -> str:
+    if title.missing:
+        axes = " or ".join(title.missing)
+        calls = " and ".join(f'ax.set_{axis}label("...")' for axis in title.missing)
+        return (f"This figure's code sets no label for its {axes} axis. Fix: call {calls}, "
+                "or add axis-title-ok: reason on a drawing call or in a comment line before it")
     if title.bare:
         return f'Axis title "{title.text}" is a bare string in a plotly list(): {BARE_ADVICE}'
     return f'Axis title "{title.text}" has no plain word. Fix: {ADVICE}'
@@ -267,6 +298,7 @@ class Report(NamedTuple):
     files: int
     lines: int
     titles: int
+    figures: int
     skipped: bool
 
 
@@ -276,20 +308,20 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
     if whole_tree:
         out = diffscope.git_paths(["ls-files", "--", *globs])
         if out is None:
-            return Report([], 0, 0, 0, True)
+            return Report([], 0, 0, 0, 0, True)
         for rel in out:
             if rel and not diffscope.ignored(rel, ignores):
                 wanted[rel] = None
     else:
         if not base_ref:
-            return Report([], 0, 0, 0, True)
+            return Report([], 0, 0, 0, 0, True)
         base = diffscope.run_git(["merge-base", base_ref, "HEAD"])
         if base is None or not base.strip():
-            return Report([], 0, 0, 0, True)
+            return Report([], 0, 0, 0, 0, True)
         diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
                              base.strip(), "--", *globs])
         if diff is None:
-            return Report([], 0, 0, 0, True)
+            return Report([], 0, 0, 0, 0, True)
         # Pair moved lines within one file only: a line deleted from a.R must
         # not exempt the same text newly added to b.R.
         for section in re.split(r"(?m)^(?=diff --git )", diff):
@@ -301,7 +333,7 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
                                if text.strip() and text not in deleted}
 
     findings: List[Tuple[str, Title]] = []
-    files = lines = titles = 0
+    files = lines = titles = figures = 0
     for rel in sorted(wanted):
         content = diffscope.read_lines(rel)
         if content is None:
@@ -311,8 +343,12 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         lines += len(content) if keep is None else len(keep)
         bad, seen = scan_file(content, keep)
         titles += seen
+        if rel.endswith((".qmd", ".Rmd")):
+            unlabeled, drawn = scan_missing(content, keep)
+            bad = bad + unlabeled
+            figures += drawn
         findings.extend((rel, t) for t in bad)
-    return Report(findings, files, lines, titles, False)
+    return Report(findings, files, lines, titles, figures, False)
 
 
 def main() -> int:
@@ -338,15 +374,16 @@ def main() -> int:
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(
         f"Examined {report.lines} line(s) across {report.files} file(s), "
-        f"{report.titles} axis title(s) (scope: {scope})."
+        f"{report.titles} axis title(s), {report.figures} matplotlib figure(s) "
+        f"(scope: {scope})."
     )
     severity = "error" if fail else "warning"
     for rel, t in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={t.line}::{format_message(t)}")
     if not report.findings:
-        print("Every examined axis title is a plain-word title plotly will show, or is exempt.")
+        print("No axis title or missing axis label needs a fix.")
         return 0
-    print(f"\n{len(report.findings)} axis title(s) need a fix.")
+    print(f"\n{len(report.findings)} axis title(s) or figure(s) need a fix.")
     return 1 if fail else 0
 
 

@@ -10,6 +10,10 @@ in plain words, and the symbol is optional:
 This implements
 [gha#1235](https://github.com/Morrison-Lab/gha/issues/1235).
 
+## What it flags
+
+### Titles made of a symbol
+
 The check reads these calls, on a line a pull request adds:
 
 - ggplot2 `labs(x = "...", y = "...")`, including a call that spans lines,
@@ -30,6 +34,8 @@ and "mpg", "Log-odds, η" and "Weight (lb)" are not.
 `NULL`, a string with no letter or digit, and a title built from a variable
 are not examined.
 
+### Titles that plotly does not show
+
 The check also flags a plotly axis title given as a bare string
 in an R `list(...)`, such as `xaxis = list(title = "Horsepower")`
 ([gha#2337](https://github.com/Morrison-Lab/gha/issues/2337)).
@@ -43,24 +49,91 @@ On one lds page the reader saw only the letters "x", "y", and "z"
 which plotly.js reads both before and after that change.
 **Reviewers:** open each interactive figure in the preview
 and read its axis titles,
-since the check sees the code and not what the browser draws,
-and it does not flag an axis that sets no title at all.
+since the check sees the code and not what the browser draws.
+
+### Figures with no axis label
+
+The check also flags a matplotlib figure in a page's `{python}` chunk
+whose code gives an axis no label at all
+([gha#2337](https://github.com/Morrison-Lab/gha/issues/2337)),
+since matplotlib then draws none.
+A chunk that opens a figure through `plt` and draws data on it,
+as `ax.plot(x, y)` does,
+needs a label for x, for y, and in a 3D figure for z.
+A finding fails a pull request,
+so the check leaves a chunk unread
+when code that it does not follow may have labeled the figure.
+An axis passes when the chunk:
+
+- names its label, its ticks, or its axis object anywhere,
+  as in `ax.set_xlabel()`, `ax.set(xlabel=...)`, `ax.set_xticks()`,
+  or `ax.xaxis`;
+- hides the axes, as in `ax.set_axis_off()`;
+- draws at names that it holds as quoted strings,
+  as in `ax.plot(["US", "Japan"], y)`,
+  or draws bars at positions that are not plainly numbers.
+
+Names that the chunk reads from data, as in `ax.scatter(d["region"], y)`,
+look the same as numbers in the code,
+so such an axis needs a label or an [exception](#exceptions).
+
+On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw
+examined 308 figures and reported five,
+each a figure with an unlabeled axis
+([gha#3074](https://github.com/Morrison-Lab/gha/pull/3074) lists them).
+
+**Writers:** label every axis of every figure,
+even when a panel title names the value.
+
+**Reviewers:** look at the axes of the figures that the check leaves unread:
+
+- a figure in ggplot2, plotnine, seaborn, pandas, plotly, or another library;
+- a figure drawn in a function,
+  or on axes that an earlier chunk or a call such as `fig.add_axes()` made;
+- a figure in a chunk that hands the figure to another function,
+  or that has a line such as `label_axes("Weight")`,
+  which calls another function and keeps no result;
+- a figure in a chunk that unpacks arguments
+  into `plt.subplots()` or `ax.set()`, or that calls `plt.close()`;
+- a figure in a chunk that places text with `ax.text()` or `fig.text()`,
+  which can stand in for a label, or that shows an image with `imshow()`;
+- a figure in a chunk that Quarto does not run or show, as with `eval: false`
+  or `include: false`, when a later chunk shows it;
+- a polar plot, a map, or a plot from a less common method
+  such as `ax.stairs()`;
+- a drawing call that names all its data, as in `ax.scatter(x=a, y=b)`.
+
+It also passes a figure that it does read in these cases:
+
+- the chunk sets an empty label, or sets numeric ticks and no label;
+- the chunk calls a method named for the axis, as in `ax.invert_yaxis()`;
+- the chunk draws several panels or figures,
+  and labels or hides the axes of only one.
+
+A pull request that only deletes a label is not reported either.
+
+## Exceptions
 
 A justified exception puts `axis-title-ok: reason` anywhere on the line.
-A comment with no reason does not exempt it.
+For a figure with no label,
+the comment goes on one of its drawing calls
+or in a comment line right before one.
+A comment with no reason exempts nothing.
 Use `paths-ignore` to exempt whole paths.
 
 ## Scope
 
 Only a title on a line a pull request adds is reported,
-so existing figures are never reflagged.
+so existing titles are never reflagged.
+A figure with no label is reported
+only when the pull request adds or changes one of its drawing calls.
 An added line whose exact text was also deleted in the same diff
 counts as moved rather than new.
 With no `base-ref`, or when the diff cannot be computed,
 the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked file on purpose,
 which measures how many titles a repository already carries.
-Every run prints how many lines, files and titles it examined.
+Every run prints how many lines, files, titles, and figures it examined.
 
 ## Inputs
 
@@ -84,6 +157,7 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Copy to .github/workflows/check-axis-titles.yml in your repo.
 # Diff-scoped check: flags an axis title made only of a symbol or expression
 # ("x", "f(x)") when a PR adds it. Name the quantity in plain words, or add axis-title-ok: reason.
+# Also flags a matplotlib figure whose code sets no label for an axis.
 # Blocking by default.
 # It needs only contents: read, granted on the job.
 name: Check axis titles
