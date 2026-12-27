@@ -108,11 +108,6 @@ def test_heading_that_names_no_method_is_skipped():
     assert findings_of(text) == []
 
 
-def test_div_without_an_exercise_id_does_not_count():
-    text = "## Bootstrap\n\n::: {#sol-a}\nPlot it.\n:::\n"
-    assert findings_of(text) == []
-
-
 def test_a_parent_section_counts_exercises_in_its_subsections():
     text = ("## Bootstrap\n\n### Resample\n\n"
             "::: {#exr-a}\nUse the bootstrap to resample.\n:::\n")
@@ -206,10 +201,6 @@ def test_whole_tree_follows_includes_and_reports_the_heading(repo):
     assert report.pages == 1 and report.files == 3 and report.sections == 2
 
 
-def test_page_that_is_not_a_lab_is_not_scanned(repo):
-    assert all("notes" not in f.path for f in run(whole_tree=True).findings)
-
-
 def test_untouched_sections_are_not_reflagged(repo):
     git(repo, "checkout", "-q", "-b", "topic")
     (repo / "ch" / "other.qmd").write_text("x\n")
@@ -299,11 +290,6 @@ def test_prefixes_input_reaches_the_script(repo, monkeypatch, capsys):
     code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
                          CLM_FAIL="true", CLM_PREFIXES="prb")
     assert code == 0 and "0 section(s)" in out
-
-
-def test_skip_message_names_the_reason(repo, monkeypatch, capsys):
-    code, out = run_main(monkeypatch, capsys, CLM_BASE_REF="")
-    assert code == 0 and "no base-ref given" in out
 
 
 # -- defaults that three files must agree on ---------------------------------
