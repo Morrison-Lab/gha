@@ -400,8 +400,11 @@ CLIPPED_RE = re.compile(
 # noun phrase, so "random data point" and "a random sample of 100 patients"
 # pass. So does a line that ends right after it, since the notes break lines
 # at phrases and "from the population" may open the next one.
+# Of each clause, only the first verb is tried against "from" (the atomic group):
+# trying each one made the time grow with the square of the line (gha#3050).
 RANDOM_DATA_RE = re.compile(
-    r"(?i)^(?!.*\b(?:sampled|drawn|draws?|taken|selected|chosen)\b[^.;]*\bfrom\b)"
+    r"(?i)^(?!(?:[^.;]*+[.;])*?(?>[^.;]*?\b(?:sampled|drawn|draws?|taken|selected|chosen)\b)"
+    r"[^.;]*\bfrom\b)"
     r"(?:.*?[^\w-])??(?<!\bbe a )(?P<phrase>random (?:(?:training |test |validation )?(?:data ?)?sets?|data"
     r"|samples?))(?![\w-])(?=\s*(?:[.,;:)]|(?:is|are|was|were|has|have|and|or|that|which"
     r"|with|to|by|on|gives?|varies|vary)\b))(?![^.;]{0,80}\bfrom\b)"

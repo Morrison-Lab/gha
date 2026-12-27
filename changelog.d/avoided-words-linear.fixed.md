@@ -1,0 +1,1 @@
+- `check-avoided-words`: the rule about a dataset called random reads a long line in linear time, and its test no longer depends on the runner's speed (gha#3050).
