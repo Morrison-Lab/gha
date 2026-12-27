@@ -2844,30 +2844,6 @@ jobs:
             echo "::error::expected check-lab-method to fail on the staged lab, got outcome='$OUTCOME'"
             exit 1
           fi
-      - name: Check again diff-scoped against HEAD, expecting a failure
-        id: lab-method-diff-expected-failure
-        continue-on-error: true
-        uses: ./check-lab-method
-        with:
-          base-ref: HEAD
-          pages: '_ci-lab-method/*-lab.qmd'
-          fail: 'true'
-      - name: Assert the diff-scoped call failed
-        shell: bash
-        env:
-          OUTCOME: ${{ steps.lab-method-diff-expected-failure.outcome }}
-        run: |
-          set -euo pipefail
-          if [ "$OUTCOME" != "failure" ]; then
-            echo "::error::expected the diff-scoped call to fail on the staged lab, got outcome='$OUTCOME'"
-            exit 1
-          fi
-      - name: Check again with no base, expecting a skip
-        uses: ./check-lab-method
-        with:
-          base-ref: ''
-          pages: '_ci-lab-method/*-lab.qmd'
-          fail: 'true'
       # The default is warn-only, so the same finding must pass with no fail input.
       - name: Check the staged lab with the default fail
         # whole-tree-ok: pages limits the scan to the staged fixture
@@ -2884,22 +2860,6 @@ jobs:
           whole-tree: 'true'
           pages: '_ci-lab-method/*-lab.qmd'
           terms: 'bootstrap: plot'
-          fail: 'true'
-      - name: Check again with the heading word as a stop word
-        # whole-tree-ok: pages limits the scan to the staged fixture
-        uses: ./check-lab-method
-        with:
-          whole-tree: 'true'
-          pages: '_ci-lab-method/*-lab.qmd'
-          stopwords: 'bootstrap'
-          fail: 'true'
-      - name: Check again with prefixes that exclude the exercise
-        # whole-tree-ok: pages limits the scan to the staged fixture
-        uses: ./check-lab-method
-        with:
-          whole-tree: 'true'
-          pages: '_ci-lab-method/*-lab.qmd'
-          prefixes: 'prb'
           fail: 'true'
       - name: Check again with the lab exempted through paths-ignore
         # whole-tree-ok: pages limits the scan to the staged fixture

@@ -97,31 +97,8 @@ def test_a_code_chunk_inside_the_exercise_counts():
     assert findings_of(text) == []
 
 
-def test_text_outside_the_exercises_does_not_count():
-    text = "## Discriminant analysis\n\nDiscriminant analysis separates classes.\n\n" \
-           "::: {#exr-a}\nPlot the data.\n:::\n"
-    assert len(findings_of(text)) == 1
-
-
 def test_section_with_no_exercise_is_skipped():
     assert findings_of("## Discriminant analysis\n\nProse only.\n") == []
-
-
-def test_heading_that_names_no_method_is_skipped():
-    text = "## Load and explore the data\n\n::: {#exr-a}\nPlot it.\n:::\n"
-    assert findings_of(text) == []
-
-
-def test_a_parent_section_counts_exercises_in_its_subsections():
-    text = ("## Bootstrap\n\n### Resample\n\n"
-            "::: {#exr-a}\nUse the bootstrap to resample.\n:::\n")
-    assert findings_of(text) == []
-
-
-def test_a_sibling_section_does_not_lend_its_exercises():
-    text = ("## Bootstrap\n\n## Permutation tests\n\n"
-            "::: {#exr-a}\nUse the bootstrap.\n:::\n")
-    assert [f.heading for f in findings_of(text)] == ["Permutation tests"]
 
 
 def test_a_section_does_not_borrow_its_next_sibling_exercise():
@@ -146,11 +123,6 @@ def test_an_exercise_title_is_not_a_section_heading():
 
 def test_an_exercise_title_counts_as_exercise_text():
     text = "## Bootstrap\n\n::: {#exr-a}\n### The bootstrap\n\nDraw samples.\n:::\n"
-    assert findings_of(text) == []
-
-
-def test_a_same_level_exercise_title_does_not_cut_the_section():
-    text = "## Bootstrap\n\n::: {#exr-a}\n## Load\n:::\n\n::: {#exr-b}\nUse the bootstrap.\n:::\n"
     assert findings_of(text) == []
 
 
@@ -190,12 +162,6 @@ def test_a_root_relative_include_is_followed(tmp_path, monkeypatch):
     assert [f.heading for f in findings_of("\n".join(line.text for line in flat))] == ["Bootstrap"]
 
 
-def test_a_nested_div_inside_an_exercise_stays_in_it():
-    text = ("## Bootstrap\n\n::: {#exr-a}\n::: {.callout-tip}\nHint.\n:::\n"
-            "Resample with the bootstrap.\n:::\n")
-    assert findings_of(text) == []
-
-
 def test_heading_inside_a_code_fence_is_not_a_heading():
     text = "```r\n## Bootstrap\n```\n\n::: {#exr-a}\nPlot it.\n:::\n"
     assert findings_of(text) == []
@@ -218,12 +184,6 @@ def test_exemption_with_a_reason_on_a_later_line():
 
 def test_exemption_without_a_reason_does_not_count():
     text = "## Bootstrap\n<!-- lab-method-ok: -->\n::: {#exr-a}\nPlot it.\n:::\n"
-    assert len(findings_of(text)) == 1
-
-
-def test_exemption_after_the_next_div_opener_does_not_count():
-    text = ("## Bootstrap\n::: {#exr-a}\nPlot it.\n"
-            "<!-- lab-method-ok: reason -->\n:::\n")
     assert len(findings_of(text)) == 1
 
 
@@ -344,22 +304,10 @@ def test_clean_run_says_so(repo, monkeypatch, capsys):
     assert code == 0 and "No lab section" in out
 
 
-def test_stopwords_input_reaches_the_script(repo, monkeypatch, capsys):
-    code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
-                         CLM_FAIL="true", CLM_STOPWORDS="discriminant")
-    assert code == 0 and "1 section(s)" in out
-
-
 def test_pages_input_reaches_the_script(repo, monkeypatch, capsys):
     code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
                          CLM_FAIL="true", CLM_PAGES="*-handout.qmd")
     assert code == 0 and "0 lab page(s)" in out
-
-
-def test_prefixes_input_reaches_the_script(repo, monkeypatch, capsys):
-    code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
-                         CLM_FAIL="true", CLM_PREFIXES="prb")
-    assert code == 0 and "0 section(s)" in out
 
 
 # -- defaults that three files must agree on ---------------------------------

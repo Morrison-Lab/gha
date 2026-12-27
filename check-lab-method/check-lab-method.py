@@ -17,19 +17,6 @@ method, and a word matches when an exercise holds a word that starts like it
 mapping is a heuristic, so the check is warn-only and diff-scoped, and
 skips instead of scanning the whole tree.
 The reference page, website/reference/check-lab-method.qmd, has the rules.
-
-Configuration (environment variables, set by the composite action):
-  CLM_BASE_REF      Git ref/SHA to diff against. Empty and not whole-tree =>
-                    skip the check.
-  CLM_PAGES         Space-separated git pathspecs of lab pages
-                    (default: '*-lab.qmd').
-  CLM_PREFIXES      Space-separated div-id prefixes that count as exercises
-                    (default: 'exr').
-  CLM_STOPWORDS     Space-separated words to add to the stop words.
-  CLM_TERMS         Newline-separated 'phrase: term, term' lines.
-  CLM_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
-  CLM_FAIL          "true" => fail on a finding; default "false".
-  CLM_WHOLE_TREE    "true" => scan every lab page in full.
 """
 
 import os
