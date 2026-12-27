@@ -18,7 +18,9 @@ checked on its own, so the event inside a probability is a clause too.
 
 A clause ends at a separator (``,``, ``;``, ``:``, ``&``, ``\\``, ``\quad``,
 ``\text``, a quantifier) or a logical connective (``\land``, ``\implies`` ...),
-using check-precedence-parens' tokenizer and parser.
+using check-precedence-parens' tokenizer and parser. A source line break ends
+nothing: TeX sets the lines of one ``$$...$$`` display as one row unless a
+``\\`` separates them, so the lines of a display are read together (gha#1204).
 
 What is not flagged:
 
@@ -29,8 +31,10 @@ What is not flagged:
 - code fences and code spans, HTML comments, and YAML front matter;
 - a line carrying, or following,
   ``<!-- check-double-inequalities: allow: <reason> -->``. The reason is
-  required, as for check-ball-neighborhoods.
+  required, as for check-ball-neighborhoods. On the line before a display, or
+  on any of its lines, the comment covers the whole display.
 
+A clause is in scope when the diff adds any of its lines.
 Diff-scoped, skip-not-fall-back, moved lines exempt and blocking by default,
 in the model of check-precedence-parens. Env vars use the ``CDI_`` prefix:
   CDI_BASE_REF     Git ref/SHA to diff against. Empty and not whole-tree =>
@@ -45,7 +49,7 @@ import importlib.util
 import os
 import re
 import sys
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, FrozenSet, List, NamedTuple, Optional, Set, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, os.pardir, "check-common"))
@@ -77,11 +81,33 @@ GREATER = {">", r"\gt", r"\ge", r"\geq", r"\geqslant", r"\succ", r"\succeq",
 # Every relation ends an operand, so "a \le b = c" has three relations.
 RELATIONS = set(cpp.RELATIONS) | LESS | GREATER
 BREAKS = set(cpp.SEPARATORS) | set(cpp.CONNECTIVES)
+QUOTE_RE = re.compile(r"\s{0,3}>[\s>]*")
 
 
 class Finding(NamedTuple):
-    line: int
+    line: int  # the clause's first line
     detail: str  # the clause as written
+    lines: FrozenSet[int] = frozenset()  # every line the clause has a token on
+
+
+class Token(str):
+    """A token that knows its source line, so the parser can treat it as text."""
+
+    line: int = 0
+
+    @classmethod
+    def at(cls, text: str, line: int) -> "Token":
+        token = cls(text)
+        token.line = line
+        return token
+
+
+class Display(NamedTuple):
+    """The part read so far of a ``$$...$$`` display that spans lines."""
+
+    tokens: List[Token]
+    allowed: bool
+    quoted: bool  # opened in a blockquote, so each line starts with ">"
 
 
 def _direction(tok: str) -> Optional[str]:
@@ -92,9 +118,19 @@ def _direction(tok: str) -> Optional[str]:
     return None
 
 
-def check_group(group) -> List[str]:
+def _clause_lines(items) -> FrozenSet[int]:
+    lines: Set[int] = set()
+    for item in items:
+        if isinstance(item, cpp.Group):
+            lines |= _clause_lines([item.opener, *item.items])
+        else:
+            lines.add(item.line)
+    return frozenset(lines)
+
+
+def check_group(group) -> List[Finding]:
     """The double-inequality clauses in this group and every group inside it."""
-    found: List[str] = []
+    found: List[Finding] = []
     for item in group.items:
         if isinstance(item, cpp.Group):
             found.extend(check_group(item))
@@ -105,12 +141,28 @@ def check_group(group) -> List[str]:
             continue
         directions = {_direction(rel) for rel in relations}
         if len(directions) == 1 and None not in directions:
-            found.append(cpp._render(clause))
+            lines = _clause_lines(clause)
+            found.append(Finding(min(lines), cpp._render(clause), lines))
     return found
 
 
+def tokenize(math: str, line: int) -> List[Token]:
+    return [Token.at(text, line) for text in cpp.tokenize(math)]
+
+
+def check_tokens(tokens: List[Token]) -> List[Finding]:
+    return check_group(cpp.parse(tokens))
+
+
 def check_math(math: str) -> List[str]:
-    return check_group(cpp.parse(cpp.tokenize(math)))
+    return [finding.detail for finding in check_tokens(tokenize(math, 1))]
+
+
+def _close(display: Optional[Display]) -> List[Finding]:
+    """The findings of a display that has ended."""
+    if display is None or display.allowed:
+        return []
+    return check_tokens(display.tokens)
 
 
 def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
@@ -119,6 +171,7 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
     in_display = False
+    display: Optional[Display] = None
     in_front = bool(lines) and lines[0].strip() == "---"
     for number, raw in enumerate(lines, 1):
         if in_front:
@@ -135,11 +188,31 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
                 fence = None
             continue
         masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
-        spans, in_display = mdmask.math_spans(masked, in_display)
-        if ALLOW_RE.search(raw) or (number > 1 and ALLOW_RE.search(lines[number - 2])):
+        quote = QUOTE_RE.match(masked)
+        if display is not None and display.quoted and quote:
+            masked = " " * quote.end() + masked[quote.end():]
+        if not raw.strip(" \t>"):
+            # Pandoc allows no blank line inside display math, so a stray "$$"
+            # cannot join the paragraphs after it into one clause.
+            found.extend(_close(display))
+            display, in_display = None, False
             continue
-        for start, end in spans:
-            found.extend(Finding(number, detail) for detail in check_math(masked[start:end]))
+        spans, in_display = mdmask.math_spans(masked, in_display)
+        allowed = bool(ALLOW_RE.search(raw)
+                       or (number > 1 and ALLOW_RE.search(lines[number - 2])))
+        for index, (start, end) in enumerate(spans):
+            tokens = tokenize(masked[start:end], number)
+            if index == 0 and display is not None:
+                tokens = display.tokens + tokens
+                span = Display(tokens, display.allowed or allowed, display.quoted)
+                display = None
+            else:
+                span = Display(tokens, allowed, bool(quote))
+            if in_display and index == len(spans) - 1:
+                display = span
+            else:
+                found.extend(_close(span))
+    found.extend(_close(display))
     return found, len(lines)
 
 
@@ -193,8 +266,9 @@ def run_check(base_ref: str, globs: List[str], ignores, whole_tree: bool) -> Rep
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
         for finding in scan_file(content)[0]:
-            if keep is None or finding.line in keep:
-                findings.append((rel, finding))
+            added_lines = finding.lines if keep is None else finding.lines & keep
+            if added_lines:
+                findings.append((rel, finding._replace(line=min(added_lines))))
     return Report(findings, files, lines, False)
 
 

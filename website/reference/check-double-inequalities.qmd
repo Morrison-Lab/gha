@@ -64,11 +64,14 @@ Every run prints how many lines and files it examined.
 
 ## Limitations
 
-- Each line is read on its own,
-  so a clause split across lines is checked in pieces.
+- The lines of one `$$ ... $$` display are read together,
+  because TeX sets them as one row.
+  So `0 <` on one line and `x < 1` on the next is flagged,
+  while rows separated by `\\` are not joined.
+  An inline `$ ... $` that spans lines is checked in pieces.
 - A two-step bound in a derivation,
   such as `\E{X} \le A \le B`, is flagged.
-  Write it as two relations on separate lines, or allow it with a reason.
+  Write it as two rows separated by `\\`, or allow it with a reason.
 
 ## Inputs
 
