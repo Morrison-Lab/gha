@@ -2004,11 +2004,23 @@
     ]
   },
   {
+    "objectID": "reference/check-caller-permissions.html#the-workflow-list-of-report-main-failure",
+    "href": "reference/check-caller-permissions.html#the-workflow-list-of-report-main-failure",
+    "title": "check-caller-permissions.yml",
+    "section": "The workflow list of report-main-failure",
+    "text": "The workflow list of report-main-failure\nA caller of report-main-failure.yml lists the workflows it watches by name, because workflow_run takes no globs. In a repository with such a caller, the check fails\n\non a workflow that runs on a push to the watched branch, or on a schedule, and that the list leaves out, because its failures there stay unseen;\non a listed name that no workflow has, because the trigger never fires for it.\n\nA workflow may stay off the list for a reason, given in a comment in the caller:\n# not-watched: Nightly experiment -- fails often, read by hand\nWriters: when you add a workflow that runs on main, or rename one, change the list in the same pull request.\nReviewers: read each not-watched reason, since the check accepts any text there.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-caller-permissions.yml"
+    ]
+  },
+  {
     "objectID": "reference/check-caller-permissions.html#inputs",
     "href": "reference/check-caller-permissions.html#inputs",
     "title": "check-caller-permissions.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nworkflows-dir\nstring\n'.github/workflows'\nDirectory holding the caller workflows.\n\n\nfail\nboolean\ntrue\nFail the workflow when a caller lacks a required grant, or a public repository names a self-hosted runner. Set false for warning annotations only.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it.",
+    "text": "Inputs\n\n\n\n\n\n\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nworkflows-dir\nstring\n'.github/workflows'\nDirectory holding the caller workflows.\n\n\nfail\nboolean\ntrue\nFail the workflow when a caller lacks a required grant, a public repository names a self-hosted runner, or the workflow list of report-main-failure is wrong. Set false for warning annotations only.\n\n\npython-version\nstring\n'3.x'\nPython version to set up.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -10615,7 +10627,7 @@
     "href": "reference/report-main-failure.html#example",
     "title": "report-main-failure.yml",
     "section": "Example",
-    "text": "Example\nworkflow_run takes workflow names, not globs, so list each workflow to watch.\nname: Report main failure\n\non:\n  workflow_run:\n    workflows: [Check links, Quarto Publish]\n    types: [completed]\n    branches: [main]\n\npermissions: {}\n\njobs:\n  report:\n    permissions:\n      issues: write\n      actions: write\n    uses: Morrison-Lab/gha/.github/workflows/report-main-failure.yml@v3",
+    "text": "Example\nworkflow_run takes workflow names, not globs, so list each workflow to watch: every one that runs on a push to main or on a schedule. check-caller-permissions fails when one is missing, or when no workflow has a listed name.\nname: Report main failure\n\non:  # zizmor: ignore[dangerous-triggers] -- the job runs no code from the run\n  workflow_run:\n    workflows: [Check links, Quarto Publish]\n    types: [completed]\n    branches: [main]\n\npermissions: {}\n\njobs:\n  report:\n    permissions:\n      issues: write\n      actions: write\n    uses: Morrison-Lab/gha/.github/workflows/report-main-failure.yml@v3",
     "crumbs": [
       "Overview",
       "Reference",
