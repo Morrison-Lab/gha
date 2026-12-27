@@ -616,6 +616,136 @@ def test_changed_math_is_marked_whole(highlighter, cls, tex_old, tex_new):
     assert out.count("<mark") == 2  # the TeX, and the added "now."
 
 
+ADDED = '<mark class="preview-text-added">'
+CHANGED = '<mark class="preview-text-changed">'
+
+
+# gha#1065: MathJax also typesets TeX in ordinary text, outside a math element.
+@pytest.mark.parametrize(
+    "tex_old, tex_new",
+    [
+        (r"\(x + y\)", r"\(x + z\)"),
+        (r"\[a = b + c\]", r"\[a = b + d\]"),
+        ("$$a = b + c$$", "$$a = b + d$$"),
+        ("$$a =\nb + c$$", "$$a =\nb + d$$"),
+    ],
+)
+def test_changed_bare_tex_is_marked_whole(highlighter, tex_old, tex_new):
+    out = highlighter.highlight_html_diff(
+        f"The sum {tex_old} holds.", f"The sum {tex_new} holds."
+    )
+    assert out == f"The sum {CHANGED}{tex_new}</mark> holds."
+
+
+def test_two_bare_expressions_are_marked_separately(highlighter):
+    out = highlighter.highlight_html_diff(
+        r"Both \(a + b\) and \(c + d\) hold.", r"Both \(a + x\) and \(c + y\) hold."
+    )
+    assert out == (
+        rf"Both {CHANGED}\(a + x\)</mark> and {CHANGED}\(c + y\)</mark> hold."
+    )
+
+
+@pytest.mark.parametrize("tex", [r"\[a = b + d\]", "$$a = b + d$$"])
+def test_changed_math_div_is_marked_whole(highlighter, tex):
+    old = '<div class="math display">' + tex.replace("d", "c") + "</div> holds."
+    out = highlighter.highlight_html_diff(old, f'<div class="math display">{tex}</div> holds.')
+    assert out == f'<div class="math display">{CHANGED}{tex}</mark></div> holds.'
+
+
+def test_math_element_ends_at_its_own_closing_tag(highlighter):
+    # The inner span's closing tag does not end the math element.
+    page = '<span class="math inline"><span>\\(u\\)</span> \\(a + {}\\)</span> holds.'
+    out = highlighter.highlight_html_diff(page.format("b"), page.format("c"))
+    assert f"{CHANGED} \\(a + c\\)</mark></span> holds." in out
+
+
+@pytest.mark.parametrize(
+    "old, new, mark",
+    [
+        # Part of the expression was there before.
+        (r" \( x \)", r"\( x + y \)", CHANGED),
+        (r" \( x + a \)", r"\( w + x + b \)", CHANGED),
+        # All of it is new, though the word diff can keep an old space.
+        ("", r"\( x + y \)", ADDED),
+    ],
+)
+def test_math_is_added_only_when_all_of_it_is_new(highlighter, old, new, mark):
+    out = highlighter.highlight_html_diff(
+        f"We know{old} now.",
+        f'We know <span class="math inline">{new}</span> now.',
+    )
+    assert f'<span class="math inline">{mark}{new}</mark></span>' in out
+
+
+@pytest.mark.parametrize(
+    "changed, kind",
+    [
+        ([(0, 9, "insert")], "insert"),
+        # Only the space at 3 was matched to an old one.
+        ([(0, 3, "insert"), (4, 9, "insert")], "insert"),
+        # The "+" was there before.
+        ([(0, 3, "insert"), (6, 9, "insert")], "replace"),
+        # The end was there before.
+        ([(0, 3, "insert")], "replace"),
+        ([(0, 9, "replace")], "replace"),
+        ([(9, 12, "insert")], None),
+    ],
+)
+def test_math_change_kind(highlighter, changed, kind):
+    assert highlighter.math_change_kind(r"\(x + y\) is", 0, 9, changed) == kind
+
+
+def test_math_element_cut_off_by_the_comparison_is_marked_whole(highlighter):
+    # An element's text can stop inside a math element, before its closing tag.
+    page = r'So <span class="math inline">a + {} = <b>c</b>'
+    out = highlighter.highlight_html_diff(page.format("x"), page.format("y"))
+    assert out == rf'So <span class="math inline">{CHANGED}a + y = </mark><b>{CHANGED}c</mark></b>'
+
+
+def test_change_running_through_math_marks_each_side(highlighter):
+    old = 'Take the old value <span class="math inline">\\(x + y\\)</span> from here.'
+    new = 'Take one new amount <span class="math inline">\\(x + z\\)</span> out of here.'
+    out = highlighter.highlight_html_diff(old, new)
+    assert f'<span class="math inline">{CHANGED}\\(x + z\\)</mark></span>' in out
+    assert re.sub(r"</?mark[^>]*>", "", out) == new
+    before, after = out.split('<span class="math inline">')
+    assert "<mark" in before and "<mark" in after.split("</span>")[1]
+
+
+def test_new_prose_around_bare_tex_gets_one_mark(highlighter):
+    out = highlighter.highlight_html_diff("It holds.", r"It holds. So \(x\) is real.")
+    assert out == rf"It holds.{ADDED} So \(x\) is real.</mark>"
+
+
+def test_page_keeps_every_expression_in_one_text_node(highlighter, monkeypatch, repo_factory):
+    # Through main(): a changed expression, a bare one in a list item, and a
+    # new paragraph, which gets one mark around everything in it.
+    before, after, added = (
+        rf'<span class="math inline">{mark}\({tex}\){end}</span>'
+        for mark, tex, end in (("", "a + b", ""), (CHANGED, "a + c", "</mark>"), ("", "p + q", ""))
+    )
+    result = _run_single_page(
+        highlighter, monkeypatch, repo_factory,
+        "<main>\n"
+        f"<p>The estimate {before} is unbiased here.</p>\n"
+        "<li>The table gives \\(u + v\\) for each group.</li>\n"
+        "</main>",
+        "<main>\n"
+        f"<p>The estimate {re.sub('</?mark[^>]*>', '', after)} is unbiased here.</p>\n"
+        "<li>The table gives \\(u + w\\) for each group.</li>\n"
+        f"<p>Completely different wording introduces {added} below.</p>\n"
+        "</main>",
+    )
+    body = result[result.index("gha-preview-page-banner:end"):]
+    assert after in body
+    assert rf"gives {CHANGED}\(u + w\)</mark> for" in body
+    assert (
+        '<p><mark class="preview-element-added">Completely different wording introduces '
+        + added + " below.</mark></p>"
+    ) in body
+
+
 def test_unchanged_math_is_not_marked(highlighter):
     old = 'Sum <span class="math inline">\\(x + y\\)</span> holds.'
     new = 'Sum <span class="math inline">\\(x + y\\)</span> holds now.'
