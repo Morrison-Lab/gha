@@ -1786,6 +1786,38 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">checks</span><span class="kw">:</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check-term-links</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span><span class="co">   # own caller: weekly whole-tree run</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><a href="../reference/check-quarto-website.html"><code>check-quarto-website.yml</code></a> leaves the checks that are also bundled here off by default, for the same reason.</p>
+<p>The other suites leave their shared checks on by default, because most repositories that call them do not run this bundle, and turning a check off there would stop it altogether:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Suite</th>
+<th>Checks it shares with the bundle</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="../reference/check-quarto-book.html"><code>check-quarto-book.yml</code></a></td>
+<td><code>check-informal-definitions</code>, <code>check-new-line-breaks</code>, <code>check-orphaned-images</code>, <code>check-typed-output</code></td>
+</tr>
+<tr class="even">
+<td><a href="../reference/check-quarto-manuscript.html"><code>check-quarto-manuscript.yml</code></a></td>
+<td><code>check-informal-definitions</code>, <code>check-new-line-breaks</code>, <code>check-orphaned-images</code>, <code>check-typed-output</code></td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/check-r-package.html"><code>check-r-package.yml</code></a></td>
+<td><code>check-duplicate-roxygen</code>, <code>check-new-line-breaks</code>, <code>check-one-function-per-file</code></td>
+</tr>
+<tr class="even">
+<td><a href="../reference/check-python-package.html"><code>check-python-package.yml</code></a></td>
+<td><code>check-new-line-breaks</code></td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/check-repo-hygiene.html"><code>check-repo-hygiene.yml</code></a></td>
+<td><code>check-new-line-breaks</code></td>
+</tr>
+</tbody>
+</table>
+<p>A repository that calls one of these suites and this bundle turns each shared check off in one of the two places, such as <code>check-new-line-breaks: false</code> in its config file.</p>
 <p>Reviewers: flag a new caller of a bundled check that meets none of the conditions, and a caller of a bundled check that the config file leaves on.</p>
 </section>
 <section id="config-file" class="level2">
