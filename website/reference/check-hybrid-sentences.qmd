@@ -19,12 +19,12 @@ comments, and flags a sentence when
   (`if and only if`, `iff`, `and`, `or`) starts
   or ends
   with a relation between expressions, inline or displayed
-  (`=`, `\neq`, `<`, `\le`, `\subseteq`, `\approx`, `\propto`, `\to`, `\iff` and
-  the like), and
+  (`=`, `\neq`, `<`, `\le`, `\subseteq`, `\approx`, `\propto`, `\iff` and the
+  like), and
 - the clause on the other side holds three or more words and no such relation.
 
 A relation inside brackets or `\text{}` does not count,
-and neither does `\in` or `\mid`.
+and neither does `\in`, `\mid`, or `\to`.
 Citations in brackets and web addresses do not count as words.
 
 A `$$` display counts as part of the sentence it interrupts,

@@ -8,6 +8,7 @@
   `check-def-title-synonyms` also loads it, for `visible_lines`, `DIV_RE`, `def_ident`, `displays`, `outside_displays`, and `DEFINER_RE`.
 - `visible_lines` hides code fences and comments, and it treats a fence or `<!--` that nothing closes as text, as Pandoc does.
 - A definition div that nothing closes runs to the end of the file, since the Pandoc in Quarto closes it there and prints only a warning.
+  Inside a list item, Pandoc closes it with the item, which this check does not follow.
 - `\[...\]` is not a display here: Quarto's Markdown reads `\[` as a literal bracket.
-- Two rows of one `\ba ... \ea`, each with a plain `=`, are flagged as a chain (gha#1347).
+- Two rows of one `\ba ... \ea`, `align`, or `gather`, each with a plain `=`, are flagged as a chain (gha#1347).
   They are two equations rather than a chain, but a definition shows one equation, so the finding stands.

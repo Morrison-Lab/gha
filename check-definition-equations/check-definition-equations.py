@@ -221,7 +221,8 @@ def def_ident(attrs: str) -> Optional[str]:
 def find_divs(lines: List[str]) -> List[Div]:
     """Outermost divs with a ``def-`` id, outside code fences and comments.
 
-    A div that nothing closes runs to the end of the file, as Pandoc reads it.
+    A div that nothing closes runs to the end of the file, as Pandoc reads it
+    outside a list.
     """
     depth = 0
     cur: Optional[Tuple[int, str, int]] = None

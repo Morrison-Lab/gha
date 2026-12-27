@@ -76,16 +76,18 @@ INLINE_RE = re.compile(r"(?<![\\$])\$(?!\$)((?:\\.|[^$\\])+?)\$")
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 CONNECTIVE_RE = re.compile(r"^(?:if and only if|iff|and|or)$", re.IGNORECASE)
 CONNECTIVES = ("if and only if", "iff", "and", "or")
-# ``\in`` and ``\mid`` are left out: "$i \in S$" and "$Y \mid X$" name a thing
-# in a sentence of words more often than they state a condition.
+# ``\in``, ``\mid`` and ``\to`` are left out: "$i \in S$", "$Y \mid X$" and
+# "$f: A \to B$" name a thing in a sentence of words more often than they state a
+# condition. A superscript, as in "$V^\perp$", is part of a name too.
 RELATION_RE = re.compile(
-    r"(?<![<>!:\\])=|\\(?:neq?|leq?|geq?|lt|gt|preceq|succeq|subseteq?|supseteq?|"
-    r"subset|supset|approx|sim|propto|perp|to|equiv|iff|implies)(?![A-Za-z])|"
+    r"(?<![<>!:\\])=|(?<!\^)(?<!\^ )\\(?:neq?|leq?|geq?|lt|gt|preceq|succeq|subseteq?|supseteq?|"
+    r"subset|supset|approx|sim|propto|perp|equiv|iff|implies)(?![A-Za-z])|"
     r"(?<![\\-])[<>]")
 # What a reader does not read as words: a bracketed citation and a web address.
 # A bare "@key" stays, since it prints as a name.
 UNREAD_RE = re.compile(
     r"\[[^][]*(?<![\w\\])@[^][]*\]|<?https?://[^\s<>()]*[^\s<>().,;:]>?")
+BLANK = "\x01"
 OPEN, CLOSE = "([{", ")]}"
 MIN_WORDS = 3
 
@@ -168,7 +170,9 @@ def paragraphs(lines: List[str]) -> List[Tuple[int, int, str]]:
             joins = (_open_sentence(cur) if opens_display
                      else after_display and not _display_ends_sentence(cur)
                      and CONTINUES_RE.match(stripped) is not None)
-            if not joins:
+            if joins:
+                cur += [""] * (idx - end - 1)  # keep one entry per source line
+            else:
                 flush()
         blank = False
         if not cur:
@@ -297,7 +301,7 @@ def inline_display(m: "re.Match[str]") -> str:
     """A display as one inline span, so its relation counts as an inline one.
 
     A closing ``.``, ``!`` or ``?`` inside the display moves outside the span,
-    where it ends the sentence.
+    where it ends the sentence. Its line breaks stay, after the span.
     """
     body = " ".join(m.group(1).split())
     # the display's last mark, before any closing \end{...}, \ea or \tag{...}
@@ -306,20 +310,25 @@ def inline_display(m: "re.Match[str]") -> str:
     stop = last if last in (".", "!", "?") else ""
     # a mark inside the display ends no sentence of the surrounding prose
     body = DISPLAY_STOP_RE.sub(" ", body).strip().rstrip(",;")
-    if not body:
-        return " "
-    return f" ${body}${stop} "
+    return kept_lines(m.group(0), f" ${body}${stop} " if body else " ")
 
 
-def sentence_line(lines: List[str], start: int, last: int, sentence: str) -> int:
-    """Index of the line from ``start`` to ``last`` that begins ``sentence``.
+def kept_lines(old: str, new: str) -> str:
+    """``new``, with as many line breaks after it as ``old`` holds."""
+    return new + "\n" * old.count("\n")
 
-    Looks for the sentence's first words, so one that begins with a citation or a
-    display is not found and keeps ``start``, the line of the sentence before it.
+
+def sentences(prose: str) -> List[Tuple[int, str, str]]:
+    """``(start, text, words)`` of each sentence.
+
+    ``words`` is the text with each part a reader does not read as words blanked,
+    so a period inside a citation ends no sentence.
     """
-    opening = " ".join(sentence.split(" ")[:3])
-    return next((n for n in range(start, last + 1)
-                 if opening in " ".join(lines[n].split())), start)
+    words = UNREAD_RE.sub(lambda m: re.sub(r"[^\n]", BLANK, m.group(0)), prose)
+    ends = [(m.start(), m.end()) for m in SENTENCE_RE.finditer(words)]
+    starts = [0] + [after for _before, after in ends]
+    stops = [before for before, _after in ends] + [len(prose)]
+    return [(i, prose[i:j], words[i:j]) for i, j in zip(starts, stops)]
 
 
 def check_file(path: str, lines: List[str],
@@ -333,13 +342,13 @@ def check_file(path: str, lines: List[str],
             continue
         prose = mdmask.replace_comments(
             DISPLAY_RE.sub(inline_display, DISPLAY_LABEL_RE.sub("", text)),
-            " ", bang=True)
-        line = first
-        for sentence in SENTENCE_RE.split(UNREAD_RE.sub(" ", prose)):
-            shown = " ".join(sentence.split())
-            line = sentence_line(lines, line, last, shown)
-            if hybrid(sentence):
-                findings.append(Finding(path, line + 1,
+            lambda comment: kept_lines(comment, " "), bang=True)
+        for start, sentence, words_only in sentences(prose):
+            if hybrid(words_only):
+                shown = " ".join(sentence.split())
+                start += len(sentence) - len(sentence.lstrip())
+                line = first + 1 + prose.count("\n", 0, start)
+                findings.append(Finding(path, line,
                     f"hybrid sentence (heuristic): one condition is in words and "
                     f"another in math: \"{shown[:120]}\". A sentence is entirely in "
                     f"words or entirely in math. Fix: {ADVICE}"))
