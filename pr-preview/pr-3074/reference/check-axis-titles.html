@@ -1799,7 +1799,7 @@ cookieconsent.run({
 <li>draws at names that it holds as quoted strings, as in <code>ax.plot(["US", "Japan"], y)</code>, or draws bars at positions that are not plainly numbers.</li>
 </ul>
 <p>Names that the chunk reads from data, as in <code>ax.scatter(d["region"], y)</code>, look the same as numbers in the code, so such an axis needs a label or an <a href="#exceptions">exception</a>.</p>
-<p>On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw examined 308 figures and reported five, each a figure with an unlabeled axis.</p>
+<p>On 2026-12-27 a whole-tree run over lds, sds, mds, pds, and psw examined 308 figures and reported five, each a figure with an unlabeled axis (<a href="https://github.com/Morrison-Lab/gha/pull/3074">gha#3074</a> lists them).</p>
 <p><strong>Writers:</strong> label every axis of every figure, even when a panel title names the value.</p>
 <p><strong>Reviewers:</strong> look at the axes of the figures that the check leaves unread:</p>
 <ul>
