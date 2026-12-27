@@ -1,0 +1,87 @@
+---
+title: "test-tools.yml"
+---
+
+Runs a repository's self-tests for its own tools.
+
+The notes sites keep scripts and Lua filters of their own,
+with tests beside them in `tools/tests/test_*.py`.
+When no workflow runs those tests,
+a pull request can break a tool while every check stays green
+([gha#3075](https://github.com/Morrison-Lab/gha/issues/3075)).
+
+The workflow runs each file that `tests` matches with `python3`,
+from the repository root.
+A new test file is picked up by its name.
+
+- When a test exits non-zero, the job fails and names the file.
+  The other tests still run.
+- When a glob matches no file, the job fails.
+  Otherwise a renamed folder would drop its tests with nothing red.
+- A test may print a line such as `::error::` on purpose.
+  It shows in the log and makes no annotation on the pull request.
+
+A test must run on its own, as `python3 tools/tests/test_name.py`.
+For a `pytest` suite, use a workflow of your own.
+
+## Inputs
+
+| Input            | Type    | Default                   | Description |
+| ---------------- | ------- | ------------------------- | ----------- |
+| `tests`          | string  | `'tools/tests/test_*.py'` | Globs of the test files to run, from the repository root, separated by spaces or line breaks. `**` matches folders at any depth. |
+| `packages`       | string  | `'pyyaml==6.0.5'`         | Python packages to install first, separated by spaces or line breaks. Empty installs none. |
+| `quarto`         | boolean | `false`                   | Install Quarto first, for a test that runs `quarto` or its Pandoc. |
+| `python-version` | string  | `'3.x'`                   | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+The composite action takes the same inputs, apart from `runs-on`.
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+The paths limit the run to pull requests that change a tool.
+Add any other file that the tests read.
+
+```yaml
+# Copy to .github/workflows/test-tools.yml in a repository that keeps
+# self-tests for its own scripts or Lua filters in tools/tests/test_*.py.
+# Runs each one with python3 when a pull request changes a tool, and fails when
+# one fails or when no test file is found. A new test file needs no change here.
+# It needs only contents: read, granted on the job.
+name: Test Tools
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'tools/**'
+      - '**.lua'
+      - '.github/workflows/test-tools.yml'
+  pull_request:
+    paths:
+      - 'tools/**'
+      - '**.lua'
+      - '.github/workflows/test-tools.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/test-tools.yml@v3
+    # with:
+    #   tests: 'tools/tests/test_*.py'  # globs of the test files
+    #   packages: 'pyyaml==6.0.5'       # Python packages the tools import
+    #   quarto: true                    # a test runs quarto or its Pandoc
+```
+
+See
+[`examples/test-tools.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/test-tools.yml)
+for the full caller stub.

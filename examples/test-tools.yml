@@ -1,0 +1,33 @@
+# Copy to .github/workflows/test-tools.yml in a repository that keeps
+# self-tests for its own scripts or Lua filters in tools/tests/test_*.py.
+# Runs each one with python3 when a pull request changes a tool, and fails when
+# one fails or when no test file is found. A new test file needs no change here.
+# It needs only contents: read, granted on the job.
+name: Test Tools
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'tools/**'
+      - '**.lua'
+      - '.github/workflows/test-tools.yml'
+  pull_request:
+    paths:
+      - 'tools/**'
+      - '**.lua'
+      - '.github/workflows/test-tools.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/test-tools.yml@v3
+    # with:
+    #   tests: 'tools/tests/test_*.py'  # globs of the test files
+    #   packages: 'pyyaml==6.0.5'       # Python packages the tools import
+    #   quarto: true                    # a test runs quarto or its Pandoc

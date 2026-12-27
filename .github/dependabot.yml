@@ -34,6 +34,7 @@ updates:
       - "/spellcheck"
       - "/student-qmd"
       - "/test-coverage"
+      - "/test-tools"
       - "/.github/actions/generate-altdoc-landing-page"
       - "/.github/actions/generate-altdoc-version-dropdown"
       - "/.github/actions/inject-canonical-urls"
