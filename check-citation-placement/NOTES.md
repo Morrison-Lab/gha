@@ -9,6 +9,7 @@
   A citation right after an alias passes too: psw's "Cite an alias directly" writes `also called the **alias** [@key]`, and the check used to fail that form in the middle of a sentence (gha#3022).
   An alias is a bold term with an earlier bold term in its paragraph.
   The verb after the citation tells it from a second defined term, as in `A **unit vector** [@key] is ...`.
+  That test is a heuristic: a second defined term with another verb after its citation passes, as in `... of **elements** [@key] contains ...`.
   It reads paragraphs with math, code spans, comments, fences, display math, headings, and front matter masked, and an id-less div takes the kind of the div around it.
   The gap words must be separated by whitespace and end before whitespace or a bracket, which keeps the match linear: the first draft let a word split two ways and hung on a long paragraph.
   Measured 2026-12-15 with `whole-tree: true`: 96 hits in mcs, 85 in lads, 61 in mds, 13 in pds, 11 in lds, 4 in ifp, 2 in ids, and none in sds or gha.

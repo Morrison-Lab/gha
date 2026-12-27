@@ -231,9 +231,10 @@ missing one. Read the static version's code, and report as
 blocking one that would draw nothing or that shows a different
 function, data set or model than the interactive figure. A widget
 that runs in every format needs no second chunk, because knitr
-takes a picture of it when webshot2 is installed. Do not flag a file that carries
-`<!-- static-version: reason -->` with a reason that holds, such
-as a figure whose content is the interaction itself.
+takes a picture of it when webshot2 is installed. Do not flag a
+file that carries `<!-- static-version: reason -->` with a reason
+that holds, such as a figure whose content is the interaction
+itself.
 
 **Watch for AI hallucinations.** This diff may be partly
 machine-authored, so scrutinize it for confident-but-fabricated
