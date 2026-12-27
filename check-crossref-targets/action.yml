@@ -2,10 +2,11 @@ name: Check crossref targets
 description: >-
   Flags a Quarto crossref, such as @exr-squares, whose id nothing defines, so
   the render prints "?@exr-squares" (csci201g#452), and a link to such an id,
-  such as [squares](#exr-squares), which goes nowhere (gha#1273). In document scope the id
-  must be defined in the same document or a file it includes; in site scope,
-  in any .qmd or .md file of the repository. Reads the tree at HEAD and at the
-  merge base and reports the findings the base lacks. Warns by default.
+  such as [squares](#exr-squares), which goes nowhere (gha#1273).
+  In document scope the id must be defined in the same document or a file it
+  includes; in site scope, in any .qmd or .md file of the repository. Reads the
+  tree at HEAD and at the merge base and reports the findings the base lacks.
+  Warns by default.
 inputs:
   python-version:
     description: Python version to set up.

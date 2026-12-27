@@ -279,9 +279,9 @@ def main() -> int:
                       "to a whole-tree scan).")
                 return 0
             docs_then = documents(basetree.base_paths(base_ref), globs, ignores, base_root)
-            known = {(f.document, f.id, f.text, f.is_link)
+            known = {(f.document, f.id, f.text)
                      for f in tree_findings(base_root, docs_then, scope, reader)}
-        findings = [f for f in findings if (f.document, f.id, f.text, f.is_link) not in known]
+        findings = [f for f in findings if (f.document, f.id, f.text) not in known]
     findings = [f for f in findings if not diffscope.ignored(f.source, ignores)]
 
     span = "whole tree" if whole_tree else f"findings the merge base of {base_ref} does not have"
