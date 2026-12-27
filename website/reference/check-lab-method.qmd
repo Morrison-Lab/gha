@@ -2,16 +2,19 @@
 title: "check-lab-method.yml"
 ---
 
-Diff-scoped, warn-only check that flags a lab section whose exercises never use the method its heading names.
+Diff-scoped, warn-only check that flags a lab section
+whose exercises never use the method its heading names.
 A lab section's exercises apply the method in its heading
 (Ezra, 2026-11-12; psw's rule
 [Write labs for both languages and any computer](https://morrison-lab.github.io/psw/chapters/teaching-code.html#write-labs-for-both-languages-and-any-computer)).
-A lab section on discriminant analysis has the reader fit and interpret a discriminant analysis model,
+A lab section on discriminant analysis
+has the reader fit and interpret a discriminant analysis model,
 after any data loading and exploration.
 
 A lab page is a tracked file that the `pages` pathspecs match
 (default `*-lab.qmd`).
-Its content is the page with each `{{< include >}}` expanded in place, transitively,
+Its content is the page with each `{{< include >}}` expanded in place,
+transitively,
 so a section split across subfiles reads as one.
 An include target resolves against the lab page's directory,
 and then against the including file's directory.
@@ -34,21 +37,25 @@ as "Load and explore the data" is.
 Add words with `stopwords`.
 
 A section that holds an exercise is flagged
-when none of the exercises holds a word that starts like one of the heading's content words.
-"Starts like" drops up to three trailing letters from a word of five letters or more,
+when none of the exercises holds a word
+that starts like one of the heading's content words.
+"Starts like" drops up to three trailing letters
+from a word of five letters or more,
 so "clustering" matches "cluster" and "regression" matches "regress".
 Code counts, so `lda(` and `fit_lda` match a heading about LDA.
 
 ## What it misses
 
-The mapping from a heading to a method is a heuristic, so the check prefers a miss to a wrong warning:
+The mapping from a heading to a method is a heuristic,
+so the check prefers a miss to a wrong warning:
 
 - a function whose name shares no word with the heading,
   such as `prcomp` under "Principal components";
 - a heading word common enough to appear in any exercise.
 
 The first kind raises a wrong warning, since the section does use its method.
-Name the method's other words in `terms`, one `phrase: term, term` line per heading,
+Name the method's other words in `terms`,
+one `phrase: term, term` line per heading,
 as in `principal component: prcomp, pca`.
 
 A section is exempt when its heading line,
@@ -59,7 +66,9 @@ Use `paths-ignore` to exempt whole paths, such as an outtakes directory.
 
 ## Scope
 
-Only a section whose heading line, or a line of one of its exercises, is added by a pull request is reported,
+Only a section whose heading line,
+or a line of one of its exercises,
+is added by a pull request is reported,
 so the sections that already miss their method are not reflagged on every PR.
 A moved line is not new.
 
@@ -70,7 +79,9 @@ which lists the sections that miss their method.
 Every run prints how many lab pages, files, and sections it examined.
 
 The check is warn-only by default,
-because the heading-to-method mapping has not been measured over the notes repositories ([#2687](https://github.com/Morrison-Lab/gha/issues/2687)).
+because the heading-to-method mapping
+has not been measured over the notes repositories
+([#2687](https://github.com/Morrison-Lab/gha/issues/2687)).
 A warning annotation still fails a repository's annotation gate,
 so set `fail: true` only after a whole-tree run shows the hits are real.
 
