@@ -27,7 +27,8 @@ The check counts two kinds of equation:
 - a code span holding an equals sign with a space on each side.
 
 `==`, `<=`, `>=`, `!=`, and `:=` are not equals signs.
-A span that holds a whole chain counts once.
+A span that holds a whole chain counts once,
+and the check reports the chain itself as well.
 A run is a list of equations joined only by a comma, a semicolon,
 "and", or "or".
 Equations with other words between them,
@@ -36,7 +37,7 @@ are an argument, not a list, and are not a run.
 A run is reported when it holds at least `min-equations` equations
 (3 by default) in one sentence.
 
-It skips:
+Looking for runs, it skips:
 
 - code fences and display math;
 - HTML comments, including ones that span lines;
@@ -45,7 +46,30 @@ It skips:
 Each list item is read on its own,
 so a bullet list of equations is not a run.
 
+## Chains
+
+The same rule asks for one equals sign on each row of math.
+The check also warns about a row that chains two or more,
+whether the math is inline or in a display:
+
+- ❌ `$\bar{x} = \frac{6}{3} = 2$` in a sentence;
+- ❌ `&= b = c \\` in an aligned display.
+
+It counts only equals signs outside braces, parentheses, and brackets,
+so the index of `\sum_{i=1}^n` and the event of `\Pr(X = x)` do not count.
+A comma, a semicolon, `\quad`, `\text{...}`, or an implication ends a chain,
+and so does a column break in a `cases` or `array` row.
+So `x = 1, \quad y = 2` passes.
+`\eqdef` and `:=` do not count.
+
+Set `chains: fail` to block a chain, or `chains: off` not to look.
+
 ## Writer instruction
+
+Write a chain of equalities as an aligned display,
+with one equality on each row and each row starting with `&=`.
+In a sentence, split a short chain into two statements instead,
+or keep only the ends that the sentence needs.
 
 When a sentence lists three or more equations,
 set them as a display, one equation on each row.
@@ -63,6 +87,9 @@ on one of the sentence's lines or on the line before its paragraph,
 and give the reason in words a reviewer can check.
 
 ## Reviewer instruction
+
+For each flagged chain, ask for the aligned display
+unless the sentence needs only the first and last expressions.
 
 For each flagged sentence,
 and for any run the check cannot see
@@ -107,9 +134,23 @@ the writer displays the run,
 or marks a judgment call with an allow comment and its reason.
 Set `fail: false` to report warnings only.
 
+The chains were measured on 2026-12-27, also with `whole-tree: true`:
+
+| Repository | Chains |
+| --- | --- |
+| Morrison-Lab/mcs | 144 |
+| Morrison-Lab/lds | 123 |
+| Morrison-Lab/pds | 88 |
+| Morrison-Lab/sds | 43 |
+| Morrison-Lab/mds | 20 |
+| Morrison-Lab/psw | 5 |
+
+A sample of 85 of them was read by hand, and every one was a real chain.
+Those in psw are the rule's own examples.
+
 ## Scope
 
-A sentence is reported when the pull request adds one of its lines.
+A sentence or a row of math is reported when the pull request adds one of its lines.
 The whole file is parsed,
 since a sentence can open on a line above the one that changed.
 An added line whose exact text was also deleted in the same diff
@@ -125,6 +166,7 @@ so existing runs are displayed when someone edits them anyway.
 | `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
 | `paths-ignore` | none | Comma or newline separated globs to skip |
 | `min-equations` | `3` | Fewest equations in a run that is reported; at least 2 |
+| `chains` | `warn` | A row of math with two or more equals signs: `warn`, `fail`, or `off` |
 | `fail` | `true` | Fail on a finding; `false` reports warnings only |
 | `whole-tree` | `false` | Check every line, to measure a corpus |
 | `python-version` | `3.x` | Python version |

@@ -37,6 +37,12 @@ on:
           that is reported. At least 2.
         type: string
         default: '3'
+      chains:
+        description: >-
+          What to do about a row of math that chains two or more equals signs:
+          `warn`, `fail` (report it as `fail` says), or `off`.
+        type: string
+        default: 'warn'
       fail:
         description: >-
           Fail the workflow on a finding. Defaults to true; false reports
@@ -65,6 +71,7 @@ jobs:
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
           min-equations: ${{ inputs.min-equations }}
+          chains: ${{ inputs.chains }}
           fail: ${{ inputs.fail }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
           # it was built on (gha#1007). On a push there is no base, so it skips.
