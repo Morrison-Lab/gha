@@ -13,7 +13,7 @@ LaTeX sets a line that does not fit past the margin,
 and the build still passes,
 so the end of the line is missing from the handout.
 A long line of code, a derivation step with a long reason,
-a long address, and a wide table all do this.
+a long address, and a wide table are the usual causes.
 [dds#167](https://github.com/Morrison-Lab/dds/issues/167) is an example.
 
 A line is reported when one of its words is closer to an edge of the page than
