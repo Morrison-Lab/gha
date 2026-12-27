@@ -9,6 +9,17 @@ repository for context; it runs with file edits, shell commands, web
 fetches, web searches, `.env` files, and paths outside the checkout denied,
 so the workflow itself posts whatever review the model produces.
 
+The CLI shows a model at most 2,000 lines or 50 KB of each attached file,
+and 2,000 characters of a line
+(measured with version 1.18.21 on 2026-12-27).
+So the workflow attaches a longer diff in parts that each fit
+([gha#2558](https://github.com/Morrison-Lab/gha/issues/2558)).
+A diff over 210,000 bytes is shortened first,
+and if it is still too long it is cut,
+in which case a clean verdict is posted as a failed review.
+For a pull request that changes more than five files,
+the prompt also asks for a line on each changed file.
+
 The default caller stub is `workflow_dispatch`-triggered.
 Add a `pull_request` trigger in the caller if you want automatic reviews on
 PR updates.
@@ -158,11 +169,13 @@ A finished run is refused as failed in these cases
 
 - its text states no verdict;
 - it reads as clean but carries no review-data block, or an unreadable one;
-- it reads as clean, but the diff was cut at 400,000 bytes
+- it reads as clean, but the diff was cut at 210,000 bytes
   before the model saw it
   (a diff over that size is first replaced by the net diff,
   then each run of unchanged context lines becomes one `~` line,
   and it is cut only if still over);
+- it reads as clean, but the diff was attached in parts
+  and OpenCode replaced the session with a summary during the run;
 - it reads as clean, but an assessment is empty, repeats the prompt's example,
   has fewer than six distinct words, or matches the other assessment;
 - it reads as clean, but the model's own summary after it says work was left

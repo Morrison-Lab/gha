@@ -12,6 +12,9 @@ the clean rules, since the merge gate reads several words as clean.
 
 Usage: check_opencode_support.py REVIEW_FILE NAMES_FILE DIFF_TRUNCATED [UNFINISHED]
 
+DIFF_TRUNCATED is 1 when the model did not see all of the diff, or when the CLI
+replaced a long diff with a summary of the session.
+
 UNFINISHED is 1 when drop_opencode_summary.py found work left after the review
 (gha#2689).
 
@@ -141,7 +144,7 @@ def refusal(review, names, truncated, unfinished=False):
     if not clean:
         return ""
     if truncated:
-        return "it reads as clean, but the diff was cut before the model saw it"
+        return "it reads as clean, but the diff was cut, or the session was summarized during the run"
     if unfinished:
         return "it reads as clean, but the model's own summary says work was left"
     for payload in clean:

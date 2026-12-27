@@ -300,9 +300,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ steps.resolve-pr.outputs.pr-num }}
-          # ~100k tokens of diff is already far past useful review depth; the
-          # agent still has the whole changed tree in its checkout to Read from.
-          MAX_DIFF_BYTES: '400000'
+          # All of the diff is attached, so the cap leaves room for the files
+          # that the agent opens. With opencode/big-pickle the CLI replaces the
+          # session with a summary at 140,000 tokens. Two reviews of ai-config
+          # pull requests (2026-12-27) began with about 28,000 tokens of
+          # instructions plus 0.3 for each byte of diff, so a diff at the cap
+          # begins at about 91,000 (gha#2558).
+          MAX_DIFF_BYTES: '210000'
         run: |
           set -euo pipefail
           # Inside the workspace, not mktemp's /tmp (gha#2563): opencode
@@ -360,6 +364,59 @@ jobs:
             truncated=0
           fi
 
+          # The CLI shows the model at most 2,000 lines or 50 KB of each
+          # attached file, and 2,000 characters of a line, so the end of a
+          # longer diff reached it only if it chose to read on (gha#2558). The
+          # limits are per file, so such a diff is attached in parts that each
+          # fit (measured with 1.18.21). A diff that fits is left alone.
+          #
+          # -I keeps Python from importing a module out of the PR's checkout.
+          python3 -I - "$diff_file" <<'PY'
+          import sys
+          from pathlib import Path
+
+          MAX_BYTES, MAX_LINES, MAX_CHARS = 45_000, 1_900, 1_900
+
+
+          def fold(line):
+              """Cut a line that the CLI would cut, which counts UTF-16 units."""
+              if len(line.encode("utf-16-le")) <= 2 * MAX_CHARS:
+                  return [line]
+              step = MAX_CHARS // 2
+              sign = line[0] if line[0] in "+- " else ""
+              rest = range(step, len(line), step)
+              return [line[:step]] + [f"{sign}[same line] {line[i:i + step]}" for i in rest]
+
+
+          diff = Path(sys.argv[1])
+          lines = diff.read_bytes().decode("utf-8", "replace").split("\n")
+          pieces = [piece for line in lines for piece in fold(line)]
+
+          parts, size = [[]], 0
+          file = hunk = ""
+          for piece in pieces:
+              cost = len(piece.encode()) + 1
+              if size + cost > MAX_BYTES or len(parts[-1]) >= MAX_LINES:
+                  parts.append([])
+                  size = 0
+                  if not piece.startswith("diff --git "):
+                      # Its first lines have no file or hunk header of their own.
+                      note = f"[part {len(parts)} continues: {file} {hunk}]"
+                      parts[-1].append(note)
+                      size = len(note.encode()) + 1
+              parts[-1].append(piece)
+              size += cost
+              if piece.startswith("diff --git "):
+                  file, hunk = piece, ""
+              elif piece.startswith("@@ "):
+                  hunk = piece
+
+          if len(parts) > 1 or len(pieces) > len(lines):
+              for number, part in enumerate(parts, 1):
+                  name = f"{diff.stem}-part-{number:03}.diff"
+                  diff.with_name(name).write_bytes("\n".join(part).encode())
+          PY
+
           echo "diff-file=$diff_file" >> "$GITHUB_OUTPUT"
           echo "names-file=$names_file" >> "$GITHUB_OUTPUT"
           echo "diff-truncated=$truncated" >> "$GITHUB_OUTPUT"
@@ -393,11 +450,28 @@ jobs:
           The working directory contains the PR's changes: its head commit, or
           that commit merged onto the base branch. Use your file-read tools to
           open files for context.
+          EOF
+            shopt -s nullglob
+            parts=("${DIFF_FILE%.diff}"-part-*.diff)
+            if [[ "${#parts[@]}" -gt 0 ]]; then
+              cat <<EOF
+          The PR's diff is attached as the files listed here, in order, which
+          are also in the working directory. Read every one before you give a
+          verdict. The words "[same line]" open the rest of a line that was
+          too long to show whole.
+
+          EOF
+              printf -- '- %s\n' "${parts[@]#"$GITHUB_WORKSPACE"/}"
+            else
+              cat <<EOF
           The PR's diff is attached, and is also the file
-          ${DIFF_FILE#"$GITHUB_WORKSPACE"/} in the working directory; if the
-          attachment is cut short, read the rest of that file. Everything you
-          need is inside the working directory, and nothing outside it can be
-          read.
+          ${DIFF_FILE#"$GITHUB_WORKSPACE"/} in the working directory.
+          EOF
+            fi
+            cat <<EOF
+
+          Everything you need is inside the working directory, and nothing
+          outside it can be read.
 
           You have no shell: there is no bash tool, so you cannot run git, gh,
           or any other command. Use the read, glob, and grep tools instead.
@@ -413,6 +487,19 @@ jobs:
 
           - Report bugs, security concerns, performance problems, style
             departures from the surrounding code, and gaps in test coverage.
+          EOF
+            # Clean reviews of more files often left some of them unnamed (the
+            # counts are on gha#2558).
+            if [[ "$(wc -l < "$NAMES_FILE")" -gt 5 ]]; then
+              cat <<EOF
+          - This PR changes many files. Before the verdict, write a section
+            "### Files checked" with one line for each changed file: its name,
+            what changed in it, and what you checked. Files with the same
+            change may share a line that names each of them. Say so when you
+            did not check a file.
+          EOF
+            fi
+            cat <<EOF
           - Write your findings as Markdown. End with a final section:
 
               ### Verdict
@@ -659,6 +746,12 @@ jobs:
               XDG_DATA_HOME="$(mktemp -d "${RUNNER_TEMP:-/tmp}/opencode-data.XXXXXX")"
               export XDG_DATA_HOME XDG_STATE_HOME="$XDG_DATA_HOME/state"
               log_dir="$XDG_DATA_HOME/opencode/log"
+              # The parts of a long diff, or the diff itself when it fits.
+              attach=()
+              for part in "${DIFF_FILE%.diff}"-part-*.diff; do
+                [[ ! -f "$part" ]] || attach+=(-f "$part")
+              done
+              [[ "${#attach[@]}" -gt 0 ]] || attach=(-f "$DIFF_FILE")
               while :; do
               rc=0
               stall=''
@@ -682,7 +775,7 @@ jobs:
               fi
               run_limit=$(( left < 1500 ? left : 1500 ))
               rm -rf stalled.flag "$log_dir"
-              timeout --kill-after="${KILL_AFTER_SECONDS:-30}" "$run_limit" opencode run --agent plan -m "$model" -f "$DIFF_FILE" \
+              timeout --kill-after="${KILL_AFTER_SECONDS:-30}" "$run_limit" opencode run --agent plan -m "$model" "${attach[@]}" \
                 > review-output.md 2> review-error.log < "$PROMPT_FILE" &
               run_pid=$!
               # Hosted runners sometimes shut down during an attempt, and
@@ -871,6 +964,14 @@ jobs:
               echo "::warning::OpenCode attempt $((attempt - 1))/$total died with finish_reason: network_error (known Zen gateway drop, gha#600); retrying."
               sleep "${RETRY_SLEEP_SECONDS:-20}"
             done
+            # A session that fills the model's input is replaced by a summary,
+            # and a long diff with it (gha#2558). The log does not say whether
+            # the verdict came first, so a clean one is refused either way. A
+            # diff that fits in one read is exempt: one read brings it back.
+            if [[ "${attach[1]}" != "$DIFF_FILE" ]] &&
+               grep -rqs 'agent=compaction' "$log_dir"; then
+              echo "summarized=1" >> "$GITHUB_OUTPUT"
+            fi
             fi
           } || rc=$?
           echo "exitcode=$rc" >> "$GITHUB_OUTPUT"
@@ -943,7 +1044,7 @@ jobs:
           review-file: review-output.md
           error-file: review-error.log
           names-file: ${{ steps.prep-diff.outputs.names-file }}
-          diff-truncated: ${{ steps.prep-diff.outputs.diff-truncated }}
+          diff-truncated: ${{ steps.run.outputs.summarized || steps.prep-diff.outputs.diff-truncated }}
           limited: ${{ steps.run.outputs.limited || 'false' }}
           limit-reason: ${{ steps.run.outputs.limit-reason }}
           model: ${{ steps.run.outputs.model || inputs.opencode-model || 'unknown' }}
