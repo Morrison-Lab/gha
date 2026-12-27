@@ -845,6 +845,15 @@ A single-file render inside the project adds its output and touches nothing else
 `quarto-publish/render-per-file.py` finds the files with `quarto inspect` (falling back to the project's `render:` globs and each file's front matter where `quarto inspect` fails, as it does on includes written through a self-symlink), skips a file that does not declare the format, and fails the run if any file fails or no file matches.
 Leaving `formats` empty renders every format in the normal pass, PDF included, so the large format is rendered twice.
 
+Each pass of a `formats` list rewrites `sitemap.xml` and `llms.txt` with its own pages only,
+so a site published with `formats: 'html revealjs docx'` had a site map of slide decks and an empty `llms.txt`
+([#2875](https://github.com/Morrison-Lab/gha/issues/2875), measured on pds on 2026-12-25).
+`render-site.sh` keeps each pass's copy of both files and joins them after the last pass
+(`quarto-publish/per_file/merge_site_indexes.py`):
+the site map lists every URL once, with its latest `lastmod`,
+and `llms.txt` keeps the fullest copy's title and headings, plus any page another copy lists.
+A `parallel-formats` publish still takes these files from the first format's job.
+
 ### Parallel publish (`parallel-formats`)
 
 Decision (2026-11-29, [gha#1420](https://github.com/Morrison-Lab/gha/issues/1420)):

@@ -95,6 +95,9 @@ else
   # written, and put the union back once all renders are done.
   SITE_LIBS="$PROJECT_PATH/$OUTPUT_DIR/site_libs"
   SITE_LIBS_STAGE=$(mktemp -d)
+  # Each render also rewrites sitemap.xml and llms.txt with its own pages
+  # only (gha#2875): keep every pass's copy and join them at the end.
+  INDEX_STAGE=$(mktemp -d)
   first=true
   STUB_PROFILE=gha-skip-stubs
   STUB_PROFILE_FILE="$PROJECT_PATH/_quarto-$STUB_PROFILE.yml"
@@ -129,9 +132,16 @@ else
     if [ -d "$SITE_LIBS" ]; then
       cp -a "$SITE_LIBS/." "$SITE_LIBS_STAGE/"
     fi
+    for index in sitemap.xml llms.txt; do
+      if [ -f "$PROJECT_PATH/$OUTPUT_DIR/$index" ]; then
+        cp "$PROJECT_PATH/$OUTPUT_DIR/$index" "$INDEX_STAGE/$i-$index"
+      fi
+    done
   done
   mkdir -p "$SITE_LIBS"
   cp -a "$SITE_LIBS_STAGE/." "$SITE_LIBS/"
+  python3 "$(dirname "$REDIRECT_STUBS_SCRIPT")/per_file/merge_site_indexes.py" "$PROJECT_PATH/$OUTPUT_DIR" "$INDEX_STAGE"
+  rm -rf "$INDEX_STAGE"
 fi
 
 PER_FILE_PAGES=""
