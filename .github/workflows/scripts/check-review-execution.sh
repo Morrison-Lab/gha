@@ -130,11 +130,18 @@ subtype="$(jq -r '.subtype // ""' <<< "$result")"
 # CLEAN. A classifier failure counts as not clean. The two fields that can
 # loosen a no-diff claim (new_commits, new_commits_read, gha#2871) are taken
 # from the text's own payload, never from the structured output.
+# gha#2998: a review that ends inside an open code fence hides the appended
+# block from the readers that skip fenced lines, and they do not agree on what
+# a fence is. So no fence is tracked here. When the checked verdict is not
+# CLEAN, every earlier review-data block is replaced with the checked one, so
+# whichever block a reader finds states it. Then the text is classified again,
+# and one that still reads clean (it had no block of its own) fails the attempt
+# as a retryable stub, because its posted text would contradict its verdict.
 # Every "<" and ">" is written as "\u003c" / "\u003e", which is the same JSON
 # (they occur only inside strings) but cannot close the HTML comment early,
 # by "-->" or by HTML5's "--!>".
 append_structured_payload() {
-  local file="$1" payload verdict prose_clean
+  local file="$1" payload verdict
   payload="$(jq -c '
     .structured_output
     | select(type == "object"
@@ -144,7 +151,7 @@ append_structured_payload() {
   ' <<< "$result" 2>/dev/null || true)"
   [[ -n "$payload" ]] || return 0
   # gha#2871: new_commits and new_commits_read can loosen a no-diff claim.
-  # Two guards keep this tighten-only. prose_clean below classifies the text
+  # Two guards keep this tighten-only. text_classifies_clean reads the text
   # with UNREVIEWED_COMMITS and UNREVIEWED_SHAS, which claude-code-review.yml
   # sets on the guard step, so a structured CLEAN is appended only when the
   # text alone passes the same no-diff gate as the final verdict. And both
@@ -169,16 +176,61 @@ print(json.dumps(out))
   [[ -n "$payload" ]] || return 0
   verdict="$(jq -r '.verdict' <<< "$payload")"
   if [[ "$verdict" == "CLEAN" ]]; then
-    prose_clean="$(GITHUB_OUTPUT=/dev/null bash "$(dirname "${BASH_SOURCE[0]}")/classify-review-verdict.sh" "$file" 2>/dev/null | grep -x 'clean=true' || true)"
-    if [[ -z "$prose_clean" ]]; then
+    if ! text_classifies_clean "$file"; then
       echo "::warning::The structured verdict is CLEAN but the review text does not classify clean; the structured verdict was not appended, so the text decides (gha#2494)."
       return 0
     fi
   fi
   payload="${payload//</\\u003c}"
   payload="${payload//>/\\u003e}"
+  if [[ "$verdict" != "CLEAN" ]]; then
+    replace_payload_blocks "$file" "$payload"
+  fi
   printf '\n\n<!-- review-data:\n%s\n-->\n' "$payload" >> "$file"
   echo "Appended the schema-checked structured_output verdict to the review text (gha#2494)."
+  if [[ "$verdict" != "CLEAN" ]] && text_classifies_clean "$file"; then
+    echo "stub_review=true" >> "$GITHUB_OUTPUT"
+    echo "failure_kind=stub" >> "$GITHUB_OUTPUT"
+    echo "::error::The schema-checked verdict is $verdict but the review text still reads as ready for merge, for example because it ends in an open code fence; marking as a retryable stub review (gha#2998)."
+    exit 1
+  fi
+}
+# Whether classify-review-verdict.sh calls the text clean. A classifier failure
+# counts as not clean.
+text_classifies_clean() {
+  local answer
+  answer="$(GITHUB_OUTPUT=/dev/null bash "$(dirname "${BASH_SOURCE[0]}")/classify-review-verdict.sh" "$1" 2>/dev/null || true)"
+  grep -qx 'clean=true' <<< "$answer"
+}
+# Replace each well-formed review-data block of the file with the payload. The
+# JSON is parsed rather than matched, so a "-->" inside a string does not end
+# the block early. A failure leaves the file alone; the re-classification in
+# append_structured_payload then decides.
+replace_payload_blocks() {
+  python3 - "$1" "$2" << 'EOF' || echo "::warning::Could not rewrite the review's own review-data blocks (gha#2998)."
+import json
+import re
+import sys
+
+path, payload = sys.argv[1:3]
+with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+    text = handle.read()
+out, position = [], 0
+for marker in re.finditer(r"<!--\s*review-data:\s*", text, re.IGNORECASE):
+    if marker.start() < position:
+        continue
+    try:
+        _, end = json.JSONDecoder().raw_decode(text, marker.end())
+    except ValueError:
+        continue
+    close = re.compile(r"\s*-->").match(text, end)
+    if close is None:
+        continue
+    out += [text[position:marker.end()], payload, text[end:close.end()]]
+    position = close.end()
+with open(path, "w", encoding="utf-8", newline="") as handle:
+    handle.write("".join(out) + text[position:])
+EOF
 }
 # A verdict line: optional leading blockquote / list / heading / bold
 # markers, then "verdict" (case-insensitive). Matches `### Verdict`,
