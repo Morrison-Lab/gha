@@ -357,3 +357,40 @@ def test_def_id_in_a_quoted_attribute_is_not_a_definition():
 
 def test_nested_environments_are_one_display():
     assert msgs(div("\\ba\n\\begin{aligned}\na &= b\n\\end{aligned}\n\\ea")) == []
+
+
+def test_unclosed_fences_are_searched_once(monkeypatch):
+    searches = []
+    search = de.fence_end
+    monkeypatch.setattr(de, "fence_end", lambda *args: searches.append(1) or search(*args))
+    de.visible_lines(["```x"] * 50 + ["~~~ x"] * 50)
+    assert len(searches) == 2
+
+
+def test_tex_environments_are_read_as_displays():
+    for name in ("equation", "equation*", "gather", "multline", "displaymath", "align"):
+        shown = f"\\begin{{{name}}}\na = b = c\n\\end{{{name}}}"
+        assert "chains equalities" in msgs(div(shown))[0], name
+        assert msgs(div(shown.replace(" = c", ""))) == [], name
+
+
+def test_an_environment_inside_equation_is_one_display():
+    body = "\\begin{equation}\n\\begin{aligned}\na &= b\n\\end{aligned}\n\\end{equation}"
+    assert de.displays(body) == ["\n\\begin{aligned}\na &= b\n\\end{aligned}\n"]
+
+
+def test_a_definition_that_nothing_closes_is_read_to_the_end():
+    assert msgs("::: {#def-a}\n\n$$\na = b = c\n$$\n\nMore.") != []
+
+
+def test_a_fence_that_nothing_closes_hides_no_definition():
+    chained = div("$$\na = b = c\n$$")
+    assert msgs("```r\n\n" + chained) != []
+    assert msgs("```r\n\n" + chained + "\n```\n") == []
+    assert msgs("::: {#def-a}\n\n```r\n\n$$\na = b = c\n$$\n\n:::") != []
+
+
+def test_a_commented_out_definition_is_skipped():
+    chained = div("$$\na = b = c\n$$")
+    assert msgs("<!--\n" + chained + "\n-->") == []
+    assert msgs("<!--\n" + chained) != []

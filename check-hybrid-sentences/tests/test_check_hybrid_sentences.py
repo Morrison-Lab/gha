@@ -176,3 +176,54 @@ def test_touched_display_line_checks_its_sentence():
             "$$\nf'(z) = 0\n$$\n\n"
             "is a stationary point.")
     assert len(msgs(text, touched={4})) == 1
+
+
+def test_more_relations_are_read():
+    for math in (r"x \lt 1", r"x \gt 1", r"A \preceq B", r"A \succeq B", r"p \propto q",
+                 r"X \perp Y", r"X \sim_{iid} F"):
+        assert msgs(f"The sample is large and ${math}$."), math
+
+
+def test_membership_conditioning_and_maps_are_not_relations():
+    for math in (r"i \in S", r"Y \mid X", r"f: A \to B", r"\top",
+                 r"V^\perp", r"V^ \perp", r"V^{\perp}", r"x_\perp"):
+        assert msgs(f"The sample is large and ${math}$.") == [], math
+
+
+def test_citations_and_addresses_are_not_words():
+    for unread in ("[see @smith2020, p. 3; @lee21]", "[-@lee21, ch. 2]",
+                   "https://a.org/one-two/three", "<https://a.org/b>"):
+        assert msgs(f"We have $f = g$ and {unread} too.") == [], unread
+    assert msgs("We have $f = g$ and [the risk](https://a.org) is zero.")
+    assert msgs("We have $f = g$ and @smith2020 shows more.")
+
+
+def test_a_period_inside_a_citation_ends_no_sentence():
+    assert msgs("The risk is zero [@smith2020, p. 3] and $x = 1$.")
+
+
+def test_words_in_other_alphabets_count():
+    assert msgs("Риск равен нулю and $x = 1$.")
+
+
+def lines_of(text: str):
+    return [f.line for f in hs.check_file("p.qmd", text.split("\n"), None)]
+
+
+def test_finding_names_the_line_of_its_sentence():
+    assert lines_of("The model is linear.\nThe risk\nis zero and $x = 1$.\n"
+                    "The risk\nis zero and $y = 1$.") == [2, 4]
+
+
+def test_displays_comments_and_citations_keep_the_line_count():
+    display = "The model exists and\n\n$$\nf = g.\n$$ {#eq-a}\n\n"
+    assert lines_of("Text.\n\n" + display + "so on.\nThe risk is zero and $x = 1$.") == [3, 10]
+    assert lines_of("One <!-- a\nb --> two.\nThree [@a, p. 1;\n@b].\n"
+                    "The risk is zero and $x = 1$.") == [5]
+    assert lines_of("Take the limit of\n\n$$\nh\n$$\n\nand stop.\n"
+                    "The risk is zero and $x = 1$.") == [8]
+
+
+def test_message_quotes_the_source():
+    text = "The risk [@a, p. 3] at https://a.org/b is zero and $x = 1$."
+    assert text in msgs(text)[0]

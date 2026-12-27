@@ -46,9 +46,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
-# What one line or display is (a fence, a definition div, an equation) comes from
-# check-definition-equations. The walk over a file is this script's own: unlike
-# find_divs there, it skips HTML comments and reads on past an unclosed fence.
+# What a line or a display is (a fence, a definition div, an equation) comes from
+# check-definition-equations. The walk over the divs is this script's own, since
+# find_divs there keeps only the outermost definition.
 _DE_PATH = (Path(__file__).resolve().parent.parent
             / "check-definition-equations" / "check-definition-equations.py")
 _de_spec = importlib.util.spec_from_file_location("check_definition_equations_base", _DE_PATH)
@@ -62,9 +62,6 @@ ADVICE = ('write the title as a comma list with the primary term first, '
 
 HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
 TITLE_ATTR_RE = re.compile(r"""title\s*=\s*(["'])(.*?)\1""")
-# Stands for a line that held only code or a comment. It is not blank, since a
-# heading after it is not the first thing in its div and so is no title.
-HIDDEN = "\x00"
 MATH_RE = re.compile(r"\$[^$]*\$")
 BAD_RE = re.compile(r"[()]|\balso (?:called|known as)\b|\ba\.k\.a\.|\baka\b|\bor simply\b",
                     re.IGNORECASE)
@@ -79,43 +76,6 @@ def bad_title(title: str) -> bool:
     return bool(BAD_RE.search(plain))
 
 
-def fence_end(lines: List[str], start: int, fence: Tuple[str, int]) -> Optional[int]:
-    """Index of the line that closes ``fence``, opened at ``start``, or None."""
-    for idx in range(start + 1, len(lines)):
-        if not de.next_fence(fence, lines[idx]):
-            return idx
-    return None
-
-
-def visible_lines(lines: List[str]) -> List[str]:
-    """The lines, with code fences and HTML comments hidden.
-
-    A fence or a ``<!--`` that nothing closes is plain text to Pandoc, so it
-    hides no line after it.
-    """
-    out: List[str] = []
-    last_close = max((i for i, raw in enumerate(lines) if "-->" in raw), default=-1)
-    in_comment = False
-    # The shortest fence of each character found unclosed. A later one at least as
-    # long is unclosed too, so it needs no search to the end of the file.
-    unclosed: Dict[str, int] = {}
-    for idx, raw in enumerate(lines):
-        if idx < len(out):  # inside a fence already hidden
-            continue
-        fence = None if in_comment else de.next_fence(None, raw)
-        if fence and fence[1] < unclosed.get(fence[0], sys.maxsize):
-            end = fence_end(lines, idx, fence)
-            if end is not None:
-                out += [HIDDEN] * (end + 1 - idx)
-                continue
-            unclosed[fence[0]] = fence[1]
-        text, in_comment = mdmask.strip_comments(raw, in_comment)
-        if in_comment and idx >= last_close:
-            text, in_comment = raw, False
-        out.append(HIDDEN if raw.strip() and not text.strip() else text)
-    return out
-
-
 def opens_def(text: str) -> bool:
     """True when the line opens a ``#def-`` div."""
     div = de.DIV_RE.match(text)
@@ -126,7 +86,7 @@ def def_titles(lines: List[str]) -> List[Tuple[int, str]]:
     """``(line number, title)`` of each ``#def-`` div's title."""
     found: List[Tuple[int, str]] = []
     waiting = False
-    for idx, text in enumerate(visible_lines(lines)):
+    for idx, text in enumerate(de.visible_lines(lines)):
         if opens_def(text):
             attr = TITLE_ATTR_RE.search(text)
             if attr:
@@ -154,7 +114,7 @@ def def_bodies(lines: List[str]) -> Dict[int, str]:
     numbers = [number for number, _title in def_titles(lines)]
     bodies: Dict[int, str] = {}
     open_divs: List[Tuple[int, bool]] = []  # line index, and whether it is a definition
-    for idx, text in enumerate(visible_lines(lines)):
+    for idx, text in enumerate(de.visible_lines(lines)):
         div = de.DIV_RE.match(text)
         if not div:
             continue
@@ -186,7 +146,7 @@ def two_definitions(title: str, body: str) -> bool:
     if len(alias_names(title)) < 2 or ALLOW_RE.search(body):
         return False
     text = "\n".join(mdmask.mask_code_spans(line)
-                     for line in visible_lines(body.split("\n")))
+                     for line in de.visible_lines(body.split("\n")))
     defining = [d for d in de.displays(text) if de.DEFINER_RE.search(d)]
     return len(defining) >= 2 or bool(EQUIV_RE.search(de.outside_displays(text)))
 
