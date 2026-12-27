@@ -149,7 +149,10 @@ def main(argv):
             timings.append((rel, fmt, seconds))
             rendered += 1
             if code != 0:
-                (failures if fmt in declared[rel] else warnings).append(f"{rel} ({fmt}, exit {code})")
+                if fmt in declared[rel]:
+                    failures.append(f"{rel} ({fmt})")
+                else:
+                    warnings.append(f"{rel} ({fmt}, exit {code})")
     print(f"Rendered {rendered} file/format pairs, each in its own process.")
     if timings:
         summary = timing_summary(timings)
