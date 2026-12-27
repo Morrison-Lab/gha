@@ -40,7 +40,7 @@ on:
         description: >-
           Space-separated base-name globs of notation pages.
         type: string
-        default: '*notation*'
+        default: 'notation* [!_]*notation* _notation* _sec-notation*'
       fail:
         description: >-
           Fail the workflow when undefined notation is found (else
