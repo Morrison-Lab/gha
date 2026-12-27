@@ -107,8 +107,12 @@ def main():
 
     # A page that never declared the format may fail in it; a declared one may not.
     code, calls, out = run(["pdf"], fail_on="c.qmd", listed=["c.qmd", "a.qmd"])
-    if code != 0 or len(calls) != 2 or "::warning::c.qmd (pdf) did not build" not in out:
+    if code != 0 or len(calls) != 2 or "::warning::c.qmd (pdf, exit 1) failed to render" not in out:
         errors.append(f"an undeclared format's failure must only warn, got {code} {calls} {out}")
+    # The warning must say the render failed, not that the page does not
+    # declare the format, which read as the cause (gha#2872).
+    if "does not declare that format." in out and "failed to render" not in out:
+        errors.append(f"an undeclared format's warning must say the render failed, got {out}")
     code, calls, _ = run(["pdf"], fail_on="a.qmd", listed=["c.qmd", "a.qmd"])
     if code == 0 or len(calls) != 2:
         errors.append(f"a declared format's failure must fail a listed run, got {code} {calls}")
