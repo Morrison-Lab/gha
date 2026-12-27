@@ -1,0 +1,20 @@
+# Copy to .github/workflows/check-deleted-files.yml in your repo.
+# Fails when a PR deletes a kept file, such as a question-bank fragment, and
+# DELETED.md has no table row naming its path and why it went.
+# It needs only contents: read, granted on the job.
+name: Check deleted files
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-deleted-files.yml@v3
+    with:
+      globs: 'exercises/*/_exr-*.qmd'           # the kept files
+      # ledger: 'exercises/DELETED.md'           # where the reasons go
+      # fail: false                              # warn instead of block
