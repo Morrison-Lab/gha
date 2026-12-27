@@ -10,7 +10,9 @@ in plain words, and the symbol is optional:
 This implements
 [gha#1235](https://github.com/Morrison-Lab/gha/issues/1235).
 
-## Titles made of a symbol
+## What it flags
+
+### Titles made of a symbol
 
 The check reads these calls, on a line a pull request adds:
 
@@ -32,7 +34,7 @@ and "mpg", "Log-odds, η" and "Weight (lb)" are not.
 `NULL`, a string with no letter or digit, and a title built from a variable
 are not examined.
 
-## Titles that plotly does not show
+### Titles that plotly does not show
 
 The check also flags a plotly axis title given as a bare string
 in an R `list(...)`, such as `xaxis = list(title = "Horsepower")`
@@ -49,7 +51,7 @@ which plotly.js reads both before and after that change.
 and read its axis titles,
 since the check sees the code and not what the browser draws.
 
-## Figures with no axis label
+### Figures with no axis label
 
 The check also flags a matplotlib figure in a page's `{python}` chunk
 whose code gives an axis no label at all
