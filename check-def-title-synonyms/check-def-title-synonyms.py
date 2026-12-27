@@ -78,11 +78,8 @@ def bad_title(title: str) -> bool:
     return bool(BAD_RE.search(plain))
 
 
-def fence_end(lines: List[str], start: int) -> Optional[int]:
-    """Index of the line that closes the code fence opened at ``start``, or None."""
-    fence = de.next_fence(None, lines[start])
-    if not fence:
-        return None
+def fence_end(lines: List[str], start: int, fence: Tuple[str, int]) -> Optional[int]:
+    """Index of the line that closes ``fence``, opened at ``start``, or None."""
     for idx in range(start + 1, len(lines)):
         if not de.next_fence(fence, lines[idx]):
             return idx
@@ -98,13 +95,19 @@ def visible_lines(lines: List[str]) -> List[str]:
     out: List[str] = []
     last_close = max((i for i, raw in enumerate(lines) if "-->" in raw), default=-1)
     in_comment = False
+    # The shortest fence of each character found unclosed. A later one at least as
+    # long is unclosed too, so it needs no search to the end of the file.
+    unclosed: Dict[str, int] = {}
     for idx, raw in enumerate(lines):
         if idx < len(out):  # inside a fence already hidden
             continue
-        end = None if in_comment else fence_end(lines, idx)
-        if end is not None:
-            out += [HIDDEN] * (end + 1 - idx)
-            continue
+        fence = None if in_comment else de.next_fence(None, raw)
+        if fence and fence[1] < unclosed.get(fence[0], sys.maxsize):
+            end = fence_end(lines, idx, fence)
+            if end is not None:
+                out += [HIDDEN] * (end + 1 - idx)
+                continue
+            unclosed[fence[0]] = fence[1]
         text, in_comment = mdmask.strip_comments(raw, in_comment)
         if in_comment and idx >= last_close:
             text, in_comment = raw, False

@@ -243,3 +243,16 @@ def test_marker_that_nothing_closes_hides_nothing(literal):
 def test_nested_environments_are_one_display():
     body = "\\ba\n\\begin{aligned}\na &:= b\n\\end{aligned}\n\\ea"
     assert _stated_twice(f":::{{#def-a}}\n\n#### A, B\n\n{body}\n\n:::") == []
+
+
+def test_shorter_fence_after_an_unclosed_one_still_hides_its_code():
+    lines = ["````", "```", ":::{#def-a}", "#### Mean (average)", ":::", "```"]
+    assert dts.def_titles(lines) == []
+
+
+def test_unclosed_fences_are_searched_once(monkeypatch):
+    searches = []
+    search = dts.fence_end
+    monkeypatch.setattr(dts, "fence_end", lambda *args: searches.append(1) or search(*args))
+    dts.visible_lines(["```x"] * 50 + ["~~~ x"] * 50)
+    assert len(searches) == 2
