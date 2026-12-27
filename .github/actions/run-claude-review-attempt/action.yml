@@ -863,9 +863,10 @@ runs:
 
 
           This is a RETRY: an earlier attempt at this same review completed
-          without an API error but ended without ever stating a verdict —
+          without an API error but ended without a usable verdict —
           most likely it stopped early after a denied tool call instead of
-          continuing (gha#185). Do not repeat that outcome. However far you
+          continuing (gha#185), or it left a code fence open that hid its
+          verdict (gha#2998). Do not repeat that outcome. However far you
           get, and whatever gets denied along the way, your final message in
           this run must state your findings (best-effort, noting anything you
           could not fully verify) followed by the explicit ### Verdict line.
