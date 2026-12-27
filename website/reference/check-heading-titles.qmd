@@ -4,7 +4,8 @@ title: "check-heading-titles.yml"
 
 Diff-scoped check that flags a clickbait heading,
 a theorem-type div's title that breaks the PDF build,
-and a link in a div's title.
+a link in a div's title,
+and a remark title that joins two topics.
 It fails by default, since agents ignore warnings (Ezra, 2026-11-02).
 A heading names its content (Ezra, 2026-11-03),
 as a verb phrase that names what the section does
@@ -16,7 +17,7 @@ The rule text is in psw, "Subsection headings".
 
 ## Reported mistakes
 
-The check reports five mistakes:
+The check reports six mistakes:
 
 - **Question.**
   The heading text ends with `?`.
@@ -67,6 +68,19 @@ The check reports five mistakes:
   with a link to an anchor on the page, and none in 17 other notes repositories.
   An extension can still add a link to a title when the page renders:
   racket-doc-links leaves titles alone since v0.2.2.
+- **Remark title that joins two topics.**
+  The title of a `#rem-` or `.remark` div holds ", and" with no earlier comma,
+  as in "Notation, and the inclusive 'or'".
+  Such a remark makes two points,
+  so split it into two remarks, each with its own title and id
+  ([psw#1052](https://github.com/Morrison-Lab/psw/issues/1052),
+  [#3012](https://github.com/Morrison-Lab/gha/issues/3012)).
+  Keep the old id on the half that existing links mean.
+  A comma earlier in the title makes the "and" end a list, as in "Sets, functions, and relations", which passes.
+  The rule judges remarks only.
+  On 2026-12-26, the 158 titles with "and" in mcs, dsc, ifp and csci201 gave 7 remark titles with ", and", and 5 of them were worth splitting.
+  The same rule on examples and definitions was right in only 5 of 14 cases, such as "Euler without Hamilton, and Hamilton without Euler", where the pair is the point.
+  A remark whose two halves make one point takes `<!-- check-and-in-titles: allow: <reason> -->`.
 
 ## Review list of titles with a conjunction
 

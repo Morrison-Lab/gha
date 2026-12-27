@@ -48,8 +48,17 @@ Flagged, in a heading the diff adds:
   as ``\hyperref[def-y]{x}``. A section heading, a tab's label, and a
   citation are not counted. Neither are a reference-style link, raw HTML, or a
   title inside a further div nested in the titled one.
+- **A remark title that joins two topics.** The title of a ``#rem-`` div or a
+  ``.remark`` div holds ", and" with no earlier comma, such as "Notation, and
+  the inclusive 'or'": such a remark makes two points, and each should be its
+  own div with its own id (psw#1052, gha#3012). A comma before it makes the
+  "and" end a list instead ("A, B, and C"), which passes. On 158 titles with
+  "and" in mcs, dsc, ifp and csci201, this rule flagged 7 remark titles, 5 of
+  which were worth splitting; on examples and definitions the same rule was
+  right 5 times in 14, so it does not judge them. A remark whose two halves
+  are one point takes ``<!-- check-and-in-titles: allow: <reason> -->``.
 
-Listed for review, and never a failure: a heading or div title that holds the
+Listed for review, and never a failure: any other heading or div title that holds the
 word "and", which often means two topics (psw, "Give each heading one topic").
 The list goes to the log and the job summary (``and_titles.py``, psw#803).
 
@@ -236,6 +245,25 @@ def link_count(text: str) -> int:
     return inline + len(AUTOLINK_RE.findall(bare)) + len(CROSSREF_RE.findall(bare))
 
 
+REMARK_DIV_RE = re.compile(r"#rem-|(?<![\w-])\.remark(?![\w-])|^\s*remark\s*$")
+
+
+def joins_two_topics(title: str) -> bool:
+    """Whether ``title`` holds ", and" with no earlier comma, outside math and code."""
+    verdict = and_titles.classify(prose_of(hl.ATTR_RE.sub("", title).strip()))
+    return verdict is not None and verdict[1] == and_titles.COMMA_BEFORE_AND
+
+
+def joined_remark_finding(path: str, line: int, title: str) -> Finding:
+    """The finding for a remark title that joins two topics with ", and"."""
+    return Finding(
+        path, line, "joined-remark",
+        f"The remark title '{title}' joins two topics with ', and', so the remark makes "
+        "two points. Fix: split it into two remarks, each with its own title and id, "
+        "keeping the old id on the half that existing links mean (psw#1052); or, if "
+        "the two halves are one point, add <!-- check-and-in-titles: allow: <reason> -->")
+
+
 def link_finding(path: str, line: int, title: str) -> Finding:
     """The finding for a div title that holds a link."""
     return Finding(
@@ -366,6 +394,9 @@ def scan_file(path: str, root: str) -> List[Finding]:
             found.append(bracket_finding(path, line, text))
         if TITLED_DIV_RE.search(attrs) and link_count(text):
             found.append(link_finding(path, line, text))
+        if (REMARK_DIV_RE.search(attrs) and not AND_ALLOW_RE.search(lines[line - 1])
+                and joins_two_topics(text)):
+            found.append(joined_remark_finding(path, line, text))
         for kind, message in heading_findings(text):
             if keep(line, kind):
                 found.append(Finding(path, line, kind, message))
