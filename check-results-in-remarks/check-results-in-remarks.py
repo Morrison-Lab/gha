@@ -152,7 +152,7 @@ def reasons(div) -> List[str]:
     if any(ALLOW_RE.search(line) for line in div.body):
         return []
     text = base.strip_fences(div.body)
-    prose = base.ALIGN_RE.sub(" ", base.BA_RE.sub(" ", base.DISPLAY_RE.sub(" ", text)))
+    prose = base.outside_displays(text)
     why = []
     if states_a_theorem(prose):
         why.append('it states a hypothesis and then a conclusion ("Let ... Then ...")')

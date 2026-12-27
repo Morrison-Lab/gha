@@ -103,6 +103,7 @@ ADVICE = (
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 DIV_RE = re.compile(r"^ {0,3}(:{3,})\s*(.*?)\s*:*\s*$")
 ID_RE = re.compile(r"#(def-[A-Za-z0-9_-]+)")
+QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 ALLOW_RE = re.compile(r"<!--\s*def-equiv-ok\b", re.IGNORECASE)
 LHS_ALLOW_RE = re.compile(r"<!--\s*def-lhs-ok\b", re.IGNORECASE)
 PROSE_ALLOW_RE = re.compile(r"<!--\s*def-prose-ok:\s*(?!-->)\S", re.IGNORECASE)
@@ -124,9 +125,10 @@ RELATION_RE = re.compile(
     r"rightarrow|longrightarrow|leftarrow|xrightarrow|downarrow|uparrow|nearrow|searrow"
     r")(?![A-Za-z])")
 DISPLAY_RE = re.compile(r"\$\$(.+?)\$\$", re.DOTALL)
-ALIGN_RE = re.compile(r"\\begin\{(align\*?|aligned|eqnarray\*?)\}(.+?)\\end\{\1\}",
-                      re.DOTALL)
-BA_RE = re.compile(r"\\ba\b(.+?)\\ea\b", re.DOTALL)
+# One pattern for both, so an environment inside another is not a second display.
+ALIGNED_RE = re.compile(
+    r"\\begin\{(align\*?|aligned|eqnarray\*?)\}(.+?)\\end\{\1\}|\\ba\b(.+?)\\ea\b",
+    re.DOTALL)
 CASES_RE = re.compile(r"\\begin\{cases\}.*?\\end\{cases\}", re.DOTALL)
 QQUAD_RE = re.compile(r"\\q?quad")
 TEXT_RE = re.compile(r"\\(?:text|textrm|mathrm|operatorname)\{[^{}]*\}")
@@ -171,6 +173,12 @@ def next_fence(fence: Optional[Tuple[str, int]],
     return char, length
 
 
+def def_ident(attrs: str) -> Optional[str]:
+    """The ``def-`` id in a div's attributes; one inside a quoted value is text."""
+    found = ID_RE.search(QUOTED_RE.sub("", attrs))
+    return found.group(1) if found else None
+
+
 def find_divs(lines: List[str]) -> List[Div]:
     """Outermost divs with a ``def-`` id, outside code fences."""
     fence: Optional[Tuple[str, int]] = None
@@ -185,9 +193,9 @@ def find_divs(lines: List[str]) -> List[Div]:
         if not dm:
             continue
         if dm.group(2):
-            im = ID_RE.search(dm.group(2))
-            if cur is None and im:
-                cur = (idx, im.group(1), depth)
+            ident = def_ident(dm.group(2))
+            if cur is None and ident:
+                cur = (idx, ident, depth)
             depth += 1
         elif depth > 0:
             depth -= 1
@@ -211,9 +219,13 @@ def displays(text: str) -> List[str]:
     """The math of each display equation: ``$$...$$``, ``align`` and ``\\ba...\\ea``."""
     found = [m.group(1) for m in DISPLAY_RE.finditer(text)]
     rest = DISPLAY_RE.sub(" ", text)
-    found += [m.group(2) for m in ALIGN_RE.finditer(rest)]
-    found += [m.group(1) for m in BA_RE.finditer(rest)]
+    found += [m.group(2) or m.group(3) for m in ALIGNED_RE.finditer(rest)]
     return [LABEL_RE.sub("", d) for d in found]
+
+
+def outside_displays(text: str) -> str:
+    """The text with the display equations that ``displays`` reads taken out."""
+    return ALIGNED_RE.sub(" ", DISPLAY_RE.sub(" ", text))
 
 
 def top_level_equals(math: str) -> List[int]:
@@ -280,8 +292,7 @@ def reasons(div: Div) -> List[str]:
     carries_definer = [d for d in shown if DEFINER_RE.search(CASES_RE.sub(" ", d))]
     if len(shown) > 1 and len(carries_definer) < len(shown):
         out.append(f"the definition displays {len(shown)} equations")
-    prose_only = ALIGN_RE.sub(" ", BA_RE.sub(" ", DISPLAY_RE.sub(" ", text)))
-    if EQUIV_RE.search(prose_only):
+    if EQUIV_RE.search(outside_displays(text)):
         out.append("the prose states an equivalence")
     return out
 
