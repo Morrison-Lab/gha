@@ -97,7 +97,11 @@ ELEMENT_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
-TAG_RE = re.compile(r"<[^>]+>")
+# A comment or a tag, as a browser reads one. A `<` before a space or a digit
+# opens neither: it is text, as in `a < b` (gha#3060).
+TAG_RE = re.compile(r"<!--.*?-->|<[a-zA-Z/!?][^>]*>", re.DOTALL)
+# The markup MathJax reads on past inside an expression.
+TRANSPARENT_TAG_RE = re.compile(r"<!--|<w?br(?=[\s/>])", re.IGNORECASE)
 # Pandoc's math output: `<span class="math inline">\(...\)</span>`, and
 # `math display` for `\[...\]`.
 MATH_OPEN_RE = re.compile(
@@ -234,11 +238,58 @@ def extract_text_from_element(element_html):
     return html.unescape(text).strip()
 
 
-def apply_highlights_to_text(text, text_start_pos, changed_ranges):
-    """Apply highlight marks to a text segment based on changed ranges."""
-    if not text:
-        return text
+class TextRun:
+    """Text with no tag in it, except for `<br>`, `<wbr>`, and comments.
 
+    `breaks` lists each of those as (its offset in `text`, its markup).
+    """
+
+    def __init__(self, text):
+        self.text = text
+        self.breaks = []
+
+    def markup(self, start, end):
+        """The run from `start` to `end`, with the breaks strictly between."""
+        pieces = []
+        cursor = start
+        for offset, tag in self.breaks:
+            if start < offset < end:
+                pieces += [self.text[cursor:offset], tag]
+                cursor = offset
+        return "".join([*pieces, self.text[cursor:end]])
+
+    def breaks_at(self, offset):
+        """The markup of the breaks at `offset`, which no mark needs to hold."""
+        return "".join(tag for at, tag in self.breaks if at == offset)
+
+
+def split_html(html_str):
+    """Split HTML into its tags (strings) and the text between them (TextRuns)."""
+    tokens = []
+    for part in re.split(f"({TAG_RE.pattern})", html_str, flags=re.DOTALL):
+        after_text = bool(tokens) and isinstance(tokens[-1], TextRun)
+        if not part:
+            continue
+        if not TAG_RE.fullmatch(part):
+            if after_text:
+                tokens[-1].text += part
+            else:
+                tokens.append(TextRun(part))
+        elif after_text and TRANSPARENT_TAG_RE.match(part):
+            tokens[-1].breaks.append((len(tokens[-1].text), part))
+        else:
+            tokens.append(part)
+    return tokens
+
+
+def token_text(tokens):
+    """The text of `tokens`, without their markup."""
+    return "".join(token.text for token in tokens if isinstance(token, TextRun))
+
+
+def apply_highlights_to_run(run, text_start_pos, changed_ranges):
+    """Apply highlight marks to a text run based on changed ranges."""
+    text = run.text
     text_end_pos = text_start_pos + len(text)
     overlapping = []
 
@@ -249,31 +300,23 @@ def apply_highlights_to_text(text, text_start_pos, changed_ranges):
             if overlap_start < overlap_end:
                 overlapping.append((overlap_start, overlap_end, change_type))
 
-    if not overlapping:
-        return text
-
     overlapping.sort()
     result = []
     last_end = 0
 
     for overlap_start, overlap_end, change_type in overlapping:
         if overlap_start > last_end:
-            result.append(text[last_end:overlap_start])
+            result += [run.markup(last_end, overlap_start), run.breaks_at(overlap_start)]
 
-        highlighted_text = text[overlap_start:overlap_end]
-        if change_type == "replace":
-            result.append(
-                f'<mark class="preview-text-changed">{highlighted_text}</mark>'
-            )
-        elif change_type == "insert":
-            result.append(
-                f'<mark class="preview-text-added">{highlighted_text}</mark>'
-            )
-
+        css_class = {"replace": "preview-text-changed", "insert": "preview-text-added"}[change_type]
+        result += [
+            f'<mark class="{css_class}">{run.markup(overlap_start, overlap_end)}</mark>',
+            run.breaks_at(overlap_end),
+        ]
         last_end = overlap_end
 
     if last_end < len(text):
-        result.append(text[last_end:])
+        result += [run.markup(last_end, len(text)), run.breaks_at(len(text))]
 
     return "".join(result)
 
@@ -298,11 +341,7 @@ def bare_math_end(text, start, closer_re):
 
 
 def bare_math_spans(text):
-    """The (start, end) offsets of each delimited piece of TeX in one text token.
-
-    MathJax also reads on past a `<br>`, `<wbr>`, or comment. An expression that
-    holds one spans several tokens, so it is not found here.
-    """
+    """The (start, end) offsets of each delimited piece of TeX in one text run."""
     spans = []
     pos = 0
     while opened := BARE_MATH_OPEN_RE.search(text, pos):
@@ -324,7 +363,7 @@ def math_spans(tokens):
     """The (start, end) text offsets of each math expression in `tokens`.
 
     An expression is the whole text of a math element, inner tags included, or
-    a delimited piece of TeX within one text token.
+    a delimited piece of TeX within one text run.
     """
     spans = []
     text_pos = 0
@@ -332,13 +371,13 @@ def math_spans(tokens):
     math_start = 0
     depth = 0
     for token in tokens:
-        if not token.startswith("<"):
+        if isinstance(token, TextRun):
             if math_tag is None:
                 spans += [
                     (text_pos + start, text_pos + end)
-                    for start, end in bare_math_spans(token)
+                    for start, end in bare_math_spans(token.text)
                 ]
-            text_pos += len(token)
+            text_pos += len(token.text)
         elif math_tag is None:
             opened = MATH_OPEN_RE.match(token)
             if opened:
@@ -406,11 +445,9 @@ def keep_math_whole(text, changed_ranges, spans):
 
 def highlight_html_diff(old_html, new_html):
     """Highlight differences between old and new inner HTML content, preserving HTML tags."""
-    old_tokens = re.findall(r"(<[^>]+>|[^<]+)", old_html)
-    new_tokens = re.findall(r"(<[^>]+>|[^<]+)", new_html)
-
-    old_text = "".join(t for t in old_tokens if not t.startswith("<"))
-    new_text = "".join(t for t in new_tokens if not t.startswith("<"))
+    new_tokens = split_html(new_html)
+    old_text = token_text(split_html(old_html))
+    new_text = token_text(new_tokens)
 
     if not old_text.strip() or not new_text.strip():
         return new_html
@@ -436,11 +473,11 @@ def highlight_html_diff(old_html, new_html):
     text_pos = 0
 
     for token in new_tokens:
-        if token.startswith("<"):
-            result.append(token)
+        if isinstance(token, TextRun):
+            result.append(apply_highlights_to_run(token, text_pos, changed_ranges))
+            text_pos += len(token.text)
         else:
-            result.append(apply_highlights_to_text(token, text_pos, changed_ranges))
-            text_pos += len(token)
+            result.append(token)
 
     return "".join(result)
 
