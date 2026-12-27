@@ -11,6 +11,8 @@ description: >-
   workflow-level block). A call with no block at either level is reported as
   unchecked, since the repository default is not visible here. In a public
   repository it also fails on a job that names a self-hosted runner.
+  A caller of report-main-failure.yml also fails when its workflow list leaves
+  out a workflow that runs on main, or names one that does not exist.
 inputs:
   python-version:
     description: Python version to set up.
@@ -20,9 +22,9 @@ inputs:
     default: '.github/workflows'
   fail:
     description: >-
-      Fail the action when a caller lacks a required grant, or a public
-      repository names a self-hosted runner (else non-blocking). Defaults
-      to 'true'.
+      Fail the action when a caller lacks a required grant, a public
+      repository names a self-hosted runner, or a report-main-failure caller's
+      workflow list is wrong (else non-blocking). Defaults to 'true'.
     default: 'true'
 runs:
   using: composite

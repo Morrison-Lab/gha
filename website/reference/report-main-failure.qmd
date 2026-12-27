@@ -32,12 +32,15 @@ The job performs no checkout, so it needs no `contents` grant.
 
 ## Example
 
-`workflow_run` takes workflow names, not globs, so list each workflow to watch.
+`workflow_run` takes workflow names, not globs, so list each workflow to watch:
+every one that runs on a push to `main` or on a schedule.
+[`check-caller-permissions`](check-caller-permissions.qmd#the-workflow-list-of-report-main-failure)
+fails when one is missing, or when no workflow has a listed name.
 
 ```yaml
 name: Report main failure
 
-on:
+on:  # zizmor: ignore[dangerous-triggers] -- the job runs no code from the run
   workflow_run:
     workflows: [Check links, Quarto Publish]
     types: [completed]
