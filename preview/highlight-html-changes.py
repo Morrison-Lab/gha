@@ -99,10 +99,16 @@ ELEMENT_RE = re.compile(
 
 TAG_RE = re.compile(r"<[^>]+>")
 # Pandoc's math output: `<span class="math inline">\(...\)</span>`, and
-# `math display` for `\[...\]`. Its content is one text node of TeX.
+# `math display` for `\[...\]`.
 MATH_OPEN_RE = re.compile(
-    r"<(span|div)\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bmath\b", re.IGNORECASE
+    r"<(span|div)\b[^>]*\bclass\s*=\s*[\"'][^\"']*(?<![\w-])math(?![\w-])", re.IGNORECASE
 )
+# What can open TeX that MathJax typesets in ordinary text, outside a math
+# element: a delimiter or an environment. `\\` and `\$` are escapes, not openers.
+BARE_MATH_OPEN_RE = re.compile(
+    r"\\[\\$]|(?P<delimiter>\\\(|\\\[|\$\$)|\\begin\s*\{(?P<environment>[^}]*)\}"
+)
+BARE_MATH_CLOSERS = {r"\(": r"\)", r"\[": r"\]", "$$": "$$"}
 
 def _get_max_elements_for_pairwise():
     raw = os.environ.get("MAX_ELEMENTS_FOR_PAIRWISE", "500").strip()
@@ -272,6 +278,132 @@ def apply_highlights_to_text(text, text_start_pos, changed_ranges):
     return "".join(result)
 
 
+def bare_math_end(text, start, closer_re):
+    r"""Where the expression whose TeX begins at text[start] ends, or None.
+
+    As in MathJax, a closer inside braces, such as in `\text{if \(b\)}`, does
+    not end the expression.
+    """
+    if not re.compile(closer_re).search(text, start):
+        return None
+    depth = 0
+    for match in re.compile(rf"({closer_re})|\\.|[{{}}]").finditer(text, start):
+        if match.group(1) and depth == 0:
+            return match.end()
+        if match.group() == "{":
+            depth += 1
+        elif match.group() == "}" and depth:
+            depth -= 1
+    return None
+
+
+def bare_math_spans(text):
+    """The (start, end) offsets of each delimited piece of TeX in one text token.
+
+    MathJax also reads on past a `<br>`, `<wbr>`, or comment. An expression that
+    holds one spans several tokens, so it is not found here.
+    """
+    spans = []
+    pos = 0
+    while opened := BARE_MATH_OPEN_RE.search(text, pos):
+        pos = opened.end()
+        if opened["delimiter"]:
+            closer_re = re.escape(BARE_MATH_CLOSERS[opened["delimiter"]])
+        elif opened["environment"]:
+            closer_re = rf"\\end\s*\{{{re.escape(opened['environment'])}\}}"
+        else:
+            continue
+        end = bare_math_end(text, pos, closer_re)
+        if end is not None:
+            spans.append((opened.start(), end))
+            pos = end
+    return spans
+
+
+def math_spans(tokens):
+    """The (start, end) text offsets of each math expression in `tokens`.
+
+    An expression is the whole text of a math element, inner tags included, or
+    a delimited piece of TeX within one text token.
+    """
+    spans = []
+    text_pos = 0
+    math_tag = None
+    math_start = 0
+    depth = 0
+    for token in tokens:
+        if not token.startswith("<"):
+            if math_tag is None:
+                spans += [
+                    (text_pos + start, text_pos + end)
+                    for start, end in bare_math_spans(token)
+                ]
+            text_pos += len(token)
+        elif math_tag is None:
+            opened = MATH_OPEN_RE.match(token)
+            if opened:
+                math_tag, math_start, depth = opened.group(1), text_pos, 1
+        elif re.match(rf"<{math_tag}\b", token, re.IGNORECASE):
+            depth += 1
+        elif re.match(rf"</{math_tag}\s*>", token, re.IGNORECASE):
+            depth -= 1
+            if depth == 0:
+                spans.append((math_start, text_pos))
+                math_tag = None
+    if math_tag is not None:
+        spans.append((math_start, text_pos))
+    return spans
+
+
+def math_change_kind(text, start, end, changed_ranges):
+    """How the expression at text[start:end] changed: None, "insert" or "replace".
+
+    It is "insert" only when all of its text, spaces aside, was inserted. The
+    word diff can match a space inside a new expression to an old space.
+    """
+    overlapping = [r for r in changed_ranges if r[0] < end and r[1] > start]
+    if not overlapping:
+        return None
+    if any(kind == "replace" for _, _, kind in overlapping):
+        return "replace"
+    kept = []
+    cursor = start
+    for range_start, range_end, _ in overlapping:
+        kept.append(text[cursor:range_start])
+        cursor = range_end
+    kept.append(text[cursor:end])
+    return "replace" if "".join(kept).strip() else "insert"
+
+
+def keep_math_whole(text, changed_ranges, spans):
+    """Adjust `changed_ranges` so each math expression is marked whole or not at all.
+
+    gha#1003: a mark inside the TeX splits it, and MathJax does not read an
+    expression across a <mark> tag, so the preview showed raw TeX.
+    """
+    pieces = []
+    cursor = 0
+    for start, end in [*spans, (len(text), len(text))]:
+        # The prose before this expression keeps its word-level ranges.
+        pieces += [
+            (max(range_start, cursor), min(range_end, start), kind)
+            for range_start, range_end, kind in changed_ranges
+            if range_start < start and range_end > cursor
+        ]
+        kind = math_change_kind(text, start, end, changed_ranges)
+        if kind:
+            pieces.append((start, end, kind))
+        cursor = end
+
+    merged = []
+    for start, end, kind in pieces:
+        if merged and merged[-1][1:] == (start, kind):
+            merged[-1] = (merged[-1][0], end, kind)
+        else:
+            merged.append((start, end, kind))
+    return merged
+
+
 def highlight_html_diff(old_html, new_html):
     """Highlight differences between old and new inner HTML content, preserving HTML tags."""
     old_tokens = re.findall(r"(<[^>]+>|[^<]+)", old_html)
@@ -298,37 +430,17 @@ def highlight_html_diff(old_html, new_html):
     if not changed_ranges:
         return new_html
 
+    changed_ranges = keep_math_whole(new_text, changed_ranges, math_spans(new_tokens))
+
     result = []
     text_pos = 0
-    math_tag = None
 
     for token in new_tokens:
         if token.startswith("<"):
-            if math_tag is None:
-                opened = MATH_OPEN_RE.match(token)
-                if opened:
-                    math_tag = opened.group(1).lower()
-            elif re.match(rf"</{math_tag}\s*>", token, re.IGNORECASE):
-                math_tag = None
             result.append(token)
         else:
-            token_len = len(token)
-            token_end = text_pos + token_len
-            if math_tag is not None:
-                # gha#1003: a mark inside the TeX would split its `\(`...`\)`
-                # delimiters across text nodes, and MathJax only finds an
-                # expression within one node, so the preview showed raw TeX.
-                # Mark the whole expression instead, as one changed range.
-                kinds = [
-                    kind for start, end, kind in changed_ranges
-                    if start < token_end and end > text_pos
-                ]
-                whole = [(text_pos, token_end, kinds[0])] if kinds else []
-                highlighted = apply_highlights_to_text(token, text_pos, whole)
-            else:
-                highlighted = apply_highlights_to_text(token, text_pos, changed_ranges)
-            result.append(highlighted)
-            text_pos = token_end
+            result.append(apply_highlights_to_text(token, text_pos, changed_ranges))
+            text_pos += len(token)
 
     return "".join(result)
 
