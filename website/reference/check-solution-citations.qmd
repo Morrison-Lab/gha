@@ -45,7 +45,8 @@ The check does not flag:
 - an `@exr-` reference after `the proof of` or `solves`,
   and each further exercise in such a list.
   The words may end the line before the reference;
-- a `@sol-` or `@exr-` reference outside a proof or result div, such as in another solution;
+- a `@sol-` or `@exr-` reference outside a proof or result div,
+  such as in another solution;
 - lines inside a code fence, display math (`$$`), an HTML comment or inline code.
 
 ## Scope
