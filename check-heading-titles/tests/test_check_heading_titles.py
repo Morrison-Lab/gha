@@ -327,6 +327,49 @@ def test_only_a_gained_link_is_reported(tmp_path, monkeypatch, before, after, fo
     assert [f.kind for f in report.findings] == found
 
 
+# -- a remark title that joins two topics (gha#3012) ---------------------------
+
+@pytest.mark.parametrize("title", [
+    'Notation, and the inclusive "or"',
+    "Names for the parts, and other notation",
+    r"Two meanings of $\equiv$, and the mod operator",
+    "The size counts vertices, and the height measures the drawing",
+    "Time follows the whole tree, and memory follows one branch",
+])
+@pytest.mark.parametrize("opening", ["::: {#rem-x}", "::: {.remark}", "::: remark"])
+def test_a_remark_title_that_joins_two_topics_is_flagged(tmp_path, opening, title):
+    assert kinds(tmp_path, f"{opening}\n#### {title}\n\nText.\n:::\n") == [("joined-remark", 6)]
+
+
+@pytest.mark.parametrize("body", [
+    # A serial list ends with ", and".
+    "::: {#rem-x}\n#### Sets, functions, and relations\n:::\n",
+    # No comma before the "and".
+    "::: {#rem-x}\n#### `map` and `filter`\n:::\n",
+    # The comma is inside math.
+    "::: {#rem-x}\n#### The pair $(a, b)$ and its order\n:::\n",
+    # The rule judges remarks alone.
+    "::: {#exm-x}\n#### Entailment, and its failure\n:::\n",
+    "::: {#def-x}\n#### Euler without Hamilton, and Hamilton without Euler\n:::\n",
+    "## Notation, and the inclusive or\n",
+    # The allow marker.
+    "::: {#rem-x}\n#### Notation, and the inclusive or "
+    "<!-- check-and-in-titles: allow: one point -->\n:::\n",
+])
+def test_these_and_titles_pass(tmp_path, body):
+    assert [k for k, _ in kinds(tmp_path, body) if k == "joined-remark"] == []
+
+
+def test_only_an_added_remark_title_is_reported(tmp_path, monkeypatch):
+    init_repo(tmp_path, "::: {#rem-x}\n#### Old, and kept\n:::\n\nText.\n")
+    page = tmp_path / "page.qmd"
+    page.write_text(page.read_text() + "\n::: {#rem-y}\n#### New, and flagged\n:::\n")
+    git(tmp_path, "commit", "-q", "-am", "edit")
+    monkeypatch.chdir(tmp_path)
+    report = htt.run_check("HEAD^1", ["*.qmd"], [], False)
+    assert [(f.kind, f.line) for f in report.findings] == [("joined-remark", 12)]
+
+
 # -- the review list of titles that hold "and" ---------------------------------
 
 @pytest.mark.parametrize("title, why", [

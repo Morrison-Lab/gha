@@ -27,6 +27,11 @@ AND_RE = re.compile(r"\band\b", re.IGNORECASE)
 ACTION_RE = re.compile(r"[a-z]{3,}ing", re.IGNORECASE)
 WORD_RE = re.compile(r"[A-Za-z][A-Za-z-]*")
 
+# The reason ``classify`` gives for "X, and Y" with no earlier comma: two topics
+# joined, not the last item of a list. ``check-heading-titles`` fails a remark
+# title for it (gha#3012).
+COMMA_BEFORE_AND = 'a comma comes before the "and"'
+
 HINTS = {
     STRONG: "split the section, or name the concept that covers both parts",
     WEAK: "keep it only if the parts are one unit",
@@ -54,7 +59,7 @@ def classify(title: str) -> Optional[Tuple[str, str]]:
     if "," in before.rstrip(","):
         return WEAK, 'an earlier comma suggests a list of three or more items'
     if before.endswith(","):
-        return STRONG, 'a comma comes before the "and"'
+        return STRONG, COMMA_BEFORE_AND
     follower = WORD_RE.match(title[joint.end():].lstrip())
     word = follower.group(0).lower() if follower else ""
     if word in PREPOSITIONS or word == "as":
