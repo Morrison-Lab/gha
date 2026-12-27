@@ -798,3 +798,65 @@ def test_only_a_new_link_to_a_later_site_is_reported(tmp_path, monkeypatch):
     git(tmp_path, "commit", "-aqm", "change")
     report = scan(tmp_path, monkeypatch, base_ref="HEAD~1", whole_tree=False, later_sites=["sds"])
     assert [f.key[2] for f in report.findings] == ["@sds:def-new"]
+
+
+# -- A label this page has already defined (gha#3034) -------------------------
+
+OWN = "::: {#def-training-set}\n## Training Set\nThe rows we fit on.\n:::\n\n"
+
+
+def defined_here(tmp_path, monkeypatch, text, **files):
+    write_site(tmp_path, {"a.qmd": text + "\n", **files})
+    report = scan(tmp_path, monkeypatch, whole_tree=True, mentions=False)
+    return [f.key[2] for f in report.findings if f.key[0] == "defined-here"]
+
+
+@pytest.mark.parametrize("text", [
+    OWN + "Split off a [training set](@sds:def-training-set).",
+    OWN + "Split off a [training set](https://morrison-lab.github.io/sds/x.html#def-training-set).",
+    OWN + "::: {#exm-a}\nBy @sds:def-training-set, it is random.\n:::",
+    "{{< include _own.qmd >}}\n\nSplit off a [training set](@sds:def-training-set).",
+])
+def test_a_link_past_the_pages_own_definition_is_flagged(tmp_path, monkeypatch, text):
+    assert defined_here(tmp_path, monkeypatch, text, **{"_own.qmd": OWN}) == ["sds:def-training-set"]
+
+
+@pytest.mark.parametrize("text", [
+    "Split off a [training set](@sds:def-training-set).\n\n" + OWN,
+    OWN + "Hold out a [test set](@sds:def-test-set).",
+    OWN + "Split off a [training set](@def-training-set).",
+    OWN.replace("The rows", "As in @sds:def-training-set, the rows")
+    + "Split off a [training set](@sds:def-training-set).",
+    "The [[training set](@sds:def-training-set)]{#def-training-set} is random.\n\nSee @sds:def-training-set.",
+    OWN + "::: {.reading}\nSee @sds:def-training-set.\n:::",
+    OWN + "The statistics notes define the same set:\nthe [training set](@sds:def-training-set).",
+    OWN + "Mail `@sds:def-training-set`.",
+    OWN + "By @sds:def-training-set. <!-- check-forward-crossrefs: allow: compares the two -->",
+])
+def test_these_links_pass(tmp_path, monkeypatch, text):
+    assert defined_here(tmp_path, monkeypatch, text) == []
+
+
+def test_another_pages_definition_does_not_count(tmp_path, monkeypatch):
+    write_site(tmp_path, {"a.qmd": OWN, "b.qmd": "See @sds:def-training-set.\n"}, order=["a.qmd", "b.qmd"])
+    report = scan(tmp_path, monkeypatch, whole_tree=True, mentions=False)
+    assert report.findings == []
+
+
+def test_a_full_address_on_this_site_passes(tmp_path, monkeypatch):
+    text = OWN + r"$$x \\href{https://morrison-lab.github.io/lds/a.html#def-training-set}{y}$$"
+    assert defined_here(tmp_path, monkeypatch, text) == ["lds:def-training-set"]
+    config = tmp_path / "_quarto-website.yml"
+    config.write_text(config.read_text(encoding="utf-8")
+                      + "\nsite-url: &url https://morrison-lab.github.io/lds/\n", encoding="utf-8")
+    report = scan(tmp_path, monkeypatch, whole_tree=True, mentions=False)
+    assert report.findings == []
+
+
+def test_only_a_new_link_past_the_definition_is_reported(tmp_path, monkeypatch):
+    write_site(tmp_path, {"a.qmd": OWN + "Old @sds:def-training-set.\n"})
+    _commit_base(tmp_path)
+    write_site(tmp_path, {"a.qmd": OWN + "Old @sds:def-training-set.\n\nNew @sds:def-training-set.\n"})
+    git(tmp_path, "commit", "-aqm", "change")
+    report = scan(tmp_path, monkeypatch, base_ref="HEAD~1", whole_tree=False, mentions=False)
+    assert [f.key[1] for f in report.findings] == ["New @sds:def-training-set."]
