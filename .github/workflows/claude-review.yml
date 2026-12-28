@@ -253,9 +253,3 @@ jobs:
       # R/tidyverse SERG lab manual in reviews. (gha's own CLAUDE.md still carries
       # that guidance for the reviewing agent, so nothing is lost.)
       lab-manual: false
-      # This repository tries the schema-checked verdict before the default
-      # changes for every caller (gha#2494). In the job log, "Set
-      # structured_output with N field(s)" means the run returned one, and
-      # "Appended the schema-checked structured_output verdict" means the
-      # verdict check used it.
-      structured-verdict: true

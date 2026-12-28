@@ -194,13 +194,14 @@ on:
           schema (the Claude Code CLI's --json-schema), and append that JSON
           to the posted review as its last review-data payload, so the
           verdict classifier reads a schema-checked value instead of one
-          scraped from prose (gha#2494). Off by default while it is tried.
+          scraped from prose (gha#2494). On by default; set false to go back
+          to the prose alone.
           The JSON can only tighten the verdict: a structured CLEAN is
           dropped when the prose does not classify clean. A run that
           returns no structured verdict posts its prose review, classified
           as before; one that runs out of schema retries fails the review.
         type: boolean
-        default: false
+        default: true
       use-ai-config:
         description: >-
           Install the Morrison-Lab/ai-config plugin (ai-config@Morrison-Lab), so
