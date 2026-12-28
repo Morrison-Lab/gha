@@ -1793,6 +1793,10 @@ cookieconsent.run({
 <dd>
 A definition or result div (<code>#def-</code>, <code>#thm-</code>, <code>#lem-</code>, <code>#cor-</code>, or <code>#prp-</code>) that no example (<code>#exm-</code>) or exercise (<code>#exr-</code>) follows. A run of adjacent definitions shares the example after the run. Each theorem, lemma, corollary, and proposition needs its own.
 </dd>
+<dt><code>exercise-only-definition</code></dt>
+<dd>
+A definition that an exercise follows, but no example. An exercise asks the reader to apply the definition, so it does not show what the definition means. For a result, an exercise is enough. To run the check without this rule, list the other rules in <code>rules</code>.
+</dd>
 <dt><code>misplaced-example</code></dt>
 <dd>
 An example after a run of definitions that links to exactly one of them, and not to the last. It belongs directly after the definition it links to. An example that cites another example passes, since it continues that one.
@@ -1857,7 +1861,7 @@ A new example with no definition or result before it in its section, or with an 
 <td><code>rules</code></td>
 <td>string</td>
 <td><code>''</code></td>
-<td>Comma- or space-separated rules to run. Empty runs all four.</td>
+<td>Comma- or space-separated rules to run. Empty runs all five.</td>
 </tr>
 <tr class="even">
 <td><code>fail</code></td>
@@ -1916,7 +1920,7 @@ A new example with no definition or result before it in its section, or with an 
 <span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd'                          # pages to read (recursive)</span></span>
 <span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # rules: 'missing-example'                # run some rules (defaults to all four)</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # rules: 'missing-example'                # run some rules (defaults to all five)</span></span>
 <span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                              # block the merge (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-example-placement.yml"><code>examples/check-example-placement.yml</code></a> for the full caller stub.</p>
 
