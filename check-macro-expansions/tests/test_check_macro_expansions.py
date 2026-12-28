@@ -252,6 +252,28 @@ def test_a_scalar_or_text_is_not_a_product_factor(table):
     assert found(table, r"$\tp{\mU} \begin{bmatrix} a \end{bmatrix}$") == {}
 
 
+@pytest.mark.parametrize("math", [
+    r"$\tp{\mA} \otimes \mB$",
+    r"$\paren{\tp{\mA} \otimes \mB} \vx$",
+    r"$\mA \otimes \tp{\mB}$",
+    r"$\tp{\va} \in \reals$",
+    r"$\tp{\va} \approx \vb$",
+    r"$\cdots \tp{\va}$",
+])
+def test_an_operator_is_not_a_product_factor(table, math):
+    assert found(table, math) == {}
+
+
+def test_a_product_beside_an_operator_is_still_flagged(table):
+    hits = found(table, r"$\mI \otimes \tp{\va} \vb$")
+    assert any("ccprod" in names or "tprod" in names for names in hits.values())
+
+
+def test_a_macro_that_starts_like_an_operator_is_still_a_factor(table):
+    # "\in" is excluded and "\inputvec" is not.
+    assert found(table, r"$\tp{\inputvec} \inputvecb$") != {}
+
+
 def test_only_products_take_a_braced_argument(table):
     # \prederrf is \paren{#1 - \newoutvar}; its #1 stays narrow.
     assert found(table, r"$\paren{\E{Y} - \newoutvar}$") == {}
