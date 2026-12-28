@@ -1210,7 +1210,6 @@ runs:
         NORMALIZE_PATTERNS: ${{ inputs.changed-chapters-normalize-patterns }}
         KEEP: index.html ${{ inputs.prune-keep-pages }}
         DROPPED_LIST: _preview_upload/meta/dropped-pages.txt
-        DROPPED_LIST: _preview_upload/meta/dropped-pages.txt
       run: python3 "$GITHUB_ACTION_PATH/prune-unchanged-pages.py"
 
     - name: Upload preview artifact
