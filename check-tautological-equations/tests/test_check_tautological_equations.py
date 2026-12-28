@@ -358,6 +358,8 @@ def test_flags_two_uses_that_look_the_same(symbol_macros, math):
     r"\Noise^{(1)} \le \noise^{(2)}",
     r"\hat{\haz}(t) = \hat{\rate}",
     r"\haz(t) = \rate",
+    r"\haz[t] = \rate",
+    r"\haz\{t\} = \rate",
     r"\hazf{t} = \rate",
     r"\Noise \le \Noise",
     r"\Noise \le \varepsilon",

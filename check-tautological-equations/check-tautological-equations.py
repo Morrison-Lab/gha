@@ -40,7 +40,7 @@ and ``\noise``, which both print an epsilon, so ``\Pr(\Noise \le \noise)``
 reads as "epsilon is at most epsilon".  Macros that take arguments are expanded
 first, so a symbol inside one counts.  Two uses print the same symbol only when
 their accents and fonts (``\hat``, ``\mathbf``), their primes, subscripts, and
-superscripts, and whether an opening parenthesis follows all agree too (a
+superscripts, and whether an opening delimiter follows all agree too (a
 numeric power or a transpose does not count): ``\haz(t) = \rate`` shows the
 reader a function and a number.  Macros that name one concept are exempt: an
 alias (a macro whose body is the other macro), a hatted pair such as ``\hrate``
@@ -611,7 +611,7 @@ def _marks_after(toks: List[str], i: int, macros: Dict[str, Macro]) -> Tuple[str
     """What tells a use apart after its symbol, and where to read on.
 
     That is its primes, subscript and superscript, and whether an opening
-    parenthesis follows.  A numeric power or a transpose is left out, since the
+    parenthesis, bracket or brace follows.  A numeric power or a transpose is left out, since the
     reader still sees the same symbol.  Reading goes on at ``toks[i]``, so that
     the symbols inside the scripts are read too.
     """
@@ -627,7 +627,7 @@ def _marks_after(toks: List[str], i: int, macros: Dict[str, Macro]) -> Tuple[str
         text = normalize(script or [], macros) or ""
         if kind == "_" or not (text.isdigit() or text == "\\top"):
             marks.append(kind + text)
-    if toks[end:end + 1] == ["("]:
+    if end < len(toks) and toks[end] in ("(", "[", "\\{"):
         marks.append("(")
     return " ".join(sorted(marks)), i
 

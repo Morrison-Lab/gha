@@ -59,7 +59,8 @@ section.
   so the symbols that it prints count too.
 - Two uses match only when their accents and fonts
   (`\hat`, `\vec`, `\mathbf`, and kin) and their primes and scripts agree,
-  and either both or neither come right before an opening parenthesis.
+  and either both or neither come right before an opening parenthesis,
+  bracket, or brace.
   A numeric power or a transpose does not count as a difference.
   So `\hat{\Noise}` beside `\noise` passes,
   and so does `\haz(t) = \rate`,
@@ -110,6 +111,12 @@ Every run prints how many lines, equations, files, and macros it examined.
 - Two objects that share a symbol are missed when one macro is an alias
   of the other, when one is written as a plain letter,
   or when they are in different equations.
+- A macro that takes no argument is compared as a whole,
+  so a symbol inside its body, such as the `\noise` in a `\noisei`
+  that prints `\noise_i`, is not compared with `\Noise_i`.
+- A script on a braced group counts as different
+  from the same script on the accent inside the group,
+  so `{\hat{\Noise}}_i \le \hat{\noise}_i` passes.
 - A script after a closing parenthesis is not read,
   so `(\Noise)_i \le (\noise)_j` is reported.
 - A number times a parenthesis, such as `\rate (t - s)`,
