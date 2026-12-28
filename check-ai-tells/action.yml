@@ -69,6 +69,10 @@ runs:
         AIT_PATHS: ${{ inputs.paths }}
         AIT_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         AIT_BASE_REF: ${{ inputs.base-ref }}
+        # A caller's base-ref may be this commit, which can be older than the
+        # one the pull request was merged onto; the script swaps it.
+        AIT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        AIT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         AIT_THRESHOLD: ${{ inputs.threshold }}
         AIT_IGNORE_TELLS: ${{ inputs.ignore-tells }}
         AIT_FAIL: ${{ inputs.fail }}

@@ -470,12 +470,31 @@ refuse_command_names <- function(files) {
   quit(status = 1)
 }
 
+# On pull_request, HEAD is GitHub's merge ref, built on the base branch's tip,
+# while the event's base commit can be older. A diff from it blames the base's
+# newer lines on the pull request, so a caller that passes that commit gets the
+# merge ref's first parent instead (gha#3103).
+current_base <- function(base_ref, pr_base, pr_head) {
+  if (!nzchar(pr_base) || base_ref != pr_base) {
+    return(base_ref)
+  }
+  parents <- suppressWarnings(
+    system2("git", c("rev-parse", "HEAD^@"), stdout = TRUE, stderr = FALSE)
+  )
+  is_merge_ref <- length(parents) == 2L && parents[2L] == pr_head
+  if (is_merge_ref) parents[1L] else base_ref
+}
+
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   
   paths_arg <- Sys.getenv("AIT_PATHS", "")
   paths_ignore_arg <- Sys.getenv("AIT_PATHS_IGNORE", "")
-  base_ref <- Sys.getenv("AIT_BASE_REF", "")
+  base_ref <- current_base(
+    base_ref = Sys.getenv("AIT_BASE_REF", ""),
+    pr_base = Sys.getenv("AIT_PR_BASE_SHA", ""),
+    pr_head = Sys.getenv("AIT_PR_HEAD_SHA", "")
+  )
   ignore_tells_arg <- Sys.getenv("AIT_IGNORE_TELLS", "")
   fail_on_high <- tolower(Sys.getenv("AIT_FAIL", "false")) %in% c("true", "1")
   threshold <- as.numeric(Sys.getenv("AIT_THRESHOLD", "10"))

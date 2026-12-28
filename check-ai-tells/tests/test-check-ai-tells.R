@@ -400,4 +400,38 @@ for (name in c("::warning::INJECTED.md", "a##[warning]INJECTED.md")) {
           !any(startsWith(command_out, "::warning::INJECTED")), command_out, "one ::error line")
 }
 
+# Test: the event's base commit, which can be stale, is swapped for the merge
+# ref's first parent (gha#3103).
+stale_dir <- tempfile("stale-base-")
+dir.create(stale_dir)
+git_in <- function(...) {
+  identity <- c("-c", "user.name=t", "-c", "user.email=t@example.com") # phi-allow
+  system2("git", c("-C", stale_dir, identity, ...), stdout = TRUE, stderr = FALSE)
+}
+commit_file <- function(name) {
+  writeLines(name, file.path(stale_dir, name))
+  git_in("add", "-A")
+  git_in("commit", "-q", "-m", name)
+  git_in("rev-parse", "HEAD")
+}
+git_in("init", "-q", "-b", "main")
+stale_sha <- commit_file("one.md")
+git_in("checkout", "-q", "-b", "pr")
+head_sha <- commit_file("pr.md")
+git_in("checkout", "-q", "main")
+tip_sha <- commit_file("two.md")
+git_in("merge", "-q", "--no-ff", "-m", "merge", "pr")
+old_wd <- setwd(stale_dir)
+check("The event's base commit becomes the merge ref's first parent",
+      identical(current_base(stale_sha, stale_sha, head_sha), tip_sha))
+check("Another ref is used as given",
+      identical(current_base("main~1", stale_sha, head_sha), "main~1"))
+check("With no pull request the ref is used as given",
+      identical(current_base(stale_sha, "", ""), stale_sha))
+git_in("checkout", "-q", "pr")
+check("Off the merge ref the ref is used as given",
+      identical(current_base(stale_sha, stale_sha, head_sha), stale_sha))
+setwd(old_wd)
+unlink(stale_dir, recursive = TRUE)
+
 cat("\nAll check-ai-tells tests passed successfully.\n")
