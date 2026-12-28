@@ -1125,8 +1125,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # The guard resolves a base ref, and checkout's default shallow
-          # single-branch fetch provides none -- so without this the guard
+          # The guard resolves a base ref, and checkout's default depth of 1
+          # has none on a pull request -- so without HEAD^1 the guard
           # refuses (correctly) and the job fails for its own setup rather
           # than for anything about the code under test.
           fetch-depth: 2
