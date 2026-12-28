@@ -50,7 +50,7 @@ which measures a different execution path.
 
 | Secret          | Required | Description                                                                                                                               |
 | --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `CODECOV_TOKEN` | No       | Codecov upload token. Optional for public repos, but recommended -- tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so. |
+| `CODECOV_TOKEN` | No       | Codecov upload token. Optional for public repos, but recommended -- tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so. Or upload with OIDC: see the [Codecov without a secret](#codecov-oidc) section. |
 
 ## Permissions
 
@@ -94,3 +94,35 @@ jobs:
 
 See the [`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
 directory for the full caller stub (`test-coverage.yml`).
+
+## Codecov without a secret {#codecov-oidc}
+
+A private repository can upload with the job's
+[OIDC token](https://docs.github.com/en/actions/concepts/security/openid-connect)
+instead of `CODECOV_TOKEN`.
+Call the composite action from a job of your own,
+because the reusable workflow does not ask for `id-token: write`:
+
+```yaml
+jobs:
+  test-coverage:
+    runs-on: ubuntu-latest  # or the label of your own runner
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write  # lets Codecov check which repository is uploading
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Morrison-Lab/gha/test-coverage@v3
+        with:
+          use-oidc: true
+          fail-ci-if-error: true
+```
+
+The other inputs in the table work the same way.
+Only the workflow has `examples-coverage` and the `cluster-` inputs.
+Without `id-token: write` the upload step fails.
+A pull request from a fork gets no OIDC token,
+so there the upload uses the `token` input.

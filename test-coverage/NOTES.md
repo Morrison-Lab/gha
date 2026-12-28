@@ -38,3 +38,14 @@ Reading the result would need the upload step to fail with `continue-on-error`,
 and GitHub writes a failure annotation for such a step,
 which an annotation gate then counts against the pull request even when a public repository's upload only flaked.
 The cluster job repeats the test inline, since it runs no composite of ours that holds the script.
+
+## OIDC is an input of the action only
+
+`use-oidc` is not an input of the reusable workflow (gha#2971).
+GitHub checks a called workflow's `permissions:` before any job runs,
+and refuses the run when the caller grants less.
+So `id-token: write` on the `test-coverage` job would stop every current caller,
+whether or not it turned the input on.
+A repository that wants OIDC calls the composite action from a job of its own,
+as the reference page shows.
+That needs no second workflow with its own copy of the inputs.
