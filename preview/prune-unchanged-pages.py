@@ -56,6 +56,11 @@ DEPLOYED_SUBDIR    : path prefix of the site root on that branch (default: '').
 NORMALIZE_PATTERNS : newline-separated extra regexes blanked before comparing.
 KEEP               : space-separated site-relative pages never dropped
                      (default: `index.html`).
+DROPPED_LIST       : a file to write the dropped pages and siblings to, one
+                     site-relative path a line, sorted. It is written on
+                     every run, empty when nothing was dropped, so a later
+                     check can tell a page left out on purpose from one that
+                     was never rendered. Empty (the default) writes no list.
 GITHUB_OUTPUT      : receives `pruned-pages` and `kept-pages` (counts) and
                      `status` (`pruned` or `skipped`).
 """
@@ -237,10 +242,15 @@ def matching_siblings(repo_dir, site_dir, page, published):
 
 
 def remove_pages(repo_dir, site_dir, pages, published):
-    """Delete the pages, their matching siblings and their unreferenced `_files/`."""
+    """Delete the pages, their matching siblings and their unreferenced `_files/`.
+
+    Returns the site-relative paths of the deleted pages and siblings.
+    """
+    dropped = list(pages)
     for page in pages:
         for sibling in matching_siblings(repo_dir, site_dir, page, published):
             sibling.unlink()
+            dropped.append(sibling.relative_to(site_dir).as_posix())
         (site_dir / page).unlink()
 
     kept_text = "\n".join(
@@ -253,6 +263,14 @@ def remove_pages(repo_dir, site_dir, pages, published):
         files_dir = path.parent / f"{path.stem}_files"
         if files_dir.is_dir() and f"{files_dir.name}/" not in kept_text:
             shutil.rmtree(files_dir)
+    return sorted(dropped)
+
+
+def write_dropped_list(dropped):
+    """Write the dropped paths to the DROPPED_LIST file, when one is named."""
+    name = os.getenv("DROPPED_LIST", "").strip()
+    if name:
+        Path(name).write_text("".join(f"{path}\n" for path in dropped), encoding="utf-8")
 
 
 def write_outputs(values):
@@ -267,11 +285,11 @@ def write_outputs(values):
 
 
 def prune(site_dir, repo_dir, remote, branch, subdir, keep, patterns):
-    """Return (status, pruned count, kept count)."""
+    """Return (status, pruned count, kept count, dropped paths)."""
     ref = fetch_deployed_tree(repo_dir, remote, branch)
     if ref is None:
         print(f"Branch {branch!r} is not on {remote!r}; nothing published to compare with, so every page stays.")
-        return "skipped", 0, 0
+        return "skipped", 0, 0, []
     published = deployed_blobs(repo_dir, ref, subdir.strip("/"))
     same, total = unchanged_pages(repo_dir, remote, site_dir, published, keep, patterns)
     for page in sorted(keep):
@@ -279,9 +297,9 @@ def prune(site_dir, repo_dir, remote, branch, subdir, keep, patterns):
             print(f"  listed to keep, but not in the site: {page}")
     for page in same:
         print(f"  unchanged, dropped: {page}")
-    remove_pages(repo_dir, site_dir, same, published)
+    dropped = remove_pages(repo_dir, site_dir, same, published)
     print(f"Dropped {len(same)} of {total} page(s) that match {branch!r}; {total - len(same)} kept.")
-    return "pruned", len(same), total - len(same)
+    return "pruned", len(same), total - len(same), dropped
 
 
 def main():
@@ -291,7 +309,7 @@ def main():
         return 1
     extra = [line.strip() for line in os.getenv("NORMALIZE_PATTERNS", "").splitlines() if line.strip()]
     try:
-        status, pruned, kept = prune(
+        status, pruned, kept, dropped = prune(
             site_dir=Path(site_raw).resolve(),
             repo_dir=os.getenv("REPO_DIR", ".") or ".",
             remote=os.getenv("DEPLOYED_REMOTE", "").strip() or "origin",
@@ -302,7 +320,8 @@ def main():
         )
     except GitError as error:
         print(annotate("notice", f"Kept every page in the preview: {error}"))
-        status, pruned, kept = "skipped", 0, 0
+        status, pruned, kept, dropped = "skipped", 0, 0, []
+    write_dropped_list(dropped)
     write_outputs({"status": status, "pruned-pages": pruned, "kept-pages": kept})
     return 0
 
