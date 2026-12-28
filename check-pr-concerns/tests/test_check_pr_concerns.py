@@ -76,6 +76,17 @@ def test_ignored_paths_count_as_neither():
     assert content == [] and infra == []
 
 
+def test_the_synced_dependency_graph_script_is_infra():
+    content, infra = kinds(["chapters/dependency-graph.js", "dependency-graph.js",
+                            "tools/build_dependency_graph.py"])
+    assert content == [] and len(infra) == 3
+
+
+def test_another_script_in_chapters_stays_content():
+    content, infra = kinds(["chapters/figure.js"])
+    assert content == ["chapters/figure.js"] and infra == []
+
+
 def test_unclassified_paths_count_as_neither():
     assert kinds(["README.md", "references.bib", "images/a.png"]) == ([], [])
 
