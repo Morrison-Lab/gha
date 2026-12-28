@@ -5,8 +5,9 @@ parameters, nesting), the split into sides (top-level relations only,
 relation macros, alignments and their continuation rows), the normalization
 (spacing, sizing, single-token groups, trailing punctuation), what is skipped
 (code fences and spans, comments, front matter, macro definitions, the allow
-comment), two macros that print one symbol, the diff scoping, the missing-macros-file skip, and the defaults
-the action, the reusable workflow and the script must agree on.
+comment), two macros that print one symbol, the diff scoping, the
+missing-macros-file skip, and the defaults the action, the reusable workflow
+and the script must agree on.
 
 The script's name has a hyphen, so load it by path.
 """

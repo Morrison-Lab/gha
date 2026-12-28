@@ -37,11 +37,11 @@ It then compares what TeX would typeset.
   so a half-open interval such as `[0, 1)` balances), `\left...\right`,
   or an environment other than an alignment belongs to a subexpression,
   so `\Pr(X = x) = p` compares `\Pr(X = x)` with `p`.
-- In an alignment (`aligned`, `align`, `split`, `gathered`, and kin),
+- In an alignment (`aligned`, `align`, `split`, `gathered`, and similar commands),
   `&` is ignored, and a row that opens with a relation
   continues the chain of the row before it.
   Each pair of neighbouring sides is compared.
-- Spacing (`\,`, `\quad`, whitespace), sizing (`\left`, `\big`, and kin),
+- Spacing (`\,`, `\quad`, whitespace), sizing (`\left`, `\big`, and similar commands),
   empty groups, `\tag`, `\label`, and `\nonumber` are ignored,
   a group around one token is unwrapped (`x^{2}` is `x^2`),
   and trailing `.`, `,`, or `;` is dropped.
@@ -58,7 +58,8 @@ section.
 - A macro that takes arguments is expanded first,
   so the symbols that it prints count too.
 - Two uses match only when their accents and fonts
-  (`\hat`, `\vec`, `\mathbf`, and kin) and their primes and scripts agree,
+  (`\hat`, `\vec`, `\mathbf`, and similar commands)
+  and their primes and scripts agree,
   and either both or neither come right before an opening parenthesis,
   bracket, or brace.
   A numeric power or a transpose does not count as a difference.
