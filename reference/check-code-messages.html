@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -1746,7 +1781,12 @@ cookieconsent.run({
 <li><code>geom_smooth()</code> or <code>stat_smooth()</code> missing <code>method</code> or <code>formula</code>;</li>
 <li><code>geom_histogram()</code> or <code>stat_bin()</code> with none of <code>bins</code>, <code>binwidth</code> and <code>breaks</code>.</li>
 </ul>
-<p>It reads a call across lines up to its closing parenthesis, and reports a call only when the pull request adds a line inside it. A call that the pull request moves together with the code around it, up to the nearest blank line or chunk fence, is not reported. Copies of one are. Prose, inline code and non-R chunks are not read.</p>
+<p>In the <code>{python}</code> chunks of <code>.qmd</code>, <code>.Rmd</code>, and <code>.md</code> files, it flags a top-level statement that binds <code>_</code>, such as <code>for _ in range(3):</code>, <code>counts, _ = f(x)</code>, or <code>_ = ax.plot(x)</code>. The reticulate engine reads <code>_</code>, where Python keeps the value of the last expression, and hides that value when it is a matplotlib object. A global <code>_</code> takes the place of that value for the rest of the page, so every later matplotlib call prints what it returned, such as <code>Text(0.5, 0, 'x')</code>. Name the loop variable, or end the call with a semicolon in place of <code>_ = ...</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> step <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">3</span>):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> update(x)</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>torch.manual_seed(<span class="dv">0</span>)<span class="op">;</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>A <code>_</code> inside a function, a class, a lambda, or a comprehension is local, and passes. So does a chunk with <code>eval: false</code>, and one that Python cannot parse, such as one with a <code>%</code> magic.</p>
+<p>It reads a call across lines up to its closing parenthesis, and reports a call only when the pull request adds a line inside it. A call that the pull request moves together with the code around it, up to the nearest blank line or chunk fence, is not reported. Copies of one are. Prose, inline code, and chunks in other languages are not read.</p>
 <section id="scanning-a-rendered-site" class="level2">
 <h2 class="anchored" data-anchor-id="scanning-a-rendered-site">Scanning a rendered site</h2>
 <p>The <code>check-code-messages</code> composite action also takes <code>site-dir</code>, a directory of rendered HTML such as <code>_site</code>. It flags every Quarto <code>cell-output-stderr</code> block, where knitr, reticulate and Jupyter put all warnings and messages, and the text of the two messages above. The scan always covers the whole directory, so run it after a render, and set <code>site-ignore</code> to skip pages. The reusable workflow does not render, so a repository that wants the scan calls the action in its own render job.</p>
