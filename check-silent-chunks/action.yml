@@ -7,7 +7,10 @@ description: >-
   `<!-- check-silent-chunks: allow: reason -->` on the line before the fence
   exempts it.
   Scoped to lines a diff adds (an added line whose exact text was also
-  deleted in the same diff counts as moved). Warn-only by default.
+  deleted in the same diff counts as moved).
+  With `adjacent-chunks`, it also flags neighboring chunks that belong in one
+  chunk or one language tabset, when the diff makes or edits the pair.
+  Warn-only by default.
 inputs:
   python-version:
     description: Python version to set up.
@@ -15,7 +18,8 @@ inputs:
   base-ref:
     description: >-
       Git ref/SHA to diff against; only chunks with a line added since this
-      ref are checked. On a pull request the reusable workflow passes
+      ref are checked, and only pairs of neighboring chunks that are new since
+      it. On a pull request the reusable workflow passes
       `HEAD^1`, the base tip GitHub built the merge ref on.
       Diff mode needs the base commit in history (checkout with
       fetch-depth: 0); when the diff can't be computed (e.g. a shallow
@@ -39,9 +43,16 @@ inputs:
       Comma/newline-separated glob patterns (relative paths) to skip.
       Supports `*`, `?`, and recursive `**`.
     default: ''
+  adjacent-chunks:
+    description: >-
+      Also flag two chunks that readers see with nothing between them, when
+      they belong together: two chunks of one language that split one step, or
+      R, Python, and Julia versions outside a language tabset. Defaults to
+      'false'.
+    default: 'false'
   fail:
     description: >-
-      Fail the action when a shown chunk shows no result
+      Fail the action on a finding
       (else non-blocking). Defaults to 'false'.
     default: 'false'
 runs:
@@ -59,5 +70,6 @@ runs:
         CSL_WHOLE_TREE: ${{ inputs.whole-tree }}
         CSL_GLOBS: ${{ inputs.globs }}
         CSL_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CSL_ADJACENT_CHUNKS: ${{ inputs.adjacent-chunks }}
         CSL_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-silent-chunks.py"

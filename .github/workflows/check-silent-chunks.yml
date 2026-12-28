@@ -31,9 +31,17 @@ on:
           Comma/newline-separated glob patterns (relative paths) to skip.
         type: string
         default: ''
+      adjacent-chunks:
+        description: >-
+          Also flag two chunks that readers see with nothing between them, when
+          they belong together: two chunks of one language that split one step, or
+          R, Python, and Julia versions outside a language tabset. Defaults to
+          false.
+        type: boolean
+        default: false
       fail:
         description: >-
-          Fail the workflow when a shown chunk shows no result
+          Fail the workflow on a finding
           (else non-blocking). Defaults to false.
         type: boolean
         default: false
@@ -58,6 +66,7 @@ jobs:
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}
           paths-ignore: ${{ inputs.paths-ignore }}
+          adjacent-chunks: ${{ inputs.adjacent-chunks }}
           fail: ${{ inputs.fail }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
