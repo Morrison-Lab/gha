@@ -180,6 +180,17 @@ def test_a_site_without_pdfs_says_that_nothing_was_checked(run):
     assert "so nothing was checked" in log
 
 
+def test_a_chunk_figure_is_not_a_handout(run):
+    at_the_edge = line("density", x=1)
+    code, log, report = run({
+        "chapters/noise_files/figure-pdf/shift-1.pdf": [[at_the_edge]],
+        "chapters/noise_files/noise-handout.pdf": [[INSIDE]],
+    }, FAIL="true")
+    assert code == 0
+    assert "read 1 PDF(s); 0 line(s)" in log
+    assert report["quiet"] is True
+
+
 @pytest.mark.parametrize("env", [{"SIDE": "wide"}, {"BOTTOM": "-1"}])
 def test_a_wrong_margin_is_refused(run, env):
     code, log, _ = run({"a.pdf": [[INSIDE]]}, **env)

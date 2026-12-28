@@ -36,6 +36,8 @@ The preview must hold the PDFs.
 A build that leaves them out needs `per-file-formats: pdf`
 (see [`preview.yml`](preview.qmd)).
 When there is no PDF, the check says so in its log and passes.
+A chunk's own figure file, under `<page>_files/figure-<format>/`, is never read:
+it is a picture without margins, and the handout that prints it is checked.
 
 ## What it reports
 
