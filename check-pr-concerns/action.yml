@@ -25,8 +25,8 @@ inputs:
     description: >-
       Comma/newline-separated globs for infrastructure. Empty uses the
       defaults (`.github/**`, `tools/**`, `scripts/**`, `hooks/**`,
-      `filters/**`, `.claude/**`, `_quarto*.yml`). Infrastructure wins an
-      overlap with content.
+      `filters/**`, `.claude/**`, `_quarto*.yml`, `**/dependency-graph.js`).
+      Infrastructure wins an overlap with content.
     default: ''
   paths-ignore:
     description: >-

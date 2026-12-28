@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 """
-Script to detect non-standard characters in .qmd and .R files.
+Script to detect non-standard characters in source files.
+
+EXTENSIONS lists the extensions to check, or is `*` for every text file git
+tracks, `.claude/` included.
 
 This script checks for curly quotes and other non-standard characters that
 can cause issues in Quarto/R projects, such as:
@@ -59,11 +62,24 @@ NON_STANDARD_CHARS = {
 }
 
 
+# An EXTENSIONS value that selects every text file, whatever its extension.
+ALL_FILES = '*'
+
+IGNORED_DIRS = {'.git', '.claude', '.worktrees', '.Rproj.user', 'node_modules',
+                'renv', 'site_libs', '_site', '_freeze'}
+
+
 def parse_extensions(ext_str: str) -> List[str]:
-    """Parse a comma- or space-separated list of extensions into standard leading-dot format."""
+    """
+    Parse a comma- or space-separated list of extensions into leading-dot format.
+
+    A list that holds `*` selects every text file, so it becomes [ALL_FILES].
+    """
     if not ext_str.strip():
         return ['.qmd', '.R', '.md']
     items = [e.strip() for e in ext_str.replace(',', ' ').split() if e.strip()]
+    if ALL_FILES in items:
+        return [ALL_FILES]
     return [e if e.startswith('.') else f'.{e}' for e in items]
 
 
@@ -119,30 +135,46 @@ def _tracked_files(root_dir: Path):
     return [root_dir / n for n in names if n]
 
 
+def is_text(file_path: Path) -> bool:
+    """Whether a file is UTF-8 text: it decodes, and holds no NUL byte."""
+    try:
+        return chr(0) not in file_path.read_bytes().decode('utf-8')
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def find_files(root_dir: Path, extensions: List[str]) -> List[Path]:
     """
     Find all files with given extensions in the directory tree.
     Ignores hidden tool directories and build artifacts.
+
+    With [ALL_FILES], finds every UTF-8 text file, and reads `.claude/` too:
+    what git tracks there (skills, commands, notes) is source like the rest.
     
     Args:
         root_dir: Root directory to search
-        extensions: List of file extensions to search for (e.g., ['.qmd', '.R', '.md'])
+        extensions: List of file extensions to search for (e.g., ['.qmd', '.R', '.md']),
+            or [ALL_FILES]
         
     Returns:
         List of matching file paths
     """
+    every_file = extensions == [ALL_FILES]
+    suffixes = ('',) if every_file else tuple(extensions)
+    ignored_dirs = IGNORED_DIRS - {'.claude'} if every_file else IGNORED_DIRS
     tracked = _tracked_files(root_dir)
     if tracked is not None:
-        files = [f for f in tracked if f.name.endswith(tuple(extensions)) and f.is_file()]
+        files = [f for f in tracked if f.name.endswith(suffixes) and f.is_file()]
     else:
         files = []
-        for ext in extensions:
-            files.extend(root_dir.glob(f'**/*{ext}'))
-    ignored_dirs = {'.git', '.claude', '.worktrees', '.Rproj.user', 'node_modules', 'renv', 'site_libs', '_site', '_freeze'}
+        for suffix in suffixes:
+            files.extend(f for f in root_dir.glob(f'**/*{suffix}') if f.is_file())
 
     filtered = []
     for f in files:
         if any(p in ignored_dirs for p in f.parts[:-1]):
+            continue
+        if every_file and not is_text(f):
             continue
         filtered.append(f)
     return sorted(diffscope.refuse_command_names(filtered))
@@ -160,7 +192,8 @@ def main() -> int:
     ext_env = os.environ.get('EXTENSIONS', '.qmd, .R, .md')
     extensions = parse_extensions(ext_env)
     
-    print(f"Checking for non-standard characters in {', '.join(extensions)} files...\n")
+    kinds = 'all text' if extensions == [ALL_FILES] else ', '.join(extensions)
+    print(f"Checking for non-standard characters in {kinds} files...\n")
     
     files = find_files(root_dir, extensions)
     

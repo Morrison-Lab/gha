@@ -9,7 +9,8 @@ behind, and another site may keep including them through a submodule.
 A page is a tracked file with no directory or file name that starts with ``_``.
 A subfile also counts as shown when a page's code names it in quotes
 (``knit_child("_subfiles/_a.qmd")``) or a config file or script names it, so
-the rule stays silent where it can't tell.
+the rule stays silent where it can't tell. A file under a folder or file name
+that holds "outtake" is kept on purpose, so it is never an orphan.
 """
 
 import posixpath
@@ -30,7 +31,8 @@ ALLOW_RE = re.compile(r"<!--\s*check-submodule-includes:\s*allow-orphan:\s*(\S[^
 
 
 def is_subfile(rel: str) -> bool:
-    return rel.endswith(".qmd") and "_subfiles" in rel.split("/")[:-1]
+    return (rel.endswith(".qmd") and "_subfiles" in rel.split("/")[:-1]
+            and "outtake" not in rel.lower())
 
 
 def included_paths(text: str) -> List[str]:
@@ -85,6 +87,6 @@ def touched(orphans: List[str], changed: Set[str], deleted_lines: Iterable[str])
 
 def orphan_message(rel: str) -> str:
     return (f"No page of this repository includes {rel}, directly or through another subfile, "
-            "so no reader sees it. Fix: include it in a page, delete it, or move it to the site "
-            "that shows it. To keep it, add <!-- check-submodule-includes: allow-orphan: "
-            "<reason> --> to it (Morrison-Lab/gha#2404)")
+            "so no reader sees it. Fix: include it in a page, delete it, move it to an outtakes "
+            "folder, or move it to the site that shows it. To keep it here, add "
+            "<!-- check-submodule-includes: allow-orphan: <reason> --> to it (Morrison-Lab/gha#2404)")

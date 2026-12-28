@@ -18,6 +18,8 @@ class TestCheckNonStandardChars(unittest.TestCase):
         self.assertEqual(cnsc.parse_extensions(".qmd, .R, .md"), [".qmd", ".R", ".md"])
         self.assertEqual(cnsc.parse_extensions("qmd R md"), [".qmd", ".R", ".md"])
         self.assertEqual(cnsc.parse_extensions("txt, .md"), [".txt", ".md"])
+        self.assertEqual(cnsc.parse_extensions("*"), [cnsc.ALL_FILES])
+        self.assertEqual(cnsc.parse_extensions(".md, *"), [cnsc.ALL_FILES])
 
     def test_non_standard_chars_dict(self):
         self.assertIn("\u201C", cnsc.NON_STANDARD_CHARS)
@@ -58,6 +60,59 @@ class TestCheckNonStandardChars(unittest.TestCase):
             (root / "a.md").write_text("x\n", encoding="utf-8")
             found = cnsc.find_files(root, [".md"])
             self.assertEqual([f.name for f in found], ["a.md"])
+
+    def _all_files_tree(self, root):
+        """A tree with source, binary, tool and build files; returns its root."""
+        files = {
+            "a.md": b"x\n",
+            "LICENSE": b"x\n",
+            "s.lua": b"x\n",
+            "empty": b"",
+            ".claude/skills/s.md": "a \u2014 b\n".encode("utf-8"),
+            "renv/activate.R": b"x\n",
+            "_site/index.html": b"x\n",
+            "nul.bin": b"a\x00b",
+            "latin1.txt": b"caf\xe9\n",
+        }
+        for name, content in files.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        return root
+
+    def _names(self, root, extensions):
+        return [f.relative_to(root).as_posix()
+                for f in cnsc.find_files(root, extensions)]
+
+    def test_star_reads_every_text_file_and_claude_dir(self):
+        import subprocess
+        import tempfile
+        expected = [".claude/skills/s.md", "LICENSE", "a.md", "empty", "s.lua"]
+        with tempfile.TemporaryDirectory() as d:
+            root = self._all_files_tree(Path(d))
+            self.assertEqual(self._names(root, [cnsc.ALL_FILES]), expected)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "add", "-A", "-f"], check=True)
+            self.assertEqual(self._names(root, [cnsc.ALL_FILES]), expected)
+
+    def test_listed_extensions_still_skip_claude_dir(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root = self._all_files_tree(Path(d))
+            self.assertEqual(self._names(root, [".md"]), ["a.md"])
+
+    def test_star_fails_on_a_dash_in_the_claude_dir(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root = self._all_files_tree(Path(d))
+            for extensions, code in (("*", 1), (".md", 0)):
+                res = subprocess.run(
+                    [sys.executable, str(script_path)], cwd=root,
+                    env=dict(os.environ, EXTENSIONS=extensions),
+                    capture_output=True, encoding="utf-8",
+                )
+                self.assertEqual(res.returncode, code, res.stdout + res.stderr)
 
 
 if __name__ == "__main__":

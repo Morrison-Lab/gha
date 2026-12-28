@@ -1,5 +1,6 @@
 """Unit tests for check-common/diffscope.py (gha#1856)."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -254,3 +255,70 @@ def test_drop_ignored(monkeypatch):
     monkeypatch.setenv("X_IGNORE", "reports, **/outtakes/**")
     assert diffscope.drop_ignored(wanted, "X_IGNORE") == {"a.qmd": {1}}
     assert diffscope.drop_ignored(None, "X_IGNORE") is None
+
+
+@pytest.fixture
+def merge_ref(tmp_path, monkeypatch):
+    """A checkout of a pull request's merge ref whose event has a stale base."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]  # phi-allow
+        return subprocess.run(["git", "-C", str(repo), *identity, *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(name):
+        (repo / name).write_text(name, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", name)
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q", "-b", "main")
+    stale = commit("one.md")
+    git("checkout", "-q", "-b", "pr")
+    head = commit("pr.md")
+    git("checkout", "-q", "main")
+    tip = commit("two.md")
+    git("merge", "-q", "--no-ff", "-m", "merge", "pr")
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"base": {"sha": stale}, "head": {"sha": head}}}),
+                     encoding="utf-8")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.chdir(repo)
+    return git, stale, tip
+
+
+def test_current_base_swaps_the_events_base_for_the_first_parent(merge_ref):
+    _, stale, tip = merge_ref
+    assert diffscope.current_base(stale) == tip
+
+
+@pytest.mark.parametrize("ref", ["", "all", "HEAD^1", "main~1"])
+def test_current_base_keeps_any_other_ref(merge_ref, ref):
+    assert diffscope.current_base(ref) == ref
+
+
+def test_current_base_keeps_the_ref_off_the_merge_ref(merge_ref):
+    git, stale, _ = merge_ref
+    git("checkout", "-q", "pr")
+    assert diffscope.current_base(stale) == stale
+
+
+@pytest.mark.parametrize("event", ["", "{}", "[]", "not json"])
+def test_current_base_keeps_the_ref_outside_a_pull_request(merge_ref, tmp_path, monkeypatch, event):
+    path = tmp_path / "other.json"
+    path.write_text(event, encoding="utf-8")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+    assert diffscope.current_base(merge_ref[1]) == merge_ref[1]
+    monkeypatch.delenv("GITHUB_EVENT_PATH")
+    assert diffscope.current_base(merge_ref[1]) == merge_ref[1]
+
+
+@pytest.mark.parametrize("script, reads", [
+    ("check-typos/check-typos.py", 'current_base(os.environ.get("TYPOS_BASE_REF"'),
+    ("check-informal-definitions/check-informal-definitions.py", "current_base(args.base_ref"),
+])
+def test_each_check_whose_callers_pass_the_events_base_uses_current_base(script, reads):
+    root = Path(__file__).resolve().parents[2]
+    assert reads in (root / script).read_text(encoding="utf-8")

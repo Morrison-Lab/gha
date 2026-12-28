@@ -24,6 +24,13 @@ inputs:
       repos, but recommended -- tokenless uploads are rate-limited and
       unreliable from pull requests.
     default: ''
+  use-oidc:
+    description: >-
+      Upload to Codecov with the job's OIDC token instead of `token`, so a
+      private repository needs no secret. The calling job must grant
+      `id-token: write`; without it the upload step fails. A pull request
+      from a fork still uses `token`. Off by default.
+    default: 'false'
   fail-ci-if-error:
     description: Fail the job when the Codecov upload errors.
     default: 'false'
@@ -146,6 +153,8 @@ runs:
       env:
         CODECOV_TOKEN: ${{ inputs.token }}
         REPO_PRIVATE: ${{ github.event.repository.private }}
+        # codecov-action does not use OIDC on a pull request from a fork.
+        USE_OIDC: ${{ inputs.use-oidc == 'true' && (github.event.pull_request.head.repo.full_name || github.repository) == github.repository }}
       run: bash "$GITHUB_ACTION_PATH/warn-refused-upload.sh"
 
     - name: Upload coverage to Codecov
@@ -153,6 +162,7 @@ runs:
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
       with:
         token: ${{ inputs.token }}
+        use_oidc: ${{ inputs.use-oidc }}
         fail_ci_if_error: ${{ inputs.fail-ci-if-error }}
         files: ./cobertura.xml
         plugins: noop
@@ -203,6 +213,7 @@ runs:
       uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
       with:
         token: ${{ inputs.token }}
+        use_oidc: ${{ inputs.use-oidc }}
         fail_ci_if_error: ${{ inputs.fail-ci-if-error }}
         report_type: test_results
         files: ${{ runner.temp }}/junit.xml

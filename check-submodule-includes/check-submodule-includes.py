@@ -37,9 +37,9 @@ Design notes, in the model of ``check-equation-labels``:
 Configuration (environment variables, set by the composite action):
   CSI_BASE_REF, CSI_GLOBS, CSI_PATHS_IGNORE, CSI_ALLOW_SUBMODULES, CSI_FAIL,
   CSI_WHOLE_TREE.
-  CSI_ORPHANS       "true" => also warn about a subfile that no page includes,
-                    when the diff edits it or removes its include. Never
-                    fails. See ``orphan_subfiles.py``.
+  CSI_ORPHANS       "true" (the default) => also warn about a subfile that no
+                    page includes, when the diff edits it or removes its
+                    include. Never fails. See ``orphan_subfiles.py``.
 """
 
 import os
@@ -64,6 +64,7 @@ import orphan_subfiles  # noqa: E402
 DEFAULT_GLOBS = "*.qmd *.md *.Rmd"
 DEFAULT_ALLOW = "latex-macros"
 _DEFAULT_FAIL = True
+_DEFAULT_ORPHANS = True
 
 # An unescaped include shortcode; `{{</* include */>}}` does not match.
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\"[^\"]+\"|'[^']+'|[^\s>]+)\s*>\}\}")
@@ -243,7 +244,7 @@ def main() -> int:
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.lines} line(s) across {report.files} file(s) "
           f"(scope: {scope}).")
-    if diffscope.env_flag("CSI_ORPHANS", False):
+    if diffscope.env_flag("CSI_ORPHANS", _DEFAULT_ORPHANS):
         report_orphans(base_ref, ignores, whole_tree)
     severity = "error" if fail else "warning"
     for rel, f in report.findings:

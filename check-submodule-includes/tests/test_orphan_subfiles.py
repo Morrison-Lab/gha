@@ -54,8 +54,18 @@ def test_whole_tree_lists_every_orphan(repo):
     assert run(repo, CSI_WHOLE_TREE="true") == ["chapters/_subfiles/_old.qmd"]
 
 
-def test_the_rule_is_off_by_default(repo):
-    assert run(repo, CSI_WHOLE_TREE="true", CSI_ORPHANS="") == []
+def test_the_rule_can_be_turned_off(repo):
+    assert run(repo, CSI_WHOLE_TREE="true", CSI_ORPHANS="false") == []
+
+
+def test_the_rule_is_on_by_default(repo):
+    assert run(repo, CSI_WHOLE_TREE="true", CSI_ORPHANS="") == ["chapters/_subfiles/_old.qmd"]
+
+
+@pytest.mark.parametrize("name", ["_subfiles/outtakes/_c.qmd", "_subfiles/_OUTTAKES-c.qmd"])
+def test_an_outtake_is_kept_on_purpose(repo, name):
+    commit(repo, {name: "C.\n"})
+    assert run(repo) == []
 
 
 def test_an_old_orphan_the_diff_leaves_alone_is_not_reported(repo):

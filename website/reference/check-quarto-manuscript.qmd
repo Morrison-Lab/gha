@@ -78,7 +78,7 @@ are set by that input alone.
 | `secrets-config` | string | `''` | Custom gitleaks config file path. |
 | `secrets-paths-ignore` | string | `''` | Regex paths to exempt from secrets scan. |
 | `check-non-standard-chars` | boolean | `true` | Enable non-standard character check. |
-| `non-standard-chars-extensions` | string | `'.qmd, .md'` | File extensions to check for non-standard characters. |
+| `non-standard-chars-extensions` | string | `'.qmd, .md'` | File extensions to check for non-standard characters, or `*` for every tracked text file. |
 | `check-new-line-breaks` | boolean | `true` | Enable semantic line break check. |
 | `new-line-breaks-base-ref` | string | `''` | Base ref for diff-scoping new line breaks; empty means `HEAD^1` on a pull request. |
 | `new-line-breaks-globs` | string | `''` | Globs to check for new line breaks. |
