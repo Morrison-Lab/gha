@@ -375,10 +375,10 @@ def table_faults(path: str, lines: List[str]) -> Iterator[Tuple[int, int, Findin
                        if FORMULA_HEADER_RE.match(cell)]
         elif columns and not LHS_ALLOW_RE.search(lines[idx]):
             maths = [only_math(cell) for cell in table_cells(text)]
+            shows_symbol = any(m for i, m in enumerate(maths) if i not in columns)
             for i in columns:
                 math = maths[i] if i < len(maths) else None
-                others = maths[:i] + maths[i + 1:]
-                if math and not has_lhs(math) and not any(others):
+                if math and not has_lhs(math) and not shows_symbol:
                     yield idx, idx, Finding(
                         path, idx + 1,
                         f"The definition ${math}$ in this table has no left-hand side, so "

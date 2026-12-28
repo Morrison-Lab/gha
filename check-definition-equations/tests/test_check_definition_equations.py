@@ -440,3 +440,8 @@ def test_table_rule_reads_only_touched_rows():
     text = table("$a - b$")
     assert msgs(text, {1}) == []
     assert len(msgs(text, {3})) == 1
+
+
+def test_two_formula_columns_do_not_name_each_other():
+    text = "| Definition | Formula |\n|---|---|\n| $a - b$ | $c - d$ |\n"
+    assert len(msgs(text)) == 2
