@@ -5,12 +5,11 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A stalled `git fetch` has no time limit of its own, so a job could sit in
-# checkout until its timeout-minutes. git now gives up after a minute with no
-# data, and actions/checkout tries the fetch again (gha#3125).
-env:
-  GIT_HTTP_LOW_SPEED_LIMIT: '1000'  # bytes per second
-  GIT_HTTP_LOW_SPEED_TIME: '60'     # seconds
+# Most jobs check out with `fetch-depth: 2`: the pull request's merge commit and
+# its base, HEAD^1. `fetch-depth: 0` also downloads every branch, gh-pages
+# included (99 MB, against 5.5 MB), and with 150 jobs at once GitHub served some
+# of them so slowly that the checkout took 15 minutes (gha#3125). Use 0 only in a
+# job that reads older commits or tags.
 
 jobs:
   links:
@@ -272,7 +271,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - name: Lint Markdown
         uses: ./lint-markdown
         with:
@@ -892,7 +891,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - name: Check for PHI
         uses: ./check-phi
         with:
@@ -1100,7 +1099,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - name: Check new markdown lines for missing semantic breaks
         uses: ./check-new-line-breaks
         with:
@@ -1130,7 +1129,7 @@ jobs:
           # single-branch fetch provides none -- so without this the guard
           # refuses (correctly) and the job fails for its own setup rather
           # than for anything about the code under test.
-          fetch-depth: 0
+          fetch-depth: 2
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -5743,7 +5742,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Skip when no base-ref is given
         uses: ./check-typos
