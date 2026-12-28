@@ -11,7 +11,8 @@
 - **Same symbol** (gha#3128): the check also flags two argument-free macros of different concepts that print the same symbol in one equation, such as `\Noise` and `\noise` in a pds theorem that printed "Pr(ε ≤ ε)".
   It lives here, not in a check of its own, because it needs this check's expander and equation reader, and every caller gets it with no new workflow.
   It expands only the macros that take arguments, so each argument-free macro stays whole and can be named in the message.
-  Two uses match only when the reader sees the same thing: the same accents, subscript, and following parenthesis (`symbol_uses`).
+  Two uses match only when the reader sees the same thing: the same accents, primes, scripts, and following parenthesis (`_marks_after`).
+  A numeric power or a transpose is ignored, so `\Noise^2 \le \noise` is still a hit.
   Without the subscript, `\machineps_{\text{mach}} / \smallconst` was a false alarm five times in lds.
   Without the parenthesis, `\haz(t) = \rate` was one twice in pds.
   An alias, an `\h`/`\e` pair, and a row of `synonyms.csv` name one concept.

@@ -329,6 +329,10 @@ def test_flags_the_theorem_that_printed_one_epsilon_twice(symbol_macros):
     r"x_{\Noise} \le \noise",
     r"\Noise(x) \le \noise\paren{y}",
     r"\Noise_i \le \noisefor{i}",
+    r"\hat{\Noise}_i \le \hat{\noise}_i",
+    r"\Noise'_i \le \noise_i'",
+    r"\Noise^\top \noise",
+    r"\hat{x}_{\Noise} \le \noise",
 ])
 def test_flags_two_uses_that_look_the_same(symbol_macros, math):
     assert clashing(symbol_macros, math) == [NOISES]
@@ -340,6 +344,13 @@ def test_flags_two_uses_that_look_the_same(symbol_macros, math):
     r"\hat{\Noise} \le \bar{\noise}",
     r"\Noise_{\text{mach}} / \noise",
     r"\Noise_i^2 \le \noise_j^2",
+    r"\hat{\Noise}_i \le \hat{\noise}_j",
+    r"\vecf{\Noise}_i \le \vecf{\noise}_j",
+    r"\Noise'_i \le \noise'_j",
+    r"\Noise' \le \noise",
+    r"\Noise^* \le \noise",
+    r"\Noise^{(1)} \le \noise^{(2)}",
+    r"\hat{\haz}(t) = \hat{\rate}",
     r"\haz(t) = \rate",
     r"\hazf{t} = \rate",
     r"\Noise \le \Noise",

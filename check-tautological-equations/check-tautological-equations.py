@@ -39,8 +39,9 @@ different argument-free macros that print the same symbol, such as ``\Noise``
 and ``\noise``, which both print an epsilon, so ``\Pr(\Noise \le \noise)``
 reads as "epsilon is at most epsilon".  Macros that take arguments are expanded
 first, so a symbol inside one counts.  Two uses print the same symbol only when
-their accents and fonts (``\hat``, ``\mathbf``), their subscripts, and whether
-an opening parenthesis follows all agree too: ``\haz(t) = \rate`` shows the
+their accents and fonts (``\hat``, ``\mathbf``), their primes, subscripts, and
+superscripts, and whether an opening parenthesis follows all agree too (a
+numeric power or a transpose does not count): ``\haz(t) = \rate`` shows the
 reader a function and a number.  Macros that name one concept are exempt: an
 alias (a macro whose body is the other macro), a hatted pair such as ``\hrate``
 and ``\erate``, and the rows of ``synonyms.csv``.
@@ -568,7 +569,7 @@ def build_symbols(macros: Dict[str, Macro],
                    {name: mac for name, mac in macros.items() if mac.nargs})
 
 
-Look = Tuple[Tuple[str, ...], str, str, bool]  # accents, symbol, subscript, applied
+Look = Tuple[Tuple[str, ...], str, str]  # accents, symbol, what follows it
 
 
 def symbol_uses(toks: List[str], symbols: Symbols, macros: Dict[str, Macro],
@@ -583,31 +584,46 @@ def symbol_uses(toks: List[str], symbols: Symbols, macros: Dict[str, Macro],
         tok = toks[i]
         if tok in ACCENTS:
             arg, i = read_group(toks, i + 1)
-            uses += symbol_uses(arg or [], symbols, macros, accents + (tok,))
+            after, i = _marks_after(toks, i, macros)
+            uses += symbol_uses(arg or [], symbols, macros, accents + (tok + after,))
         elif tok in STACK_WORDS:
             over, i = read_group(toks, i + 1)
             base, i = read_group(toks, i)
-            mark = tok + " " + (normalize(over or [], macros) or "")
+            after, i = _marks_after(toks, i, macros)
+            mark = tok + " " + (normalize(over or [], macros) or "") + after
             uses += symbol_uses(base or [], symbols, macros, accents + (mark,))
         elif tok in symbols.printed:
-            subscript, end = _subscript(toks, i + 1, macros)
-            applied = toks[end:end + 1] == ["("]
-            uses.append((tok, (accents, symbols.printed[tok], subscript, applied)))
+            after, _ = _marks_after(toks, i + 1, macros)
+            uses.append((tok, (accents, symbols.printed[tok], after)))
             i += 1
         else:
             i += 1
     return uses
 
 
-def _subscript(toks: List[str], i: int, macros: Dict[str, Macro]) -> Tuple[str, int]:
-    """The subscript in the scripts that start at ``toks[i]``, and where they end."""
-    subscript = ""
-    while i < len(toks) and toks[i] in ("_", "^"):
-        kind = toks[i]
-        script, i = read_group(toks, i + 1)
-        if kind == "_":
-            subscript = normalize(script or [], macros) or ""
-    return subscript, i
+def _marks_after(toks: List[str], i: int, macros: Dict[str, Macro]) -> Tuple[str, int]:
+    """What tells a use apart after its symbol, and where to read on.
+
+    That is its primes, subscript and superscript, and whether an opening
+    parenthesis follows.  A numeric power or a transpose is left out, since the
+    reader still sees the same symbol.  Reading goes on at ``toks[i]``, so that
+    the symbols inside the scripts are read too.
+    """
+    marks: List[str] = []
+    end = i
+    while end < len(toks) and toks[end] in ("_", "^", "'"):
+        kind = toks[end]
+        if kind == "'":
+            marks.append(kind)
+            end += 1
+            continue
+        script, end = read_group(toks, end + 1)
+        text = normalize(script or [], macros) or ""
+        if kind == "_" or not (text.isdigit() or text == "\\top"):
+            marks.append(kind + text)
+    if toks[end:end + 1] == ["("]:
+        marks.append("(")
+    return " ".join(sorted(marks)), i
 
 
 def clashes(math: str, symbols: Symbols, macros: Dict[str, Macro]

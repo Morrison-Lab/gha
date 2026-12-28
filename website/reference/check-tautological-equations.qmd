@@ -58,8 +58,9 @@ section.
 - A macro that takes arguments is expanded first,
   so the symbols that it prints count too.
 - Two uses match only when their accents and fonts
-  (`\hat`, `\vec`, `\mathbf`, and kin) and their subscripts are the same,
+  (`\hat`, `\vec`, `\mathbf`, and kin) and their primes and scripts agree,
   and either both or neither come right before an opening parenthesis.
+  A numeric power or a transpose does not count as a difference.
   So `\hat{\Noise}` beside `\noise` passes,
   and so does `\haz(t) = \rate`,
   which shows a function and a number.

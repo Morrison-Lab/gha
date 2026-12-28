@@ -12,6 +12,7 @@ macros,concept
 \F \cdf,cumulative distribution function
 \S \surv,survival function
 \Q \quantile,quantile function
+\hQ \hquantile,estimated quantile function
 \Varr \Vart,variance operator
 \Biast \biast,bias operator
 \NB \NegBin,negative binomial distribution
