@@ -34,6 +34,8 @@ the workflow skips `setup-r`, whose `apt-get` step needs passwordless `sudo`.
 On such a runner, the dependencies of a package without `use-renv`
 go into a library of the job's own,
 so the job does not see the packages in the runner's user library.
+A workflow that uses the composite action directly
+keeps that library in its later steps too.
 
 A repository with no `DESCRIPTION` in `path`,
 or with `install-package: false`, skips `setup-r-dependencies`:

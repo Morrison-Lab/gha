@@ -19,14 +19,16 @@ library="$RUNNER_TEMP/Library"
 environ="$RUNNER_TEMP/job.Renviron"
 mkdir -p "$library"
 
-# The file can hold tokens, so only this user may read the copy.
-umask 077
-: >"$environ"
+# Read the file before writing the copy: after a first run in this job, the copy
+# is the file that R_ENVIRON_USER names.
+settings=""
 for file in "${R_ENVIRON_USER:-}" "$project/.Renviron" "$HOME/.Renviron"; do
   if [ -f "$file" ]; then
-    cat -- "$file" >"$environ"
+    settings="$(cat -- "$file")"
     break
   fi
 done
-printf '\nR_LIBS=%s\nR_LIBS_USER=%s\n' "$library" "$library" >>"$environ"
+# The settings can hold tokens, so only this user may read the copy.
+umask 077
+printf '%s\nR_LIBS=%s\nR_LIBS_USER=%s\n' "$settings" "$library" "$library" >"$environ"
 printf '%s\n' "R_LIBS=$library" "R_LIBS_USER=$library" "R_ENVIRON_USER=$environ" >>"$GITHUB_ENV"

@@ -45,4 +45,8 @@ if grep -q 'FOO=home' "$environ"; then fail "two files were joined"; fi
 echo 'FOO=named' >"$tmp/named"
 use_library R_ENVIRON_USER="$tmp/named"
 grep -qx 'FOO=named' "$environ" || fail "the named file was not used"
+
+# A second run in the same job reads the first run's copy.
+use_library R_ENVIRON_USER="$environ"
+grep -qx 'FOO=named' "$environ" || fail "a second run lost the settings"
 echo "use-job-r-library tests passed"
