@@ -132,7 +132,7 @@ A check script must run on Python 3.9, which the CSE cluster uses.
 `_selftest-python-3.9.yml` imports each one there,
 since [an atomic group once failed every lds pull request](https://github.com/Morrison-Lab/gha/pull/3083).
 
-- **Do:** open the script with `from __future__ import annotations`,
+- **Do:** import `annotations` from `__future__` when an annotation uses `X | None`,
   and write an atomic group as `(?=(?P<name>...))(?P=name)`.
 - **Don't:** use `(?>...)`, `*+`, `match` statements, or `X | None` outside an annotation.
 
