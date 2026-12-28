@@ -196,6 +196,7 @@ def check(script: str) -> None:
             refused,
         )
 
+
 def check_relative_source(script: str) -> None:
     """altdoc passes `./docs`, a path relative to the workspace."""
     with tempfile.TemporaryDirectory() as tmp:
