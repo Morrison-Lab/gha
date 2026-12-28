@@ -283,6 +283,14 @@ on:
           `0` turns the check off.
         type: number
         default: 6500
+      preview-redirect:
+        description: >-
+          Give the site a `404.html` that sends a missing page under
+          `pr-preview/pr-N/` to the same page on the main site, so links to a
+          closed pull request's preview keep working (gha#3122). A site's own
+          `404.html` keeps its content.
+        type: boolean
+        default: true
     secrets:
       SUBMODULES_TOKEN:
         description: Token with read access to private submodules (only needed when checkout-submodules is true).
@@ -668,6 +676,12 @@ jobs:
         # adds this automatically; we deploy with JamesIves, so add it here.
         shell: bash
         run: touch _quarto_publish_site/.nojekyll
+
+      - name: Send removed PR previews to the main site
+        if: inputs.preview-redirect
+        uses: Morrison-Lab/gha/.github/actions/add-preview-redirect@v3
+        with:
+          site-dir: _quarto_publish_site
 
       - name: Deploy to gh-pages
         uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
