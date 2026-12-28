@@ -1753,7 +1753,11 @@ cookieconsent.run({
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link active" data-scroll-target="#what-it-flags">What it flags</a></li>
+  <li><a href="#what-it-flags" id="toc-what-it-flags" class="nav-link active" data-scroll-target="#what-it-flags">What it flags</a>
+  <ul class="collapse">
+  <li><a href="#two-sides-that-render-identically" id="toc-two-sides-that-render-identically" class="nav-link" data-scroll-target="#two-sides-that-render-identically">Two sides that render identically</a></li>
+  <li><a href="#two-macros-that-print-the-same-symbol" id="toc-two-macros-that-print-the-same-symbol" class="nav-link" data-scroll-target="#two-macros-that-print-the-same-symbol">Two macros that print the same symbol</a></li>
+  </ul></li>
   <li><a href="#what-it-does-not-flag" id="toc-what-it-does-not-flag" class="nav-link" data-scroll-target="#what-it-does-not-flag">What it does not flag</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
@@ -1786,16 +1790,29 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, blocking check that fails when the two sides of an equality render identically once the shared macros are expanded. The case that motivated it is <a href="https://github.com/Morrison-Lab/mds/pull/835">Morrison-Lab/mds#835</a>, which defined a bilinear form as <code>\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy</code>. The source reads as a definition, but <code>\bform</code> expands to <code>\tp{#2} #1 #3</code>, so the reader sees the same glyphs on both sides of the definitional equals.</p>
+<p>Diff-scoped, blocking check that fails when the two sides of an equality, or two different symbols in one equation, render identically once the shared macros are expanded. The case that motivated it is <a href="https://github.com/Morrison-Lab/mds/pull/835">Morrison-Lab/mds#835</a>, which defined a bilinear form as <code>\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy</code>. The source reads as a definition, but <code>\bform</code> expands to <code>\tp{#2} #1 #3</code>, so the reader sees the same glyphs on both sides of the definitional equals. The case that motivated the rule on symbols (<a href="https://github.com/Morrison-Lab/gha/issues/3128">#3128</a>) is a theorem that wrote <code>\Pr(\Noise \le \noise)</code>. Both macros print an epsilon, so the reader saw the probability that epsilon is at most epsilon.</p>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
+<section id="two-sides-that-render-identically" class="level3">
+<h3 class="anchored" data-anchor-id="two-sides-that-render-identically">Two sides that render identically</h3>
 <p>The check reads the macros file that <code>macros-file</code> names (by default <code>latex-macros/macros.qmd</code>) and expands every macro it defines, with its arguments, on each side of an equality. It then compares what TeX would typeset.</p>
 <ul>
 <li>These relations are compared: <code>=</code>, <code>:=</code>, <code>=:</code>, <code>\coloneqq</code>, <code>\eqqcolon</code>, <code>\equiv</code>, <code>\triangleq</code>, <code>\doteq</code>, an <code>=</code> under <code>\stackrel</code>, <code>\overset</code>, or <code>\underset</code>, and an argument-free macro that expands to one of these relations, such as <code>\eqdef</code>.</li>
 <li>Only a relation at the top level of the equation splits it. One inside braces, parentheses, or brackets (in any mix, so a half-open interval such as <code>[0, 1)</code> balances), <code>\left...\right</code>, or an environment other than an alignment belongs to a subexpression, so <code>\Pr(X = x) = p</code> compares <code>\Pr(X = x)</code> with <code>p</code>.</li>
-<li>In an alignment (<code>aligned</code>, <code>align</code>, <code>split</code>, <code>gathered</code>, and kin), <code>&amp;</code> is ignored, and a row that opens with a relation continues the chain of the row before it. Each pair of neighbouring sides is compared.</li>
-<li>Spacing (<code>\,</code>, <code>\quad</code>, whitespace), sizing (<code>\left</code>, <code>\big</code>, and kin), empty groups, <code>\tag</code>, <code>\label</code>, and <code>\nonumber</code> are ignored, a group around one token is unwrapped (<code>x^{2}</code> is <code>x^2</code>), and trailing <code>.</code>, <code>,</code>, or <code>;</code> is dropped.</li>
+<li>In an alignment (<code>aligned</code>, <code>align</code>, <code>split</code>, <code>gathered</code>, and similar environments), <code>&amp;</code> is ignored, and a row that opens with a relation continues the chain of the row before it. Each pair of neighbouring sides is compared.</li>
+<li>Spacing (<code>\,</code>, <code>\quad</code>, whitespace), sizing (<code>\left</code>, <code>\big</code>, and similar commands), empty groups, <code>\tag</code>, <code>\label</code>, and <code>\nonumber</code> are ignored, a group around one token is unwrapped (<code>x^{2}</code> is <code>x^2</code>), and trailing <code>.</code>, <code>,</code>, or <code>;</code> is dropped.</li>
 </ul>
+</section>
+<section id="two-macros-that-print-the-same-symbol" class="level3">
+<h3 class="anchored" data-anchor-id="two-macros-that-print-the-same-symbol">Two macros that print the same symbol</h3>
+<p>The check also reads each equation as a whole. It flags two different macros that take no argument and print the same symbol, because the reader cannot tell the two objects apart. The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/functions-variables.html#give-each-quantity-its-own-symbol">Give each quantity its own symbol</a> section.</p>
+<ul>
+<li>A macro that takes arguments is expanded first, so the symbols that it prints count too.</li>
+<li>Two uses match only when their accents and fonts (<code>\hat</code>, <code>\vec</code>, <code>\mathbf</code>, and similar commands) and their primes and scripts agree, and either both or neither come right before an opening parenthesis, bracket, or brace. A numeric power, such as <code>2</code>, <code>-1</code>, or <code>1/2</code>, or a transpose does not count as a difference. So <code>\hat{\Noise}</code> beside <code>\noise</code> passes, and so does <code>\haz(t) = \rate</code>, which shows a function and a number.</li>
+<li>Macros that name one concept pass: an alias, whose body is the other macro; an <code>\h...</code> and <code>\e...</code> pair for one estimate, such as <code>\hrate</code> and <code>\erate</code>; and the macros in one row of <a href="https://github.com/Morrison-Lab/gha/blob/main/check-tautological-equations/synonyms.csv"><code>synonyms.csv</code></a>.</li>
+</ul>
+<p>Writers: when the check reports a pair of macros for two objects, give one of them another symbol in the shared macros file, so that every page changes at once. When both macros mean one object, write one of them throughout. Reviewers: check that an exempted equation really explains the reuse nearby, and that a new row of <code>synonyms.csv</code> holds only macros for one concept.</p>
+</section>
 </section>
 <section id="what-it-does-not-flag" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
@@ -1803,7 +1820,7 @@ cookieconsent.run({
 <li>text outside math;</li>
 <li>a code fence or code span, an HTML comment, or YAML front matter;</li>
 <li>math that defines a macro;</li>
-<li>an equation carrying, or following, <code>&lt;!-- check-tautological-equations: allow --&gt;</code>, the opt-out for a deliberate reflexivity example such as <code>\vx = \vx</code>.</li>
+<li>an equation carrying, or following, <code>&lt;!-- check-tautological-equations: allow --&gt;</code>, the opt-out for a deliberate reflexivity example such as <code>\vx = \vx</code>, or for a reuse of one symbol that the text explains.</li>
 </ul>
 </section>
 <section id="scope" class="level2">
@@ -1817,6 +1834,11 @@ cookieconsent.run({
 <ul>
 <li>A relation inside a macro’s own expansion (a macro that expands to a whole equation) is not split.</li>
 <li>A side the check cannot expand (a macro with a missing argument, or a recursive macro) is skipped rather than compared.</li>
+<li>Two objects that share a symbol are missed when one macro is an alias of the other, when one is written as a plain letter, or when they are in different equations.</li>
+<li>A macro that takes no argument is compared as a whole, so a symbol inside its body, such as the <code>\noise</code> in a <code>\noisei</code> that prints <code>\noise_i</code>, is not compared with <code>\Noise_i</code>.</li>
+<li>A script on a braced group counts as different from the same script on the accent inside the group, so <code>{\hat{\Noise}}_i \le \hat{\noise}_i</code> passes.</li>
+<li>A script after a closing parenthesis is not read, so <code>(\Noise)_i \le (\noise)_j</code> is reported.</li>
+<li>A number times a parenthesis, such as <code>\rate (t - s)</code>, reads as a function of <code>t - s</code>, so its symbol is not compared with one that no parenthesis follows.</li>
 <li>Macros defined in a page rather than in the macros file are not expanded.</li>
 <li>A brand new untracked file is invisible to <code>git diff</code>. Stage it to have a local run examine it.</li>
 </ul>
@@ -1867,7 +1889,7 @@ cookieconsent.run({
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
-<td>Fail the workflow when an equation’s two sides render identically.</td>
+<td>Fail the workflow when an equation’s two sides, or two of its symbols, render identically.</td>
 </tr>
 <tr class="odd">
 <td><code>whole-tree</code></td>
@@ -1900,31 +1922,32 @@ cookieconsent.run({
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: expands the shared macros (the latex-macros submodule's macros.qmd) on each side</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># of an equality in math a PR touches, and fails when both sides render identically, such as</span></span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># `\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy` where `\bform` expands to the right side.</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocking by default. Skips with a warning when the macros file is missing.</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Mark a deliberate reflexivity example with `&lt;!-- check-tautological-equations: allow --&gt;`.</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check tautological equations</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-tautological-equations.yml@v3</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodule-paths: latex-macros           # only this submodule, beside a private one</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                             # warn instead of block (defaults to true)</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># It also fails an equation in which two different macros print the same symbol, such as `\Noise` and `\noise`.</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocking by default. Skips with a warning when the macros file is missing.</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Mark a deliberate reflexivity example, or a reuse of a symbol that the text explains, with `&lt;!-- check-tautological-equations: allow --&gt;`.</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check tautological equations</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-tautological-equations.yml@v3</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   macros-file: 'latex-macros/macros.qmd'  # where the macros are defined</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   globs: '*.qmd *.md'                     # pathspecs to check (recursive)</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   submodule-paths: latex-macros           # only this submodule, beside a private one</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                             # warn instead of block (defaults to true)</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-tautological-equations.yml"><code>examples/check-tautological-equations.yml</code></a> for the full caller stub.</p>
 
 
