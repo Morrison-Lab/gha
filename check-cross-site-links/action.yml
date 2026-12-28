@@ -3,9 +3,11 @@ description: >-
   Diff-scoped check that flags a Markdown link to a label on another lab site
   that uses the full address, and suggests the short form that the
   cross-site-xrefs.lua filter reads, such as `[function](@mcs:def-function)`.
+  Also flags a short link whose id the other site's published anchor index
+  does not hold.
   Quiet where the page's Quarto project does not load that filter, and where
-  the other site's published anchor index does not hold the label. Scoped to
-  lines a diff adds. Warns by default.
+  the other site publishes no index. Scoped to lines a diff adds. Warns by
+  default.
 inputs:
   python-version:
     description: Python version to set up.
@@ -42,7 +44,7 @@ inputs:
     default: 'https://morrison-lab.github.io/{site}/anchor-index.json'
   fail:
     description: >-
-      Fail the action when a full address is found (else non-blocking).
+      Fail the action on a finding (else non-blocking).
       Defaults to 'false'.
     default: 'false'
 runs:
