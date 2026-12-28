@@ -14,6 +14,10 @@ trap 'if [ -n "$install" ]; then kill "$install"; fi; rm -rf "$tmp"' EXIT
 export R_INSTALL_LOCK_FILE="$tmp/lock"
 export R_INSTALL_LIB_DIRS="$tmp/lib"
 unset R_LIBS R_LIBS_USER RUNNER_TEMP
+if pgrep -u "$(id -u)" -f '/exec/R .*--args nextArg' >/dev/null; then
+  echo "An R install is running on this host, so the script would keep every lock. Try again after it ends."
+  exit 1
+fi
 mkdir -p "$tmp/lib/00LOCK-old" "$tmp/lib/00LOCK-new" "$tmp/lib/keep"
 touch -d '2 hours ago' "$tmp/lib/00LOCK-old"
 
@@ -30,7 +34,10 @@ cp "$(command -v bash)" "$tmp/R/exec/R"
 mkfifo "$tmp/never"
 "$tmp/R/exec/R" -c 'read -r _ <>"$1"' R "$tmp/never" --no-restore --no-echo --args nextArg. &
 install=$!
-until pgrep -f "^$tmp/R/exec/R " >/dev/null; do sleep 0.1; done
+for _ in $(seq 100); do
+  if pgrep -f "^$tmp/R/exec/R " >/dev/null; then break; fi
+  sleep 0.1
+done
 bash "$script" true
 [ -d "$tmp/lib/00LOCK-slow" ] || { echo "FAIL: the lock of a running install was removed"; exit 1; }
 kill "$install"
@@ -104,14 +111,26 @@ flock 8
 if R_INSTALL_LOCK_TIMEOUT=1 bash "$script" true; then echo "FAIL: no timeout"; exit 1; fi
 
 # While another process holds the lock, a job whose library is its own runs at
-# once, and any other library waits.
-mkdir -p "$tmp/temp/Library" "$tmp/temp"'\Library' "$tmp/temp-shared"
-own() { env RUNNER_TEMP="$tmp/temp" R_INSTALL_LOCK_TIMEOUT=1 "$@" bash "$script" true; }
-for library in "$tmp/temp/Library" "$tmp/temp"'\Library'; do
-  own R_LIBS_USER="$library" || { echo "FAIL: waited for the lock with $library"; exit 1; }
+# once, and any other library waits. The stand-in for Rscript prints the
+# libraries that R would use.
+mkdir -p "$tmp/bin"
+printf '%s\n' '#!/usr/bin/env bash' 'printf %s "$FAKE_LIBS"' >"$tmp/bin/Rscript"
+chmod +x "$tmp/bin/Rscript"
+with_libs() {
+  env FAKE_LIBS="$1" PATH="$tmp/bin:$PATH" RUNNER_TEMP="$tmp/temp" R_LIBS_USER="$tmp/temp/Library" \
+    R_INSTALL_LOCK_TIMEOUT=1 bash "$script" true
+}
+with_libs "$tmp/temp/Library"$'\n'"$tmp/lib" || { echo "FAIL: waited for the lock with a library of its own"; exit 1; }
+for libs in "$tmp/lib"$'\n'"$tmp/temp/Library" "$tmp/temp-shared" ""; do
+  if with_libs "$libs"; then echo "FAIL: no wait with the libraries '$libs'"; exit 1; fi
 done
-for shared in "R_LIBS_USER=$tmp/lib" "R_LIBS_USER=$tmp/temp-shared" "R_LIBS_USER=$tmp/temp/missing" "R_LIBS_USER="; do
-  if own "$shared"; then echo "FAIL: no wait with $shared"; exit 1; fi
+flock -u 8
+
+# Every library that R reports is swept, not only the first.
+mkdir -p "$tmp/first/00LOCK-a" "$tmp/second/00LOCK-b"
+touch -d '2 hours ago' "$tmp/first/00LOCK-a" "$tmp/second/00LOCK-b"
+env -u R_INSTALL_LIB_DIRS FAKE_LIBS="$tmp/first"$'\n'"$tmp/second" PATH="$tmp/bin:$PATH" bash "$script" true
+for swept in "$tmp/first/00LOCK-a" "$tmp/second/00LOCK-b"; do
+  [ ! -e "$swept" ] || { echo "FAIL: $swept was not swept"; exit 1; }
 done
-if own R_LIBS="$tmp/lib" R_LIBS_USER="$tmp/temp/Library"; then echo "FAIL: no wait with R_LIBS set"; exit 1; fi
 echo "with-r-install-lock tests passed"

@@ -19,9 +19,11 @@ ROOT = WORKFLOWS.parents[1]
 
 # A call, not a mention: `remotes::install_deps` in a log message has no "(".
 INSTALLS = re.compile(
-    r"R CMD INSTALL|pak::(local|pkg)_install\w*\(|remotes::install_\w+\(|install\.packages\("
+    r"R CMD INSTALL|pak::(pak|\w*install\w*)\(|(remotes|devtools)::install\w*\(|install\.packages\("
+    r"|renv::(restore|install|update)\("
     r"|install-lint-packages\.R|install-spelling\.R|hold-knitr\.R")
 LOCK = "with-r-install-lock.sh"
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1")
 # preview/action.yml also skips setup-r on a runner with Quarto and no sudo. Such a runner is
 # self-hosted, where preview.yml turns on preinstalled-toolchain, which skips setup-r-dependencies
 # (test_self_hosted_toolchain.py).
@@ -48,6 +50,27 @@ USES = [(name, steps) for name, steps in LISTS
         if any("/setup-r-dependencies@" in step.get("uses", "") for step in steps)]
 
 
+def commands(run):
+    """The script's lines without comments, each heredoc joined to the line that opens it."""
+    lines = iter(run.splitlines())
+    for line in lines:
+        if line.lstrip().startswith("#"):
+            continue
+        heredoc = HEREDOC.search(line)
+        if heredoc:
+            body = iter(lambda: next(lines).strip(), heredoc[2])
+            line = "\n".join([line, *body])
+        yield line
+
+
+def unlocked(run):
+    """The install commands that do not take the lock, by name or through an array that holds it."""
+    arrays = re.findall(rf"(\w+)=\([^\n]*{re.escape(LOCK)}", run)
+    through = [LOCK, *(f"{name}=(" for name in arrays), *(f'"${{{name}[@]}}"' for name in arrays)]
+    return [line for line in commands(run)
+            if INSTALLS.search(line) and not any(text in line for text in through)]
+
+
 def condition(step):
     text = str(step.get("if") or "")
     return " ".join(text.replace("${{", "").replace("}}", "").split())
@@ -68,16 +91,27 @@ def test_the_known_installs_are_covered():
 
 @pytest.mark.parametrize("run", [run for _, run in RUNS], ids=[name for name, _ in RUNS])
 def test_an_install_step_takes_the_lock(run):
-    assert LOCK in run
+    assert unlocked(run) == []
+
+
+@pytest.mark.parametrize("run, count", [
+    (f"# {LOCK}\nR CMD INSTALL .", 1),
+    (f"bash {LOCK} R CMD INSTALL a\nR CMD INSTALL b", 1),
+    (f"bash {LOCK} Rscript - <<'EOF_R'\nremotes::install_github('a')\nEOF_R\nR CMD INSTALL b", 1),
+    ("Rscript -e 'renv::restore()'\nRscript -e 'pak::pak()'\nRscript -e 'devtools::install()'", 3),
+    (f"with=(bash {LOCK} Rscript)\n\"${{with[@]}}\" -e 'pak::pak()'\nRscript -e 'pak::pak()'", 1),
+])
+def test_an_unlocked_install_is_found(run, count):
+    assert len(unlocked(run)) == count
 
 
 @pytest.mark.parametrize("steps", [steps for _, steps in USES], ids=[name for name, _ in USES])
 def test_setup_r_dependencies_has_a_library_of_its_own(steps):
-    """setup-r sets one up under the same condition, or a step sets R_LIBS_USER."""
+    """setup-r sets one up under the same condition, or a step runs use-job-r-library.sh."""
     at = next(i for i, step in enumerate(steps) if "/setup-r-dependencies@" in step.get("uses", ""))
     before = steps[:at]
     met = terms(steps[at]) | NOT_ON_A_SHARED_LIBRARY
-    assert any('"R_LIBS_USER=$RUNNER_TEMP' in step.get("run", "") for step in before) or any(
+    assert any("scripts/use-job-r-library.sh" in step.get("run", "") for step in before) or any(
         terms(step) <= met for step in before if "/setup-r@" in step.get("uses", ""))
 
 

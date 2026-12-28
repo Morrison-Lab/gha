@@ -18,8 +18,9 @@
 # running on this host (gha#1424). One on another host that shares the library
 # cannot be seen, so run every install into a shared library through this script.
 #
-# A library inside RUNNER_TEMP, where r-lib/actions/setup-r puts it, belongs to
-# this job alone, so the command then runs at once, without the lock.
+# When R installs into a library inside RUNNER_TEMP, where r-lib/actions/setup-r
+# puts it, the library belongs to this job alone, so the command runs at once,
+# without the lock.
 #
 # On a network drive (NFS), deleting a package that some R process still has
 # loaded leaves a hidden .nfs* file in its folder until that process ends. pak
@@ -45,10 +46,13 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
-# R skips an R_LIBS_USER that does not exist, and puts R_LIBS before it. Windows
-# separates the folders with a backslash.
-if [ -z "${R_LIBS:-}" ] && [ -n "${RUNNER_TEMP:-}" ] && [ -d "${R_LIBS_USER:-}" ] \
-  && [[ "$R_LIBS_USER" == "${RUNNER_TEMP%/}"[/\\]* ]]; then
+# Ask R, because an Renviron file can name another library than R_LIBS_USER does.
+# R installs into the first of its libraries.
+r_libs=""
+if command -v Rscript >/dev/null 2>&1; then
+  r_libs="$(Rscript -e 'cat(.libPaths(), sep = "\n")' 2>/dev/null || true)"
+fi
+if [ -n "${RUNNER_TEMP:-}" ] && [[ "${r_libs%%$'\n'*}" == "${RUNNER_TEMP%/}"/* ]]; then
   exec "$@"
 fi
 
@@ -70,11 +74,7 @@ fi
 
 lib_dirs="${R_INSTALL_LIB_DIRS:-}"
 if [ -z "$lib_dirs" ]; then
-  lib_dirs="${R_LIBS_USER:-}"
-  if command -v Rscript >/dev/null 2>&1; then
-    paths="$(Rscript -e 'cat(.libPaths(), sep = ":")' 2>/dev/null || true)"
-    lib_dirs="${lib_dirs:+$lib_dirs:}$paths"
-  fi
+  lib_dirs="${R_LIBS_USER:-}:${r_libs//$'\n'/:}"
 fi
 
 # R CMD INSTALL starts R with "nextArg" before each of its own arguments. Other
