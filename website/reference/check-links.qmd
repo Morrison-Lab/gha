@@ -35,7 +35,8 @@ An unreachable host is treated the same way,
 since it says the host did not answer, not that the link is dead
 (gha#2121).
 An unreachable host is a timeout,
-or a network error saying "Connection failed".
+or a network error saying that the connection failed,
+was refused, was cut, or had no route to the host.
 A DNS error still fails the check, because a misspelled host fails that way too.
 On any other event, such as a push, a scheduled run, `workflow_dispatch`,
 `merge_group`, or `pull_request_target`,

@@ -193,6 +193,66 @@ def test_connection_failed_blocks_under_all(tmp_path):
     assert proc.returncode == 1
 
 
+# The first two are the wordings of psw runs 52218153142 and 52370931775 on
+# 2026-12-28 (gha#3120); the rest are read from lychee 0.24.2's utils/reqwest.rs.
+UNREACHABLE_WORDINGS = [
+    "Connection refused - server may be down or port blocked",
+    "Network unreachable. Check internet connection or VPN settings",
+    "Connection refused. Server is not accepting connections (check if service is running)",
+    "Connection reset by server. Server forcibly closed connection",
+    "Connection broken. Server closed connection unexpectedly",
+    "Connection closed unexpectedly. Server terminated early",
+    "Connection closed before response completed",
+    "Connection was closed unexpectedly",
+    "HTTP connection channel closed unexpectedly",
+    "No route to host. Check network routing or firewall configuration",
+    "Request timed out. Try increasing timeout or check server status",
+    "I/O error (HostUnreachable). Check network connectivity and server status",
+    "I/O error (NetworkDown). Check network connectivity and server status",
+    "I/O error (ConnectionReset). Check network connectivity and server status",
+    "I/O error (ConnectionAborted). Check network connectivity and server status",
+]
+
+
+def network_error(wording, url="https://down.example/x", line=2):
+    text = f"Network error: {wording} (error sending request for url ({url}))"
+    return entry(url, None, line, text=text)
+
+
+@pytest.mark.parametrize("wording", UNREACHABLE_WORDINGS)
+def test_every_unreachable_wording_warns_off_the_diff_and_blocks_under_all(tmp_path, wording):
+    rep = report({"a.md": [network_error(wording)]})
+    proc, _ = run(tmp_path, rep)
+    assert proc.returncode == 0, proc.stdout
+    assert "::warning file=a.md,line=2::https://down.example/x" in proc.stdout
+    assert "host did not answer" in proc.stdout
+    proc, _ = run(tmp_path, rep, base_ref="all")
+    assert proc.returncode == 1, proc.stdout
+
+
+@pytest.mark.parametrize("wording", [
+    "DNS resolution failed. Check hostname and DNS settings",
+    "DNS resolution failed - check hostname spelling",
+    "SSL certificate expired. Site needs to renew certificate",
+    "SSL certificate hostname mismatch. Check URL spelling",
+    "TLS handshake failed. Check SSL/TLS configuration",
+    "Too many redirects - check for redirect loops",
+    "Invalid response data. Server sent malformed response",
+    "I/O error (InvalidInput). Check network connectivity and server status",
+])
+def test_an_error_that_is_not_about_reaching_the_host_still_fails(tmp_path, wording):
+    proc, _ = run(tmp_path, report({"a.md": [network_error(wording)]}))
+    assert proc.returncode == 1, proc.stdout
+    assert "::error file=a.md,line=2::" in proc.stdout
+
+
+def test_an_unreachable_wording_inside_the_address_does_not_count(tmp_path):
+    e = network_error("DNS resolution failed. Check hostname and DNS settings",
+                      url="https://nowhere.invalid/?q=Network error: Connection refused")
+    proc, _ = run(tmp_path, report({"a.md": [e]}))
+    assert proc.returncode == 1, proc.stdout
+
+
 def test_a_cached_repeat_of_an_unreachable_host_warns(tmp_path):
     cached = entry(STANFORD_DOWN["url"], None, 3, text="Error (cached)")
     proc, _ = run(tmp_path, report({"a.md": [STANFORD_DOWN], "b.md": [cached]}))
@@ -412,6 +472,18 @@ def test_unreachable_host_on_an_added_line_blocks_and_an_untouched_one_warns(tmp
         {"./old.md": [entry("https://down.example/old", None, 2, text=down)]},
         timeouts={"./new.md": [entry("https://down.example/new", None, 2)]},
     )
+    proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo)
+    assert proc.returncode == 1
+    assert "::error file=new.md,line=2::https://down.example/new" in proc.stdout
+    assert "::warning file=old.md,line=2::https://down.example/old" in proc.stdout
+
+
+def test_a_refused_connection_on_an_added_line_blocks_and_an_untouched_one_warns(tmp_path, repo):
+    refused = UNREACHABLE_WORDINGS[0]
+    rep = report({
+        "./old.md": [network_error(refused, "https://down.example/old")],
+        "./new.md": [network_error(refused, "https://down.example/new")],
+    })
     proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo)
     assert proc.returncode == 1
     assert "::error file=new.md,line=2::https://down.example/new" in proc.stdout

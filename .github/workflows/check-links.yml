@@ -36,9 +36,10 @@ on:
         default: 'links checked by hand'
       fail-on-any-5xx:
         description: >-
-          Fail on every 5xx server error and unreachable host (a timeout or
-          a "Connection failed" network error). By default either fails a
-          PR only when the PR adds the link, and is otherwise a warning.
+          Fail on every 5xx server error and unreachable host (a timeout, or
+          a connection that failed, was refused, was cut, or had no route).
+          By default either fails a PR only when the PR adds the link, and
+          is otherwise a warning.
         type: boolean
         default: false
 

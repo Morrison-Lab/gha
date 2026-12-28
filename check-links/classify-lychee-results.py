@@ -8,10 +8,11 @@ for links in files the PR never touched. With a diff base, this script
 demotes such a 5xx to a warning unless the link sits on a line the PR adds.
 A link the merge base already holds is one the PR moved, not one it added,
 so it is demoted too (gha#2993).
-A host that cannot be reached at all (a timeout, or lychee's "Connection
-failed" network error) is treated the same way (gha#2121): it says the host
-is down, not that the link is dead. Every other failure (a 404, a DNS error,
-any other network error) still blocks.
+A host that cannot be reached at all (a timeout, or a network error saying
+the connection failed, was refused, was cut, or had no route) is treated the
+same way (gha#2121, gha#3120): it says the host is down, not that the link is
+dead. Every other failure (a 404, a DNS error, any other network error) still
+blocks.
 
 Environment:
   LYCHEE_JSON      path to lychee's ``--format json`` report (required)
@@ -223,7 +224,19 @@ def cached_untrusted_certificate(key: str, entry: dict, untrusted_urls: set) -> 
     return is_cached_error and entry.get("url") in untrusted_urls
 
 
-_CONNECTION_FAILED = "Connection failed"
+# Every wording lychee 0.24.2 gives a connection that was not made or was cut,
+# from its lychee-lib/src/utils/reqwest.rs. It names the operating system's
+# error by kind in "I/O error (...)" when it has no wording of its own for it.
+_UNREACHABLE_RE = re.compile(
+    r"^Network error: (?:"
+    r"Connection (?:failed|refused|reset by server|broken|closed|was closed)"
+    r"|No route to host"
+    r"|Network unreachable"
+    r"|Request timed out"
+    r"|HTTP connection channel closed"
+    r"|I/O error \((?:HostUnreachable|NetworkDown|ConnectionReset|ConnectionAborted)\)"
+    r")"
+)
 
 
 def unreachable_host(key: str, entry: dict) -> bool:
@@ -231,15 +244,18 @@ def unreachable_host(key: str, entry: dict) -> bool:
 
     Either means the host did not answer, not that the link is dead
     (gha#2121: web.stanford.edu on 2026-11-20 failed mds#862, pds#474 and
-    sds#642 on lines none of them touched). lychee 0.24 words it
-    "Network error: Connection failed. Check network connectivity and
-    firewall settings (error sending request for url (...))". A DNS error is
-    not included: a misspelled host fails that way too.
+    sds#642 on lines none of them touched; gha#3120: a refused connection and
+    an unreachable network each filed a "Broken links" issue on psw on
+    2026-12-28). A DNS error is not included: a misspelled host fails that
+    way too. Nor is a certificate, TLS, redirect or malformed-response error:
+    there the host did answer.
     """
     if key == "timeout_map":
         return True
     text = (entry.get("status") or {}).get("text") or ""
-    return key == "error_map" and _status_code(entry) is None and _CONNECTION_FAILED in text
+    return key == "error_map" and _status_code(entry) is None and bool(
+        _UNREACHABLE_RE.match(text)
+    )
 
 
 def cached_unreachable_host(key: str, entry: dict, unreachable_urls: set) -> bool:
