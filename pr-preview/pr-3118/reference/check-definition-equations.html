@@ -1769,7 +1769,9 @@ cookieconsent.run({
 <li>arrows, such as <code>\to</code>;</li>
 <li>a colon label, such as <code>H_0:</code>.</li>
 </ul>
-<p>A relation anywhere in the display counts, even inside brackets, so the test errs toward passing. <code>&lt;!-- def-lhs-ok: reason --&gt;</code> exempts this reason alone. Measured 2026-12-19 with <code>whole-tree: true</code>: 8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw, all bare expressions. The check cannot tell which side of a single <code>a = b</code> is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds <code>&lt;!-- def-equiv-ok: reason --&gt;</code> is exempt from the other reasons.</p>
+<p>A relation anywhere in the display counts, even inside brackets, so the test errs toward passing. <code>&lt;!-- def-lhs-ok: reason --&gt;</code> exempts this reason alone.</p>
+<p>The rule also covers a table (Ezra, 2026-12-28, after a row of sds’s table of error terms gave only <code>\fitted_\iobs - \outvar_\iobs</code>). In a column headed “Definition” or “Formula”, a cell that is one formula needs its symbol on the left, as in <code>\prederri{\iobs} = \fitted_\iobs - \outvar_\iobs</code>. A row passes when another of its cells is only math, since that cell shows the symbol. Put the exemption comment inside the row.</p>
+<p>Measured 2026-12-19 with <code>whole-tree: true</code>: 8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw, all bare expressions. The check cannot tell which side of a single <code>a = b</code> is the defined symbol, so a definition displaying one equation between two expressions is not flagged. A definition that holds <code>&lt;!-- def-equiv-ok: reason --&gt;</code> is exempt from the other reasons.</p>
 </section>
 <section id="writer-and-reviewer-instructions-for-a-definition-with-no-equation" class="level2">
 <h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions-for-a-definition-with-no-equation">Writer and reviewer instructions for a definition with no equation</h2>
