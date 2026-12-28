@@ -37,7 +37,7 @@ It then compares what TeX would typeset.
   so a half-open interval such as `[0, 1)` balances), `\left...\right`,
   or an environment other than an alignment belongs to a subexpression,
   so `\Pr(X = x) = p` compares `\Pr(X = x)` with `p`.
-- In an alignment (`aligned`, `align`, `split`, `gathered`, and similar commands),
+- In an alignment (`aligned`, `align`, `split`, `gathered`, and similar environments),
   `&` is ignored, and a row that opens with a relation
   continues the chain of the row before it.
   Each pair of neighbouring sides is compared.
