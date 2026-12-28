@@ -327,7 +327,7 @@ def test_prefixes_input_reaches_the_script(repo, monkeypatch, capsys):
     assert code == 1 and "ch/fit-lab.qmd,line=3::" in out
 
 
-# -- defaults that three files must agree on ---------------------------------
+# -- inputs that three files must forward ------------------------------------
 
 @pytest.mark.parametrize("name", ["stopwords", "prefixes", "terms", "pages"])
 def test_action_and_workflow_forward_each_input(name):
@@ -340,6 +340,9 @@ def test_action_and_workflow_forward_each_input(name):
     uses = [s["with"] for job in workflow["jobs"].values() for s in job["steps"]
             if str(s.get("uses", "")).split("@")[0].endswith("/check-lab-method")]
     assert uses and uses[0][name] == f"${{{{ inputs.{name} }}}}"
+
+
+# -- defaults that three files must agree on ---------------------------------
 
 def _default(path: Path, name: str, workflow: bool) -> str:
     doc = yaml.safe_load(path.read_text())

@@ -12,7 +12,7 @@
   A heading's content words are what is left after `STOPWORDS`.
   A word matches an exercise word that starts the same, after `stem()` drops up to three trailing letters of a word of five or more.
   So "clustering" matches "cluster", and `lda(` matches a heading about LDA.
-  A new stop word costs a miss in every section that uses it, so add one only when a measured wrong warning needs it, or let a caller add it through `stopwords`.
+  A new stop word makes the check miss every section that uses it, so add one only when a measured wrong warning needs it, or let a caller add it through `stopwords`.
 - **Exemption reach.**
   `<!-- lab-method-ok: reason -->` exempts a section when it sits on the heading line or within the three lines after it (`EXEMPT_REACH`), and the search stops at the next heading or div opener.
   A comment with no reason does not exempt.
