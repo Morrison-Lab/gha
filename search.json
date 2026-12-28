@@ -14731,7 +14731,7 @@
     "href": "reference/test-coverage.html#secrets",
     "title": "test-coverage.yml",
     "section": "Secrets",
-    "text": "Secrets\n\n\n\n\n\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCODECOV_TOKEN\nNo\nCodecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so.",
+    "text": "Secrets\n\n\n\nSecret\nRequired\nDescription\n\n\n\n\nCODECOV_TOKEN\nNo\nCodecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so. Or upload with OIDC: see the Codecov without a secret section.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -14756,6 +14756,18 @@
     "title": "test-coverage.yml",
     "section": "Example",
     "text": "Example\n# Copy to .github/workflows/test-coverage.yml in your repo.\nname: Test coverage\n\non:\n  push:\n    branches:\n      - main\n  pull_request:\n  workflow_dispatch:\n\npermissions: {}\n\njobs:\n  test-coverage:\n    permissions:\n      contents: read\n    uses: Morrison-Lab/gha/.github/workflows/test-coverage.yml@v3\n    secrets:\n      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}\n    # with:\n    #   path: '.'                    # package root, if not the repo root\n    #   install-quarto: false        # set true if vignettes need Quarto to build\n    #   extra-packages: ''           # extra R packages for the coverage run\n    #   fail-ci-if-error: 'auto'     # 'true'/'false' to force; 'auto' applies the r-lib heuristic\n    #   upload-test-results: true    # JUnit report to Codecov Test Analytics (default true)\n    #   examples-coverage: false     # second job: examples + vignettes, including \\donttest/\\dontrun\n    #   min-coverage: ''             # fail the tests job when coverage falls below this percent; empty disables\n    #   setup-python: true           # install Python for reticulate packages\n    #   python-version: '3.12'\n    #   not-cran: true               # NOT_CRAN=true, so skip_on_cran() tests run\nSee the examples/ directory for the full caller stub (test-coverage.yml).",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "test-coverage.yml"
+    ]
+  },
+  {
+    "objectID": "reference/test-coverage.html#codecov-oidc",
+    "href": "reference/test-coverage.html#codecov-oidc",
+    "title": "test-coverage.yml",
+    "section": "Codecov without a secret",
+    "text": "Codecov without a secret\nA private repository can upload with the job’s OIDC token instead of CODECOV_TOKEN. Call the composite action from a job of your own, because the reusable workflow does not ask for id-token: write:\njobs:\n  test-coverage:\n    runs-on: ubuntu-latest  # or the label of your own runner\n    timeout-minutes: 45\n    permissions:\n      contents: read\n      id-token: write  # lets Codecov check which repository is uploading\n    steps:\n      - uses: actions/checkout@v7\n        with:\n          persist-credentials: false\n      - uses: Morrison-Lab/gha/test-coverage@v3\n        with:\n          use-oidc: true\n          fail-ci-if-error: true\nThe other inputs in the table work the same way. Only the workflow has examples-coverage and the cluster- inputs. Without id-token: write the upload step fails. A pull request from a fork gets no OIDC token, so there the upload uses the token input.",
     "crumbs": [
       "Overview",
       "Reference",

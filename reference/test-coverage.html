@@ -1757,6 +1757,7 @@ cookieconsent.run({
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
+  <li><a href="#codecov-oidc" id="toc-codecov-oidc" class="nav-link" data-scroll-target="#codecov-oidc">Codecov without a secret</a></li>
   </ul>
 <div class="toc-actions"><ul><li><a href="https://github.com/Morrison-Lab/gha/issues/new" class="toc-action"><i class="bi bi-github"></i>Report an issue</a></li><li><a href="https://github.com/Morrison-Lab/gha/edit/main/website/reference/test-coverage.qmd" class="toc-action"><i class="bi empty"></i>Edit this page</a></li></ul></div></nav>
     </div>
@@ -1899,11 +1900,6 @@ cookieconsent.run({
 <section id="secrets" class="level2">
 <h2 class="anchored" data-anchor-id="secrets">Secrets</h2>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 9%">
-<col style="width: 5%">
-<col style="width: 85%">
-</colgroup>
 <thead>
 <tr class="header">
 <th>Secret</th>
@@ -1915,7 +1911,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>CODECOV_TOKEN</code></td>
 <td>No</td>
-<td>Codecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so.</td>
+<td>Codecov upload token. Optional for public repos, but recommended – tokenless uploads are rate-limited and unreliable from pull requests. A private repo needs it: without one, Codecov refuses the upload, and the job writes a warning that says so. Or upload with OIDC: see the <a href="#codecov-oidc">Codecov without a secret</a> section.</td>
 </tr>
 </tbody>
 </table>
@@ -1957,6 +1953,26 @@ cookieconsent.run({
 <span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   python-version: '3.12'</span></span>
 <span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   not-cran: true               # NOT_CRAN=true, so skip_on_cran() tests run</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub (<code>test-coverage.yml</code>).</p>
+</section>
+<section id="codecov-oidc" class="level2">
+<h2 class="anchored" data-anchor-id="codecov-oidc">Codecov without a secret</h2>
+<p>A private repository can upload with the job’s <a href="https://docs.github.com/en/actions/concepts/security/openid-connect">OIDC token</a> instead of <code>CODECOV_TOKEN</code>. Call the composite action from a job of your own, because the reusable workflow does not ask for <code>id-token: write</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">test-coverage</span><span class="kw">:</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">runs-on</span><span class="kw">:</span><span class="at"> ubuntu-latest</span><span class="co">  # or the label of your own runner</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">timeout-minutes</span><span class="kw">:</span><span class="at"> </span><span class="dv">45</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">id-token</span><span class="kw">:</span><span class="at"> write</span><span class="co">  # lets Codecov check which repository is uploading</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">steps</span><span class="kw">:</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> actions/checkout@v7</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">persist-credentials</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/test-coverage@v3</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">use-oidc</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">          </span><span class="fu">fail-ci-if-error</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The other inputs in the table work the same way. Only the workflow has <code>examples-coverage</code> and the <code>cluster-</code> inputs. Without <code>id-token: write</code> the upload step fails. A pull request from a fork gets no OIDC token, so there the upload uses the <code>token</code> input.</p>
 
 
 </section>
