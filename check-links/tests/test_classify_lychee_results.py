@@ -241,8 +241,8 @@ def test_a_host_name_that_does_not_exist_fails(tmp_path, error):
 def redirected(url, target):
     """The shape lychee 0.24.2 reports when a redirect's target fails."""
     e = network_error("Connection failed.", url)
-    hop = {"url": target, "code": 301}
-    return {**e, "redirects": {"origin": url, "redirects": [hop]}}
+    hops = [{"url": hop, "code": 301} for hop in ("https://live.example/r", target)]
+    return {**e, "redirects": {"origin": url, "redirects": hops}}
 
 
 def test_a_redirect_to_a_missing_host_fails(tmp_path):

@@ -7,3 +7,5 @@
   lychee words that case as "Connection failed",
   so a link to a misspelled or lapsed domain was only a warning on `main`,
   although the reference page said that it fails the check.
+  A runner behind a proxy cannot tell the two cases apart,
+  so such a link is still a warning there.
