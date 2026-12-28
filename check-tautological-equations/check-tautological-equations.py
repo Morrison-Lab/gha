@@ -607,12 +607,17 @@ def symbol_uses(toks: List[str], symbols: Symbols, macros: Dict[str, Macro],
     return uses
 
 
+# A power of digits, signs, points and slashes only; ``+`` alone is no number.
+NUMERIC_POWER_RE = re.compile(r"[-+./\s]*\d[-+./\d\s]*")
+
+
 def _marks_after(toks: List[str], i: int, macros: Dict[str, Macro]) -> Tuple[str, int]:
     """What tells a use apart after its symbol, and where to read on.
 
     That is its primes, subscript and superscript, and whether an opening
-    parenthesis, bracket or brace follows.  A numeric power or a transpose is left out, since the
-    reader still sees the same symbol.  Reading goes on at ``toks[i]``, so that
+    parenthesis, bracket or brace follows.  A numeric power (``2``, ``-1`` or
+    ``1/2``) or a transpose is left out, since the reader still sees the same
+    symbol.  Reading goes on at ``toks[i]``, so that
     the symbols inside the scripts are read too.
     """
     marks: List[str] = []
@@ -625,7 +630,7 @@ def _marks_after(toks: List[str], i: int, macros: Dict[str, Macro]) -> Tuple[str
             continue
         script, end = read_group(toks, end + 1)
         text = normalize(script or [], macros) or ""
-        if kind == "_" or not (text.isdigit() or text == "\\top"):
+        if kind == "_" or not (NUMERIC_POWER_RE.fullmatch(text) or text == "\\top"):
             marks.append(kind + text)
     if end < len(toks) and toks[end] in ("(", "[", "\\{"):
         marks.append("(")

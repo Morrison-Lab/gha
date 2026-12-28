@@ -62,7 +62,8 @@ section.
   and their primes and scripts agree,
   and either both or neither come right before an opening parenthesis,
   bracket, or brace.
-  A numeric power or a transpose does not count as a difference.
+  A numeric power, such as `2`, `-1`, or `1/2`,
+  or a transpose does not count as a difference.
   So `\hat{\Noise}` beside `\noise` passes,
   and so does `\haz(t) = \rate`,
   which shows a function and a number.
