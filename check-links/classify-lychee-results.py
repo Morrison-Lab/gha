@@ -8,10 +8,12 @@ for links in files the PR never touched. With a diff base, this script
 demotes such a 5xx to a warning unless the link sits on a line the PR adds.
 A link the merge base already holds is one the PR moved, not one it added,
 so it is demoted too (gha#2993).
-A host that cannot be reached at all (a timeout, or lychee's "Connection
-failed" network error) is treated the same way (gha#2121): it says the host
-is down, not that the link is dead. Every other failure (a 404, a DNS error,
-any other network error) still blocks.
+A host that cannot be reached at all (a timeout, or a network error saying
+the connection failed, was refused, was cut, or had no route) is treated the
+same way (gha#2121, gha#3120): it says the host is down, not that the link is
+dead. Every other failure (a 404, a host name that does not exist, any other
+network error) still blocks. lychee words a missing host name as "Connection
+failed" too, so this script looks the name up itself (gha#3121).
 
 Environment:
   LYCHEE_JSON      path to lychee's ``--format json`` report (required)
@@ -33,9 +35,13 @@ Exit status: 0 pass, 1 blocking failure, 2 unusable input.
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
+from functools import lru_cache
 from typing import Callable, Dict, List, Optional, Set, Tuple
+from urllib.parse import urlsplit
+from urllib.request import getproxies_environment
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _MAPS = ("error_map", "timeout_map")
@@ -223,23 +229,94 @@ def cached_untrusted_certificate(key: str, entry: dict, untrusted_urls: set) -> 
     return is_cached_error and entry.get("url") in untrusted_urls
 
 
-_CONNECTION_FAILED = "Connection failed"
+# The wordings lychee 0.24.2 gives a connection that was not made or was cut,
+# from its lychee-lib/src/utils/reqwest.rs. It names the operating system's
+# error by kind in "I/O error (...)" when it has no wording of its own for it.
+# "Permission denied", "Address already in use" and "Request interrupted" are
+# left out: each is a fault of the runner, which should be seen and fixed.
+_UNREACHABLE_RE = re.compile(
+    r"^Network error: (?:"
+    r"Connection (?:failed|refused|reset by server|broken|closed|was closed)"
+    r"|Address not available"
+    r"|(?:Request|HTTP operation) was canceled"
+    r"|No route to host"
+    r"|Network unreachable"
+    r"|Request timed out"
+    r"|HTTP connection channel closed"
+    r"|I/O error \((?:HostUnreachable|NetworkDown|ConnectionReset|ConnectionAborted)\)"
+    r")"
+)
+
+
+# The lookup errors that mean the name has no address. EAI_AGAIN (a resolver
+# that is down for now) is not one. Not every platform defines EAI_NODATA.
+_NO_SUCH_NAME = {
+    getattr(socket, name) for name in ("EAI_NONAME", "EAI_NODATA") if hasattr(socket, name)
+}
+
+
+@lru_cache(maxsize=None)
+def _name_is_missing(host: str) -> bool:
+    try:
+        socket.getaddrinfo(host, None)
+    except socket.gaierror as exc:
+        return exc.errno in _NO_SUCH_NAME
+    except (OSError, UnicodeError):
+        return False
+    return False
+
+
+def _behind_proxy() -> bool:
+    # A proxy resolves names itself, so a lookup here says nothing about them.
+    return any(scheme in getproxies_environment() for scheme in ("http", "https", "all"))
+
+
+def _last_url(entry: dict) -> str:
+    # After a redirect, lychee still reports the link's own address in "url",
+    # though the request that failed was the one to the last redirect.
+    hops = (entry.get("redirects") or {}).get("redirects") or []
+    return (hops[-1] if hops else entry).get("url") or ""
+
+
+def missing_host(entry: dict) -> bool:
+    """True for a "Connection failed" entry whose host name does not exist.
+
+    lychee 0.24.2 gives a failed name lookup the same words as a connection
+    that failed: Rust's lookup error has the kind Uncategorized, and lychee
+    keeps "DNS resolution failed" for other kinds (gha#3121).
+    """
+    text = (entry.get("status") or {}).get("text") or ""
+    if not text.startswith("Network error: Connection failed") or _behind_proxy():
+        return False
+    try:
+        host = urlsplit(_last_url(entry)).hostname
+    except ValueError:
+        return False
+    return bool(host) and _name_is_missing(host)
 
 
 def unreachable_host(key: str, entry: dict) -> bool:
-    """True for a timeout, or an error_map entry saying the connection failed.
+    """True for a timeout, or an error_map entry whose connection failed or was cut.
 
     Either means the host did not answer, not that the link is dead
     (gha#2121: web.stanford.edu on 2026-11-20 failed mds#862, pds#474 and
-    sds#642 on lines none of them touched). lychee 0.24 words it
-    "Network error: Connection failed. Check network connectivity and
-    firewall settings (error sending request for url (...))". A DNS error is
-    not included: a misspelled host fails that way too.
+    sds#642 on lines none of them touched; gha#3120: a refused connection and
+    an unreachable network each filed a "Broken links" issue on psw on
+    2026-12-28).
+    A host name that does not exist is not included: a misspelled or lapsed
+    name is a dead link.
+    Nor is a certificate, TLS, redirect or malformed-response error: there
+    the host did answer.
     """
     if key == "timeout_map":
         return True
     text = (entry.get("status") or {}).get("text") or ""
-    return key == "error_map" and _status_code(entry) is None and _CONNECTION_FAILED in text
+    return (
+        key == "error_map"
+        and _status_code(entry) is None
+        and _UNREACHABLE_RE.match(text) is not None
+        and not missing_host(entry)
+    )
 
 
 def cached_unreachable_host(key: str, entry: dict, unreachable_urls: set) -> bool:
@@ -416,8 +493,12 @@ def main() -> int:
             why = (" (host did not answer, on a link this change does not add; "
                    "not failing the check)")
         print(_annotate("warning", path, entry, why, root))
+    # A cached repeat has none of the first report's wording, only its address.
+    missing_urls = {e.get("url") for _, e in blocking if missing_host(e)}
     for path, entry in blocking:
-        print(_annotate("error", path, entry, root=root))
+        missing = entry.get("url") in missing_urls
+        why = " (its host name, or the one it redirects to, does not exist)" if missing else ""
+        print(_annotate("error", path, entry, why, root))
 
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
