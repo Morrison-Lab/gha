@@ -1795,20 +1795,25 @@ cookieconsent.run({
 </section>
 <section id="what-it-gets-wrong" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-gets-wrong">What it gets wrong</h2>
-<p>The mapping from a heading to a method is a heuristic, with two failure modes:</p>
+<p>The mapping from a heading to a method is a heuristic, which goes wrong in these ways:</p>
 <ul>
-<li>a wrong warning, when a function’s name shares no word with the heading, such as <code>prcomp</code> under “Principal components”;</li>
+<li>a wrong warning, when the exercises use another name for the method, such as <code>rpart</code> under “Trees”;</li>
 <li>a miss, when a heading word is common enough to appear in any exercise;</li>
 <li>a miss, when a heading sits inside a div that is not an exercise, such as <code>.content-visible</code>: the check reads no section for it, so that heading is never flagged.</li>
 </ul>
-<p>Name the method’s other words in <code>terms</code>, one <code>phrase: term, term</code> line per heading, as in <code>principal component: prcomp, pca</code>, to remove the first kind.</p>
+<p>Name the method’s other words in <code>terms</code>, one <code>phrase: term, term</code> line per heading, as in <code>trees: rpart</code>, to remove the first kind. The check already knows the other names of three methods:</p>
+<ul>
+<li>qualitative predictors: category, dummy</li>
+<li>resampling: permutation, bootstrap, shuffle</li>
+<li>principal components: <code>prcomp</code>, <code>pca</code></li>
+</ul>
 <p>A section is exempt when its heading line, or one of the three lines after it, holds <code>&lt;!-- lab-method-ok: reason --&gt;</code> with a non-empty reason. The search stops at the next heading or div opener. Use <code>paths-ignore</code> to exempt whole paths, such as an outtakes directory.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>Only a section whose heading line, or a line of one of its exercises, is added by a pull request is reported, so the sections that already miss their method are not reflagged on every PR. A moved line is not new.</p>
 <p>With no <code>base-ref</code>, the check skips and says so in the log, and when the diff cannot be computed, it skips with a warning, instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every lab page on purpose, which lists the sections that miss their method. Every run prints how many lab pages, files, and sections it examined.</p>
-<p>The check is warn-only by default, because the heading-to-method mapping has not been measured over the notes repositories (<a href="https://github.com/Morrison-Lab/gha/issues/2687">#2687</a>). A warning annotation still fails a repository’s annotation gate, so set <code>fail: true</code> only after a whole-tree run shows the hits are real.</p>
+<p>The check is warn-only by default, because no real hit has been seen yet. A whole-tree run on 2026-12-28 checked 52 lab sections in two notes repositories. It gave two warnings, both wrong, and the built-in names above now remove both (<a href="https://github.com/Morrison-Lab/gha/issues/3079">#3079</a>). A warning annotation still fails a repository’s annotation gate, so set <code>fail: true</code> only after a whole-tree run shows the hits are real.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1910,7 +1915,7 @@ cookieconsent.run({
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # pages: 'chapters/*-lab.qmd'            # pathspecs of the lab pages</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # terms: |                               # other names for a heading's method</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      #   principal component: prcomp, pca</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      #   trees: rpart</span></span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
 <span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # set true to block (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-lab-method.yml"><code>examples/check-lab-method.yml</code></a> for the full caller stub.</p>
