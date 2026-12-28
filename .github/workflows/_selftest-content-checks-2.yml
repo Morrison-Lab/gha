@@ -107,11 +107,47 @@ jobs:
           whole-tree: 'true'
           fail: 'true'
           globs: 'website/reference/*.qmd'
-      - name: Remove the staged chunk
+      # Two chunks that each show a result pass the first rule, so only
+      # adjacent-chunks can make the second call below fail.
+      - name: Stage one step split into two chunks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-csl-pair
+          printf '%s\n' '```{r}' 'print(1)' '```' '' '```{r}' 'print(2)' '```' \
+            > _ci-csl-pair/page.qmd
+          git add -f _ci-csl-pair/page.qmd
+      - name: Check the split step with the default inputs, expecting a pass
+        uses: ./check-silent-chunks
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csl-pair/**'
+          fail: 'true'
+      - name: Check the split step with adjacent-chunks, expecting a failure
+        id: csl-pair-expected-failure
+        continue-on-error: true
+        uses: ./check-silent-chunks
+        with:
+          whole-tree: 'true'
+          globs: '_ci-csl-pair/**'
+          adjacent-chunks: 'true'
+          fail: 'true'
+      - name: Assert that the split step failed
+        shell: bash
+        env:
+          PAIR: ${{ steps.csl-pair-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$PAIR" != "failure" ]; then
+            echo "::error::expected the adjacent-chunks call to fail, got '$PAIR'"
+            exit 1
+          fi
+      - name: Remove the staged chunks
         if: always()
         shell: bash
         run: |
-          git rm -q -r --cached --ignore-unmatch _ci-csl || true
+          git rm -q -r --cached --ignore-unmatch _ci-csl _ci-csl-pair || true
+          rm -rf _ci-csl-pair
           rm -rf _ci-csl
   # check-macro-expansions is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-macro-expansions@v3` does not resolve until the

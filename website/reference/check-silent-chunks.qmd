@@ -22,13 +22,30 @@ A statement the check cannot place counts as showing a result.
 
 These chunks are not flagged:
 
-- one that readers never see,
+- one that readers never see or that never runs,
   because `include`, `echo`, or `eval` is false
   in the chunk or in the page's front matter
 - one whose `include`, `echo`, or `eval` is set by an expression,
   which the check cannot evaluate
 - one with no code of its own, such as a chunk with a `file` option
 - a Python chunk that does not parse, such as one with a notebook magic
+
+With `adjacent-chunks: true`,
+the check also reads neighboring chunks,
+which have only blank lines and HTML comments between them.
+It is off by default.
+psw's rule is to
+[keep each step's code in one chunk](https://morrison-lab.github.io/psw/chapters/teaching-code.html#keep-each-steps-code-in-one-chunk-and-put-parallel-chunks-in-a-language-tabset),
+and to put the R, Python, and Julia versions of a step
+in one language tabset.
+So the check flags two kinds of neighbors,
+when both chunks are shown and run:
+
+- two chunks of one language,
+  when the second has no label or option of its own
+  and the first has no option besides a plain label
+- two chunks in different languages outside a `.panel-tabset`,
+  unless one of them reads the other's objects through `r.x` or `py$x`
 
 ## For writers
 
@@ -49,6 +66,15 @@ put `<!-- check-silent-chunks: allow: <reason> -->`
 on the line before the opening fence.
 A comment with no reason exempts nothing.
 
+For two neighboring chunks of one language,
+merge them,
+put the text that needs the first chunk's output between them,
+or give the second chunk its own `#| label:`
+when it is a separate step.
+For two languages,
+put each version in its own tab of a `.panel-tabset`.
+The same allow comment, before the second chunk, exempts the pair.
+
 ## For reviewers
 
 The check sees only whether a chunk shows something,
@@ -60,18 +86,29 @@ Read the pages the check cannot judge:
 
 - a chunk whose only output is hidden by `output: false` or `results: hide`
 - a call to the page's own function that returns invisibly
-- a Julia chunk
+- a Julia chunk that shows no result
+- two chunks whose text between them says nothing new
+- two languages side by side
+  where the Python chunk reads its own variable `r` as `r.x` or `r[0]`,
+  which the check takes for R's objects
+- two chunks of one step
+  that pass because the second one has a label it does not need
 
 Question an allow comment
 whose reason would fit any assignment.
 
 ## Scope
 
-Only a chunk that holds a line a pull request adds is reported:
-any line from its opening fence through its closing one.
-So existing chunks are never reflagged.
+A chunk that shows no result is reported
+only when a pull request adds one of its lines,
+from its opening fence through its closing one.
 An added line whose exact text was also deleted in the same diff
 counts as moved rather than new.
+Neighboring chunks are reported
+when the files a pull request changes hold that pair more often than before.
+So a pair that only moved passes.
+A pair is reported when the pull request deletes the text between two chunks,
+or edits the code in either chunk of an existing pair.
 Options set for a whole project, in `_quarto.yml`, are not read.
 
 With no `base-ref`, or when the diff cannot be computed,
@@ -82,6 +119,9 @@ Measured 2026-12-25 with `whole-tree: true`:
 200 findings in lds, 4 in win, 2 in pdv, and 1 in vcods,
 and none in acc, psc, lads, data571, or wai.
 All 35 of those read by hand were true.
+Measured 2026-12-27 with `adjacent-chunks: true` as well:
+26 pairs in rme, 4 in lds, and none in pds, sds, or psw.
+All 30 of those read by hand were true.
 
 ## Inputs
 
@@ -89,7 +129,8 @@ All 35 of those read by hand were true.
 | -------------- | ------- | ------------- | ----------- |
 | `globs`        | string  | `'*.qmd *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `fail`         | boolean | `false`       | Fail the workflow when a shown chunk shows no result. Leave `false` for warning annotations only. |
+| `adjacent-chunks` | boolean | `false`    | Also flag neighboring chunks that belong in one chunk or one language tabset. |
+| `fail`         | boolean | `false`       | Fail the workflow on a finding. Leave `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, [whose pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -121,6 +162,7 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd *.Rmd'                  # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # adjacent-chunks: true                  # also flag neighboring chunks that belong together
       # fail: true                             # set true to block (defaults to false)
 ```
 
