@@ -41,6 +41,7 @@ import sys
 from functools import lru_cache
 from typing import Callable, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
+from urllib.request import getproxies_environment
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _MAPS = ("error_map", "timeout_map")
@@ -265,6 +266,18 @@ def _name_is_missing(host: str) -> bool:
     return False
 
 
+def _behind_proxy() -> bool:
+    # A proxy resolves names itself, so a lookup here says nothing about them.
+    return any(scheme in getproxies_environment() for scheme in ("http", "https", "all"))
+
+
+def _last_url(entry: dict) -> str:
+    # After a redirect, lychee still reports the link's own address in "url",
+    # though the request that failed was the one to the last redirect.
+    hops = (entry.get("redirects") or {}).get("redirects") or []
+    return (hops[-1] if hops else entry).get("url") or ""
+
+
 def missing_host(entry: dict) -> bool:
     """True for a "Connection failed" entry whose host name does not exist.
 
@@ -273,10 +286,10 @@ def missing_host(entry: dict) -> bool:
     keeps "DNS resolution failed" for other kinds (gha#3121).
     """
     text = (entry.get("status") or {}).get("text") or ""
-    if not text.startswith("Network error: Connection failed"):
+    if not text.startswith("Network error: Connection failed") or _behind_proxy():
         return False
     try:
-        host = urlsplit(entry.get("url") or "").hostname
+        host = urlsplit(_last_url(entry)).hostname
     except ValueError:
         return False
     return bool(host) and _name_is_missing(host)
@@ -289,9 +302,11 @@ def unreachable_host(key: str, entry: dict) -> bool:
     (gha#2121: web.stanford.edu on 2026-11-20 failed mds#862, pds#474 and
     sds#642 on lines none of them touched; gha#3120: a refused connection and
     an unreachable network each filed a "Broken links" issue on psw on
-    2026-12-28). A host name that does not exist is not included: a misspelled
-    or lapsed name is a dead link. Nor is a certificate, TLS, redirect or malformed-response error:
-    there the host did answer.
+    2026-12-28).
+    A host name that does not exist is not included: a misspelled or lapsed
+    name is a dead link.
+    Nor is a certificate, TLS, redirect or malformed-response error: there
+    the host did answer.
     """
     if key == "timeout_map":
         return True
@@ -478,8 +493,11 @@ def main() -> int:
             why = (" (host did not answer, on a link this change does not add; "
                    "not failing the check)")
         print(_annotate("warning", path, entry, why, root))
+    # A cached repeat has none of the first report's wording, only its address.
+    missing_urls = {e.get("url") for _, e in blocking if missing_host(e)}
     for path, entry in blocking:
-        why = " (the host name does not exist)" if missing_host(entry) else ""
+        missing = entry.get("url") in missing_urls
+        why = " (its host name, or the one it redirects to, does not exist)" if missing else ""
         print(_annotate("error", path, entry, why, root))
 
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")

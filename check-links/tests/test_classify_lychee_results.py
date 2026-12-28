@@ -4,8 +4,9 @@ The lychee report is a canned JSON file in the shape lychee 0.24.2 writes
 with ``--format json``, measured against a local server returning 404, 500,
 503 and a timeout: ``errors`` and ``timeouts`` count disjoint failures, and
 each input keeps the path it was given (absolute stays absolute). Nothing
-here touches the network: ``run`` replaces the script's name lookup. Diff-scoped cases build a throwaway git
-repository in tmp_path; nothing is committed to this repo.
+here touches the network: ``run`` replaces the script's name lookup.
+Diff-scoped cases build a throwaway git repository in tmp_path; nothing is
+committed to this repo.
 """
 
 import json
@@ -44,6 +45,8 @@ import json, os, socket
 def getaddrinfo(host, *args, **kwargs):
     host.encode("idna")  # raises UnicodeError as the real one does
     error = json.loads(os.environ["FAKE_DNS"]).get(host)
+    if error == "OSError":
+        raise OSError("no sockets here")
     if error:
         raise socket.gaierror(getattr(socket, error), error)
     return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0))]
@@ -53,7 +56,7 @@ socket.getaddrinfo = getaddrinfo
 
 
 def run(tmp_path, rep, exit_code=2, base_ref="", fail="true",
-        fail_if_empty="false", cwd=None, unset_base_ref=False, output=None, dns=None):
+        fail_if_empty="false", cwd=None, unset_base_ref=False, output=None, dns=None, proxy=None):
     site = tmp_path / "fake-site"
     site.mkdir(exist_ok=True)
     (site / "sitecustomize.py").write_text(FAKE_LOOKUP)
@@ -73,6 +76,10 @@ def run(tmp_path, rep, exit_code=2, base_ref="", fail="true",
         PYTHONPATH=str(site),
         FAKE_DNS=json.dumps(dns or {}),
     )
+    for name in list(env):
+        if name.lower().endswith("_proxy"):
+            del env[name]
+    env.update(proxy or {})
     # Never write to a real runner's step outputs from a test.
     env.pop("GITHUB_OUTPUT", None)
     if output is not None:
@@ -228,11 +235,37 @@ def test_a_host_name_that_does_not_exist_fails(tmp_path, error):
     proc, _ = run(tmp_path, report({"a.md": [NO_SUCH_HOST]}), dns=dns)
     assert proc.returncode == 1, proc.stdout
     assert "::error file=a.md,line=2::https://no-such-host.example/b" in proc.stdout
-    assert "(the host name does not exist)" in proc.stdout
+    assert "(its host name, or the one it redirects to, does not exist)" in proc.stdout
 
 
-def test_a_lookup_that_fails_for_now_is_an_unreachable_host(tmp_path):
-    dns = {"no-such-host.example": "EAI_AGAIN"}
+def redirected(url, target):
+    """The shape lychee 0.24.2 reports when a redirect's target fails."""
+    e = network_error("Connection failed.", url)
+    hop = {"url": target, "code": 301}
+    return {**e, "redirects": {"origin": url, "redirects": [hop]}}
+
+
+def test_a_redirect_to_a_missing_host_fails(tmp_path):
+    e = redirected("https://old.example/r", NO_SUCH_HOST["url"])
+    dns = {"no-such-host.example": "EAI_NONAME"}
+    proc, _ = run(tmp_path, report({"a.md": [e]}), dns=dns)
+    assert proc.returncode == 1, proc.stdout
+    assert "https://old.example/r" in proc.stdout
+    assert "(its host name, or the one it redirects to, does not exist)" in proc.stdout
+
+
+@pytest.mark.parametrize("name", ["HTTPS_PROXY", "http_proxy", "ALL_PROXY"])
+def test_a_runner_behind_a_proxy_does_not_judge_host_names(tmp_path, name):
+    """The proxy resolves the name, so a failed lookup here proves nothing."""
+    proc, _ = run(tmp_path, report({"a.md": [NO_SUCH_HOST]}),
+                  dns={"no-such-host.example": "EAI_NONAME"},
+                  proxy={name: "http://proxy.example:3128"})
+    assert proc.returncode == 0, proc.stdout
+
+
+@pytest.mark.parametrize("error", ["EAI_AGAIN", "OSError"])
+def test_a_lookup_that_fails_for_now_is_an_unreachable_host(tmp_path, error):
+    dns = {"no-such-host.example": error}
     proc, _ = run(tmp_path, report({"a.md": [NO_SUCH_HOST]}), dns=dns)
     assert proc.returncode == 0, proc.stdout
     assert "host did not answer" in proc.stdout
@@ -244,6 +277,7 @@ def test_a_cached_repeat_of_a_missing_host_fails(tmp_path):
     proc, _ = run(tmp_path, rep, dns={"no-such-host.example": "EAI_NONAME"})
     assert proc.returncode == 1
     assert "::error file=b.md,line=3::" in proc.stdout
+    assert proc.stdout.count("(its host name, or the one it redirects to, does not exist)") == 2
 
 
 def test_a_name_is_looked_up_only_for_a_failed_connection(tmp_path):

@@ -41,6 +41,11 @@ A host name that does not exist still fails the check,
 because a misspelled or lapsed name is a dead link.
 lychee reports it with the same words as a failed connection,
 so the check looks the name up itself (gha#3121).
+After a redirect, it looks up the host that the link leads to.
+It skips the lookup on a runner with an `HTTP_PROXY`, `HTTPS_PROXY`,
+or `ALL_PROXY` variable, where the proxy resolves names,
+so a missing host name is treated as an unreachable host there.
+A runner whose DNS hides some hosts reports those hosts as missing.
 On any other event, such as a push, a scheduled run, `workflow_dispatch`,
 `merge_group`, or `pull_request_target`,
 the workflow passes no diff base,
