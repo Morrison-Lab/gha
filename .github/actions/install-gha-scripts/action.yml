@@ -1,8 +1,8 @@
 name: Install Morrison-Lab/gha helper scripts onto the runner
 description: >-
-  Copies named scripts out of this repo's .github/workflows/scripts/ directory
-  into a temp directory on the runner and outputs that directory, so a reusable
-  workflow can call them from inside a `run:` block.
+  Copies named scripts out of this repo's .github/workflows/scripts/ or
+  scripts/ directory into a temp directory on the runner and outputs that
+  directory, so a reusable workflow can call them from inside a `run:` block.
 
   Why this exists rather than a per-script composite. Every other helper here
   (run-review-guard, detect-review-request, sum-costs) is wrapped in a
@@ -24,8 +24,9 @@ description: >-
 inputs:
   scripts:
     description: >-
-      Comma-separated script filenames to install, relative to
-      .github/workflows/scripts/ (e.g. 'classify-review-delivery.sh').
+      Comma-separated script filenames to install (e.g.
+      'classify-review-delivery.sh'), each looked up in
+      .github/workflows/scripts/ and then in scripts/.
     required: true
 
 outputs:
@@ -43,7 +44,7 @@ runs:
         RAW_SCRIPTS: ${{ inputs.scripts }}
       run: |
         set -euo pipefail
-        SRC="${{ github.action_path }}/../../workflows/scripts"
+        SOURCES=("${{ github.action_path }}/../../workflows/scripts" "${{ github.action_path }}/../../../scripts")
         DEST="${RUNNER_TEMP:-/tmp}/gha-scripts"
         mkdir -p "$DEST"
 
@@ -71,11 +72,15 @@ runs:
               exit 1
               ;;
           esac
-          if [ ! -f "$SRC/$name" ]; then
-            echo "::error::install-gha-scripts: no such script '$name' in this repo's scripts directory."
+          found=""
+          for source in "${SOURCES[@]}"; do
+            if [ -z "$found" ] && [ -f "$source/$name" ]; then found="$source/$name"; fi
+          done
+          if [ -z "$found" ]; then
+            echo "::error::install-gha-scripts: no such script '$name' in this repo's scripts directories."
             exit 1
           fi
-          cp "$SRC/$name" "$DEST/$name"
+          cp "$found" "$DEST/$name"
           chmod +x "$DEST/$name"
           echo "Installed $name -> $DEST/$name"
         done

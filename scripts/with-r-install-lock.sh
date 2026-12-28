@@ -11,8 +11,16 @@
 #
 # Usage: scripts/with-r-install-lock.sh COMMAND [ARGS...]
 #
-# While the lock is held no other wrapped install runs, so any 00LOCK* older
-# than R_INSTALL_STALE_MINUTES (default 10) in a library is stale and is deleted.
+# While the lock is held no other wrapped install runs, so a 00LOCK* older than
+# R_INSTALL_STALE_MINUTES (default 10) in a library is stale and is deleted. An
+# install outside this script can still be running, and a long compile does not
+# touch its 00LOCK*, so nothing is deleted while this user has an R CMD INSTALL
+# running on this host (gha#1424). One on another host that shares the library
+# cannot be seen, so run every install into a shared library through this script.
+#
+# When R installs into a library inside RUNNER_TEMP, where r-lib/actions/setup-r
+# puts it, the library belongs to this job alone, so the command runs at once,
+# without the lock.
 #
 # On a network drive (NFS), deleting a package that some R process still has
 # loaded leaves a hidden .nfs* file in its folder until that process ends. pak
@@ -38,6 +46,16 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
+# Ask R, because an Renviron file can name another library than R_LIBS_USER does.
+# R installs into the first of its libraries.
+r_libs=""
+if command -v Rscript >/dev/null 2>&1; then
+  r_libs="$(Rscript -e 'cat(.libPaths(), sep = "\n")' 2>/dev/null || true)"
+fi
+if [ -n "${RUNNER_TEMP:-}" ] && [[ "${r_libs%%$'\n'*}" == "${RUNNER_TEMP%/}"/* ]]; then
+  exec "$@"
+fi
+
 lock_file="${R_INSTALL_LOCK_FILE:-${XDG_CACHE_HOME:-$HOME/.cache}/gha-r-install.lock}"
 timeout_s="${R_INSTALL_LOCK_TIMEOUT:-1800}"
 stale_min="${R_INSTALL_STALE_MINUTES:-10}"
@@ -56,18 +74,25 @@ fi
 
 lib_dirs="${R_INSTALL_LIB_DIRS:-}"
 if [ -z "$lib_dirs" ]; then
-  lib_dirs="${R_LIBS_USER:-}"
-  if command -v Rscript >/dev/null 2>&1; then
-    paths="$(Rscript -e 'cat(.libPaths(), sep = ":")' 2>/dev/null || true)"
-    lib_dirs="${lib_dirs:+$lib_dirs:}$paths"
-  fi
+  lib_dirs="${R_LIBS_USER:-}:${r_libs//$'\n'/:}"
 fi
+
+# R CMD INSTALL starts R with "nextArg" before each of its own arguments. Other
+# R CMD commands do too, and counting one as an install only keeps a stale
+# 00LOCK* until the next run. Without pgrep, no install is found.
+install_running() {
+  pgrep -u "$(id -u)" -f '/exec/R .*--args nextArg' >/dev/null
+}
 
 IFS=':' read -r -a libs <<<"$lib_dirs"
 for lib in "${libs[@]}"; do
   [ -d "$lib" ] || continue
   while IFS= read -r stale; do
     [ -n "$stale" ] || continue
+    if install_running; then
+      echo "Keeping $stale, because an R install outside the lock is running"
+      continue
+    fi
     echo "Removing stale R install lock $stale"
     rm -rf -- "$stale"
   done < <(find "$lib" -maxdepth 1 -name '00LOCK*' -type d -mmin "+$stale_min" 2>/dev/null)

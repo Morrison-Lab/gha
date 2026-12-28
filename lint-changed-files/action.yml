@@ -181,7 +181,7 @@ runs:
       shell: bash
       env:
         LINT_PATH: ${{ inputs.path }}
-      run: R CMD INSTALL "$LINT_PATH"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" R CMD INSTALL "$LINT_PATH"
 
     - name: Lint R files
       shell: bash
