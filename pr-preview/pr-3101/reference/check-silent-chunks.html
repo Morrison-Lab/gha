@@ -1812,10 +1812,15 @@ cookieconsent.run({
 <p>A statement the check cannot place counts as showing a result.</p>
 <p>These chunks are not flagged:</p>
 <ul>
-<li>one that readers never see, because <code>include</code>, <code>echo</code>, or <code>eval</code> is false in the chunk or in the page’s front matter</li>
+<li>one that readers never see or that never runs, because <code>include</code>, <code>echo</code>, or <code>eval</code> is false in the chunk or in the page’s front matter</li>
 <li>one whose <code>include</code>, <code>echo</code>, or <code>eval</code> is set by an expression, which the check cannot evaluate</li>
 <li>one with no code of its own, such as a chunk with a <code>file</code> option</li>
 <li>a Python chunk that does not parse, such as one with a notebook magic</li>
+</ul>
+<p>With <code>adjacent-chunks: true</code>, the check also reads neighboring chunks, which have only blank lines and HTML comments between them. It is off by default. psw’s rule is to <a href="https://morrison-lab.github.io/psw/chapters/teaching-code.html#keep-each-steps-code-in-one-chunk-and-put-parallel-chunks-in-a-language-tabset">keep each step’s code in one chunk</a>, and to put the R, Python, and Julia versions of a step in one language tabset. So the check flags two kinds of neighbors, when both chunks are shown and run:</p>
+<ul>
+<li>two chunks of one language, when the second has no label or option of its own and the first has no option besides a plain label</li>
+<li>two chunks in different languages outside a <code>.panel-tabset</code>, unless one of them reads the other’s objects through <code>r.x</code> or <code>py$x</code></li>
 </ul>
 <section id="for-writers" class="level2">
 <h2 class="anchored" data-anchor-id="for-writers">For writers</h2>
@@ -1825,6 +1830,7 @@ cookieconsent.run({
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">coef</span>(fit)</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Or merge the chunk into the one that displays the result, or hide a setup chunk with <code>#| include: false</code>. When readers need to see code that shows nothing, such as a function definition the text goes on to discuss, put <code>&lt;!-- check-silent-chunks: allow: &lt;reason&gt; --&gt;</code> on the line before the opening fence. A comment with no reason exempts nothing.</p>
+<p>For two neighboring chunks of one language, merge them, put the text that needs the first chunk’s output between them, or give the second chunk its own <code>#| label:</code> when it is a separate step. For two languages, put each version in its own tab of a <code>.panel-tabset</code>. The same allow comment, before the second chunk, exempts the pair.</p>
 </section>
 <section id="for-reviewers" class="level2">
 <h2 class="anchored" data-anchor-id="for-reviewers">For reviewers</h2>
@@ -1832,14 +1838,17 @@ cookieconsent.run({
 <ul>
 <li>a chunk whose only output is hidden by <code>output: false</code> or <code>results: hide</code></li>
 <li>a call to the page’s own function that returns invisibly</li>
-<li>a Julia chunk</li>
+<li>a Julia chunk that shows no result</li>
+<li>two chunks whose text between them says nothing new</li>
+<li>two languages side by side where the Python chunk reads its own variable <code>r</code> as <code>r.x</code> or <code>r[0]</code>, which the check takes for R’s objects</li>
+<li>two chunks of one step that pass because the second one has a label it does not need</li>
 </ul>
 <p>Question an allow comment whose reason would fit any assignment.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only a chunk that holds a line a pull request adds is reported: any line from its opening fence through its closing one. So existing chunks are never reflagged. An added line whose exact text was also deleted in the same diff counts as moved rather than new. Options set for a whole project, in <code>_quarto.yml</code>, are not read.</p>
-<p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, to measure a corpus. Measured 2026-12-25 with <code>whole-tree: true</code>: 200 findings in lds, 4 in win, 2 in pdv, and 1 in vcods, and none in acc, psc, lads, data571, or wai. All 35 of those read by hand were true.</p>
+<p>A chunk that shows no result is reported only when a pull request adds one of its lines, from its opening fence through its closing one. An added line whose exact text was also deleted in the same diff counts as moved rather than new. Neighboring chunks are reported when the files a pull request changes hold that pair more often than before. So a pair that only moved passes. A pair is reported when the pull request deletes the text between two chunks, or edits the code in either chunk of an existing pair. Options set for a whole project, in <code>_quarto.yml</code>, are not read.</p>
+<p>With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, to measure a corpus. Measured 2026-12-25 with <code>whole-tree: true</code>: 200 findings in lds, 4 in win, 2 in pdv, and 1 in vcods, and none in acc, psc, lads, data571, or wai. All 35 of those read by hand were true. Measured 2026-12-27 with <code>adjacent-chunks: true</code> as well: 26 pairs in rme, 4 in lds, and none in pds, sds, or psw. All 30 of those read by hand were true.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1866,24 +1875,30 @@ cookieconsent.run({
 <td>Comma- or newline-separated glob patterns (relative paths) to skip. Supports <code>*</code>, <code>?</code> and recursive <code>**</code>.</td>
 </tr>
 <tr class="odd">
+<td><code>adjacent-chunks</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Also flag neighboring chunks that belong in one chunk or one language tabset.</td>
+</tr>
+<tr class="even">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Fail the workflow when a shown chunk shows no result. Leave <code>false</code> for warning annotations only.</td>
+<td>Fail the workflow on a finding. Leave <code>false</code> for warning annotations only.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Scan every tracked file in full instead of only a PR’s added lines.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1917,7 +1932,8 @@ cookieconsent.run({
 <span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.Rmd'                  # pathspecs to check (recursive)</span></span>
 <span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # set true to block (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # adjacent-chunks: true                  # also flag neighboring chunks that belong together</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # set true to block (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-silent-chunks.yml"><code>examples/check-silent-chunks.yml</code></a> for the full caller stub.</p>
 
 
