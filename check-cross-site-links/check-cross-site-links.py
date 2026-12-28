@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Suggest the short form for a link to a label on another lab site (gha#2758).
+Check a link to a label on another lab site: its form (gha#2758), and that the
+site has the label (Morrison-Lab/rme#1989).
 
 A link such as ``[function](https://morrison-lab.github.io/mcs/chapters/
 functions.html#def-function)`` breaks when the label moves to another page.
@@ -20,6 +21,13 @@ the full address of a label on another lab site, when all of these hold:
 - the index names the page in the address, or it shows that the label moved:
   the label is a Quarto one (``def-``, ``fig-``, ...) and sits on one page
   only. Otherwise the label on another page may be a different target.
+
+The short form is flagged too, as a link target or a reference of its own
+(``@mcs:def-function``), when the site publishes an index that lacks the id.
+The filter only warns then, and the link opens the site's first page or prints
+as ``mcs:def-function?``. When other lab sites hold the id, the finding names
+them. Without brackets around it, a reference counts only when its id starts
+with a Quarto prefix, so ``@smith:some-key`` stays a citation.
 
 What is not flagged: a link to the site itself; a link with no ``#label``, or
 to a label with no hyphen, which the filter does not read; a pull request
@@ -45,7 +53,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import List, NamedTuple, Optional, Set, Tuple
+from typing import List, NamedTuple, Optional, Set, Tuple, Union
 from urllib.parse import unquote
 
 _HERE = Path(__file__).resolve().parent
@@ -78,6 +86,13 @@ ID_RE = re.compile(r"[A-Za-z]+-.+")
 LABEL_KINDS = frozenset(
     "def thm lem cor prp cnj exm exr sol rem alg fig tbl lst eq sec".split())
 
+# The short form, with what may follow it in a sentence left out.
+SHORT_RE = re.compile(r"(?<![\w@/.])@(?P<site>[a-z][a-z0-9]*):"
+                      r"(?P<id>[A-Za-z]+-(?:[\w.:-]*\w)?)(?P<rest>[^\s\])};,>]*)")
+# The sites the filter searches for an id that the named site lacks.
+OTHER_SITES = ("mcs", "dsc", "ifp", "acc", "mds", "lads", "vcods", "pds", "sds", "lds",
+               "rme", "ids", "csci201")
+
 # A ``filters:`` key, and an entry under it that loads the filter.
 FILTERS_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?filters:(.*)$")
 FILTER_RE = re.compile(r"(?:.*/)?(?:cross-site-xrefs\.lua|qwx)")
@@ -93,6 +108,15 @@ class Finding(NamedTuple):
     url: str
     short: str
     moved_to: str
+
+
+class Missing(NamedTuple):
+    """A short link to an id that its site does not have."""
+
+    line: int
+    site: str
+    ident: str
+    holders: List[str]
 
 
 class Project(NamedTuple):
@@ -214,26 +238,46 @@ def short_form(site: str, page: str, ident: str) -> Optional[Tuple[str, str]]:
     return f"@{site}:{ident}", indexed
 
 
-def find_addresses(masked: str) -> List["re.Match[str]"]:
-    """Each link target on a masked line that is a label's full address."""
+def has_id(site: str, ident: str) -> bool:
+    """Whether a site's index holds an id."""
+    return indexed_page(site, ident) is not None
+
+
+def missing(line: int, site: str, ident: str) -> Optional[Missing]:
+    """The finding for ``@site:ident``, or None when the site has it or has no index."""
+    if not site_index(site) or has_id(site, ident):
+        return None
+    return Missing(line, site, ident,
+                   [s for s in OTHER_SITES if s != site and has_id(s, ident)])
+
+
+def find_links(masked: str) -> List["re.Match[str]"]:
+    """Each link on a masked line to a label on a lab site, in full or short form."""
+    short = [m for m in SHORT_RE.finditer(masked)
+             if masked[:m.start()].endswith("](")
+             or m.group("id").partition("-")[0] in LABEL_KINDS]
     definition = DEFINITION_RE.match(masked)
-    if definition:
-        return [definition]
-    return [m for m in INLINE_RE.finditer(masked)
-            if not IN_ATTRIBUTE_RE.search(masked[:m.start()])]
+    full = [definition] if definition else list(INLINE_RE.finditer(masked))
+    return [m for m in full + short
+            if m is definition or not IN_ATTRIBUTE_RE.search(masked[:m.start()])]
 
 
 def scan_file(lines: List[str], keep: Optional[Set[int]], path: str
-              ) -> Tuple[List[Finding], int]:
-    """``([Finding, ...], lines examined)`` for the page at ``path``."""
+              ) -> Tuple[List[Union[Finding, Missing]], int]:
+    """``([finding, ...], lines examined)`` for the page at ``path``."""
     settings = project(os.path.dirname(os.path.abspath(path)))
     if not settings.loads_filter and not names_filter(front_matter(lines)):
         return [], 0
-    hits, examined = engine.scan_markdown(lines, find_addresses, ALLOW_RE)
-    found = []
+    hits, examined = engine.scan_markdown(lines, find_links, ALLOW_RE)
+    found: List[Union[Finding, Missing]] = []
     for number, m in hits:
         # An index is fetched only for a link the diff adds.
         if (keep is not None and number not in keep) or m.group("site").lower() in settings.own_sites:
+            continue
+        if m.re is SHORT_RE:
+            gone = missing(number, m.group("site"), m.group("id"))
+            if gone:
+                found.append(gone)
             continue
         short = short_form(m.group("site"), m.group("page"), m.group("id"))
         if short:
@@ -246,7 +290,16 @@ scan_file.wants_path = True
 scan_file.judges_links = True
 
 
-def format_message(finding: Finding) -> str:
+def format_message(finding: Union[Finding, Missing]) -> str:
+    if isinstance(finding, Missing):
+        where = " and ".join(f"@{site}:{finding.ident}" for site in finding.holders)
+        fix = (f"It is on another lab site: write {where}." if len(finding.holders) == 1
+               else f"Several lab sites have it: write the one you mean, {where}." if where
+               else "No lab site has it: name the id that defines the term, or drop the link.")
+        return (f"{finding.site} has no #{finding.ident} in its published index, so "
+                f"@{finding.site}:{finding.ident} leads nowhere. {fix} If a pull request on "
+                f"{finding.site} adds the id, merge that one first, or add "
+                f"<!-- check-cross-site-links: allow: <reason> -->.")
     moved = (f" The label is now on {finding.moved_to}, where the short form points."
              if finding.moved_to else "")
     return (f"This link to another lab site uses its full address, {finding.url}. "
@@ -259,8 +312,8 @@ def main() -> int:
     os.environ["CCSL_GLOBS"] = os.environ.get("CCSL_GLOBS", "").strip() or DEFAULT_GLOBS
     return engine.main(
         scan=scan_file, prefix="CCSL_", name="cross-site-links",
-        clean="No link to another lab site needs the short form.",
-        summary="link to another lab site by its full address.",
+        clean="Each link to another lab site has the short form and an id that the site has.",
+        summary="have a link to another lab site to fix.",
         format_finding=format_message, default_fail=_DEFAULT_FAIL)
 
 

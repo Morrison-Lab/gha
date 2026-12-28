@@ -5,6 +5,7 @@ title: "check-cross-site-links.yml"
 Diff-scoped check that flags a link to a label on another lab site
 when the link uses the full address,
 and suggests the short form.
+It also flags a short link to a label that the other site does not have.
 
 | Form | Link |
 | ---- | ---- |
@@ -46,6 +47,14 @@ when all of these conditions hold:
 Each finding gives the address that replaces the full one.
 When the label has moved, the finding also names its new page.
 
+It also flags the short form,
+as a link target or as a reference of its own (`@mcs:def-function`),
+when the other site's index does not hold the id
+([Morrison-Lab/rme#1989](https://github.com/Morrison-Lab/rme/issues/1989)).
+The render only warns about such a link,
+which then opens the site's first page or prints as `mcs:def-function?`.
+The finding names each other lab site that has the id.
+
 ## What passes
 
 - a link to the site's own pages;
@@ -64,6 +73,8 @@ When the label has moved, the finding also names its new page.
 Writers: link another lab site as `[text](@site:id)`,
 or write `@site:id` alone for a numbered reference
 such as "Definition 1 in Functions".
+When a pull request on another site adds the id you link to,
+merge that one first, or give the allow comment with its number.
 Reviewers: check that the suggested label is the one the sentence means,
 since a link that led to the wrong place before still does.
 
