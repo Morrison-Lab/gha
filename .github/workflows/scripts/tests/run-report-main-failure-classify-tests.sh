@@ -28,6 +28,11 @@ mkdir "$work/bin"
 cat > "$work/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 # Stub for `gh api <path> --paginate --jq <filter>`: run the filter on each page.
+# `gh api <...>/jobs/<id>/logs` prints the case's log for that job, and fails
+# when the case has none.
+case "$2" in
+  */logs) id="${2%/logs}"; cat "$LOGS_DIR/${id##*/}.txt"; exit ;;
+esac
 filter=""
 while [ $# -gt 0 ]; do
   if [ "$1" = "--jq" ]; then filter="$2"; shift; fi
@@ -53,8 +58,8 @@ run_case() {
     printf '%s' "$page" > "$dir/$(printf '%02d' "$i").json"
   done
   : > "$work/out"
-  PAGES_DIR="$dir" PATH="$work/bin:$PATH" GH_TOKEN=x GH_REPO=o/r RUN_ID=1 \
-    GITHUB_OUTPUT="$work/out" bash "$work/classify.sh" > /dev/null
+  PAGES_DIR="$dir" LOGS_DIR="$work/logs" PATH="$work/bin:$PATH" GH_TOKEN=x GH_REPO=o/r RUN_ID=1 \
+    GITHUB_OUTPUT="$work/out" bash "$work/classify.sh" > /dev/null 2>&1
   local got
   got="$(sed -n 's/^infra=//p' "$work/out")"
   if [ "$got" = "$expected" ]; then
@@ -74,6 +79,18 @@ timed_out='{"jobs":[{"conclusion":"timed_out","steps":[{"name":"Run actions/chec
 green_only='{"jobs":[{"conclusion":"success","steps":[]}]}'
 mixed='{"jobs":[{"conclusion":"failure","steps":[{"name":"Run actions/checkout@v4","conclusion":"failure"}]},{"conclusion":"failure","steps":[{"name":"Run tests","conclusion":"failure"}]}]}'
 
+# Job 11's cluster job never ran. Job 12 failed for a real reason, and its log
+# shows the message only as part of the step's script. Job 13 has no log.
+mkdir "$work/logs"
+message='not running the steps on the runner (the cluster job did not run normally): banned'
+printf '%s\n' "2026-12-27T20:52:25Z ##[error]$message" > "$work/logs/11.txt"
+printf '%s\n' "2026-12-27T20:52:25Z echo \"::error::$message\"" "##[error]1 test failed" \
+  > "$work/logs/12.txt"
+failed_in() { printf '{"jobs":[{"id":%s,"conclusion":"failure","steps":[{"name":"%s","conclusion":"failure"}]}]}' "$1" "$2"; }
+cluster_lost="$(failed_in 11 "Run steps")"
+cluster_real="$(failed_in 12 "Run steps")"
+no_log="$(failed_in 13 "Run steps")"
+
 run_case checkout-cancelled true "$checkout_cancelled"
 run_case checkout-failed true "$checkout_failed"
 run_case setup-failed true "$setup_failed"
@@ -86,6 +103,12 @@ run_case mixed-jobs false "$mixed"
 run_case real-then-infra-pages false "$test_failed" "$checkout_failed"
 run_case infra-then-real-pages false "$checkout_failed" "$test_failed"
 run_case infra-on-both-pages true "$checkout_failed" "$runner_lost"
+run_case cluster-job-lost true "$cluster_lost"
+run_case message-only-in-script false "$cluster_real"
+run_case log-unreadable false "$no_log"
+run_case cluster-lost-and-checkout true "$cluster_lost" "$checkout_failed"
+run_case cluster-lost-then-real false "$cluster_lost" "$cluster_real"
+run_case real-then-cluster-lost false "$cluster_real" "$cluster_lost"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures case(s) failed."
