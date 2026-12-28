@@ -68,6 +68,7 @@ and `\tp{X} W X` as `\qform`.
   with an optional subscript and superscript.
   A number, `\tp` itself, and text, spacing, environment, and delimiter commands
   (`\text`, `\quad`, `\begin`, `\left`) are never arguments.
+  An operator or a relation (`\otimes`, `\in`) is never one either.
 - A product that opens on a factor, such as `\oprod`,
   is not reported in the middle of a longer product:
   in `\mQ \matr{\Eigvals} \tp{\mQ}`, and in `\tp{\va} \tp{\vb}`,

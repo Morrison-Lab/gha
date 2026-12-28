@@ -139,8 +139,14 @@ TOKEN_RE = re.compile(r"\\[A-Za-z]+|\\.|#\d|[A-Za-z]+|\d+|[^\sA-Za-z\d{}]")
 # the name ends, so \vX is never split into \v and X.
 # Text, spacing, environment and delimiter commands (\text, \quad, \begin,
 # \left, ...) are never an argument: \tp{\va} \text{, with } is not a product.
+# Neither is an operator, a relation or a row of dots.
 _NOT_ARGS = ("text|textrm|textit|textbf|mbox|quad|qquad|tp"
-             "|begin|end|left|right")
+             "|begin|end|left|right"
+             # An operator or a relation is never a factor (gha#3098):
+             # \tp{\mA} \otimes \mB is a Kronecker product, not \tp{\mA} times \otimes.
+             "|otimes|oplus|odot|ominus|circ|bullet|times|div|pm|mp|cdot|cd"
+             "|sim|approx|equiv|cong|propto|eqdef|le|leq|ge|geq|ne|neq|ll|gg"
+             "|in|notin|subset|subseteq|to|mapsto|mid|given|cdots|ldots|dots|vdots|ddots")
 _MACRO_ARG = (r"\\(?!(?:" + _NOT_ARGS + r")(?![A-Za-z]))"
               r"[A-Za-z]+(?![A-Za-z])")
 _SUBSCRIPT = r"(?:_(?:[A-Za-z0-9]|\{[^{}]*\}))?"
