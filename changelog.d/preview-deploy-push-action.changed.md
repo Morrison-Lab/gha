@@ -1,0 +1,1 @@
+- `preview-deploy.yml` pushes and removes a PR preview through the `push-pr-preview` action, which `altdoc-multiversion-docs.yml` now shares, instead of an inline copy of the same script ([gha#2228](https://github.com/Morrison-Lab/gha/issues/2228)).
