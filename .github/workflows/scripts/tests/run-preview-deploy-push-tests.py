@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Run preview-deploy.yml's "Deploy or remove PR preview" step against a local
-bare repository.
+"""Run the preview push script against a local bare repository: the
+`push-pr-preview` action's script, and preview-deploy.yml's "Deploy or remove
+PR preview" step, which holds a copy of it until it can call the action
+(gha#2228).
 
 A deploy once hung until the step limit with nothing in its log, so nobody
 could tell which command hung (gha#2554). These cases check that each phase
@@ -29,6 +31,7 @@ except ImportError:
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "preview-deploy.yml"
 STEP_NAME = "Deploy or remove PR preview"
+ACTION_SCRIPT = REPO_ROOT / ".github" / "actions" / "push-pr-preview" / "push-pr-preview.sh"
 PHASE = re.compile(r"^\[\d\d:\d\d:\d\dZ\] (.*)$", re.M)
 
 # The bare repository's `update` hook. It takes the first push, which creates
@@ -42,6 +45,10 @@ if [ "$n" -gt 1 ] && [ "$n" -le $(( {refusals} + 1 )) ]; then
   exit 1
 fi
 """
+
+
+def action_script() -> str:
+    return ACTION_SCRIPT.read_text(encoding="utf-8")
 
 
 def step_script() -> str:
@@ -60,7 +67,16 @@ def git(*args: str, cwd: pathlib.Path) -> str:
 class Site:
     """A bare repository standing in for GitHub, and a downloaded artifact."""
 
-    def __init__(self, root: pathlib.Path, refusals: int = 0, reason: str = "") -> None:
+    def __init__(
+        self,
+        root: pathlib.Path,
+        script: str,
+        refusals: int = 0,
+        reason: str = "",
+        branch: str = "gh-pages",
+    ) -> None:
+        self.script = script
+        self.branch = branch
         self.root = root
         self.bare = root / "octo" / "site.git"
         self.bare.mkdir(parents=True)
@@ -85,11 +101,11 @@ class Site:
     def change_page(self) -> None:
         (self.source / "index.html").write_text("<p>changed</p>\n", encoding="utf-8")
 
-    def run(self, action: str) -> subprocess.CompletedProcess[str]:
+    def run(self, action: str, source_dir: str = "") -> subprocess.CompletedProcess[str]:
         temp = self.root / "runner-temp"
         temp.mkdir(exist_ok=True)
         return subprocess.run(
-            ["bash", "-c", step_script()],
+            ["bash", "-c", self.script],
             cwd=self.root,
             env={
                 "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
@@ -97,7 +113,8 @@ class Site:
                 "GIT_CONFIG_GLOBAL": "/dev/null",
                 "ACTION": action,
                 "PR_NUMBER": "7",
-                "SOURCE_DIR": str(self.source),
+                "BRANCH": self.branch,
+                "SOURCE_DIR": source_dir or str(self.source),
                 "GH_TOKEN": "unused",
                 "RUNNER_TEMP": str(temp),
                 "GITHUB_ACTOR": "octocat",
@@ -112,7 +129,7 @@ class Site:
         )
 
     def files(self) -> list[str]:
-        return git("ls-tree", "-r", "--name-only", "gh-pages", cwd=self.bare).split()
+        return git("ls-tree", "-r", "--name-only", self.branch, cwd=self.bare).split()
 
 
 FAILURES: list[str] = []
@@ -125,9 +142,9 @@ def expect(ok: bool, what: str, result: subprocess.CompletedProcess[str]) -> Non
         print(f"  exit={result.returncode}\n{result.stdout}")
 
 
-def main() -> int:
+def check(script: str) -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        site = Site(pathlib.Path(tmp))
+        site = Site(pathlib.Path(tmp), script)
         first = site.run("deploy")
         expect(first.returncode == 0, "a first deploy succeeds", first)
         expect(site.files() == ["pr-preview/pr-7/index.html"], "a deploy publishes the preview", first)
@@ -152,7 +169,7 @@ def main() -> int:
         )
 
     with tempfile.TemporaryDirectory() as tmp:
-        site = Site(pathlib.Path(tmp), refusals=1, reason="cannot lock ref")
+        site = Site(pathlib.Path(tmp), script, refusals=1, reason="cannot lock ref")
         site.run("deploy")
         site.change_page()
         retried = site.run("deploy")
@@ -167,7 +184,7 @@ def main() -> int:
         expect(retried.stdout.count("cannot lock ref") == 1, "the push's output is logged once", retried)
 
     with tempfile.TemporaryDirectory() as tmp:
-        site = Site(pathlib.Path(tmp), refusals=9, reason="protected branch")
+        site = Site(pathlib.Path(tmp), script, refusals=9, reason="protected branch")
         site.run("deploy")
         site.change_page()
         refused = site.run("deploy")
@@ -179,6 +196,42 @@ def main() -> int:
             refused,
         )
 
+
+def check_relative_source(script: str) -> None:
+    """altdoc passes `./docs`, a path relative to the workspace."""
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Site(pathlib.Path(tmp), script)
+        deployed = site.run("deploy", source_dir="./source")
+        expect(
+            deployed.returncode == 0 and site.files() == ["pr-preview/pr-7/index.html"],
+            "a deploy reads a source directory given as a relative path",
+            deployed,
+        )
+
+
+def check_other_branch(script: str) -> None:
+    """An altdoc site may keep its previews on a branch other than gh-pages."""
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Site(pathlib.Path(tmp), script, branch="previews")
+        deployed = site.run("deploy")
+        expect(
+            deployed.returncode == 0 and site.files() == ["pr-preview/pr-7/index.html"],
+            "a deploy publishes to the branch it is given",
+            deployed,
+        )
+        removed = site.run("remove")
+        expect(
+            removed.returncode == 0 and site.files() == [],
+            "a remove deletes the preview from the branch it is given",
+            removed,
+        )
+
+
+def main() -> int:
+    check(action_script())
+    check_other_branch(action_script())
+    check_relative_source(action_script())
+    check(step_script())
     if FAILURES:
         print(f"::error::{len(FAILURES)} preview-deploy push check(s) failed.")
         return 1
