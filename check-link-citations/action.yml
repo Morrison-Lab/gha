@@ -1,0 +1,70 @@
+name: Check link citations
+description: >-
+  Diff-scoped check that flags a sentence in .qmd prose that ends in a link
+  in parentheses, such as "([Ubuntu's tutorial](https://ubuntu.com/...)).",
+  in a repository that keeps a bibliography. The link stands in for a
+  citation, so the source has no entry in the reference list
+  (Morrison-Lab/ai-config#6605). Skips a repository with no `bibliography:`
+  key, a link in the sentence itself, hosts in `skip-hosts`, code fences and
+  spans, HTML comments and front matter. Scoped to lines a diff adds (an
+  added line whose exact text was also deleted in the same diff counts as
+  moved). Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on.
+      Diff mode needs the base commit in history (checkout with
+      fetch-depth: 0); when the diff can't be computed (e.g. a shallow
+      clone, or no base-ref given on a push run), the check is skipped with
+      a warning rather than falling back to a whole-tree scan, which would
+      reflag every use the repository already has.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines added since base-ref. Use it to measure a corpus; `base-ref` is
+      ignored when this is 'true'.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check. Git pathspecs
+      match at any depth, so this is recursive by default.
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a link stands in for a citation (else
+      non-blocking). Defaults to 'true'.
+    default: 'true'
+  skip-hosts:
+    description: >-
+      Space-separated hosts whose links pass, subdomains included. The default
+      passes GitHub, for issues and source code, and the lab's own sites.
+    default: 'github.com morrison-lab.github.io ucd-serg.github.io'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check link citations
+      shell: bash
+      env:
+        CLC_BASE_REF: ${{ inputs.base-ref }}
+        CLC_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CLC_GLOBS: ${{ inputs.globs }}
+        CLC_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CLC_FAIL: ${{ inputs.fail }}
+        CLC_SKIP_HOSTS: ${{ inputs.skip-hosts }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-link-citations.py"
