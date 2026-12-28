@@ -1779,7 +1779,7 @@ cookieconsent.run({
 <p>Follow up when a workflow fails on the default branch. Call it from a <code>workflow_run</code> stub; see <code>examples/report-main-failure.yml</code>.</p>
 <ul>
 <li>A cancelled or skipped run is ignored.</li>
-<li>A first-attempt failure whose failed jobs all look like infrastructure (failed in set-up or checkout, or no step failed) is re-run once, and no issue is filed.</li>
+<li>A first-attempt failure whose failed jobs all look like infrastructure is re-run once, and no issue is filed. A job looks like infrastructure when it failed in set-up or checkout, when no step failed, or when its log says that its cluster job did not run normally.</li>
 <li>Any other failure files or updates one issue per workflow, titled <code>Main CI failing: &lt;workflow&gt;</code>, through the same deduplication as <a href="../reference/report-failure.html"><code>report-failure.yml</code></a>. A second infrastructure-looking failure carries the <code>infra-suspect</code> label.</li>
 <li>A success on the default branch comments on that issue with the green run and closes it, unless the issue reports a failure of a newer run: a late success on an older commit leaves it open.</li>
 </ul>
@@ -1812,7 +1812,7 @@ cookieconsent.run({
 </section>
 <section id="permissions" class="level2">
 <h2 class="anchored" data-anchor-id="permissions">Permissions</h2>
-<p>Grant <code>issues: write</code> to file and close the issue, and <code>actions: write</code> to re-run the failed jobs, on the calling job and nothing else. The job performs no checkout, so it needs no <code>contents</code> grant.</p>
+<p>Grant <code>issues: write</code> to file and close the issue, and <code>actions: write</code> to read the jobs’ logs and re-run the failed jobs, on the calling job and nothing else. The job performs no checkout, so it needs no <code>contents</code> grant.</p>
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
