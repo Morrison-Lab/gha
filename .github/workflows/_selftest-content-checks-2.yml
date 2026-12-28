@@ -1369,8 +1369,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet ruff==0.16.9
-          python3 -m unittest discover -s check-python-qmd-chunks/tests -v
+          python3 -m pip install --quiet pytest==9.1.1 -r content-checks/requirements.txt
+          python3 -m pytest check-python-qmd-chunks/tests/ -v
       - name: Stage a clean and a bad page
         shell: bash
         run: |
@@ -1382,7 +1382,6 @@ jobs:
       - name: Check the clean page
         uses: ./check-python-qmd-chunks
         with:
-          config: check-python-qmd-chunks/tests/ruff.toml
           whole-tree: 'true'
           globs: '_ci-qmd-chunks/clean.qmd'
       - name: Check the bad page, expecting a failure
@@ -1390,7 +1389,6 @@ jobs:
         continue-on-error: true
         uses: ./check-python-qmd-chunks
         with:
-          config: check-python-qmd-chunks/tests/ruff.toml
           whole-tree: 'true'
           globs: '_ci-qmd-chunks/bad.qmd'
       - name: Assert the failing call actually failed
@@ -1406,7 +1404,6 @@ jobs:
       - name: Check the bad page with fail off
         uses: ./check-python-qmd-chunks
         with:
-          config: check-python-qmd-chunks/tests/ruff.toml
           whole-tree: 'true'
           globs: '_ci-qmd-chunks/bad.qmd'
           fail: 'false'

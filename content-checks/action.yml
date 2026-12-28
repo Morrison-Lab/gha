@@ -4,8 +4,8 @@ description: >-
   The checks are found from their action.yml files, so a check merged here
   runs in every caller after the next tag slide, with no new caller workflow
   (gha#1848). A config file in the caller turns checks off and sets their
-  inputs. Installs PyYAML in a virtual environment under the runner's temp
-  directory.
+  inputs. Installs PyYAML and Ruff in a virtual environment under the runner's
+  temp directory.
 inputs:
   python-version:
     description: Python version to set up; empty uses the runner's python3.
@@ -48,7 +48,7 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
-    - name: Install PyYAML
+    - name: Install PyYAML and Ruff
       shell: bash
       run: |
         set -euo pipefail
