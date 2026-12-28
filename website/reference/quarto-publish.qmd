@@ -53,12 +53,27 @@ skip the deploy.
 | `require-pre-render-artifact` | boolean | `false` | Fail the build when `pre-render-artifact` cannot be downloaded, so the published site stays as it is. By default the site is rendered and deployed without the artifact's files, and the deploy removes the published copies of them. |
 | `deploy`                   | boolean | `true`                                            | Deploy the rendered site to the `gh-pages` branch. Set false to render only.                                                                      |
 | `max-site-mb` | number | `6500` | Fail when the whole `gh-pages` branch, previews included, is over this many megabytes (gha#2240). `0` turns the check off. See [When the site grows too large](preview-deploy.qmd#when-the-site-grows-too-large). |
+| `preview-redirect` | boolean | `true` | Give the site a `404.html` that sends a missing preview page to the main site. See the [Links to removed previews](#links-to-removed-previews) section. |
 
 ## Secrets
 
 | Secret             | Required | Description                                                                                    |
 | ------------------ | -------- | ---------------------------------------------------------------------------------------------- |
 | `SUBMODULES_TOKEN` | no       | Token with read access to private submodules (only needed when `checkout-submodules` is true). |
+
+## Links to removed previews
+
+A pull request's preview is removed when the pull request closes,
+and links to it stay in pull requests and issues.
+The deploy adds a `404.html` that sends a missing page
+under `pr-preview/pr-N/` to the same page on the main site,
+with the query string and the `#anchor` kept.
+A page that the main site lacks too shows "Page not found".
+
+A site that renders its own `404.html` keeps it.
+The deploy only adds the script to its head,
+unless the page already mentions `pr-preview`.
+Set `preview-redirect: false` to leave the 404 page alone.
 
 ## Render only the changed pages
 

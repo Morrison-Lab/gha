@@ -1,0 +1,21 @@
+name: Send removed PR previews to the main site
+description: >-
+  Give the rendered main site a `404.html` that sends a missing page under
+  `pr-preview/pr-N/` to the same page on the main site, so links to a closed
+  pull request's preview keep working (gha#3122). A site with its own
+  `404.html` keeps it, with the script added, unless it already handles
+  `pr-preview` paths. Edits the directory in place, before it is deployed.
+
+inputs:
+  site-dir:
+    description: The rendered main site to edit in place.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Add the redirect to the 404 page
+      shell: bash
+      env:
+        SITE_DIR: ${{ inputs.site-dir }}
+      run: python3 "${{ github.action_path }}/add_preview_redirect.py"
