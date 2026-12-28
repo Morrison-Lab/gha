@@ -453,11 +453,11 @@ def test_unfinished_runs_lists_queued_and_in_progress_runs_but_not_the_gates_own
 
 
 def check_run(job, count, names):
-    """A check run as the commit listing returns it; names maps job id -> (run id, name)."""
+    """A check run as the commit listing returns it; names maps job id -> (run id, name[, start])."""
     c = {"id": job, "output": {"annotations_count": count}}
     if job in names:
-        run_id, name = names[job]
-        c.update(name=name, details_url=f"https://github.com/o/r/actions/runs/{run_id}/job/{job}")
+        run_id, name, *start = names[job]
+        c.update(name=name, started_at=start[0] if start else None, details_url=f"https://github.com/o/r/actions/runs/{run_id}/job/{job}")
     return c
 
 
@@ -529,6 +529,17 @@ def test_commit_mode_skips_a_job_of_an_earlier_attempt_that_a_re_run_superseded(
     names = {100: (10, "check / x"), 300: (10, "check / x")}
     code, posted, fetched = commit_mode(monkeypatch, runs, {10: [old, new]}, {100: [stale]}, {100: 1, 300: 0}, names=names)
     assert code == 0 and posted[0][4] is True and fetched == []
+
+
+def test_commit_mode_reads_a_copied_jobs_annotations_from_the_job_it_copies(monkeypatch):
+    # "b" failed and was re-run; GitHub copied "a", which passed with a warning, without it.
+    runs = [run(1, "pull_request", 3, rid=10)]
+    names = {100: (10, "a", "T1"), 101: (10, "b", "T1"), 200: (10, "a", "T1"), 201: (10, "b", "T2"), 300: (10, "a", "T1")}
+    jobs = {10: [{"id": 300, "name": "a"}, {"id": 201, "name": "b"}]}
+    odd, failed = {"annotation_level": "warning", "message": "odd"}, {"annotation_level": "failure", "message": "x"}
+    counts = {100: 1, 101: 1, 200: 0, 201: 0, 300: 0}
+    code, posted, fetched = commit_mode(monkeypatch, runs, jobs, {100: [odd], 101: [failed]}, counts, names=names)
+    assert code == 1 and posted[0][4] is False and fetched == [100]
 
 
 def test_commit_mode_keeps_a_same_named_job_of_another_workflow_run(monkeypatch):
