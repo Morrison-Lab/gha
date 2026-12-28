@@ -4197,7 +4197,7 @@ jobs:
         env:
           PDFM_REQUIRE_POPPLER: '1'
         run: |
-          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pip install --quiet pytest==9.1.1 -r check-pdf-margins/requirements.txt
           python3 -m pytest check-pdf-margins/tests/ -q
   # check-accessibility is new, so it is exercised through the local composite
   # until the v3 slide. The fixture has one clean page, one page with an image

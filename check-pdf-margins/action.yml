@@ -3,7 +3,8 @@ description: >-
   Report the lines of a built site's PDF handouts that the edge of a page cuts
   off. LaTeX sets a line of code, a derivation step or a table row that does
   not fit past the margin and the build still passes, so the end of the line is
-  missing from the PDF. With `baseline-dir`, only lines that are not cut off
+  missing from the PDF. A figure that is taller than the page can lose its
+  picture or its caption in the same way. With `baseline-dir`, only lines that are not cut off
   there too are reported.
 inputs:
   site-dir:
@@ -56,6 +57,9 @@ runs:
         else
           sudo apt-get update && sudo apt-get install -y poppler-utils
         fi
+    - name: Install pikepdf
+      shell: bash
+      run: python3 -m pip install --quiet -r "$GITHUB_ACTION_PATH/requirements.txt"
     - name: Check PDF margins
       id: check
       shell: bash

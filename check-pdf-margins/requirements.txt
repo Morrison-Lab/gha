@@ -1,0 +1,2 @@
+# Read by action.yml, and by the job in _selftest.yml that runs the unit tests.
+pikepdf==10.19.0

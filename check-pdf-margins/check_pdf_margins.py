@@ -4,6 +4,8 @@
 
 LaTeX sets a line that does not fit past the margin and carries on, so the
 build passes and the end of the line is missing from the PDF (Morrison-Lab/dds#167).
+A figure box taller than the page runs past the bottom edge in the same way,
+and its caption can be off the page altogether (Morrison-Lab/qwx#50).
 What it measures, and why, is in `website/reference/check-pdf-margins.qmd`.
 
 Environment (the composite action sets these from its inputs):
@@ -29,6 +31,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,11 +40,13 @@ from urllib.parse import quote
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+import pikepdf  # noqa: E402
 
 MARKER = "<!-- check-pdf-margins -->"
-PAGE = re.compile(r'<page width="([\d.]+)" height="([\d.]+)">')
 WORD = re.compile(r'<word xMin="([-\d.]+)" yMin="([-\d.]+)" xMax="([-\d.]+)" yMax="([-\d.]+)">(.*?)</word>')
+CAPTION = re.compile(r"\W*(?:Figure|Table)\s+[\d.]+:")
 SAME_LINE = 3.0  # points between the middles of two words on one line
+ROOM = 3000.0  # points added around each page, so that text off the page is read too
 SHOWN = 60  # characters of a line that a finding quotes
 LISTED = 50  # findings that the comment lists; GitHub caps a comment's length
 
@@ -76,16 +81,38 @@ class Finding:
         return self.pdf, self.side, self.text
 
 
+def widen(pdf: Path, copy: Path) -> list[tuple[float, float]]:
+    """Copy the PDF with ROOM around each page, since pdftotext drops text that is off the page.
+
+    Returns each page's own width and height as a reader sees them:
+    pdftotext turns the words of a rotated page, but not the size it prints."""
+    sizes = []
+    with pikepdf.open(pdf) as document:
+        for page in document.pages:
+            left, bottom, right, top = (float(edge) for edge in page.cropbox)
+            page.mediabox = [left - ROOM, bottom - ROOM, right + ROOM, top + ROOM]
+            page.cropbox = page.mediabox
+            size = (right - left, top - bottom)
+            sizes.append(size[::-1] if page.rotation % 180 else size)
+        document.save(copy)
+    return sizes
+
+
 def read_pages(pdf: Path) -> list[tuple[float, float, list[Word]]]:
-    """The width, height and words of each page. Raises CalledProcessError on an unreadable PDF."""
-    out = subprocess.run(["pdftotext", "-bbox", str(pdf), "-"], check=True, capture_output=True,
-                         encoding="utf-8", errors="replace").stdout
+    """The width, height and words of each page, with positions measured from its own corner.
+
+    Raises PdfError or CalledProcessError on an unreadable PDF."""
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / "wide.pdf"
+        sizes = widen(pdf, copy)
+        out = subprocess.run(["pdftotext", "-bbox", str(copy), "-"], check=True, capture_output=True,
+                             encoding="utf-8", errors="replace").stdout
     pages: list[tuple[float, float, list[Word]]] = []
     for line in out.splitlines():
-        if page := PAGE.search(line):
-            pages.append((float(page[1]), float(page[2]), []))
+        if "<page " in line:
+            pages.append((*sizes[len(pages)], []))
         elif (word := WORD.search(line)) and pages:
-            pages[-1][2].append(Word(*map(float, word.groups()[:4]), html.unescape(word[5])))
+            pages[-1][2].append(Word(*(float(edge) - ROOM for edge in word.groups()[:4]), html.unescape(word[5])))
     return pages
 
 
@@ -105,10 +132,27 @@ def quoted_line(word: Word, words: list[Word], side: str) -> str:
     return text[:SHOWN] if side == "left" else text[-SHOWN:]
 
 
+def lost_block(words: list[Word]) -> str:
+    """The line that names a block of text at and below the bottom edge: a caption, else the first line."""
+    lines: list[str] = []
+    middles: list[float] = []
+    for word in sorted(words, key=lambda w: w.middle):
+        if not middles or word.middle - middles[-1] > SAME_LINE:
+            middles.append(word.middle)
+            lines.append(quoted_line(word, words, "left"))
+    return next((text for text in lines if CAPTION.match(text)), lines[0])
+
+
 def findings_in(name: str, pages, side: float, bottom: float) -> list[Finding]:
-    """One finding for each line and edge."""
+    """One finding for each line and edge.
+
+    When a page has text wholly below it, all the text at and below its bottom edge is one finding:
+    a figure box taller than the page can put dozens of lines there."""
     found = []
     for number, (width, height, words) in enumerate(pages, start=1):
+        if any(word.y0 >= height for word in words):
+            found.append(Finding(name, number, "bottom", lost_block([w for w in words if w.y1 > height - bottom])))
+            words = [w for w in words if w.y1 <= height - bottom]
         reported: dict[str, list[float]] = {}  # edge -> the middles of the lines reported there
         for word in words:
             for edge in sides_past(word, width, height, side, bottom):
@@ -138,7 +182,7 @@ def measure(root: Path, names: list[str], side: float, bottom: float):
     for name in names:
         try:
             found[name] = findings_in(name, read_pages(root / name), side, bottom)
-        except subprocess.CalledProcessError:
+        except (pikepdf.PdfError, subprocess.CalledProcessError):
             unread.append(name)
     return found, unread
 
@@ -156,7 +200,9 @@ def render_comment(findings: list[Finding], unread: list[str], compared: bool, p
     if findings:
         lines += [f"**PDF margins:** {len(findings)} line(s) of the PDF handouts are cut off "
                   f"at the edge of a page{since}, or end so close to it that a printer drops them.",
-                  "Break the line of code or the equation, or narrow the table or figure.", "",
+                  "Break the line of code or the equation, or narrow the table or figure.",
+                  "For a figure that runs off the bottom edge, see "
+                  "[the check's page](https://morrison-lab.github.io/gha/reference/check-pdf-margins.html).", "",
                   "| Page | Edge | Text, up to the edge |", "| --- | --- | --- |"]
     for f in findings[:LISTED]:
         where = f"{code(f.pdf)}, page {f.page}"
