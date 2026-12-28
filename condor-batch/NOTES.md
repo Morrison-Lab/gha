@@ -12,6 +12,7 @@
   so a new package needs no image rebuild before its pull request can pass.
   Rebuild the image when convenient, to save that install on every run.
 - `exclude-nodes` keeps a job off nodes that start jobs and then hang (gha#2312).
-  A node like that has free slots, so it draws jobs, and each one waits there until `wait-minutes`.
+  A node like that has free slots, so it draws jobs, and each one waits there until `wait-minutes`, or until the caller's job timeout when that input is empty.
   A short name such as `c-0-0` is refused, because HTCondor would match it to no node and exclude nothing without a message.
-  A full name with a typo in it still excludes nothing.
+  A partial name such as `c-0-0.cluster` is accepted but excludes nothing, and so is an IP address.
+  Copy the name from the cluster's own output (`condor_status -af Machine`).

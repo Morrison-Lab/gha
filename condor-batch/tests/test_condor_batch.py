@@ -2190,7 +2190,7 @@ def test_a_head_that_reports_too_slowly_keeps_its_place(tmp_path):
     assert "(order: c.example a.example b.example)" in proc.stderr
 
 
-NODES = "c-0-0.cluster.cs.wwu.edu, c-0-1.cluster.cs.wwu.edu\nc-0-2.cluster.cs.wwu.edu\n"
+NODES = "c-0-0.cluster.cs.wwu.edu, c-0-1.cluster.cs.wwu.edu\r\nc-0-2.cluster.cs.wwu.edu\n"
 NOT_NODES = " && ".join(f'Machine != "c-0-{i}.cluster.cs.wwu.edu"' for i in range(3))
 
 
