@@ -1755,6 +1755,7 @@ cookieconsent.run({
   <ul>
   <li><a href="#inputs" id="toc-inputs" class="nav-link active" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
+  <li><a href="#links-to-removed-previews" id="toc-links-to-removed-previews" class="nav-link" data-scroll-target="#links-to-removed-previews">Links to removed previews</a></li>
   <li><a href="#render-only-the-changed-pages" id="toc-render-only-the-changed-pages" class="nav-link" data-scroll-target="#render-only-the-changed-pages">Render only the changed pages</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
   <li><a href="#example" id="toc-example" class="nav-link" data-scroll-target="#example">Example</a></li>
@@ -2049,6 +2050,12 @@ cookieconsent.run({
 <td><code>6500</code></td>
 <td>Fail when the whole <code>gh-pages</code> branch, previews included, is over this many megabytes (gha#2240). <code>0</code> turns the check off. See <a href="../reference/preview-deploy.html#when-the-site-grows-too-large">When the site grows too large</a>.</td>
 </tr>
+<tr class="odd">
+<td><code>preview-redirect</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Give the site a <code>404.html</code> that sends a missing preview page to the main site. See the <a href="#links-to-removed-previews">Links to removed previews</a> section.</td>
+</tr>
 </tbody>
 </table>
 </section>
@@ -2075,6 +2082,11 @@ cookieconsent.run({
 </tr>
 </tbody>
 </table>
+</section>
+<section id="links-to-removed-previews" class="level2">
+<h2 class="anchored" data-anchor-id="links-to-removed-previews">Links to removed previews</h2>
+<p>A pull request’s preview is removed when the pull request closes, and links to it stay in pull requests and issues. The deploy adds a <code>404.html</code> that sends a missing page under <code>pr-preview/pr-N/</code> to the same page on the main site, with the query string and the <code>#anchor</code> kept. A page that the main site lacks too shows “Page not found”.</p>
+<p>A site that renders its own <code>404.html</code> keeps it. The deploy only adds the script to its head, unless the page already mentions <code>pr-preview</code>. Set <code>preview-redirect: false</code> to leave the 404 page alone.</p>
 </section>
 <section id="render-only-the-changed-pages" class="level2">
 <h2 class="anchored" data-anchor-id="render-only-the-changed-pages">Render only the changed pages</h2>
