@@ -2096,7 +2096,7 @@ cookieconsent.run({
 <td><code>prune-unchanged-pages</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Upload only the HTML pages that differ from the published site on <code>deployed-branch</code>, with every non-page file, so each preview holds the pages the PR changes rather than a full copy of the site (gha#2307). A page counts as unchanged after the <code>changed-chapters-normalize-patterns</code> normalization, with the lines of each <code>&lt;style&gt;</code> block sorted; its same-stem siblings that match and its unreferenced <code>&lt;stem&gt;_files/</code> directory go with it, and <code>index.html</code> always stays. The caller’s root <code>404.html</code> must send a missing preview page to the same page on the main site.</td>
+<td>Upload only the HTML pages that differ from the published site on <code>deployed-branch</code>, with every non-page file, so each preview holds the pages the PR changes rather than a full copy of the site (gha#2307). A page counts as unchanged after the <code>changed-chapters-normalize-patterns</code> normalization, with the lines of each <code>&lt;style&gt;</code> block sorted; its same-stem siblings that match and its unreferenced <code>&lt;stem&gt;_files/</code> directory go with it, and <code>index.html</code> always stays. The caller’s root <code>404.html</code> must send a missing preview page to the same page on the main site. The artifact lists the dropped files in <code>meta/dropped-pages.txt</code>, so a check of the preview can tell a page left out on purpose from one that was never rendered.</td>
 </tr>
 <tr class="odd">
 <td><code>prune-keep-pages</code></td>
