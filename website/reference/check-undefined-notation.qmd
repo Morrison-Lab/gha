@@ -231,6 +231,7 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # forms-file: '.github/notation-forms.csv'  # extra forms (id, pattern, name)
       # notation-from: 'Morrison-Lab/mcs Morrison-Lab/mds'  # prerequisite sites whose introductions count
+      #   (a private site there also needs `secrets: WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}` on this job)
       # macros: true                              # report every semantic macro no site introduces
       # paths-ignore: 'chapters/outtakes/**'      # skip known-noisy paths
       # fail: false                               # warn instead of block (defaults to true)
