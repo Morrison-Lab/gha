@@ -26,6 +26,12 @@ in which case a clean verdict is posted as a failed review.
 For a pull request that changes more than five files,
 the prompt also asks for a line on each changed file.
 
+The agent cannot run the repository's checks or see their results.
+So the prompt tells it not to report that a check will warn or fail,
+or that a line lacks the comment that exempts it from a check
+([gha#3113](https://github.com/Morrison-Lab/gha/issues/3113)).
+A bug in a check that the pull request changes is still a finding.
+
 The default caller stub is `workflow_dispatch`-triggered.
 Add a `pull_request` trigger in the caller if you want automatic reviews on
 PR updates.

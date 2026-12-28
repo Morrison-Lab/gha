@@ -26,6 +26,12 @@ The check reads every ``#def-`` div and flags it when
   the test errs toward passing.
   ``<!-- def-lhs-ok: reason -->`` in the div exempts this reason alone.
 
+The left-hand side rule also covers a table's "Definition" or "Formula" column,
+where a cell that is one formula with no relation symbol, such as
+``$\hat{y} - y$``, names no symbol (Ezra, 2026-12-28, Morrison-Lab/sds#802).
+A row passes when another of its cells is only math, since that cell shows the
+symbol, or when the row holds ``<!-- def-lhs-ok: reason -->``.
+
 It also points out a definition that displays no equation at all, because a
 definition is stated both in prose and in a display equation (Ezra, 2026-12-08,
 gha#2346; psw ``chapters/defining-terms.qmd``). This is a warning by default,
@@ -136,6 +142,10 @@ QQUAD_RE = re.compile(r"\\q?quad")
 TEXT_RE = re.compile(r"\\(?:text|textrm|mathrm|operatorname)\{[^{}]*\}")
 LABEL_RE = re.compile(r"\{#eq-[^}]*\}")
 DEFINER_RE = re.compile(r":=|\\eqdef\b|\\coloneqq\b|\\triangleq\b|\\doteq\b")
+# A pipe table's delimiter row, and the headers of a column that states definitions.
+TABLE_RULE_RE = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
+FORMULA_HEADER_RE = re.compile(r"^[*_]*(?:definition|formula)s?[*_]*$", re.IGNORECASE)
+CELL_RE = re.compile(r"(?:\$[^$]*\$|\\.|[^|\\$]|\$)*")
 EQUIV_RE = re.compile(
     r"\b(?:equivalently|in\s+other\s+words|is\s+equivalent\s+to|is\s+the\s+same\s+as|"
     r"also\s+written|which\s+(?:equals|is\s+equal\s+to))\b", re.IGNORECASE)
@@ -334,6 +344,49 @@ def reasons(div: Div) -> List[str]:
     return out
 
 
+def table_cells(row: str) -> List[str]:
+    """The cells of a pipe-table row; a pipe inside math does not end a cell."""
+    row = row.strip().strip("|") if "|" in row else row
+    cells: List[str] = []
+    pos = 0
+    while pos <= len(row):
+        cell = CELL_RE.match(row, pos)
+        assert cell is not None  # the pattern matches the empty string
+        cells.append(cell.group(0).strip())
+        pos = cell.end() + 1
+    return cells
+
+
+def only_math(cell: str) -> Optional[str]:
+    """The math of a cell that holds one formula and nothing else, or None."""
+    found = INLINE_MATH_RE.fullmatch(cell.rstrip(".,;"))
+    return found.group(0)[1:-1] if found else None
+
+
+def table_faults(path: str, lines: List[str]) -> Iterator[Tuple[int, int, Finding]]:
+    """Each table row whose definition is a bare expression, as ``new_faults`` takes it."""
+    columns: List[int] = []
+    shown = visible_lines(lines)
+    for idx, text in enumerate(shown):
+        if "|" not in text:
+            columns = []
+        elif idx + 1 < len(shown) and "|" in shown[idx + 1] and TABLE_RULE_RE.match(shown[idx + 1]):
+            columns = [i for i, cell in enumerate(table_cells(text))
+                       if FORMULA_HEADER_RE.match(cell)]
+        elif columns and not LHS_ALLOW_RE.search(lines[idx]):
+            maths = [only_math(cell) for cell in table_cells(text)]
+            shows_symbol = any(m for i, m in enumerate(maths) if i not in columns)
+            for i in columns:
+                math = maths[i] if i < len(maths) else None
+                if math and not has_lhs(math) and not shows_symbol:
+                    yield idx, idx, Finding(
+                        path, idx + 1,
+                        f"The definition ${math}$ in this table has no left-hand side, so "
+                        f"no symbol names it (heuristic). Write the defined symbol on its "
+                        f"left, as in $\\prederri{{i}} = \\fitted_i - \\outvar_i$, or "
+                        f"add <!-- def-lhs-ok: reason --> to the row.")
+
+
 def new_faults(faults: Iterable[Tuple[int, int, Finding]], lines: List[str],
                touched: Optional[Set[int]],
                carried: Container[str] = ()) -> List[Finding]:
@@ -358,6 +411,7 @@ def carried_over(base: str, globs: List[str], ignores: List["re.Pattern[str]"],
 
 def faults(path: str, lines: List[str]) -> Iterator[Tuple[int, int, Finding]]:
     """Each faulty definition of the file, as ``new_faults`` takes it."""
+    yield from table_faults(path, lines)
     for d in find_divs(lines):
         why = reasons(d)
         if why:
@@ -499,12 +553,14 @@ def main() -> int:
         blocking += blocks
         print(f"::{'error' if blocks else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
-        print("Every touched definition holds only its defining equation.")
+        print("Every touched definition holds only its defining equation, "
+              "with its symbol on the left.")
         return 0
     bare = sum(f.prose_only for f in report.findings)
     more = len(report.findings) - bare
     if more:
-        print(f"\n{more} definition(s) with more than the defining equation.")
+        print(f"\n{more} definition(s) with more than the defining equation, "
+              "or with no left-hand side.")
     if bare:
         print(f"\n{bare} definition(s) with no display equation.")
     return 1 if blocking else 0

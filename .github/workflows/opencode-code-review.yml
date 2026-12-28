@@ -524,6 +524,19 @@ jobs:
 
           - Report bugs, security concerns, performance problems, style
             departures from the surrounding code, and gaps in test coverage.
+          - The repository's automated checks run on this commit by themselves,
+            and you can neither run them nor see their results. Do not report
+            that a check, linter, or gate will warn or fail on this PR. Do not
+            report that a line lacks the comment that exempts it from a check,
+            such as "check-forward-crossrefs: allow", even when similar lines
+            carry one: those comments do not show which lines the check flags.
+            Neither kind of report is a finding, or a reason for
+            REQUEST_CHANGES or NOT_CLEAN. When a line has a fault of its own,
+            report that fault and say who it harms.
+          - These are still findings: a bug in a check or workflow that this PR
+            changes, or in its settings or shared code, including one that
+            breaks another repository that uses it; and a change that turns a
+            check off, or exempts a line from it, for a reason that is untrue.
           EOF
             # Clean reviews of more files often left some of them unnamed (the
             # counts are on gha#2558).
