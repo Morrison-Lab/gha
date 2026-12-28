@@ -267,10 +267,14 @@ grep -q 'marks as generated were replaced by a count' "$prompt" \
 # had passed would fail, or that a line needed a check's allow comment.
 rules="$(tr -s ' \n' ' ' < "$prompt")"
 for rule in \
-  'Do not report that a check, linter, or gate will warn or fail.' \
+  'you can neither run them nor see their results.' \
+  'Do not report that a check, linter, or gate will warn or fail on this PR.' \
   'Do not report that a line lacks the comment that exempts it from a check' \
-  'Neither is a finding or a reason for REQUEST_CHANGES or NOT_CLEAN.' \
-  'A bug in a check that this PR changes is still a finding.'; do
+  'even when similar lines carry one' \
+  'Neither kind of report is a finding, or a reason for REQUEST_CHANGES or NOT_CLEAN.' \
+  'When a line has a fault of its own, report that fault' \
+  'These are still findings: a bug in a check or workflow that this PR changes' \
+  'and a change that turns a check off, or exempts a line from it'; do
   [[ "$rules" == *"$rule"* ]] || { echo "FAIL [prompt]: missing: $rule" >&2; exit 1; }
 done
 if grep -q 'attached as the files' "$prompt"; then
