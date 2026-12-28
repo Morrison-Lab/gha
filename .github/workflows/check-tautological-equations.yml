@@ -56,8 +56,8 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow when an equation's two sides render identically
-          (else non-blocking). Defaults to true.
+          Fail the workflow when an equation's two sides, or two of its
+          symbols, render identically (else non-blocking). Defaults to true.
         type: boolean
         default: true
 

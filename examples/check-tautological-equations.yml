@@ -2,8 +2,9 @@
 # Diff-scoped check: expands the shared macros (the latex-macros submodule's macros.qmd) on each side
 # of an equality in math a PR touches, and fails when both sides render identically, such as
 # `\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy` where `\bform` expands to the right side.
+# It also fails an equation in which two different macros print the same symbol, such as `\Noise` and `\noise`.
 # Blocking by default. Skips with a warning when the macros file is missing.
-# Mark a deliberate reflexivity example with `<!-- check-tautological-equations: allow -->`.
+# Mark a deliberate reflexivity example, or a reuse of a symbol that the text explains, with `<!-- check-tautological-equations: allow -->`.
 # It needs only contents: read, granted on the job.
 name: Check tautological equations
 

@@ -1,0 +1,27 @@
+macros,concept
+\Expp \Ep,expectation operator
+\argmax \am,set of maximizers
+\argmin \amin,set of minimizers
+\eqdef \defeq,definitional equals
+\cd \dpr,multiplication dot
+\ddist \dsim,approximately distributed as
+\range \Range,range of a function
+\reals \bbR,real numbers
+\Nat \bbN,natural numbers
+\f \pdf,density function
+\F \cdf,cumulative distribution function
+\S \surv,survival function
+\Q \quantile,quantile function
+\Varr \Vart,variance operator
+\Biast \biast,bias operator
+\NB \NegBin,negative binomial distribution
+\Normal \dN,normal distribution
+\ph \hp,estimated probability
+\hvar \hvart \varht,estimated variance operator
+\hSE \hSEt,estimated standard error operator
+\hcovt \hCovt,estimated covariance operator
+\hsurv \hSurv,estimated survival function
+\hy \yh \ey \eoutvar,estimated outcome
+\hess \hessm,Hessian of the log-likelihood
+\scorei \scorevi,score vector of one observation
+\vresid \residv,residual vector

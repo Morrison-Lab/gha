@@ -8,3 +8,14 @@
   It takes the same diff model as `check-macro-expansions`, but an equation is reported when a PR adds any of its lines, and it blocks by default (`fail: true`).
   Measured 2026-11-19 over lds, mds, pds, sds, mcs, and psw: 13 hits in about 57,000 equations, four of them notation tautologies and the rest deliberate reflexivity statements that take `<!-- check-tautological-equations: allow -->`.
   Its env vars use the `TE_` prefix.
+- **Same symbol** (gha#3128): the check also flags two argument-free macros of different concepts that print the same symbol in one equation, such as `\Noise` and `\noise` in a pds theorem that printed "Pr(ε ≤ ε)".
+  It lives here, not in a check of its own, because it needs this check's expander and equation reader, and every caller gets it with no new workflow.
+  It expands only the macros that take arguments, so each argument-free macro stays whole and can be named in the message.
+  Two uses match only when the reader sees the same thing: the same accents, subscript, and following parenthesis (`symbol_uses`).
+  Without the subscript, `\machineps_{\text{mach}} / \smallconst` was a false alarm five times in lds.
+  Without the parenthesis, `\haz(t) = \rate` was one twice in pds.
+  An alias, an `\h`/`\e` pair, and a row of `synonyms.csv` name one concept.
+  An alias is not always a synonym (`\crossentropy` is an alias of `\entropy`), and the check misses such a pair on purpose.
+  Add a row to `synonyms.csv` only for macros that name one object.
+  Give two objects two symbols in Morrison-Lab/macros instead.
+  Measured 2026-12-28 with `whole-tree: true` over psw, pds, sds, mds, and lds, with psw's copy of the macros: 5 hits in about 46,000 equations, all `\Noise` beside `\noise` in pds.

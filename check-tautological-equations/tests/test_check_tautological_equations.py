@@ -5,7 +5,7 @@ parameters, nesting), the split into sides (top-level relations only,
 relation macros, alignments and their continuation rows), the normalization
 (spacing, sizing, single-token groups, trailing punctuation), what is skipped
 (code fences and spans, comments, front matter, macro definitions, the allow
-comment), the diff scoping, the missing-macros-file skip, and the defaults
+comment), two macros that print one symbol, the diff scoping, the missing-macros-file skip, and the defaults
 the action, the reusable workflow and the script must agree on.
 
 The script's name has a hyphen, so load it by path.
@@ -274,6 +274,145 @@ def test_main_warns_when_no_base_ref_is_given(repo, monkeypatch, capsys):
     monkeypatch.delenv("TE_WHOLE_TREE", raising=False)
     assert te.main() == 0
     assert "::warning::Skipping" in capsys.readouterr().out
+
+
+# -- two macros that print one symbol ------------------------------------------------
+
+SYMBOL_MACROS = r"""
+\def\noise{\varepsilon}
+\def\Noise{\varepsilon}
+\def\smallconst{\varepsilon}
+\def\err{\noise}
+\def\erate{\hat{\lambda}}
+\def\hrate{\hat\lambda}
+\def\eother{\hat{\mu}}
+\def\hdiff{\hat{\mu}}
+\def\haz{\lambda}
+\def\rate{\lambda}
+\def\Expp{\mathbb{E}}
+\def\Ep{\mathbb{E}}
+\providecommand{\paren}[1]{\mathopen{}\left(#1\right)\mathclose{}}
+\providecommand{\vecf}[1]{\underset{\sim}{#1}}
+\providecommand{\hazf}[1]{\haz\paren{#1}}
+\providecommand{\noisei}{\noise_i}
+\providecommand{\noisefor}[1]{\noise_{#1}}
+"""
+
+
+@pytest.fixture(scope="module")
+def symbol_macros(tmp_path_factory):
+    path = tmp_path_factory.mktemp("s") / "macros.qmd"
+    path.write_text(SYMBOL_MACROS)
+    return te.load_macros([str(path)])
+
+
+def clashing(macros, math, synonyms=None):
+    symbols = te.build_symbols(macros, synonyms)
+    return [names for _, names in te.clashes(math, symbols, macros)]
+
+
+NOISES = ("\\Noise", "\\noise")
+
+
+def test_flags_the_theorem_that_printed_one_epsilon_twice(symbol_macros):
+    # gha#3128: the reader saw Pr(epsilon <= epsilon).
+    assert clashing(symbol_macros, r"\Pr(\Noise \le \noise)") == [NOISES]
+
+
+@pytest.mark.parametrize("math", [
+    r"\hat{\Noise} \le \hat\noise",
+    r"\vecf{\Noise} \le \vecf{\noise}",
+    r"\Noise_i \le {\noise}_{i}",
+    r"\Noise^2 \le \noise",
+    r"\Noise_i^2 \le \noise^3_i",
+    r"\Noise \le \frac{1}{\noise}",
+    r"x_{\Noise} \le \noise",
+    r"\Noise(x) \le \noise\paren{y}",
+    r"\Noise_i \le \noisefor{i}",
+])
+def test_flags_two_uses_that_look_the_same(symbol_macros, math):
+    assert clashing(symbol_macros, math) == [NOISES]
+
+
+@pytest.mark.parametrize("math", [
+    r"\Noise \le \hat{\noise}",
+    r"\Noise \le \vecf{\noise}",
+    r"\hat{\Noise} \le \bar{\noise}",
+    r"\Noise_{\text{mach}} / \noise",
+    r"\Noise_i^2 \le \noise_j^2",
+    r"\haz(t) = \rate",
+    r"\hazf{t} = \rate",
+    r"\Noise \le \Noise",
+    r"\Noise \le \varepsilon",
+])
+def test_passes_two_uses_the_reader_can_tell_apart(symbol_macros, math):
+    assert clashing(symbol_macros, math) == []
+
+
+def test_three_macros_are_one_finding(symbol_macros):
+    assert clashing(symbol_macros, r"\Noise + \noise + \smallconst") == [
+        ("\\Noise", "\\noise", "\\smallconst")]
+
+
+def test_an_alias_names_the_same_concept(symbol_macros):
+    assert clashing(symbol_macros, r"\err = \noise + 1") == []
+    # The alias still clashes with a macro for something else.
+    assert clashing(symbol_macros, r"\err \le \Noise") == [("\\Noise", "\\err")]
+
+
+def test_a_hatted_pair_names_one_estimate(symbol_macros):
+    assert clashing(symbol_macros, r"\hrate - \erate = 0", []) == []
+    # Only the same name after the prefix is a pair.
+    assert clashing(symbol_macros, r"\eother - \hdiff", []) == [("\\eother", "\\hdiff")]
+
+
+def test_the_synonym_table_exempts_its_rows(symbol_macros):
+    math = r"\Expp X = \Ep X"
+    assert clashing(symbol_macros, math) == []
+    assert clashing(symbol_macros, math, []) == [("\\Ep", "\\Expp")]
+
+
+def test_the_table_does_not_join_macros_that_print_different_symbols(symbol_macros):
+    rows = [["\\Noise", "\\rate"], ["\\rate", "\\noise"]]
+    assert clashing(symbol_macros, r"\Noise \le \noise", rows) == [NOISES]
+
+
+def test_every_synonym_row_names_two_macros_once():
+    groups = te.load_synonyms()
+    names = [name for group in groups for name in group]
+    assert all(len(group) > 1 for group in groups)
+    assert all(name.startswith("\\") for name in names)
+    assert len(names) == len(set(names))
+
+
+def test_a_clash_is_reported_on_its_equation_and_can_be_allowed(symbol_macros):
+    lines = ["Text.", "$$", "\\Noise", "\\le \\noise", "$$", "$\\Noise$ and $\\noise$"]
+    (first, last, finding), = te.scan_file(lines, symbol_macros)[0]
+    assert (first, last, finding.macros) == (2, 5, NOISES)
+    message = te.format_message(finding)
+    assert r"\Noise and \noise print the same symbol (\varepsilon)" in message
+    allowed = ["<!-- check-tautological-equations: allow -->", r"$\Noise \le \noise$"]
+    assert te.scan_file(allowed, symbol_macros)[0] == []
+
+
+def test_the_message_leaves_out_a_long_expansion():
+    message = te.format_message(te.Clash(1, "x" * 31, ("\\a", "\\b")))
+    assert r"\a and \b print the same symbol in one" in message
+
+
+def test_main_fails_on_a_clash(tmp_path, monkeypatch, capsys):
+    _git(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "macros.qmd").write_text(SYMBOL_MACROS)
+    (tmp_path / "page.qmd").write_text("$\\Noise \\le \\noise$\n")
+    _git(tmp_path, "add", ".")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TE_WHOLE_TREE", "true")
+    monkeypatch.setenv("TE_MACROS_FILE", "macros.qmd")
+    monkeypatch.delenv("TE_FAIL", raising=False)
+    assert te.main() == 1
+    out = capsys.readouterr().out
+    assert "::error file=page.qmd,line=1::" in out
+    assert "0 tautology finding(s) and 1 same-symbol finding(s)" in out
 
 
 # -- defaults agree ------------------------------------------------------------------------
