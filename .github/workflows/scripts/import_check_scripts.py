@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "check-common"))
+import diffscope  # noqa: E402
 
 
 def check_scripts() -> list[Path]:
@@ -54,8 +56,8 @@ def main() -> int:
         error = import_error(path)
         if error:
             failed += 1
-            print(f"::error file={path.relative_to(ROOT)}::does not import on "
-                  f"Python {version}: {error}")
+            print(f"::error file={diffscope.escape_property(path.relative_to(ROOT))}"
+                  f"::does not import on Python {version}: {error}")
     print(f"{len(paths)} check script(s) read, {failed} do not import on "
           f"Python {version}")
     return 1 if failed or not paths else 0

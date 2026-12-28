@@ -10,7 +10,7 @@ on:
 
 jobs:
   python-3-9:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # the newest image that has Python 3.9
     timeout-minutes: 10
     permissions:
       contents: read
