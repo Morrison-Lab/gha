@@ -15,7 +15,8 @@ This implements part of
 Content paths by default are `chapters/**`, `**/_subfiles/**`,
 `**/*.qmd` and `**/*.Rmd`.
 Infrastructure paths by default are `.github/**`, `tools/**`,
-`scripts/**`, `hooks/**`, `filters/**`, `.claude/**` and `_quarto*.yml`.
+`scripts/**`, `hooks/**`, `filters/**`, `.claude/**`, `_quarto*.yml`,
+and `dependency-graph.js` in any folder, which is a synced copy of a gha file.
 A path in both lists counts as infrastructure.
 Lockfiles, `_freeze/`, `docs/` and `changelog.d/` count as neither.
 

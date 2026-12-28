@@ -29,6 +29,8 @@ DEFAULT_CONTENT = ["chapters/**", "**/_subfiles/**", "**/*.qmd", "**/*.Rmd"]
 DEFAULT_INFRA = [
     ".github/**", "tools/**", "scripts/**", "hooks/**", "filters/**",
     ".claude/**", "_quarto*.yml", "**/_quarto*.yml",
+    # The dependency-graph script, a synced copy that some sites keep in chapters/.
+    "**/dependency-graph.js",
 ]
 # Generated, lock and data paths belong to no concern.
 BUILTIN_IGNORE = [
