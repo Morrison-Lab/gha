@@ -1894,8 +1894,8 @@ cookieconsent.run({
 <tr class="even">
 <td><code>structured-verdict</code></td>
 <td>boolean</td>
-<td><code>false</code></td>
-<td>Also take the verdict as JSON checked against a schema (the Claude Code CLI’s <code>--json-schema</code>), appended to the posted review as its last review-data payload, so the verdict classifier reads a checked value rather than one scraped from prose (gha#2494). The JSON can only tighten the verdict: a structured CLEAN is dropped when the prose does not classify clean. A run with no structured verdict posts its prose review, classified as before; one that runs out of schema retries fails the review.</td>
+<td><code>true</code></td>
+<td>Also take the verdict as JSON checked against a schema (the Claude Code CLI’s <code>--json-schema</code>), appended to the posted review as its last review-data payload, so the verdict classifier reads a checked value rather than one scraped from prose (gha#2494). The JSON can only tighten the verdict: a structured CLEAN is dropped when the prose does not classify clean. A run with no structured verdict posts its prose review, classified as before; one that runs out of schema retries fails the review. In the job log, “Set structured_output with N field(s)” means the run returned one, and “Appended the schema-checked structured_output verdict” means the verdict check used it.</td>
 </tr>
 <tr class="odd">
 <td><code>use-ai-config</code></td>
@@ -2172,7 +2172,7 @@ cookieconsent.run({
 <span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a><span class="co">    #   check-latex-macros: false   # on by default: review math against Morrison-Lab/macros; needs checkout-submodules: true</span></span>
 <span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a><span class="co">    #   report-cost: false          # suppress the dollar-cost comment (default true)</span></span>
 <span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a><span class="co">    #   model: claude-opus-4-8      # override the reviewer's model (default: claude-code-action's own default)</span></span>
-<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   structured-verdict: true    # also take the verdict as schema-checked JSON (gha#2494)</span></span>
+<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a><span class="co">    #   structured-verdict: false   # stop also taking the verdict as schema-checked JSON (gha#2494)</span></span>
 <span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a><span class="co">    #   use-ai-config: false        # skip the Morrison-Lab/ai-config plugin (installed by default)</span></span>
 <span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a><span class="co">    #   use-posit-skills: false     # skip the posit-dev/skills plugin (installed by default)</span></span>
 <span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a><span class="co">    #   plugin-marketplaces: https://github.com/&lt;owner&gt;/&lt;repo&gt;.git   # further plugin sources</span></span>
