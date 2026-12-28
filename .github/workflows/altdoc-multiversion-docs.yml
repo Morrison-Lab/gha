@@ -698,19 +698,34 @@ jobs:
           folder: ${{ env.DOCS_SOURCE_DIR }}/docs
           target-folder: ${{ github.ref_name }}
 
-      - name: Deploy PR Preview
+      # pr-preview-action is kept only for the preview URL and the version
+      # the comment names: `action: none` computes those outputs and pushes
+      # nothing. Its own deploy checks out every file on the preview branch,
+      # which took about 9 minutes on lds (gha#2226), so the push is the
+      # sparse partial clone that preview-deploy.yml uses (gha#2228).
+      - name: Resolve preview URL
         id: preview-step
-        if: github.event_name == 'pull_request' && github.event.action != 'closed'
+        if: github.event_name == 'pull_request'
         uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976  # v1.8.2
         with:
-          source-dir: ${{ env.DOCS_SOURCE_DIR }}/docs
+          pr-number: ${{ github.event.number }}
           preview-branch: ${{ inputs.preview-branch }}
-          action: deploy
           comment: "false"
-          wait-for-pages-deployment: false
+          action: none
+
+      - name: Deploy PR Preview
+        id: preview-push
+        if: github.event_name == 'pull_request' && github.event.action != 'closed'
+        timeout-minutes: 10
+        uses: Morrison-Lab/gha/.github/actions/push-pr-preview@v3
+        with:
+          action: deploy
+          pr-number: ${{ github.event.number }}
+          source-dir: ${{ env.DOCS_SOURCE_DIR }}/docs
+          branch: ${{ inputs.preview-branch }}
 
       - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
-        if: steps.preview-step.outputs.deployment-action == 'deploy'
+        if: steps.preview-push.outcome == 'success'
         with:
           header: pr-preview
           recreate: true
@@ -728,18 +743,19 @@ jobs:
       - name: Remove PR Preview
         id: preview-remove-step
         if: github.event_name == 'pull_request' && github.event.action == 'closed'
-        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976  # v1.8.2
+        timeout-minutes: 10
+        uses: Morrison-Lab/gha/.github/actions/push-pr-preview@v3
         with:
-          preview-branch: ${{ inputs.preview-branch }}
           action: remove
-          comment: "false"
+          pr-number: ${{ github.event.number }}
+          branch: ${{ inputs.preview-branch }}
 
       - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
-        if: steps.preview-remove-step.outputs.deployment-action == 'remove'
+        if: steps.preview-remove-step.outcome == 'success'
         with:
           header: pr-preview
           message: |
-            [PR Preview Action](https://github.com/rossjrw/pr-preview-action) ${{ steps.preview-remove-step.outputs.action-version }}
+            [PR Preview Action](https://github.com/rossjrw/pr-preview-action) ${{ steps.preview-step.outputs.action-version }}
             :---:
             Preview removed because the pull request was closed.
-            ${{ steps.preview-remove-step.outputs.action-start-time }}
+            ${{ steps.preview-step.outputs.action-start-time }}

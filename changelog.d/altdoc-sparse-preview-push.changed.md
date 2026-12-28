@@ -1,0 +1,1 @@
+- `altdoc-multiversion-docs.yml` deploys and removes a PR preview through the new `push-pr-preview` action, a sparse partial clone of `pr-preview/pr-<N>/`, instead of `pr-preview-action`'s checkout of the whole preview branch, which took about 9 minutes on lds ([gha#2228](https://github.com/Morrison-Lab/gha/issues/2228)).

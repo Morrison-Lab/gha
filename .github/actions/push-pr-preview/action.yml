@@ -1,0 +1,42 @@
+name: Push PR preview
+description: >-
+  Deploy a pull request's rendered preview to `pr-preview/pr-<N>/` on the
+  preview branch, or remove it, through a sparse partial clone, so the step's
+  cost follows the size of one preview and not of the whole branch.
+
+inputs:
+  action:
+    description: '`deploy` to publish the preview, `remove` to delete it.'
+    required: true
+  pr-number:
+    description: The pull request's number.
+    required: true
+  source-dir:
+    description: The rendered preview to publish. Required when `action` is `deploy`.
+    required: false
+    default: ''
+  branch:
+    description: The branch previews live on.
+    required: false
+    default: gh-pages
+  token:
+    description: A token that can push to the branch.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy or remove PR preview
+      shell: bash
+      env:
+        ACTION: ${{ inputs.action }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        SOURCE_DIR: ${{ inputs.source-dir }}
+        BRANCH: ${{ inputs.branch }}
+        GH_TOKEN: ${{ inputs.token }}
+        # Ignore the runner user's ~/.gitconfig: on a self-hosted runner a
+        # global commit.gpgsign, excludesFile or extraheader would fail or
+        # change this push. The job's GIT_CONFIG_COUNT settings still apply.
+        GIT_CONFIG_GLOBAL: /dev/null
+      run: bash "${{ github.action_path }}/push-pr-preview.sh"
