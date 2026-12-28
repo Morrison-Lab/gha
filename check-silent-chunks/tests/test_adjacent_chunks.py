@@ -199,11 +199,12 @@ def repo(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_rule_is_off_by_default(repo, monkeypatch, capsys):
+def test_rule_is_on_by_default(repo, monkeypatch, capsys):
     monkeypatch.setenv("CSL_WHOLE_TREE", "true")
     monkeypatch.setenv("CSL_FAIL", "true")
+    monkeypatch.setenv("CSL_ADJACENT_CHUNKS", "false")
     assert csl.main() == 0
-    monkeypatch.setenv("CSL_ADJACENT_CHUNKS", "true")
+    monkeypatch.delenv("CSL_ADJACENT_CHUNKS")
     assert csl.main() == 1
     assert "::error file=page.qmd,line=7::This R chunk directly follows the R " \
         "chunk on line 3." in capsys.readouterr().out
@@ -258,11 +259,11 @@ def test_pair_moved_out_of_an_ignored_page_is_reported(repo):
     assert scan_diff(repo, R + "\n" + R, "new.qmd", ["page.qmd"]) == [("new.qmd", 5)]
 
 
-def test_input_reaches_the_script_and_is_off_everywhere():
+def test_input_reaches_the_script_and_is_on_everywhere():
     action = (_DIR / "action.yml").read_text(encoding="utf-8")
     workflow = (_DIR.parent / ".github" / "workflows"
                 / "check-silent-chunks.yml").read_text(encoding="utf-8")
     assert "CSL_ADJACENT_CHUNKS: ${{ inputs.adjacent-chunks }}" in action
     assert "adjacent-chunks: ${{ inputs.adjacent-chunks }}" in workflow
-    assert "default: 'false'" in action.split("  adjacent-chunks:")[1].split("  fail:")[0]
-    assert "default: false" in workflow.split("      adjacent-chunks:")[1].split("      fail:")[0]
+    assert "default: 'true'" in action.split("  adjacent-chunks:")[1].split("  fail:")[0]
+    assert "default: true" in workflow.split("      adjacent-chunks:")[1].split("      fail:")[0]

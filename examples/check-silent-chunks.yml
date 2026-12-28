@@ -26,5 +26,5 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd *.Rmd'                  # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-      # adjacent-chunks: true                  # also flag neighboring chunks that belong together
+      # adjacent-chunks: false                 # do not flag neighboring chunks that belong together
       # fail: true                             # set true to block (defaults to false)

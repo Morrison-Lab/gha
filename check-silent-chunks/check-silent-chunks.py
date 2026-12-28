@@ -33,7 +33,7 @@ What is not flagged:
 - a chunk with ``<!-- check-silent-chunks: allow: <reason> -->`` on the last
   non-blank line before its fence.  The reason is required.
 
-A second rule, off unless ``CSL_ADJACENT_CHUNKS`` is true, flags two shown
+A second rule, on unless ``CSL_ADJACENT_CHUNKS`` is false, flags two shown
 chunks with nothing between them that belong in one chunk or one language
 tabset (gha#1253).  It reads ``{julia}`` chunks too.  ``adjacent_chunks.py``
 holds it.
@@ -464,7 +464,7 @@ def main() -> int:
         diffscope.split_list(os.environ.get("CSL_PATHS_IGNORE", "")))
     fail = diffscope.env_flag("CSL_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("CSL_WHOLE_TREE", False)
-    adjacent = diffscope.env_flag("CSL_ADJACENT_CHUNKS", False)
+    adjacent = diffscope.env_flag("CSL_ADJACENT_CHUNKS", True)
 
     report = run_check(base_ref, globs, ignores, whole_tree, adjacent)
 

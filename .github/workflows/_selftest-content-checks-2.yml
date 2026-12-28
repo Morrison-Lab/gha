@@ -108,7 +108,7 @@ jobs:
           fail: 'true'
           globs: 'website/reference/*.qmd'
       # Two chunks that each show a result pass the first rule, so only
-      # adjacent-chunks can make the second call below fail.
+      # adjacent-chunks, which is on by default, can make the second call fail.
       - name: Stage one step split into two chunks
         shell: bash
         run: |
@@ -117,20 +117,20 @@ jobs:
           printf '%s\n' '```{r}' 'print(1)' '```' '' '```{r}' 'print(2)' '```' \
             > _ci-csl-pair/page.qmd
           git add -f _ci-csl-pair/page.qmd
-      - name: Check the split step with the default inputs, expecting a pass
+      - name: Check the split step with adjacent-chunks off, expecting a pass
         uses: ./check-silent-chunks
         with:
           whole-tree: 'true'
           globs: '_ci-csl-pair/**'
+          adjacent-chunks: 'false'
           fail: 'true'
-      - name: Check the split step with adjacent-chunks, expecting a failure
+      - name: Check the split step with the default inputs, expecting a failure
         id: csl-pair-expected-failure
         continue-on-error: true
         uses: ./check-silent-chunks
         with:
           whole-tree: 'true'
           globs: '_ci-csl-pair/**'
-          adjacent-chunks: 'true'
           fail: 'true'
       - name: Assert that the split step failed
         shell: bash
@@ -139,7 +139,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$PAIR" != "failure" ]; then
-            echo "::error::expected the adjacent-chunks call to fail, got '$PAIR'"
+            echo "::error::expected the default call to flag the split step, got '$PAIR'"
             exit 1
           fi
       - name: Remove the staged chunks

@@ -30,10 +30,9 @@ These chunks are not flagged:
 - one with no code of its own, such as a chunk with a `file` option
 - a Python chunk that does not parse, such as one with a notebook magic
 
-With `adjacent-chunks: true`,
-the check also reads neighboring chunks,
+The check also reads neighboring chunks,
 which have only blank lines and HTML comments between them.
-It is off by default.
+Set `adjacent-chunks: false` to turn this off.
 psw's rule is to
 [keep each step's code in one chunk](https://morrison-lab.github.io/psw/chapters/teaching-code.html#keep-each-steps-code-in-one-chunk-and-put-parallel-chunks-in-a-language-tabset),
 and to put the R, Python, and Julia versions of a step
@@ -129,7 +128,7 @@ All 30 of those read by hand were true.
 | -------------- | ------- | ------------- | ----------- |
 | `globs`        | string  | `'*.qmd *.Rmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore` | string  | `''`          | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `adjacent-chunks` | boolean | `false`    | Also flag neighboring chunks that belong in one chunk or one language tabset. |
+| `adjacent-chunks` | boolean | `true`     | Also flag neighboring chunks that belong in one chunk or one language tabset. |
 | `fail`         | boolean | `false`       | Fail the workflow on a finding. Leave `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`       | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string | `'3.x'`      | Python version to set up. |
@@ -162,7 +161,7 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd *.Rmd'                  # pathspecs to check (recursive)
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
-      # adjacent-chunks: true                  # also flag neighboring chunks that belong together
+      # adjacent-chunks: false                 # do not flag neighboring chunks that belong together
       # fail: true                             # set true to block (defaults to false)
 ```
 
