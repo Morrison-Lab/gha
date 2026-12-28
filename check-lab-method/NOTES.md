@@ -6,8 +6,11 @@
   It reads `check-common` (diff scoping, includes) beside it, so keep that directory.
   Its env vars use the `CLM_` prefix.
 - **The heading-to-method mapping is a heuristic**, so the check is warn-only by default (`fail: false`) and diff-scoped.
-  Its hit rate over the notes repositories is unmeasured, because the lab pages are private and the session that wrote it could not read them.
-  The measurement is the open step of gha#3079.
+  Measured 2026-12-28 with `CLM_WHOLE_TREE=true` over lds (12 pages, 47 sections) and sds (1 page, 5 sections): two warnings, both wrong, because the exercises used the method under another name (gha#3079).
+  `DEFAULT_TERMS` holds those names, and the same run now gives none, so no real hit has been seen and the default stays warn-only.
+  Add a name there only for a measured wrong warning that any site could meet; a caller adds its own through `terms`.
+- **Callers.**
+  The `content-checks` bundle runs this check, so a repository that calls the bundle needs no caller of its own.
 - **Stem rule.**
   A heading's content words are what is left after `STOPWORDS`.
   A word matches an exercise word that starts the same, after `stem()` drops up to three trailing letters of a word of five or more.

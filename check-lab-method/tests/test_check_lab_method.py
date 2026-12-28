@@ -176,6 +176,25 @@ def test_terms_table_adds_a_name_for_a_heading():
 
 # -- exemptions --------------------------------------------------------------
 
+@pytest.mark.parametrize("heading, exercise", [
+    ("Qualitative predictors", "Lab: a category with three levels"),
+    ("A resampling approach", "Lab: a permutation test for one gene"),
+    ("Principal components", "`prcomp(x)`"),
+])
+def test_built_in_names_for_a_method(heading, exercise):
+    page = f"# {heading}\n\n::: {{#exr-a}}\n\n{exercise}\n\n:::"
+    assert findings_of(page)
+    assert not findings_of(page, clm.parse_terms(clm.DEFAULT_TERMS))
+
+
+@pytest.mark.parametrize("count, words", [
+    (1, "its exercise does not use the method"),
+    (4, "none of its 4 exercises uses the method"),
+])
+def test_message_negates_once(count, words):
+    assert words in clm.format_message(clm.Finding("p.qmd", 1, "p.qmd", "LDA", ["lda"], count))
+
+
 def test_exemption_with_a_reason_on_a_later_line():
     text = ("## Bootstrap\n\n<!-- lab-method-ok: the exercise is in the next lab -->\n"
             "::: {#exr-a}\nPlot it.\n:::\n")
@@ -308,6 +327,18 @@ def test_pages_input_reaches_the_script(repo, monkeypatch, capsys):
     code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
                          CLM_FAIL="true", CLM_PAGES="*-handout.qmd")
     assert code == 0 and "0 lab page(s)" in out
+
+
+def test_built_in_names_reach_main_beside_the_terms_input(repo, monkeypatch, capsys):
+    Path("x-lab.qmd").write_text(
+        "# A resampling approach\n\n::: {#exr-a}\n\nRun a permutation test.\n\n:::\n\n"
+        "# Trees\n\n::: {#exr-b}\n\nCall `rpart()`.\n\n:::\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    env = {"CLM_WHOLE_TREE": "true", "CLM_PAGES": "x-lab.qmd"}
+    _, out = run_main(monkeypatch, capsys, **env)
+    assert "'Trees'" in out and "resampling" not in out
+    _, out = run_main(monkeypatch, capsys, **env, CLM_TERMS="trees: rpart")
+    assert "::warning" not in out
 
 
 def test_stopwords_input_reaches_the_script(repo, monkeypatch, capsys):

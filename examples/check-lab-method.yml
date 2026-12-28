@@ -23,6 +23,6 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # pages: 'chapters/*-lab.qmd'            # pathspecs of the lab pages
       # terms: |                               # other names for a heading's method
-      #   principal component: prcomp, pca
+      #   trees: rpart
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
       # fail: true                             # set true to block (defaults to false)

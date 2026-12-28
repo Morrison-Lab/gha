@@ -50,10 +50,10 @@ Code counts, so `lda(` and `fit_lda` match a heading about LDA.
 
 ## What it gets wrong
 
-The mapping from a heading to a method is a heuristic, with two failure modes:
+The mapping from a heading to a method is a heuristic, which goes wrong in these ways:
 
-- a wrong warning, when a function's name shares no word with the heading,
-  such as `prcomp` under "Principal components";
+- a wrong warning, when the exercises use another name for the method,
+  such as `rpart` under "Trees";
 - a miss, when a heading word is common enough to appear in any exercise;
 - a miss, when a heading sits inside a div that is not an exercise,
   such as `.content-visible`:
@@ -61,8 +61,13 @@ The mapping from a heading to a method is a heuristic, with two failure modes:
 
 Name the method's other words in `terms`,
 one `phrase: term, term` line per heading,
-as in `principal component: prcomp, pca`,
+as in `trees: rpart`,
 to remove the first kind.
+The check already knows the other names of three methods:
+
+- qualitative predictors: category, dummy
+- resampling: permutation, bootstrap, shuffle
+- principal components: `prcomp`, `pca`
 
 A section is exempt when its heading line,
 or one of the three lines after it,
@@ -86,9 +91,11 @@ which lists the sections that miss their method.
 Every run prints how many lab pages, files, and sections it examined.
 
 The check is warn-only by default,
-because the heading-to-method mapping
-has not been measured over the notes repositories
-([#2687](https://github.com/Morrison-Lab/gha/issues/2687)).
+because no real hit has been seen yet.
+A whole-tree run on 2026-12-28 checked 52 lab sections in two notes repositories.
+It gave two warnings, both wrong,
+and the built-in names above now remove both
+([#3079](https://github.com/Morrison-Lab/gha/issues/3079)).
 A warning annotation still fails a repository's annotation gate,
 so set `fail: true` only after a whole-tree run shows the hits are real.
 
@@ -139,7 +146,7 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # pages: 'chapters/*-lab.qmd'            # pathspecs of the lab pages
       # terms: |                               # other names for a heading's method
-      #   principal component: prcomp, pca
+      #   trees: rpart
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
       # fail: true                             # set true to block (defaults to false)
 ```
