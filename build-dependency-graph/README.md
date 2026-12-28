@@ -76,6 +76,7 @@ The single-site tree groups by module and page.
 The graph's `modules` are the sidebar sections of `_quarto-website.yml`, in reading order.
 A page listed beside the sections is a one-page module, titled by its sidebar text or else its page title,
 since a module of one page is linked directly rather than given a section.
+A section with a page of its own (`href:` beside `contents:`) has that page first in its module.
 Reading them needs PyYAML, which the action installs.
 Without it the tree groups by page.
 
