@@ -37,7 +37,8 @@ extract_step 'Compose prompt file' "$tmp/prompt-step.sh"
 # Stub gh: `pr diff --patch` prints DIFF_LINES numbered lines,
 # `pr diff --name-only` prints two paths, and a plain `pr diff` prints a net
 # diff of NET_CONTEXT context lines between one moved line's two sides, then
-# NET_ADDED added lines, or fails when NET_ADDED is unset.
+# NET_ADDED added lines, or fails when NET_ADDED is unset. NET_FILE replaces
+# that net diff, and ATTRS_FILE is the base branch's .gitattributes (gha#3100).
 mkdir "$tmp/bin"
 cat > "$tmp/bin/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -46,7 +47,12 @@ case " $* " in
   *" --patch "*)
     if [[ -n "${PATCH_FILE:-}" ]]; then cat "$PATCH_FILE"; exit; fi
     seq 1 "$DIFF_LINES" | sed 's/^/+line /' ;;
+  " api repos/o/r/pulls/1 --jq .base.sha ") echo basesha ;;
+  *" repos/o/r/contents/.gitattributes?ref=basesha ")
+    [[ -n "${ATTRS_FILE:-}" ]] || { echo "Not Found" >&2; exit 1; }
+    cat "$ATTRS_FILE" ;;
   " pr diff 1 --repo o/r ")
+    if [[ -n "${NET_FILE:-}" ]]; then cat "$NET_FILE"; exit; fi
     [[ -n "${NET_ADDED:-}" ]] || { echo "net diff refused" >&2; exit 1; }
     printf 'diff --git a/a.qmd b/a.qmd\n--- a/a.qmd\n+++ b/a.qmd\n@@ -1 +1 @@\n-moved line\n'
     seq 1 "$NET_CONTEXT" | sed 's/^/ context /'
@@ -130,6 +136,34 @@ check_trim trimmed 1 0 20
   || { echo "FAIL [trimmed]: the headers, the removed line, or the gap mark is gone" >&2; exit 1; }
 NET_ADDED=5000 NET_CONTEXT=20 run_case still-long 5000 2000
 check_case still-long 1
+
+# gha#3100: over the cap, a file that the base branch marks generated keeps its
+# header and a count, and the hand-written files keep every line.
+{
+  printf 'diff --git a/a.qmd b/a.qmd\ndeleted file mode 100644\n--- a/a.qmd\n+++ /dev/null\n@@ -1,900 +0,0 @@\n'
+  seq 1 900 | sed 's/^/-old /'
+  printf 'diff --git a/b.qmd b/b.qmd\n--- a/b.qmd\n+++ b/b.qmd\n@@ -1,2 +1,2 @@\n same\n-was\n+is\n'
+} > "$tmp/generated.patch"
+echo 'a.qmd linguist-generated' > "$tmp/attrs"
+# A mark in the pull request's own checkout does not count.
+mkdir "$tmp/ws-own-mark"
+cp "$tmp/attrs" "$tmp/ws-own-mark/.gitattributes"
+NET_FILE="$tmp/generated.patch" run_case own-mark 5000 2000
+check_case own-mark 1
+NET_FILE="$tmp/generated.patch" ATTRS_FILE="$tmp/attrs" run_case generated 5000 2000
+check_case generated 0
+[[ "$(cat "$tmp/ws-generated/.opencode-review-input/pr.diff")" == \
+   $'diff --git a/a.qmd b/a.qmd\ndeleted file mode 100644\n--- a/a.qmd\n+++ /dev/null\n[generated file: 900 changed lines left out]\ndiff --git a/b.qmd b/b.qmd\n--- a/b.qmd\n+++ b/b.qmd\n@@ -1,2 +1,2 @@\n same\n-was\n+is' ]] \
+  || { echo "FAIL [generated]: the wrong lines were left out" >&2; exit 1; }
+grep -qx 'diff-generated=1' "$tmp/gho-generated.txt" && grep -qx 'diff-generated=0' "$tmp/gho-own-mark.txt" \
+  || { echo "FAIL [generated]: diff-generated is wrong" >&2; exit 1; }
+# Under the cap nothing is left out, and a mark that says false counts as none.
+NET_FILE="$tmp/generated.patch" ATTRS_FILE="$tmp/attrs" run_case generated-fits 10 400000
+grep -qx 'diff-generated=0' "$tmp/gho-generated-fits.txt" \
+  || { echo "FAIL [generated-fits]: a diff that fits was shortened" >&2; exit 1; }
+echo 'a.qmd linguist-generated=false' > "$tmp/attrs-false"
+NET_FILE="$tmp/generated.patch" ATTRS_FILE="$tmp/attrs-false" run_case marked-false 5000 2000
+check_case marked-false 1
 
 # A second run in the same workspace (a re-run on a reused self-hosted
 # checkout) replaces the old input rather than failing on the existing dir.
@@ -217,7 +251,7 @@ write_prompt() {
   GITHUB_WORKSPACE="$tmp/ws-$1" GITHUB_OUTPUT="$tmp/gho-prompt-$1.txt" \
     DIFF_FILE="$tmp/ws-$1/.opencode-review-input/pr.diff" \
     NAMES_FILE="$tmp/ws-$1/.opencode-review-input/changed-files.txt" \
-    REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 DIFF_TRIMMED=1 PROMPT_ADDENDUM='' \
+    REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 DIFF_TRIMMED=1 DIFF_GENERATED=1 PROMPT_ADDENDUM='' \
     HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
     bash "$tmp/prompt-step.sh"
   sed -n 's/^prompt-file=//p' "$tmp/gho-prompt-$1.txt"
@@ -227,6 +261,8 @@ grep -q '^\.opencode-review-input/pr\.diff in the working directory' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not name the diff file" >&2; exit 1; }
 grep -q 'context lines was replaced by one line holding a tilde' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not say the context is gone" >&2; exit 1; }
+grep -q 'marks as generated were replaced by a count' "$prompt" \
+  || { echo "FAIL [prompt]: the prompt does not say generated lines are gone" >&2; exit 1; }
 if grep -q 'attached as the files' "$prompt"; then
   echo "FAIL [prompt]: the prompt speaks of parts for a diff that fits" >&2; exit 1
 fi
