@@ -105,3 +105,50 @@ def test_scan_html_multiline_block_reported_once_with_text():
 def test_scan_html_clean_and_text_message():
     assert ccm.scan_html('<div class="cell-output cell-output-stdout">ok</div>') == []
     assert len(ccm.scan_html("<pre>`stat_bin()` using `bins = 30`.</pre>")) == 1
+
+
+def page(*chunk, opener="```{python}"):
+    return "\n".join(["Some text with _ in it.", "", opener, *chunk, "```", ""])
+
+
+def page_lines(text, added=None):
+    return [n for n, _ in ccm.lint_text(text, added, path="page.qmd")]
+
+
+def test_flags_a_top_level_underscore_in_a_python_chunk():
+    assert page_lines(page("for _ in range(3):", "    x += 1")) == [4]
+    assert page_lines(page("x = 1", "", "_ = ax.plot(x)")) == [6]
+    assert page_lines(page("a, _ = f()")) == [4]
+    assert page_lines(page("if x:", "    for _ in y:", "        pass")) == [5]
+    assert page_lines(page("with f() as _:", "    pass")) == [4]
+
+
+def test_accepts_an_underscore_that_is_not_global():
+    assert page_lines(page("def f():", "    for _ in range(3):", "        pass")) == []
+    assert page_lines(page("x = [0 for _ in range(3)]")) == []
+    assert page_lines(page("f = lambda _: 0")) == []
+    assert page_lines(page("x = _")) == []
+    assert page_lines(page("for _i in range(3):", "    pass")) == []
+
+
+def test_reads_only_python_chunks_that_run():
+    assert page_lines(page("for _ in x:", "    pass", opener="```python")) == []
+    assert page_lines(page("for _ in x:", "    pass", opener="```{julia}")) == []
+    assert page_lines(page("#| eval: false", "for _ in x:", "    pass")) == []
+    assert page_lines(page("%timeit f()", "for _ in x:", "    pass")) == []
+
+
+def test_reads_each_python_chunk_by_itself():
+    two = page("x = (") + page("for _ in range(3):", "    pass")
+    assert page_lines(two) == [9]
+
+
+def test_underscore_is_diff_scoped():
+    text = page("for _ in range(3):", "    x += 1")
+    assert page_lines(text, {4}) == [4]
+    assert page_lines(text, {5}) == []
+
+
+def test_a_page_reports_both_languages_in_order():
+    text = page("_ = 1") + page("geom_smooth()", opener="```{r}")
+    assert page_lines(text) == [4, 9]

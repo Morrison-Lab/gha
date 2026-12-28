@@ -3,7 +3,9 @@ description: >-
   Keeps warnings and non-output messages out of rendered code. The source lint
   flags a `geom_smooth()` or `stat_smooth()` call missing `method` or `formula`,
   and a `geom_histogram()` or `stat_bin()` call with no `bins`, `binwidth` or
-  `breaks`, on a call that spans a line the diff adds. The rendered-output scan
+  `breaks`, on a call that spans a line the diff adds. It also flags a
+  top-level statement of a `{python}` chunk that binds `_`, which makes every
+  later matplotlib call on the page print its value. The rendered-output scan
   flags every Quarto `cell-output-stderr` block (where knitr, reticulate and
   Jupyter put warnings and messages) in the HTML of a rendered site. Warn-only
   by default.
