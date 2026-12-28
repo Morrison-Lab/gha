@@ -12667,7 +12667,7 @@
     "href": "reference/check-python-qmd-chunks.html",
     "title": "check-python-qmd-chunks.yml",
     "section": "",
-    "text": "Diff-scoped check that lints the Python chunks of the .qmd files a pull request changes, with the repository’s Ruff configuration. The lab’s Python style is an amendment of Google’s guide, and its Ruff configuration is python/ruff.toml in Morrison-Lab/psc.\nThe chunks of one .qmd file share a Python session, so the check joins them in document order and lints them together. It reports each finding at its line in the .qmd file. Chunks that sit inside a callout or a list item are dedented first, and a closing fence may be longer than its opener.\nThe check ignores the rules that a chunk of a page cannot satisfy: missing docstrings, imports after code, unsorted imports, a bare expression that shows a value, a trailing semicolon after a plot call, undefined names that an earlier chunk defines, and unused imports. It does not run the formatter.\nWith no base to diff against, the check skips with a warning unless whole-tree is true. It fails on a finding by default.",
+    "text": "Diff-scoped check that lints the Python chunk lines a pull request adds to .qmd files, with Ruff. The rules are the lab’s Python style, an amendment of Google’s guide. The check uses the repository’s own ruff.toml when there is one, and otherwise a copy of python/ruff.toml from Morrison-Lab/psc. A repository that calls content-checks.yml runs this check with no caller of its own.\nThe chunks of one .qmd file share a Python session, so the check joins them in document order and lints them together. It reports each finding at its line in the .qmd file, and only when the pull request added that line, so editing a page does not bring up its older findings. A line that only moved is not new. Chunks that sit inside a callout or a list item are dedented first, and a closing fence may be longer than its opener.\nThe check ignores the rules that a chunk of a page cannot satisfy: missing docstrings, imports after code, unsorted imports, a bare expression that shows a value, a trailing semicolon after a plot call, undefined names that an earlier chunk defines, and unused imports. It also ignores the length of a #| line, since a chunk option such as a caption is not Python. It does not run the formatter.\nWith no base to diff against, the check skips unless whole-tree is true. It fails on a finding by default.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -12679,7 +12679,7 @@
     "href": "reference/check-python-qmd-chunks.html#inputs",
     "title": "check-python-qmd-chunks.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nconfig\nruff.toml\nPath to the Ruff configuration\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\nfail\ntrue\nFail on a finding; false warns\n\n\nwhole-tree\nfalse\nLint every matching file, to measure a corpus\n\n\npython-version\n3.x\nPython version",
+    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nconfig\nruff.toml\nPath to the Ruff configuration; without a ruff.toml, the lab’s is used\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\n(none)\nGlob patterns of files to skip\n\n\nfail\ntrue\nFail on a finding; false warns\n\n\nwhole-tree\nfalse\nLint every matching file, to measure a corpus\n\n\npython-version\n3.x\nPython version",
     "crumbs": [
       "Overview",
       "Reference",
@@ -12691,7 +12691,7 @@
     "href": "reference/check-python-qmd-chunks.html#usage",
     "title": "check-python-qmd-chunks.yml",
     "section": "Usage",
-    "text": "Usage\nCopy examples/check-python-qmd-chunks.yml to .github/workflows/check-python-qmd-chunks.yml, and copy python/ruff.toml from Morrison-Lab/psc to the repository root.",
+    "text": "Usage\nCall content-checks.yml, or copy examples/check-python-qmd-chunks.yml to .github/workflows/check-python-qmd-chunks.yml.\nWriters: to see the findings before a push, run python3 -m pip install ruff, then this check from a gha checkout:\nCPQ_BASE_REF=origin/main python3 ../gha/check-python-qmd-chunks/check-python-qmd-chunks.py\nReviewers: the check cannot tell whether a name says what it holds, or whether a nested call should be split, so read for those yourself.",
     "crumbs": [
       "Overview",
       "Reference",

@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -1746,10 +1781,10 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that lints the Python chunks of the <code>.qmd</code> files a pull request changes, with the repository’s Ruff configuration. The lab’s Python style is an amendment of Google’s guide, and its Ruff configuration is <code>python/ruff.toml</code> in <code>Morrison-Lab/psc</code>.</p>
-<p>The chunks of one <code>.qmd</code> file share a Python session, so the check joins them in document order and lints them together. It reports each finding at its line in the <code>.qmd</code> file. Chunks that sit inside a callout or a list item are dedented first, and a closing fence may be longer than its opener.</p>
-<p>The check ignores the rules that a chunk of a page cannot satisfy: missing docstrings, imports after code, unsorted imports, a bare expression that shows a value, a trailing semicolon after a plot call, undefined names that an earlier chunk defines, and unused imports. It does not run the formatter.</p>
-<p>With no base to diff against, the check skips with a warning unless <code>whole-tree</code> is <code>true</code>. It fails on a finding by default.</p>
+<p>Diff-scoped check that lints the Python chunk lines a pull request adds to <code>.qmd</code> files, with <a href="https://docs.astral.sh/ruff/">Ruff</a>. The rules are <a href="https://morrison-lab.github.io/psc/chapters/python-style.html">the lab’s Python style</a>, an amendment of Google’s guide. The check uses the repository’s own <code>ruff.toml</code> when there is one, and otherwise a copy of <code>python/ruff.toml</code> from <code>Morrison-Lab/psc</code>. A repository that calls <a href="../reference/content-checks.html"><code>content-checks.yml</code></a> runs this check with no caller of its own.</p>
+<p>The chunks of one <code>.qmd</code> file share a Python session, so the check joins them in document order and lints them together. It reports each finding at its line in the <code>.qmd</code> file, and only when the pull request added that line, so editing a page does not bring up its older findings. A line that only moved is not new. Chunks that sit inside a callout or a list item are dedented first, and a closing fence may be longer than its opener.</p>
+<p>The check ignores the rules that a chunk of a page cannot satisfy: missing docstrings, imports after code, unsorted imports, a bare expression that shows a value, a trailing semicolon after a plot call, undefined names that an earlier chunk defines, and unused imports. It also ignores the length of a <code>#|</code> line, since a chunk option such as a caption is not Python. It does not run the formatter.</p>
+<p>With no base to diff against, the check skips unless <code>whole-tree</code> is <code>true</code>. It fails on a finding by default.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
@@ -1769,7 +1804,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>config</code></td>
 <td><code>ruff.toml</code></td>
-<td>Path to the Ruff configuration</td>
+<td>Path to the Ruff configuration; without a <code>ruff.toml</code>, the lab’s is used</td>
 </tr>
 <tr class="even">
 <td><code>globs</code></td>
@@ -1777,16 +1812,21 @@ cookieconsent.run({
 <td>Git pathspecs of tracked files to check (recursive)</td>
 </tr>
 <tr class="odd">
+<td><code>paths-ignore</code></td>
+<td>(none)</td>
+<td>Glob patterns of files to skip</td>
+</tr>
+<tr class="even">
 <td><code>fail</code></td>
 <td><code>true</code></td>
 <td>Fail on a finding; <code>false</code> warns</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Lint every matching file, to measure a corpus</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version</td>
@@ -1796,7 +1836,10 @@ cookieconsent.run({
 </section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
-<p>Copy <code>examples/check-python-qmd-chunks.yml</code> to <code>.github/workflows/check-python-qmd-chunks.yml</code>, and copy <code>python/ruff.toml</code> from <code>Morrison-Lab/psc</code> to the repository root.</p>
+<p>Call <code>content-checks.yml</code>, or copy <code>examples/check-python-qmd-chunks.yml</code> to <code>.github/workflows/check-python-qmd-chunks.yml</code>.</p>
+<p>Writers: to see the findings before a push, run <code>python3 -m pip install ruff</code>, then this check from a gha checkout:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">CPQ_BASE_REF</span><span class="op">=</span>origin/main <span class="ex">python3</span> ../gha/check-python-qmd-chunks/check-python-qmd-chunks.py</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Reviewers: the check cannot tell whether a name says what it holds, or whether a nested call should be split, so read for those yourself.</p>
 
 
 </section>
