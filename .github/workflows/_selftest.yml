@@ -285,6 +285,9 @@ jobs:
       - name: Run with-r-install-lock unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-with-r-install-lock-tests.sh
+      - name: Run use-job-r-library unit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-use-job-r-library-tests.sh
       - name: Run add-code-link-packages unit tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-add-code-link-packages-tests.sh
@@ -867,7 +870,7 @@ jobs:
         run: |
           python3 .github/workflows/scripts/tests/run-check-bibliography-dois-tests.py
           python3 -m pip install --quiet pytest==9.1.1 PyYAML==6.0.3
-          python3 -m pytest .github/workflows/scripts/tests/test_self_hosted_toolchain.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_self_hosted_toolchain.py .github/workflows/scripts/tests/test_r_installs_take_the_lock.py -q
   # check-phi is brand new, so it doesn't exist at the released `@v1` tag the
   # reusable workflow pins yet. Exercise the local composite directly so the
   # selftest covers the actual PR code (and stays green pre-release); consumers
@@ -5463,7 +5466,15 @@ jobs:
         id: install
         uses: ./.github/actions/install-gha-scripts
         with:
-          scripts: 'classify-review-delivery.sh'
+          # The first is in .github/workflows/scripts/, the second in scripts/.
+          scripts: 'classify-review-delivery.sh, with-r-install-lock.sh'
+
+      - name: Assert a script from scripts/ is installed and runs
+        shell: bash
+        env:
+          DIR: ${{ steps.install.outputs.dir }}
+        run: |
+          [ "$("$DIR/with-r-install-lock.sh" echo ran | tail -n 1)" = ran ]
 
       - name: Assert the installed script exists and classifies a marker
         shell: bash

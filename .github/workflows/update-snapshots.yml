@@ -218,20 +218,30 @@ jobs:
           # and every package installed there ("no package called 'pak'").
           echo "RENV_CONFIG_AUTOLOADER_ENABLED=false" >> "$GITHUB_ENV"
 
+      - name: Fetch the R install lock script
+        id: gha-scripts
+        if: steps.toolchain.outputs.preinstalled == 'true'
+        uses: Morrison-Lab/gha/.github/actions/install-gha-scripts@v3
+        with:
+          scripts: with-r-install-lock.sh
+
       - name: Install R dependencies (preinstalled R)
         if: steps.toolchain.outputs.preinstalled == 'true'
         env:
           EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+          GHA_SCRIPTS: ${{ steps.gha-scripts.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           # Keep pak when the runner has it; otherwise remotes::install_deps
           # (Suggests included) into the per-job library from the detect step.
-          # Neither upgrades what is installed: other jobs share the library (gha#2807).
+          # Neither upgrades what is installed: other jobs share the library (gha#2807),
+          # so both wait for the lock unless the library is per-job (gha#1424).
+          locked=(bash "$GHA_SCRIPTS/with-r-install-lock.sh" Rscript)
           if Rscript -e 'quit(status = !requireNamespace("pak", quietly = TRUE))' 2> /dev/null; then
-            Rscript -e 'extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; pak::local_install_dev_deps(upgrade = FALSE, dependencies = TRUE); if (length(extra)) pak::pkg_install(extra)'
+            "${locked[@]}" -e 'extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; pak::local_install_dev_deps(upgrade = FALSE, dependencies = TRUE); if (length(extra)) pak::pkg_install(extra)'
           else
-            Rscript -e 'repos <- "https://cloud.r-project.org"; if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes", repos = repos); extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; remotes::install_deps(dependencies = TRUE, upgrade = "never", repos = repos); if (length(extra)) remotes::install_cran(extra, repos = repos, upgrade = "never")'
+            "${locked[@]}" -e 'repos <- "https://cloud.r-project.org"; if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes", repos = repos); extra <- trimws(strsplit(Sys.getenv("EXTRA_PACKAGES"), "[[:space:],]+")[[1]]); extra <- extra[nzchar(extra)]; remotes::install_deps(dependencies = TRUE, upgrade = "never", repos = repos); if (length(extra)) remotes::install_cran(extra, repos = repos, upgrade = "never")'
           fi
 
       - name: Set up R dependencies
