@@ -577,6 +577,13 @@ runs:
       with:
         no-sudo: ${{ steps.sudo.outputs.none }}
 
+    # setup-renv installs renv without the R install lock, where the runner's
+    # other jobs share the library; this step runs its install first (gha#3110).
+    - name: Install renv under the R install lock
+      if: github.event.action != 'closed' && inputs.use-renv == 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'if (!requireNamespace("renv", quietly = TRUE)) install.packages("renv")'
+
     - name: Restore R dependencies (renv)
       if: github.event.action != 'closed' && inputs.use-renv == 'true'
       uses: r-lib/actions/setup-renv@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
