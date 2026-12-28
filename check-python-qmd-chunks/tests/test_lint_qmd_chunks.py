@@ -124,6 +124,28 @@ class LintQmdChunks(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("ruff check failed", result.stderr)
 
+    def test_a_long_chunk_option_is_not_a_long_line(self):
+        caption = "#| fig-cap: " + "a-long-caption-" * 8
+        result = lint("```{python}\n" + caption + "\nx = 1\n```\n")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        result = lint("```{python}\n# " + caption + "\nx = 1\n```\n")
+        self.assertIn("page.qmd:2: E501", result.stdout)
+
+    def test_an_unreadable_base_is_a_could_not_run_exit(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "page.qmd"
+            path.write_text(BAD, encoding="utf-8")
+            args = ["--config", str(CONFIG), "--base-ref", "no-such-ref", str(path)]
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), *args],
+                cwd=scratch,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("could not diff", result.stderr)
+
     def test_non_python_chunks_are_ignored(self):
         self.assertEqual(lint(R_ONLY).returncode, 0)
 

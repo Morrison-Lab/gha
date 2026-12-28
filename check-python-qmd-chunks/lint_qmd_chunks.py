@@ -6,7 +6,12 @@ into one source file, in document order, and linted together.
 A finding is reported at its line in the `.qmd` file.
 
 Usage:
-    python3 lint_qmd_chunks.py [--config ruff.toml] FILE.qmd ...
+    python3 lint_qmd_chunks.py [--config ruff.toml] [--base-ref REF] FILE.qmd ...
+
+With `--base-ref`, only findings on lines added since that ref are reported,
+so editing a page does not bring up its older findings. A line that only
+moved is not new. The whole file is still linted, so a new line is judged
+with the chunks around it.
 
 Exit status is 1 when any file has a finding.
 Formatting is not checked: `ruff format` deletes the trailing semicolons
@@ -20,6 +25,7 @@ Chunks are lecture snippets, not modules, so these rules are not applied:
 - E703: a trailing semicolon hides a call's return value, as lds requires.
 - F821 and F401: a subfile shares names with the page that includes it,
   and R chunks supply `r`, so a name can be defined or used elsewhere.
+- E501 on a `#|` line: a chunk option, such as a caption, is not Python.
 """
 
 import argparse
@@ -82,7 +88,7 @@ def run_ruff(args):
 
 
 def lint_file(path, config):
-    """Return the findings for one qmd file as printable lines."""
+    """Return (qmd line, message) for each finding in one qmd file."""
     source, line_map = extract_chunks(Path(path).read_text(encoding="utf-8"))
     if not any(line.strip() for line in source.split("\n")):
         return []
@@ -108,25 +114,42 @@ def lint_file(path, config):
             sys.exit(2)
         for finding in json.loads(check.stdout or "[]"):
             row = finding["location"]["row"]
+            option = source.split("\n")[row - 1].lstrip().startswith("#|")
+            if finding["code"] == "E501" and option:
+                continue
             problems.append(
-                f"{path}:{line_map[row - 1]}: {finding['code']} "
-                f"{finding['message']}"
+                (line_map[row - 1], f"{finding['code']} {finding['message']}")
             )
     return problems
+
+
+def added_lines(base_ref, paths):
+    """Return the new line numbers of each path since base_ref."""
+    base = diffscope.current_base(base_ref)
+    options = ["-U0", "--no-color", "--no-ext-diff", "--no-relative"]
+    diff = diffscope.run_git(["diff", *options, base, "--", *paths])
+    if diff is None:
+        sys.stderr.write(f"could not diff against '{base_ref}'\n")
+        sys.exit(2)
+    return diffscope.new_lines(diff)
 
 
 def main():
     """Lint the files named on the command line."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--config", default="ruff.toml")
+    parser.add_argument("--base-ref", default="")
     parser.add_argument("files", nargs="+")
     options = parser.parse_args()
-    problems = []
-    for path in diffscope.refuse_command_names(options.files):
-        problems.extend(lint_file(path, options.config))
-    for problem in problems:
-        print(problem)
-    return 1 if problems else 0
+    paths = diffscope.refuse_command_names(options.files)
+    added = added_lines(options.base_ref, paths) if options.base_ref else None
+    found = False
+    for path in paths:
+        for line, message in lint_file(path, options.config):
+            if added is None or line in added.get(path, ()):
+                print(f"{path}:{line}: {message}")
+                found = True
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

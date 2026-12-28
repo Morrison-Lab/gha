@@ -76,6 +76,38 @@ class ListingTest(unittest.TestCase):
         """The changed-files listing reads every page."""
         self.assert_every_page_is_reported(self.lint(QMD_BASE_REF="HEAD~1"))
 
+    def test_an_older_finding_on_a_changed_page_is_not_reported(self):
+        """Only the finding on a line the last commit adds is reported."""
+        with tempfile.TemporaryDirectory() as repo:
+            page = Path(repo, "page.qmd")
+            git(repo, "init", "-q")
+            page.write_text(BAD, encoding="utf-8")
+            git(repo, "add", ".")
+            git(repo, "commit", "-q", "-m", "base")
+            for added, status in [("y = 1\n", 0), ("f = lambda: 1\n", 1)]:
+                page.write_text(
+                    BAD + "\n```{python}\n" + added + "```\n", encoding="utf-8"
+                )
+                settings = {
+                    "GITHUB_ACTION_PATH": str(ACTION),
+                    "QMD_CONFIG": str(CONFIG),
+                    "QMD_BASE_REF": "HEAD",
+                    "QMD_WHOLE_TREE": "false",
+                    "QMD_GLOBS": "*.qmd",
+                    "QMD_FAIL": "true",
+                }
+                result = subprocess.run(
+                    ["bash", "-c", step_script()],
+                    cwd=repo,
+                    env={**os.environ, **settings},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, status, result.stdout)
+                self.assertNotIn("E711", result.stdout)
+                self.assertEqual("line=8::E731" in result.stdout, status == 1)
+
     def test_no_matching_page(self):
         """An empty listing ends the step without a finding."""
         result = self.lint(QMD_WHOLE_TREE="true", QMD_GLOBS="*.rmd")

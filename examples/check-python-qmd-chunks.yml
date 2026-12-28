@@ -1,6 +1,6 @@
 # Copy to .github/workflows/check-python-qmd-chunks.yml in your repo, and copy
 # python/ruff.toml from Morrison-Lab/psc to the repository root as ruff.toml.
-# Diff-scoped check: lints the Python chunks of the .qmd files a PR changes
+# Diff-scoped check: lints the Python chunk lines a PR adds to .qmd files
 # with the repository's Ruff configuration, and fails on any finding.
 # It needs only contents: read, granted on the job.
 name: Check Python chunks in qmd files
