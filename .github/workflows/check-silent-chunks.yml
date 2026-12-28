@@ -36,9 +36,9 @@ on:
           Also flag two chunks that readers see with nothing between them, when
           they belong together: two chunks of one language that split one step, or
           R, Python, and Julia versions outside a language tabset. Defaults to
-          false.
+          true.
         type: boolean
-        default: false
+        default: true
       fail:
         description: >-
           Fail the workflow on a finding

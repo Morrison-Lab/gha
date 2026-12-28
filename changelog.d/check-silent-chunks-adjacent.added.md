@@ -1,4 +1,4 @@
-- **`check-silent-chunks` can flag neighboring chunks that belong together.**
-  Set `adjacent-chunks: true` to flag two chunks of one language that split one step,
+- **`check-silent-chunks` flags neighboring chunks that belong together.**
+  It flags two chunks of one language that split one step,
   and two chunks in different languages (R, Python, or Julia) outside a language tabset.
-  It is off by default (gha#1253).
+  Set `adjacent-chunks: false` to turn this off (gha#1253, gha#3102).
