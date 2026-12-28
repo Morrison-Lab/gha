@@ -22,7 +22,9 @@ def write_steps(cwd: Path, **env: str) -> subprocess.CompletedProcess[str]:
 def steps(cwd: Path, **env: str) -> list[str]:
     result = write_steps(cwd, SC_CHECK="python3 tools/check.py", **env)
     assert result.returncode == 0, result.stderr
-    return result.stdout.splitlines()
+    lines = result.stdout.splitlines()
+    assert "renv.lock" in lines[0]  # its own tests are in test_renv_line.py
+    return lines[1:]
 
 
 @pytest.fixture

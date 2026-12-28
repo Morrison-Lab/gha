@@ -2,6 +2,7 @@ name: Render and check a student copy on the cluster
 description: >-
   Render the student copy, the answer key and each question alone, then run the check, as ONE HTCondor job
   through condor-batch (which falls back to the runner), with lines from student-copy-render/student_copy_steps.py.
+  The job first installs any package that `renv.lock` lists and the image lacks.
 inputs:
   check:
     description: The check command, one line, run after all the renders.
