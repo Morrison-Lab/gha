@@ -15,7 +15,13 @@
   The head is read with a looser rule (a "denotes" sentence, every macro in a notation div), so a rewording can only hide a removal; an update step such as `\vx \eqdef \vx - g` introduces nothing.
   Measured 2026-12-11 with `whole-tree: true`: 5 uses in pds (the motivating ones) and none in lds, mds, sds, mcs, rme, or psw, so it blocks by default (`fail: true`).
   A mode that treats every semantic macro as a form found 50 macros with no introduction in pds.
-  Most of them are defined on mcs or mds, so that mode waits until the check can read sibling sites.
+  Most of them are defined on mcs or mds, so that mode waited until the check could read sibling sites.
+- `intro-dirs` and `macros` (gha#2419): `intro-dirs` names checkouts of prerequisite sites, whose introductions count here, read with the head's lenient rule; the reusable workflow's `notation-from` clones them, as `check-term-links`'s `terms-from` does.
+  A sibling that introduces a macro also keeps a local removal from being reported.
+  `macros: true` makes every semantic macro a page uses in math a form.
+  A macro and its applied form with a trailing `f` (`\cdf`, `\cdff`) count as one notation, when the symbol's name has three letters or more; `layout-macros.txt` lists the shared macros that spell layout (`\paren`, `\ba`, `\cd`).
+  Measured 2026-12-27 with `whole-tree: true` on pds (6253019), with mcs (3687c48) and mds (f309703) as siblings: 126 distinct macros with no introduction without the siblings, 69 with them (1,462 uses).
+  Most of the 69 are pds's own notation that its definitions show without the forms the check reads (`\Normal`, `\Pois`, `\prob`), so `macros` stays off by default until the introduction rule or those pages change.
   It takes the same diff model as `check-bare-mid`, and its math spans from `check-common/mdmask.py`, so keep `check-common` beside it.
   The allow comment needs a reason: `<!-- check-undefined-notation: allow: <reason> -->`.
   Its reference page holds the writer and reviewer instructions.

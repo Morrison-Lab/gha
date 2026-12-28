@@ -63,6 +63,12 @@ Configuration (environment variables, set by the composite action):
   CUN_WHOLE_TREE     "true" => scan every tracked matching file in full.
   CUN_FORMS_FILE     Extra forms, a CSV with the columns id, pattern, name.
   CUN_NOTATION_FILES Space-separated base-name globs of notation pages.
+  CUN_INTRO_DIRS     Space-separated directories of prerequisite sites (such as
+                     checkouts of mcs and mds). What their pages introduce counts
+                     as introduced here; they are read, never scanned for uses.
+  CUN_MACROS         "true" => every semantic macro used in math is a form too,
+                     not only the forms in the forms files (gha#2419).
+  CUN_MACROS_IGNORE_FILE  More macros that name no notation, one per line.
 """
 
 import csv
@@ -90,6 +96,22 @@ DEFAULT_GLOBS = "*.qmd *.Rmd *.md"
 DEFAULT_NOTATION_FILES = "notation* [!_]*notation* _notation* _sec-notation*"
 _DEFAULT_FAIL = True
 BUNDLED_FORMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forms.csv")
+# Shared macros that spell layout or a plain symbol, not notation a reader must
+# be told about, so macros mode never asks for their introduction.
+BUNDLED_LAYOUT_MACROS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                     "layout-macros.txt")
+
+
+def load_macro_list(paths: List[str]) -> Set[str]:
+    r"""Macro names, one per line with its backslash (``\cd``); ``#`` starts a comment."""
+    found: Set[str] = set()
+    for path in paths:
+        with open(path, encoding="utf-8") as handle:
+            for raw in handle:
+                name = raw.split("#", 1)[0].strip()
+                if name:
+                    found.add(name if name.startswith("\\") else "\\" + name)
+    return found
 
 ALLOW_RE = re.compile(r"<!--\s*check-undefined-notation:\s*allow:\s*\S.*?-->")
 
@@ -141,7 +163,26 @@ displaystyle textstyle scriptstyle begin end tag label nonumber notag
 mathop limits nolimits binom tbinom dbinom overset underset stackrel
 hspace vspace phantom hphantom vphantom color textcolor cancel boxed
 eqdef coloneqq defeq triangleq
+uparrow downarrow updownarrow Uparrow Downarrow longrightarrow longleftarrow
+xrightarrow xleftarrow bigcup bigcap bigoplus bigotimes tprod tsum dprod dsum
+substack not neq ncong nsubseteq aligned gathered cases matrix pmatrix bmatrix
+vmatrix smallmatrix array
 """.split())
+
+
+def family_introduced(macro: str, introduced: Set[str]) -> bool:
+    r"""Whether ``macro``, or the symbol or applied form paired with it, is introduced.
+
+    The lab's macros pair a symbol with the form that applies it to arguments
+    (``\cdf`` and ``\cdff``, ``\Var`` and ``\Varf``), so introducing either
+    introduces both (gha#2419). A symbol of fewer than three letters is left
+    out, so ``\cd`` (a dot) does not introduce ``\cdf``.
+    """
+    if macro in introduced:
+        return True
+    if len(macro) > 3 and macro + "f" in introduced:
+        return True
+    return len(macro) > 4 and macro.endswith("f") and macro[:-1] in introduced
 
 DIV_FENCE_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*$")
 NOTATION_CLASS_RE = re.compile(r"(?:^|[\s{])\.?notation(?:[\s}]|$)")
@@ -371,10 +412,76 @@ def _notation_file(rel: str, patterns: List[str]) -> bool:
     return any(fnmatch.fnmatch(base, pat) for pat in patterns)
 
 
+def _glob_match(rel: str, globs: List[str]) -> bool:
+    """Whether ``rel`` matches a pathspec glob, as git matches one at any depth."""
+    base = os.path.basename(rel)
+    return any(fnmatch.fnmatch(rel, pat) or fnmatch.fnmatch(base, pat) for pat in globs)
+
+
+def _site_files(root: str, globs: List[str]) -> Iterator[Tuple[str, List[str]]]:
+    """``(relative path, lines)`` for each file under a sibling site that the globs match.
+
+    Symlinks to directories are not followed: the notes sites link themselves
+    (``pds -> .``), which would loop.
+    """
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames
+                             if not d.startswith(".") and d not in ("_site", "_freeze"))
+        for name in sorted(filenames):
+            path = os.path.join(dirpath, name)
+            rel = os.path.relpath(path, root)
+            if os.path.islink(path) or not _glob_match(rel, globs):
+                continue
+            try:
+                with open(path, encoding="utf-8", errors="replace") as handle:
+                    yield rel, handle.read().split("\n")
+            except OSError:
+                continue
+
+
+class SiteIntroductions(NamedTuple):
+    forms: Set[str]
+    macros: Set[str]
+
+
+def site_introductions(dirs: List[str], globs: List[str], forms: List[Form],
+                       notation_files: List[str]) -> SiteIntroductions:
+    r"""What the prerequisite sites in ``dirs`` introduce: form ids and macros.
+
+    Read with the head's lenient rule, since nothing there is diffed.
+    """
+    form_ids: Set[str] = set()
+    macros: Set[str] = set()
+    for root in dirs:
+        for rel, lines in _site_files(root, globs):
+            notation_file = _notation_file(rel, notation_files)
+            form_ids.update(use.form for use in scan_file(lines, forms, notation_file)[0]
+                            if use.introduces)
+            macros.update(introduced_macros(lines, notation_file, lenient=True))
+    return SiteIntroductions(form_ids, macros)
+
+
+def used_macros(lines: List[str], notation_file: bool = False) -> Set[str]:
+    """Every semantic macro a file uses in math, TeX's own commands left out."""
+    found: Set[str] = set()
+    for line in _math_lines(lines, notation_file):
+        for start, end in line.spans:
+            found.update(MACRO_RE.findall(line.masked[start:end]))
+    return {macro for macro in found if macro[1:] not in TEX_COMMANDS}
+
+
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool, forms: List[Form],
-              notation_files: List[str]) -> Report:
-    """Scan the added lines since ``base_ref``, or every line when whole-tree."""
+              notation_files: List[str],
+              intro_dirs: Optional[List[str]] = None,
+              all_macros: bool = False,
+              macros_ignore: Optional[Set[str]] = None) -> Report:
+    """Scan the added lines since ``base_ref``, or every line when whole-tree.
+
+    ``intro_dirs`` are prerequisite sites whose introductions count here.
+    ``all_macros`` makes every semantic macro used in math a form (gha#2419),
+    except the layout macros in ``macros_ignore``, which name no notation.
+    """
     tree = diffscope.git_paths(["ls-files", "--", *globs])
     if tree is None:
         return Report([], 0, 0, True)
@@ -406,12 +513,32 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     base_forms: Set[str] = set()
     removed_macros: Set[str] = set()
     files_in_scope = sorted(set(tree) | set(wanted))
+    site = site_introductions(intro_dirs or [], globs, forms, notation_files)
+    if all_macros:
+        # Every macro a scanned file uses that no file here and no
+        # prerequisite site introduces becomes a form of its own.
+        used: Set[str] = set()
+        local: Set[str] = set()
+        for rel in files_in_scope:
+            content = diffscope.read_lines(rel)
+            if content is None:
+                continue
+            notation_file = _notation_file(rel, notation_files)
+            local |= introduced_macros(content, notation_file, lenient=True)
+            if rel in wanted:
+                used |= used_macros(content, notation_file)
+        introduced_here = local | site.macros
+        known = {form.id for form in forms}
+        forms = forms + [macro_form(m) for m in sorted(used - set(macros_ignore or ()))
+                         if not family_introduced(m, introduced_here)
+                         and macro_form(m).id not in known]
     if not whole_tree:
         base_forms, base_macros = _base_introductions(base.strip(), globs, forms,
                                                       notation_files)
         # Judged by the same leading-macro rule as at the base, over the whole
         # tree, since a macro may now be introduced in a file the diff moved it to.
-        removed_macros = set(base_macros)
+        # A prerequisite site that introduces the macro still introduces it.
+        removed_macros = set(base_macros) - site.macros
         for rel in files_in_scope:
             if not removed_macros:
                 break
@@ -419,9 +546,11 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             if content is not None:
                 removed_macros -= introduced_macros(
                     content, _notation_file(rel, notation_files), lenient=True)
-        forms = forms + [macro_form(m) for m in sorted(removed_macros)]
+        known = {form.id for form in forms}
+        forms = forms + [macro_form(m) for m in sorted(removed_macros)
+                         if macro_form(m).id not in known]
 
-    introduced: Set[str] = set()
+    introduced: Set[str] = set(site.forms) | {macro_form(m).id for m in site.macros}
     by_file: Dict[str, List[Use]] = {}
     for rel in files_in_scope:
         content = diffscope.read_lines(rel)
@@ -492,7 +621,23 @@ def main() -> int:
     forms = load_forms(form_files)
     by_id = {form.id: form for form in forms}
 
-    report = run_check(base_ref, globs, ignores, whole_tree, forms, notation_files)
+    intro_dirs = os.environ.get("CUN_INTRO_DIRS", "").split()
+    missing = [d for d in intro_dirs if not os.path.isdir(d)]
+    if missing:
+        print(f"::error::intro-dirs names no directory: {' '.join(missing)}.")
+        return 2
+    all_macros = diffscope.env_flag("CUN_MACROS", False)
+    ignore_files = [BUNDLED_LAYOUT_MACROS]
+    extra_ignore = os.environ.get("CUN_MACROS_IGNORE_FILE", "").strip()
+    if extra_ignore:
+        if not os.path.isfile(extra_ignore):
+            print(f"::error::macros-ignore-file '{extra_ignore}' does not exist.")
+            return 2
+        ignore_files.append(extra_ignore)
+    macros_ignore = load_macro_list(ignore_files)
+
+    report = run_check(base_ref, globs, ignores, whole_tree, forms, notation_files,
+                       intro_dirs, all_macros, macros_ignore)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"

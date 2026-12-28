@@ -446,3 +446,93 @@ def test_moving_a_sentence_out_of_a_remark_removes_no_introduction(defined):
     git(defined, "commit", "-qm", "split")
     result = run(defined, {"CUN_BASE_REF": "main"})
     assert result.returncode == 0, result.stdout
+
+
+# Macros mode and prerequisite sites (gha#2419).
+@pytest.fixture
+def sibling(tmp_path):
+    site = tmp_path / "mcs"
+    (site / "_subfiles").mkdir(parents=True)
+    (site / "_subfiles" / "_def-sets.qmd").write_text(
+        "::: {#def-set}\n$$\\set{a, b} \\eqdef \\cb{a, b}$$\n:::\n"
+        "Let $\\Pr(X \\in dx)$ denote a small interval.\n")
+    # A self-link, as the notes sites have, must not loop the walk.
+    os.symlink(".", site / "mcs")
+    return site
+
+
+@pytest.fixture
+def uses_macros(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+    git(work, "config", "user.name", "t")
+    git(work, "config", "user.email", "t@example.invalid")  # phi-allow
+    (work / "a.qmd").write_text("Base.\n")
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "base")
+    git(work, "switch", "-q", "-c", "topic")
+    (work / "a.qmd").write_text(
+        "Base.\nTake $\\set{1, 2}$ and $\\paren{x + 1} \\cd y$.\n"
+        "Here $\\Normal(0, 1)$ and $\\cdff{t}$.\n"
+        "::: {#def-cdf}\n$$\\cdf \\eqdef t \\mapsto \\Pr(X \\le t)$$\n:::\n")
+    git(work, "commit", "-qam", "edit")
+    return work
+
+
+def test_macros_mode_off_by_default(uses_macros):
+    result = run(uses_macros, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
+
+
+def test_macros_mode_reports_unintroduced_macros(uses_macros):
+    result = run(uses_macros, {"CUN_BASE_REF": "main", "CUN_MACROS": "true"})
+    assert result.returncode == 1, result.stdout
+    assert "the macro \\Normal" in result.stdout
+    assert "the macro \\set" in result.stdout
+    # Layout macros name no notation, and \cdff is the applied form of the
+    # \cdf this page introduces.
+    for quiet in ("\\paren", "\\cd ", "\\cdff", "\\Pr", "\\mapsto"):
+        assert f"the macro {quiet}" not in result.stdout
+
+
+def test_intro_dirs_count_a_sibling_introduction(uses_macros, sibling):
+    result = run(uses_macros, {"CUN_BASE_REF": "main", "CUN_MACROS": "true",
+                               "CUN_INTRO_DIRS": str(sibling)})
+    assert "the macro \\set" not in result.stdout
+    assert "the macro \\Normal" in result.stdout
+
+
+def test_macros_ignore_file(uses_macros, tmp_path):
+    ignore = tmp_path / "ignore.txt"
+    ignore.write_text("# local layout\n\\Normal\nset\n")
+    result = run(uses_macros, {"CUN_BASE_REF": "main", "CUN_MACROS": "true",
+                               "CUN_MACROS_IGNORE_FILE": str(ignore)})
+    assert result.returncode == 0, result.stdout
+
+
+def test_missing_intro_dir_is_an_error(uses_macros, tmp_path):
+    result = run(uses_macros, {"CUN_BASE_REF": "main",
+                               "CUN_INTRO_DIRS": str(tmp_path / "nowhere")})
+    assert result.returncode == 2
+    assert "intro-dirs names no directory" in result.stdout
+
+
+def test_sibling_keeps_a_removed_introduction(defined, sibling):
+    (sibling / "_subfiles" / "_def-nat.qmd").write_text(
+        "::: {#def-natural-numbers}\n$$\\Nat \\eqdef \\cb{0, 1, 2, \\ldots}$$\n:::\n")
+    (defined / "defs.qmd").write_text("Let $\\Pr(X \\in dx)$ denote a small interval.\n")
+    git(defined, "commit", "-qam", "drop def")
+    result = run(defined, {"CUN_BASE_REF": "main", "CUN_INTRO_DIRS": str(sibling)})
+    assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.parametrize("macro, introduced, expected", [
+    ("\\cdff", {"\\cdf"}, True),
+    ("\\cdf", {"\\cdff"}, True),
+    ("\\Varf", {"\\Var"}, True),
+    ("\\cdf", {"\\cd"}, False),   # \cdf is not the applied form of \cd
+    ("\\Normal", set(), False),
+])
+def test_family_introduced(macro, introduced, expected):
+    assert cun.family_introduced(macro, introduced) is expected
