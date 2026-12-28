@@ -230,6 +230,13 @@ A first attempt whose event is lost, or whose gate fails,
 is left to the scheduled backfill.
 It never fails the gate that called it.
 
+When only the failed jobs are re-run, GitHub copies the other jobs
+into the new attempt without their annotations.
+The gate then reads the annotations of the job each copy came from,
+so a re-run does not clear a warning in a job that passed
+([gha#3126](https://github.com/Morrison-Lab/gha/issues/3126)).
+To clear it, fix its cause, or re-run all jobs.
+
 A re-run can bring back an old red check for a few minutes.
 GitHub puts the gate's check run in the check suite
 of one of the commit's workflow runs,

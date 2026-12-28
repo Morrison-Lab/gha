@@ -264,25 +264,37 @@ JOB_URL_RE = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 
 
 def annotation_counts(base, repo, token, sha):
-    """Check runs on the commit: (id -> annotation count, (run id, name) -> newest id).
+    """Check runs on the commit: (id -> annotation count, (run id, name) -> newest id, copy -> original).
 
     The second map names the newest check run of each job of each workflow run.
     A job of an earlier attempt has a lower id than its re-run, so it is
     superseded and its annotations describe an attempt that no longer counts
     (gha#1722).
+
+    A job that did not run again is copied into the new attempt with its start
+    time but without its annotations (gha#3126). The third map gives the check
+    run that holds them, and the copy takes its count.
     """
-    url = f"{base}/repos/{repo}/commits/{sha}/check-runs?filter=latest"
-    counts, newest = {}, {}
+    url = f"{base}/repos/{repo}/commits/{sha}/check-runs?filter=all"
+    counts, newest, started, originals = {}, {}, {}, {}
     for c in paged(url, token, "check_runs"):
         counts[c["id"]] = (c.get("output") or {}).get("annotations_count", 1)
         m = JOB_URL_RE.search(c.get("details_url") or "")
         if m and c.get("name"):
             key = (int(m.group(1)), c["name"])
             newest[key] = max(newest.get(key, 0), c["id"])
-    return counts, newest
+            if c.get("started_at"):
+                started.setdefault((*key, c["started_at"]), []).append(c["id"])
+    for ids in started.values():
+        held = [i for i in ids if counts[i]]
+        copy = max(ids)
+        if held and not counts[copy]:
+            originals[copy] = max(held)
+            counts[copy] = counts[max(held)]
+    return counts, newest, originals
 
 
-def gate_jobs(base, repo, token, run_id, attempt, own_job, gate, counts, newest=None):
+def gate_jobs(base, repo, token, run_id, attempt, own_job, gate, counts, newest=None, originals=None):
     """Annotations of every job in one run attempt: (annotations, jobs checked)."""
     annotations, checked = [], 0
     jobs_url = f"{base}/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs"
@@ -294,9 +306,10 @@ def gate_jobs(base, repo, token, run_id, attempt, own_job, gate, counts, newest=
         checked += 1
         if counts.get(job["id"], 1) == 0:
             continue
-        url = f"{base}/repos/{repo}/check-runs/{job['id']}/annotations"
+        holder = (originals or {}).get(job["id"], job["id"])
+        url = f"{base}/repos/{repo}/check-runs/{holder}/annotations"
         for ann in paged(url, token):
-            ann.setdefault("check_run_id", job["id"])
+            ann.setdefault("check_run_id", holder)
             annotations.append((job["name"], ann))
     return annotations, checked
 
@@ -441,10 +454,10 @@ def gate_commit(settings, head_sha, trigger_id="", trigger_attempt=""):
         return 0
     targets = gate_targets(runs, own, trigger_id, trigger_attempt)
     targets = current_attempts(base, repo, token, targets)
-    counts, newest = annotation_counts(base, repo, token, head_sha)
+    counts, newest, originals = annotation_counts(base, repo, token, head_sha)
     annotations, checked = [], 0
     for target_id, target_attempt in targets:
-        found, n = gate_jobs(base, repo, token, target_id, target_attempt, "", settings["gate"], counts, newest)
+        found, n = gate_jobs(base, repo, token, target_id, target_attempt, "", settings["gate"], counts, newest, originals)
         annotations += found
         checked += n
     return report(settings, head_sha, targets, annotations, checked, True)

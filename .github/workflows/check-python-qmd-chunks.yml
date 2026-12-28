@@ -15,19 +15,25 @@ on:
         type: string
         default: '3.x'
       config:
-        description: Path to the Ruff configuration file.
+        description: Path to the Ruff configuration file; without a `ruff.toml`, the lab's is used.
         type: string
         default: 'ruff.toml'
       whole-tree:
         description: >-
-          Check every tracked file the globs match, instead of only the files
-          a pull request changes.
+          Report every finding in the tracked files the globs match, instead of
+          only those on lines a pull request adds.
         type: boolean
         default: false
       globs:
         description: Space-separated git pathspecs of tracked files to check.
         type: string
         default: '*.qmd'
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) of files to
+          skip. Supports `*`, `?`, and recursive `**`.
+        type: string
+        default: ''
       fail:
         description: Fail the workflow when a chunk has a finding (else warn only).
         type: boolean
@@ -53,6 +59,7 @@ jobs:
           config: ${{ inputs.config }}
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base
           # tip it was built on (gha#1007).
