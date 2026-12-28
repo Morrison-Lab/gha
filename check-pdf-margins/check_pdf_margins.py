@@ -45,6 +45,8 @@ import pikepdf  # noqa: E402
 MARKER = "<!-- check-pdf-margins -->"
 WORD = re.compile(r'<word xMin="([-\d.]+)" yMin="([-\d.]+)" xMax="([-\d.]+)" yMax="([-\d.]+)">(.*?)</word>')
 CAPTION = re.compile(r"\W*(?:Figure|Table)\s+[\d.]+:")
+# A chunk's own figure, which knitr leaves beside the handout that prints it. It has no margins.
+CHUNK_FIGURE = re.compile(r"(?:^|/)[^/]+_files/figure-[^/]+/")
 SAME_LINE = 3.0  # points between the middles of two words on one line
 ROOM = 3000.0  # points added around each page, so that text off the page is read too
 SHOWN = 60  # characters of a line that a finding quotes
@@ -243,7 +245,8 @@ def check() -> int:
     baseline = directory("PDFM_BASELINE_DIR") if os.environ.get("PDFM_BASELINE_DIR") else None
     side, bottom = points("PDFM_SIDE", "18"), points("PDFM_BOTTOM", "4")
     globs = (os.environ.get("PDFM_FILES") or "**/*.pdf").split()
-    names = sorted({p.relative_to(site).as_posix() for g in globs for p in site.glob(g) if p.is_file()})
+    matched = {p.relative_to(site).as_posix() for g in globs for p in site.glob(g) if p.is_file()}
+    names = sorted(n for n in matched if not CHUNK_FIGURE.search(n))
     diffscope.refuse_command_names(names)
 
     current, unread = measure(site, names, side, bottom)

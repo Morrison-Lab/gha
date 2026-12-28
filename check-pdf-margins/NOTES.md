@@ -9,6 +9,8 @@
   Poppler has no option for this.
 - When a page has text wholly below it, all the text at and below its bottom edge is one finding, named by a caption when there is one,
   because a figure that runs off the page can put dozens of lines there.
+- A PDF under `<page>_files/figure-<format>/` is skipped.
+  knitr leaves each vector figure there, its labels end at its edge, and 15 of them were reported on pds#733.
 - The page's size comes from pikepdf, because `pdftotext -bbox` turns the words of a rotated page but prints its size unturned.
 - The limits were measured on 65 published handouts of eight sites on 2026-12-27.
   Every line that ended within 18 points of a side was cut off, so `side-margin` is 18.
