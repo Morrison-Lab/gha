@@ -272,9 +272,10 @@ for rule in \
   'Do not report that a line lacks the comment that exempts it from a check' \
   'even when similar lines carry one' \
   'Neither kind of report is a finding, or a reason for REQUEST_CHANGES or NOT_CLEAN.' \
-  'When a line has a fault of its own, report that fault' \
-  'These are still findings: a bug in a check or workflow that this PR changes' \
-  'and a change that turns a check off, or exempts a line from it'; do
+  'When a line has a fault of its own, report that fault and say who it harms.' \
+  'These are still findings: a bug in a check or workflow that this PR changes,' \
+  'or in its settings or shared code, including one that breaks another repository that uses it;' \
+  'and a change that turns a check off, or exempts a line from it, for a reason that is untrue.'; do
   [[ "$rules" == *"$rule"* ]] || { echo "FAIL [prompt]: missing: $rule" >&2; exit 1; }
 done
 if grep -q 'attached as the files' "$prompt"; then
