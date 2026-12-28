@@ -8,9 +8,10 @@ description: >-
   `\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy` where `\bform`
   expands to the right side. It also flags an equation that writes two
   different argument-free macros that print the same symbol, such as `\Noise`
-  and `\noise`, with the same accents, primes and scripts; macros that name one
-  concept (an alias, or a row of `synonyms.csv`) are exempt. Spacing, sizing, `\tag`, `\label`, a group
-  around one token and trailing punctuation are ignored. Skips code fences
+  and `\noise`, with the same accents, primes and scripts, both or neither
+  before an opening parenthesis; macros that name one concept (an alias, or
+  a row of `synonyms.csv`) are exempt.
+  Spacing, sizing, `\tag`, `\label`, a group around one token and trailing punctuation are ignored. Skips code fences
   and spans, HTML comments, front matter, math that defines a macro, and an
   equation carrying, or following,
   `<!-- check-tautological-equations: allow -->`. An equation is checked when

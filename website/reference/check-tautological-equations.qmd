@@ -110,6 +110,8 @@ Every run prints how many lines, equations, files, and macros it examined.
 - Two objects that share a symbol are missed when one macro is an alias
   of the other, when one is written as a plain letter,
   or when they are in different equations.
+- A script after a closing parenthesis is not read,
+  so `(\Noise)_i \le (\noise)_j` is reported.
 - A number times a parenthesis, such as `\rate (t - s)`,
   reads as a function of `t - s`,
   so its symbol is not compared with one that no parenthesis follows.

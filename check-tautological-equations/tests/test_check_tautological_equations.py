@@ -293,6 +293,7 @@ SYMBOL_MACROS = r"""
 \def\Ep{\mathbb{E}}
 \providecommand{\paren}[1]{\mathopen{}\left(#1\right)\mathclose{}}
 \providecommand{\vecf}[1]{\underset{\sim}{#1}}
+\providecommand{\smean}[1]{{\bar{#1}}}
 \providecommand{\hazf}[1]{\haz\paren{#1}}
 \providecommand{\noisei}{\noise_i}
 \providecommand{\noisefor}[1]{\noise_{#1}}
@@ -333,6 +334,8 @@ def test_flags_the_theorem_that_printed_one_epsilon_twice(symbol_macros):
     r"\Noise'_i \le \noise_i'",
     r"\Noise^\top \noise",
     r"\hat{x}_{\Noise} \le \noise",
+    r"{\Noise + 1} \le \noise",
+    r"\smean{\Noise}_i \le \smean{\noise}_i",
 ])
 def test_flags_two_uses_that_look_the_same(symbol_macros, math):
     assert clashing(symbol_macros, math) == [NOISES]
@@ -347,6 +350,9 @@ def test_flags_two_uses_that_look_the_same(symbol_macros, math):
     r"\hat{\Noise}_i \le \hat{\noise}_j",
     r"\vecf{\Noise}_i \le \vecf{\noise}_j",
     r"\Noise'_i \le \noise'_j",
+    r"{\hat{\Noise}}_i \le {\hat{\noise}}_j",
+    r"\smean{\Noise}_i \le \smean{\noise}_j",
+    r"{\hat{\haz}}(t) = \hat{\rate}",
     r"\Noise' \le \noise",
     r"\Noise^* \le \noise",
     r"\Noise^{(1)} \le \noise^{(2)}",

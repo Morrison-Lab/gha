@@ -592,6 +592,12 @@ def symbol_uses(toks: List[str], symbols: Symbols, macros: Dict[str, Macro],
             after, i = _marks_after(toks, i, macros)
             mark = tok + " " + (normalize(over or [], macros) or "") + after
             uses += symbol_uses(base or [], symbols, macros, accents + (mark,))
+        elif tok == "{":
+            # Marks after the brace, as in \bar's {\bar{x}}_i, sit on the group.
+            arg, i = read_group(toks, i)
+            after, i = _marks_after(toks, i, macros)
+            uses += symbol_uses(arg or [], symbols, macros,
+                                accents + (after,) if after else accents)
         elif tok in symbols.printed:
             after, _ = _marks_after(toks, i + 1, macros)
             uses.append((tok, (accents, symbols.printed[tok], after)))
