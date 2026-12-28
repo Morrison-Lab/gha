@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Run the preview push script against a local bare repository: the
-`push-pr-preview` action's script, and preview-deploy.yml's "Deploy or remove
-PR preview" step, which holds a copy of it until it can call the action
-(gha#2228).
+"""Run the `push-pr-preview` action's script against a local bare repository.
 
 A deploy once hung until the step limit with nothing in its log, so nobody
 could tell which command hung (gha#2554). These cases check that each phase
@@ -22,15 +19,7 @@ import subprocess
 import sys
 import tempfile
 
-try:
-    import yaml
-except ImportError:
-    print("::error::PyYAML is required to run these tests.", file=sys.stderr)
-    sys.exit(1)
-
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
-WORKFLOW = REPO_ROOT / ".github" / "workflows" / "preview-deploy.yml"
-STEP_NAME = "Deploy or remove PR preview"
 ACTION_SCRIPT = REPO_ROOT / ".github" / "actions" / "push-pr-preview" / "push-pr-preview.sh"
 PHASE = re.compile(r"^\[\d\d:\d\d:\d\dZ\] (.*)$", re.M)
 
@@ -49,14 +38,6 @@ fi
 
 def action_script() -> str:
     return ACTION_SCRIPT.read_text(encoding="utf-8")
-
-
-def step_script() -> str:
-    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    for step in doc["jobs"]["deploy"]["steps"]:
-        if step.get("name") == STEP_NAME:
-            return step["run"]
-    raise SystemExit(f"::error::No step named {STEP_NAME!r} in {WORKFLOW}")
 
 
 def git(*args: str, cwd: pathlib.Path) -> str:
@@ -231,7 +212,6 @@ def main() -> int:
     check(action_script())
     check_other_branch(action_script())
     check_relative_source(action_script())
-    check(step_script())
     if FAILURES:
         print(f"::error::{len(FAILURES)} preview-deploy push check(s) failed.")
         return 1

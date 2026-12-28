@@ -17,6 +17,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOWS = ROOT / ".github/workflows"
+PUSH_PREVIEW = ROOT / ".github/actions/push-pr-preview/push-pr-preview.sh"
 ENV = {
     **os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull,
     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",  # phi-allow
@@ -253,7 +254,7 @@ def case_a_snapshot_directory_that_is_a_repository(tmp):
 
 
 def case_preview_deploy(tmp):
-    script = step(WORKFLOWS / "preview-deploy.yml", "Deploy or remove PR preview")
+    script = PUSH_PREVIEW.read_text()
     script = cut(script, '            if [ -e "$target" ]'.lstrip(), "if git diff --cached --quiet")
     for number, attributes in enumerate(("* text eol=crlf\n", "a* working-tree-encoding=UTF-16\n")):
         top = repo(tmp / str(number), {"index.html": "a\n"})
@@ -353,7 +354,7 @@ def case_stable_source_checkout(tmp):
 
 
 def case_preview_push(tmp):
-    script = step(WORKFLOWS / "preview-deploy.yml", "Deploy or remove PR preview")
+    script = PUSH_PREVIEW.read_text()
     script = cut(script, "pushed=true\n", "# Retry only when")
     for refused in (False, True):
         top = repo(tmp / str(refused), {"a.txt": "a\n"})
@@ -363,7 +364,8 @@ def case_preview_push(tmp):
         path.parent.mkdir(exist_ok=True)
         path.write_text(f"#!/bin/sh\necho '{NAME}'\nexit {int(refused)}\n")
         path.chmod(0o755)
-        log, ran = execute(top, script + "\necho REFUSED\n", strict=True, push_log=str(tmp / "log"), attempt="1")
+        log, ran = execute(top, script + "\necho REFUSED\n", strict=True, push_log=str(tmp / "log"), attempt="1",
+                           BRANCH="gh-pages")
         assert "INJECTED" in log and ran == [], f"GitHub would run {len(ran)} line(s)"
         assert "INJECTED" in (tmp / "log").read_text(), "the retry test reads this file"
         assert ("REFUSED" in log) == refused and ("Pushed " in log) != refused

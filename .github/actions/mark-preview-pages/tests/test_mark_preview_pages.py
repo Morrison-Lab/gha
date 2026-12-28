@@ -107,7 +107,7 @@ class MarkPreviewPages(unittest.TestCase):
         mark = uses.index("Morrison-Lab/gha/.github/actions/mark-preview-pages@v3")
         push = next(i for i, step in enumerate(steps) if step.get("id") == "push")
         self.assertLess(mark, push)
-        self.assertEqual(steps[mark]["with"]["site-dir"], steps[push]["env"]["SOURCE_DIR"])
+        self.assertEqual(steps[mark]["with"]["site-dir"], steps[push]["with"]["source-dir"])
         self.assertEqual(steps[mark]["if"], "steps.meta.outputs.action == 'deploy'")
 
 

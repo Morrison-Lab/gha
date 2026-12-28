@@ -1,8 +1,7 @@
 # `push-pr-preview`
 
 Deploys or removes one pull request's preview on the preview branch.
-`altdoc-multiversion-docs.yml` calls it,
-and `preview-deploy.yml` holds the same script inline until it can call this action (gha#2228).
+`altdoc-multiversion-docs.yml` and `preview-deploy.yml` call it (gha#2228).
 
 - **It is a sparse partial clone, not pr-preview-action's checkout.**
   The action's deploy checks out every file on the branch,
@@ -19,5 +18,5 @@ and `preview-deploy.yml` holds the same script inline until it can call this act
 
 ## Tests
 
-`python3 .github/workflows/scripts/tests/run-preview-deploy-push-tests.py` runs the script against a local bare repository,
-and runs `preview-deploy.yml`'s inline copy the same way until that copy is replaced.
+`python3 .github/workflows/scripts/tests/run-preview-deploy-push-tests.py` runs the script against a local bare repository.
+`run-commit-output-tests.py` also runs two excerpts of it against file names that hold workflow commands.
