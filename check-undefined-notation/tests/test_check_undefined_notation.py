@@ -247,6 +247,10 @@ def test_introduced_macros(text, macros):
     (r"Let $\Nat$ denote $\cb{0}$.", {r"\Nat"}),
     (r"Here $\vx \in \Nat^n$ denotes a vector.", {r"\vx"}),
     ("::: {.notation}\n- $n \\in \\Nat$: a count\n:::", {r"\Nat"}),
+    # gha#2419: a plain letter opens the span, so its first semantic macro counts.
+    (r'distributed (shorthand: "$X_i\ \iid$")', {r"\iid"}),
+    (r"denoted $Y \sim \Pois(\mean)$", {r"\Pois"}),
+    (r"The shorthand $x_i$ names an entry.", set()),
 ])
 def test_head_introduces_more(text, macros):
     # The head reads "denotes" sentences and every notation-div macro, so a
