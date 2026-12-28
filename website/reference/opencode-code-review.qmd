@@ -18,7 +18,8 @@ A diff over 210,000 bytes is shortened first.
 The lines of a file that the base branch's root `.gitattributes`
 marks `linguist-generated` are the first to go
 ([gha#3100](https://github.com/Morrison-Lab/gha/issues/3100)).
-A mark that the pull request itself adds does not count,
+A mark in a `.gitattributes` file in a subfolder does not count.
+Neither does a mark that the pull request itself adds,
 so a pull request cannot hide its own files.
 A diff that is still too long after every step is cut,
 in which case a clean verdict is posted as a failed review.

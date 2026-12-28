@@ -366,7 +366,7 @@ jobs:
                     generated=1
                   fi
                 else
-                  echo "::notice::No .gitattributes read from the base branch; no generated file is left out."
+                  echo "No .gitattributes read from the base branch; no generated file is left out."
                 fi
                 rm -rf "$attrs"
               fi
