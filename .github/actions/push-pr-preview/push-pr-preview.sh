@@ -30,6 +30,12 @@ case "$ACTION" in
   *) echo "::error::ACTION must be deploy or remove, not '${ACTION}'."; exit 1 ;;
 esac
 
+# The script changes directory into the clone, so a relative SOURCE_DIR
+# (altdoc passes `./docs`) must be resolved first.
+if [ "$ACTION" = deploy ]; then
+  SOURCE_DIR=$(realpath -- "$SOURCE_DIR")
+fi
+
 phase() { echo "[$(date -u +%H:%M:%SZ)] $*"; }
 target="pr-preview/pr-${PR_NUMBER}"
 work="${RUNNER_TEMP}/preview-branch-sparse"

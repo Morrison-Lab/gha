@@ -101,7 +101,7 @@ class Site:
     def change_page(self) -> None:
         (self.source / "index.html").write_text("<p>changed</p>\n", encoding="utf-8")
 
-    def run(self, action: str) -> subprocess.CompletedProcess[str]:
+    def run(self, action: str, source_dir: str = "") -> subprocess.CompletedProcess[str]:
         temp = self.root / "runner-temp"
         temp.mkdir(exist_ok=True)
         return subprocess.run(
@@ -114,7 +114,7 @@ class Site:
                 "ACTION": action,
                 "PR_NUMBER": "7",
                 "BRANCH": self.branch,
-                "SOURCE_DIR": str(self.source),
+                "SOURCE_DIR": source_dir or str(self.source),
                 "GH_TOKEN": "unused",
                 "RUNNER_TEMP": str(temp),
                 "GITHUB_ACTOR": "octocat",
@@ -196,6 +196,18 @@ def check(script: str) -> None:
             refused,
         )
 
+def check_relative_source(script: str) -> None:
+    """altdoc passes `./docs`, a path relative to the workspace."""
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Site(pathlib.Path(tmp), script)
+        deployed = site.run("deploy", source_dir="./source")
+        expect(
+            deployed.returncode == 0 and site.files() == ["pr-preview/pr-7/index.html"],
+            "a deploy reads a source directory given as a relative path",
+            deployed,
+        )
+
+
 def check_other_branch(script: str) -> None:
     """An altdoc site may keep its previews on a branch other than gh-pages."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -217,6 +229,7 @@ def check_other_branch(script: str) -> None:
 def main() -> int:
     check(action_script())
     check_other_branch(action_script())
+    check_relative_source(action_script())
     check(step_script())
     if FAILURES:
         print(f"::error::{len(FAILURES)} preview-deploy push check(s) failed.")
