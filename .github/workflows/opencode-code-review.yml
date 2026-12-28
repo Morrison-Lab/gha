@@ -325,16 +325,51 @@ jobs:
           gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only > "$names_file"
 
           # A long diff loses its repetition before it loses any change: first
-          # the per-commit patches give way to the net diff, then each run of
-          # unchanged context lines becomes one `~` line. Every line of the net
-          # change stays, so a clean verdict on the result still counts. Only a
-          # diff still over the cap is cut.
+          # the per-commit patches give way to the net diff, then a file that
+          # the base branch marks `linguist-generated` keeps only its header and
+          # a count, then each run of unchanged context lines becomes one `~`
+          # line. Every hand-written line of the net change stays, so a clean
+          # verdict on the result still counts. Only a diff still over the cap
+          # is cut.
           trimmed=0
+          generated=0
           over_cap() { [[ "$(wc -c < "$diff_file")" -gt "$MAX_DIFF_BYTES" ]]; }
           if over_cap; then
             net="$(mktemp)"
             if gh pr diff "$PR_NUMBER" --repo "$REPO" > "$net" && [[ -s "$net" ]]; then
               mv "$net" "$diff_file"
+              if over_cap; then
+                # The marks come from the base branch: a pull request that marked
+                # its own files could hide them from the review (gha#3100).
+                attrs="$(mktemp -d)"
+                if base_sha="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .base.sha)" &&
+                   gh api -H 'Accept: application/vnd.github.raw' \
+                     "repos/$REPO/contents/.gitattributes?ref=$base_sha" > "$attrs/.gitattributes"; then
+                  git init -q "$attrs"
+                  git -C "$attrs" check-attr --stdin linguist-generated < "$names_file" |
+                    sed -nE 's/: linguist-generated: (set|true)$//p' > "$attrs/generated.txt"
+                  if [[ -s "$attrs/generated.txt" ]]; then
+                    # In a net diff a line of a file starts with a space, `+`, `-`
+                    # or a backslash, so it cannot pass for a header.
+                    LC_ALL=C awk '
+                      function flush() {
+                        if (left) print "[generated file: " left " changed lines left out]"
+                        left = 0
+                      }
+                      NR == FNR { marked["diff --git a/" $0 " b/" $0] = 1; next }
+                      /^diff --git / { flush(); skip = ($0 in marked); body = 0 }
+                      skip && /^@@ / { body = 1 }
+                      skip && body { if (/^[-+]/) left++; next }
+                      { print }
+                      END { flush() }' "$attrs/generated.txt" "$diff_file" > "$net"
+                    mv "$net" "$diff_file"
+                    generated=1
+                  fi
+                else
+                  echo "No .gitattributes read from the base branch; no generated file is left out."
+                fi
+                rm -rf "$attrs"
+              fi
               if over_cap; then
                 # In a net diff only a context line starts with a space. The
                 # `~` keeps a moved line from reading as a no-op.
@@ -421,6 +456,7 @@ jobs:
           echo "names-file=$names_file" >> "$GITHUB_OUTPUT"
           echo "diff-truncated=$truncated" >> "$GITHUB_OUTPUT"
           echo "diff-trimmed=$trimmed" >> "$GITHUB_OUTPUT"
+          echo "diff-generated=$generated" >> "$GITHUB_OUTPUT"
 
       - name: Compose prompt file
         id: prep-prompt
@@ -435,6 +471,7 @@ jobs:
           NAMES_FILE: ${{ steps.prep-diff.outputs.names-file }}
           DIFF_TRUNCATED: ${{ steps.prep-diff.outputs.diff-truncated }}
           DIFF_TRIMMED: ${{ steps.prep-diff.outputs.diff-trimmed }}
+          DIFF_GENERATED: ${{ steps.prep-diff.outputs.diff-generated }}
           PROMPT_ADDENDUM: ${{ inputs.prompt-addendum }}
           # ai-config's check-pr-fully-clean.py matches the review-data
           # commit_sha against the PR head, so the model copies this value
@@ -559,6 +596,10 @@ jobs:
           EOF
             if [[ "$DIFF_TRUNCATED" == "1" ]]; then
               echo "- NOTE: the attached diff was truncated; rely on the checkout for full context."
+              echo
+            fi
+            if [[ "$DIFF_GENERATED" == "1" ]]; then
+              echo "- NOTE: the attached diff is long, so the lines of each file that the base branch marks as generated were replaced by a count in square brackets. Review the source or script that writes such a file, and check that the change to it, or its deletion, fits the rest of the diff."
               echo
             fi
             if [[ "$DIFF_TRIMMED" == "1" ]]; then
