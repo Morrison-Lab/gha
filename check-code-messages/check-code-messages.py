@@ -16,9 +16,17 @@ message unless it is given an argument:
 - ``geom_histogram()`` or ``stat_bin()`` with none of ``bins``, ``binwidth``
   and ``breaks`` (the "using bins = 30" message).
 
-In a ``.qmd``, ``.Rmd`` or ``.md`` file only the lines of R code chunks are
-read, so prose and inline code that name these functions are not flagged; a
-``.R`` file is read in full.
+It also flags a statement at the top level of a ``{python}`` chunk that binds
+``_``, such as ``for _ in range(3):`` or ``_ = ax.plot(x)`` (gha#3090).
+reticulate reads ``_``, where Python keeps the value of the last expression,
+and hides that value when it is a matplotlib object. A global ``_`` takes its
+place for the rest of the page, so every later matplotlib call prints its
+return value, such as ``Text(0.5, 0, 'x')``. Reproduced 2026-12-27 with
+reticulate and knitr. A ``_`` in a function, class or comprehension is local.
+
+In a ``.qmd``, ``.Rmd`` or ``.md`` file only the lines of R code chunks and
+``{python}`` chunks are read, so prose and inline code that name these
+functions are not flagged; a ``.R`` file is read in full.
 
 The call is read across lines up to its closing parenthesis, outside strings
 and comments. Diff-scoped by default: only a call that spans a line added
@@ -48,10 +56,12 @@ Configuration (environment variables, set by the composite action):
                    annotations only).
 """
 
+import ast
 import fnmatch
 import os
 import re
 import sys
+import textwrap
 from typing import Container, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -140,10 +150,11 @@ def call_spans(text: str) -> List[Tuple[int, int, str, str]]:
 FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})\s*\{?\s*\.?(\w*)")
 
 
-def code_only(text: str) -> str:
-    """Blank every line outside an R code chunk, keeping the line numbers.
+def code_only(text: str, langs: Tuple[str, ...] = ("r", "rscript")) -> str:
+    """Blank every line outside a chunk of ``langs``, keeping the line numbers.
 
     Prose and inline code that merely name ``geom_smooth()`` are not calls.
+    ``{python}`` as a language means an executed chunk, not a plain fence.
     """
     out, fence, is_r = [], "", False
     for line in text.split("\n"):
@@ -155,11 +166,61 @@ def code_only(text: str) -> str:
             else:
                 out.append(line if is_r else "")
         elif m:
-            fence, is_r = m.group(1), m.group(2).lower() in ("r", "rscript")
+            name = m.group(2).lower()
+            fence = m.group(1)
+            is_r = name in langs or ("{%s}" % name in langs and "{" + name in line.lower())
             out.append("")
         else:
             out.append("")
     return "\n".join(out)
+
+
+# A chunk option that stops the chunk from running.
+NOT_RUN_RE = re.compile(r"^\s*#\|\s*eval\s*:\s*false\b", re.IGNORECASE | re.MULTILINE)
+UNDERSCORE_MESSAGE = (
+    "`_` bound at the top level of a Python chunk makes every later matplotlib call "
+    "on the page print its return value, such as `Text(0.5, 0, 'x')`; name the loop "
+    "variable, or end the call with `;` in place of `_ = ...`")
+LOCAL_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
+                ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def underscore_bindings(code: str) -> List[Tuple[int, int]]:
+    """The (first, last) line of each top-level statement in ``code`` that binds ``_``.
+
+    Code that does not parse, such as a chunk with a ``%`` magic, has none.
+    """
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return []
+    found, queue = [], list(tree.body)
+    while queue:
+        node = queue.pop()
+        if isinstance(node, LOCAL_SCOPES):
+            continue
+        if isinstance(node, ast.Name) and node.id == "_" and isinstance(node.ctx, ast.Store):
+            found.append((node.lineno, node.end_lineno or node.lineno))
+        queue.extend(ast.iter_child_nodes(node))
+    return sorted(set(found))
+
+
+def python_faults(text: str) -> Iterator[Tuple[int, int, str]]:
+    """The first line, last line, and message of each ``_`` a page's Python chunks bind."""
+    lines = code_only(text, ("{python}",)).split("\n")
+    fenced = text.split("\n")
+    start = None
+    for n in range(1, len(lines) + 2):
+        # A chunk's lines run from after its opening fence to its closing one.
+        inside = n <= len(lines) and (lines[n - 1] or (start is not None and not fenced[n - 1].strip()))
+        if inside and start is None:
+            start = n
+        elif not inside and start is not None:
+            code = "\n".join(lines[start - 1:n - 1])
+            if not NOT_RUN_RE.search(code):
+                for first, last in underscore_bindings(textwrap.dedent(code)):
+                    yield start + first - 1, start + last - 1, UNDERSCORE_MESSAGE
+            start = None
 
 
 def code_run(lines: List[str], first: int, last: int) -> str:
@@ -188,14 +249,22 @@ def faults(text: str) -> Iterator[Tuple[int, int, str]]:
                 yield first, last, rule.message.format(fn=fn)
 
 
+def page_faults(path: str, text: str) -> Tuple[List[str], List[Tuple[int, int, str]]]:
+    """The code lines of a file, and its findings in line order."""
+    if path.endswith(".R"):
+        return text.split("\n"), list(faults(text))
+    lines = code_only(text, ("r", "rscript", "{python}")).split("\n")
+    return lines, sorted([*faults(code_only(text)), *python_faults(text)])
+
+
 def lint_text(text: str, added: Optional[Set[int]] = None,
-              carried: Container[Tuple[str, str]] = ()) -> List[Tuple[int, str]]:
+              carried: Container[Tuple[str, str]] = (), path: str = "code.R") -> List[Tuple[int, str]]:
     """Findings (line, message); only calls touching ``added`` if given.
 
     A call in ``carried``, with the code around it, moved here as it was.
     """
-    lines = text.split("\n")
-    return [(first, msg) for first, last, msg in faults(text)
+    lines, found = page_faults(path, text)
+    return [(first, msg) for first, last, msg in found
             if added is None
             or (any(first <= n <= last for n in added)
                 and (code_run(lines, first, last), msg) not in carried)]
@@ -269,11 +338,8 @@ def added_lines(diff: str) -> Dict[str, Set[int]]:
 
 def keys(path: str, lines: List[str]) -> List[Tuple[str, str]]:
     """Each finding of a file by its code and message, for ``CarriedOver``."""
-    text = "\n".join(lines)
-    if not path.endswith(".R"):
-        text = code_only(text)
-    lines = text.split("\n")
-    return [(code_run(lines, first, last), msg) for first, last, msg in faults(text)]
+    lines, found = page_faults(path, "\n".join(lines))
+    return [(code_run(lines, first, last), msg) for first, last, msg in found]
 
 
 def _read(path: str) -> Optional[str]:
@@ -315,9 +381,7 @@ def source_findings(base_ref: str, globs: List[str], whole_tree: bool
         if text is None:
             continue
         files += 1
-        if not rel.endswith(".R"):
-            text = code_only(text)
-        findings += [(rel, n, msg) for n, msg in lint_text(text, wanted[rel], carried)]
+        findings += [(rel, n, msg) for n, msg in lint_text(text, wanted[rel], carried, rel)]
     return findings, files
 
 

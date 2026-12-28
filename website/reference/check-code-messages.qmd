@@ -16,12 +16,34 @@ and in `.R` files:
 - `geom_histogram()` or `stat_bin()` with none of `bins`, `binwidth` and
   `breaks`.
 
+In the `{python}` chunks of `.qmd`, `.Rmd`, and `.md` files,
+it flags a top-level statement that binds `_`,
+such as `for _ in range(3):`, `counts, _ = f(x)`, or `_ = ax.plot(x)`.
+The reticulate engine reads `_`, where Python keeps the value of the last
+expression, and hides that value when it is a matplotlib object.
+A global `_` takes the place of that value for the rest of the page,
+so every later matplotlib call prints what it returned,
+such as `Text(0.5, 0, 'x')`.
+Name the loop variable,
+or end the call with a semicolon in place of `_ = ...`:
+
+```python
+for step in range(3):
+    x = update(x)
+torch.manual_seed(0);
+```
+
+A `_` inside a function, a class, a lambda, or a comprehension is local,
+and passes.
+So does a chunk with `eval: false`,
+and one that Python cannot parse, such as one with a `%` magic.
+
 It reads a call across lines up to its closing parenthesis,
 and reports a call only when the pull request adds a line inside it.
 A call that the pull request moves together with the code around it,
 up to the nearest blank line or chunk fence, is not reported.
 Copies of one are.
-Prose, inline code and non-R chunks are not read.
+Prose, inline code, and chunks in other languages are not read.
 
 ## Scanning a rendered site
 
