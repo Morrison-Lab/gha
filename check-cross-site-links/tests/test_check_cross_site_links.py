@@ -293,3 +293,5 @@ def test_short_links_that_pass(site, line):
 def test_other_sites_are_read_only_for_a_missing_id(site, fresh):
     ccsl.scan_file(["[f](@mcs:def-function)"], None, "page.qmd")
     assert fresh == ["mcs"]
+    ccsl.scan_file(["[f](@mcs:def-gone) and [g](@mcs:def-gone-too)"], None, "page.qmd")
+    assert sorted(fresh) == sorted({"mcs", *ccsl.OTHER_SITES})  # each site once

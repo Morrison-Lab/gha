@@ -89,9 +89,10 @@ LABEL_KINDS = frozenset(
 # The short form, with what may follow it in a sentence left out.
 SHORT_RE = re.compile(r"(?<![\w@/.])@(?P<site>[a-z][a-z0-9]*):"
                       r"(?P<id>[A-Za-z]+-(?:[\w.:-]*\w)?)(?P<rest>[^\s\])};,>]*)")
-# The sites the filter searches for an id that the named site lacks.
+# The sites the filter searches for an id that the named site lacks: FALLBACK_SITES in
+# https://github.com/Morrison-Lab/qwx/blob/main/_extensions/qwx/cross-site-xrefs.lua
 OTHER_SITES = ("mcs", "dsc", "ifp", "acc", "mds", "lads", "vcods", "pds", "sds", "lds",
-               "rme", "ids", "csci201")
+               "rme", "itds", "csci201")
 
 # A ``filters:`` key, and an entry under it that loads the filter.
 FILTERS_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?filters:(.*)$")
@@ -189,7 +190,7 @@ def site_index(site: str) -> dict:
     try:
         data = anchor_index.fetch(site, template)
     except anchor_index.NoIndex:
-        print(f"Site '{site}' publishes no anchor index, so its links keep the full address.")
+        print(f"Site '{site}' publishes no anchor index, so links to it were not checked.")
         return {}
     except anchor_index.IndexUnavailable as err:
         print(f"::warning::{err}; links to site '{site}' were not checked.")
