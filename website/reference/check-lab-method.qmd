@@ -54,7 +54,10 @@ The mapping from a heading to a method is a heuristic, with two failure modes:
 
 - a wrong warning, when a function's name shares no word with the heading,
   such as `prcomp` under "Principal components";
-- a miss, when a heading word is common enough to appear in any exercise.
+- a miss, when a heading word is common enough to appear in any exercise;
+- a miss, when a heading sits inside a div that is not an exercise,
+  such as `.content-visible`:
+  the check reads no section for it, so that heading is never flagged.
 
 Name the method's other words in `terms`,
 one `phrase: term, term` line per heading,

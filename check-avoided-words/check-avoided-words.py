@@ -404,10 +404,13 @@ CLIPPED_RE = re.compile(
 # noun phrase, so "random data point" and "a random sample of 100 patients"
 # pass. So does a line that ends right after it, since the notes break lines
 # at phrases and "from the population" may open the next one.
-# Of each clause, only the first verb is tried against "from" (the atomic group):
-# trying each one made the time grow with the square of the line (gha#3050).
+# Of each clause, only the first verb is tried against "from": trying each one
+# made the time grow with the square of the line (gha#3050). The lookahead that
+# captures `verb`, then matches it, is an atomic group that Python 3.9 can read,
+# since a lookahead is never entered twice. The CSE cluster runs 3.9.
 RANDOM_DATA_RE = re.compile(
-    r"(?i)^(?!(?:[^.;]*+[.;])*?(?>[^.;]*?\b(?:sampled|drawn|draws?|taken|selected|chosen)\b)"
+    r"(?i)^(?!(?:[^.;]*[.;])*?"
+    r"(?=(?P<verb>[^.;]*?\b(?:sampled|drawn|draws?|taken|selected|chosen)\b))(?P=verb)"
     r"[^.;]*\bfrom\b)"
     r"(?:.*?[^\w-])??(?<!\bbe a )(?P<phrase>random (?:(?:training |test |validation )?(?:data ?)?sets?|data"
     r"|samples?))(?![\w-])(?=\s*(?:[.,;:)]|(?:is|are|was|were|has|have|and|or|that|which"
