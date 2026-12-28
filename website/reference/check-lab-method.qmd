@@ -50,7 +50,8 @@ Code counts, so `lda(` and `fit_lda` match a heading about LDA.
 
 ## What it gets wrong
 
-The mapping from a heading to a method is a heuristic, which goes wrong in these ways:
+The mapping from a heading to a method is a heuristic,
+which goes wrong in these ways:
 
 - a wrong warning, when the exercises use another name for the method,
   such as `rpart` under "Trees";

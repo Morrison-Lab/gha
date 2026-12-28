@@ -8,7 +8,8 @@
 - **The heading-to-method mapping is a heuristic**, so the check is warn-only by default (`fail: false`) and diff-scoped.
   Measured 2026-12-28 with `CLM_WHOLE_TREE=true` over lds (12 pages, 47 sections) and sds (1 page, 5 sections): two warnings, both wrong, because the exercises used the method under another name (gha#3079).
   `DEFAULT_TERMS` holds those names, and the same run now gives none, so no real hit has been seen and the default stays warn-only.
-  Add a name there only for a measured wrong warning that any site could meet; a caller adds its own through `terms`.
+  Add a name there only for a measured wrong warning that any site could meet.
+  A caller adds its own through `terms`.
 - **Callers.**
   The `content-checks` bundle runs this check, so a repository that calls the bundle needs no caller of its own.
 - **Stem rule.**
