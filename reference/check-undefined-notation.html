@@ -1880,7 +1880,7 @@ cookieconsent.run({
 <section id="limitations" class="level2">
 <h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
 <ul>
-<li>The check knows only the forms in its list. Notation outside the list still needs a reviewer. A mode that treats every semantic macro as a form was measured on pds and found 50 macros with no introduction, most of them defined on mcs or mds, so it is not offered until sibling sites can be read.</li>
+<li>The check knows only the forms in its list. Notation outside the list still needs a reviewer. The <code>macros</code> input treats every semantic macro as a form, and <code>notation-from</code> reads the introductions on prerequisite sites (<a href="https://github.com/Morrison-Lab/gha/issues/2419">#2419</a>). On pds with mcs and mds as prerequisites, that mode still reports 69 macros, mostly pds’s own notation that its definitions show without a form the check reads, so <code>macros</code> is off by default.</li>
 <li>A brand new untracked file is invisible to <code>git diff</code>. Stage it to have a local run examine it.</li>
 </ul>
 </section>
@@ -1921,24 +1921,42 @@ cookieconsent.run({
 <td>Space-separated base-name globs of notation pages.</td>
 </tr>
 <tr class="odd">
+<td><code>notation-from</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Space-separated <code>owner/repo</code> names of prerequisite sites. Each is cloned shallowly, and what its pages introduce counts as introduced here. A private repository needs the <code>WORKFLOW_TOKEN</code> secret.</td>
+</tr>
+<tr class="even">
+<td><code>macros</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Also report every semantic macro used in math that no file here and no <code>notation-from</code> site introduces. A macro and its applied <code>f</code> form count as one notation, and the layout macros in <code>layout-macros.txt</code> are never reported.</td>
+</tr>
+<tr class="odd">
+<td><code>macros-ignore-file</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Path to a file of more macros that name no notation, one per line.</td>
+</tr>
+<tr class="even">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Fail the workflow when undefined notation is found. Set <code>false</code> to warn only.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Scan every tracked file in full instead of only a PR’s added lines.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1976,9 +1994,12 @@ cookieconsent.run({
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # forms-file: '.github/notation-forms.csv'  # extra forms (id, pattern, name)</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'      # skip known-noisy paths</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                               # warn instead of block (defaults to true)</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                  # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # notation-from: 'Morrison-Lab/mcs Morrison-Lab/mds'  # prerequisite sites whose introductions count</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      #   (a private site there also needs `secrets: WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}` on this job)</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # macros: true                              # report every semantic macro no site introduces</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'      # skip known-noisy paths</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                               # warn instead of block (defaults to true)</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                  # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-undefined-notation.yml"><code>examples/check-undefined-notation.yml</code></a> for the full caller stub.</p>
 
 
