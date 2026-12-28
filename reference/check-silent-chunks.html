@@ -1817,7 +1817,7 @@ cookieconsent.run({
 <li>one with no code of its own, such as a chunk with a <code>file</code> option</li>
 <li>a Python chunk that does not parse, such as one with a notebook magic</li>
 </ul>
-<p>With <code>adjacent-chunks: true</code>, the check also reads neighboring chunks, which have only blank lines and HTML comments between them. It is off by default. psw’s rule is to <a href="https://morrison-lab.github.io/psw/chapters/teaching-code.html#keep-each-steps-code-in-one-chunk-and-put-parallel-chunks-in-a-language-tabset">keep each step’s code in one chunk</a>, and to put the R, Python, and Julia versions of a step in one language tabset. So the check flags two kinds of neighbors, when both chunks are shown and run:</p>
+<p>The check also reads neighboring chunks, which have only blank lines and HTML comments between them. Set <code>adjacent-chunks: false</code> to turn this off. psw’s rule is to <a href="https://morrison-lab.github.io/psw/chapters/teaching-code.html#keep-each-steps-code-in-one-chunk-and-put-parallel-chunks-in-a-language-tabset">keep each step’s code in one chunk</a>, and to put the R, Python, and Julia versions of a step in one language tabset. So the check flags two kinds of neighbors, when both chunks are shown and run:</p>
 <ul>
 <li>two chunks of one language, when the second has no label or option of its own and the first has no option besides a plain label</li>
 <li>two chunks in different languages outside a <code>.panel-tabset</code>, unless one of them reads the other’s objects through <code>r.x</code> or <code>py$x</code></li>
@@ -1877,7 +1877,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>adjacent-chunks</code></td>
 <td>boolean</td>
-<td><code>false</code></td>
+<td><code>true</code></td>
 <td>Also flag neighboring chunks that belong in one chunk or one language tabset.</td>
 </tr>
 <tr class="even">
@@ -1932,7 +1932,7 @@ cookieconsent.run({
 <span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.Rmd'                  # pathspecs to check (recursive)</span></span>
 <span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths</span></span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # adjacent-chunks: true                  # also flag neighboring chunks that belong together</span></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="co">      # adjacent-chunks: false                 # do not flag neighboring chunks that belong together</span></span>
 <span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # set true to block (defaults to false)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-silent-chunks.yml"><code>examples/check-silent-chunks.yml</code></a> for the full caller stub.</p>
 
