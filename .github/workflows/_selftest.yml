@@ -361,6 +361,7 @@ jobs:
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py --self-test
           python3 .github/workflows/scripts/tests/run-quarto-publish-workflow-tests.py
           python3 .github/workflows/scripts/tests/run-render-per-file-tests.py
+          python3 .github/actions/add-preview-redirect/tests/test_add_preview_redirect.py
       - name: Pick a fast apt mirror
         run: bash scripts/pick-apt-mirror.sh
       # install-cluster-r-packages.R's tests run the script itself.
