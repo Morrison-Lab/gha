@@ -21,6 +21,8 @@ jobs:
       # A manual run has no PR to diff against; make it report the whole tree.
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # forms-file: '.github/notation-forms.csv'  # extra forms (id, pattern, name)
+      # notation-from: 'Morrison-Lab/mcs Morrison-Lab/mds'  # prerequisite sites whose introductions count
+      # macros: true                              # report every semantic macro no site introduces
       # paths-ignore: 'chapters/outtakes/**'      # skip known-noisy paths
       # fail: false                               # warn instead of block (defaults to true)
       # runs-on: private-runner                  # self-hosted runner label (private repositories only)

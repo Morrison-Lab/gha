@@ -1,0 +1,22 @@
+# Shared macros (Morrison-Lab/macros) that spell layout or a plain symbol.
+# Macros mode never asks for an introduction of these: they name no notation
+# a reader must be told about. One macro per line; `#` starts a comment.
+# A caller adds its own with `macros-ignore-file`.
+
+# Brackets and grouping
+\paren
+\sparen
+\sb
+\cb
+\cbl
+\cbr
+\pmat
+\sbmat
+\cbmat
+
+# Aligned displays
+\ba
+\ea
+
+# Plain operators
+\cd

@@ -53,6 +53,28 @@ inputs:
       Space-separated base-name globs of notation pages, every line of which
       introduces the notation it uses.
     default: 'notation* [!_]*notation* _notation* _sec-notation*'
+  intro-dirs:
+    description: >-
+      Space-separated directories holding prerequisite sites (for example
+      checkouts of mcs and mds). What their pages introduce counts as
+      introduced here, and a diff that removes an introduction they also
+      hold removes nothing. They are read, never scanned for uses (gha#2419).
+    default: ''
+  macros:
+    description: >-
+      Treat every semantic macro used in math as a form too, not only the
+      forms in the forms files, so a macro that no file here and no
+      `intro-dirs` site introduces is reported. A macro and its applied `f`
+      form (`\cdf` and `\cdff`) count as one notation, and the layout macros
+      in the bundled `layout-macros.txt` (`\paren`, `\cd`, ...) are never
+      reported. Off by default: on pds it still reports about 70 macros
+      (gha#2419).
+    default: 'false'
+  macros-ignore-file:
+    description: >-
+      Path to a file of more macros that name no notation, one per line with
+      its backslash (`#` starts a comment), added to `layout-macros.txt`.
+    default: ''
   fail:
     description: >-
       Fail the action when undefined notation is found (else non-blocking).
@@ -75,5 +97,8 @@ runs:
         CUN_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CUN_FORMS_FILE: ${{ inputs.forms-file }}
         CUN_NOTATION_FILES: ${{ inputs.notation-files }}
+        CUN_INTRO_DIRS: ${{ inputs.intro-dirs }}
+        CUN_MACROS: ${{ inputs.macros }}
+        CUN_MACROS_IGNORE_FILE: ${{ inputs.macros-ignore-file }}
         CUN_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-undefined-notation.py"

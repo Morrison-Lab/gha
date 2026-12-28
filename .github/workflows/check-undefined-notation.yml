@@ -41,12 +41,37 @@ on:
           Space-separated base-name globs of notation pages.
         type: string
         default: 'notation* [!_]*notation* _notation* _sec-notation*'
+      notation-from:
+        description: >-
+          Space-separated `owner/repo` names of prerequisite sites (for
+          example `Morrison-Lab/mcs Morrison-Lab/mds`). Each is cloned
+          shallowly, and what its pages introduce counts as introduced here
+          (gha#2419). A private repository needs the `WORKFLOW_TOKEN` secret.
+        type: string
+        default: ''
+      macros:
+        description: >-
+          Treat every semantic macro used in math as a form too, so a macro
+          that no file here and no `notation-from` site introduces is
+          reported (gha#2419).
+        type: boolean
+        default: false
+      macros-ignore-file:
+        description: >-
+          Path to a file of more macros that name no notation, one per line.
+        type: string
+        default: ''
       fail:
         description: >-
           Fail the workflow when undefined notation is found (else
           non-blocking). Defaults to true.
         type: boolean
         default: true
+
+    secrets:
+      WORKFLOW_TOKEN:
+        description: Optional GitHub token with read access to private `notation-from` repositories.
+        required: false
 
 jobs:
   check-undefined-notation:
@@ -61,9 +86,30 @@ jobs:
           # Full history so PR runs can diff added lines against the base.
           fetch-depth: 0
 
+      - name: Fetch prerequisite sites for their notation
+        id: notation-from
+        shell: bash
+        env:
+          NOTATION_FROM: ${{ inputs.notation-from }}
+          GH_TOKEN: ${{ secrets.WORKFLOW_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          dirs=""
+          for repo in $NOTATION_FROM; do
+            dest="$RUNNER_TEMP/notation-from/${repo//\//__}"
+            url="https://x-access-token:${GH_TOKEN}@github.com/${repo}.git"
+            git -c credential.helper= clone --quiet --depth 1 "$url" "$dest"
+            rm -rf "$dest/.git"
+            dirs="$dirs $dest"
+          done
+          echo "dirs=${dirs# }" >> "$GITHUB_OUTPUT"
+
       - name: Check undefined notation
         uses: Morrison-Lab/gha/check-undefined-notation@v3
         with:
+          intro-dirs: ${{ steps.notation-from.outputs.dirs }}
+          macros: ${{ inputs.macros }}
+          macros-ignore-file: ${{ inputs.macros-ignore-file }}
           python-version: ${{ inputs.python-version }}
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}

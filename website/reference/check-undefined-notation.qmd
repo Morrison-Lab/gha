@@ -172,10 +172,14 @@ Every run prints how many lines and files it examined.
 
 - The check knows only the forms in its list.
   Notation outside the list still needs a reviewer.
-  A mode that treats every semantic macro as a form
-  was measured on pds and found 50 macros with no introduction,
-  most of them defined on mcs or mds,
-  so it is not offered until sibling sites can be read.
+  The `macros` input treats every semantic macro as a form,
+  and `notation-from` reads the introductions on prerequisite sites
+  ([#2419](https://github.com/Morrison-Lab/gha/issues/2419)).
+  On pds with mcs and mds as prerequisites,
+  that mode still reports 69 macros,
+  mostly pds's own notation that its definitions show
+  without a form the check reads,
+  so `macros` is off by default.
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
 
@@ -187,6 +191,9 @@ Every run prints how many lines and files it examined.
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `forms-file`     | string  | `''`    | Path to a CSV of extra forms, with the columns `id`, `pattern`, and `name`. A row whose id matches a bundled form replaces it. |
 | `notation-files` | string  | `'notation* [!_]*notation* _notation* _sec-notation*'` | Space-separated base-name globs of notation pages. |
+| `notation-from`  | string  | `''`    | Space-separated `owner/repo` names of prerequisite sites. Each is cloned shallowly, and what its pages introduce counts as introduced here. A private repository needs the `WORKFLOW_TOKEN` secret. |
+| `macros`         | boolean | `false` | Also report every semantic macro used in math that no file here and no `notation-from` site introduces. A macro and its applied `f` form count as one notation, and the layout macros in `layout-macros.txt` are never reported. |
+| `macros-ignore-file` | string | `''` | Path to a file of more macros that name no notation, one per line. |
 | `fail`           | boolean | `true`  | Fail the workflow when undefined notation is found. Set `false` to warn only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
@@ -223,6 +230,8 @@ jobs:
       # A manual run has no PR to diff against; make it report the whole tree.
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # forms-file: '.github/notation-forms.csv'  # extra forms (id, pattern, name)
+      # notation-from: 'Morrison-Lab/mcs Morrison-Lab/mds'  # prerequisite sites whose introductions count
+      # macros: true                              # report every semantic macro no site introduces
       # paths-ignore: 'chapters/outtakes/**'      # skip known-noisy paths
       # fail: false                               # warn instead of block (defaults to true)
       # runs-on: private-runner                  # self-hosted runner label (private repositories only)
