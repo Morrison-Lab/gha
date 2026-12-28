@@ -99,6 +99,39 @@ def test_each_edge(run, words, x, y, side):
     assert f"::error file=a.pdf,title=Text cut off at the {side} edge::Page 1: " in log
 
 
+@pytest.mark.parametrize("words, x, y, side", [
+    ("starts past the right edge", 700, 200, "right"),
+    ("ends before the left edge", -400, 200, "left"),
+    ("sits above the page", 72, -50, "top"),
+    ("sits below the page", 72, HEIGHT + 50, "bottom"),
+])
+def test_text_wholly_off_the_page_is_reported(run, words, x, y, side):
+    code, log, _ = run({"a.pdf": [[INSIDE, line(words, x, y)]]}, FAIL="true")
+    assert code == 1
+    assert f"title=Text cut off at the {side} edge::Page 1: {words}" in log
+
+
+def test_all_the_text_below_a_page_is_one_finding_named_by_its_caption(run):
+    lost = [line("a line of code", y=HEIGHT), line("another line", y=HEIGHT + 40)]
+    caption = line("Figure 2: Two lines.", y=HEIGHT + 60)
+    _, log, _ = run({"a.pdf": [[INSIDE, *lost, caption]], "b.pdf": [[INSIDE, *lost]]})
+    assert log.count("title=Text cut off") == 2
+    assert "file=a.pdf,title=Text cut off at the bottom edge::Page 1: Figure 2: Two lines." in log
+    assert "file=b.pdf,title=Text cut off at the bottom edge::Page 1: a line of code" in log
+
+
+def test_a_rotated_page_is_measured_as_a_reader_sees_it(run, tmp_path):
+    """The first line is 692 points from the left of the turned page, which is 792 wide."""
+    source = write_pdf(tmp_path / "source.pdf", [[INSIDE], [line("on the edge", y=8)]])
+    with cpm.pikepdf.open(source) as document:
+        for page in document.pages:
+            page.rotate(90, relative=False)
+        document.save(tmp_path / "turned.pdf")
+    _, log, _ = run({"a.pdf": (tmp_path / "turned.pdf").read_bytes()})
+    assert "Page 1" not in log
+    assert "at the right edge::Page 2: " in log
+
+
 def test_the_margins_are_inputs(run):
     code, _, _ = run({"a.pdf": [[line("ends in the margin", 520, 100)]]}, FAIL="true", SIDE="0")
     assert code == 0
