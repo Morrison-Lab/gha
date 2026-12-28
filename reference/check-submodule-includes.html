@@ -1791,8 +1791,8 @@ cookieconsent.run({
 <section id="subfiles-that-no-page-includes" class="level2">
 <h2 class="anchored" data-anchor-id="subfiles-that-no-page-includes">Subfiles that no page includes</h2>
 <p>When a page moves to another site, its subfiles can stay behind. Ten subfiles in mcs were shown by no mcs page, while other sites included them through a submodule.</p>
-<p>With <code>orphans: true</code>, the check warns about a <code>.qmd</code> file in a <code>_subfiles</code> directory that no page of the repository includes. An include through another subfile counts. It judges the subfiles that the pull request edits, and those whose include it removes. A manual run with <code>whole-tree: true</code> lists them all. It never fails the run.</p>
-<p>A page is any file with no directory or file name that starts with <code>_</code>, even one that the project’s <code>render:</code> list leaves out. A subfile also counts as shown when a page’s code names it in quotes, as in <code>knit_child("_subfiles/_a.qmd")</code>, or when a config file or a script names it. <code>&lt;!-- check-submodule-includes: allow-orphan: &lt;reason&gt; --&gt;</code> in the subfile keeps it.</p>
+<p>The check also warns about a <code>.qmd</code> file in a <code>_subfiles</code> directory that no page of the repository includes. An include through another subfile counts. It judges the subfiles that the pull request edits, and those whose include it removes. A manual run with <code>whole-tree: true</code> lists them all. It never fails the run, and <code>orphans: false</code> turns it off.</p>
+<p>A page is any file with no directory or file name that starts with <code>_</code>, even one that the project’s <code>render:</code> list leaves out. A subfile also counts as shown when a page’s code names it in quotes, as in <code>knit_child("_subfiles/_a.qmd")</code>, or when a config file or a script names it. <code>&lt;!-- check-submodule-includes: allow-orphan: &lt;reason&gt; --&gt;</code> in the subfile keeps it. A file with <code>outtake</code> in its path is kept on purpose, so it is not counted.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
@@ -1838,7 +1838,7 @@ cookieconsent.run({
 <tr class="odd">
 <td><code>orphans</code></td>
 <td>boolean</td>
-<td><code>false</code></td>
+<td><code>true</code></td>
 <td>Also warn about a subfile that no page includes, when the diff edits it or removes its include. Never fails.</td>
 </tr>
 <tr class="even">
@@ -1895,7 +1895,7 @@ cookieconsent.run({
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'     # skip known-noisy paths</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # allow-submodules: 'latex-macros'         # submodules an include may reach into</span></span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                               # set false to warn only (defaults to true)</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # orphans: true                            # warn about subfiles that no page includes</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # orphans: false                           # do not warn about subfiles that no page includes</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-submodule-includes.yml"><code>examples/check-submodule-includes.yml</code></a> for the full caller stub.</p>
 
 
