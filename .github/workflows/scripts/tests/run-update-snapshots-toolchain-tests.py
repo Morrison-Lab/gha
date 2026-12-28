@@ -3,7 +3,8 @@
 
 Runs the step's own script with a stub `sudo` that always fails and a stub
 `Rscript` per case, and reads the step output and GITHUB_ENV (gha#1726).
-Also pins that the install step falls back to remotes when pak is absent.
+Also runs the install step with a stub lock script: it installs with pak when
+the runner has it and with remotes when not, both through the lock (gha#1424).
 """
 import os
 import shutil
@@ -88,9 +89,31 @@ check(
     f"{pre} {libs} {log}",
 )
 
-install = step_run("Install R dependencies (preinstalled R)")
-check("install step keeps pak when present", "pak::local_install_dev_deps" in install, install)
-check("install step falls back to remotes::install_deps", "remotes::install_deps" in install, install)
+
+
+def run_install(has_pak):
+    """Run the install step; return the R code sent through the lock and outside it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        stub(tmp / "Rscript", f'case "$2" in quit*) exit {0 if has_pak else 1};; esac; echo "bare: $2"')
+        stub(tmp / "with-r-install-lock.sh", 'echo "locked: $*"')
+        run = subprocess.run(
+            [shutil.which("bash"), "-c", step_run("Install R dependencies (preinstalled R)")],
+            env={"PATH": f"{tmp}:{os.environ['PATH']}", "GHA_SCRIPTS": str(tmp), "EXTRA_PACKAGES": ""},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return run.stdout + run.stderr
+
+
+for has_pak, call in ((True, "pak::local_install_dev_deps"), (False, "remotes::install_deps")):
+    log = run_install(has_pak)
+    check(
+        f"install step, pak {'present' if has_pak else 'absent'}: runs {call} through the lock",
+        log.startswith("locked: Rscript -e ") and call in log and "bare:" not in log,
+        log,
+    )
 
 if FAILURES:
     print(f"\n{len(FAILURES)} failure(s)")

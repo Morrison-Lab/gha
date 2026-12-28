@@ -489,7 +489,7 @@ runs:
       shell: bash
       env:
         PROJECT_PATH: ${{ inputs.path }}
-      run: R CMD INSTALL "$PROJECT_PATH"
+      run: bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" R CMD INSTALL "$PROJECT_PATH"
 
     - name: Set up Julia
       if: inputs.setup-julia == 'true' && inputs.preinstalled-toolchain != 'true'
