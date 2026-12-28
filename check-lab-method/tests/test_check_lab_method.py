@@ -310,7 +310,36 @@ def test_pages_input_reaches_the_script(repo, monkeypatch, capsys):
     assert code == 0 and "0 lab page(s)" in out
 
 
+def test_stopwords_input_reaches_the_script(repo, monkeypatch, capsys):
+    # "Discriminant" is the only content word of the heading, so naming it a
+    # stop word leaves a heading with no method, and the section is skipped.
+    code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
+                         CLM_FAIL="true", CLM_STOPWORDS="Discriminant")
+    assert code == 0 and "No lab section" in out
+
+
+def test_prefixes_input_reaches_the_script(repo, monkeypatch, capsys):
+    code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
+                         CLM_FAIL="true", CLM_PREFIXES="prb")
+    assert code == 0 and "and 0 section(s)" in out
+    code, out = run_main(monkeypatch, capsys, CLM_WHOLE_TREE="true",
+                         CLM_FAIL="true", CLM_PREFIXES="prb exr")
+    assert code == 1 and "ch/fit-lab.qmd,line=3::" in out
+
+
 # -- defaults that three files must agree on ---------------------------------
+
+@pytest.mark.parametrize("name", ["stopwords", "prefixes", "terms", "pages"])
+def test_action_and_workflow_forward_each_input(name):
+    """A renamed or dropped line would leave the input with no effect."""
+    action = yaml.safe_load((_DIR / "action.yml").read_text())
+    step = next(s for s in action["runs"]["steps"] if s.get("name") == "Check lab method")
+    assert step["env"].get(f"CLM_{name.upper()}") == f"${{{{ inputs.{name} }}}}"
+    workflow = yaml.safe_load(
+        (_DIR.parent / ".github" / "workflows" / "check-lab-method.yml").read_text())
+    uses = [s["with"] for job in workflow["jobs"].values() for s in job["steps"]
+            if str(s.get("uses", "")).split("@")[0].endswith("/check-lab-method")]
+    assert uses and uses[0][name] == f"${{{{ inputs.{name} }}}}"
 
 def _default(path: Path, name: str, workflow: bool) -> str:
     doc = yaml.safe_load(path.read_text())
