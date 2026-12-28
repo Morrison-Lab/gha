@@ -110,6 +110,10 @@ inputs:
     description: >-
       With `run-id`, also post the result as a check run named `annotation-gate`
       on this commit, so it shows on the pull request. Needs `checks: write`.
+      The check run's details list every annotation on the commit, allowed or
+      not, as a table with an empty disposition column and the check-run ids
+      for `check-pr-fully-clean.py --annotations-read` (gha#2295). The job
+      summary shows the same table in every mode.
     default: ''
   all-runs:
     description: >-

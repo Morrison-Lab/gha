@@ -96,6 +96,9 @@ COPY_NOTE = (
 # a little slow must not make every fresh gate look stale.
 COPY_MARGIN = datetime.timedelta(minutes=5)
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# GitHub caps a check run's output.text at 65535 characters.
+TEXT_LIMIT = 65000
+LIST_MARKER = "<!-- annotation-gate-list -->"
 
 
 def gated_at(check):
@@ -121,15 +124,18 @@ def gated_at(check):
     return stamp.group(1) if age > COPY_MARGIN else finished
 
 
-def post_check_run(base, repo, token, sha, ok, summary):
+def post_check_run(base, repo, token, sha, ok, summary, text=""):
     now = datetime.datetime.now(datetime.timezone.utc)
     summary = f"Gated at {now.strftime(TIME_FORMAT)}. {COPY_NOTE}\n\n{summary}"
+    output = {"title": "Annotation gate", "summary": summary[:60000]}
+    if text:
+        output["text"] = text[:TEXT_LIMIT]
     body = json.dumps({
         "name": "annotation-gate",
         "head_sha": sha,
         "status": "completed",
         "conclusion": "success" if ok else "failure",
-        "output": {"title": "Annotation gate", "summary": summary[:60000]},
+        "output": output,
     }).encode()
     req = urllib.request.Request(f"{base}/repos/{repo}/check-runs", data=body, method="POST", headers={
         "Authorization": f"Bearer {token}",
@@ -290,6 +296,7 @@ def gate_jobs(base, repo, token, run_id, attempt, own_job, gate, counts, newest=
             continue
         url = f"{base}/repos/{repo}/check-runs/{job['id']}/annotations"
         for ann in paged(url, token):
+            ann.setdefault("check_run_id", job["id"])
             annotations.append((job["name"], ann))
     return annotations, checked
 
@@ -337,6 +344,68 @@ def stale_heads(base, repo, token, own_workflow):
     return [sha for sha in recent_pr_heads(base, repo, token) if gate_is_stale(base, repo, token, sha, own_workflow)]
 
 
+def table_cell(text, limit=300):
+    """`text` on one line, cut to `limit` characters, safe inside a Markdown table cell."""
+    return one_line(text)[:limit].replace("|", "\\|")
+
+
+def annotation_list(head_sha, annotations, bad):
+    """Every annotation on the head as a Markdown table, for the owner to write a disposition beside each (gha#2295).
+
+    It lists the allowed annotations too, since a merge needs each one read,
+    not only the ones that fail the gate. The marker line lets a merge check
+    find the list, and the last line gives the check-run ids in the form
+    `check-pr-fully-clean.py --annotations-read` takes.
+    """
+    if not annotations:
+        return ""
+    bad_ids = {id(ann) for _, ann in bad}
+    rows = [
+        f"{LIST_MARKER} head={head_sha}",
+        "",
+        "| Check run | Level | Job | Where | Message | Gate | Disposition |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for job, ann in annotations:
+        where = ann.get("path") or ""
+        if where and ann.get("start_line"):
+            where = f"{where}:{ann['start_line']}"
+        gate = "not allowed" if id(ann) in bad_ids else "allowed"
+        rows.append(
+            f"| {ann.get('check_run_id', '')} | {ann.get('annotation_level', '')} | {table_cell(job, 80)}"
+            f" | {table_cell(where, 120)} | {table_cell(ann.get('message') or '')} | {gate} |  |"
+        )
+    ids = list(dict.fromkeys(str(ann["check_run_id"]) for _, ann in annotations if ann.get("check_run_id")))
+    tail = ["", f"Check-run ids: {','.join(ids)}"]
+    return fit_rows(rows, tail, len(annotations))
+
+
+def fit_rows(rows, tail, count, limit=None):
+    """`rows` and `tail` joined, dropping whole table rows from the end until it fits in `limit`.
+
+    The ids line in `tail` is what a merge check reads, so it is never cut;
+    a dropped row is counted in a line before it, so a cut list never reads as whole.
+    """
+    limit = limit or TEXT_LIMIT
+    header = 4
+    kept = list(rows)
+    while True:
+        omitted = count - (len(kept) - header)
+        note = [f"{omitted} more row(s) omitted: the list is longer than a check run holds."] if omitted else []
+        text = chr(10).join(kept + ([""] + note if note else []) + tail)
+        if len(text) <= limit or len(kept) <= header:
+            return text
+        kept.pop()
+
+
+def write_step_summary(text):
+    """Append `text` to the job summary, when the runner gives one."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if text and path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"## Annotations on this head{chr(10)}{chr(10)}{text}{chr(10)}")
+
+
 def report(settings, head_sha, targets, annotations, checked, post):
     """Print the result, post the check run when asked, and return the exit code."""
     bad = find_violations(annotations, settings["levels"], settings["allow"])
@@ -346,9 +415,11 @@ def report(settings, head_sha, targets, annotations, checked, post):
         message = (ann.get("message") or "").replace(chr(10), " ")[:300]
         print(f"::error title=Unallowed {ann['annotation_level']} annotation::[{job}] {message}")
         lines.append(f"- {ann['annotation_level']} in `{job}`: {message}")
+    listing = annotation_list(head_sha, annotations, bad)
+    write_step_summary(listing)
     if post and head_sha:
         summary = chr(10).join(lines) or f"{len(annotations)} annotation(s) in {checked} job(s), all allowed."
-        post_check_run(settings["base"], settings["repo"], settings["token"], head_sha, not bad, summary)
+        post_check_run(settings["base"], settings["repo"], settings["token"], head_sha, not bad, summary, listing)
     if bad:
         print("Fix the cause, or allow a tracked exception with the `allow-patterns` input.")
         return 1
