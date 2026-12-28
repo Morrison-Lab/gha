@@ -40,7 +40,10 @@ A line introduces a form when one of these conditions holds:
   ([gha#3014](https://github.com/Morrison-Lab/gha/issues/3014));
 - the line's prose says it gives notation,
   with a word such as "denotes",
-  "stands for", "shorthand for", or "notation for".
+  "stands for", "shorthand for", "shorthand:", or "notation for".
+  When a plain letter opens such a line's math, as in `$X_i\ \iid$`,
+  its first semantic macro counts in the macros mode and at the head of a diff
+  ([gha#2419](https://github.com/Morrison-Lab/gha/issues/2419)).
   "We write" and "is written" do not count,
   because psw names notation with "denote" ([psw#671](https://github.com/Morrison-Lab/psw/issues/671)).
   The bare word "notation" does not count,

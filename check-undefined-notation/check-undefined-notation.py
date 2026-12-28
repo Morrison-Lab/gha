@@ -125,7 +125,9 @@ DEFINES_RE = re.compile(r"\\(?:eqdef|coloneqq|defeq|triangleq)(?![A-Za-z])|:=")
 # Prose that announces notation.
 NOTATION_PROSE_RE = re.compile(
     r"\b(?:denot(?:e|es|ed|ing)|"
-    r"stands? for|shorthand for|notation for)\b", re.I)
+    r"stands? for|shorthand for|notation for)\b"
+    # "(shorthand: $X_i\ \iid$)", as pds's i.i.d. definition writes it (gha#2419).
+    r"|\bshorthand:", re.I)
 
 # What may come before the macro that opens a defining relation's left side:
 # a style switch, a sizing delimiter, an environment opener, a wrapper macro
@@ -319,10 +321,14 @@ def introduced_macros(lines: List[str], notation_file: bool = False,
     assignment, not a definition. A display spanning several lines is read as
     one piece of math, split at its ``\\`` row breaks.
 
-    ``lenient`` (the head of a diff) also counts the macro that opens a span
-    in a "denotes" sentence, and every macro in a notation div or page. The
-    head may only introduce more than the base, so a rewording can only hide a
-    removal, never report one. TeX's own commands never count.
+    ``lenient`` (the head of a diff, and the macros mode) also counts every
+    macro in a notation div or page, and the macro that opens a span in a
+    "denotes" sentence. When a plain letter opens that span, the first
+    semantic macro in it counts instead, so ``(shorthand: $X_i\ \iid$)``
+    introduces ``\iid`` (gha#2419), while ``$\vx \in \Nat^n$ denotes`` still
+    introduces only ``\vx``. The head may only introduce more than the base,
+    so a rewording can only hide a removal, never report one. TeX's own
+    commands never count.
     """
     found: Set[str] = set()
     pending: List[str] = []
@@ -338,6 +344,13 @@ def introduced_macros(lines: List[str], notation_file: bool = False,
                                    or (lenient and line.notation_prose))
             if macro:
                 found.add(macro)
+            elif lenient and line.notation_prose and re.match(r"\s*[A-Za-z]", math):
+                # A plain letter opens the span, as in $X_i\ \iid$ or
+                # $Y \sim \Pois(\mean)$: the first semantic macro is the notation.
+                macro = next((m for m in MACRO_RE.findall(math)
+                              if m[1:] not in TEX_COMMANDS), None)
+                if macro:
+                    found.add(macro)
             if lenient and line.notation_block:
                 found.update(MACRO_RE.findall(math))
     return {macro for macro in found if macro[1:] not in TEX_COMMANDS}
