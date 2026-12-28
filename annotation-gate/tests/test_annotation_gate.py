@@ -965,3 +965,28 @@ def test_other_submodules_token_messages_stay_gated():
         "SUBMODULES_TOKEN is empty; cloning submodules anonymously (works for public submodules; a private one will fail at checkout). fatal: clone failed",
     ):
         assert g.find_violations([ann("notice", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_commit_mode_lists_every_annotation_in_the_check_run_text(monkeypatch, tmp_path):
+    summary_file = tmp_path / "summary.md"
+    runs = [run(1, "push", 1, rid=10), run(2, "push", 1, rid=20)]
+    jobs = {10: [{"id": 100, "name": "a"}], 20: [{"id": 200, "name": "b"}]}
+    allowed = {"annotation_level": "notice", "message": "The ubuntu-latest label will migrate to x", "path": ".github", "start_line": 3}
+    bad = {"annotation_level": "warning", "message": "odd | pipe"}
+    code, posted, _ = commit_mode(
+        monkeypatch, runs, jobs, {100: [allowed], 200: [bad]}, {100: 1, 200: 1},
+        extra_env={"GATE_DEFAULT_ALLOW": DEFAULT[0], "GITHUB_STEP_SUMMARY": str(summary_file)},
+    )
+    assert code == 1
+    text = posted[0][6]
+    assert text.startswith(g.LIST_MARKER + " head=abc")
+    assert "| 100 | notice | a | .github:3 |" in text and "| allowed |" in text
+    assert "| 200 | warning | b |  | odd \\| pipe | not allowed |" in text
+    assert text.endswith("Check-run ids: 100,200")
+    assert g.LIST_MARKER in summary_file.read_text()
+
+
+def test_commit_mode_with_no_annotations_posts_no_list(monkeypatch):
+    runs = [run(1, "push", 1, rid=10)]
+    code, posted, _ = commit_mode(monkeypatch, runs, {10: [{"id": 100, "name": "a"}]}, {}, {100: 0})
+    assert code == 0 and posted[0][6] == ""
