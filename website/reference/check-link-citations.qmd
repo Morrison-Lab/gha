@@ -1,0 +1,150 @@
+---
+title: "check-link-citations.yml"
+---
+
+Diff-scoped check that flags a sentence
+that credits its source with a link in parentheses,
+in a repository that keeps a bibliography.
+Such a source gets no number and no entry in the reference list.
+[A review of six such links](https://github.com/Morrison-Lab/ai-config/issues/6605)
+asked for formal citations.
+
+Flagged:
+
+```markdown
+The checksum confirms that the download is complete
+([Ubuntu's tutorial on checking a download](https://ubuntu.com/tutorials/how-to-verify-ubuntu)).
+```
+
+Preferred:
+
+```markdown
+The checksum confirms that the download is complete [@ubuntu_verify].
+```
+
+## For writers and reviewers
+
+Writers:
+add a bibliography entry for a source that a sentence relies on,
+and cite it as `[@key]`.
+When the source is the page of a theorem, method, or dataset
+that the sentence names,
+link the name itself, as the guide's rule
+[Link the words, not a trailing citation](https://morrison-lab.github.io/psw/chapters/citations-evidence.html#link-the-words)
+says.
+
+Reviewers:
+the check sees only a link in parentheses at the end of a sentence.
+Flag a sentence that credits a source in other words,
+such as "according to [this post](https://example.org)",
+when the project keeps a bibliography.
+
+## What it flags
+
+In `.qmd` files,
+parentheses at the end of a sentence,
+when they hold nothing but links to outside web pages.
+They may hold several links, and "see" may come first.
+
+## What it does not flag
+
+- a repository where no tracked `.yml`, `.yaml`, or `.qmd` file sets `bibliography:`,
+  since it has nowhere to put the entry;
+- a link in the sentence itself;
+- parentheses that hold other words, or that end before the sentence does;
+- a line that also holds a citation, such as `[@key]`;
+- a link to a host in `skip-hosts`:
+  GitHub, for issues and source code,
+  and the lab's own sites, which are never credited formally;
+- code fences and code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- check-link-citations: allow: <reason> -->`.
+  The reason is required.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+
+With no `base-ref`, or when the diff cannot be computed
+(a shallow clone, an unresolvable ref),
+the check skips with a warning.
+It never falls back to a whole-tree scan.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+Every run prints how many lines and files it examined.
+
+A whole-tree run on 2026-12-28 over 15 notes and guide sites found 20 such sentences.
+I read each one: 18 credit a source.
+The other 2 send the reader to a page.
+
+| Site | Sentences found |
+| --- | --- |
+| psc | 4 |
+| pdv | 4 |
+| rme | 4 |
+| lds | 3 |
+| psw | 3 |
+| pds | 1 |
+| sds | 1 |
+
+The check misses two cases:
+
+- A sentence whose parentheses span a line break is not matched,
+  since the scan reads one line at a time.
+- A brand new untracked file is invisible to `git diff`.
+  Stage it to have a local run examine it.
+
+## Inputs
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `globs`          | string  | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
+| `skip-hosts`     | string  | `'github.com morrison-lab.github.io ucd-serg.github.io'` | Space-separated hosts whose links pass, subdomains included. |
+| `fail`           | boolean | `true`  | Fail the workflow when a link stands in for a citation. |
+| `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-link-citations.yml in your repo.
+# Diff-scoped check: flags a sentence a PR adds that ends in a link in
+# parentheses, such as "([Ubuntu's tutorial](https://ubuntu.com/...)).",
+# in a repository that keeps a bibliography. Cite the source as [@key].
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check link citations
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-link-citations.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                          # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # skip-hosts: 'github.com example.org'    # hosts whose links pass
+      # fail: false                             # warn only (defaults to true)
+```
+
+See
+[`examples/check-link-citations.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-link-citations.yml)
+for the full caller stub.

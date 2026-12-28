@@ -104,6 +104,7 @@ website:
           - reference/check-double-transposes.qmd
           - reference/check-citation-authors.qmd
           - reference/check-swallowed-citations.qmd
+          - reference/check-link-citations.qmd
           - reference/check-citation-locators.qmd
           - reference/check-page-figures.qmd
           - reference/check-legend-position.qmd
