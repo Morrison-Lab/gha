@@ -1786,8 +1786,8 @@ cookieconsent.run({
 
 
 <p>Part of the PR-preview family, beside <code>preview.yml</code>, <code>preview-deploy.yml</code>, and <code>check-slide-overflow.yml</code>. Triggered when the build workflow finishes, it downloads the same <code>pr-preview-site</code> artifact, reads every PDF in it with poppler’s <code>pdftotext</code>, and reports the lines that the edge of a page cuts off.</p>
-<p>LaTeX sets a line that does not fit past the margin, and the build still passes, so the end of the line is missing from the handout. A long line of code, a derivation step with a long reason, a long address, and a wide table are the usual causes. <a href="https://github.com/Morrison-Lab/dds/issues/167">dds#167</a> is an example.</p>
-<p>A line is reported when one of its words is closer to an edge of the page than <code>side-margin</code> (left and right) or <code>bottom-margin</code> (top and bottom). <code>pdftotext</code> leaves out the characters that fall wholly off the page, so the check looks for text that touches the edge, not for text past it. Text in a figure counts only when the figure is a vector image, because a bitmap holds no words. The two defaults come from 65 published handouts of eight of the lab’s sites: each line that ended within 18 points of a side was cut off, and one site prints its page numbers 6 points from the bottom, so the limit there is smaller.</p>
+<p>LaTeX sets a line that does not fit past the margin, and the build still passes, so the end of the line is missing from the handout. A long line of code, a derivation step with a long reason, a long address, and a wide table are the usual causes. <a href="https://github.com/Morrison-Lab/dds/issues/167">dds#167</a> is an example. A figure that shows its code can also be taller than the page, and then its picture or its caption falls off the bottom (<a href="https://github.com/Morrison-Lab/qwx/issues/50">qwx#50</a>).</p>
+<p>A line is reported when one of its words is closer to an edge of the page than <code>side-margin</code> (left and right) or <code>bottom-margin</code> (top and bottom). Text that falls wholly off the page counts too. When a page has text below it, all the text at and below its bottom edge makes a single finding, which quotes the caption when one is there, and otherwise the first line. Text in a figure counts only when the figure is a vector image, because a bitmap holds no words. The two defaults come from 65 published handouts of eight of the lab’s sites: each line that ended within 18 points of a side was cut off, and one site prints its page numbers 6 points from the bottom, so the limit there is smaller.</p>
 <p>The preview must hold the PDFs. A build that leaves them out needs <code>per-file-formats: pdf</code> (see <a href="../reference/preview.html"><code>preview.yml</code></a>). When there is no PDF, the check says so in its log and passes.</p>
 <section id="what-it-reports" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-reports">What it reports</h2>
@@ -1801,6 +1801,7 @@ cookieconsent.run({
 <li>Break a long line of code, or a long string in it, over several lines.</li>
 <li>Put a long reason in a derivation on its own line, or state it in the sentence before the display.</li>
 <li>Narrow a table or a figure that runs off the page, or split it in two.</li>
+<li>For a figure that runs off the bottom edge with its code, list qwx’s <code>breakable-code-figures.lua</code> under the site’s PDF filters, which lets the figure continue on the next page.</li>
 <li>Do not shrink the page’s margins or its font to make a line fit.</li>
 </ul>
 </section>
