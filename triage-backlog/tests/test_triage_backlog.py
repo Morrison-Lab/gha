@@ -87,13 +87,13 @@ check("dry-run counts one call for a label, two for a close, none for a row alre
 check("a labelled issue with an older title twin is still a duplicate",
       by[15]["disposition"] == "duplicate" and by[15]["labels"] == ["P3"])
 check("not-planned close carries a reason comment",
-      "issues/1/comments -X POST -f body=Closed by the triage pass: junk title.\n\n"
-      "_Posted by Claude Code (AI agent) --- not written by a human._\n"
-      "DRY-RUN: gh api repos/{owner}/{repo}/issues/1 -X PATCH -f state=closed -f state_reason=not_planned"
+      "issues/1/comments' -X POST -f 'body=Closed by the triage pass: junk title.\n\n"
+      "_Posted by Claude Code (AI agent) --- not written by a human._'\n"
+      "DRY-RUN: gh api 'repos/{owner}/{repo}/issues/1' -X PATCH -f state=closed -f state_reason=not_planned"
       in buf.getvalue())
 
 check("every closing comment, duplicates included, ends with the authorship line",
-      buf.getvalue().count(f"\n\n{tb.AUTHORSHIP}\n") == fixture_closes
+      buf.getvalue().count(f"\n\n{tb.AUTHORSHIP}'\n") == fixture_closes
       and "body=Duplicate of #7.\n\n_Posted" in buf.getvalue())
 
 # --labels-only: the close rows are skipped, neither closed nor labelled, and
@@ -108,9 +108,9 @@ check("labels-only issues no close command", "state=closed" not in buf_lo.getval
 close_numbers = [r["number"] for r in plan if r["disposition"] in tb.CLOSE_DISPOSITIONS]
 lo_lines = buf_lo.getvalue().splitlines()
 check("labels-only issues no command for a close row, labelled or not",
-      not any(f"/issues/{n}/" in line or f"/issues/{n} " in line
+      not any(f"/issues/{n}/" in line or f"/issues/{n}'" in line
               for n in close_numbers for line in lo_lines))
-check("labels-only still labels", "issues/2/labels -X POST -f labels[]=P1" in buf_lo.getvalue())
+check("labels-only still labels", "issues/2/labels' -X POST -f 'labels[]=P1'" in buf_lo.getvalue())
 
 # The fetch pages through REST, drops pull requests, and names the repository.
 paths = []
@@ -206,6 +206,42 @@ with tempfile.TemporaryDirectory() as tmp:
           "left 3 proposed closes for the attended pass" in run.stderr)
     check("and prints no close command", " close " not in run.stdout)
 
+    run = subprocess.run([sys.executable, SCRIPT, "--input", fixture_path, "--dry-run"],
+                         capture_output=True, text=True, timeout=30)
+    check("--dry-run without --apply is a usage error (ai-config#5385)",
+          run.returncode == 2 and "pass --apply" in run.stderr)
+    run = subprocess.run([sys.executable, SCRIPT, "--input", fixture_path, "--json", "--apply", "--dry-run",
+                          "--override", "3=P1"], capture_output=True, text=True, timeout=30)
+    rows = {r["number"]: r for r in json.loads(run.stdout)}
+    check("--json --apply --dry-run leaves only JSON on stdout",
+          len(rows) == len(FIXTURE) and "DRY-RUN: gh api" in run.stderr)
+    check("--override works from the command line", rows[3]["disposition"] == "P1" and rows[3]["reason"] == "override")
+    for label, text in (("not JSON", "{"), ("not a list", '{"number": 1}'), ("no title", '[{"number": 1}]')):
+        Path(fixture_path).write_text(text, encoding="utf-8")
+        run = subprocess.run([sys.executable, SCRIPT, "--input", fixture_path],
+                             capture_output=True, text=True, timeout=30)
+        check(f"a saved file that is {label} gives a message, not a traceback",
+              run.returncode == 2 and "cannot read --input" in run.stderr and "Traceback" not in run.stderr)
+
+real_fetch = tb.fetch_open_issues
+tb.fetch_open_issues = lambda *a, **k: tb.check_not_truncated(5, 5)
+with contextlib.redirect_stderr(io.StringIO()):
+    check("a truncated fetch exits 3, not a usage error's 2", tb.main([]) == tb.EXIT_INCOMPLETE == 3)
+tb.fetch_open_issues = real_fetch
+
+# A topic word alone is not a severe phrase; the defect that uses it is.
+for title, want in (
+    ("Write up the deadlock postmortem", "P3"),
+    ("Rotate the runner credentials every year", "P2"),
+    ("Document where each secret is kept", "P2"),
+    ("Sift the digest without exposing the token", "P2"),
+    ("Two merge guards deadlock on a stacked pull request", "P1"),
+    ("The runner deadlocked overnight", "P1"),
+    ("check-foo.py prints the credential to the log", "P1"),
+    ("A secret is leaked by the preview job", "P1"),
+):
+    check(f"{want}: {title}", tb.classify_one(title, [])[0] == want)
+
 # A label swap that stopped halfway leaves two priority labels (gha#2636).
 both = [{"number": 9, "title": "Slow render", "labels": ["P2", "P3"]}]
 unsettled = tb.classify(both, {})
@@ -248,8 +284,11 @@ check("comment count reads gh totalCount objects", tb.comment_count({"totalCount
 try:
     tb.parse_override("5=P9")
     check("bad override disposition is rejected", False)
-except Exception:
+except tb.argparse.ArgumentTypeError:
     check("bad override disposition is rejected", True)
+
+check("a valid override is parsed", tb.parse_override("5=P1") == (5, "P1")
+      and tb.parse_override("7=not-planned") == (7, "not-planned"))
 
 print(f"\n{passes} passed, {failures} failed")
 sys.exit(1 if failures else 0)

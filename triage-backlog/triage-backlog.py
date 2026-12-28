@@ -53,6 +53,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import subprocess
 import sys
 from collections import Counter
@@ -64,14 +65,16 @@ JUNK_TITLES = {"test", "probe", "testing", "ping"}
 
 # Severe: blocks work, merges bad state, or hides a failure.  Any one of these
 # in the title is P1.  Each alternative is anchored on a phrase a defect report
-# uses rather than on a topic word, so that a discussion *about* deadlocks is
-# not itself P1.
+# uses rather than on a topic word, so that "Write up the deadlock postmortem"
+# and "Rotate the credentials yearly" are not P1 (ai-config#5385).
 RX_SEVERE = re.compile(
-    r"merged over|merged with|unaddressed .* merged|deadlock"
+    r"merged over|merged with|unaddressed .* merged"
+    r"|deadlocked|deadlocks? (?:the|a|an|every|each|when|on|between)\b"
     r"|blocks? (?:every|all|each|the push|a push|retraction)"
     r"|den(?:y|ies) every|is inert|are inert|never (?:reach|fires|runs|discharges)"
     r"|red on main|turned .* red|corrupts?\b|silently (?:discard|los[et]|drop)"
-    r"|secret|credential|bypass(?:es|ed)?\b|not in force"
+    r"|(?:leak|expos|print|echo)(?:s|es|ed)\b.*\b(?:secret|credential|token)s?\b"
+    r"|\b(?:secret|credential|token)s?\b.*\b(?:leak|expos|print|echo)(?:s|es|ed)\b|bypass(?:es|ed)?\b|not in force"
     r"|no mechanical enforcement|fail-open|fails? open|undischargeable"
     r"|cannot (?:classify|see|resolve|load)|every (?:tool call|run|round|open PR)",
     re.I,
@@ -235,6 +238,21 @@ def fetch_open_issues(repo: str | None, limit: int = DEFAULT_FETCH_LIMIT, api=gh
         page += 1
 
 
+# Exit 2 is argparse's: a wrong command line. This one is a run whose result
+# would be wrong, so it did nothing.
+EXIT_INCOMPLETE = 3
+
+
+def read_saved_issues(path: str) -> list[dict]:
+    """The issues in a saved JSON file; raises ValueError on any other shape."""
+    with open(path, encoding="utf-8") as fh:
+        rows = json.load(fh)
+    if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and isinstance(r.get("title"), str) and "number" in r for r in rows):
+        raise ValueError("expected a list of issues, each with a number and a title")
+    return without_pull_requests(rows)
+
+
 CLOSE_DISPOSITIONS = ("not-planned", "duplicate")
 
 
@@ -261,12 +279,14 @@ def apply_plan(
     dry_run: bool,
     labels_only: bool = False,
     api=gh_api,
+    out=None,
 ) -> int:
     """Perform the label and close operations.  Returns the count of gh calls.
 
     With `labels_only`, a row the plan would close is skipped: it is not closed
     and its labels are not changed.  A close posts its comment first, so an
-    issue is never closed without a reason."""
+    issue is never closed without a reason.  A dry run prints each command to
+    `out` (standard output by default), quoted so that it can be pasted."""
     made = 0
     for row in plan:
         n = row["number"]
@@ -291,7 +311,7 @@ def apply_plan(
         made += len(calls)
         for call in calls:
             if dry_run:
-                print("DRY-RUN: gh api", " ".join(call))
+                print("DRY-RUN: gh api", shlex.join(call), file=out)
             else:
                 api(*call)
     return made
@@ -324,20 +344,24 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.labels_only and not args.apply:
         ap.error("--labels-only changes what --apply does; pass --apply with it")
+    if args.dry_run and not args.apply:
+        ap.error("--dry-run changes what --apply does; pass --apply with it")
     if args.ceiling is not None and args.ceiling < 0:
         ap.error("--ceiling must not be negative")
     if args.limit < 1:
         ap.error("--limit must be at least 1")
 
     if args.input:
-        with open(args.input, encoding="utf-8") as fh:
-            issues = without_pull_requests(json.load(fh))
+        try:
+            issues = read_saved_issues(args.input)
+        except (OSError, ValueError) as exc:
+            ap.error(f"cannot read --input {args.input}: {exc}")
     else:
         try:
             issues = fetch_open_issues(args.repo, args.limit)
         except TruncatedFetch as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
-            return 2
+            return EXIT_INCOMPLETE
     plan = classify(issues, dict(args.override))
 
     if args.json:
@@ -352,10 +376,11 @@ def main(argv=None) -> int:
     print(f"\nexamined {len(plan)} open issues:", dict(sorted(counts.items())), file=sys.stderr)
     if len(plan) != len(issues):
         print("ERROR: plan row count differs from input count", file=sys.stderr)
-        return 2
+        return EXIT_INCOMPLETE
 
     if args.apply:
-        n = apply_plan(plan, args.repo, args.dry_run, args.labels_only)
+        n = apply_plan(plan, args.repo, args.dry_run, args.labels_only,
+                       out=sys.stderr if args.json else None)  # --json keeps stdout valid JSON
         print(f"{'planned' if args.dry_run else 'performed'} {n} gh operations", file=sys.stderr)
         if args.labels_only:
             held = sum(1 for r in plan if r["disposition"] in CLOSE_DISPOSITIONS)
