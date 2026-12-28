@@ -15,7 +15,9 @@ on:
         type: string
         default: '3.x'
       extensions:
-        description: Comma- or space-separated list of file extensions to check.
+        description: >-
+          Comma- or space-separated list of file extensions to check,
+          or `*` for every tracked text file, `.claude/` included.
         type: string
         default: '.qmd, .R, .md'
 

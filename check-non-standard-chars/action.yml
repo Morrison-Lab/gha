@@ -1,14 +1,16 @@
 name: Check non-standard characters
 description: >-
-  Detect curly quotes, en/em dashes, and the multiplication sign in .qmd, .R,
-  and .md files in the caller's repository, which can cause issues in Quarto/R
-  projects.
+  Detect curly quotes, en/em dashes, and the multiplication sign, which can
+  cause issues in Quarto/R projects, in the caller's files whose extensions
+  the `extensions` input lists (.qmd, .R and .md by default).
 inputs:
   python-version:
     description: Python version to set up.
     default: '3.x'
   extensions:
-    description: Comma- or space-separated list of file extensions to check.
+    description: >-
+      Comma- or space-separated list of file extensions to check,
+      or `*` for every tracked text file, `.claude/` included.
     default: '.qmd, .R, .md'
 runs:
   using: composite
