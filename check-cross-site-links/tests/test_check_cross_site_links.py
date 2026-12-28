@@ -34,6 +34,9 @@ def fresh(monkeypatch):
         fetched.append(site)
         if site == "mcs":
             return MCS
+        if site in ("mds", "pds"):
+            both = {"def-both": "x.html"}
+            return {"ids": {**both, "def-moved": "y.html"} if site == "mds" else both}
         if site == "down":
             raise ccsl.anchor_index.IndexUnavailable("Could not fetch down")
         raise ccsl.anchor_index.NoIndex(f"Could not fetch {site}")
@@ -251,3 +254,44 @@ def test_what_counts_as_an_added_link(tmp_path, before, after, flagged):
     result = run(tmp_path, before, after, CCSL_FAIL="true")
     assert "Examined" in result.stdout, result.stdout + result.stderr
     assert (result.returncode == 1) == flagged
+
+
+@pytest.mark.parametrize("line, ident", [
+    ("[f](@mcs:def-gone)", "def-gone"),
+    ("[f](@mcs:some-gone-heading)", "some-gone-heading"),
+    ("By @mcs:def-gone.", "def-gone"),
+    ("See [Def. @mcs:thm-gone; -@mcs:def-function, p. 4].", "thm-gone"),
+])
+def test_a_short_link_to_an_id_the_site_lacks(site, line, ident):
+    found, _ = ccsl.scan_file([line], None, "page.qmd")
+    assert [(f.site, f.ident, f.holders) for f in found] == [("mcs", ident, [])]
+    assert "No lab site has it" in ccsl.format_message(found[0])
+
+
+def test_a_missing_id_on_other_sites_names_them(site):
+    lines = ["[f](@mcs:def-moved) and @mcs:def-both"]
+    moved, both = ccsl.scan_file(lines, None, "page.qmd")[0]
+    assert "write @mds:def-moved." in ccsl.format_message(moved)
+    assert "the one you mean, @mds:def-both and @pds:def-both." in ccsl.format_message(both)
+
+
+@pytest.mark.parametrize("line", [
+    "[f](@mcs:def-function), @mcs:def-function, and [-@mcs:def-listed].",
+    "[f](@mcs:a-heading)",
+    "[@mcs:some-gone-heading]",       # a citation key, not a Quarto label
+    "[f](@none:def-gone)",            # the prefix names no site with an index
+    "[f](@down:def-gone)",            # the index could not be read
+    "[f](@lds:def-new)",              # its own site, which may add it now
+    "me@mcs:def-gone",                # part of a longer word
+    "`@mcs:def-gone`",
+    "[f](@mcs:def-gone) <!-- check-cross-site-links: allow: mcs#1 adds it -->",
+])
+def test_short_links_that_pass(site, line):
+    assert ccsl.scan_file([line], None, "page.qmd")[0] == []
+
+
+def test_other_sites_are_read_only_for_a_missing_id(site, fresh):
+    ccsl.scan_file(["[f](@mcs:def-function)"], None, "page.qmd")
+    assert fresh == ["mcs"]
+    ccsl.scan_file(["[f](@mcs:def-gone) and [g](@mcs:def-gone-too)"], None, "page.qmd")
+    assert sorted(fresh) == sorted({"mcs", *ccsl.OTHER_SITES})  # each site once
