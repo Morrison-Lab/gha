@@ -43,6 +43,20 @@ def test_an_exercise_counts_as_the_example(tmp_path):
     assert scan(tmp_path, div("thm-a") + "\n" + div("exr-a")) == []
 
 
+def test_an_exercise_is_not_enough_for_a_definition(tmp_path):
+    page = div("def-a") + "\n" + div("def-b") + "\n" + div("exr-a") + "\n" + div("sol-a") + "\nProse.\n"
+    assert scan(tmp_path, page) == [("exercise-only-definition", "def-a"),
+                                    ("exercise-only-definition", "def-b")]
+    assert scan(tmp_path, ALLOW + "\n" + div("def-a") + "\n" + div("exr-a")) == []
+
+
+def test_an_example_on_either_side_of_the_exercise_is_enough(tmp_path):
+    exercise = div("exr-a") + "\n" + div("sol-a") + "\n"
+    example = div("exm-a", "By @def-a, yes.") + "\n"
+    assert scan(tmp_path, div("def-a") + "\n" + exercise + example) == []
+    assert scan(tmp_path, div("def-a") + "\n" + example + exercise) == []
+
+
 @pytest.mark.parametrize("between", [
     "::: {.proof}\nSo it holds.\n:::\n",
     "::: proof\nSo it holds.\n:::\n",
@@ -100,9 +114,9 @@ def test_a_fence_in_a_code_block_is_not_a_div(tmp_path):
     div("exr-a") + "\n" + div("sol-a") + "\n" + div("exm-a"),
     # The exercise, not the definition before it, comes last.
     div("def-a") + "\n" + div("exr-a") + "\n" + div("sol-a") + "\n" + div("exm-a"),
-    # The definition is in another section, or in a sibling subsection.
-    div("def-a") + "\n" + div("exr-b") + "\n## Next\n\n" + div("exm-a"),
-    "## S\n\n### One\n\n" + div("def-a") + "\n" + div("exr-b") + "\n### Two\n\n" + div("exm-a"),
+    # The result is in another section, or in a sibling subsection.
+    div("thm-a") + "\n" + div("exr-b") + "\n## Next\n\n" + div("exm-a"),
+    "## S\n\n### One\n\n" + div("thm-a") + "\n" + div("exr-b") + "\n### Two\n\n" + div("exm-a"),
     # The exercise sits in a tabset.
     div("def-a") + "\n" + div("exm-b") + "\n:::: {.panel-tabset}\n" + div("exr-a") + "::::\n\n" + div("exm-a"),
     # Neither a data set nor a remark is something to illustrate.
@@ -280,6 +294,20 @@ def test_only_new_findings_are_reported(repo):
     assert "#thm-new" in out and "#def-old" not in out
     assert "::warning file=chapters/page.qmd" in out
     assert run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true")[0] == 1
+
+
+def test_only_a_new_definition_needs_more_than_an_exercise(repo):
+    # def-old had nothing after it at the base, so the exercise makes it no worse.
+    commit(repo, "page.qmd", page_text(repo) + "\n" + div("exr-a") + "\n" + div("def-new")
+           + "\n" + div("exr-b"))
+    code, out = run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true")
+    assert code == 1
+    assert "exercise-only-definition: Only an exercise follows #def-new" in out
+    assert "#def-old" not in out
+    narrow = run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true",
+                 CEP_RULES="exercise-only-definition")
+    assert narrow[0] == 1 and "#def-old" not in narrow[1]
+    assert run(repo, CEP_BASE_REF="HEAD~1", CEP_FAIL="true", CEP_RULES="missing-example")[0] == 0
 
 
 def test_a_commented_out_include_strands_its_example(repo):

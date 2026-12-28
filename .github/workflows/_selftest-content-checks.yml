@@ -8,6 +8,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A stalled `git fetch` has no time limit of its own, so a job could sit in
+# checkout until its timeout-minutes. git now gives up after a minute with no
+# data, and actions/checkout tries the fetch again (gha#3125).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'  # bytes per second
+  GIT_HTTP_LOW_SPEED_TIME: '60'     # seconds
+
 jobs:
   duplicate-roxygen:
     runs-on: ubuntu-latest

@@ -2,8 +2,10 @@
 
 ## Design
 
-- `check-example-placement/` (Python, stdlib only, gha#2500, partly moved from Morrison-Lab/lds, lds#279) keeps definitions, results, and examples together with four rules.
+- `check-example-placement/` (Python, stdlib only, gha#2500, partly moved from Morrison-Lab/lds, lds#279) keeps definitions, results, and examples together with five rules.
   `missing-example` flags a definition or result div with no `#exm-` or `#exr-` after it.
+  `exercise-only-definition` flags a definition that an `#exr-` follows but no `#exm-` (lds#3446).
+  A definition that had neither at the merge base is not reported when a change adds only the exercise.
   `misplaced-example` flags an example after a run of definitions that links only to an earlier one (lds#3972).
   `orphan-example` flags an example whose definition or result moved away (gha#2411).
   `stray-example` flags a new example with no link whose section has no definition or result before it, or an exercise after the last one (gha#2153).
@@ -17,6 +19,7 @@
   An orphan is an example whose nearest definition or result at the base, under the same heading, no longer comes before it, unless the change links a new one, the lost one's link still resolves, or a new id took its place.
   So a whole-tree run, which has no base, reports none.
   Measured 2026-12-22 with `whole-tree: true`: no missing example in lds, 23 to 169 in each of acc, dsc, lads, mcs, mds, pds, rme, and sds, and 6 misplaced examples over all sites, so it is warn-only by default (`fail: false`).
+  Measured 2026-12-28 with `whole-tree: true` for `exercise-only-definition`: 18 in lds, 21 in sds, 11 in mds, 6 in mcs, 3 in pds, and 1 in psw.
   The allow comment needs a reason: `<!-- check-example-placement: allow: <reason> -->`.
   Its reference page holds the writer and reviewer instructions.
   Its env vars use the `CEP_` prefix.

@@ -4,12 +4,14 @@
 Flag a definition or result with no example, and an example in the wrong place.
 
 The lab's notes follow each definition and each result with an example of it
-(Morrison-Lab/lds#279), right after what it illustrates. Four rules:
+(Morrison-Lab/lds#279), right after what it illustrates. Five rules:
 
 - ``missing-example``: a definition or result div (``#def-``, ``#thm-``,
   ``#lem-``, ``#cor-``, ``#prp-``) that no example (``#exm-``) or exercise
   (``#exr-``) follows. A run of adjacent definitions shares the example after
   the run (gha#2500).
+- ``exercise-only-definition``: a definition that an exercise follows, but no
+  example (Morrison-Lab/lds#3446). An exercise is enough for a result.
 - ``misplaced-example``: an example after a run of definitions that links to
   exactly one of them, and not to the last, so it belongs earlier
   (Morrison-Lab/lds#3972, gha#2500).
@@ -70,7 +72,8 @@ _spec.loader.exec_module(bdg)
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = False
-RULES = ("missing-example", "misplaced-example", "orphan-example", "stray-example")
+RULES = ("missing-example", "exercise-only-definition", "misplaced-example",
+         "orphan-example", "stray-example")
 WARN_ONLY = {"stray-example"}
 
 TARGETS = ("def", "thm", "lem", "cor", "prp")
@@ -257,6 +260,26 @@ def missing_examples(blocks: List[Block]) -> Iterator[Finding]:
                 "right after it (lds#279).")
 
 
+def exercise_only_definitions(blocks: List[Block]) -> Iterator[Finding]:
+    """Definitions that only exercises follow, before the next block of another kind."""
+    content = [b for b in blocks if b.kind != "support"]
+    for k, block in enumerate(content):
+        if block.kind != "def" or block.allowed:
+            continue
+        j = k + 1
+        while j < len(content) and content[j].kind == "def":
+            j += 1
+        after = []
+        while j < len(content) and content[j].kind in ("exm", "exr"):
+            after.append(content[j].kind)
+            j += 1
+        if after and "exm" not in after:
+            yield Finding(
+                "exercise-only-definition", block.id, block.source, block.line,
+                f"Only an exercise follows #{block.id}. Add an example right after "
+                "the definition (lds#3446).")
+
+
 def misplaced_examples(blocks: List[Block]) -> Iterator[Finding]:
     """Examples that follow a later definition than the only one they link to."""
     content = [b for b in blocks if b.kind != "support"]
@@ -387,6 +410,8 @@ def page_findings(pages: Dict[str, List[Block]], rules: Set[str]) -> List[Findin
     for blocks in pages.values():
         if "missing-example" in rules:
             found.extend(missing_examples(blocks))
+        if "exercise-only-definition" in rules:
+            found.extend(exercise_only_definitions(blocks))
         if "misplaced-example" in rules:
             found.extend(misplaced_examples(blocks))
         if "stray-example" in rules:
@@ -430,7 +455,10 @@ def main() -> int:
                       "whole-tree scan).")
                 return 0
             pages_then = read_pages(base_root, pages(basetree.base_paths(base_ref)))
-        known = {(f.rule, f.id) for f in page_findings(pages_then, rules)}
+        before = page_findings(pages_then, rules | {"missing-example"})
+        known = {(f.rule, f.id) for f in before}
+        # A definition that had nothing after it is no worse for a new exercise.
+        known |= {("exercise-only-definition", f.id) for f in before if f.rule == "missing-example"}
         # An older example is no worse for an exercise put before it.
         old = {i for blocks in pages_then.values() for b in blocks for i in (b.id, *b.inner)}
         findings = [f for f in findings if (f.rule, f.id) not in known

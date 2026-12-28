@@ -40,7 +40,8 @@ inputs:
   rules:
     description: >-
       Comma- or space-separated rules to run. Empty runs all of them:
-      missing-example, misplaced-example, orphan-example, stray-example.
+      missing-example, exercise-only-definition, misplaced-example,
+      orphan-example, stray-example.
     default: ''
   fail:
     description: >-
