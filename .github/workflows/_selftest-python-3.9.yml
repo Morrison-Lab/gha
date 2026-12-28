@@ -1,0 +1,29 @@
+# Imports every content check on Python 3.9, which the CSE cluster runs.
+# A script that needs a newer Python passes gha's other tests, which run the
+# latest 3.x, and then crashes in a caller's cluster job (Morrison-Lab/lds#4360).
+name: selftest-python-3.9
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python-3-9:
+    runs-on: ubuntu-24.04  # the newest image that has Python 3.9
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.9'
+      - name: Import every check script
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml==6.0.3
+          python3 .github/workflows/scripts/import_check_scripts.py
