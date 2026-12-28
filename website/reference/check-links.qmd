@@ -17,7 +17,7 @@ auto-filed issue when links break on `main`.
 | `fail-on-any-5xx`      | boolean | `false`                   | Fail on every 5xx server error and unreachable host, not only on a link the PR adds. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
-A 404, a DNS error, or any other network error
+A 404, a host name that does not exist, or any other network error
 fails the check wherever the link is.
 The one exception is a network error saying the certificate is not trusted
 ("SSL certificate not trusted"):
@@ -35,8 +35,17 @@ An unreachable host is treated the same way,
 since it says the host did not answer, not that the link is dead
 (gha#2121).
 An unreachable host is a timeout,
-or a network error saying "Connection failed".
-A DNS error still fails the check, because a misspelled host fails that way too.
+or a network error saying that the connection failed,
+was refused, was cut, or had no route to the host.
+A host name that does not exist still fails the check,
+because a misspelled or lapsed name is a dead link.
+lychee reports it with the same words as a failed connection,
+so the check looks the name up itself (gha#3121).
+After a redirect, it looks up the host that the link leads to.
+It skips the lookup on a runner with an `HTTP_PROXY`, `HTTPS_PROXY`,
+or `ALL_PROXY` variable, where the proxy resolves names,
+so a missing host name is treated as an unreachable host there.
+A runner whose DNS hides some hosts reports those hosts as missing.
 On any other event, such as a push, a scheduled run, `workflow_dispatch`,
 `merge_group`, or `pull_request_target`,
 the workflow passes no diff base,

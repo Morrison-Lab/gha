@@ -4,8 +4,9 @@ The lychee report is a canned JSON file in the shape lychee 0.24.2 writes
 with ``--format json``, measured against a local server returning 404, 500,
 503 and a timeout: ``errors`` and ``timeouts`` count disjoint failures, and
 each input keeps the path it was given (absolute stays absolute). Nothing
-here touches the network. Diff-scoped cases build a throwaway git
-repository in tmp_path; nothing is committed to this repo.
+here touches the network: ``run`` replaces the script's name lookup.
+Diff-scoped cases build a throwaway git repository in tmp_path; nothing is
+committed to this repo.
 """
 
 import json
@@ -36,8 +37,29 @@ def report(errors=None, timeouts=None, total=3):
     }
 
 
+# Python imports sitecustomize at startup, so this replaces the lookup in the
+# script's own process. A host not named in FAKE_DNS resolves.
+FAKE_LOOKUP = """
+import json, os, socket
+
+def getaddrinfo(host, *args, **kwargs):
+    host.encode("idna")  # raises UnicodeError as the real one does
+    error = json.loads(os.environ["FAKE_DNS"]).get(host)
+    if error == "OSError":
+        raise OSError("no sockets here")
+    if error:
+        raise socket.gaierror(getattr(socket, error), error)
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0))]
+
+socket.getaddrinfo = getaddrinfo
+"""
+
+
 def run(tmp_path, rep, exit_code=2, base_ref="", fail="true",
-        fail_if_empty="false", cwd=None, unset_base_ref=False, output=None):
+        fail_if_empty="false", cwd=None, unset_base_ref=False, output=None, dns=None, proxy=None):
+    site = tmp_path / "fake-site"
+    site.mkdir(exist_ok=True)
+    (site / "sitecustomize.py").write_text(FAKE_LOOKUP)
     report_path = tmp_path / "lychee.json"
     report_path.write_text(json.dumps(rep) if isinstance(rep, dict) else rep)
     summary = tmp_path / "summary.md"
@@ -51,7 +73,13 @@ def run(tmp_path, rep, exit_code=2, base_ref="", fail="true",
         LINKS_FAIL=fail,
         LINKS_FAIL_IF_EMPTY=fail_if_empty,
         GITHUB_STEP_SUMMARY=str(summary),
+        PYTHONPATH=str(site),
+        FAKE_DNS=json.dumps(dns or {}),
     )
+    for name in list(env):
+        if name.lower().endswith("_proxy"):
+            del env[name]
+    env.update(proxy or {})
     # Never write to a real runner's step outputs from a test.
     env.pop("GITHUB_OUTPUT", None)
     if output is not None:
@@ -193,6 +221,142 @@ def test_connection_failed_blocks_under_all(tmp_path):
     assert proc.returncode == 1
 
 
+# lychee 0.24.2's report of a host name that does not exist, 2026-12-28.
+NO_SUCH_HOST = entry(
+    "https://no-such-host.example/b", None, 2,
+    text="Network error: Connection failed. Check network connectivity and firewall "
+         "settings (error sending request for url (https://no-such-host.example/b))",
+)
+
+
+@pytest.mark.parametrize("error", ["EAI_NONAME", "EAI_NODATA"])
+def test_a_host_name_that_does_not_exist_fails(tmp_path, error):
+    dns = {"no-such-host.example": error}
+    proc, _ = run(tmp_path, report({"a.md": [NO_SUCH_HOST]}), dns=dns)
+    assert proc.returncode == 1, proc.stdout
+    assert "::error file=a.md,line=2::https://no-such-host.example/b" in proc.stdout
+    assert "(its host name, or the one it redirects to, does not exist)" in proc.stdout
+
+
+def redirected(url, target):
+    """The shape lychee 0.24.2 reports when a redirect's target fails."""
+    e = network_error("Connection failed.", url)
+    hops = [{"url": hop, "code": 301} for hop in ("https://live.example/r", target)]
+    return {**e, "redirects": {"origin": url, "redirects": hops}}
+
+
+def test_a_redirect_to_a_missing_host_fails(tmp_path):
+    e = redirected("https://old.example/r", NO_SUCH_HOST["url"])
+    dns = {"no-such-host.example": "EAI_NONAME"}
+    proc, _ = run(tmp_path, report({"a.md": [e]}), dns=dns)
+    assert proc.returncode == 1, proc.stdout
+    assert "https://old.example/r" in proc.stdout
+    assert "(its host name, or the one it redirects to, does not exist)" in proc.stdout
+
+
+@pytest.mark.parametrize("name", ["HTTPS_PROXY", "http_proxy", "ALL_PROXY"])
+def test_a_runner_behind_a_proxy_does_not_judge_host_names(tmp_path, name):
+    """The proxy resolves the name, so a failed lookup here proves nothing."""
+    proc, _ = run(tmp_path, report({"a.md": [NO_SUCH_HOST]}),
+                  dns={"no-such-host.example": "EAI_NONAME"},
+                  proxy={name: "http://proxy.example:3128"})
+    assert proc.returncode == 0, proc.stdout
+
+
+@pytest.mark.parametrize("error", ["EAI_AGAIN", "OSError"])
+def test_a_lookup_that_fails_for_now_is_an_unreachable_host(tmp_path, error):
+    dns = {"no-such-host.example": error}
+    proc, _ = run(tmp_path, report({"a.md": [NO_SUCH_HOST]}), dns=dns)
+    assert proc.returncode == 0, proc.stdout
+    assert "host did not answer" in proc.stdout
+
+
+def test_a_cached_repeat_of_a_missing_host_fails(tmp_path):
+    cached = entry(NO_SUCH_HOST["url"], None, 3, text="Error (cached)")
+    rep = report({"a.md": [NO_SUCH_HOST], "b.md": [cached]})
+    proc, _ = run(tmp_path, rep, dns={"no-such-host.example": "EAI_NONAME"})
+    assert proc.returncode == 1
+    assert "::error file=b.md,line=3::" in proc.stdout
+    assert proc.stdout.count("(its host name, or the one it redirects to, does not exist)") == 2
+
+
+def test_a_name_is_looked_up_only_for_a_failed_connection(tmp_path):
+    """A refused connection shows that the name resolved a moment ago."""
+    rep = report({"a.md": [network_error("Connection refused - server may be down")]})
+    proc, _ = run(tmp_path, rep, dns={"down.example": "EAI_NONAME"})
+    assert proc.returncode == 0, proc.stdout
+
+
+@pytest.mark.parametrize("url", ["https://[bad/x", "mailto:x", "https://a..b/x"])
+def test_an_address_with_no_usable_host_does_not_crash(tmp_path, url):
+    proc, _ = run(tmp_path, report({"a.md": [network_error("Connection failed.", url)]}))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+# The first two are the wordings of psw runs 52218153142 and 52370931775 on
+# 2026-12-28 (gha#3120); the rest are read from lychee 0.24.2's utils/reqwest.rs.
+UNREACHABLE_WORDINGS = [
+    "Connection refused - server may be down or port blocked",
+    "Network unreachable. Check internet connection or VPN settings",
+    "Connection refused. Server is not accepting connections (check if service is running)",
+    "Connection reset by server. Server forcibly closed connection",
+    "Connection broken. Server closed connection unexpectedly",
+    "Connection closed unexpectedly. Server terminated early",
+    "Connection closed before response completed",
+    "Connection was closed unexpectedly",
+    "HTTP connection channel closed unexpectedly",
+    "Address not available. Check network interface configuration",
+    "Request was canceled",
+    "HTTP operation was canceled before completion",
+    "No route to host. Check network routing or firewall configuration",
+    "Request timed out. Try increasing timeout or check server status",
+    "I/O error (HostUnreachable). Check network connectivity and server status",
+    "I/O error (NetworkDown). Check network connectivity and server status",
+    "I/O error (ConnectionReset). Check network connectivity and server status",
+    "I/O error (ConnectionAborted). Check network connectivity and server status",
+]
+
+
+def network_error(wording, url="https://down.example/x", line=2):
+    text = f"Network error: {wording} (error sending request for url ({url}))"
+    return entry(url, None, line, text=text)
+
+
+@pytest.mark.parametrize("wording", UNREACHABLE_WORDINGS)
+def test_every_unreachable_wording_warns_off_the_diff_and_blocks_under_all(tmp_path, wording):
+    rep = report({"a.md": [network_error(wording)]})
+    proc, _ = run(tmp_path, rep)
+    assert proc.returncode == 0, proc.stdout
+    assert "::warning file=a.md,line=2::https://down.example/x" in proc.stdout
+    assert "host did not answer" in proc.stdout
+    proc, _ = run(tmp_path, rep, base_ref="all")
+    assert proc.returncode == 1, proc.stdout
+
+
+@pytest.mark.parametrize("wording", [
+    "DNS resolution failed. Check hostname and DNS settings",
+    "DNS resolution failed - check hostname spelling",
+    "SSL certificate expired. Site needs to renew certificate",
+    "SSL certificate hostname mismatch. Check URL spelling",
+    "TLS handshake failed. Check SSL/TLS configuration",
+    "Too many redirects - check for redirect loops",
+    "Invalid response data. Server sent malformed response",
+    "I/O error (InvalidInput). Check network connectivity and server status",
+    "Permission denied - check firewall or proxy settings",
+])
+def test_an_error_that_is_not_about_reaching_the_host_still_fails(tmp_path, wording):
+    proc, _ = run(tmp_path, report({"a.md": [network_error(wording)]}))
+    assert proc.returncode == 1, proc.stdout
+    assert "::error file=a.md,line=2::" in proc.stdout
+
+
+def test_an_unreachable_wording_inside_the_address_does_not_count(tmp_path):
+    e = network_error("DNS resolution failed. Check hostname and DNS settings",
+                      url="https://nowhere.invalid/?q=Network error: Connection refused")
+    proc, _ = run(tmp_path, report({"a.md": [e]}))
+    assert proc.returncode == 1, proc.stdout
+
+
 def test_a_cached_repeat_of_an_unreachable_host_warns(tmp_path):
     cached = entry(STANFORD_DOWN["url"], None, 3, text="Error (cached)")
     proc, _ = run(tmp_path, report({"a.md": [STANFORD_DOWN], "b.md": [cached]}))
@@ -208,7 +372,7 @@ def test_a_cached_repeat_of_a_timeout_warns(tmp_path):
 
 
 def test_connection_failed_with_a_status_code_is_not_an_unreachable_host(tmp_path):
-    e = entry("https://example.org/x", 404, 2, text="Connection failed, then 404")
+    e = entry("https://example.org/x", 404, 2, text="Network error: Connection failed, then 404")
     proc, _ = run(tmp_path, report({"a.md": [e]}))
     assert proc.returncode == 1
 
@@ -412,6 +576,18 @@ def test_unreachable_host_on_an_added_line_blocks_and_an_untouched_one_warns(tmp
         {"./old.md": [entry("https://down.example/old", None, 2, text=down)]},
         timeouts={"./new.md": [entry("https://down.example/new", None, 2)]},
     )
+    proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo)
+    assert proc.returncode == 1
+    assert "::error file=new.md,line=2::https://down.example/new" in proc.stdout
+    assert "::warning file=old.md,line=2::https://down.example/old" in proc.stdout
+
+
+def test_a_refused_connection_on_an_added_line_blocks_and_an_untouched_one_warns(tmp_path, repo):
+    refused = UNREACHABLE_WORDINGS[0]
+    rep = report({
+        "./old.md": [network_error(refused, "https://down.example/old")],
+        "./new.md": [network_error(refused, "https://down.example/new")],
+    })
     proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo)
     assert proc.returncode == 1
     assert "::error file=new.md,line=2::https://down.example/new" in proc.stdout
