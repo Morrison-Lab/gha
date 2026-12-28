@@ -1823,7 +1823,7 @@ cookieconsent.run({
 </tr>
 <tr class="odd">
 <td><code>base-ref</code></td>
-<td>Git base ref to limit checking to newly added/modified lines in diff.</td>
+<td>Git base ref to limit checking to newly added/modified lines in diff. On a pull request, pass <code>HEAD^1</code>. The event’s <code>pull_request.base.sha</code> can be older than the commit the pull request was merged onto, so the check replaces it with that commit.</td>
 <td><code>''</code> (whole-file scan)</td>
 </tr>
 <tr class="even">
