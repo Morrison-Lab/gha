@@ -53,6 +53,10 @@
 # RSYNC_EXCLUDE (default none: space-separated tar exclude patterns, such as
 # .git, for paths the job does not need; the name is kept from when the copy
 # was an rsync; the action's `exclude` input sets it),
+# CONDOR_EXCLUDE_NODES (default none: a list of execute nodes, separated by
+# spaces, commas or line breaks, that the job must not run on, for a node where
+# jobs start and then hang (gha#2312). Each is a full machine name, such as
+# c-0-0.cluster.cs.wwu.edu, and the list applies on every head),
 # CONDOR_STATE_DIR (default none: a directory on the runner where the run's
 # head and run directory are recorded while its job may be on the cluster, for
 # the --cancel form),
@@ -273,6 +277,19 @@ if [[ ! "$stale_min" =~ ^[0-9]+$ ]] || [ "$((10#$stale_min))" -lt 15 ]; then
 fi
 orphan_hours="${CONDOR_ORPHAN_HOURS:-24}"
 [[ "$orphan_hours" =~ ^[0-9]+$ ]] || { echo "CONDOR_ORPHAN_HOURS must be a whole number of hours: $orphan_hours" >&2; exit 64; }
+# avoid is the condition on the execute node that CONDOR_EXCLUDE_NODES asks for.
+# A name without a dot is refused: HTCondor's Machine attribute holds the full
+# name, so a short one would match no node and exclude nothing without a word.
+avoid=True
+read -ra node_list <<< "$(printf '%s' "${CONDOR_EXCLUDE_NODES:-}" | tr ',\r\n' '   ')"
+for node in ${node_list[@]+"${node_list[@]}"}; do
+  [[ "$node" =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$ ]] || { echo "CONDOR_EXCLUDE_NODES takes full machine names, such as c-0-0.cluster.cs.wwu.edu: $node" >&2; exit 64; }
+  if [ "$avoid" = True ]; then avoid=; else avoid+=' && '; fi
+  avoid+="Machine != \"$node\""
+done
+[ "$avoid" = True ] || echo "condor-batch: the job will not run on ${node_list[*]}" >&2
+# ssh joins its arguments into one line that the head's shell splits again.
+avoid_arg=$(printf '%q' "$avoid")
 # CONDOR_HEAD may list several heads, separated by spaces or commas, each as
 # host or host:port. Each run starts at head (run number mod count), spreading
 # runs over the heads; that order is then refined by each head's queue (below),
@@ -350,10 +367,10 @@ if [ "${#order[@]}" -gt 1 ]; then
     candidate="${order[$i]}"
     cport=(); [[ "$candidate" != *:* ]] || cport=(-p "${candidate##*:}")
     ${limit[@]+"${limit[@]}"} ssh "${ssh_opts[@]}" ${cport[@]+"${cport[@]}"} -o ConnectTimeout=15 "${candidate%%:*}" \
-      bash -s -- "$probe_cpus" "$probe_mem" "$probe_disk" > "$probe_dir/$i" 2>/dev/null <<'PROBE' &
+      bash -s -- "$probe_cpus" "$probe_mem" "$probe_disk" "$avoid_arg" > "$probe_dir/$i" 2>/dev/null <<'PROBE' &
 set -o pipefail
 idle=$(condor_q -allusers -constraint 'JobStatus == 1' -af ClusterId | wc -l) || exit 0
-fit=$(condor_status -constraint 'State == "Unclaimed"' -af Cpus Memory Disk |
+fit=$(condor_status -constraint "State == \"Unclaimed\" && ($4)" -af Cpus Memory Disk |
   awk -v c="$1" -v m="$2" -v d="$3" '
     { n = -1
       if (c > 0) { k = int($1 / c); n = k }
@@ -642,6 +659,7 @@ dir=$1 cpus=$2 mem=$3 disk=$4 desktop=$5 sent_image=$6 image=${7:-.} out=${8:-.}
 stale_min=${11:-60} orphan_hours=${12:-24} old_root=${13:-.} resubmits=${14:-0} resubmit_secs=${15:-60}
 # elapsed is a dot for a new job, and otherwise the seconds since it was started.
 elapsed=${16:-.}
+avoid=${17:-True}
 [ "$image" != . ] || image=
 # A relative old root is under the login home, where the shell starts.
 [ "$old_root" = . ] || old_root=$(cd "$old_root" 2>/dev/null && pwd -P) || old_root=.
@@ -670,6 +688,8 @@ if [ "$old_root" != . ] && [ "$old_root" != "$(cd .. && pwd -P)" ]; then
 fi
 extra_input= extra_attr=
 if [ "$desktop" = 1 ]; then extra_attr='+CSCI_GrpDesktop = True'; fi
+req_attr=
+if [ "$avoid" != True ]; then req_attr="requirements = $avoid"; fi
 if [ "$sent_image" != . ]; then image=$sent_image; extra_input=", $dir/$sent_image"; fi
 out_attr='transfer_output_files = ""' env_attr=
 if [ "$out" != . ]; then
@@ -746,6 +766,7 @@ should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
 transfer_input_files = $dir/checkout.tar.gz, $dir/.condor-steps$extra_input
 $extra_attr
+$req_attr
 $out_attr
 $env_attr
 queue 1
@@ -969,7 +990,7 @@ while :; do
   # scripts/wait-runner-capacity.sh finds the jobs waiting on the cluster by this
   # ssh's ServerAliveCountMax, so change its pattern with this line, and set that
   # option on no other ssh here (gha#1507).
-  ssh "${ssh_opts[@]}" -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" "$resubmits" "$resubmit_secs" "$elapsed" \
+  ssh "${ssh_opts[@]}" -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "$head_host" bash -s -- "$root/$run" "${REQUEST_CPUS:-4}" "${REQUEST_MEMORY:-8GB}" "$disk_req" "$desktop" "$(basename "${image_file:-.}")" "${cluster_image:-.}" "${CONDOR_OUTPUT:-.}" "$wait_min" "$idle_min" "$stale_min" "$orphan_hours" "$old_root" "$resubmits" "$resubmit_secs" "$elapsed" "$avoid_arg" \
     < <(printf '%s\n' "$sweep_fn" "$remote_start" "$part" "$remote_wait") || rc=$?
   [ "$rc" -eq 255 ] && [ "$drops" -lt 5 ] && [ "$((10#$reconnect_min))" -gt 0 ] || break
   drops=$((drops + 1))

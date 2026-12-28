@@ -2188,3 +2188,59 @@ def test_a_head_that_reports_too_slowly_keeps_its_place(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert "head a.example did not report within 1s" in proc.stderr
     assert "(order: c.example a.example b.example)" in proc.stderr
+
+
+NODES = "c-0-0.cluster.cs.wwu.edu, c-0-1.cluster.cs.wwu.edu\nc-0-2.cluster.cs.wwu.edu\n"
+NOT_NODES = " && ".join(f'Machine != "c-0-{i}.cluster.cs.wwu.edu"' for i in range(3))
+
+
+def test_excluded_nodes_become_the_jobs_requirements(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_EXCLUDE_NODES=NODES)
+    assert proc.returncode == 0, proc.stderr
+    assert f"requirements = {NOT_NODES}" in _submit_lines(tmp_path)
+    assert "will not run on c-0-0.cluster.cs.wwu.edu c-0-1" in proc.stderr
+
+
+def test_no_requirements_without_excluded_nodes(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_EXCLUDE_NODES=" \n")
+    assert proc.returncode == 0, proc.stderr
+    assert not [line for line in _submit_lines(tmp_path) if line.startswith("requirements")]
+    assert "will not run on" not in proc.stderr
+
+
+def test_excluded_nodes_are_left_out_of_the_free_slots(tmp_path):
+    proc, calls = _head_run(tmp_path, CONDOR_HEAD="a.example b.example", CONDOR_EXCLUDE_NODES=NODES)
+    assert proc.returncode == 0, proc.stderr
+    probes = [c for c in calls if c.startswith("condor_status") and "Cpus Memory Disk" in c]
+    assert len(probes) == 2
+    assert all(f'State == "Unclaimed" && ({NOT_NODES})' in c for c in probes)
+
+
+def test_the_next_head_excludes_the_same_nodes(tmp_path):
+    # Both heads leave the job idle, so the submit file read here is the second's.
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="h1 h2", CONDOR_IDLE_MINUTES="1",
+        STUB_WAIT_RC="1", STUB_Q_STATUS="1", CONDOR_EXCLUDE_NODES=NODES,
+    )
+    assert proc.returncode == 70, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    assert f"requirements = {NOT_NODES}" in _submit_lines(tmp_path)
+
+
+def test_a_node_name_that_would_exclude_nothing_is_refused(tmp_path):
+    for i, bad in enumerate(["c-0-0", "c-0-*.cs.wwu.edu", 'a.b"||True', "a.b.", "$(id).x.y"]):
+        case_dir = tmp_path / str(i)
+        case_dir.mkdir()
+        proc, calls = _run(case_dir, ["a", "b"], STUB_RV="0", CONDOR_EXCLUDE_NODES=f"ok.example.org {bad}")
+        assert proc.returncode == 64, bad
+        assert f"full machine names, such as c-0-0.cluster.cs.wwu.edu: {bad}" in proc.stderr
+        assert calls == []
+
+
+def test_composite_passes_the_excluded_nodes():
+    import yaml
+
+    action = yaml.safe_load(ACTION.read_text())
+    run_env = action["runs"]["steps"][0]["env"]
+    assert run_env["CONDOR_EXCLUDE_NODES"] == "${{ inputs.exclude-nodes || env.CONDOR_EXCLUDE_NODES }}"
+    assert action["inputs"]["exclude-nodes"]["default"] == ""

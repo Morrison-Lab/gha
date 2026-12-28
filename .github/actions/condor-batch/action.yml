@@ -69,6 +69,14 @@ inputs:
       to the cluster, which shrinks the copy and the job's disk request.
       Empty sends the whole checkout.
     default: ''
+  exclude-nodes:
+    description: >-
+      Execute nodes the job must not run on, as full machine names (such as
+      c-0-0.cluster.cs.wwu.edu) separated by spaces, commas or line breaks,
+      for a node where jobs start and then hang (gha#2312). The list applies
+      on every head. Empty uses the CONDOR_EXCLUDE_NODES environment
+      variable, and with neither the job may run on any node.
+    default: ''
   allow-local-fallback:
     description: >-
       'false' fails the step on a self-hosted runner instead of running the
@@ -94,6 +102,7 @@ runs:
         CONDOR_IDLE_MINUTES: ${{ inputs.idle-minutes }}
         # A caller's own RSYNC_EXCLUDE environment variable still applies.
         RSYNC_EXCLUDE: ${{ inputs.exclude || env.RSYNC_EXCLUDE }}
+        CONDOR_EXCLUDE_NODES: ${{ inputs.exclude-nodes || env.CONDOR_EXCLUDE_NODES }}
         CONDOR_STATE_DIR: ${{ runner.temp }}/condor-batch-state
         WORKDIR: ${{ inputs.working-directory }}
         ALLOW_LOCAL_FALLBACK: ${{ inputs.allow-local-fallback }}
