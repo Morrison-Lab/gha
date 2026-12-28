@@ -5,6 +5,7 @@ condor_wait record their calls, so the real remote logic is exercised.
 """
 
 import os
+import re
 import shutil
 import signal
 import socket
@@ -1520,6 +1521,9 @@ def test_image_is_passed_to_the_job_and_used_by_the_run_script(tmp_path):
     assert "--pwd /work --home /work/.home" in run
     # The image's TeX tree is read-only, so LuaLaTeX needs a writable cache (gha#2012).
     assert "--env TEXMFVAR=/tmp --env TEXMFCACHE=/tmp" in run
+    # reticulate looks for /uv/python/ in the path of a Python that uv installed.
+    installed = re.search(r"--env UV_PYTHON_INSTALL_DIR=(\S+)", run).group(1)
+    assert "/uv/python/" in installed + "/"
 
 
 def test_image_steps_execute_through_apptainer(tmp_path):
