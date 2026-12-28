@@ -2,14 +2,21 @@
 title: "check-python-qmd-chunks.yml"
 ---
 
-Diff-scoped check that lints the Python chunks of the `.qmd` files
-a pull request changes, with the repository's Ruff configuration.
-The lab's Python style is an amendment of Google's guide,
-and its Ruff configuration is `python/ruff.toml` in `Morrison-Lab/psc`.
+Diff-scoped check that lints the Python chunk lines a pull request adds
+to `.qmd` files, with [Ruff](https://docs.astral.sh/ruff/).
+The rules are [the lab's Python style](https://morrison-lab.github.io/psc/chapters/python-style.html),
+an amendment of Google's guide.
+The check uses the repository's own `ruff.toml` when there is one,
+and otherwise a copy of `python/ruff.toml` from `Morrison-Lab/psc`.
+A repository that calls [`content-checks.yml`](content-checks.qmd)
+runs this check with no caller of its own.
 
 The chunks of one `.qmd` file share a Python session,
 so the check joins them in document order and lints them together.
-It reports each finding at its line in the `.qmd` file.
+It reports each finding at its line in the `.qmd` file,
+and only when the pull request added that line,
+so editing a page does not bring up its older findings.
+A line that only moved is not new.
 Chunks that sit inside a callout or a list item are dedented first,
 and a closing fence may be longer than its opener.
 
@@ -17,9 +24,11 @@ The check ignores the rules that a chunk of a page cannot satisfy:
 missing docstrings, imports after code, unsorted imports,
 a bare expression that shows a value, a trailing semicolon after a plot call,
 undefined names that an earlier chunk defines, and unused imports.
+It also ignores the length of a `#|` line,
+since a chunk option such as a caption is not Python.
 It does not run the formatter.
 
-With no base to diff against, the check skips with a warning
+With no base to diff against, the check skips
 unless `whole-tree` is `true`.
 It fails on a finding by default.
 
@@ -27,14 +36,25 @@ It fails on a finding by default.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `config` | `ruff.toml` | Path to the Ruff configuration |
+| `config` | `ruff.toml` | Path to the Ruff configuration; without a `ruff.toml`, the lab's is used |
 | `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
+| `paths-ignore` | (none) | Glob patterns of files to skip |
 | `fail` | `true` | Fail on a finding; `false` warns |
 | `whole-tree` | `false` | Lint every matching file, to measure a corpus |
 | `python-version` | `3.x` | Python version |
 
 ## Usage
 
-Copy `examples/check-python-qmd-chunks.yml` to
-`.github/workflows/check-python-qmd-chunks.yml`,
-and copy `python/ruff.toml` from `Morrison-Lab/psc` to the repository root.
+Call `content-checks.yml`,
+or copy `examples/check-python-qmd-chunks.yml` to
+`.github/workflows/check-python-qmd-chunks.yml`.
+
+Writers: to see the findings before a push,
+run `python3 -m pip install ruff`, then this check from a gha checkout:
+
+```bash
+CPQ_BASE_REF=origin/main python3 ../gha/check-python-qmd-chunks/check-python-qmd-chunks.py
+```
+
+Reviewers: the check cannot tell whether a name says what it holds,
+or whether a nested call should be split, so read for those yourself.

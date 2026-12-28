@@ -1,5 +1,6 @@
 # Lab Python lint and format configuration (Morrison-Lab/psc#90).
-# Test fixture: a copy of the lab config (Morrison-Lab/psc python/ruff.toml).
+# A copy of Morrison-Lab/psc's python/ruff.toml, used in a repository that has no
+# ruff.toml of its own. Change psc's file first, then this one.
 
 line-length = 80
 indent-width = 4
