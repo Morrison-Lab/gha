@@ -65,6 +65,33 @@ def test_unchanged_page_goes_with_its_files_and_format_siblings(page_pruner, mon
     assert outputs == {"status": "pruned", "pruned-pages": "1", "kept-pages": "1"}
 
 
+def test_the_list_names_each_dropped_page_and_sibling(page_pruner, monkeypatch, repo_factory, tmp_path):
+    """A later check reads it to tell a page left out on purpose from one never rendered."""
+    published = {"two.html": page("same"), "one.html": page("same"), "one.md": "same", "new.html": page("old")}
+    work = repo_factory(published=published)
+    site = work / "site"
+    for relative, content in published.items():
+        write(site, relative, content)
+    write(site, "new.html", page("new"))
+    dropped = tmp_path / "dropped.txt"
+
+    run_prune(page_pruner, monkeypatch, work, site, DROPPED_LIST=dropped)
+
+    assert dropped.read_text(encoding="utf-8") == "one.html\none.md\ntwo.html\n"
+
+
+def test_the_list_is_empty_when_nothing_can_be_compared(page_pruner, monkeypatch, repo_factory, tmp_path):
+    work = repo_factory(published={"one.html": page("same")})
+    site = work / "site"
+    write(site, "one.html", page("same"))
+    dropped = tmp_path / "dropped.txt"
+
+    outputs = run_prune(page_pruner, monkeypatch, work, site, DROPPED_LIST=dropped, DEPLOYED_BRANCH="no-such-branch")
+
+    assert outputs["status"] == "skipped"
+    assert dropped.read_text(encoding="utf-8") == ""
+
+
 def test_reordered_style_rules_count_as_unchanged(page_pruner, monkeypatch, repo_factory):
     """custom-callout writes its rules in a different order on each render."""
     work = repo_factory(published={"one.html": page("same")})

@@ -182,6 +182,11 @@ def check_merge(merge_run: str) -> list[str]:
     code, got = run_merge(merge_run, matrix, artifacts)
     if code != 0 or got != want:
         errors.append(f"merge kept the wrong files: exit {code}, {got}")
+    listed = {**artifacts, "_preview_build": {**artifacts["_preview_build"], "meta/dropped-pages.txt": "c.html\nb.html\n"},
+              slides: {**artifacts[slides], "meta/dropped-pages.txt": "b-slides.html\n"}}
+    code, got = run_merge(merge_run, matrix, listed)
+    if code != 0 or got != {**want, "meta/dropped-pages.txt": "b-slides.html\nb.html\nc.html\n"}:
+        errors.append(f"merge must join the lists of dropped pages: exit {code}, {got}")
     without_slides = {k: v for k, v in artifacts.items() if k != slides}
     if run_merge(merge_run, matrix, without_slides)[0] == 0:
         errors.append("merge must fail when a planned part is missing")

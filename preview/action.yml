@@ -252,7 +252,8 @@ inputs:
       A page counts as unchanged after the `changed-chapters-normalize-patterns`
       normalization, with the lines of each `<style>` block sorted. The
       caller's root `404.html` must send a missing preview page to the same
-      page on the main site, or a link to a dropped page shows a 404. Opt-in.
+      page on the main site, or a link to a dropped page shows a 404. The
+      artifact lists what was dropped in `meta/dropped-pages.txt`. Opt-in.
     default: 'false'
   prune-keep-pages:
     description: >-
@@ -1208,6 +1209,8 @@ runs:
         DEPLOYED_SUBDIR: ${{ inputs.deployed-subdir }}
         NORMALIZE_PATTERNS: ${{ inputs.changed-chapters-normalize-patterns }}
         KEEP: index.html ${{ inputs.prune-keep-pages }}
+        DROPPED_LIST: _preview_upload/meta/dropped-pages.txt
+        DROPPED_LIST: _preview_upload/meta/dropped-pages.txt
       run: python3 "$GITHUB_ACTION_PATH/prune-unchanged-pages.py"
 
     - name: Upload preview artifact

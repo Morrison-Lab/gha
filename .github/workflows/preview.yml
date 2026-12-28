@@ -740,6 +740,13 @@ jobs:
             cp -a "$part/site/." _preview_merged/site/
           done < <(jq -r 'reverse | .[].name' <<< "$MATRIX")
           cp -a _preview_build/. _preview_merged/
+          # The files each job left out because they match the published site.
+          # A job that prunes nothing by choice writes no list.
+          find _preview_build/meta _preview_parts/*/meta -name dropped-pages.txt \
+            -exec cat {} + | sort -u > _preview_dropped.txt
+          if [ -e _preview_merged/meta/dropped-pages.txt ]; then
+            mv _preview_dropped.txt _preview_merged/meta/dropped-pages.txt
+          fi
           echo "Merged preview: $(find _preview_merged/site -type f | wc -l) files"
 
       - name: Upload the merged preview
