@@ -61,6 +61,9 @@ def found(text: str):
      "$ (@def-differentiable)"),
     ("The application is the value (@mcs:def-value) of f.", "parenref",
      "e (@mcs:def-value)"),
+    ("By @thm-cross-entropy-minimum, the difference is zero only when equal.",
+     "parenref", "by @thm-cross-entropy-minimum,"),
+    ("It holds. By [@lem-bound], the sum is finite.", "parenref", ". by [@lem-bound],"),
     ("Take an @mcs:def-affine-map here.", "nounref", "an @mcs:def-affine-map"),
     ("A kernel has the same mode as its density ([why](https://x.org/a#thm-k)),",
      "parenref", "y ([why](https://x.org/a#thm-k))"),
@@ -502,6 +505,9 @@ def test_parenref_passes_linked_term_and_see():
     assert found("$f$ is not [differentiable at](calculus.qmd#def-differentiable) $c$.") == {}
     assert found("[A kernel has the same mode as its density](https://x.org/a#thm-k),") == {}
     assert found("The bound holds (see @thm-b).") == {}
+    assert found("The bound follows by @thm-b, as shown.") == {}
+    assert found("The difference is [zero only when equal](#thm-b).") == {}
+    assert found("By @def-x, $f$ is affine.") == {}
     assert found("(@def-x) opens the line.") == {}
     assert found("The bound holds (see [the proof](page.qmd#thm-b)).") == {}
     assert found("Hold <!-- check-avoided-words: allow --> it (@def-x).") == {}
