@@ -422,15 +422,18 @@ git_in("checkout", "-q", "main")
 tip_sha <- commit_file("two.md")
 git_in("merge", "-q", "--no-ff", "-m", "merge", "pr")
 old_wd <- setwd(stale_dir)
+merge_ref <- "refs/pull/1/merge"
 check("The event's base commit becomes the merge ref's first parent",
-      identical(current_base(stale_sha, stale_sha, head_sha), tip_sha))
-check("Another ref is used as given",
-      identical(current_base("main~1", stale_sha, head_sha), "main~1"))
-check("With no pull request the ref is used as given",
-      identical(current_base(stale_sha, "", ""), stale_sha))
+      identical(current_base(stale_sha, merge_ref), tip_sha))
+for (ref in c("main~1", "HEAD^1", "", head_sha)) {
+  check(sprintf("The ref '%s' is used as given", substr(ref, 1L, 7L)),
+        identical(current_base(ref, merge_ref), ref))
+}
+check("On a push the ref is used as given",
+      identical(current_base(stale_sha, "refs/heads/main"), stale_sha))
 git_in("checkout", "-q", "pr")
 check("Off the merge ref the ref is used as given",
-      identical(current_base(stale_sha, stale_sha, head_sha), stale_sha))
+      identical(current_base(stale_sha, merge_ref), stale_sha))
 setwd(old_wd)
 unlink(stale_dir, recursive = TRUE)
 
