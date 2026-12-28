@@ -62,6 +62,14 @@ apply applying application create creating build building run running
 python code coding
 """.split())
 
+# Other names for a heading's method, in the CLM_TERMS format; CLM_TERMS adds
+# to them. The first two were wrong warnings in the notes (gha#3079).
+DEFAULT_TERMS = """
+qualitative: category, dummy
+resampling: permutation, bootstrap, shuffle
+principal component: prcomp, pca
+"""
+
 INCLUDE_RE = re.compile(r"^\s*\{\{<\s*include\s+(\S+?)\s*>\}\}\s*$")
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -356,9 +364,9 @@ def run_check(base_ref: str, pages_globs: List[str], prefixes: List[str],
 
 def format_message(f: Finding) -> str:
     words = ", ".join(f"'{w}'" for w in f.words)
-    count = "its exercise does" if f.exercises == 1 else f"none of its {f.exercises} exercises does"
+    count = "its exercise does not use" if f.exercises == 1 else f"none of its {f.exercises} exercises uses"
     return (
-        f"Lab section '{f.heading}' in {f.page}: {count} not use the method "
+        f"Lab section '{f.heading}' in {f.page}: {count} the method "
         f"its heading names (no word that starts like {words}). A lab "
         "section's exercises apply the method in its heading, so add an "
         "exercise that fits the method, retitle the section, list the "
@@ -374,7 +382,7 @@ def main() -> int:
     prefixes = (os.environ.get("CLM_PREFIXES", DEFAULT_PREFIXES).split()
                 or DEFAULT_PREFIXES.split())
     stop = set(STOPWORDS) | {w.lower() for w in os.environ.get("CLM_STOPWORDS", "").split()}
-    table = parse_terms(os.environ.get("CLM_TERMS", ""))
+    table = parse_terms(DEFAULT_TERMS + os.environ.get("CLM_TERMS", ""))
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("CLM_PATHS_IGNORE", "")))
     fail = diffscope.env_flag("CLM_FAIL", _DEFAULT_FAIL)

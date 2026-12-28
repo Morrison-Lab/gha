@@ -53,7 +53,7 @@ inputs:
     description: >-
       Newline-separated `phrase: term, term` lines. When a heading contains
       the phrase, the terms also count as using the method, as in
-      `principal component: prcomp, pca`.
+      `trees: rpart`.
     default: ''
   paths-ignore:
     description: >-
