@@ -52,8 +52,9 @@ inputs:
     description: >-
       Also warn about a `_subfiles` page fragment that no page includes,
       directly or through another subfile, when the diff edits it or removes
-      its include. Never fails the action, whatever `fail` says.
-    default: 'false'
+      its include. Never fails the action, whatever `fail` says. A file
+      with `outtake` in its path is not counted. Defaults to 'true'.
+    default: 'true'
 runs:
   using: composite
   steps:

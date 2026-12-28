@@ -14,7 +14,9 @@
   It blocks by default (`fail: true`).
   It takes its git and file helpers from `check-common/diffscope.py`, so keep `check-common` beside it.
   The allow comment needs a reason, on the shortcode's line or the line before: `<!-- check-submodule-includes: allow: <reason> -->`.
-  With `orphans: true` (`orphan_subfiles.py`), it also warns about a `_subfiles` file that no page includes when the PR edits it or removes its include.
+  By default (`orphans: true`, `orphan_subfiles.py`), it also warns about a `_subfiles` file that no page includes when the PR edits it or removes its include.
+  A path that holds "outtake" is exempt, since a site keeps those files on purpose.
+  Measured 2026-12-28 with `whole-tree: true`, without the outtakes: 32 leftover files in lds (31 of them in its glossary folder), 9 in rme, 5 in vcods, 4 in mds, 3 in lads, and none in pds, sds, psc, psw, acc, cie, dds, data571, itds, pdv, or ifp.
   Its env vars use the `CSI_` prefix.
 
 ## Tests

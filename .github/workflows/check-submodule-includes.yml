@@ -47,8 +47,9 @@ on:
         description: >-
           Also warn about a `_subfiles` page fragment that no page includes,
           when the pull request edits it or removes its include. Never fails.
+          A file with `outtake` in its path is not counted. Defaults to true.
         type: boolean
-        default: false
+        default: true
 
 jobs:
   check-submodule-includes:
