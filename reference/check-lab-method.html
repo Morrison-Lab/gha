@@ -1792,7 +1792,8 @@ cookieconsent.run({
 <p>The mapping from a heading to a method is a heuristic, with two failure modes:</p>
 <ul>
 <li>a wrong warning, when a function’s name shares no word with the heading, such as <code>prcomp</code> under “Principal components”;</li>
-<li>a miss, when a heading word is common enough to appear in any exercise.</li>
+<li>a miss, when a heading word is common enough to appear in any exercise;</li>
+<li>a miss, when a heading sits inside a div that is not an exercise, such as <code>.content-visible</code>: the check reads no section for it, so that heading is never flagged.</li>
 </ul>
 <p>Name the method’s other words in <code>terms</code>, one <code>phrase: term, term</code> line per heading, as in <code>principal component: prcomp, pca</code>, to remove the first kind.</p>
 <p>A section is exempt when its heading line, or one of the three lines after it, holds <code>&lt;!-- lab-method-ok: reason --&gt;</code> with a non-empty reason. The search stops at the next heading or div opener. Use <code>paths-ignore</code> to exempt whole paths, such as an outtakes directory.</p>
