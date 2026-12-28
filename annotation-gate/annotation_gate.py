@@ -376,8 +376,26 @@ def annotation_list(head_sha, annotations, bad):
             f" | {table_cell(where, 120)} | {table_cell(ann.get('message') or '')} | {gate} |  |"
         )
     ids = list(dict.fromkeys(str(ann["check_run_id"]) for _, ann in annotations if ann.get("check_run_id")))
-    rows += ["", f"Check-run ids: {','.join(ids)}"]
-    return chr(10).join(rows)
+    tail = ["", f"Check-run ids: {','.join(ids)}"]
+    return fit_rows(rows, tail, len(annotations))
+
+
+def fit_rows(rows, tail, count, limit=None):
+    """`rows` and `tail` joined, dropping whole table rows from the end until it fits in `limit`.
+
+    The ids line in `tail` is what a merge check reads, so it is never cut;
+    a dropped row is counted in a line before it, so a cut list never reads as whole.
+    """
+    limit = limit or TEXT_LIMIT
+    header = 4
+    kept = list(rows)
+    while True:
+        omitted = count - (len(kept) - header)
+        note = [f"{omitted} more row(s) omitted: the list is longer than a check run holds."] if omitted else []
+        text = chr(10).join(kept + ([""] + note if note else []) + tail)
+        if len(text) <= limit or len(kept) <= header:
+            return text
+        kept.pop()
 
 
 def write_step_summary(text):

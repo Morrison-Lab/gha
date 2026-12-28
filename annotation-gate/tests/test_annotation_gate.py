@@ -990,3 +990,12 @@ def test_commit_mode_with_no_annotations_posts_no_list(monkeypatch):
     runs = [run(1, "push", 1, rid=10)]
     code, posted, _ = commit_mode(monkeypatch, runs, {10: [{"id": 100, "name": "a"}]}, {}, {100: 0})
     assert code == 0 and posted[0][6] == ""
+
+
+def test_long_list_drops_whole_rows_and_keeps_the_ids_line():
+    rows = [g.LIST_MARKER, "", "| h |", "| --- |"] + [f"| row {i} {'x' * 50} |" for i in range(10)]
+    text = g.fit_rows(rows, ["", "Check-run ids: 1,2"], 10, limit=400)
+    assert len(text) <= 400
+    assert text.endswith("Check-run ids: 1,2")
+    assert "more row(s) omitted" in text
+    assert all(line.endswith("|") for line in text.splitlines() if line.startswith("| row"))
