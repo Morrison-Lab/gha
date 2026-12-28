@@ -1786,7 +1786,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that flags a link to a label on another lab site when the link uses the full address, and suggests the short form.</p>
+<p>Diff-scoped check that flags a link to a label on another lab site when the link uses the full address, and suggests the short form. It also flags a short link to a label that the other site does not have.</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 50%">
@@ -1820,6 +1820,7 @@ cookieconsent.run({
 <li>The index names the page in the address, or it shows that the label moved. A label counts as moved when it starts with a Quarto prefix such as <code>def-</code>, <code>fig-</code>, or <code>sec-</code> and only one page holds it. Otherwise the label on another page may be a different target, as when two pages have a heading with the same automatic id, so the check stays quiet.</li>
 </ul>
 <p>Each finding gives the address that replaces the full one. When the label has moved, the finding also names its new page.</p>
+<p>It also flags the short form, as a link target or as a reference of its own (<code>@mcs:def-function</code>), when the other site’s index does not hold the id (<a href="https://github.com/Morrison-Lab/rme/issues/1989">Morrison-Lab/rme#1989</a>). The render only warns about such a link, which then opens the site’s first page or prints as <code>mcs:def-function?</code>. The finding names each other lab site that has the id.</p>
 </section>
 <section id="what-passes" class="level2">
 <h2 class="anchored" data-anchor-id="what-passes">What passes</h2>
@@ -1832,7 +1833,7 @@ cookieconsent.run({
 <li>a few rare forms that the check does not read: an address with a <code>?</code> query, an address on the line after <code>[text](</code>, and a reference definition in a blockquote;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-cross-site-links: allow: &lt;reason&gt; --&gt;</code>. The reason is required.</li>
 </ul>
-<p>Writers: link another lab site as <code>[text](@site:id)</code>, or write <code>@site:id</code> alone for a numbered reference such as “Definition 1 in Functions”. Reviewers: check that the suggested label is the one the sentence means, since a link that led to the wrong place before still does.</p>
+<p>Writers: link another lab site as <code>[text](@site:id)</code>, or write <code>@site:id</code> alone for a numbered reference such as “Definition 1 in Functions”. When a pull request on another site adds the id you link to, merge that one first, or give the allow comment with its number. Reviewers: check that the suggested label is the one the sentence means, since a link that led to the wrong place before still does.</p>
 </section>
 <section id="why-it-warns" class="level2">
 <h2 class="anchored" data-anchor-id="why-it-warns">Why it warns</h2>
