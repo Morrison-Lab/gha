@@ -12,3 +12,6 @@
 - `\[...\]` is not a display here: Quarto's Markdown reads `\[` as a literal bracket.
 - Two rows of one `\ba ... \ea`, `align`, or `gather`, each with a plain `=`, are flagged as a chain (gha#1347).
   They are two equations rather than a chain, but a definition shows one equation, so the finding stands.
+- The table rule reads pipe tables only, and only cells that are one formula,
+  because a cell of prose that mentions an expression defines nothing with it.
+  A row whose other cells include one that is only math passes: a "Symbol" column gives the left-hand side.
