@@ -699,8 +699,11 @@ fi
 # The tarball counts against the disk request, and the steps never read it.
 rm -f checkout.tar.gz
 export TMPDIR="$scratch/.tmp"; cd "$scratch/work"; rc=0; i=0
+# uv's Python directory must have /uv/python/ in its path: that is how reticulate
+# knows a downloaded Python. Elsewhere it downloads the next older Python for
+# each page, until one lacks a shared library and the render fails.
 wrap=()
-[ -z "$img" ] || wrap=(apptainer exec --containall --bind "$scratch/work:/work" --bind "$TMPDIR:/tmp" --pwd /work --home /work/.home --env LANG=C.UTF-8 --env TMPDIR=/tmp --env UV_CACHE_DIR=/work/.uvcache --env UV_PYTHON_INSTALL_DIR=/work/.uvpy --env TEXMFVAR=/tmp --env TEXMFCACHE=/tmp "$img")
+[ -z "$img" ] || wrap=(apptainer exec --containall --bind "$scratch/work:/work" --bind "$TMPDIR:/tmp" --pwd /work --home /work/.home --env LANG=C.UTF-8 --env TMPDIR=/tmp --env UV_CACHE_DIR=/work/.uvcache --env UV_PYTHON_INSTALL_DIR=/work/.home/.local/share/uv/python --env TEXMFVAR=/tmp --env TEXMFCACHE=/tmp "$img")
 while IFS= read -r cmd <&3; do
   [ -n "${cmd//[[:space:]]/}" ] || continue
   i=$((i+1)); echo "::step $i: $cmd"
