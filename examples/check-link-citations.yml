@@ -1,0 +1,26 @@
+# Copy to .github/workflows/check-link-citations.yml in your repo.
+# Diff-scoped check: flags a sentence a PR adds that ends in a link in
+# parentheses, such as "([Ubuntu's tutorial](https://ubuntu.com/...)).",
+# in a repository that keeps a bibliography. Cite the source as [@key].
+# Fails by default.
+# It needs only contents: read, granted on the job.
+name: Check link citations
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-link-citations.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                          # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
+      # skip-hosts: 'github.com example.org'    # hosts whose links pass
+      # fail: false                             # warn only (defaults to true)
