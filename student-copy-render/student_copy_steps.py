@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write a student-copy check's condor-batch steps: both profiles, each question, the check.
+"""Write a student-copy check's condor-batch steps: missing R packages, both profiles, each question, the check.
 
 Inputs come from the student-copy-render composite's SC_* environment. The first question
 renders alone so the pre-render scripts finish first; the rest run in parallel, `batch-size` to each
@@ -14,6 +14,7 @@ from fail import fail
 from fragment_line import fragment_line
 from list_path import list_path
 from read_names import read_names
+from renv_line import renv_line
 from whole_number import whole_number
 
 
@@ -36,7 +37,7 @@ def build(env: dict[str, str]) -> list[str]:
                    for p in ("", " --profile solution")]
     fragments = env.get("SC_FRAGMENTS", "all").strip()
     glob = env.get("SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd").strip()
-    return [*renders, fragment_line(fragments, glob, parallel, minutes, batch), check]
+    return [renv_line(), *renders, fragment_line(fragments, glob, parallel, minutes, batch), check]
 
 
 if __name__ == "__main__":
