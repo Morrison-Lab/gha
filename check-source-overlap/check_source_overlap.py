@@ -30,6 +30,8 @@ Usage:
     check_source_overlap.py --corpus DIR --git-diff origin/main   # only lines a PR adds
 """
 
+from __future__ import annotations
+
 import argparse
 import re
 import subprocess
