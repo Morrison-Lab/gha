@@ -263,6 +263,16 @@ grep -q 'context lines was replaced by one line holding a tilde' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not say the context is gone" >&2; exit 1; }
 grep -q 'marks as generated were replaced by a count' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not say generated lines are gone" >&2; exit 1; }
+# gha#3113: the reviewer failed pull requests by predicting that a check which
+# had passed would fail, or that a line needed a check's allow comment.
+rules="$(tr -s ' \n' ' ' < "$prompt")"
+for rule in \
+  'Do not report that a check, linter, or gate will warn or fail.' \
+  'Do not report that a line lacks the comment that exempts it from a check' \
+  'Neither is a finding or a reason for REQUEST_CHANGES or NOT_CLEAN.' \
+  'A bug in a check that this PR changes is still a finding.'; do
+  [[ "$rules" == *"$rule"* ]] || { echo "FAIL [prompt]: missing: $rule" >&2; exit 1; }
+done
 if grep -q 'attached as the files' "$prompt"; then
   echo "FAIL [prompt]: the prompt speaks of parts for a diff that fits" >&2; exit 1
 fi
