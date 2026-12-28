@@ -51,6 +51,9 @@ gha#1568):
   "(see @thm-x)" and "(see [the proof](url))" pass, since no word can carry
   that link, but "gradient descent (see [Gradient Descent](gd.qmd))" repeats
   the words before it, which can (gha#2036).
+  A sentence that opens "By @thm-x, <claim>" (also @lem, @prp, @cor, with or
+  without brackets) is flagged: link the claim's own words instead, as in "The
+  difference is [zero only when ...](#thm-x)" (gha#1406). "By @def-x," passes.
 
 - **denial-first sentences** (gha#1992): "The padding is not a convention, it
   is an identity", or "not a convention but an identity". psw's
@@ -247,6 +250,10 @@ PARENREF_RE = re.compile(
     r"(?i)[^\s(]\s+\(@" + _SITE + r"(?:def|thm|lem|prp|cor)-[\w-]+\)"
     r"|\(\[(?:why|proof|here|details?)\]\([^)\s]+\)\)"
     r"|[^\s(]\s+\(\[[^\]]+\]\([^)\s]+\)\)"
+    # A fronted "By @thm-x, <claim>" at a sentence start: the claim's own words
+    # can carry the link instead (gha#1406). A definition ("By @def-x,") names
+    # the definition as a whole and passes.
+    r"|(?:^[\s>*-]*|[.!?]\s+)by\s+\[?@" + _SITE + r"(?:thm|lem|prp|cor)-[\w-]+\]?\s*,"
     # "gradient descent (see [Gradient Descent](gd.qmd))": the link repeats the
     # words before it, up to a plural (gha#2036).
     r"|(?<![\w'-])(?P<named>[\w'-]+(?: [\w'-]+){0,5}?)s?[*_]{0,3},?"
@@ -546,8 +553,9 @@ RULES = (
      "allow comment."),
     ("parenref", PARENREF_RE,
      "Link the term, or make the whole claim the link text, instead of a "
-     'trailing "(@def-x)" crossref, a "([why](url))" link, or a '
-     '"(see [term](url))" that repeats the term '
+     'trailing "(@def-x)" crossref, a "([why](url))" link, a '
+     '"(see [term](url))" that repeats the term, or a fronted "By @thm-x," '
+     'that the claim follows '
      "(Ezra, 2026-11-02; gha#1402). A deliberate use takes the "
      "check-avoided-words allow comment."),
     ("nounref", NOUNREF_RE,
