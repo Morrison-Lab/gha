@@ -53,6 +53,17 @@ The relations that count are these:
 A relation anywhere in the display counts, even inside brackets,
 so the test errs toward passing.
 `<!-- def-lhs-ok: reason -->` exempts this reason alone.
+
+The rule also covers a table
+(Ezra, 2026-12-28, after a row of sds's table of error terms gave only
+`\fitted_\iobs - \outvar_\iobs`).
+In a column headed "Definition" or "Formula",
+a cell that is one formula needs its symbol on the left,
+as in `\prederri{\iobs} = \fitted_\iobs - \outvar_\iobs`.
+A row passes when another of its cells is only math,
+since that cell shows the symbol.
+Put the exemption comment inside the row.
+
 Measured 2026-12-19 with `whole-tree: true`:
 8 hits in lds, 4 in mds, 4 in pds, 17 in sds, 1 in vcods, and none in psw,
 all bare expressions.

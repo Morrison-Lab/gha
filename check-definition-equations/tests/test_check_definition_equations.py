@@ -394,3 +394,54 @@ def test_a_commented_out_definition_is_skipped():
     chained = div("$$\na = b = c\n$$")
     assert msgs("<!--\n" + chained + "\n-->") == []
     assert msgs("<!--\n" + chained) != []
+
+
+def table(cell: str, header: str = "Definition", extra: str = "a residual") -> str:
+    return (f"| Name | {header} | Note |\n|:--|:-:|---|\n"
+            f"| {extra} | {cell} | text |\n")
+
+
+def test_table_definition_without_a_left_hand_side_is_flagged():
+    for header in ("Definition", "**Definition**", "Formula"):
+        out = msgs(table(r"$\fitted_i - \outvar_i$", header))
+        assert len(out) == 1 and "no left-hand side" in out[0], header
+
+
+def test_table_definition_with_a_left_hand_side_passes():
+    assert msgs(table(r"$\prederri{i} = \fitted_i - \outvar_i$")) == []
+
+
+def test_table_rule_reads_only_a_cell_that_is_one_formula():
+    assert msgs(table(r"the difference $\fitted_i - \outvar_i$")) == []
+    assert msgs(table(r"$\fitted_i - \outvar_i$", "Value")) == []
+
+
+def test_table_row_that_shows_the_symbol_elsewhere_passes():
+    assert msgs(table(r"$\fitted_i - \outvar_i$", extra=r"$\prederri{i}$")) == []
+
+
+def test_table_row_exemption():
+    row = table(r"$\fitted_i - \outvar_i$").replace("text |", "text <!-- def-lhs-ok: x --> |")
+    assert msgs(row) == []
+
+
+def test_table_pipe_inside_math_does_not_end_a_cell():
+    assert len(msgs(table(r"$|a| - b$"))) == 1
+    assert de.table_cells(r"| a \| b | $|x|$ | c |") == [r"a \| b", "$|x|$", "c"]
+
+
+def test_table_rule_ends_with_the_table_and_reads_no_code():
+    text = table("$a = b$") + "\nA line | with a pipe.\n"
+    assert msgs(text) == []
+    assert msgs("```\n" + table("$a - b$") + "```\n") == []
+
+
+def test_table_rule_reads_only_touched_rows():
+    text = table("$a - b$")
+    assert msgs(text, {1}) == []
+    assert len(msgs(text, {3})) == 1
+
+
+def test_two_formula_columns_do_not_name_each_other():
+    text = "| Definition | Formula |\n|---|---|\n| $a - b$ | $c - d$ |\n"
+    assert len(msgs(text)) == 2
