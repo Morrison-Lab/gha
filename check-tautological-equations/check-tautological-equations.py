@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag an equation whose two sides render identically.
+Flag an equation whose two sides, or whose two symbols, render identically.
 
 A definition such as ``\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy``
 reads well in the source, but ``\bform`` expands to ``\tp{#2} #1 #3``, so the
@@ -34,10 +34,23 @@ alignment, ``&`` is ignored and a row that opens with a relation continues the
 chain of the row before it.  Each pair of neighbouring sides in a chain is
 compared.
 
+The second rule, *same symbol* (gha#3128), reads a whole equation: it flags two
+different argument-free macros that print the same symbol, such as ``\Noise``
+and ``\noise``, which both print an epsilon, so ``\Pr(\Noise \le \noise)``
+reads as "epsilon is at most epsilon".  Macros that take arguments are expanded
+first, so a symbol inside one counts.  Two uses print the same symbol only when
+their accents and fonts (``\hat``, ``\mathbf``), their primes, subscripts, and
+superscripts, and whether an opening delimiter follows all agree too (a
+numeric power or a transpose does not count): ``\haz(t) = \rate`` shows the
+reader a function and a number.  Macros that name one concept are exempt: an
+alias (a macro whose body is the other macro), a hatted pair such as ``\hrate``
+and ``\erate``, and the rows of ``synonyms.csv``.
+
 What is checked: ``$...$`` and ``$$...$$`` math in ``.qmd``, ``.Rmd`` and
 ``.md`` files.  What is not: code fences and spans, HTML comments, YAML front
 matter, math that defines a macro, and an equation carrying, or following,
-``<!-- check-tautological-equations: allow -->`` (for a reflexivity example).
+``<!-- check-tautological-equations: allow -->`` (for a reflexivity example, or
+a reuse of one symbol that the text explains).
 
 Design notes, in the model of ``check-macro-expansions``:
 
@@ -62,12 +75,13 @@ Configuration (environment variables, set by the composite action):
   TE_WHOLE_TREE    "true" => scan every tracked matching file in full.
 """
 
+import csv
 import importlib.util
 import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple, Union
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -90,6 +104,7 @@ for _stream in (sys.stdout, sys.stderr):
 DEFAULT_GLOBS = "*.qmd *.Rmd *.md"
 DEFAULT_MACROS_FILE = "latex-macros/macros.qmd"
 _DEFAULT_FAIL = True
+SYNONYMS_FILE = Path(__file__).resolve().parent / "synonyms.csv"
 # Expansion steps allowed for one side; a runaway (a recursive macro) gives up.
 MAX_STEPS = 20000
 
@@ -123,6 +138,14 @@ OPENERS = {"(": ")", "\\{": "\\}", "\\langle": "\\rangle", "\\lvert": "\\rvert",
 CLOSERS = {v: k for k, v in OPENERS.items()}
 
 
+# Commands that change how their argument prints, so \hat{x} is not x.
+ACCENTS = {"\\hat", "\\widehat", "\\bar", "\\overline", "\\tilde", "\\widetilde",
+           "\\vec", "\\overrightarrow", "\\dot", "\\ddot", "\\check", "\\breve",
+           "\\mathring", "\\underline", "\\mathbf", "\\boldsymbol", "\\bm",
+           "\\mathcal", "\\mathbb", "\\mathrm", "\\mathsf", "\\mathfrak",
+           "\\mathscr", "\\mathit", "\\mathtt"}
+
+
 class Macro(NamedTuple):
     nargs: int
     default: Optional[List[str]]  # the optional first argument's default
@@ -134,6 +157,19 @@ class Finding(NamedTuple):
     relation: str
     left: str
     right: str
+
+
+class Clash(NamedTuple):
+    line: int
+    symbol: str
+    macros: Tuple[str, ...]
+
+
+class Symbols(NamedTuple):
+    """The argument-free macros: what each prints, and the concept it names."""
+    printed: Dict[str, str]
+    concept: Dict[str, str]
+    with_args: Dict[str, Macro]
 
 
 # -- tokens ------------------------------------------------------------------
@@ -489,6 +525,133 @@ def tautologies(math: str, macros: Dict[str, Macro]) -> List[Tuple[str, str, str
     return found
 
 
+# -- two macros that print one symbol ---------------------------------------------
+
+def load_synonyms(path: Path = SYNONYMS_FILE) -> List[List[str]]:
+    """Groups of macros that name one concept, from the bundled table."""
+    with open(path, encoding="utf-8", newline="") as handle:
+        return [row["macros"].split() for row in csv.DictReader(handle)]
+
+
+def _hatted_partner(name: str) -> str:
+    """``\\hrate`` for ``\\erate``: the two prefixes for an estimate."""
+    return "\\h" + name[2:] if name.startswith("\\e") else name
+
+
+def build_symbols(macros: Dict[str, Macro],
+                  synonyms: Optional[List[List[str]]] = None) -> Symbols:
+    """What each argument-free macro prints, and which ones share a concept."""
+    printed = {}
+    for name, mac in macros.items():
+        text = normalize(mac.body, macros) if mac.nargs == 0 else None
+        if text:
+            printed[name] = text
+    parent = {name: name for name in printed}
+
+    def find(name: str) -> str:
+        while parent[name] != name:
+            name = parent[name]
+        return name
+
+    def join(a: str, b: str) -> None:
+        if a in parent and b in parent and printed[a] == printed[b]:
+            parent[find(a)] = find(b)
+
+    for name in printed:
+        body = [t for t in macros[name].body if t not in (" ", "{", "}")]
+        if len(body) == 1:
+            join(name, body[0])
+        join(name, _hatted_partner(name))
+    for group in load_synonyms() if synonyms is None else synonyms:
+        for other in group[1:]:
+            join(group[0], other)
+    return Symbols(printed, {name: find(name) for name in printed},
+                   {name: mac for name, mac in macros.items() if mac.nargs})
+
+
+Look = Tuple[Tuple[str, ...], str, str]  # accents, symbol, what follows it
+
+
+def symbol_uses(toks: List[str], symbols: Symbols, macros: Dict[str, Macro],
+                accents: Tuple[str, ...] = ()) -> List[Tuple[str, Look]]:
+    """``(macro, how it looks)`` for each argument-free macro in ``toks``.
+
+    ``toks`` has its macros with arguments expanded and its noise dropped.
+    """
+    uses: List[Tuple[str, Look]] = []
+    i = 0
+    while i < len(toks):
+        tok = toks[i]
+        if tok in ACCENTS:
+            arg, i = read_group(toks, i + 1)
+            after, i = _marks_after(toks, i, macros)
+            uses += symbol_uses(arg or [], symbols, macros, accents + (tok + after,))
+        elif tok in STACK_WORDS:
+            over, i = read_group(toks, i + 1)
+            base, i = read_group(toks, i)
+            after, i = _marks_after(toks, i, macros)
+            mark = tok + " " + (normalize(over or [], macros) or "") + after
+            uses += symbol_uses(base or [], symbols, macros, accents + (mark,))
+        elif tok == "{":
+            # Marks after the brace, as in \bar's {\bar{x}}_i, sit on the group.
+            arg, i = read_group(toks, i)
+            after, i = _marks_after(toks, i, macros)
+            uses += symbol_uses(arg or [], symbols, macros,
+                                accents + (after,) if after else accents)
+        elif tok in symbols.printed:
+            after, _ = _marks_after(toks, i + 1, macros)
+            uses.append((tok, (accents, symbols.printed[tok], after)))
+            i += 1
+        else:
+            i += 1
+    return uses
+
+
+# A power of digits, signs, points and slashes only; ``+`` alone is no number.
+NUMERIC_POWER_RE = re.compile(r"[-+./\s]*\d[-+./\d\s]*")
+
+
+def _marks_after(toks: List[str], i: int, macros: Dict[str, Macro]) -> Tuple[str, int]:
+    """What tells a use apart after its symbol, and where to read on.
+
+    That is its primes, subscript and superscript, and whether an opening
+    parenthesis, bracket or brace follows.  A numeric power (``2``, ``-1`` or
+    ``1/2``) or a transpose is left out, since the reader still sees the same
+    symbol.  Reading goes on at ``toks[i]``, so that
+    the symbols inside the scripts are read too.
+    """
+    marks: List[str] = []
+    end = i
+    while end < len(toks) and toks[end] in ("_", "^", "'"):
+        kind = toks[end]
+        if kind == "'":
+            marks.append(kind)
+            end += 1
+            continue
+        script, end = read_group(toks, end + 1)
+        text = normalize(script or [], macros) or ""
+        if kind == "_" or not (NUMERIC_POWER_RE.fullmatch(text) or text == "\\top"):
+            marks.append(kind + text)
+    if end < len(toks) and toks[end] in ("(", "[", "\\{"):
+        marks.append("(")
+    return " ".join(sorted(marks)), i
+
+
+def clashes(math: str, symbols: Symbols, macros: Dict[str, Macro]
+            ) -> List[Tuple[str, Tuple[str, ...]]]:
+    """``(symbol, macros)`` for macros of different concepts that look alike."""
+    expanded = expand(tokenize(math), symbols.with_args)
+    if expanded is None:
+        return []
+    looks: Dict[Look, Dict[str, str]] = {}
+    for name, look in symbol_uses(_unwrap(_drop_noise(expanded)), symbols, macros):
+        # One macro stands for its concept: the first one the equation uses.
+        looks.setdefault(look, {}).setdefault(symbols.concept[name], name)
+    found = {(look[1], tuple(sorted(names.values())))
+             for look, names in looks.items() if len(names) > 1}
+    return sorted(found)
+
+
 # -- scanning a file ---------------------------------------------------------------
 
 def equations(lines: List[str]) -> List[Tuple[int, int, str]]:
@@ -534,10 +697,16 @@ def equations(lines: List[str]) -> List[Tuple[int, int, str]]:
     return out
 
 
-def scan_file(lines: List[str], macros: Dict[str, Macro]
-              ) -> Tuple[List[Tuple[int, int, Finding]], int]:
-    """``([(first, last, Finding), ...], equations examined)``."""
-    found = []
+def scan_file(lines: List[str], macros: Dict[str, Macro],
+              symbols: Optional[Symbols] = None
+              ) -> Tuple[List[Tuple[int, int, Union[Finding, Clash]]], int]:
+    """``([(first, last, finding), ...], equations examined)``.
+
+    ``symbols`` is ``build_symbols(macros)``, passed in to build it once per run.
+    """
+    if symbols is None:
+        symbols = build_symbols(macros)
+    found: List[Tuple[int, int, Union[Finding, Clash]]] = []
     eqs = equations(lines)
     for first, last, math in eqs:
         if DEFINES_MACRO_RE.search(math):
@@ -547,10 +716,22 @@ def scan_file(lines: List[str], macros: Dict[str, Macro]
             continue
         for rel, left, right in tautologies(math, macros):
             found.append((first, last, Finding(first, rel, left, right)))
+        for symbol, names in clashes(math, symbols, macros):
+            found.append((first, last, Clash(first, symbol, names)))
     return found, len(eqs)
 
 
-def format_message(finding: Finding) -> str:
+def format_message(finding: Union[Finding, Clash]) -> str:
+    if isinstance(finding, Clash):
+        listed = " and ".join(finding.macros)
+        # A long expansion, such as the tilde under a vector, helps nobody.
+        shown = f" ({finding.symbol})" if len(finding.symbol) <= 30 else ""
+        return (f"{listed} print the same symbol{shown} in one "
+                f"equation, so the reader cannot tell them apart. If they are "
+                f"two objects, give one of them another symbol, in the shared "
+                f"macros file; if they are one object, write one macro. "
+                f"Mark a reuse that the text explains with "
+                f"<!-- check-tautological-equations: allow -->.")
     return (f"{finding.left} {finding.relation} {finding.right}: both sides "
             f"render identically once the macros are expanded, so the reader "
             f"sees a tautology. Give the left side its own notation (a symbol "
@@ -559,7 +740,7 @@ def format_message(finding: Finding) -> str:
 
 
 class Report(NamedTuple):
-    findings: List[Tuple[str, Finding]]
+    findings: List[Tuple[str, Union[Finding, Clash]]]
     files: int
     lines: int
     equations: int
@@ -593,7 +774,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             wanted[rel] = {n for n, text in numbered.items()
                            if not (text.strip() and text in deleted)}
 
-    findings: List[Tuple[str, Finding]] = []
+    findings: List[Tuple[str, Union[Finding, Clash]]] = []
+    symbols = build_symbols(macros)
     files = lines = eq_count = 0
     for rel in sorted(wanted):
         content = diffscope.read_lines(rel)
@@ -602,7 +784,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
-        hits, examined = scan_file(content, macros)
+        hits, examined = scan_file(content, macros, symbols)
         eq_count += examined
         for first, last, finding in hits:
             if keep is None or any(first <= k <= last for k in keep):
@@ -645,14 +827,16 @@ def main() -> int:
         f"{' '.join(macros_files)} (scope: {scope})."
     )
     if not report.findings:
-        print("No equation has two sides that render identically.")
+        print("No equation has two sides, or two symbols, that render identically.")
         return 0
 
     severity = "error" if fail else "warning"
     for rel, finding in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
               f"{format_message(finding)}")
-    print(f"\n{len(report.findings)} equation(s) render as a tautology.")
+    clashing = sum(isinstance(f, Clash) for _, f in report.findings)
+    print(f"\n{len(report.findings) - clashing} tautology finding(s) and "
+          f"{clashing} same-symbol finding(s).")
     return 1 if fail else 0
 
 

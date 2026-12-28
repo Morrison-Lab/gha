@@ -6,8 +6,12 @@ description: >-
   such as `\eqdef` that expands to one) in `$...$` and `$$...$$` math, and
   flags the equation when both sides typeset the same glyphs, such as
   `\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy` where `\bform`
-  expands to the right side. Spacing, sizing, `\tag`, `\label`, a group
-  around one token and trailing punctuation are ignored. Skips code fences
+  expands to the right side. It also flags an equation that writes two
+  different argument-free macros that print the same symbol, such as `\Noise`
+  and `\noise`, with the same accents, primes and scripts, both or neither
+  before an opening parenthesis; macros that name one concept (an alias, or
+  a row of `synonyms.csv`) are exempt.
+  Spacing, sizing, `\tag`, `\label`, a group around one token and trailing punctuation are ignored. Skips code fences
   and spans, HTML comments, front matter, math that defines a macro, and an
   equation carrying, or following,
   `<!-- check-tautological-equations: allow -->`. An equation is checked when
@@ -50,8 +54,8 @@ inputs:
     default: ''
   fail:
     description: >-
-      Fail the action when an equation renders as a tautology (else
-      non-blocking). Defaults to 'true'.
+      Fail the action when an equation renders as a tautology, or prints one
+      symbol for two macros (else non-blocking). Defaults to 'true'.
     default: 'true'
 runs:
   using: composite

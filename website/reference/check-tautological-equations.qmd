@@ -2,7 +2,8 @@
 title: "check-tautological-equations.yml"
 ---
 
-Diff-scoped, blocking check that fails when the two sides of an equality
+Diff-scoped, blocking check that fails when the two sides of an equality,
+or two different symbols in one equation,
 render identically once the shared macros are expanded.
 The case that motivated it is
 [Morrison-Lab/mds#835](https://github.com/Morrison-Lab/mds/pull/835),
@@ -11,8 +12,15 @@ which defined a bilinear form as
 The source reads as a definition,
 but `\bform` expands to `\tp{#2} #1 #3`,
 so the reader sees the same glyphs on both sides of the definitional equals.
+The case that motivated the rule on symbols
+([#3128](https://github.com/Morrison-Lab/gha/issues/3128))
+is a theorem that wrote `\Pr(\Noise \le \noise)`.
+Both macros print an epsilon,
+so the reader saw the probability that epsilon is at most epsilon.
 
 ## What it flags
+
+### Two sides that render identically
 
 The check reads the macros file that `macros-file` names
 (by default `latex-macros/macros.qmd`) and expands every macro it defines,
@@ -29,14 +37,48 @@ It then compares what TeX would typeset.
   so a half-open interval such as `[0, 1)` balances), `\left...\right`,
   or an environment other than an alignment belongs to a subexpression,
   so `\Pr(X = x) = p` compares `\Pr(X = x)` with `p`.
-- In an alignment (`aligned`, `align`, `split`, `gathered`, and kin),
+- In an alignment (`aligned`, `align`, `split`, `gathered`, and similar environments),
   `&` is ignored, and a row that opens with a relation
   continues the chain of the row before it.
   Each pair of neighbouring sides is compared.
-- Spacing (`\,`, `\quad`, whitespace), sizing (`\left`, `\big`, and kin),
+- Spacing (`\,`, `\quad`, whitespace), sizing (`\left`, `\big`, and similar commands),
   empty groups, `\tag`, `\label`, and `\nonumber` are ignored,
   a group around one token is unwrapped (`x^{2}` is `x^2`),
   and trailing `.`, `,`, or `;` is dropped.
+
+### Two macros that print the same symbol
+
+The check also reads each equation as a whole.
+It flags two different macros that take no argument and print the same symbol,
+because the reader cannot tell the two objects apart.
+The rule is psw's
+[Give each quantity its own symbol](https://morrison-lab.github.io/psw/chapters/functions-variables.html#give-each-quantity-its-own-symbol)
+section.
+
+- A macro that takes arguments is expanded first,
+  so the symbols that it prints count too.
+- Two uses match only when their accents and fonts
+  (`\hat`, `\vec`, `\mathbf`, and similar commands)
+  and their primes and scripts agree,
+  and either both or neither come right before an opening parenthesis,
+  bracket, or brace.
+  A numeric power, such as `2`, `-1`, or `1/2`,
+  or a transpose does not count as a difference.
+  So `\hat{\Noise}` beside `\noise` passes,
+  and so does `\haz(t) = \rate`,
+  which shows a function and a number.
+- Macros that name one concept pass:
+  an alias, whose body is the other macro;
+  an `\h...` and `\e...` pair for one estimate, such as `\hrate` and `\erate`;
+  and the macros in one row of
+  [`synonyms.csv`](https://github.com/Morrison-Lab/gha/blob/main/check-tautological-equations/synonyms.csv).
+
+Writers: when the check reports a pair of macros for two objects,
+give one of them another symbol in the shared macros file,
+so that every page changes at once.
+When both macros mean one object, write one of them throughout.
+Reviewers: check that an exempted equation really explains the reuse nearby,
+and that a new row of `synonyms.csv` holds only macros for one concept.
 
 ## What it does not flag
 
@@ -45,7 +87,8 @@ It then compares what TeX would typeset.
 - math that defines a macro;
 - an equation carrying, or following,
   `<!-- check-tautological-equations: allow -->`,
-  the opt-out for a deliberate reflexivity example such as `\vx = \vx`.
+  the opt-out for a deliberate reflexivity example such as `\vx = \vx`,
+  or for a reuse of one symbol that the text explains.
 
 ## Scope
 
@@ -67,6 +110,20 @@ Every run prints how many lines, equations, files, and macros it examined.
   (a macro that expands to a whole equation) is not split.
 - A side the check cannot expand (a macro with a missing argument,
   or a recursive macro) is skipped rather than compared.
+- Two objects that share a symbol are missed when one macro is an alias
+  of the other, when one is written as a plain letter,
+  or when they are in different equations.
+- A macro that takes no argument is compared as a whole,
+  so a symbol inside its body, such as the `\noise` in a `\noisei`
+  that prints `\noise_i`, is not compared with `\Noise_i`.
+- A script on a braced group counts as different
+  from the same script on the accent inside the group,
+  so `{\hat{\Noise}}_i \le \hat{\noise}_i` passes.
+- A script after a closing parenthesis is not read,
+  so `(\Noise)_i \le (\noise)_j` is reported.
+- A number times a parenthesis, such as `\rate (t - s)`,
+  reads as a function of `t - s`,
+  so its symbol is not compared with one that no parenthesis follows.
 - Macros defined in a page rather than in the macros file are not expanded.
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
@@ -80,7 +137,7 @@ Every run prints how many lines, equations, files, and macros it examined.
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
 | `submodules`     | string  | `'true'` | Passed to `actions/checkout`, so the `latex-macros` submodule is available. |
 | `submodule-paths` | string  | `''`     | Whitespace-separated submodule paths to initialize instead of `submodules`, for a repository with a private submodule beside the public one this check needs. |
-| `fail`           | boolean | `true` | Fail the workflow when an equation's two sides render identically. |
+| `fail`           | boolean | `true` | Fail the workflow when an equation's two sides, or two of its symbols, render identically. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only the equations a PR touches. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
@@ -97,8 +154,9 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Diff-scoped check: expands the shared macros (the latex-macros submodule's macros.qmd) on each side
 # of an equality in math a PR touches, and fails when both sides render identically, such as
 # `\bform{\matr{A}}{\vx}{\vy} \eqdef \tp{\vx} \matr{A} \vy` where `\bform` expands to the right side.
+# It also fails an equation in which two different macros print the same symbol, such as `\Noise` and `\noise`.
 # Blocking by default. Skips with a warning when the macros file is missing.
-# Mark a deliberate reflexivity example with `<!-- check-tautological-equations: allow -->`.
+# Mark a deliberate reflexivity example, or a reuse of a symbol that the text explains, with `<!-- check-tautological-equations: allow -->`.
 # It needs only contents: read, granted on the job.
 name: Check tautological equations
 
