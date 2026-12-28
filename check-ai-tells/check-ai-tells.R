@@ -470,12 +470,36 @@ refuse_command_names <- function(files) {
   quit(status = 1)
 }
 
+# On pull_request, HEAD is GitHub's merge ref, built on the base branch's tip,
+# while the event's base commit can be older. A diff from it blames the base's
+# newer lines on the pull request, so a commit that the merge ref's first parent
+# already holds is replaced by that parent (gha#3103). The other checks read the
+# commit from the event with diffscope.current_base; base R has no JSON reader.
+current_base <- function(base_ref, github_ref) {
+  is_commit <- grepl("^[0-9a-f]{40}$", base_ref)
+  if (!is_commit || !grepl("^refs/pull/[0-9]+/merge$", github_ref)) {
+    return(base_ref)
+  }
+  parents <- suppressWarnings(
+    system2("git", c("rev-parse", "HEAD^@"), stdout = TRUE, stderr = FALSE)
+  )
+  if (length(parents) != 2L) {
+    return(base_ref)
+  }
+  ancestry <- c("merge-base", "--is-ancestor", base_ref, parents[1L])
+  status <- system2("git", ancestry, stdout = FALSE, stderr = FALSE)
+  if (status == 0L) parents[1L] else base_ref
+}
+
 main <- function() {
   args <- commandArgs(trailingOnly = TRUE)
   
   paths_arg <- Sys.getenv("AIT_PATHS", "")
   paths_ignore_arg <- Sys.getenv("AIT_PATHS_IGNORE", "")
-  base_ref <- Sys.getenv("AIT_BASE_REF", "")
+  base_ref <- current_base(
+    base_ref = Sys.getenv("AIT_BASE_REF", ""),
+    github_ref = Sys.getenv("GITHUB_REF", "")
+  )
   ignore_tells_arg <- Sys.getenv("AIT_IGNORE_TELLS", "")
   fail_on_high <- tolower(Sys.getenv("AIT_FAIL", "false")) %in% c("true", "1")
   threshold <- as.numeric(Sys.getenv("AIT_THRESHOLD", "10"))

@@ -517,7 +517,7 @@ def main() -> int:
     globs = os.environ.get("TYPOS_GLOBS", "").split()
     exclude_globs = diffscope.split_list(os.environ.get("TYPOS_PATHS_IGNORE", ""))
     ignores = diffscope.compile_ignores(exclude_globs)
-    base_ref = os.environ.get("TYPOS_BASE_REF", "").strip()
+    base_ref = diffscope.current_base(os.environ.get("TYPOS_BASE_REF", "").strip())
     fail = _env_fail()
 
     try:

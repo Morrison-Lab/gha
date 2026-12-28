@@ -13,6 +13,7 @@ Checks already rely on that when they load a sibling's script by relative path.
 Stdlib only, like the checks that import it.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -53,6 +54,27 @@ def run_git(args: List[str]) -> Optional[str]:
         encoding="utf-8", errors="replace",
     )
     return res.stdout if res.returncode == 0 else None
+
+
+def current_base(base_ref: str) -> str:
+    """The commit the pull request was merged onto, for a caller's stale base.
+
+    On ``pull_request``, HEAD is GitHub's merge ref, built on the base branch's
+    tip, while the event's ``pull_request.base.sha`` can stay at an older
+    commit.  A diff from that commit blames the base's newer lines on the pull
+    request (gha#1007), so when a caller passes it, the merge ref's first
+    parent is returned instead.  Any other ref is returned as given.
+    """
+    try:
+        with open(os.environ.get("GITHUB_EVENT_PATH", ""), encoding="utf-8") as handle:
+            pull = json.load(handle)["pull_request"]
+        stale, head = pull["base"]["sha"], pull["head"]["sha"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return base_ref  # not a pull request run
+    if base_ref != stale:
+        return base_ref
+    parents = (run_git(["rev-parse", "HEAD^@"]) or "").split()
+    return parents[0] if len(parents) == 2 and parents[1] == head else base_ref
 
 
 def git_paths(args: List[str]) -> Optional[List[str]]:

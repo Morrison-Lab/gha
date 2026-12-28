@@ -927,7 +927,7 @@ def main() -> int:
     ignore_patterns = diffscope.split_list(args.paths_ignore)
     should_fail = str(args.fail).lower() in ("true", "1", "yes")
     diff_scoped = str(args.diff_scoped).lower() in ("true", "1", "yes")
-    base_ref = args.base_ref.strip()
+    base_ref = diffscope.current_base(args.base_ref.strip())
     diff_file = Path(args.diff).resolve() if args.diff.strip() else None
 
     # Discover target files
