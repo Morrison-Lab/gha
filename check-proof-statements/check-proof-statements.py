@@ -19,6 +19,8 @@ Morrison-Lab/gha#1351; the nested-proof rule is 2026-12-29, Morrison-Lab/gha#318
   subfile, inside a ``#thm-``, ``#lem-``, ``#cor-`` or ``#prp-`` div prints as part of
   the statement. The proof goes after the div that states the result.
   Reported, like a hidden proof, when the pull request adds any line to the file.
+  When the pull request only deletes or moves lines of the file, a nested proof
+  is reported if the file at the merge base did not have it (gha#3196).
 - **reasoning in a theorem statement**: a line the pull request adds, inside a
   ``#thm-``, ``#lem-``, ``#cor-`` or ``#prp-`` div and outside any proof div it
   holds, that uses "so", "because", "hence", "therefore", "thus" or "since",
@@ -45,8 +47,10 @@ as for ``check-write-idiom`` (see its docstring).
 """
 
 import importlib.util
+import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import List, NamedTuple, Optional, Set, Tuple
 
@@ -64,6 +68,7 @@ NEVER_RE = re.compile(r"(?!x)x")
 DIV_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*:*\s*$")
 KEY_VALUE_RE = re.compile(r"""([\w-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s}]+)""")
 THEOREM_ID_RE = re.compile(r"(?:thm|lem|cor|prp)-")
+RESULT_ID_RE = re.compile(r"#((?:thm|lem|cor|prp)-[^\s}]+)")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+)\s*>\}\}")
 # Reads the file name only, so an include from a "proof-methods/" folder is not a proof.
 PROOF_FILE_RE = re.compile(r"(?:^|[/_])(?:prf|proof)[-_.][^/]*$")
@@ -130,26 +135,49 @@ def _outside_math(line: str, in_display: bool) -> Tuple[str, bool]:
     return text, in_display != (len(parts) % 2 == 0)
 
 
-def scan_file(lines: List[str], keep: Optional[Set[int]] = None) -> Tuple[List[Finding], int]:
+def lines_at_base(path: str) -> List[str]:
+    """The lines ``path`` had at the merge base, under its old name if the diff renames it.
+
+    Empty when the file is new.
+    """
+    base = engine.diffscope.run_git(["merge-base", os.environ.get("CPS_BASE_REF", ""), "HEAD"])
+    if not base:
+        return []
+    base = base.strip()
+    renames = engine.diffscope.run_git(
+        ["diff", "--name-status", "-M", "-z", "--diff-filter=R", base]) or ""
+    fields = renames.split("\0")
+    old_names = dict(zip(fields[2::3], fields[1::3]))
+    text = engine.diffscope.run_git(["show", f"{base}:{old_names.get(path, path)}"])
+    return (text or "").split("\n")
+
+
+def scan_file(lines: List[str], keep: Optional[Set[int]] = None,
+              path: Optional[str] = None) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)``; ``keep`` is the added-line set.
 
     ``keep`` of ``None`` means a whole-tree scan, where every file counts as touched.
+    An empty ``keep`` means the diff only deletes or moves lines of ``path``: then the
+    proofs that its merge-base version did not nest are reported.
+    A nested proof's ``phrase`` is the id of the result that holds it.
     """
     touched = keep is None or bool(keep)
     stack: List[Set[str]] = []
+    results: List[str] = []
     in_display = False
 
     def hidden_now() -> bool:
         return any("hidden" in kinds for kinds in stack)
 
-    def theorem_now() -> bool:
-        return any("theorem" in kinds for kinds in stack)
+    def result_now() -> str:
+        """The id of the innermost open result div, or an empty string."""
+        return next((result for result in reversed(results) if result), "")
 
-    def proof_hits(inside_theorem: bool) -> List[Tuple[str, str]]:
-        """Findings for a proof that opens on this line."""
+    def proof_hits(result: str) -> List[Tuple[str, str]]:
+        """Findings for a proof that opens on this line, inside ``result`` if it is not empty."""
         hits = [("proof", "proof")] if hidden_now() else []
-        if inside_theorem:
-            hits.append(("nested", "proof"))
+        if result:
+            hits.append(("nested", result))
         return hits
 
     def step(masked: str) -> List[Tuple[str, str]]:
@@ -157,16 +185,19 @@ def scan_file(lines: List[str], keep: Optional[Set[int]] = None) -> Tuple[List[F
         div = DIV_RE.match(masked)
         if div and div.group(2):
             kinds = _classify(div.group(2))
-            inside_theorem = theorem_now()
+            outer = result_now()
             stack.append(kinds)
-            return proof_hits(inside_theorem) if "proof" in kinds else []
+            own = RESULT_ID_RE.search(div.group(2)) if "theorem" in kinds else None
+            results.append(own.group(1) if own else "")
+            return proof_hits(outer) if "proof" in kinds else []
         if div:
             if stack:
                 stack.pop()
+                results.pop()
             return []
         include = INCLUDE_RE.search(masked)
         if include and PROOF_FILE_RE.search(include.group(1)):
-            return proof_hits(theorem_now())
+            return proof_hits(result_now())
         prose, in_display = _outside_math(masked, in_display)
         if masked.lstrip().startswith("#"):
             return []
@@ -179,13 +210,19 @@ def scan_file(lines: List[str], keep: Optional[Set[int]] = None) -> Tuple[List[F
         return []
 
     hits, examined = engine.scan_markdown(lines, step, NEVER_RE)
+    already: Counter = Counter()
+    if path is not None and not touched and any(rule == "nested" for _, (rule, _) in hits):
+        already.update(f.phrase for f in scan_file(lines_at_base(path))[0] if f.rule == "nested")
     findings: List[Finding] = []
     for number, (rule, phrase) in hits:
         allowed = ALLOW_RE.search(lines[number - 1]) or (
             number > 1 and ALLOW_RE.search(lines[number - 2]))
         if allowed:
             continue
-        if rule in ("proof", "nested"):
+        if rule == "nested" and path is not None and not touched:
+            keep_it = already[phrase] == 0
+            already[phrase] -= not keep_it
+        elif rule in ("proof", "nested"):
             keep_it = touched
         else:
             keep_it = keep is None or number in keep
@@ -195,6 +232,7 @@ def scan_file(lines: List[str], keep: Optional[Set[int]] = None) -> Tuple[List[F
 
 
 scan_file.wants_scope = True  # type: ignore[attr-defined]
+scan_file.wants_path = True  # type: ignore[attr-defined]
 
 
 def format_message(finding: Finding) -> str:

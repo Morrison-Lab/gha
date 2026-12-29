@@ -11,4 +11,7 @@
   It loads `check-write-idiom`'s engine like `check-avoided-words`.
   It sets `scan_file.wants_scope`, so `run_check` passes it the added-line set and reports its findings as returned,
   because the hidden-proof and nested-proof rules are file-level, not line-level.
+  A diff that only deletes or moves lines has an empty added-line set but can still nest a proof (gha#3196).
+  For such a file the scanner also scans the merge-base version, and it reports a nesting that version lacked.
+  A nesting is identified by the id of the result that holds the proof.
   Its env vars use the `CPS_` prefix.
