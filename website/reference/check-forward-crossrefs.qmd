@@ -10,7 +10,7 @@ The lab's notes are read in order,
 so a reader should meet a table, figure, term, or result
 before anything uses it.
 The rule is psw's
-[Keep the text in reading order](https://morrison-lab.github.io/psw/chapters/paper-organization.html#keep-the-text-in-reading-order).
+[Keep the text in reading order](https://morrison-lab.github.io/psw/chapters/organizing-a-document.html#keep-the-text-in-reading-order).
 [ai-config#6735](https://github.com/Morrison-Lab/ai-config/pull/6735) proposes
 that a change moving content between pages state how many forward references
 the move adds and removes.

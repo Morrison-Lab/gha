@@ -14,7 +14,7 @@ or runs past the slide's right edge.
 A deck that sets `scrollable: true` lets such a slide scroll,
 so neither the Quarto build log nor the static HTML shows the problem.
 The rule this check enforces is psw's
-[Structure slides for the reader](https://morrison-lab.github.io/psw/chapters/teaching.html#structure-slides-for-the-reader)
+[Structure slides for the reader](https://morrison-lab.github.io/psw/chapters/teaching-layout.html#structure-slides-for-the-reader)
 section: fit each slide on one screen, even in a deck that can scroll.
 
 A slide's height is measured from the top of the slide to the bottom of its

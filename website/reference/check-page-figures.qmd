@@ -5,7 +5,7 @@ title: "check-page-figures.yml"
 Diff-scoped check that flags a notes page of definitions and examples
 that shows no figure.
 psw asks for
-[each idea applied and in a figure](https://morrison-lab.github.io/psw/chapters/teaching.html#show-each-idea-applied-and-in-a-figure),
+[each idea applied and in a figure](https://morrison-lab.github.io/psw/chapters/teaching-illustrations.html#show-each-idea-applied-and-in-a-figure),
 and says that a page of definitions with no figure and no data is incomplete.
 The other figure checks each read one div or one claim,
 so a page whose examples all carry a `no-figure` comment passes them
