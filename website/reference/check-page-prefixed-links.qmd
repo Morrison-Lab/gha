@@ -17,8 +17,15 @@ that finds the page an id is on:
 | [`Morrison-Lab/qwx`](https://github.com/Morrison-Lab/qwx), or its `cross-page-refs.lua` | fenced divs, and headings with a `sec-` id |
 | `site-xrefs.lua` | the same ids, plus equations, chunk labels, and others |
 
-A site with neither filter is skipped,
+The filter counts when the config lists it at the top level
+or under `format: html:`,
+because then the website's own pages run it.
+A site with no such filter is skipped,
 because a bare link to another page is dead there.
+That includes a site that lists the filter only for its PDF or Word handouts
+([gha#3188](https://github.com/Morrison-Lab/gha/issues/3188)).
+Put each filter on a line of its own:
+the check does not read a list written on one line, `filters: [a, b]`.
 
 Only links a pull request adds are checked.
 To count the links that a site already holds,

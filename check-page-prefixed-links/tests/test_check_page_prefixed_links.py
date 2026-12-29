@@ -18,7 +18,8 @@ cpp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cpp)
 
 QWX = "filters:\n  - Morrison-Lab/qwx\n"
-LDS = "    filters:\n      - filters/site-xrefs.lua\n"
+LDS = "format:\n  html:\n    filters:\n      - filters/site-xrefs.lua\n"
+HANDOUT = "format:\n  {}:\n    filters:\n      - _extensions/Morrison-Lab/qwx/cross-page-refs.lua\n"
 PAGES = "project:\n  render:\n    - ideas.qmd\n    - page.qmd\n"
 RISK = "::: {#def-risk}\n#### Risk\nA mean loss.\n:::\n"
 LINK = "See [risk](ideas.qmd#def-risk).\n"
@@ -73,7 +74,12 @@ def test_fail_false_only_warns(check, capsys):
     QWX, LDS, "filters:\n  - cross-page-refs.lua\n",
     "filters:\n  - _extensions/Morrison-Lab/qwx/cross-page-refs.lua\n",
     'filters:\n  - "Morrison-Lab/qwx"  # links\n',
-    "filters:\n  - path: cross-page-refs.lua\n    at: pre-quarto\n"])
+    "filters:\n  - path: cross-page-refs.lua\n    at: pre-quarto\n",
+    "filters:\n  - path: slidebreak\n    at: pre-quarto\n  - cross-page-refs.lua\n",
+    "filters:\n- cross-page-refs.lua\n",
+    HANDOUT.format("html"), HANDOUT.format('"html"'),
+    HANDOUT.format("pdf") + "  html:\n    filters:\n      - Morrison-Lab/qwx\n",
+    HANDOUT.format("pdf") + "filters:\n  - Morrison-Lab/qwx\n"])
 def test_a_site_with_a_resolver_is_checked(check, config):
     assert check({"page.qmd": LINK}, config=config + PAGES) == 1
 
@@ -81,7 +87,12 @@ def test_a_site_with_a_resolver_is_checked(check, config):
 @pytest.mark.parametrize("config", [
     "filters:\n  - cross-site-xrefs.lua\n",
     "filters:\n  - _extensions/Morrison-Lab/qwx/label-first.lua\n",
-    "# filters/site-xrefs.lua is lds's\nfilters: []\n"])
+    "# filters/site-xrefs.lua is lds's\nfilters: []\n",
+    HANDOUT.format("pdf"), HANDOUT.format("docx"), LDS.replace("html", "pdf"),
+    "format:\n  html:\n    toc: true\n  \"pdf\":\n    filters:\n      - cross-page-refs.lua\n",
+    "format:\n  html:\n    toc: true\n  gfm+emoji:\n    filters:\n      - cross-page-refs.lua\n",
+    "filters:\n  - slidebreak\n" + HANDOUT.format("pdf") + "  html:\n    filters:\n      - custom-callout\n",
+    "format:\n  html:\n    filters:\n      - slidebreak\n  docx:\n    filters:\n    - cross-page-refs.lua\n"])
 def test_a_site_without_one_is_skipped(check, capsys, config):
     assert check({"page.qmd": LINK}, config=config) == 0
     assert "Skipped" in capsys.readouterr().out
