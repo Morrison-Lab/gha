@@ -293,3 +293,15 @@ def test_a_menu_with_no_header_does_not_group(tmp_path):
     # A divider alone is not a header, so its menu keeps the menu's name only.
     code, out = run(tmp_path, NAVBAR + SIDEBAR.replace("section: Limits", "section: Other"))
     assert code == 1 and "in the navbar menu 'Limits'" in out, out
+
+
+@pytest.mark.parametrize("number", ["2. ", "2.1. "])
+def test_a_section_number_is_not_part_of_the_name(tmp_path, number):
+    code, out = run(tmp_path, NAVBAR + SIDEBAR.replace("section: Limits", f'section: "{number}Limits"'))
+    assert code == 0 and "::" not in out, out
+
+
+@pytest.mark.parametrize("name", ["2. Other", "2027 Limits"])
+def test_a_different_name_is_found_with_a_number(tmp_path, name):
+    code, out = run(tmp_path, NAVBAR + SIDEBAR.replace("section: Limits", f'section: "{name}"'))
+    assert code == 1 and f"in the sidebar section '{name}' but in the navbar menu 'Limits'" in out, out

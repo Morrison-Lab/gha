@@ -22,7 +22,8 @@ sections. It reports:
 A page that stands alone in the navbar or the sidebar, outside every menu and
 section, is compared as a top-level page (gha#2861), when the site has both
 lists. Home is not compared, and neither is a link to another site. A nested
-section's pages count under the top section's name.
+section's pages count under the top section's name. A section number in front
+of a name is not compared, so "2. Optimization" matches "Optimization".
 
 It reads the whole file with no diff scope, because adding a page to one list
 leaves the other list's lines untouched. It uses the YAML node tree rather than
@@ -52,6 +53,8 @@ DEFAULT_CONFIG = "_quarto-website.yml _quarto.yml"
 _DEFAULT_FAIL = True
 EXTENSION_RE = re.compile(r"\.(?:qmd|md|Rmd|rmd|ipynb|html)$")
 OTHER_SITE_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:|//|#|$)")
+# "2. " or "2.1. " in front of a name. A number with no period, as in "2027 offering", is part of the name.
+NUMBER_RE = re.compile(r"^\d+(?:\.\d+)*\.\s+")
 # The group of a page that stands alone, outside every menu and section.
 TOP_LEVEL = ""
 
@@ -226,6 +229,11 @@ def place(kind: str, group: str) -> str:
     return f"at the top level of the {bar}" if group == TOP_LEVEL else f"in the {kind} '{group}'"
 
 
+def unnumbered(name: str) -> str:
+    """A menu's or section's name with no section number in front."""
+    return NUMBER_RE.sub("", name)
+
+
 def compare(menus: List[Entry], sections: List[Entry]) -> Iterator[Finding]:
     """Where the navbar's menus and the sidebar's sections disagree."""
     lists = ((menus, sections, "navbar menu", "sidebar"),
@@ -246,7 +254,8 @@ def compare(menus: List[Entry], sections: List[Entry]) -> Iterator[Finding]:
     for entry in sections:
         groups = names.get(entry.page, set())
         # A section named by its page shows that page's title, which is not in this file.
-        if not groups or entry.group in groups or EXTENSION_RE.search(entry.group):
+        matched = unnumbered(entry.group) in {unnumbered(group) for group in groups}
+        if not groups or matched or EXTENSION_RE.search(entry.group):
             continue
         pair = (entry.group, " or ".join(sorted(groups)))
         if pair not in told:
