@@ -2323,7 +2323,6 @@ def test_no_exit_leaves_the_token_on_the_head(tmp_path):
     cases = {
         "ended abnormally": (70, {}),
         "checkout did not unpack": (70, {"STUB_RV": "74", "CONDOR_OUTPUT": "_site"}),
-        "record not written": (1, {"CONDOR_STATE_DIR": "/dev/null/state"}),
         "head disk full": (1, {"STUB_HOSTNAME_FAIL": "1"}),
         "submission failed": (1, {"STUB_SUBMIT_FAIL_FROM": "1"}),
         "resubmission failed": (70, {
@@ -2352,18 +2351,23 @@ def test_a_connection_lost_during_the_submission_keeps_the_token(tmp_path):
     assert (tmp_path / "calls.log.waited").read_text() == "token\n"
 
 
-def test_the_token_is_sent_last_and_leaves_the_runner_first(tmp_path):
+def test_the_token_is_never_a_file_on_the_runner(tmp_path):
     packs = tmp_path / "tmp"
     packs.mkdir()
     seen = tmp_path / "seen"
-    proc, calls = _desktop_run(
-        tmp_path, CONDOR_GITHUB_TOKEN=TOKEN, TMPDIR=str(packs), STUB_LIST_TMP=str(seen))
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_GITHUB_TOKEN=TOKEN,
+                       TMPDIR=str(packs), STUB_LIST_TMP=str(seen))
     assert proc.returncode == 0, proc.stderr
-    sent = [c.rsplit("/", 1)[-1] for c in calls if c.startswith("rsync ") and "/42/" in c]
-    assert sent[-1] == ".github-token"
-    listed = seen.read_text().split()
-    assert "checkout.tar.gz" in listed
-    assert "github-token" not in listed
+    assert "checkout.tar.gz" in seen.read_text()
+    assert "github-token" not in seen.read_text()
+    assert not any("github-token" in c or TOKEN in c for c in calls)
+
+
+def test_a_token_with_shell_characters_arrives_unchanged(tmp_path):
+    odd = "a'b\"c $(id) `id` \\d"
+    proc, _ = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_GITHUB_TOKEN=odd)
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "calls.log.token").read_text() == f"600 {odd}\n"
 
 
 def test_the_next_head_gets_the_token_too(tmp_path):

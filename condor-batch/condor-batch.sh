@@ -60,8 +60,8 @@
 # CONDOR_GITHUB_TOKEN (default none: a GitHub token that the steps get as
 # GITHUB_PAT, for a step that calls the GitHub API, such as an R package install.
 # The nodes share one public address, so without a token they share GitHub's limit
-# of 60 anonymous requests an hour (gha#2306). It travels as an owner-only file,
-# never on a command line, which other users of the machine could read),
+# of 60 anonymous requests an hour (gha#2306). It travels on ssh's stdin, never
+# on a command line, which other users of the machine could read),
 # CONDOR_STATE_DIR (default none: a directory on the runner where the run's
 # head and run directory are recorded while its job may be on the cluster, for
 # the --cancel form),
@@ -604,11 +604,6 @@ echo "condor-batch: checkout tarball $(( tar_kib / 1024 )) MiB, $(( raw_kib / 10
 # sent owner-only. The remote script then sets the run directory's mode outright,
 # since a default ACL on the root would override the umask.
 private=('--rsync-path=umask 077 && rsync' '--chmod=D700,F600')
-token_file=
-if [ -n "${CONDOR_GITHUB_TOKEN:-}" ]; then
-  token_file="$pack_dir/github-token"
-  (umask 077; printf '%s\n' "$CONDOR_GITHUB_TOKEN" > "$token_file")
-fi
 stall_secs="${CONDOR_STALL_SECONDS:-300}"
 [[ "$stall_secs" =~ ^[1-9][0-9]{0,5}$ ]] || stall_secs=300
 send=(rsync -a "--timeout=$stall_secs" "${private[@]}" -e "ssh ${ssh_opts[*]}")
@@ -650,12 +645,6 @@ fi
 # 2026-11-03). On SIGTERM, SIGINT or SIGHUP, remove the job and the directory.
 # shellcheck disable=SC2090
 trap 'printf "%s\n" "$clean_script" | ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" report || true; rm -rf "$pack_dir"; exit 143' TERM INT HUP
-# The token goes last: every exit from here on removes it from the head, or keeps
-# the record that --cancel reads. The runner outlives the job, so drop its copy.
-if [ -n "$token_file" ]; then
-  "${send[@]}" "$token_file" "$head_host:$root/$run/.github-token" || transfer_failed
-  rm -f "$token_file"
-fi
 
 # The remote script runs on the head, in three parts: remote_start, then
 # remote_submit (which writes the job) or, after a dropped connection,
@@ -685,8 +674,6 @@ cd "$dir"
 dir=$PWD
 REMOTE
 IFS= read -r -d '' remote_submit <<'REMOTE' || true
-# A failure before the submission, on a full disk say, keeps the directory.
-trap 'rm -f "$dir/.github-token"' EXIT
 # A default ACL on the root overrides the umask, so set the mode outright: no
 # one else can then reach the logs, which hold the steps' output.
 chmod 700 .
@@ -711,7 +698,7 @@ if [ "$desktop" = 1 ]; then extra_attr='+CSCI_GrpDesktop = True'; fi
 req_attr=
 if [ "$avoid" != True ]; then req_attr="requirements = $avoid"; fi
 if [ "$sent_image" != . ]; then image=$sent_image; extra_input=", $dir/$sent_image"; fi
-if [ -s .github-token ]; then extra_input+=", $dir/.github-token"; fi
+if [ -n "$github_token" ]; then extra_input+=", $dir/.github-token"; fi
 out_attr='transfer_output_files = ""' env_attr=
 if [ "$out" != . ]; then
   out_attr='transfer_output_files = output.tar.gz'
@@ -803,6 +790,8 @@ $out_attr
 $env_attr
 queue 1
 SUB
+# HTCondor sends the token to the job as a file, owner-only by the umask above.
+[ -z "$github_token" ] || printf '%s\n' "$github_token" > .github-token
 attempt=1 submitted=
 REMOTE
 IFS= read -r -d '' remote_resume <<'REMOTE' || true
@@ -839,8 +828,6 @@ echo "$$" > .waiter
 # connection dropped, so CONDOR_WAIT_MINUTES counts from the first submission.
 [ "$elapsed" != . ] || elapsed=0
 spent=$elapsed waiting_since=$SECONDS
-# A job in the queue still needs its token when this shell dies with the connection.
-trap - EXIT
 while :; do
   # The first submission fails with condor_submit's own code, as it always has.
   # A resubmission that fails is the cluster's trouble, not a step's.
@@ -1024,7 +1011,10 @@ REMOTE
 reconnect_secs="${CONDOR_RECONNECT_SECONDS:-20}"
 [[ "$reconnect_secs" =~ ^[0-9]{1,3}$ ]] || reconnect_secs=20
 limit=(); command -v timeout >/dev/null && limit=(timeout -k 10 60)
-job_since=$SECONDS elapsed=. part=$remote_submit drops=0
+job_since=$SECONDS elapsed=. drops=0
+# The token goes to the head inside the script on stdin, so it is on no command
+# line, and the head writes it to a file only when it is ready to submit.
+part="github_token=$(printf %q "${CONDOR_GITHUB_TOKEN:-}")"$'\n'"$remote_submit"
 while :; do
   rc=0
   # The head runs sweep_runs's definition, then the parts.
