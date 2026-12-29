@@ -320,3 +320,20 @@ test('a graph wider than the text scrolls inside an untitled callout', async () 
     await page.close();
   }
 });
+
+test('no layout marks a drawing that holds links as one image', () =>
+  withTree(async ({ page }) => {
+    const svg = page.locator('.dg-scroll svg');
+    const inImage = page.locator('[role="img"] a[href]');
+    const values = (label) => page.getByLabel(label).evaluate((x) => [...x.options].map((o) => o.value));
+    const layouts = await values('Layout');
+    const groups = await values('Group by');
+    assert.ok(layouts.length >= 3 && groups.includes('none'), 'the menus reach all three drawings');
+    for (const [layout, group] of layouts.flatMap((l) => groups.map((g) => [l, g]))) {
+      await page.getByLabel('Layout').selectOption(layout);
+      await page.getByLabel('Group by').selectOption(group);
+      assert.ok(await svg.locator('a[href]').count() >= 3, 'the fixture has three nodes with a link');
+      assert.equal(await inImage.count(), 0, `${layout}, grouped by ${group}`);
+      assert.ok(await svg.getAttribute('aria-label'), 'the drawing keeps its name');
+    }
+  }));
