@@ -16,3 +16,7 @@
   A short name such as `c-0-0` is refused, because HTCondor would match it to no node and exclude nothing without a message.
   A partial name such as `c-0-0.cluster` is accepted but excludes nothing, and so is an IP address.
   Copy the name from the cluster's own output (`condor_status -af Machine`).
+  The names become a `requirements` line in the submit file.
+  HTCondor [joins its default clauses to that line](https://htcondor.readthedocs.io/en/v8_8/man-pages/condor_submit.html) with "and",
+  so the job still gets a machine with enough disk and memory.
+  The reusable workflows read the names from the variable `CI_CLUSTER_EXCLUDE_NODES`.

@@ -466,6 +466,9 @@ jobs:
       docx-skip-reason: ${{ steps.build.outputs.docx-skip-reason }}
       docx-tracked-changes-files: ${{ steps.build.outputs.docx-tracked-changes-files }}
       any-docx-changed: ${{ steps.build.outputs.any-docx-changed }}
+    env:
+      # Nodes that every cluster job stays off (gha#2312).
+      CONDOR_EXCLUDE_NODES: ${{ vars.CI_CLUSTER_EXCLUDE_NODES }}
     steps:
       - name: Build preview
         id: build
@@ -654,6 +657,9 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      # Nodes that every cluster job stays off (gha#2312).
+      CONDOR_EXCLUDE_NODES: ${{ vars.CI_CLUSTER_EXCLUDE_NODES }}
     steps:
       - name: Build one part of the preview
         uses: Morrison-Lab/gha/preview@v3

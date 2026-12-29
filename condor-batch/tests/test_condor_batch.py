@@ -2248,3 +2248,29 @@ def test_composite_passes_the_excluded_nodes():
     run_env = action["runs"]["steps"][0]["env"]
     assert run_env["CONDOR_EXCLUDE_NODES"] == "${{ inputs.exclude-nodes || env.CONDOR_EXCLUDE_NODES }}"
     assert action["inputs"]["exclude-nodes"]["default"] == ""
+
+
+def test_every_cluster_job_reads_the_excluded_nodes_variable():
+    import yaml
+
+    repo = ACTION.parents[3]
+    actions = [*repo.glob("*/action.yml"), *repo.glob(".github/actions/*/action.yml")]
+    senders = {"condor-batch"} | {
+        path.parent.name for path in actions if "/condor-batch@" in path.read_text()}
+    assert {"pkgdown", "preview", "quarto-publish", "student-copy-render"} <= senders
+
+    found = []
+    for path in sorted((repo / ".github/workflows").glob("*.yml")):
+        doc = yaml.safe_load(path.read_text())
+        if "workflow_call" not in (doc.get(True) or {}):
+            continue
+        for name, job in doc["jobs"].items():
+            used = {s.get("uses", "").split("@")[0].rsplit("/", 1)[-1] for s in job.get("steps", [])}
+            if used & senders:
+                found.append(f"{path.stem}/{name}")
+                assert (job.get("env") or {}).get("CONDOR_EXCLUDE_NODES") == (
+                    "${{ vars.CI_CLUSTER_EXCLUDE_NODES }}"), found[-1]
+    assert {
+        "pkgdown/build", "preview/build", "preview/parts", "quarto-publish/build",
+        "r-cmd-check/R-CMD-check-cluster", "test-coverage/test-coverage-cluster",
+    } <= set(found)
