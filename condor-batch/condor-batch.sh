@@ -832,10 +832,11 @@ while :; do
   # After a dropped connection the job is already in the queue.
   if [ -z "$submitted" ]; then
     # HTCondor sends the token to the job as a file, owner-only by the umask.
-    [ -z "${github_token:-}" ] || printf '%s\n' "$github_token" > .github-token
-    # Written to a file, not through tee: when the connection drops here, tee
-    # fails, and an accepted job would lose its token as if it were refused.
-    condor_submit .condor.sub > .submit.out || {
+    # The output of condor_submit goes to a file, not through tee: when the
+    # connection drops here, tee fails, and an accepted job would lose its token
+    # as if it were refused.
+    { [ -z "${github_token:-}" ] || printf '%s\n' "$github_token" > .github-token; } &&
+      condor_submit .condor.sub > .submit.out || {
       submit_rc=$?
       rm -f .github-token
       cat .submit.out || true

@@ -248,7 +248,7 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
         # be written, as on a full disk.
         command, blocked = block.split()
         bodies = {"condor_submit": SUBMIT_STUB, "hostname": "echo head\n"}
-        _stub(bin_dir / command, bodies[command] + f"mkdir -p {blocked}\n")
+        _stub(bin_dir / command, bodies[command] + f"ln -sfn /no-such-dir/file {blocked}\n")
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     if git_repo:
@@ -2332,6 +2332,10 @@ def test_no_exit_leaves_the_token_on_the_head(tmp_path):
         "submission failed": (1, {"STUB_SUBMIT_FAIL_FROM": "1"}),
         "resubmission failed": (70, {
             "STUB_SUBMIT_FAIL_FROM": "2", "STUB_HOLD_WAITS": "1", "CONDOR_OUTPUT": "_site",
+            "CONDOR_RESUBMITS": "1", "CONDOR_RESUBMIT_SECONDS": "0"}),
+        # The cluster's trouble, so 70 and not a step's 1.
+        "disk full before a resubmission": (70, {
+            "STUB_BLOCK": "condor_submit .github-token", "STUB_HOLD_WAITS": "1",
             "CONDOR_RESUBMITS": "1", "CONDOR_RESUBMIT_SECONDS": "0"}),
         # The shell that waited is gone, so only the cleanup can remove the token.
         "connection lost, queue unreadable": (70, {"STUB_SSH_DROPS": "1", "STUB_Q_ID_RC": "1"}),

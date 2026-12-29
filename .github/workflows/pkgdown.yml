@@ -32,8 +32,7 @@ on:
           an image. The dependencies are installed into a library inside the
           job, with the run's own GitHub token, so a package from another
           private repository cannot be installed there. On a private repository
-          the build also
-          goes to the cluster when the `CI_CLUSTER_CHECK` variable is `true`,
+          the build also goes to the cluster when the `CI_CLUSTER_CHECK` variable is `true`,
           and the image inputs fall back to `CI_CLUSTER_RPKG_IMAGE` and
           `CI_CLUSTER_RPKG_IMAGE_FILE`.
         type: boolean

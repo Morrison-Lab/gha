@@ -29,7 +29,9 @@
   The job deletes its copy before the first step,
   and HTCondor deletes the job's scratch directory when the job ends.
   The head deletes its copy when the job ends, when it cannot be submitted, or when the run is cancelled.
-  A head that stops answering can keep its copy until a later job's sweep.
+  Two failures can leave the copy there until a later job's sweep:
+  a head that stops answering,
+  and, for a caller that sets no `output`, a disk that fills up while the run reconnects.
   A `github.token` expires when the workflow job ends, and a personal access token does not,
   so do not pass a personal one.
   A step can still read the token from its environment, so pass only a token that can read and not write.
