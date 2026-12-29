@@ -4,7 +4,8 @@ The lychee report is a canned JSON file in the shape lychee 0.24.2 writes
 with ``--format json``, measured against a local server returning 404, 500,
 503 and a timeout: ``errors`` and ``timeouts`` count disjoint failures, and
 each input keeps the path it was given (absolute stays absolute). Nothing
-here touches the network: ``run`` replaces the script's name lookup.
+here touches the network: ``run`` replaces the script's name lookup and its
+request for a host's home page.
 Diff-scoped cases build a throwaway git repository in tmp_path; nothing is
 committed to this repo.
 """
@@ -38,7 +39,8 @@ def report(errors=None, timeouts=None, total=3):
 
 
 # Python imports sitecustomize at startup, so this replaces the lookup in the
-# script's own process. A host not named in FAKE_DNS resolves.
+# script's own process. A host not named in FAKE_DNS resolves, and a home page
+# not named in FAKE_HOME answers 200.
 FAKE_LOOKUP = """
 import json, os, socket
 
@@ -52,11 +54,26 @@ def getaddrinfo(host, *args, **kwargs):
     return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 0))]
 
 socket.getaddrinfo = getaddrinfo
+
+import io, urllib.error, urllib.request
+
+def urlopen(request, *args, **kwargs):
+    url = request.full_url
+    print("asked for", url)
+    answer = json.loads(os.environ["FAKE_HOME"]).get(url, 200)
+    if answer == "OSError":
+        raise OSError("no answer")
+    if answer != 200:
+        raise urllib.error.HTTPError(url, answer, "error", {}, io.BytesIO())
+    return io.BytesIO()
+
+urllib.request.urlopen = urlopen
 """
 
 
 def run(tmp_path, rep, exit_code=2, base_ref="", fail="true",
-        fail_if_empty="false", cwd=None, unset_base_ref=False, output=None, dns=None, proxy=None):
+        fail_if_empty="false", cwd=None, unset_base_ref=False, output=None, dns=None, proxy=None,
+        home=None):
     site = tmp_path / "fake-site"
     site.mkdir(exist_ok=True)
     (site / "sitecustomize.py").write_text(FAKE_LOOKUP)
@@ -75,6 +92,7 @@ def run(tmp_path, rep, exit_code=2, base_ref="", fail="true",
         GITHUB_STEP_SUMMARY=str(summary),
         PYTHONPATH=str(site),
         FAKE_DNS=json.dumps(dns or {}),
+        FAKE_HOME=json.dumps(home or {}),
     )
     for name in list(env):
         if name.lower().endswith("_proxy"):
@@ -616,6 +634,63 @@ def test_a_refused_connection_on_an_added_line_blocks_and_an_untouched_one_warns
     assert proc.returncode == 1
     assert "::error file=new.md,line=2::https://down.example/new" in proc.stdout
     assert "::warning file=old.md,line=2::https://down.example/old" in proc.stdout
+
+
+DOWN_HOME = {"https://down.example/": 404}
+
+
+def test_a_404_from_a_site_that_is_down_warns_only_on_an_untouched_line(tmp_path, repo):
+    """gha#3201: link.springer.com answered 404 for every address, its home page included."""
+    rep = report({
+        "./old.md": [entry("https://down.example/old", 404, 2)],
+        "./new.md": [entry("https://down.example/new", 404, 2)],
+    })
+    proc, _ = run(tmp_path, rep, base_ref="main", cwd=repo, home=DOWN_HOME)
+    assert proc.returncode == 1
+    assert "::error file=new.md,line=2::[404] https://down.example/new" in proc.stdout
+    assert "::warning file=old.md,line=2::[404] https://down.example/old" in proc.stdout
+    assert "(host is down, its home page is a 404 too, on a link" in proc.stdout
+    assert proc.stdout.count("asked for") == 1
+
+
+@pytest.mark.parametrize("answer", [200, 403, 500, "OSError"])
+def test_a_404_fails_when_the_home_page_is_not_a_404(tmp_path, answer):
+    rep = report({"a.md": [entry("https://down.example/old", 404, 2)]})
+    proc, _ = run(tmp_path, rep, home={"https://down.example/": answer})
+    assert proc.returncode == 1, proc.stdout
+
+
+def test_a_cached_404_from_a_site_that_is_down_warns(tmp_path):
+    rep = report({"a.md": [entry("https://down.example/old", 404, 2, text="Error (cached)")]})
+    proc, _ = run(tmp_path, rep, home=DOWN_HOME)
+    assert proc.returncode == 0, proc.stdout
+
+
+def test_a_redirect_is_judged_by_the_site_it_leads_to(tmp_path):
+    hops = [{"url": "https://down.example/chapter", "code": 302}]
+    e = {**entry("https://doi.example/10.1", 404, 2),
+         "redirects": {"origin": "https://doi.example/10.1", "redirects": hops}}
+    proc, _ = run(tmp_path, report({"a.md": [e]}), home=DOWN_HOME)
+    assert proc.returncode == 0, proc.stdout
+
+
+@pytest.mark.parametrize("url", ["https://down.example/", "https://down.example"])
+def test_a_link_to_a_missing_home_page_fails(tmp_path, url):
+    proc, _ = run(tmp_path, report({"a.md": [entry(url, 404, 2)]}), home=DOWN_HOME)
+    assert proc.returncode == 1, proc.stdout
+
+
+@pytest.mark.parametrize("url", ["https://[bad/x", "mailto:x", "file:///a/b"])
+def test_a_404_with_no_usable_host_does_not_crash(tmp_path, url):
+    proc, _ = run(tmp_path, report({"a.md": [entry(url, 404, 2)]}))
+    assert proc.returncode == 1
+    assert "Traceback" not in proc.stderr
+
+
+def test_all_makes_a_404_from_a_site_that_is_down_block(tmp_path):
+    rep = report({"a.md": [entry("https://down.example/old", 404, 2)]})
+    proc, _ = run(tmp_path, rep, base_ref="all", home=DOWN_HOME)
+    assert proc.returncode == 1
 
 
 def test_5xx_on_an_unchanged_line_of_a_changed_file_warns(tmp_path, repo):
