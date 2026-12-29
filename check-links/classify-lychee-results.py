@@ -14,6 +14,8 @@ same way (gha#2121, gha#3120): it says the host is down, not that the link is
 dead. Every other failure (a 404, a host name that does not exist, any other
 network error) still blocks. lychee words a missing host name as "Connection
 failed" too, so this script looks the name up itself (gha#3121).
+A 404 from a host whose home page is a 404 too means the whole site is down,
+so it is also treated as unreachable (gha#3201); this script asks for that page.
 
 Environment:
   LYCHEE_JSON      path to lychee's ``--format json`` report (required)
@@ -39,9 +41,11 @@ import socket
 import subprocess
 import sys
 from functools import lru_cache
+from http.client import HTTPException
 from typing import Callable, Dict, List, Optional, Set, Tuple
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import getproxies_environment
+from urllib.request import Request, getproxies_environment, urlopen
 
 _HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _MAPS = ("error_map", "timeout_map")
@@ -295,6 +299,43 @@ def missing_host(entry: dict) -> bool:
     return bool(host) and _name_is_missing(host)
 
 
+_HOME_PAGE_TIMEOUT_SECONDS = 20
+
+
+@lru_cache(maxsize=None)
+def _home_page_is_404(home: str) -> bool:
+    request = Request(home, headers={"User-Agent": "Mozilla/5.0 (check-links)"})
+    try:
+        with urlopen(request, timeout=_HOME_PAGE_TIMEOUT_SECONDS):
+            return False
+    except HTTPError as exc:
+        return exc.code == 404
+    except (OSError, ValueError, HTTPException):
+        # No answer about the home page is no evidence that the site is down.
+        return False
+
+
+def site_is_down(key: str, entry: dict) -> bool:
+    """True for a 404 from a host that answers 404 for its own home page too.
+
+    link.springer.com did so on 2026-12-29, with a page titled "Application
+    Unavailable", and failed five rme pull requests that touch none of its
+    links (gha#3201).
+    A host that never had a home page (some API and file hosts) looks the
+    same, so a dead link there blocks only the pull request that adds it.
+    """
+    if key != "error_map" or _status_code(entry) != 404:
+        return False
+    try:
+        url = urlsplit(_last_url(entry))
+        is_web_page = url.scheme in ("http", "https") and bool(url.hostname)
+        is_home = url.path in ("", "/") and not url.query
+    except ValueError:
+        return False
+    # A link to the home page itself has nothing to be compared with.
+    return is_web_page and not is_home and _home_page_is_404(f"{url.scheme}://{url.netloc}/")
+
+
 def unreachable_host(key: str, entry: dict) -> bool:
     """True for a timeout, or an error_map entry whose connection failed or was cut.
 
@@ -347,7 +388,8 @@ def classify(
     """Split failures into (blocking, demoted).
 
     Demoted are an untrusted certificate anywhere, and, off the diff, an
-    error_map 5xx or a host that did not answer (with its cached repeats).
+    error_map 5xx, a host that did not answer (with its cached repeats), or a
+    404 from a site that is down as a whole.
     """
     blocking: List[Tuple[str, dict]] = []
     demoted: List[Tuple[str, dict]] = []
@@ -363,6 +405,7 @@ def classify(
             (key == "error_map" and code is not None and 500 <= code <= 599)
             or unreachable_host(key, entry)
             or cached_unreachable_host(key, entry, unreachable_urls)
+            or site_is_down(key, entry)
         )
         if (
             untrusted_certificate(key, entry)
@@ -433,8 +476,8 @@ def _summary(blocking, demoted, root: Optional[str] = None) -> str:
     out = ["## Link check", ""]
     out.append(f"{len(blocking)} blocking failure(s), {len(demoted)} demoted warning(s).")
     for title, rows in (("Blocking", blocking),
-                        ("Demoted (a 5xx or unreachable host on a link not added here, "
-                         "or an untrusted certificate)", demoted)):
+                        ("Demoted (a 5xx, unreachable host or site that is down on a link "
+                         "not added here, or an untrusted certificate)", demoted)):
         if rows:
             out += ["", f"### {title}", ""]
             out += [f"- {_code_span(_display_path(p, root))}: {_describe(e)}" for p, e in rows]
@@ -506,6 +549,9 @@ def main() -> int:
         ):
             why = (" (the host's certificate is not trusted, so the link is unverified, "
                    "not known dead; not failing the check)")
+        elif _status_code(entry) == 404:  # only site_is_down() demotes a 404
+            why = (" (host is down, its home page is a 404 too, on a link this change "
+                   "does not add; not failing the check)")
         elif _status_code(entry) is not None:
             why = " (server error on a link this change does not add; not failing the check)"
         else:

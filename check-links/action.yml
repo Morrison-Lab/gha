@@ -32,8 +32,9 @@ inputs:
       fail on one only when the link is on a line added since that ref's
       merge base with HEAD (the checkout must hold that history) and that
       merge base holds the link nowhere, or '' to report every one as a
-      warning. Every other failure, such as a 404 or a host name that does
-      not exist, always fails the check.
+      warning. A 404 from a host whose home page is a 404 too counts as an
+      unreachable host. Every other failure, such as any other 404 or a host
+      name that does not exist, always fails the check.
     default: 'all'
 outputs:
   blocking:
