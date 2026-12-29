@@ -19,6 +19,8 @@
   `decide_auto_slide.py` slides `main`'s tip only when every check run on it is green or skipped,
   the tag is an ancestor of it, and no PR merged since the tag carries the `hold-slide` label.
   A held run exits green with a notice that says why.
+  `secrets-full-scan.yml` runs on `main` every Sunday, so it holds the tag while it runs,
+  and after a failure until it is re-run or `main` moves.
   The callee permission audit below still runs before the tag moves, and fails the run on a widening.
   Label a PR `hold-slide` before merging it when its change should wait for callers,
   such as a widened `permissions:` block whose caller PRs are not merged yet;

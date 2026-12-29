@@ -23,7 +23,7 @@ one-directional: a bug there widens an allowlist and quietly suppresses real
 findings, so the check goes green rather than breaking.
 Run it with `bash check-secrets/tests/test-build-config.sh`; CI runs it as the
 `secrets-tests` job in `_selftest.yml`, alongside a `secrets` job that
-exercises the real composite against this repo's own full history -- the same
+exercises the real composite against the full history of this repo's source branches -- the same
 "local composite, not yet the `@v2`-pinned reusable-workflow chain" precedent
 `phi` and `new-line-breaks` use.
 
@@ -40,6 +40,15 @@ allowlist".
 the generated config, as a step of the `secrets` job, since the text of the TOML
 does not show what gitleaks makes of it: an allowlist's `paths` and `regexes`
 are alternatives unless the table sets `condition = "AND"` (gha#2116).
+
+The `secrets` job scans every branch except `gh-pages`,
+and `secrets-full-scan.yml` scans all of them once a week (gha#3159).
+`check-secrets/tests/test-skip-pages-branch.sh` runs the real gitleaks with the job's own `log-opts` value,
+on a clone whose branches each hold a credential,
+and checks that only the one on `gh-pages` goes unreported.
+Both of its failures would be silent in the job itself:
+`--exclude` after `--all` skips nothing,
+and a pattern such as `*gh-pages` also skips a source branch.
 
 `check-secrets/tests/test-scan-secrets.sh` covers the other half, and exists
 because the `secrets` job structurally cannot.

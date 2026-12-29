@@ -1407,25 +1407,35 @@ jobs:
   # Exercise the local composite directly so the selftest covers the actual PR
   # code. Unlike the phi job this is deliberately NOT diff-scoped: the whole
   # point is that a secret committed and later removed is still exposed, so the
-  # scan runs over this repo's full history, which needs fetch-depth: 0.
+  # scan reads the full history of every branch but one, which needs
+  # fetch-depth: 0.
+  #
+  # It leaves out `gh-pages`, whose published site and previews were 12.69 of
+  # the 12.71 GB it read, and most of the job's 6 to 12 minutes (gha#3159).
+  # A render can print a value that is in no source file, so
+  # secrets-full-scan.yml scans that branch too, once a week.
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      SKIP_PAGES_LOG_OPTS: --full-history --exclude=refs/remotes/origin/gh-pages --all
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
       # Deliberately passes no paths-ignore and no allowlist, unlike the phi
-      # job: this repo's whole history scans clean under the default ruleset,
+      # job: the history it scans is clean under the default ruleset,
       # and an allowlist entry that has never suppressed anything is an
       # entry nobody rechecks. Measured against gitleaks 8.30.1 over all 382
       # commits reachable from this branch: zero findings. Add an exclusion
       # when a real false positive appears, not in advance of one.
       - name: Check for secrets
         uses: ./check-secrets
+        with:
+          log-opts: ${{ env.SKIP_PAGES_LOG_OPTS }}
       # The step above installed gitleaks, so this is where the generated
       # config can be run for real: what each allowlist suppresses, and
       # that gitleaks accepts the TOML at all (gha#2116).
@@ -1434,6 +1444,11 @@ jobs:
         env:
           GITLEAKS_BIN_DIR: ${{ runner.temp }}/check-secrets/bin
         run: bash check-secrets/tests/test-generated-config.sh
+      - name: Test what the log-opts value above leaves out
+        shell: bash
+        env:
+          GITLEAKS_BIN_DIR: ${{ runner.temp }}/check-secrets/bin
+        run: bash check-secrets/tests/test-skip-pages-branch.sh
   # The secrets job above proves the composite runs clean against this repo's
   # real history -- which means it always takes the zero-findings early return,
   # so it exercises none of the blocking logic. These offline suites cover what
