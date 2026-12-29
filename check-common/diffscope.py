@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import textwrap
 from collections import Counter
 from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set, Tuple, TypeVar
 
@@ -374,8 +375,10 @@ def placed_lines(diff: str) -> Dict[str, Set[int]]:
 
 
 def block_text(lines: List[str]) -> str:
-    """The lines as one text, without blank lines, link targets, or British spelling."""
-    return "\n".join(strip_links(americanize_line(line.rstrip())) for line in lines if line.strip())
+    """The lines as one text, without blank lines, link targets, British
+    spelling, or the indent that all of them share."""
+    return textwrap.dedent("\n".join(
+        strip_links(americanize_line(line.rstrip())) for line in lines if line.strip()))
 
 
 class CarriedOver:

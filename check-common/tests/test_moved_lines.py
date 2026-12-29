@@ -50,8 +50,7 @@ EVERY = {**SAYS, **STANDS}
 NOTE = "::: {{#def-a}}\n\n#### The {title}\n\nA sum.\n\n:::\n"
 # A check that passes a sample when it only leaves a list item.
 LEAVES_A_LIST = {
-    "check-self-reference": SAYS["check-self-reference"],
-    "check-key-equations-displayed": SAYS["check-key-equations-displayed"],
+    **SAYS,
     "check-heading-titles": ("HTT", NOTE.format(title="[mean](a.qmd#x)")),
     "check-notes-name-links": ("CNL", "- One.\n\n  See the DATA 471 notes.\n"),
     "check-new-line-breaks": ("NLB", "- One.\n\n  One sentence is here. Another one follows it.\n"),
@@ -62,6 +61,10 @@ DEDENT_IS_THE_FAULT = {
                          "::: {#exm-t}\nA parse tree:\n\n- r\n  - a\n    - b\n:::\n"),
     "check-stub-sections": ("CSS", "- I\n\n  ## Means\n\n  Means moved to [Means](m.qmd).\n",
                             "- I\n\n## Means\n\nMeans moved to [Means](m.qmd).\n"),
+    "check-note-sheet-rows": ("NSR", "- [Mean](a.qmd#x): $m$\n  This is the usual average.\n",
+                              "- [Mean](a.qmd#x): $m$\n\nThis is the usual average.\n"),
+    "check-rubric-checklists": ("RCL", "- Part.\n\n  Grading (4 points):\n\n  One item per criterion.\n\n  - [ ] 4 points: slope\n",
+                                "- Part.\n\nGrading (4 points):\n\nOne item per criterion.\n\n- [ ] 4 points: slope\n"),
 }
 PREFIX = {check: row[0] for check, row in {**LEAVES_A_LIST, **DEDENT_IS_THE_FAULT, **EVERY}.items()}
 
@@ -143,7 +146,7 @@ def test_a_sample_that_leaves_a_list_item(tmp_path: Path, check: str, moved: boo
 @pytest.mark.parametrize("check", DEDENT_IS_THE_FAULT)
 def test_a_dedent_that_brings_in_a_fault_is_flagged(tmp_path: Path, check: str) -> None:
     _, before, after = DEDENT_IS_THE_FAULT[check]
-    assert flags(tmp_path, check, {OLD: before}, {OLD: after})
+    assert flags(tmp_path, check, {OLD: before}, {OLD: after}, {"NSR_GLOBS": "*.qmd"})
 
 
 @pytest.mark.parametrize("check", [c for c, (_, sample) in EVERY.items() if "a.qmd#x" in sample])

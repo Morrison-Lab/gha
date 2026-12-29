@@ -259,8 +259,11 @@ def test_a_line_that_only_lost_indentation_is_moved(old, new, moved):
     assert (new in diffscope.DeletedTexts({old})) == moved
 
 
-def test_the_deepest_copy_of_a_deleted_line_decides():
-    deleted = diffscope.DeletedTexts({"    x", "x"})
+@pytest.mark.parametrize("copies", [["    x", "x"], ["x", "    x"]])
+def test_the_deepest_copy_of_a_deleted_line_decides(copies):
+    deleted = diffscope.DeletedTexts()
+    for text in copies:
+        deleted.add(text)
     assert "  x" in deleted
     assert "      x" not in deleted
 
