@@ -8,7 +8,9 @@ another page.  A site whose filters find the page that holds an id needs only
 
 The check runs only on a site with such a filter: ``Morrison-Lab/qwx`` or its
 ``cross-page-refs.lua``, or lds's ``site-xrefs.lua``.  On any other site a bare
-link to another page is dead, so the check skips.
+link to another page is dead, so the check skips.  It skips too where only
+another format, such as ``pdf``, lists the filter: the web pages do not run it
+(gha#3188).
 
 A link is reported when the filter can find its id and exactly one page holds
 that id.  An id that two pages hold keeps its page name, which picks the target,
@@ -59,6 +61,10 @@ CONFIGS = ("_quarto.yml", "_quarto-website.yml")
 _ENTRY = r"""^\s*-\s+(?:path:\s*)?["']?"""
 QWX_RE = re.compile(_ENTRY + r"""(?:Morrison-Lab/qwx["']?\s*(?:#.*)?$|\S*\bcross-page-refs\.lua\b)""", re.M)
 SITE_XREFS_RE = re.compile(_ENTRY + r"(?:\S*/)?site-xrefs\.lua\b", re.M)
+# A list item, or a key, of a config file.
+YAML_LINE_RE = re.compile(r"^(?P<indent>\s*)(?:-\s|(?P<key>[^\s:#-][^:]*):(?:\s|$))")
+# The keys that hold the filters the website's pages run.
+WEB_FILTERS = (["filters"], ["format", "html", "filters"])
 EXCLUDED_RE = re.compile(r"""["']!([^"']+\.qmd)["']""")
 
 # An inline link, or the target line of a reference link.
@@ -87,6 +93,28 @@ class Finding(NamedTuple):
 def site_config() -> str:
     """The text of the site's Quarto config files."""
     return "\n".join("\n".join(diffscope.read_lines(path) or []) for path in CONFIGS)
+
+
+def web_filters(config: str) -> str:
+    """The lines of ``config`` that list a filter the website's pages run.
+
+    A filter under another format, such as ``pdf``, does not change them.
+    """
+    path: List[Tuple[int, str]] = []  # the indent and name of each open key
+    kept = []
+    for line in config.split("\n"):
+        match = YAML_LINE_RE.match(line)
+        if not match:
+            continue
+        indent, key = len(match["indent"]), match["key"]
+        if key:
+            path = [entry for entry in path if entry[0] < indent] + [(indent, key.strip("\"' "))]
+            continue
+        # A list item may sit at the same indent as the key that holds it.
+        path = [entry for entry in path if entry[0] <= indent]
+        if [name for _, name in path] in WEB_FILTERS:
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def prose_lines(lines: List[str]) -> Iterator[Tuple[int, str, bool]]:
@@ -213,9 +241,10 @@ def main() -> int:
     fail = diffscope.env_flag("CPP_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("CPP_WHOLE_TREE", False)
     config = site_config()
-    wide = bool(SITE_XREFS_RE.search(config))
-    if not wide and not QWX_RE.search(config):
-        print("check-page-prefixed-links: this site has no filter that finds an id's page "
+    filters = web_filters(config)
+    wide = bool(SITE_XREFS_RE.search(filters))
+    if not wide and not QWX_RE.search(filters):
+        print("check-page-prefixed-links: this site's web pages run no filter that finds an id's page "
               "(Morrison-Lab/qwx adds one), so its links need the page name. Skipped.")
         return 0
     wanted: Dict[str, Optional[Set[int]]]
