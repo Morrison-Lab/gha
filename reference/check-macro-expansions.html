@@ -1763,6 +1763,7 @@ cookieconsent.run({
   <ul class="collapse">
   <li><a href="#math-that-spells-out-a-macro" id="toc-math-that-spells-out-a-macro" class="nav-link" data-scroll-target="#math-that-spells-out-a-macro">Math that spells out a macro</a></li>
   <li><a href="#two-macros-that-print-one-symbol" id="toc-two-macros-that-print-one-symbol" class="nav-link" data-scroll-target="#two-macros-that-print-one-symbol">Two macros that print one symbol</a></li>
+  <li><a href="#a-complement-written-as-a-deviation" id="toc-a-complement-written-as-a-deviation" class="nav-link" data-scroll-target="#a-complement-written-as-a-deviation">A complement written as a deviation</a></li>
   </ul></li>
   <li><a href="#what-it-does-not-flag" id="toc-what-it-does-not-flag" class="nav-link" data-scroll-target="#what-it-does-not-flag">What it does not flag</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
@@ -1797,7 +1798,7 @@ cookieconsent.run({
 
 
 <p>Diff-scoped, warn-only check that flags math which writes out by hand what a shared macro already says. It is <a href="https://github.com/Morrison-Lab/gha/issues/1218">gha#1218</a>, the check behind the rule in psw’s <a href="https://github.com/Morrison-Lab/psw/blob/main/chapters/notation/concise-expressions.qmd">concise expressions</a> page. Two cases motivated it: the left side of the bias–variance decomposition written as <code>\E{\paren{\newoutvar - \predvalf{\newpredval}}^2}</code> where <code>\E{\sqf{\prederrf{\predvalf{\newpredval}}}}</code> names the same prediction error, and a hand-built squared bias where <code>\sqf{\biassymf{...}}</code> exists.</p>
-<p>It also flags one expression that uses two macros which print the same symbol.</p>
+<p>It also flags one expression that uses two macros which print the same symbol, and a complement such as <code>1 - p</code> written with <code>\devof</code>.</p>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
 <section id="math-that-spells-out-a-macro" class="level3">
@@ -1830,6 +1831,15 @@ cookieconsent.run({
 </ul>
 <p>Give one of the objects another symbol, as psw asks for <a href="https://morrison-lab.github.io/psw/chapters/functions-variables.html#give-each-quantity-its-own-symbol">each quantity</a>. If they are one object, use one macro for it.</p>
 </section>
+<section id="a-complement-written-as-a-deviation" class="level3">
+<h3 class="anchored" data-anchor-id="a-complement-written-as-a-deviation">A complement written as a deviation</h3>
+<p><code>\devof{a}{b}</code> prints <code>(a - b)</code> and means a <a href="https://github.com/Morrison-Lab/macros/blob/main/notation-choices.qmd">deviation</a>: a value minus a fixed reference, such as a mean or an estimand. A complement such as <code>1 - p</code> is not one (<a href="https://github.com/Morrison-Lab/gha/issues/3208">gha#3208</a>).</p>
+<ul>
+<li><code>\devof{1}{\prob_i}</code> is reported, with <code>\paren{1 - \prob_i}</code> to write instead.</li>
+<li>Another number passes: in <code>\devof{40}{\smean{x}}</code>, 40 is an observed value.</li>
+<li>When 1 is an observed value, such as a treatment indicator of 1 minus its mean in a risk set, the call is a deviation. Mark that line with the <code>allow</code> comment.</li>
+</ul>
+</section>
 </section>
 <section id="what-it-does-not-flag" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
@@ -1839,6 +1849,7 @@ cookieconsent.run({
 <li>text outside math;</li>
 <li>a code fence or code span, an HTML comment, or YAML front matter;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-macro-expansions: allow: &lt;reason&gt; --&gt;</code>, the opt-out for a derivation that rewrites the chunk on purpose (the reason is optional, since older comments carry none);</li>
+<li>a subtraction in parentheses, such as <code>\paren{\vx - \vy}</code>: the check never suggests <code>\devof</code>, because the printed form cannot show that the second term is a reference value;</li>
 <li>a macro named in <code>exclude</code>. The default excludes <code>hist</code>, whose body <code>\bar{#1}_{#2}</code> is also how a plain sample mean is written, so the table cannot tell the two apart.</li>
 </ul>
 </section>
@@ -1851,7 +1862,7 @@ cookieconsent.run({
 <section id="limitations" class="level2">
 <h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
 <ul>
-<li>An expansion split across lines is not found.</li>
+<li>An expansion split across lines is not found. Neither is a <code>\devof</code> whose first argument starts on the next line.</li>
 <li>Two macros that take arguments and print the same symbol are not compared.</li>
 <li>An iterate with another index, such as <code>\vcoef^{(0)}</code> or <code>\vcoef^{(k)}</code>, is missed, because the index alone does not tell a step from a layer.</li>
 <li>A product with a two-argument macro as a factor, such as <code>\tp{\vx} \frac{\vy}{2}</code>, is missed.</li>
