@@ -42,6 +42,10 @@ and deletes a file an earlier run copied that the extension no longer has.
 It changes only a copy the site already has.
 A copy with no `_extension.yml` was made by picking single files,
 so only those files are updated.
+In a Morrison-Lab site,
+gha merges the pull request on the branch `automated/sync-site-scaffolding`,
+once its checks and its review pass.
+A pull request with the `hold-sync` label waits for a person instead.
 To keep a site's copy as it is,
 name the folder in `skip-files`, as in `Morrison-Lab/qwx:_extensions/qwx/`.
 

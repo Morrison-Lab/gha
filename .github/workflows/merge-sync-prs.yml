@@ -1,0 +1,46 @@
+# Merge the pull requests that sync-shared-fragments.yml opens in the lab's
+# sites, once their checks pass (gha#3009). Ezra approved this for every site on
+# 2026-12-26, for updates that change how pages look too.
+#
+# It runs here, not in each site, so a site needs no workflow for it.
+# merge_sync_prs.py says which pull requests qualify. To stop one from merging,
+# give it the `hold-sync` label.
+name: Merge sync pull requests
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Say what would merge, and merge nothing'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17,47 * * * *'
+
+permissions: {}
+
+# A run that is merging finishes before the next one starts.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Merge the sync pull requests that are ready
+        env:
+          # The built-in token reaches only this repository.
+          GITHUB_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
+        # DRY_RUN is empty or one fixed word, so it may split.
+        run: python3 .github/workflows/scripts/merge_sync_prs.py $DRY_RUN
