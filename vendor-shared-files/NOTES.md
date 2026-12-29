@@ -34,3 +34,8 @@
     so qwt tries it first.
   - `slidebreak` does the same thing on slides in every copy, so an update would change nothing a reader sees.
   - lds and dds rewrote `revealjs-html-links`, and their version has to go upstream first.
+- **gha merges the sites' sync pull requests itself**, twice an hour, once their checks and review pass
+  ([`merge-sync-prs.yml`](../.github/workflows/merge-sync-prs.yml)).
+  A workflow in each site would have needed one more pull request per site,
+  and GitHub's own auto-merge waits only for required checks, which several sites do not have.
+  A pull request that changes `dependency-graph.js` still waits for a person, until gha tests that script in a browser.

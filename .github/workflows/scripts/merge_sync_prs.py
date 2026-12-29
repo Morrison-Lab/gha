@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+# check-one-function-per-file: allow-multiple
+"""Merge the shared-file sync pull requests of the lab's sites once they are ready.
+
+`sync-shared-fragments.yml` opens one pull request per site, on the branch
+`automated/sync-site-scaffolding`. Ezra approved merging them with no person
+involved on 2026-12-26, for every site (gha#3009). This runs in gha rather than
+in each site, so no site needs a workflow for it, or a list of required checks.
+
+A pull request merges only when all of these hold:
+
+1. it is a sync pull request: its branch is in the site itself, and every commit
+   on it is the sync's own, so a hand-made change never merges this way;
+2. every file it changes is one its manifest lists, or the manifest itself, and
+   none is a workflow;
+3. its newest commit is SETTLE_MINUTES old, so its checks have all started;
+4. every check run on that commit is done and green or skipped, and the review's
+   `require-clean-verdict` passed;
+5. it changes none of HOLD_FILES, and does not carry the `hold-sync` label.
+
+Anything else is a hold, printed with its reason, and the pull request waits for
+the next run or a person. Only a failed request to GitHub fails the run.
+
+Usage::
+
+    GITHUB_TOKEN=... merge_sync_prs.py [--dry-run]
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit_slide_readiness as readiness  # noqa: E402
+
+API = "https://api.github.com"
+ORG = "Morrison-Lab"
+BRANCH = "automated/sync-site-scaffolding"
+MANIFEST = ".github/site-scaffolding.json"
+SYNC_AUTHOR = "github-actions[bot]"
+SYNC_MESSAGE = "chore: sync vendored fragments from "
+VERDICT = "require-clean-verdict"
+HOLD_LABEL = "hold-sync"
+SETTLE_MINUTES = 15
+# A site's build does not run this script in a browser, so a version that builds
+# and misbehaves would pass every check. It waits for a person until gha tests it
+# in one (gha#3009).
+HOLD_FILES = {"dependency-graph.js"}
+
+Fetch = Callable[[str], object]
+
+
+def request(url: str, token: str, method: str = "GET", body: dict | None = None) -> object:
+    call = urllib.request.Request(
+        url,
+        method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+    )
+    with urllib.request.urlopen(call, timeout=30) as response:  # noqa: S310
+        return json.load(response)
+
+
+def all_pages(url: str, fetch: Fetch) -> list[dict]:
+    items: list[dict] = []
+    page = 1
+    while True:
+        batch = fetch(f"{url}?per_page=100&page={page}")
+        items += batch  # type: ignore[arg-type]
+        if len(batch) < 100:  # type: ignore[arg-type]
+            return items
+        page += 1
+
+
+def sync_pull_requests(fetch: Fetch) -> list[tuple[str, int]]:
+    """Every open sync pull request of the organization, as (repository, number)."""
+    query = urllib.parse.quote(f"org:{ORG} is:pr is:open head:{BRANCH}")
+    found = fetch(f"{API}/search/issues?q={query}&per_page=100")
+    return [(item["repository_url"].removeprefix(f"{API}/repos/"), item["number"]) for item in found["items"]]  # type: ignore[index]
+
+
+def not_a_sync(repo: str, pull: dict, commits: list[dict]) -> str:
+    """Why this is not a pull request that only the sync has written, or ''."""
+    head = pull["head"]
+    if head["ref"] != BRANCH or (head["repo"] or {}).get("full_name") != repo:
+        return "its branch is not the site's own sync branch"
+    for commit in commits:
+        author = (commit["author"] or {}).get("login")
+        if author != SYNC_AUTHOR or not commit["commit"]["message"].startswith(SYNC_MESSAGE):
+            return f"commit {commit['sha'][:9]} is not the sync's own"
+    return ""
+
+
+def unexpected_files(files: list[dict], manifest: dict) -> str:
+    """Which changed files keep it from merging by itself, or ''."""
+    listed = {record["path"] for record in manifest["files"]} | {MANIFEST}
+    for changed in files:
+        path = changed["filename"]
+        if path.startswith(".github/workflows/"):
+            return f"it changes the workflow {path}"
+        if PurePosixPath(path).name in HOLD_FILES:
+            return f"it changes {path}, which no browser test covers yet"
+        # The sync deletes a file that its repository dropped, and its record goes too.
+        if path not in listed and changed["status"] != "removed":
+            return f"its manifest does not list {path}"
+    return ""
+
+
+def unready_checks(repo: str, sha: str, fetch: Fetch) -> str:
+    """Why the commit's checks do not allow a merge, or ''."""
+    runs, total = readiness.list_check_runs(repo, sha, fetch)  # type: ignore[arg-type]
+    if len(runs) < total:
+        return f"read {len(runs)} of {total} check runs"
+    blockers = readiness.blocking_runs(runs, set())
+    if blockers:
+        names = ", ".join(f"{run['name']} is {run.get('conclusion') or run['status']}" for run in blockers[:5])
+        return f"{len(blockers)} of {len(runs)} checks block it: {names}"
+    if not any(run["name"].endswith(VERDICT) and run.get("conclusion") == "success" for run in runs):
+        return "no clean review ran on it"
+    return ""
+
+
+def hold_reason(repo: str, pull: dict, now: datetime, fetch: Fetch) -> str:
+    """Why this pull request may not merge now, or '' when it may."""
+    base = f"{API}/repos/{repo}"
+    sha = pull["head"]["sha"]
+    if any(label["name"] == HOLD_LABEL for label in pull["labels"]):
+        return f"it carries the `{HOLD_LABEL}` label"
+    commits = all_pages(f"{base}/pulls/{pull['number']}/commits", fetch)
+    if reason := not_a_sync(repo, pull, commits):
+        return reason
+    pushed = datetime.fromisoformat(commits[-1]["commit"]["committer"]["date"].replace("Z", "+00:00"))
+    if now - pushed < timedelta(minutes=SETTLE_MINUTES):
+        return f"its newest commit is under {SETTLE_MINUTES} minutes old"
+    content = fetch(f"{base}/contents/{MANIFEST}?ref={sha}")
+    manifest = json.loads(base64.b64decode(content["content"]))  # type: ignore[index]
+    files = all_pages(f"{base}/pulls/{pull['number']}/files", fetch)
+    return unexpected_files(files, manifest) or unready_checks(repo, sha, fetch)
+
+
+def merge(repo: str, pull: dict, token: str) -> str:
+    """Merge the judged commit, and return why GitHub refused, or ''."""
+    # `sha` makes GitHub refuse if a push landed after the checks were read.
+    body = {"merge_method": "squash", "sha": pull["head"]["sha"]}
+    try:
+        request(f"{API}/repos/{repo}/pulls/{pull['number']}/merge", token, "PUT", body)
+    except urllib.error.HTTPError as error:
+        if error.code not in (405, 409):
+            raise
+        return f"GitHub refused the merge: {json.load(error).get('message', error.reason)}"
+    return ""
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dry-run", action="store_true", help="say what would merge, and merge nothing")
+    dry_run = parser.parse_args().dry_run
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        print("::error::GITHUB_TOKEN is not set. It needs write access to the sites.")
+        return 1
+
+    def fetch(url: str) -> object:
+        return request(url, token)
+
+    pulls = sync_pull_requests(fetch)
+    lines = [f"{len(pulls)} open sync pull request(s)."]
+    for repo, number in pulls:
+        pull = fetch(f"{API}/repos/{repo}/pulls/{number}")
+        reason = hold_reason(repo, pull, datetime.now(timezone.utc), fetch)  # type: ignore[arg-type]
+        if not reason and not dry_run:
+            reason = merge(repo, pull, token)  # type: ignore[arg-type]
+        done = "would merge" if dry_run else "merged"
+        lines.append(f"- {repo}#{number}: " + (f"held, because {reason}." if reason else f"{done}."))
+    # Plain lines, not ::notice::, since a hold is the usual state while checks run.
+    print("\n".join(lines))
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write("\n".join([lines[0], "", *lines[1:], ""]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
