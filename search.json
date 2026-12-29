@@ -472,7 +472,7 @@
     "href": "reference/check-page-prefixed-links.html#where-the-check-runs",
     "title": "check-page-prefixed-links.yml",
     "section": "Where the check runs",
-    "text": "Where the check runs\nThe check reads the site’s Quarto config for a filter that finds the page an id is on:\n\n\n\nFilter\nIds it finds\n\n\n\n\nMorrison-Lab/qwx, or its cross-page-refs.lua\nfenced divs, and headings with a sec- id\n\n\nsite-xrefs.lua\nthe same ids, plus equations, chunk labels, and others\n\n\n\nA site with neither filter is skipped, because a bare link to another page is dead there.\nOnly links a pull request adds are checked. To count the links that a site already holds, run the check once with whole-tree: true and fail: false.",
+    "text": "Where the check runs\nThe check reads the site’s Quarto config for a filter that finds the page an id is on:\n\n\n\nFilter\nIds it finds\n\n\n\n\nMorrison-Lab/qwx, or its cross-page-refs.lua\nfenced divs, and headings with a sec- id\n\n\nsite-xrefs.lua\nthe same ids, plus equations, chunk labels, and others\n\n\n\nThe filter counts when the config lists it at the top level or under format: html:, because then the website’s own pages run it. A site with no such filter is skipped, because a bare link to another page is dead there. That includes a site that lists the filter only for its PDF or Word handouts (gha#3188). Put each filter on a line of its own: the check does not read a list written on one line, filters: [a, b].\nOnly links a pull request adds are checked. To count the links that a site already holds, run the check once with whole-tree: true and fail: false.",
     "crumbs": [
       "Overview",
       "Reference",

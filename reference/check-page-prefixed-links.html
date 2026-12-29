@@ -1814,7 +1814,7 @@ cookieconsent.run({
 </tr>
 </tbody>
 </table>
-<p>A site with neither filter is skipped, because a bare link to another page is dead there.</p>
+<p>The filter counts when the config lists it at the top level or under <code>format: html:</code>, because then the website’s own pages run it. A site with no such filter is skipped, because a bare link to another page is dead there. That includes a site that lists the filter only for its PDF or Word handouts (<a href="https://github.com/Morrison-Lab/gha/issues/3188">gha#3188</a>). Put each filter on a line of its own: the check does not read a list written on one line, <code>filters: [a, b]</code>.</p>
 <p>Only links a pull request adds are checked. To count the links that a site already holds, run the check once with <code>whole-tree: true</code> and <code>fail: false</code>.</p>
 </section>
 <section id="what-the-check-flags" class="level2">
