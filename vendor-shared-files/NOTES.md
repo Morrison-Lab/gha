@@ -25,7 +25,12 @@
   so an extension added to `quarto-extensions.csv` needs no edit in the sites that already name a bundle.
 - **A copy with no `_extension.yml` gets only the files it has.**
   lads and mds took single filters from qwx, and list them by path.
-- **Only an extension whose copies hold no local change has a row.**
-  On 2026-12-28 every copy of the four listed matched some commit of its repository.
-  Copies of `div-anchors`, `slidebreak`, `equation-anchors`, and `revealjs-html-links` did not,
-  so each needs its differences read before it gets a row.
+- **Only an extension whose copies hold no local change worth keeping has a row.**
+  On 2026-12-28 every copy matched some commit of its repository, except in `equation-anchors`:
+  six copies differed in the metadata file alone, and the dds copy was an older form of the current code.
+  Copies of `div-anchors`, `slidebreak`, and `revealjs-html-links` differ too, and have no row:
+
+  - Most sites run a `div-anchors` older than its repository, and the current one looks different,
+    so qwt tries it first.
+  - `slidebreak` does the same thing on slides in every copy, so an update would change nothing a reader sees.
+  - lds and dds rewrote `revealjs-html-links`, and their version has to go upstream first.

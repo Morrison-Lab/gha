@@ -293,6 +293,21 @@ if ! grep -q 'attached as the files listed here, in order' "$prompt" ||
   echo "FAIL [prompt]: the prompt does not list the parts of a long diff" >&2; exit 1
 fi
 rm -f "$prompt"
+# A bare cross-page link is right only on a site whose web pages run a filter
+# that resolves it: listed for every format, not for the PDF alone.
+link_rule='A bare "#id" is the form this repository asks for'
+for site in 'qwx=  - Morrison-Lab/qwx' 'filter=  - cross-page-refs.lua' \
+  'pdf-only=      - Morrison-Lab/qwx' 'commented=#  - page-xrefs.lua' 'none='; do
+  mkdir -p "$tmp/site-${site%%=*}"
+  [[ "$site" == none=* ]] || printf 'filters:\n%s\n' "${site#*=}" > "$tmp/site-${site%%=*}/_quarto.yml"
+  rm -f "$tmp/gho-prompt-fits.txt"
+  prompt=$(cd "$tmp/site-${site%%=*}" && write_prompt fits)
+  told=no
+  if grep -qF "$link_rule" "$prompt"; then told=yes; fi
+  case "${site%%=*}" in qwx | filter) want=yes ;; *) want=no ;; esac
+  [[ "$told" == "$want" ]] || { echo "FAIL [prompt]: ${site%%=*}: link rule given: $told" >&2; exit 1; }
+  rm -f "$prompt"
+done
 MORE_NAMES=4 run_case six 10 400000
 prompt=$(write_prompt six)
 # Six changed files are asked for one line each, and five are not.
