@@ -6168,6 +6168,26 @@ jobs:
             echo "::error::expected prose-only: fail to fail on a definition with no display equation, got outcome='$OUTCOME'"
             exit 1
           fi
+      # The same definition says what a unit vector has, not what it is.
+      - name: Check it with category fail alone, expecting a failure
+        id: definition-category-expected-failure
+        continue-on-error: true
+        uses: ./check-definition-equations
+        with:
+          whole-tree: 'true'
+          globs: '_ci-definition-prose/**'
+          prose-only: 'off'
+          category: fail
+      - name: Assert that the category call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.definition-category-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected category: fail to fail on a definition that names no category, got outcome='$OUTCOME'"
+            exit 1
+          fi
       - name: Remove the staged definition
         if: always()
         shell: bash

@@ -102,6 +102,40 @@ Measured 2026-12-22 with `whole-tree: true`:
 200 of 409 definitions in lds,
 130 with math only inside their sentences and 70 in words only.
 
+## Writer and reviewer instructions for a definition with no category
+
+The check also points out a `#def-` div
+that says what its term does and never names the category of the term
+(Ezra, 2026-12-21, 2026-12-29, gha#3185).
+The rule is to
+[define a term by what it is](https://morrison-lab.github.io/psw/chapters/defining-terms.html#define-by-what-it-is).
+
+Writers: name the category of the term right after the term.
+Write "a truth table is a table that has one row for each ...",
+not "a truth table has one row for each ...".
+If no category fits, add `<!-- def-category-ok: reason -->` inside the div.
+The comment needs a reason.
+Reviewers: read whether the category is the right one,
+which the check cannot tell.
+
+The check reads the sentence that holds the first bold term,
+past an aside such as ", also called a ...,".
+It reports the sentence when the first verb after the term
+is one of a list of action verbs, such as "assigns", "draws", or "has".
+A sentence passes when a word such as "is", "means", or "if" comes first,
+or when a verb stands before the bold term,
+as in the definition of a property or a relation,
+or when the category stands before it,
+as in "the decision problem CLIQUE asks".
+
+This rule only warns by default, whatever `fail` says,
+and the `category` input takes the same values as `prose-only`.
+It looks only at a defining sentence that the pull request rewords.
+Measured 2026-12-29 on 16 notes sites with `whole-tree: true`:
+229 of 2,581 definitions.
+
+## Scope
+
 A definition is checked when the pull request adds a line inside it.
 One that had the same finding before the pull request passes,
 if it moved whole or changed only in its links or its spelling.
@@ -113,15 +147,22 @@ It fails by default (gha#1479); `fail: false` only warns.
 
 ## Inputs
 
+::: {#tbl-check-definition-equations-inputs}
+
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `globs` | `*.qmd` | Git pathspecs of tracked files to check (recursive) |
 | `paths-ignore` | none | Comma or newline separated globs to skip |
 | `fail` | `true` | Fail on a finding; `false` warns |
 | `prose-only` | `warn` | What a definition with no display equation gets: `warn`, `fail` (the `fail` input decides), or `off` |
+| `category` | `warn` | What a definition with no category for its term gets: `warn`, `fail` (the `fail` input decides), or `off` |
 | `whole-tree` | `false` | Check every definition, to measure a corpus |
 | `python-version` | `3.x` | Python version |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |
+
+Inputs of `check-definition-equations`.
+
+:::
 
 ## Usage
 

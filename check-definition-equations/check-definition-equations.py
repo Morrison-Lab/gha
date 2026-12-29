@@ -40,6 +40,19 @@ the div says so, and needs the reason. A definition with an ``include`` shortcod
 is passed over, because the equation may be in the included file. A line that is
 only moved, respelled or relinked does not bring a definition into this rule.
 
+It also points out a definition that says what its term does before it names the
+category of the term (Ezra, 2026-12-21 and 2026-12-29, gha#3185; psw
+``defining-terms.qmd#define-by-what-it-is``): "a **truth table** has one row for each ..."
+rather than "a **truth table** is a table that ...". The rule reads the sentence that
+holds the first bold term, past any aside such as ", also called a **...**,", and
+reports it when its first verb is one of ``ACTION_VERBS`` or ``NOUN_VERBS``. A sentence
+with "is", "means", "if" or "when" before such a verb passes, and so does one with a
+verb before the bold term, which defines a property or a relation, or with the
+category before it ("the decision problem **CLIQUE** asks ..."). It cannot tell
+whether the category is the right one, so a reviewer still reads it. This is a warning
+by default; ``<!-- def-category-ok: reason -->`` in the div exempts it, and needs the
+reason.
+
 It cannot tell which side of a single ``a = b`` is the defined symbol, so a
 definition that displays one equation between two expressions is not flagged.
 A display with cases (``\begin{cases}``), or several defining equations that each
@@ -64,6 +77,8 @@ Configuration (environment variables, set by the composite action):
   DE_PROSE_ONLY    What a definition with no display equation gets: "warn"
                    (default) never fails the run, "fail" lets DE_FAIL decide,
                    "off" skips the rule.
+  DE_CATEGORY      The same choices for a definition that says what its term does
+                   and never names its category.
 """
 
 import importlib.util
@@ -94,7 +109,8 @@ for _stream in (sys.stdout, sys.stderr):
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
 _DEFAULT_PROSE_ONLY = "warn"
-_PROSE_ONLY_CHOICES = ("off", "warn", "fail")
+_DEFAULT_CATEGORY = "warn"
+_LEVELS = ("off", "warn", "fail")
 
 ADVICE = (
     "write the defined symbol on the left of a bare expression "
@@ -151,6 +167,50 @@ EQUIV_RE = re.compile(
     r"also\s+written|which\s+(?:equals|is\s+equal\s+to))\b", re.IGNORECASE)
 OPEN, CLOSE = "([{", ")]}"
 
+CATEGORY_ALLOW_RE = re.compile(r"<!--\s*def-category-ok:\s*(?!-->)\S", re.IGNORECASE)
+BOLD_RE = re.compile(r"\*\*[^*]+\*\*")
+# Stands for math and code in a masked sentence: a word that is not a verb.
+OBJECT = "\x01"
+# What a term does. No word here is also a common plural noun. "Holds" and "occurs"
+# are left out: "positivity holds when ..." states the condition that the term names.
+ACTION_VERBS = (
+    "allows|applies|asks|assigns|assumes|begins|breaks|builds|chooses|combines|"
+    "compares|computes|connects|consists|contains|converts|describes|divides|draws|"
+    "expresses|extends|fits|follows|gives|has|helps|joins|makes|moves|"
+    "picks|predicts|produces|proves|provides|quantifies|reaches|removes|replaces|"
+    "represents|requires|says|sends|shows|starts|summarizes|takes|tells|"
+    "transforms|tries|turns|uses|writes")
+# These are also plural nouns ("the counts of ..."), so each needs an object after it
+# and no article, number or preposition before it.
+NOUN_VERBS = (
+    "changes|counts|estimates|finds|lists|maps|measures|names|returns|sets|splits|"
+    "states|tests|updates|works")
+# Words that show the sentence states a category, a condition or a clause first.
+CATEGORY_WORDS = (
+    "is|are|was|were|be|means|denotes|equals|refers|if|when|where|that|which|whose|who|"
+    "whenever|provided")
+VERB_RE = re.compile(
+    rf"\b(?:(?P<category>{CATEGORY_WORDS})|(?P<action>{ACTION_VERBS})|"
+    rf"(?P<noun>{NOUN_VERBS}))\b", re.IGNORECASE)
+OBJECT_AFTER_RE = re.compile(
+    rf"\s+(?:{OBJECT}|(?:a|an|the|each|every|its|their|one|two|all|both|how|what|whether|"
+    r"which|that|out)\b)", re.IGNORECASE)
+NOUN_BEFORE_RE = re.compile(
+    rf"(?:{OBJECT}|\b(?:a|an|the|its|their|these|those|two|three|all|both|some|many|of|"
+    r"for|from|in|to|and|or|between|with|by|on))\s+$", re.IGNORECASE)
+SENTENCE_END_RE = re.compile(r"[.:!?](?=\s)|\n[ \t]*\n")
+# ", also called a **...**," and ", written $...$," sit between a term and its verb.
+ASIDE_RE = re.compile(
+    r"\s*,\s*(?:also\s+|or\s+|sometimes\s+|often\s+)*"
+    r"(?:called|known|named|written|abbreviated|denoted|or)\b[^,]*,", re.IGNORECASE)
+# "The decision problem **CLIQUE** asks" names the category before the term.
+CATEGORY_BEFORE_RE = re.compile(
+    r"\s*(?:the|an?)\s+(?:[a-z-]+\s+){0,2}(?!(?:at|by|for|from|in|of|on|to|with)\s)"
+    r"[a-z-]+\s+", re.IGNORECASE)
+HEADING_RE = re.compile(r"^\s*#.*$", re.MULTILINE)
+# A link target, a citation group, a cross-reference and an attribute block are not prose.
+NOT_PROSE_RE = re.compile(r"\]\([^)]*\)|\[[^\]]*@[^\]]*\]|(?<!\w)@[\w:.-]+|\{[#.][^}]*\}")
+
 
 class Div(NamedTuple):
     ident: str
@@ -163,7 +223,7 @@ class Finding(NamedTuple):
     path: str
     line: int
     message: str
-    prose_only: bool = False  # from the rule that DE_PROSE_ONLY governs
+    rule: str = ""  # "prose-only" or "category" for the rules with a level of their own
 
 
 def next_fence(fence: Optional[Tuple[str, int]],
@@ -450,7 +510,88 @@ def check_prose_only(path: str, lines: List[str],
             f"#{d.ident}: the definition {has}. State it in prose and also as a "
             f"display equation, with the defined symbol on the left. If the term has "
             f"no mathematical form, say so with <!-- def-prose-ok: reason --> in the "
-            f"definition.", True))
+            f"definition.", "prose-only"))
+    return findings
+
+
+def blank(match: "re.Match[str]", fill: str = " ") -> str:
+    """The match with each character but a line break replaced, so offsets hold."""
+    return re.sub(r"[^\n]", fill, match.group(0))
+
+
+def prose_of(body: Tuple[str, ...]) -> str:
+    """The body's prose, each character at the offset it has in the body.
+
+    Code fences, comments, headings and displays become spaces, and inline math
+    and code become ``OBJECT``.
+    """
+    shown = ["" if text == HIDDEN else text for text in visible_lines(list(body))]
+    text = "\n".join(shown)
+    for pattern in (DISPLAY_RE, TEX_DISPLAY_RE, HEADING_RE):
+        text = pattern.sub(blank, text)
+    for pattern in (INLINE_MATH_RE, mdmask.CODE_SPAN_RE):
+        text = pattern.sub(lambda m: blank(m, OBJECT), text)
+    return NOT_PROSE_RE.sub(blank, text).replace("[", " ").replace("]", " ")
+
+
+def is_verb(match: "re.Match[str]", text: str) -> bool:
+    """False for a ``NOUN_VERBS`` word that the words around it show to be a noun."""
+    return not match.group("noun") or bool(
+        OBJECT_AFTER_RE.match(text, match.end())
+        and not NOUN_BEFORE_RE.search(text[:match.start()]))
+
+
+def first_verb(text: str) -> Optional["re.Match[str]"]:
+    """The first verb, or the first word that shows a category, in ``text``."""
+    return next((m for m in VERB_RE.finditer(text) if is_verb(m, text)), None)
+
+
+def action_verb(div: Div) -> Optional[Tuple[str, int, int]]:
+    """The verb with which a definition says what its term does, or None.
+
+    Comes with the indices of the lines that hold the bold term and the verb.
+    """
+    if any(CATEGORY_ALLOW_RE.search(line) for line in div.body):
+        return None
+    text = prose_of(div.body)
+    term = BOLD_RE.search(text)
+    if not term:
+        return None
+    ends = [m.end() for m in SENTENCE_END_RE.finditer(text, 0, term.start())]
+    before = text[ends[-1] if ends else 0:term.start()]
+    if first_verb(before) or CATEGORY_BEFORE_RE.fullmatch(before):
+        return None
+    stop = SENTENCE_END_RE.search(text, term.end())
+    rest = text[term.end():stop.start() if stop else len(text)]
+    rest = re.sub(r"\([^()]*\)", blank, rest)
+    aside = ASIDE_RE.match(rest)
+    if aside:
+        rest = blank(aside) + rest[aside.end():]
+    verb = first_verb(rest)
+    if not verb or verb.group("category"):
+        return None
+    lines_to = [text.count("\n", 0, at) + div.start + 1
+                for at in (term.start(), term.end() + verb.start())]
+    return verb.group(0), lines_to[0], lines_to[1]
+
+
+def check_category(path: str, lines: List[str],
+                   touched: Optional[Set[int]]) -> List[Finding]:
+    """Definitions whose touched defining sentence says what the term does."""
+    findings: List[Finding] = []
+    for d in find_divs(lines):
+        found = action_verb(d)
+        if not found:
+            continue
+        verb, first, last = found
+        if touched is not None and touched.isdisjoint(range(first + 1, last + 2)):
+            continue
+        findings.append(Finding(
+            path, first + 1,
+            f"#{d.ident}: the definition says what the term does (\"{verb}\") and never "
+            f"names its category (heuristic). Name the category first, as in \"a "
+            f"truth table is a table that has ...\", or add "
+            f"<!-- def-category-ok: reason --> to the definition.", "category"))
     return findings
 
 
@@ -495,7 +636,8 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool, prose_only: str = "off") -> Report:
+              whole_tree: bool, prose_only: str = "off",
+              category: str = "off") -> Report:
     paths = diffscope.git_paths(["ls-files", "--", *globs])
     if paths is None:
         return Report([], True)
@@ -527,6 +669,9 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if prose_only != "off":
             findings.extend(check_prose_only(
                 rel, content, None if touched is None else reworded[rel]))
+        if category != "off":
+            findings.extend(check_category(
+                rel, content, None if touched is None else reworded[rel]))
     return Report(sorted(findings), False)
 
 
@@ -536,12 +681,16 @@ def main() -> int:
     ignores = compile_ignores(diffscope.split_list(os.environ.get("DE_PATHS_IGNORE", "")))
     fail = diffscope.env_flag("DE_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("DE_WHOLE_TREE", False)
-    prose_only = os.environ.get("DE_PROSE_ONLY", "").strip().lower() or _DEFAULT_PROSE_ONLY
-    if prose_only not in _PROSE_ONLY_CHOICES:
-        print(f"::error::prose-only must be one of {', '.join(_PROSE_ONLY_CHOICES)}, "
-              f"got {prose_only!r}")
-        return 2
-    report = run_check(base_ref, globs, ignores, whole_tree, prose_only)
+    levels = {
+        "prose-only": os.environ.get("DE_PROSE_ONLY", "").strip().lower() or _DEFAULT_PROSE_ONLY,
+        "category": os.environ.get("DE_CATEGORY", "").strip().lower() or _DEFAULT_CATEGORY,
+    }
+    for name, level in levels.items():
+        if level not in _LEVELS:
+            print(f"::error::{name} must be one of {', '.join(_LEVELS)}, got {level!r}")
+            return 2
+    report = run_check(base_ref, globs, ignores, whole_tree,
+                       levels["prose-only"], levels["category"])
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         print(f"{'::warning::' if base_ref else ''}Skipping the definition-equations "
@@ -549,20 +698,23 @@ def main() -> int:
         return 0
     blocking = 0
     for f in report.findings:
-        blocks = fail and (prose_only == "fail" or not f.prose_only)
+        blocks = fail and levels.get(f.rule, "fail") == "fail"
         blocking += blocks
         print(f"::{'error' if blocks else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("Every touched definition holds only its defining equation, "
-              "with its symbol on the left.")
+              "with its symbol on the left, and names its term's category.")
         return 0
-    bare = sum(f.prose_only for f in report.findings)
-    more = len(report.findings) - bare
+    bare = sum(f.rule == "prose-only" for f in report.findings)
+    doing = sum(f.rule == "category" for f in report.findings)
+    more = len(report.findings) - bare - doing
     if more:
         print(f"\n{more} definition(s) with more than the defining equation, "
               "or with no left-hand side.")
     if bare:
         print(f"\n{bare} definition(s) with no display equation.")
+    if doing:
+        print(f"\n{doing} definition(s) with no category for the term.")
     return 1 if blocking else 0
 
 
