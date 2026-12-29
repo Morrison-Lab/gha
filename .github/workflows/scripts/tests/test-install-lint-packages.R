@@ -124,6 +124,21 @@ stopifnot(
   says(broken_all, "::error::could not install ghafails;")
 )
 
+# An extra package without one it imports: a warning, and with `--all` an error.
+add_package("ghaneed")
+make_binary("ghaneed")
+add_package("ghaextra", imports = "ghaneed")
+make_binary("ghaextra")
+add_package("ghaneed", "exit 1")
+tools::write_PACKAGES(contrib, type = "source")
+no_need <- run("ghaextra", lib)
+no_need_all <- run("ghaextra", lib, "--all")
+stopifnot(
+  dir.exists(file.path(lib, "ghaextra")),
+  no_need$status == 0, says(no_need, "::warning::could not install ghaneed;"),
+  no_need_all$status == 1, says(no_need_all, "::error::could not install ghaneed;")
+)
+
 # Without gh or lintr no lint can run.
 add_package("lintr", "exit 1")
 tools::write_PACKAGES(contrib, type = "source")
