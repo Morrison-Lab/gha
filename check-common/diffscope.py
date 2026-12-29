@@ -13,6 +13,7 @@ Checks already rely on that when they load a sibling's script by relative path.
 Stdlib only, like the checks that import it.
 """
 
+import atexit
 import json
 import os
 import re
@@ -547,12 +548,40 @@ def escape_property(value: object) -> str:
     return text
 
 
+SWEEP_REMINDER = (
+    "This run read existing content, not one pull request's changes. "
+    "File each real finding as an issue in the repository that holds it, in the same turn. "
+    "Do not fix them without a request to sweep."
+)
+
+
+def _print_sweep_reminder() -> None:
+    print(SWEEP_REMINDER, file=sys.stderr)
+
+
+def remind_to_file_findings() -> None:
+    """Say, as the run ends, that what a whole-site run finds gets filed (gha#3163).
+
+    It is for a person or agent who starts a check by hand, so a workflow run prints nothing.
+    It goes to stderr as plain text, never as an annotation, and prints once a run.
+    """
+    if os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true":
+        return
+    atexit.unregister(_print_sweep_reminder)
+    atexit.register(_print_sweep_reminder)
+
+
 def env_flag(name: str, default: bool) -> bool:
-    """A boolean environment input; empty means ``default``."""
+    """A boolean environment input; empty means ``default``.
+
+    A ``*_WHOLE_TREE`` input that is on also arranges ``remind_to_file_findings``,
+    so every check that reads one through here has the reminder.
+    """
     value = os.environ.get(name, "").strip().lower()
-    if not value:
-        return default
-    return value in ("1", "true", "yes", "on")
+    flag = value in ("1", "true", "yes", "on") if value else default
+    if flag and name.endswith("_WHOLE_TREE"):
+        remind_to_file_findings()
+    return flag
 
 
 def read_lines(path: str) -> Optional[List[str]]:
