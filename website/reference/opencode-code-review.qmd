@@ -220,8 +220,10 @@ the run tries the next model in `opencode-fallback-model`,
 which may take a longer session
 ([gha#3183](https://github.com/Morrison-Lab/gha/issues/3183)).
 The comment then holds the next model's review, not the first one's.
-On 2026-12-29, OpenCode 1.18.21 listed an input limit of 160,000 tokens for `opencode/big-pickle`.
-Its built-in list did not hold `opencode-go/deepseek-v4.1-flash`, the first default fallback.
+On 2026-12-29, OpenCode 1.18.21 listed an input limit of 160,000 tokens
+for `opencode/big-pickle`.
+Its built-in list did not hold `opencode-go/deepseek-v4.1-flash`,
+the first default fallback.
 In a test with a shorter prompt and a limit set to 1,000,000 tokens,
 that model read
 [a pull request](https://github.com/Morrison-Lab/psw/pull/1108)
