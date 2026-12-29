@@ -1,6 +1,7 @@
 """Unit tests for check-common/diffscope.py (gha#1856)."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -76,6 +77,30 @@ def test_globs_and_bare_directories_ignore_paths():
 
 def test_split_list_takes_commas_and_newlines():
     assert diffscope.split_list(" a, b\n\nc ,") == ["a", "b", "c"]
+
+
+def run_flag(name, value, actions=""):
+    """The stderr of a run that reads one flag twice and then ends."""
+    code = f"import diffscope; [diffscope.env_flag({name!r}, False) for _ in range(2)]"
+    env = {**os.environ, name: value, "GITHUB_ACTIONS": actions,
+           "PYTHONPATH": str(Path(diffscope.__file__).parent)}
+    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+                          encoding="utf-8", check=True)
+    assert done.stdout == ""
+    return done.stderr
+
+
+def test_whole_tree_run_reminds_once():
+    assert run_flag("DS_WHOLE_TREE", "true") == diffscope.SWEEP_REMINDER + "\n"
+
+
+def test_no_reminder_without_whole_tree():
+    assert run_flag("DS_WHOLE_TREE", "false") == ""
+    assert run_flag("DS_FAIL", "true") == ""
+
+
+def test_no_reminder_in_a_workflow():
+    assert run_flag("DS_WHOLE_TREE", "true", actions="true") == ""
 
 
 def test_env_flag(monkeypatch):

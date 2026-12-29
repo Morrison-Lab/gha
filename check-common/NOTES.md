@@ -70,6 +70,8 @@
   Without it git quotes a name holding `"`, a backslash, or a tab even under `core.quotepath=false`, and only `-z` avoids it (gha#1923).
   `git status --porcelain` also quotes a name holding a space (git 2.43.0, gha#1930), so decode every status path with `diffscope.unquote_git_path`.
   In a diff, git leaves such a name unquoted and puts a tab after it on the `---` and `+++` lines.
+  Read a check's whole-tree switch with `diffscope.env_flag`, so that a run by hand over a whole site ends with the reminder to file what it found (gha#3163).
+  A check with no such switch calls `diffscope.remind_to_file_findings` where it knows that the run is not limited to a diff.
   Read the added lines with `parse_diff`,
   or strip the tab before `unquote_git_path` in a check that needs its own parser (gha#2892).
   `check-one-div-per-subfile` re-exports the helpers under their old underscore names for the checks that load it, until each moves onto the module directly.

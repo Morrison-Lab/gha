@@ -1044,6 +1044,9 @@ def main() -> int:
             )
             return 0
 
+    if added_lines_map is None:
+        diffscope.remind_to_file_findings()
+
     all_findings: List[Finding] = []
     for f in filtered_files:
         added_lines = added_lines_map.get(f) if added_lines_map is not None else None

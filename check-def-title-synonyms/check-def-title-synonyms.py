@@ -176,7 +176,7 @@ def main() -> int:
     base_ref = os.environ.get("DTS_BASE_REF", "").strip()
     globs = os.environ.get("DTS_GLOBS", DEFAULT_GLOBS).split() or [DEFAULT_GLOBS]
     fail = os.environ.get("DTS_FAIL", "").strip().lower() in ("1", "true", "yes", "on")
-    whole = os.environ.get("DTS_WHOLE_TREE", "").strip().lower() in ("1", "true", "yes", "on")
+    whole = diffscope.env_flag("DTS_WHOLE_TREE", False)
     wanted = diffscope.drop_ignored(wanted_lines(base_ref, globs, whole),
                                     "DTS_PATHS_IGNORE")
     if wanted is None:
