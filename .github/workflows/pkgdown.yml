@@ -30,8 +30,9 @@ on:
           instead of on the runner (gha#2018). Default off. Needs a lab runner
           with the cluster ssh key (`cluster-runs-on`, or `vars.CI_RUNNER`) and
           an image. The dependencies are installed into a library inside the
-          job, with no GitHub token, so a package from a private repository
-          cannot be installed there. On a private repository the build also
+          job, with the run's own GitHub token, so a package from another
+          private repository cannot be installed there. On a private repository
+          the build also
           goes to the cluster when the `CI_CLUSTER_CHECK` variable is `true`,
           and the image inputs fall back to `CI_CLUSTER_RPKG_IMAGE` and
           `CI_CLUSTER_RPKG_IMAGE_FILE`.

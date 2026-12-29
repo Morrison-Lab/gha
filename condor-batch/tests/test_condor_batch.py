@@ -65,6 +65,8 @@ echo "condor_submit $*" >> "$STUB_LOG"
 s=$(cat "$STUB_LOG.sn" 2>/dev/null || echo 0); s=$((s + 1)); echo "$s" > "$STUB_LOG.sn"
 [ "$s" -lt "${STUB_SUBMIT_FAIL_FROM:-99}" ] || { echo "ERROR: Failed to connect to local queue manager" >&2; exit 1; }
 echo "1 job(s) submitted to cluster 77."
+# STUB_LIST_TMP: the runner's temporary files while the job is submitted.
+[ -z "${STUB_LIST_TMP:-}" ] || find "$TMPDIR" -type f -printf "%f\\n" > "$STUB_LIST_TMP"
 cp .condor.sub "$STUB_LOG.sub"
 cp .condor-run.sh "$STUB_LOG.run"
 stat -c '%a %n' . .. .condor.sub .condor-run.sh .head > "$STUB_LOG.modes"
@@ -2308,11 +2310,40 @@ def test_no_token_file_without_a_token(tmp_path):
     assert not any(".github-token" in line for line in _submit_lines(tmp_path))
 
 
-def test_the_token_is_removed_from_a_run_directory_that_is_kept(tmp_path):
-    proc, _ = _run(tmp_path, ["a", "b"], CONDOR_GITHUB_TOKEN=TOKEN)
-    assert proc.returncode == 70, proc.stderr
-    assert (tmp_path / "ci" / "42" / "checkout.tar.gz").exists()
-    assert not (tmp_path / "ci" / "42" / ".github-token").exists()
+def test_no_exit_leaves_the_token_on_the_head(tmp_path):
+    cases = {
+        "ended abnormally": (70, {}),
+        "checkout did not unpack": (70, {"STUB_RV": "74", "CONDOR_OUTPUT": "_site"}),
+        "submission failed": (1, {"STUB_SUBMIT_FAIL_FROM": "1"}),
+        "resubmission failed": (70, {
+            "STUB_SUBMIT_FAIL_FROM": "2", "STUB_HOLD_WAITS": "1", "CONDOR_OUTPUT": "_site",
+            "CONDOR_RESUBMITS": "1", "CONDOR_RESUBMIT_SECONDS": "0"}),
+        # The shell that waited is gone, so only the cleanup can remove the token.
+        "connection lost, queue unreadable": (70, {"STUB_SSH_DROPS": "1", "STUB_Q_ID_RC": "1"}),
+    }
+    for name, (code, env) in cases.items():
+        case_dir = tmp_path / name.replace(" ", "-").replace(",", "")
+        case_dir.mkdir()
+        proc, _ = _run(case_dir, ["a", "b"], CONDOR_GITHUB_TOKEN=TOKEN, **env)
+        run_dir = case_dir / "ci" / "42"
+        assert proc.returncode == code, (name, proc.stderr)
+        # The directory is kept, so only an explicit removal takes the token away.
+        assert (run_dir / "checkout.tar.gz").exists(), (name, proc.stderr)
+        assert not (run_dir / ".github-token").exists(), name
+
+
+def test_the_token_is_sent_last_and_leaves_the_runner_first(tmp_path):
+    packs = tmp_path / "tmp"
+    packs.mkdir()
+    seen = tmp_path / "seen"
+    proc, calls = _desktop_run(
+        tmp_path, CONDOR_GITHUB_TOKEN=TOKEN, TMPDIR=str(packs), STUB_LIST_TMP=str(seen))
+    assert proc.returncode == 0, proc.stderr
+    sent = [c.rsplit("/", 1)[-1] for c in calls if c.startswith("rsync ") and "/42/" in c]
+    assert sent[-1] == ".github-token"
+    listed = seen.read_text().split()
+    assert "checkout.tar.gz" in listed
+    assert "github-token" not in listed
 
 
 def test_the_next_head_gets_the_token_too(tmp_path):

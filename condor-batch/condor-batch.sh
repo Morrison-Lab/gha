@@ -182,6 +182,8 @@ ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o IdentitiesOnly
 # since a long job logs many of them; a hold (012) gives its reason on the next
 # line.
 clean_script='cd "$1" 2>/dev/null || exit 0
+# Nobody waits for this job now, and the directory may be kept below.
+rm -f .github-token
 dir=$(pwd -P)
 id=$(head -n 1 .cluster-id 2>/dev/null) || id=
 report=${2:-}
@@ -612,12 +614,13 @@ stall_secs="${CONDOR_STALL_SECONDS:-300}"
 send=(rsync -a "--timeout=$stall_secs" "${private[@]}" -e "ssh ${ssh_opts[*]}")
 hung="stalled for ${stall_secs}s; the head's disk may be hung"
 copied=0
+# The token goes last, so a failed copy of the others leaves none on the head.
 for attempt in 1 2; do
   copy_rc=0
   "${send[@]}" --mkpath "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
     "${send[@]}" --mkpath "$steps" "$head_host:$root/$run/.condor-steps" &&
-    { [ -z "$token_file" ] || "${send[@]}" "$token_file" "$head_host:$root/$run/.github-token"; } &&
-    { [ -z "$image_file" ] || "${send[@]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; } || copy_rc=$?
+    { [ -z "$image_file" ] || "${send[@]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; } &&
+    { [ -z "$token_file" ] || "${send[@]}" "$token_file" "$head_host:$root/$run/.github-token"; } || copy_rc=$?
   if [ "$copy_rc" = 0 ]; then
     copied=1
     break
@@ -635,6 +638,8 @@ for attempt in 1 2; do
   case "$sweep_rc" in 124|137) transfer_failed "removing old run directories on $head_host $hung" ;; esac
 done
 [ "$copied" = 1 ] || transfer_failed
+# The runner outlives the job, and a killed script may skip its cleanup.
+[ -z "$token_file" ] || rm -f "$token_file"
 
 # Record the run until its job is known to be gone, so the action's always()
 # step can remove the job if this script is killed (see --cancel).
@@ -837,6 +842,7 @@ while :; do
   if [ -z "$submitted" ]; then
     condor_submit .condor.sub | tee .submit.out || {
       submit_rc=$?
+      rm -f .github-token
       [ "$attempt" = 1 ] || { echo "condor-batch: resubmitting the job failed" >&2; exit 70; }
       exit "$submit_rc"
     }
@@ -922,6 +928,8 @@ while :; do
   mv condor.log "condor.log.$attempt"
   attempt=$((attempt + 1))
 done
+# No later submission needs the token, and some exits below keep the directory.
+rm -f .github-token
 [ ! -f out.log ] || cat out.log
 [ ! -f err.log ] || cat err.log >&2
 # Record how long the job sat in the queue, from the submit (000) and first
@@ -990,8 +998,6 @@ if [ -n "$late" ] && [ -s .cluster-id ]; then
   esac
 fi
 echo "job did not end normally (condor_wait status $wait_rc): see $dir/condor.log" >&2
-# The directory stays for its log, so remove the token from it.
-rm -f .github-token
 if [ -z "$late" ]; then
   # A hold reason, such as exceeding the disk request, is in the log's last events.
   [ ! -f condor.log ] || { echo "--- tail of condor.log"; tail -n 25 condor.log; } >&2 || true

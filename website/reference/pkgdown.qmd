@@ -38,14 +38,14 @@ Without it the build runs on a GitHub-hosted runner, never on a self-hosted one,
 because rendering on self-hosted runners is banned
 ([gha#2108](https://github.com/Morrison-Lab/gha/issues/2108)).
 
-The cluster job differs from the hosted one in two ways:
+The cluster job installs with [remotes](https://remotes.r-lib.org/), not pak,
+so `extra-packages` and `Config/Needs/website` may hold only
+CRAN names and `owner/repo` references there.
+Any other form fails the build.
 
-- It has no GitHub token,
-  so it cannot install a dependency from a private repository.
-- It installs with [remotes](https://remotes.r-lib.org/), not pak,
-  so `extra-packages` and `Config/Needs/website` may hold only
-  CRAN names and `owner/repo` references there.
-  Any other form fails the build.
+Both builds install packages with the run's own GitHub token,
+which reads the calling repository and public ones,
+so neither can install a dependency from another private repository.
 
 ## Inputs
 
