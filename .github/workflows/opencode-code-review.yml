@@ -538,6 +538,20 @@ jobs:
             breaks another repository that uses it; and a change that turns a
             check off, or exempts a line from it, for a reason that is untrue.
           EOF
+            # A site with one of these filters links ids across pages, so a bare
+            # "#id" is right there, and the reviews kept calling it broken.
+            site_configs=(_quarto*.yml)
+            if [[ "${#site_configs[@]}" -gt 0 ]] &&
+              grep -qE '^  - (Morrison-Lab/qwx|cross-page-refs\.lua|page-xrefs\.lua) *$' "${site_configs[@]}"; then
+              cat <<EOF
+          - This site runs a filter that links ids across pages: a link such as
+            \`[text](#def-x)\` goes to whichever page of the site defines
+            \`def-x\`. A bare "#id" is the form this repository asks for, so it
+            is not a broken anchor when the id is defined on another page.
+            Before you report one as broken, search every .qmd file for the id,
+            and report it only when no file defines it.
+          EOF
+            fi
             # Clean reviews of more files often left some of them unnamed (the
             # counts are on gha#2558).
             if [[ "$(wc -l < "$NAMES_FILE")" -gt 5 ]]; then
