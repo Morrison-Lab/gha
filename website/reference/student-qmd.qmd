@@ -49,8 +49,10 @@ For each source, three steps, each able to fail the job:
      Every definition of a used name is kept,
      since a later `\def` replaces an earlier one;
    - each link to a label on another lab site,
-     such as `[truth table](@mcs:def-truth-table)`, gets its address,
-     read from that site's published `anchor-index.json`.
+     such as `[truth table](@mcs:def-truth-table)`,
+     becomes a link to its address,
+     read from that site's published `anchor-index.json`
+     and written at the end of the file, so that no table changes its layout.
      The course repository's own filter resolves these links when it renders,
      but a student has no such filter.
      If the named site lacks the label and one other lab site has it,
@@ -60,7 +62,7 @@ For each source, three steps, each able to fail the job:
    an unclosed code fence or comment,
    two sources with the same file name,
    a link to a label that no lab site has, or that several others have,
-   or a reference to another lab site with no link text (`@mcs:def-truth-table`).
+   or a reference to another lab site that is not a `[text](@mcs:def-truth-table)` link on one line.
 
    Write answers with `:::` div syntax, not raw HTML.
    Pandoc reads `<div class="sol">` as the same div as `::: {.sol}`,

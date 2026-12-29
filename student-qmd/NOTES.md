@@ -39,9 +39,20 @@
   A link to another lab site, `[text](@mcs:def-x)`, is resolved in both (Morrison-Lab/csci201g#471):
   the writer replaces it in the text and the checker in the AST.
   They share the lookup, `resolve` in `student_qmd_links.py`,
-  which follows qwx's `cross-site-xrefs.lua`,
-  except that it fails where the filter would warn and leave a dead link.
+  which follows qwx's `cross-site-xrefs.lua`, with these differences.
+  It fails where the filter would warn and leave a dead link,
+  and it fails when a site that might hold a moved label can't be read.
+  It reads neither the filter's `cross-site-xrefs:` settings nor the bibliography,
+  so a bibliography key shaped like a label on a lab site (`mcs:def-x`) is refused.
   A document with no such link fetches no index.
+  The writer makes a same-width reference link, `[text][#mcs:def-x]`,
+  and defines the address at the end of the file,
+  because Pandoc takes a table's column widths from the length of its source lines:
+  an address written in a pipe table's row changed the student's layout.
+  Only `[text](@mcs:def-x)` on one line is accepted.
+  Do not add other spellings one at a time; the writer refuses them with the form to use.
+  A link shown literally in an indented code block is rewritten, and the check then fails:
+  put it in a fence.
 
 ## Tests
 
