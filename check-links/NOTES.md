@@ -13,6 +13,14 @@
   When the pinned lychee version changes, compare the list with that file again:
   a wording that is missing fails `main` and files a false "Broken links" issue.
 
+  `site_is_down()` asks a host for its home page after a 404 (gha#3201).
+  A home page that is a 404 too means that the site is down:
+  link.springer.com answered 404 for every address on 2026-12-29.
+  A host that never had a home page looks the same,
+  so a dead link there blocks only the pull request that adds it.
+  The request goes to a host that lychee has just asked for the link itself,
+  so it reaches nothing that a link in a pull request could not reach already.
+
 ## Quarto files
 
 From [0.25.0](https://github.com/lycheeverse/lychee/releases/tag/lychee-v0.25.0),
