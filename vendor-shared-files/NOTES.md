@@ -47,6 +47,7 @@
   A site's checks do not run `dependency-graph.js`,
   so gha's own selftest draws every site's published graph in a browser before a change to that script can reach the sites.
 - **The same job lists a sync pull request that is still held a day after it opened** in one gha issue
-  ([gha#3207](https://github.com/Morrison-Lab/gha/issues/3207)).
+  ([gha#3207](https://github.com/Morrison-Lab/gha/issues/3207)),
+  unless it has the `hold-sync` label.
   Without the issue, a held one shows only in the summary of a green run.
   A red run would tell people too, but it would turn `main` red.

@@ -6,6 +6,7 @@ import json
 import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
+from http.client import IncompleteRead
 from io import BytesIO
 from pathlib import Path
 
@@ -174,9 +175,10 @@ def test_a_failure_to_write_the_issue_keeps_the_record_of_the_merge(run, capsys,
 
 @pytest.mark.parametrize("error, reason", [
     (urllib.error.HTTPError("u", 404, "no", {}, BytesIO(b'{"message": "Not Found"}')), "GitHub answered 404 to u: Not Found"),
-    (urllib.error.URLError("no route"), "it could not be judged: <urlopen error no route>"),
-    (TimeoutError("timed out"), "it could not be judged: timed out"),
-    (json.JSONDecodeError("Bad", "x", 0), "it could not be judged: Bad"),
+    (urllib.error.URLError("no route"), "of an error: `URLError('no route')`"),
+    (TimeoutError("timed out"), "of an error: `TimeoutError('timed out')`"),
+    (json.JSONDecodeError("Bad", "x", 0), "of an error: `JSONDecodeError("),
+    (IncompleteRead(b"cut", 9), "of an error: `IncompleteRead("),
 ])
 def test_a_failure_on_one_pull_request_does_not_stop_the_others(run, monkeypatch, error, reason):
     answer = msp.request
@@ -189,7 +191,7 @@ def test_a_failure_on_one_pull_request_does_not_stop_the_others(run, monkeypatch
     monkeypatch.setattr(msp, "request", fail_on_the_ready_one)
     run.exit_code = 1
     out, merges, [(_, _, body)] = run()
-    assert not merges and "::error::A request failed for 1 pull request(s)." in out
+    assert not merges and "::error::An error held 1 pull request(s)." in out
     assert f"{REPO}#7, open since 2026-12-01 03:00 UTC: {reason}" in body["body"]
     assert f"{REPO}#9, open since" in body["body"]
 
@@ -264,4 +266,16 @@ def test_a_run_shares_its_waits_between_all_its_reads(run, monkeypatch):
     monkeypatch.setattr(msp.time, "sleep", waits.append)
     run.exit_code = 1
     out, _, _ = run()
-    assert waits == list(msp.WAITS) and "::error::A request failed for 3 pull request(s)." in out
+    assert waits == list(msp.WAITS) and "::error::An error held 3 pull request(s)." in out
+
+
+def test_a_label_added_after_the_list_was_read_keeps_it_out_of_the_issue(run, monkeypatch):
+    answer = msp.request
+
+    def label_nine_late(url, *args):
+        fresh = answer(url, *args)
+        return fresh | {"labels": [{"name": "hold-sync"}]} if url.endswith("/pulls/9") else fresh
+
+    monkeypatch.setattr(msp, "request", label_nine_late)
+    _, merges, issue_calls = run()
+    assert len(merges) == 1 and issue_calls == []
