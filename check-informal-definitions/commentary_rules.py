@@ -5,8 +5,9 @@ An example, an exercise, a solution, and a remark apply or comment on what a
 definition or a result says. A term named there, or a rule stated there, has no
 div of its own, so no other block can link it (Ezra, 2026-12-29, on mcs#562;
 gha#3161). An exercise that asks for a rule, and the solution that derives it, may
-state the rule, because the definition or result that holds it comes next. A theorem, lemma, corollary, or proposition may state a rule, but a new
-term in one has the same problem.
+state the rule, because the definition or result that holds it comes next. A
+theorem, lemma, corollary, or proposition may state a rule, but a new term in one
+has the same problem.
 """
 
 import itertools
