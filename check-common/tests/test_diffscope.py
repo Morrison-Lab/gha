@@ -247,6 +247,23 @@ def test_link_forms_that_only_relink_are_moved(old, new):
     assert new in deleted
 
 
+@pytest.mark.parametrize("old, new, moved", [
+    ("  A list item's line.", "A list item's line.", True),
+    ("    See [x](a.qmd) y.", "  See [x](b.qmd) y.", True),
+    # An indented line can nest a list or a div that stood alone.
+    ("- An item.", "  - An item.", False),
+    ("  A line.", "Another line.", False),
+])
+def test_a_line_that_only_lost_indentation_is_moved(old, new, moved):
+    assert (new in diffscope.DeletedTexts({old})) == moved
+
+
+def test_the_deepest_copy_of_a_deleted_line_decides():
+    deleted = diffscope.DeletedTexts({"    x", "x"})
+    assert "  x" in deleted
+    assert "      x" not in deleted
+
+
 def test_a_linked_image_with_a_new_image_is_not_moved():
     deleted = diffscope.DeletedTexts({"[![alt](a.png)](p.qmd)"})
     assert "[![alt](b.png)](p.qmd)" not in deleted

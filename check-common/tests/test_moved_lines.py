@@ -89,6 +89,39 @@ def test_a_sample_moved_to_another_page(tmp_path: Path, check: str) -> None:
     assert moved == (check in STANDS)
 
 
+DEDENT = """\
+diff --git a/a.qmd b/a.qmd
+--- a/a.qmd
++++ b/a.qmd
+@@ -1,3 +1,4 @@
+-  see [x](a.qmd#x)
+-  plain
+-- item
++see [x](b.qmd#x)
++see x
++plain
++  - item
+"""
+
+
+def test_a_dedented_line_is_placed_and_not_new() -> None:
+    # Line 2 lost its link, and line 4 gained an indent.
+    assert diffscope.new_lines(DEDENT) == {"a.qmd": {2, 4}}
+    assert diffscope.placed_lines(DEDENT) == {"a.qmd": {1, 2, 3, 4}}
+
+
+ITEM = "- An item:\n\n"
+
+
+@pytest.mark.parametrize("check, sample", [
+    ("check-self-reference", SAYS["check-self-reference"][1]),
+    ("check-key-equations-displayed", SAYS["check-key-equations-displayed"][1]),
+])
+def test_a_sample_that_leaves_a_list_item_passes(tmp_path: Path, check: str, sample: str) -> None:
+    indented = "".join("  " + line if line.strip() else line for line in sample.splitlines(keepends=True))
+    assert not flags(tmp_path, check, {OLD: ITEM + indented, NEW: PLAIN}, {OLD: ITEM, NEW: sample})
+
+
 @pytest.mark.parametrize("check", [c for c, (_, sample) in EVERY.items() if "a.qmd#x" in sample])
 def test_a_line_whose_link_alone_changed_passes(tmp_path: Path, check: str) -> None:
     sample = EVERY[check][1]
