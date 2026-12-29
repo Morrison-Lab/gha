@@ -19,7 +19,10 @@ auto-filed issue when links break on `main`.
 
 The check installs
 [lychee 0.25.0](https://github.com/lycheeverse/lychee/releases/tag/lychee-v0.25.0),
-which has no `--base` or `--exclude-file` option and no `exclude_file` setting.
+which no longer accepts `--base`, `--exclude-file`,
+or `exclude_file` in a config file.
+Use `--base-url` instead of `--base`,
+and move the URL patterns of an exclude file to a file named `.lycheeignore`.
 It retries a 5xx answer up to `max_retries` times before it reports the link.
 
 In a `.qmd` or `.Rmd` file, the check reads every full web address,
@@ -27,6 +30,9 @@ in code, math, and comments too, and no relative link.
 A relative link in an included file starts from the page that includes the file,
 which lychee does not know,
 so use [`check-quarto-links.yml`](check-quarto-links.qmd) for relative links.
+That check also covers a link to an anchor in a Quarto file,
+which this one skips even when the config sets `include_fragments`.
+A directory in `lychee-args` includes its `.qmd` files.
 
 A 404, a host name that does not exist, or any other network error
 fails the check wherever the link is.

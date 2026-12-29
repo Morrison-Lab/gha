@@ -326,6 +326,21 @@ def cached_unreachable_host(key: str, entry: dict, unreachable_urls: set) -> boo
     return is_cached_error and entry.get("url") in unreachable_urls
 
 
+def quarto_anchor(entry: dict) -> bool:
+    """True for a link whose anchor lychee did not find in a Quarto file.
+
+    lychee 0.25.0 looks for the anchor of a ``page.qmd#fig-1`` link when the
+    config sets ``include_fragments``, but it knows only the ids that Markdown
+    gives, not those of Quarto's divs and figures (gha#3136).
+    ``check-quarto-links`` knows both, and checks them with ``check-fragments``.
+    """
+    text = (entry.get("status") or {}).get("text") or ""
+    if not text.startswith("Cannot find fragment"):
+        return False
+    url = urlsplit(entry.get("url") or "")
+    return url.scheme == "file" and url.path.lower().endswith((".qmd", ".rmd"))
+
+
 def classify(
     listed: List[Tuple[str, str, dict]], blocks_transient: Callable[[str, dict], bool]
 ) -> Tuple[List[Tuple[str, dict]], List[Tuple[str, dict]]]:
@@ -476,7 +491,11 @@ def main() -> int:
               "refusing to call the run clean.")
         return 2
 
-    blocking, demoted = classify(listed, _scope(base_ref))
+    links = [row for row in listed if not quarto_anchor(row[2])]
+    if len(links) < len(listed):
+        print(f"Not judged: {len(listed) - len(links)} link(s) to an anchor in a Quarto "
+              "file. Set check-fragments in check-quarto-links to check them.")
+    blocking, demoted = classify(links, _scope(base_ref))
     untrusted_urls = {
         e.get("url") for _, e in demoted if _UNTRUSTED_CERTIFICATE in _describe(e)
     }

@@ -75,8 +75,11 @@ jobs:
           printf 'max_retries = 0\naccept = [200]\ntimeout = 10\n' > _ci-links/lychee.toml
           printf 'Old [link](http://127.0.0.1:8765/s/503).\n' > _ci-links/old.md
           printf 'Dead [link](http://127.0.0.1:8765/s/404).\n' > _ci-links/dead.md
+          printf '[Page](missing.qmd), [root](/missing.qmd)\n' > _ci-links/page.qmd
+          # Three, so that neither the two relative links nor the one error of a
+          # preprocessor that fails gives the same count.
           # shellcheck disable=SC2016  # The dollar signs are math.
-          printf '[Page](missing.qmd), [root](/missing.qmd)\n\n$a \\href{http://127.0.0.1:8765/s/404}{=} b$\n' > _ci-links/page.qmd
+          printf '\n$a \\href{http://127.0.0.1:8765/%s/404}{=} b$\n' 1 2 3 >> _ci-links/page.qmd
           git config user.name selftest
           git config user.email selftest@users.noreply.github.com  # phi-allow
           git add _ci-links
@@ -143,7 +146,7 @@ jobs:
           lychee-args: --no-progress _ci-links/dead.md
           base-ref: ''
 
-      - name: A Quarto file reports its dead link in math and no relative link
+      - name: A Quarto file reports its dead links in math and no relative link
         id: quarto
         uses: ./check-links
         with:
@@ -195,8 +198,8 @@ jobs:
               status=1
             fi
           done
-          if [ "$QUARTO" != "1/0" ]; then
-            echo "::error::case quarto should report blocking/demoted 1/0, got '$QUARTO'"
+          if [ "$QUARTO" != "3/0" ]; then
+            echo "::error::case quarto should report blocking/demoted 3/0, got '$QUARTO'"
             status=1
           fi
           for pair in "added:$ADDED" "all:$ALL" "dead:$DEAD"; do

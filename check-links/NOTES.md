@@ -17,20 +17,25 @@
 
   From [0.25.0](https://github.com/lycheeverse/lychee/releases/tag/lychee-v0.25.0),
   lychee parses `.qmd` and `.Rmd` files as Markdown.
-  That broke two things, both measured on 2026-12-28 (gha#3136):
+  That broke three things, each measured on 2026-12-28 (gha#3136):
 
 - It resolves a relative link from the directory of the file that holds the link,
   but Quarto resolves a link in an included file from the page that includes it.
   psw had 497 false "File not found" reports, and none with 0.24.2.
 - It skips links in math, such as an `\href` beside a derivation step.
   `include_verbatim` does not bring them back.
+- With `include_fragments` set, it looks for the anchor of a `page.qmd#fig-1` link from an `.md` or `.html` file,
+  and does not find the ids of Quarto's divs and figures.
 
-  So `quarto-as-plain-text.sh` escapes the punctuation in those files, and lychee sees only text.
+  So `quarto_anchor()` in `classify-lychee-results.py` drops the reports of the third kind,
+  since lychee reads a link's target without the preprocessor.
+  For the first two, `quarto-as-plain-text.sh` escapes the punctuation in those files, and lychee sees only text.
   With it, 0.25.0 found the same links on the same lines as 0.24.2 without it,
   in all of psw (694 links) and gha (1553 links).
   Do not replace it with a filter on "File not found" reports, which would not restore the math links.
 
-  It runs once per file, which took 6 s for gha's 1553 links instead of 0.3 s.
+  It runs once for every file, `.md` and `.html` included, at about 3 ms each:
+  1500 small HTML files took 5 s instead of 0.1 s.
 
 ## Changing the lychee version
 
@@ -44,4 +49,5 @@
 
   `test_quarto_as_plain_text.py` tests the script alone.
   In CI, the `quarto` case of the `links-5xx` job runs it with the real lychee:
-  it fails when a relative link is reported, or when the link in math is not.
+  it fails when a relative link is reported, when a link in math is not,
+  or when the script itself fails.
