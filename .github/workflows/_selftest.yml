@@ -155,6 +155,50 @@ jobs:
           base-ref: ''
           fail: 'false'
 
+      # lychee stops at an option it does not know and writes no report, so a
+      # wrapper's lychee-args default must parse (gha#3140: --exclude-mail).
+      # --dump lists the links and contacts no host.
+      - name: lychee accepts every wrapper's default lychee-args
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml==6.0.3
+          export PATH="$RUNNER_TEMP/lychee/bin:$PATH"
+          status=0
+          checked=0
+          for file in check-*/action.yml .github/workflows/check-*.yml; do
+            # Prints the default, or nothing with exit 3 when the file has no such input.
+            code=0
+            args=$(python3 -c 'import sys, yaml
+          data = yaml.safe_load(open(sys.argv[1]))
+          # PyYAML reads the key "on" as True.
+          trigger = (data.get(True) or {}).get("workflow_call") or {}
+          inputs = data.get("inputs") or trigger.get("inputs") or {}
+          if "lychee-args" not in inputs:
+              sys.exit(3)
+          print(inputs["lychee-args"].get("default", ""))' "$file") || code=$?
+            if [ "$code" -eq 3 ]; then continue; fi
+            if [ "$code" -ne 0 ]; then
+              echo "::error file=$file::could not read its inputs"
+              status=1
+              continue
+            fi
+            checked=$((checked + 1))
+            # Left unquoted, as check-links passes them, so each word is one argument.
+            # shellcheck disable=SC2086
+            if ! lychee --dump --no-progress $args _ci-links/old.md > /dev/null; then
+              echo "::error file=$file::lychee refuses this file's default lychee-args '$args'"
+              status=1
+            fi
+          done
+          # check-links and the three check-quarto-* actions and workflows.
+          if [ "$checked" -lt 7 ]; then
+            echo "::error::read the lychee-args default of only $checked files"
+            status=1
+          fi
+          echo "Checked the lychee-args default of $checked files."
+          exit "$status"
+
       # A runner with no cached lychee: no digest is pinned for this name.
       - name: Remove the installed lychee
         shell: bash
