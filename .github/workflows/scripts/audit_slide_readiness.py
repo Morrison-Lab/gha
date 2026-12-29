@@ -130,7 +130,7 @@ def main() -> int:
         "--exempt",
         action="append",
         default=[],
-        help="check run name to ignore; Dependabot and site-preview runs are always ignored",
+        help="check run name to ignore; Dependabot, site-preview, and sync-merge runs always are",
     )
     args = parser.parse_args()
     token = os.environ.get("GITHUB_TOKEN", "")
