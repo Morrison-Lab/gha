@@ -294,7 +294,7 @@ def test_an_address_with_no_usable_host_does_not_crash(tmp_path, url):
 
 
 # The first two are the wordings of psw runs 52218153142 and 52370931775 on
-# 2026-12-28 (gha#3120); the rest are read from lychee 0.24.2's utils/reqwest.rs.
+# 2026-12-28 (gha#3120); the rest are read from lychee 0.25.0's utils/reqwest.rs.
 UNREACHABLE_WORDINGS = [
     "Connection refused - server may be down or port blocked",
     "Network unreachable. Check internet connection or VPN settings",
@@ -439,7 +439,7 @@ def test_missing_total_is_not_a_pass_under_fail_if_empty(tmp_path):
 def test_unreadable_report_is_an_error(tmp_path):
     proc, _ = run(tmp_path, "| Status | Count |\n", exit_code=2)
     assert proc.returncode == 2
-    assert "Remove any --format or --output" in proc.stdout
+    assert "Remove any --format, --output, or --preprocess" in proc.stdout
 
 
 def test_fail_if_empty(tmp_path):

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Install a pinned lychee release from the release cache (gha#1678).
 #
-# Reads the version from LYCHEE_VERSION (default 0.24.2, the version
-# lychee-action v2.9.0 installs) and looks it up, with the CPU architecture,
-# in the pins file (INSTALL_LYCHEE_PINS, default install-lychee-pins.txt beside
-# this script).
+# Reads the version from LYCHEE_VERSION, whose default check-links/action.yml
+# also gives lychee-action, and looks it up, with the CPU architecture, in the
+# pins file (INSTALL_LYCHEE_PINS, default install-lychee-pins.txt beside this
+# script).
 # Downloads the archive through cached_download, which serves it from
 # GHA_RELEASE_CACHE_DIR when the digest matches, and puts the binary in
 # INSTALL_LYCHEE_DIR (default $RUNNER_TEMP/lychee/bin).
@@ -17,7 +17,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 pins="${INSTALL_LYCHEE_PINS:-$here/install-lychee-pins.txt}"
-version="${LYCHEE_VERSION:-0.24.2}"
+version="${LYCHEE_VERSION:-0.25.0}"
 version="${version#v}"
 os="${INSTALL_LYCHEE_OS:-$(uname -s)}"
 arch="${INSTALL_LYCHEE_ARCH:-$(uname -m)}"

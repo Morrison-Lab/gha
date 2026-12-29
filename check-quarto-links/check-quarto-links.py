@@ -8,9 +8,10 @@ Why this exists: Quarto does not fail a render over a link to a missing page.
 It prints ``WARN: Unable to resolve link target: chapters/old-name.qmd`` and
 carries on, so a page renamed or deleted months ago leaves dead links behind
 while every check stays green. ``check-links`` (lychee) does not see them
-either: lychee chooses a parser by file extension and reads ``.qmd`` as plain
-text, so it extracts only absolute URLs and never checks a relative
-``[text](other-page.qmd)`` (measured with lychee 0.24.2, 2026-09-28).
+either: it has lychee read a ``.qmd`` as plain text, so lychee extracts only
+absolute URLs and never checks a relative ``[text](other-page.qmd)``. lychee's
+own Markdown reading of a ``.qmd`` does not know which page includes a file
+(``check-links/NOTES.md``).
 
 Design notes:
 

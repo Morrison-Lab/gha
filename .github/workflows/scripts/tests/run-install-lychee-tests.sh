@@ -77,10 +77,15 @@ run LYCHEE_VERSION=9.9.9 INSTALL_LYCHEE_ARCH=riscv64
 check "other architecture exits 3" 3 "$?"
 
 # 5. The real pins file has a digest for the default version on each architecture.
+default="$(sed -n 's/^version="${LYCHEE_VERSION:-\(.*\)}"$/\1/p' "$script")"
 for arch in x86_64 aarch64; do
-  check "real pin for 0.24.2 $arch" 1 \
-    "$(grep -c "^0.24.2 $arch [0-9a-f]\{64\}\$" "$repo/.github/workflows/scripts/install-lychee-pins.txt")"
+  check "real pin for ${default:?no default version found} $arch" 1 \
+    "$(grep -c "^$default $arch [0-9a-f]\{64\}\$" "$repo/.github/workflows/scripts/install-lychee-pins.txt")"
 done
+
+# 6. lychee-action, the fallback, installs the same version.
+check "lychee-action installs the default version" "v$default" \
+  "$(sed -n 's/^ *lycheeVersion: *//p' "$repo/check-links/action.yml")"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

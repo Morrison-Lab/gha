@@ -10,12 +10,23 @@ auto-filed issue when links break on `main`.
 | Input                  | Type    | Default                   | Description                                                                           |
 | ---------------------- | ------- | ------------------------- | ------------------------------------------------------------------------------------- |
 | `lychee-config`        | string  | `''`                      | Path in the caller repo to a lychee config; falls back to the bundled default.        |
-| `lychee-args`          | string  | `''`                      | Arguments and globs passed to lychee; a sensible default glob set is used when empty. Do not pass `--format` or `--output`. |
+| `lychee-args`          | string  | `''`                      | Arguments and globs passed to lychee; a sensible default glob set is used when empty. Do not pass `--format`, `--output`, or `--preprocess`. |
 | `fail-if-empty`        | boolean | `false`                   | Fail the run when no links are found.                                                 |
 | `create-issue-on-main` | boolean | `true`                    | File an issue when links break on the `main` branch.                                  |
 | `skip-label`           | string  | `'links checked by hand'` | PR label that skips the link check.                                                   |
 | `fail-on-any-5xx`      | boolean | `false`                   | Fail on every 5xx server error and unreachable host, not only on a link the PR adds. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+The check installs
+[lychee 0.25.0](https://github.com/lycheeverse/lychee/releases/tag/lychee-v0.25.0),
+which has no `--base` or `--exclude-file` option and no `exclude_file` setting.
+It retries a 5xx answer up to `max_retries` times before it reports the link.
+
+In a `.qmd` or `.Rmd` file, the check reads every full web address,
+in code, math, and comments too, and no relative link.
+A relative link in an included file starts from the page that includes the file,
+which lychee does not know,
+so use [`check-quarto-links.yml`](check-quarto-links.qmd) for relative links.
 
 A 404, a host name that does not exist, or any other network error
 fails the check wherever the link is.

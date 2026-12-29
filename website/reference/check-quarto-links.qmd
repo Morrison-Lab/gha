@@ -16,12 +16,13 @@ and publishes the page with the dead link, so a green render proves nothing
 about links between pages.
 
 **[`check-links.yml`](check-links.qmd) does not see them either.**
-lychee picks a parser by file extension and reads a `.qmd` as plain text, so it
-extracts only absolute URLs from one and never checks a relative link.
-Measured with lychee 0.24.2, the version `lycheeverse/lychee-action@v2.9.0`
-installs (2026-09-28): a `.qmd` holding two dead relative links reports
-`0 Errors`, with or without `--default-extension md`.
-The same file renamed to `.md` reports both.
+It has lychee read a `.qmd` as plain text,
+so it extracts only absolute URLs from one and never checks a relative link.
+lychee 0.25.0 can parse a `.qmd` as Markdown,
+but it resolves a relative link from the directory of the file that holds it,
+and Quarto resolves one in an included file from the page that includes the file.
+On one of the lab's sites, that difference gave 497 false reports
+(measured 2026-12-28).
 
 A render-log alternative already exists:
 [`preview.yml`](preview.qmd) and [`quarto-publish.yml`](quarto-publish.qmd)

@@ -229,7 +229,7 @@ def cached_untrusted_certificate(key: str, entry: dict, untrusted_urls: set) -> 
     return is_cached_error and entry.get("url") in untrusted_urls
 
 
-# The wordings lychee 0.24.2 gives a connection that was not made or was cut,
+# The wordings lychee 0.25.0 gives a connection that was not made or was cut,
 # from its lychee-lib/src/utils/reqwest.rs. It names the operating system's
 # error by kind in "I/O error (...)" when it has no wording of its own for it.
 # "Permission denied", "Address already in use" and "Request interrupted" are
@@ -281,7 +281,7 @@ def _last_url(entry: dict) -> str:
 def missing_host(entry: dict) -> bool:
     """True for a "Connection failed" entry whose host name does not exist.
 
-    lychee 0.24.2 gives a failed name lookup the same words as a connection
+    lychee 0.25.0 gives a failed name lookup the same words as a connection
     that failed: Rust's lookup error has the kind Uncategorized, and lychee
     keeps "DNS resolution failed" for other kinds (gha#3121).
     """
@@ -460,7 +460,7 @@ def main() -> int:
             report = json.load(fh)
     except (OSError, ValueError) as exc:
         print(f"::error::cannot read lychee's JSON report {report_path!r}: {exc}. "
-              "Remove any --format or --output from lychee-args.")
+              "Remove any --format, --output, or --preprocess from lychee-args.")
         return 2
     try:
         if not isinstance(report, dict):

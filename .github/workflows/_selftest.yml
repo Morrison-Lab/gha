@@ -75,6 +75,8 @@ jobs:
           printf 'max_retries = 0\naccept = [200]\ntimeout = 10\n' > _ci-links/lychee.toml
           printf 'Old [link](http://127.0.0.1:8765/s/503).\n' > _ci-links/old.md
           printf 'Dead [link](http://127.0.0.1:8765/s/404).\n' > _ci-links/dead.md
+          # shellcheck disable=SC2016  # The dollar signs are math.
+          printf '[Page](missing.qmd), [root](/missing.qmd)\n\n$a \\href{http://127.0.0.1:8765/s/404}{=} b$\n' > _ci-links/page.qmd
           git config user.name selftest
           git config user.email selftest@users.noreply.github.com  # phi-allow
           git add _ci-links
@@ -141,6 +143,15 @@ jobs:
           lychee-args: --no-progress _ci-links/dead.md
           base-ref: ''
 
+      - name: A Quarto file reports its dead link in math and no relative link
+        id: quarto
+        uses: ./check-links
+        with:
+          lychee-config: _ci-links/lychee.toml
+          lychee-args: --no-progress _ci-links/page.qmd
+          base-ref: ''
+          fail: 'false'
+
       # A runner with no cached lychee: no digest is pinned for this name.
       - name: Remove the installed lychee
         shell: bash
@@ -171,6 +182,7 @@ jobs:
           UNTOUCHED: ${{ steps.untouched.outputs.blocking }}/${{ steps.untouched.outputs.demoted }}
           MOVED: ${{ steps.moved.outputs.blocking }}/${{ steps.moved.outputs.demoted }}
           UNCACHED: ${{ steps.uncached.outputs.blocking }}/${{ steps.uncached.outputs.demoted }}
+          QUARTO: ${{ steps.quarto.outputs.blocking }}/${{ steps.quarto.outputs.demoted }}
           ADDED: ${{ steps.added.outcome }}
           ALL: ${{ steps.all.outcome }}
           DEAD: ${{ steps.dead.outcome }}
@@ -183,6 +195,10 @@ jobs:
               status=1
             fi
           done
+          if [ "$QUARTO" != "1/0" ]; then
+            echo "::error::case quarto should report blocking/demoted 1/0, got '$QUARTO'"
+            status=1
+          fi
           for pair in "added:$ADDED" "all:$ALL" "dead:$DEAD"; do
             if [ "${pair#*:}" != "failure" ]; then
               echo "::error::case ${pair%%:*} should fail, got '${pair#*:}'"
