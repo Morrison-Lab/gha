@@ -196,6 +196,7 @@ def test_a_hidden_nested_proof_is_flagged_for_both_rules():
     "::: {#exm-a}\nLet $x = 1$.\n\n::: proof\nBy cases.\n:::\n:::\n",
     "::: {#thm-a}\nIt holds.\n:::\n\n{{< include _prf-a.qmd >}}\n",
     "::: {#thm-a .proof}\nIt holds.\n:::\n",
+    "::: {#thm-a}\n{{< include proof-methods/_def-a.qmd >}}\n:::\n",
 ])
 def test_proofs_outside_a_result_div_pass(text):
     assert scan(text) == []

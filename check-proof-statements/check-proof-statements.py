@@ -65,7 +65,8 @@ DIV_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*:*\s*$")
 KEY_VALUE_RE = re.compile(r"""([\w-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s}]+)""")
 THEOREM_ID_RE = re.compile(r"(?:thm|lem|cor|prp)-")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+)\s*>\}\}")
-PROOF_FILE_RE = re.compile(r"(?:^|[/_])(?:prf|proof)[-_.]")
+# Reads the file name only, so an include from a "proof-methods/" folder is not a proof.
+PROOF_FILE_RE = re.compile(r"(?:^|[/_])(?:prf|proof)[-_.][^/]*$")
 INLINE_MATH_RE = re.compile(r"\$[^$]*\$")
 # Text that is not prose: link targets, autolinks and URLs, cross-references,
 # and a trailing `{#id}` or `{.class}` attribute block.
