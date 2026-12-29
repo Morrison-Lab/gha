@@ -1863,6 +1863,13 @@ cookieconsent.run({
 <section id="bundles" class="level2">
 <h2 class="anchored" data-anchor-id="bundles">Bundles</h2>
 <p>A bundle is a CSV file in this repository’s <code>vendor-shared-files/bundles/</code> folder, with one row per file: its repository, its path there, and its destination. To send a new shared file to every site, add its row there. No site’s workflow changes. A bundle cannot write under <code>.github/workflows/</code>.</p>
+<p><a href="#tbl-sync-bundles" class="quarto-xref">Table&nbsp;1</a> lists them.</p>
+<div id="tbl-sync-bundles" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-sync-bundles-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Bundles that <code>sync-shared-fragments.yml</code> can name.
+</figcaption>
+<div aria-describedby="tbl-sync-bundles-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <table class="caption-top table">
 <colgroup>
 <col style="width: 15%">
@@ -1887,8 +1894,16 @@ cookieconsent.run({
 <td><code>quarto-extensions</code></td>
 <td>The lab’s Quarto extensions, such as <code>Morrison-Lab/qwx</code>. Every other bundle brings this one in.</td>
 </tr>
+<tr class="even">
+<td><code>site-includes</code></td>
+<td>Page includes that only some sites use, such as <code>tabset-code-in-tabs.html</code>. Every other bundle brings this one in.</td>
+</tr>
 </tbody>
 </table>
+</div>
+</figure>
+</div>
+<p>A file in <code>site-includes</code> updates only a copy the site already has.</p>
 <p>A row whose source path ends in <code>/</code> copies a whole extension folder, including files its repository added since the last run, and deletes a file an earlier run copied that the extension no longer has. It changes only a copy the site already has. A copy with no <code>_extension.yml</code> was made by picking single files, so only those files are updated. In a Morrison-Lab site, gha merges the pull request on the branch <code>automated/sync-site-scaffolding</code>, once its checks and its review pass. A pull request with the <code>hold-sync</code> label waits for a person instead. To keep a site’s copy as it is, name the folder in <code>skip-files</code>, as in <code>Morrison-Lab/qwx:_extensions/qwx/</code>.</p>
 <p>A file that its repository no longer has does not stop the others. They still sync and the PR still opens, the copy already in this repo stays as it was, and the run then fails with a message that names the file.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@v3</span></span>
