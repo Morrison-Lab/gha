@@ -8767,7 +8767,7 @@
     "href": "reference/pkgdown.html#building-on-the-cluster",
     "title": "pkgdown.yml",
     "section": "Building on the cluster",
-    "text": "Building on the cluster\nWith cluster-check: true, the site is built on a WWU CS cluster node through condor-batch, and the runner only submits the job and deploys the result. On a private repository, the CI_CLUSTER_CHECK variable turns the cluster build on too. Without it the build runs on a GitHub-hosted runner, never on a self-hosted one, because rendering on self-hosted runners is banned (gha#2108).\nThe cluster job differs from the hosted one in two ways:\n\nIt has no GitHub token, so it cannot install a dependency from a private repository.\nIt installs with remotes, not pak, so extra-packages and Config/Needs/website may hold only CRAN names and owner/repo references there. Any other form fails the build.",
+    "text": "Building on the cluster\nWith cluster-check: true, the site is built on a WWU CS cluster node through condor-batch, and the runner only submits the job and deploys the result. On a private repository, the CI_CLUSTER_CHECK variable turns the cluster build on too. Without it the build runs on a GitHub-hosted runner, never on a self-hosted one, because rendering on self-hosted runners is banned (gha#2108).\nThe cluster job installs with remotes, not pak, so extra-packages and Config/Needs/website may hold only CRAN names and owner/repo references there. Any other form fails the build.\nBoth builds install packages with the run’s own GitHub token, which reads the calling repository and public ones, so neither can install a dependency from another private repository.",
     "crumbs": [
       "Overview",
       "Reference",

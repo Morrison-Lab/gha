@@ -1799,11 +1799,8 @@ cookieconsent.run({
 <section id="building-on-the-cluster" class="level2">
 <h2 class="anchored" data-anchor-id="building-on-the-cluster">Building on the cluster</h2>
 <p>With <code>cluster-check: true</code>, the site is built on a WWU CS cluster node through <code>condor-batch</code>, and the runner only submits the job and deploys the result. On a private repository, the <code>CI_CLUSTER_CHECK</code> variable turns the cluster build on too. Without it the build runs on a GitHub-hosted runner, never on a self-hosted one, because rendering on self-hosted runners is banned (<a href="https://github.com/Morrison-Lab/gha/issues/2108">gha#2108</a>).</p>
-<p>The cluster job differs from the hosted one in two ways:</p>
-<ul>
-<li>It has no GitHub token, so it cannot install a dependency from a private repository.</li>
-<li>It installs with <a href="https://remotes.r-lib.org/">remotes</a>, not pak, so <code>extra-packages</code> and <code>Config/Needs/website</code> may hold only CRAN names and <code>owner/repo</code> references there. Any other form fails the build.</li>
-</ul>
+<p>The cluster job installs with <a href="https://remotes.r-lib.org/">remotes</a>, not pak, so <code>extra-packages</code> and <code>Config/Needs/website</code> may hold only CRAN names and <code>owner/repo</code> references there. Any other form fails the build.</p>
+<p>Both builds install packages with the run’s own GitHub token, which reads the calling repository and public ones, so neither can install a dependency from another private repository.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
