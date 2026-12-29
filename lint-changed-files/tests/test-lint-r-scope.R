@@ -3,7 +3,7 @@
 # Offline unit tests for lint-r-scope.R. Run with:
 #   Rscript lint-changed-files/tests/test-lint-r-scope.R
 # Helper tests are base R. lintr integration tests run when lintr is installed
-# (the lint-changed-files-tests selftest job installs it from CRAN).
+# (the lint-changed-files-tests selftest job installs it).
 
 sourced <- FALSE
 candidates <- c(

@@ -8,7 +8,7 @@ dropped; walking 101 files only proves the walker does not drop list
 elements), a grep of `lint-changed-files.R` for `.limit = Inf` (that
 is the pagination pin -- `pr_changed_paths` never calls `gh::gh`),
 dotfile exclusions (an unchanged `.lintr.R` is excluded; `.git/` is not
-listed), and -- when lintr is installed from CRAN -- the
+listed), and -- when lintr is installed -- the
 `changed-files` exclusion pattern plus the DESCRIPTION vs no-DESCRIPTION
 split (`lint_package` vs `lint_dir`), and the `linter-call` input that
 overrides it, so a Quarto site with a `DESCRIPTION` can lint its `.qmd` chunks (gha#2534).

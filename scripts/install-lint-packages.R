@@ -6,8 +6,9 @@
 #
 # It installs gh, lintr, and the packages in EXTRA_PACKAGES (separated by
 # spaces or commas) that are not installed yet; `--all` installs them all.
-# It fails when gh or lintr is missing at the end, and with `--all` when any
-# package is. Without `--all` another missing package is a warning, because
+# It fails when gh or lintr is missing at the end, or cannot load because a
+# package it imports is missing, and with `--all` when that is so of any
+# package. Without `--all` another missing package is a warning, because
 # EXTRA_PACKAGES may name one that CRAN lacks (`github::owner/repo`).
 #
 # install.packages() only warns about a package it could not install, so the
@@ -48,8 +49,15 @@ choose_repos <- function(rspm, configured, posit = posit_binaries()) {
   c(CRAN = if (is.null(posit)) cran else posit)
 }
 
+# The packages in `pkgs`, and those they need to load, that are not installed.
+# R installs a binary package even when a package it imports could not be
+# downloaded, so `pkgs` alone can all be there and still not load (gha#3217).
 missing_packages <- function(pkgs) {
-  setdiff(pkgs, rownames(installed.packages(noCache = TRUE)))
+  installed <- installed.packages(noCache = TRUE)
+  needed <- tools::package_dependencies(
+    pkgs, db = installed, which = c("Depends", "Imports"), recursive = TRUE
+  )
+  setdiff(c(pkgs, unlist(needed)), rownames(installed))
 }
 
 # Say which packages are missing. Returns the exit status.
@@ -85,7 +93,7 @@ main <- function(args) {
   }
   if (length(todo) > 0) {
     required <- if ("--all" %in% args) pkgs else c("gh", "lintr")
-    quit(status = report_missing(todo, required))
+    quit(status = report_missing(todo, missing_packages(required)))
   }
 }
 
