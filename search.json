@@ -10351,7 +10351,31 @@
     "href": "reference/check-definition-equations.html#writer-and-reviewer-instructions-for-a-definition-with-no-equation",
     "title": "check-definition-equations.yml",
     "section": "Writer and reviewer instructions for a definition with no equation",
-    "text": "Writer and reviewer instructions for a definition with no equation\nThe check also points out a #def- div that displays no equation at all (Ezra, 2026-12-08, gha#2346). The rule is psw’s “State technical definitions and results in both prose and a display equation”.\nWriters: state the definition in a sentence, then as a display equation with the defined symbol on its left. If the term has no mathematical form, as for “privacy” or “epoch”, add &lt;!-- def-prose-ok: reason --&gt; inside the div. The comment needs a reason. Reviewers: read the reason, and ask for the equation when the term has one. A definition whose math sits only inside its sentences nearly always does.\nThis rule only warns by default, whatever fail says. prose-only: fail lets the fail input decide, and prose-only: off skips the rule, as a site whose terms are mostly not mathematical may want. Where the annotation gate runs, a warning blocks the merge too, so such a site chooses between off and an exemption for each term. A line that is only moved, respelled, or relinked does not bring its definition into this rule. A definition with an include shortcode is passed over, because the equation may be in the included file. Measured 2026-12-22 with whole-tree: true: 200 of 409 definitions in lds, 130 with math only inside their sentences and 70 in words only.\nA definition is checked when the pull request adds a line inside it. One that had the same finding before the pull request passes, if it moved whole or changed only in its links or its spelling. One that changed on the way is reported, and so are copies of one. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); fail: false only warns.",
+    "text": "Writer and reviewer instructions for a definition with no equation\nThe check also points out a #def- div that displays no equation at all (Ezra, 2026-12-08, gha#2346). The rule is psw’s “State technical definitions and results in both prose and a display equation”.\nWriters: state the definition in a sentence, then as a display equation with the defined symbol on its left. If the term has no mathematical form, as for “privacy” or “epoch”, add &lt;!-- def-prose-ok: reason --&gt; inside the div. The comment needs a reason. Reviewers: read the reason, and ask for the equation when the term has one. A definition whose math sits only inside its sentences nearly always does.\nThis rule only warns by default, whatever fail says. prose-only: fail lets the fail input decide, and prose-only: off skips the rule, as a site whose terms are mostly not mathematical may want. Where the annotation gate runs, a warning blocks the merge too, so such a site chooses between off and an exemption for each term. A line that is only moved, respelled, or relinked does not bring its definition into this rule. A definition with an include shortcode is passed over, because the equation may be in the included file. Measured 2026-12-22 with whole-tree: true: 200 of 409 definitions in lds, 130 with math only inside their sentences and 70 in words only.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-definition-equations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-definition-equations.html#writer-and-reviewer-instructions-for-a-definition-with-no-category",
+    "href": "reference/check-definition-equations.html#writer-and-reviewer-instructions-for-a-definition-with-no-category",
+    "title": "check-definition-equations.yml",
+    "section": "Writer and reviewer instructions for a definition with no category",
+    "text": "Writer and reviewer instructions for a definition with no category\nThe check also points out a #def- div that says what its term does and never names the category of the term (Ezra, 2026-12-21, 2026-12-29, gha#3185). The rule is to define a term by what it is.\nWriters: name the category of the term right after the term. Write “a truth table is a table that has one row for each …”, not “a truth table has one row for each …”. If no category fits, add &lt;!-- def-category-ok: reason --&gt; inside the div. The comment needs a reason. Reviewers: read whether the category is the right one, which the check cannot tell.\nThe check reads the sentence that holds the first bold term, past an aside such as “, also called a …,”. It reports the sentence when the first verb after the term is one of a list of action verbs, such as “assigns”, “draws”, or “has”. A sentence passes when a word such as “is”, “means”, or “if” comes first, or when a verb stands before the bold term, as in the definition of a property or a relation, or when the category stands before it, as in “the decision problem CLIQUE asks”.\nThis rule only warns by default, whatever fail says, and the category input takes the same values as prose-only. It looks only at a defining sentence that the pull request rewords. Measured 2026-12-29 on 16 notes sites with whole-tree: true: 229 of 2,581 definitions.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-definition-equations.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-definition-equations.html#scope",
+    "href": "reference/check-definition-equations.html#scope",
+    "title": "check-definition-equations.yml",
+    "section": "Scope",
+    "text": "Scope\nA definition is checked when the pull request adds a line inside it. One that had the same finding before the pull request passes, if it moved whole or changed only in its links or its spelling. One that changed on the way is reported, and so are copies of one. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); fail: false only warns.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -10363,7 +10387,7 @@
     "href": "reference/check-definition-equations.html#inputs",
     "title": "check-definition-equations.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nfail\ntrue\nFail on a finding; false warns\n\n\nprose-only\nwarn\nWhat a definition with no display equation gets: warn, fail (the fail input decides), or off\n\n\nwhole-tree\nfalse\nCheck every definition, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
+    "text": "Inputs\n\n\n\nTable 1: Inputs of check-definition-equations.\n\n\n\n\n\n\n\n\n\n\nInput\nDefault\nMeaning\n\n\n\n\nglobs\n*.qmd\nGit pathspecs of tracked files to check (recursive)\n\n\npaths-ignore\nnone\nComma or newline separated globs to skip\n\n\nfail\ntrue\nFail on a finding; false warns\n\n\nprose-only\nwarn\nWhat a definition with no display equation gets: warn, fail (the fail input decides), or off\n\n\ncategory\nwarn\nWhat a definition with no category for its term gets: warn, fail (the fail input decides), or off\n\n\nwhole-tree\nfalse\nCheck every definition, to measure a corpus\n\n\npython-version\n3.x\nPython version\n\n\nruns-on\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label; a self-hosted label only for a private repository",
     "crumbs": [
       "Overview",
       "Reference",

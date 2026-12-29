@@ -1726,6 +1726,8 @@ cookieconsent.run({
   <ul>
   <li><a href="#writer-and-reviewer-instructions-for-a-left-hand-side" id="toc-writer-and-reviewer-instructions-for-a-left-hand-side" class="nav-link active" data-scroll-target="#writer-and-reviewer-instructions-for-a-left-hand-side">Writer and reviewer instructions for a left-hand side</a></li>
   <li><a href="#writer-and-reviewer-instructions-for-a-definition-with-no-equation" id="toc-writer-and-reviewer-instructions-for-a-definition-with-no-equation" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions-for-a-definition-with-no-equation">Writer and reviewer instructions for a definition with no equation</a></li>
+  <li><a href="#writer-and-reviewer-instructions-for-a-definition-with-no-category" id="toc-writer-and-reviewer-instructions-for-a-definition-with-no-category" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions-for-a-definition-with-no-category">Writer and reviewer instructions for a definition with no category</a></li>
+  <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
   </ul>
@@ -1784,10 +1786,26 @@ cookieconsent.run({
 <p>The check also points out a <code>#def-</code> div that displays no equation at all (Ezra, 2026-12-08, gha#2346). The rule is psw’s <a href="https://morrison-lab.github.io/psw/chapters/defining-terms.html#state-definitions-in-prose-and-an-equation">“State technical definitions and results in both prose and a display equation”</a>.</p>
 <p>Writers: state the definition in a sentence, then as a display equation with the defined symbol on its left. If the term has no mathematical form, as for “privacy” or “epoch”, add <code>&lt;!-- def-prose-ok: reason --&gt;</code> inside the div. The comment needs a reason. Reviewers: read the reason, and ask for the equation when the term has one. A definition whose math sits only inside its sentences nearly always does.</p>
 <p>This rule only warns by default, whatever <code>fail</code> says. <code>prose-only: fail</code> lets the <code>fail</code> input decide, and <code>prose-only: off</code> skips the rule, as a site whose terms are mostly not mathematical may want. Where the <a href="../reference/annotation-gate.html">annotation gate</a> runs, a warning blocks the merge too, so such a site chooses between <code>off</code> and an exemption for each term. A line that is only moved, respelled, or relinked does not bring its definition into this rule. A definition with an <code>include</code> shortcode is passed over, because the equation may be in the included file. Measured 2026-12-22 with <code>whole-tree: true</code>: 200 of 409 definitions in lds, 130 with math only inside their sentences and 70 in words only.</p>
+</section>
+<section id="writer-and-reviewer-instructions-for-a-definition-with-no-category" class="level2">
+<h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions-for-a-definition-with-no-category">Writer and reviewer instructions for a definition with no category</h2>
+<p>The check also points out a <code>#def-</code> div that says what its term does and never names the category of the term (Ezra, 2026-12-21, 2026-12-29, gha#3185). The rule is to <a href="https://morrison-lab.github.io/psw/chapters/defining-terms.html#define-by-what-it-is">define a term by what it is</a>.</p>
+<p>Writers: name the category of the term right after the term. Write “a truth table is a table that has one row for each …”, not “a truth table has one row for each …”. If no category fits, add <code>&lt;!-- def-category-ok: reason --&gt;</code> inside the div. The comment needs a reason. Reviewers: read whether the category is the right one, which the check cannot tell.</p>
+<p>The check reads the sentence that holds the first bold term, past an aside such as “, also called a …,”. It reports the sentence when the first verb after the term is one of a list of action verbs, such as “assigns”, “draws”, or “has”. A sentence passes when a word such as “is”, “means”, or “if” comes first, or when a verb stands before the bold term, as in the definition of a property or a relation, or when the category stands before it, as in “the decision problem CLIQUE asks”.</p>
+<p>This rule only warns by default, whatever <code>fail</code> says, and the <code>category</code> input takes the same values as <code>prose-only</code>. It looks only at a defining sentence that the pull request rewords. Measured 2026-12-29 on 16 notes sites with <code>whole-tree: true</code>: 229 of 2,581 definitions.</p>
+</section>
+<section id="scope" class="level2">
+<h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>A definition is checked when the pull request adds a line inside it. One that had the same finding before the pull request passes, if it moved whole or changed only in its links or its spelling. One that changed on the way is reported, and so are copies of one. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); <code>fail: false</code> only warns.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
+<div id="tbl-check-definition-equations-inputs" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-check-definition-equations-inputs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Inputs of <code>check-definition-equations</code>.
+</figcaption>
+<div aria-describedby="tbl-check-definition-equations-inputs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <table class="caption-top table">
 <colgroup>
 <col style="width: 33%">
@@ -1823,22 +1841,30 @@ cookieconsent.run({
 <td>What a definition with no display equation gets: <code>warn</code>, <code>fail</code> (the <code>fail</code> input decides), or <code>off</code></td>
 </tr>
 <tr class="odd">
+<td><code>category</code></td>
+<td><code>warn</code></td>
+<td>What a definition with no category for its term gets: <code>warn</code>, <code>fail</code> (the <code>fail</code> input decides), or <code>off</code></td>
+</tr>
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Check every definition, to measure a corpus</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
 <td>Runner label; a self-hosted label only for a private repository</td>
 </tr>
 </tbody>
 </table>
+</div>
+</figure>
+</div>
 </section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
