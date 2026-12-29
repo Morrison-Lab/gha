@@ -89,8 +89,11 @@ def run(monkeypatch, tmp_path, capsys):
         if method == "PUT":
             merges.append((url, body))
             return {"merged": True}
-        if "/search/issues" in url:
-            return {"items": [{"repository_url": f"{msp.API}/repos/{REPO}", "number": n} for n in (7, 8)], "total_count": 2}
+        if "/orgs/" in url:
+            return [{"full_name": REPO, "archived": False}, {"full_name": "Morrison-Lab/old", "archived": True}]
+        if "/pulls?" in url:
+            assert url == f"{msp.API}/repos/{REPO}/pulls?state=open&head=Morrison-Lab:{msp.BRANCH}"
+            return [{"number": 7}, {"number": 8}]
         return a_pull(labels=["hold-sync"] if url.endswith("/8") else [])
 
     monkeypatch.setattr(msp, "request", fake_request)
@@ -114,6 +117,7 @@ def test_main_merges_only_the_ready_one_at_the_judged_commit(run):
 
 def test_a_dry_run_merges_nothing(run):
     out, merges = run("--dry-run")
+    assert "2 open sync pull request(s) in 1 repositories." in out
     assert not merges and f"- {REPO}#7: would merge." in out
 
 
@@ -135,3 +139,9 @@ def test_a_refused_merge_is_a_hold_and_another_error_is_raised(monkeypatch, code
     else:
         with pytest.raises(urllib.error.HTTPError):
             msp.merge(REPO, a_pull(), "t")
+
+
+@pytest.mark.parametrize("body, reason", [(b'{"message": "API rate limit exceeded"}', "API rate limit exceeded"), (b"<html>", "Forbidden")])
+def test_a_refusal_names_the_address_and_the_reason(body, reason):
+    error = urllib.error.HTTPError("https://api.github.com/x", 403, "Forbidden", {}, BytesIO(body))
+    assert msp.explain(error) == f"GitHub answered 403 to https://api.github.com/x: {reason}"
