@@ -24,6 +24,9 @@ Diff-scoped, failing-by-default check for three of the lab's proof rules
   because it prints as part of the statement.
   Close the result's div first, and put the proof after it.
   The finding is reported when the pull request adds any line to the file.
+  When the pull request only deletes or moves lines of the file,
+  the finding is reported if the file at the merge base did not have it
+  ([gha#3196](https://github.com/Morrison-Lab/gha/issues/3196)).
 - **Reasoning in a theorem statement.**
   "so", "because", "hence", "therefore", "thus" or "since", or an aside such as
   "without loss of generality", "moreover" or "furthermore", on an added line

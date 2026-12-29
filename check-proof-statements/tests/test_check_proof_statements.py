@@ -167,28 +167,28 @@ By the subset property.
 
 
 def test_rme_nested_lemma_proof_is_flagged():
-    assert scan(RME_LEMMA) == [(7, "nested", "proof")]
+    assert scan(RME_LEMMA) == [(7, "nested", "lem-joint-prob-same-var")]
 
 
 @pytest.mark.parametrize("opening", ["#thm-a", "#lem-a", "#cor-a", "#prp-a"])
 def test_a_proof_nested_in_any_result_div_is_flagged(opening):
     text = f"::: {{{opening}}}\nIt holds.\n\n::: proof\nBy cases.\n:::\n:::\n"
-    assert scan(text) == [(4, "nested", "proof")]
+    assert scan(text) == [(4, "nested", opening[1:])]
 
 
 def test_a_proof_nested_through_another_div_is_flagged():
     text = "::: {#thm-a}\n::: notes\n::: proof\nBy cases.\n:::\n:::\n:::\n"
-    assert scan(text) == [(3, "nested", "proof")]
+    assert scan(text) == [(3, "nested", "thm-a")]
 
 
 def test_an_include_of_a_proof_subfile_in_a_theorem_is_flagged():
     text = "::: {#thm-a}\nIt holds.\n{{< include _prf-a.qmd >}}\n:::\n"
-    assert scan(text) == [(3, "nested", "proof")]
+    assert scan(text) == [(3, "nested", "thm-a")]
 
 
 def test_a_hidden_nested_proof_is_flagged_for_both_rules():
     text = f"::: {{#thm-a}}\n{HIDDEN}\n::: proof\nBy cases.\n:::\n:::\n:::\n"
-    assert scan(text) == [(3, "proof", "proof"), (3, "nested", "proof")]
+    assert scan(text) == [(3, "proof", "proof"), (3, "nested", "thm-a")]
 
 
 @pytest.mark.parametrize("text", [
@@ -203,7 +203,7 @@ def test_proofs_outside_a_result_div_pass(text):
 
 
 def test_a_nested_proof_is_reported_only_when_the_file_is_touched():
-    assert scan(RME_LEMMA, keep={5}) == [(7, "nested", "proof")]
+    assert scan(RME_LEMMA, keep={5}) == [(7, "nested", "lem-joint-prob-same-var")]
     assert scan(RME_LEMMA, keep=set()) == []
 
 
@@ -235,7 +235,7 @@ def test_asides_are_flagged_in_a_statement(phrase):
 
 def test_an_aside_in_the_proof_is_not_a_statement():
     text = "::: {#thm-a}\nLet $x > 0$.\n\n::: {.proof}\nMoreover, $x$ is finite.\n:::\n:::\n"
-    assert scan(text) == [(4, "nested", "proof")]
+    assert scan(text) == [(4, "nested", "thm-a")]
 
 
 @pytest.mark.parametrize("opening", ["#lem-a", "#cor-a", "#prp-a", "#thm-a"])
@@ -268,13 +268,13 @@ def test_multiline_display_math_is_not_read():
 
 def test_the_proof_inside_the_theorem_div_is_not_a_statement():
     text = "::: {#thm-a}\nIt holds.\n\n::: proof\nIt holds, because $x$.\n:::\n:::\n"
-    assert scan(text) == [(4, "nested", "proof")]
+    assert scan(text) == [(4, "nested", "thm-a")]
 
 
 def test_statement_resumes_after_a_nested_proof_closes():
     text = ("::: {#thm-a}\nIt holds.\n\n::: proof\nBecause $x$.\n:::\n\n"
             "Also it works, so done.\n:::\n")
-    assert scan(text) == [(4, "nested", "proof"), (8, "statement", "so")]
+    assert scan(text) == [(4, "nested", "thm-a"), (8, "statement", "so")]
 
 
 def test_a_sibling_proof_div_is_not_a_statement():
@@ -404,6 +404,65 @@ def test_main_ignores_a_statement_line_the_diff_did_not_add(tmp_path, monkeypatc
     git("add", "-A")
     _main_env(monkeypatch, repo, CPS_FAIL="true")
     assert cps.main() == 0
+
+
+APART = "::: {#thm-a}\nIt holds.\n:::\n\n::: proof\nBy cases.\n:::\n"
+NESTED = "::: {#thm-a}\nIt holds.\n\n::: proof\nBy cases.\n:::\n:::\n"
+
+
+def _run_after(tmp_path, monkeypatch, capsys, before, after):
+    """main()'s exit code and output for a branch that turns files ``before`` into ``after``."""
+    repo, git = _repo(tmp_path)
+    for name, text in before.items():
+        (repo / name).write_text(text)
+    git("add", "-A")
+    git("commit", "-q", "-m", "before")
+    for name in before:
+        (repo / name).unlink()
+    for name, text in after.items():
+        (repo / name).write_text(text)
+    git("add", "-A")
+    _main_env(monkeypatch, repo)
+    return cps.main(), capsys.readouterr().out
+
+
+@pytest.mark.parametrize("after, line", [
+    (NESTED, 4),                       # the closing fence moved past the proof
+    (APART.replace(":::\n", "", 1), 4),  # the closing fence was deleted
+])
+def test_main_flags_a_nesting_made_without_an_added_line(tmp_path, monkeypatch, capsys, after, line):
+    code, out = _run_after(tmp_path, monkeypatch, capsys, {"a.qmd": APART}, {"a.qmd": after})
+    assert code == 1
+    assert f"::error file=a.qmd,line={line}::Close the theorem" in out
+
+
+def test_main_flags_a_nesting_that_moves_into_another_file(tmp_path, monkeypatch, capsys):
+    code, out = _run_after(tmp_path, monkeypatch, capsys,
+                           {"old.qmd": NESTED + "Old text.\n" * 9, "new.qmd": "Intro.\n"},
+                           {"old.qmd": "Old text.\n" * 9, "new.qmd": "Intro.\n" + NESTED})
+    assert code == 1
+    assert "::error file=new.qmd,line=5::" in out
+
+
+@pytest.mark.parametrize("before, after", [
+    # Only another line goes: the nesting was there before.
+    ({"a.qmd": "Intro.\n" + NESTED}, {"a.qmd": NESTED}),
+    # A rename, with and without a deleted line.
+    ({"a.qmd": NESTED}, {"b.qmd": NESTED}),
+    ({"a.qmd": "Intro.\n" + NESTED}, {"b.qmd": NESTED}),
+])
+def test_main_passes_a_nesting_the_base_already_had(tmp_path, monkeypatch, capsys, before, after):
+    code, out = _run_after(tmp_path, monkeypatch, capsys, before, after)
+    assert code == 0, out
+
+
+def test_main_reports_only_the_new_one_of_two_nestings(tmp_path, monkeypatch, capsys):
+    other = NESTED.replace("thm-a", "thm-b")
+    code, out = _run_after(tmp_path, monkeypatch, capsys,
+                           {"a.qmd": other + APART}, {"a.qmd": other + NESTED})
+    assert code == 1
+    assert out.count("::error") == 1
+    assert "line=11::" in out
 
 
 def test_main_without_base_skips_under_its_own_name(tmp_path, monkeypatch, capsys):
