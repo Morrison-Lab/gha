@@ -1,0 +1,137 @@
+# check-one-function-per-file: allow-multiple
+"""Tests for merge_sync_prs.py, against canned API answers."""
+
+import base64
+import json
+import sys
+import urllib.error
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import merge_sync_prs as msp  # noqa: E402
+
+NOW = datetime(2026, 12, 29, 4, 0, tzinfo=timezone.utc)
+REPO = "Morrison-Lab/mds"
+SHA = "a" * 40
+VERDICT_RUN = {"name": "review / require-clean-verdict", "status": "completed", "conclusion": "success"}
+BUILD_RUN = {"name": "build / build", "status": "completed", "conclusion": "success"}
+
+
+def a_commit(author="github-actions[bot]", message="chore: sync vendored fragments from o/r", minutes=60):
+    date = (NOW - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"sha": SHA, "author": {"login": author}, "commit": {"message": message, "committer": {"date": date}}}
+
+
+def a_pull(ref="automated/sync-site-scaffolding", repo=REPO, labels=()):
+    head = {"ref": ref, "sha": SHA, "repo": {"full_name": repo} if repo else None}
+    return {"number": 7, "head": head, "labels": [{"name": name} for name in labels]}
+
+
+def answers(commits=None, files=("offwhite.scss",), listed=("offwhite.scss",), runs=(VERDICT_RUN, BUILD_RUN), total=None):
+    """A fetch() that answers as GitHub does for one pull request."""
+    changed = [f if isinstance(f, dict) else {"filename": f, "status": "modified"} for f in files]
+    manifest = {"files": [{"path": path} for path in listed]}
+
+    def fetch(url):
+        if "/commits?" in url:
+            return commits or [a_commit()]
+        if "/files?" in url:
+            return changed
+        if "/contents/" in url:
+            assert url.endswith(f"?ref={SHA}")
+            return {"content": base64.b64encode(json.dumps(manifest).encode()).decode()}
+        assert "/check-runs?" in url, url
+        return {"check_runs": list(runs) if url.endswith("&page=1") else [], "total_count": len(runs) if total is None else total}
+
+    return fetch
+
+
+def test_a_ready_sync_may_merge():
+    assert msp.hold_reason(REPO, a_pull(), NOW, answers()) == ""
+
+
+@pytest.mark.parametrize("pull, given, reason", [
+    (a_pull(labels=["hold-sync"]), {}, "carries the `hold-sync` label"),
+    (a_pull(ref="other"), {}, "not the site's own sync branch"),
+    (a_pull(repo="someone/mds"), {}, "not the site's own sync branch"),
+    (a_pull(repo=None), {}, "not the site's own sync branch"),
+    (a_pull(), {"commits": [a_commit(), a_commit(author="d-morrison")]}, "is not the sync's own"),
+    (a_pull(), {"commits": [a_commit(message="Fix the theme")]}, "is not the sync's own"),
+    (a_pull(), {"commits": [a_commit(minutes=5)]}, "under 15 minutes old"),
+    (a_pull(), {"files": ["offwhite.scss", "index.qmd"]}, "does not list index.qmd"),
+    (a_pull(), {"files": [".github/workflows/x.yml"], "listed": [".github/workflows/x.yml"]}, "changes the workflow"),
+    (a_pull(), {"runs": [BUILD_RUN]}, "no clean review"),
+    (a_pull(), {"runs": [BUILD_RUN, VERDICT_RUN | {"conclusion": "skipped"}]}, "no clean review"),
+    (a_pull(), {"runs": [VERDICT_RUN, BUILD_RUN | {"conclusion": "failure"}]}, "build / build is failure"),
+    (a_pull(), {"runs": [VERDICT_RUN, BUILD_RUN | {"status": "queued", "conclusion": None}]}, "build / build is queued"),
+    (a_pull(), {"total": 5}, "read 2 of 5 check runs"),
+])
+def test_holds(pull, given, reason):
+    assert reason in msp.hold_reason(REPO, pull, NOW, answers(**given))
+
+
+def test_a_file_the_sync_deleted_does_not_hold_it():
+    gone = {"filename": "_extensions/o/e/old.lua", "status": "removed"}
+    assert msp.hold_reason(REPO, a_pull(), NOW, answers(files=[gone, msp.MANIFEST])) == ""
+
+
+@pytest.fixture
+def run(monkeypatch, tmp_path, capsys):
+    """Run main() over two pull requests, one ready and one held; return its output and the merges."""
+    merges = []
+
+    def fake_request(url, token, method="GET", body=None):
+        assert token == "secret"
+        if method == "PUT":
+            merges.append((url, body))
+            return {"merged": True}
+        if "/search/issues" in url:
+            return {"items": [{"repository_url": f"{msp.API}/repos/{REPO}", "number": n} for n in (7, 8)], "total_count": 2}
+        return a_pull(labels=["hold-sync"] if url.endswith("/8") else [])
+
+    monkeypatch.setattr(msp, "request", fake_request)
+    monkeypatch.setattr(msp, "hold_reason", lambda repo, pull, now, fetch: "it waits" if pull["labels"] else "")
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+
+    def go(*args):
+        monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py", *args])
+        assert msp.main() == 0
+        return capsys.readouterr().out, merges
+
+    return go
+
+
+def test_main_merges_only_the_ready_one_at_the_judged_commit(run):
+    out, merges = run()
+    assert merges == [(f"{msp.API}/repos/{REPO}/pulls/7/merge", {"merge_method": "squash", "sha": SHA})]
+    assert f"- {REPO}#7: merged." in out and f"- {REPO}#8: held, because it waits." in out
+
+
+def test_a_dry_run_merges_nothing(run):
+    out, merges = run("--dry-run")
+    assert not merges and f"- {REPO}#7: would merge." in out
+
+
+def test_no_token_is_an_error(monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
+    assert msp.main() == 1
+    assert "GITHUB_TOKEN is not set" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("code, held", [(405, True), (409, True), (403, False)])
+def test_a_refused_merge_is_a_hold_and_another_error_is_raised(monkeypatch, code, held):
+    def refuse(*args):
+        raise urllib.error.HTTPError("u", code, "no", {}, BytesIO(b'{"message": "Head branch was modified"}'))
+
+    monkeypatch.setattr(msp, "request", refuse)
+    if held:
+        assert "Head branch was modified" in msp.merge(REPO, a_pull(), "t")
+    else:
+        with pytest.raises(urllib.error.HTTPError):
+            msp.merge(REPO, a_pull(), "t")

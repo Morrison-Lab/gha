@@ -5162,6 +5162,10 @@ jobs:
           python3 -m pip install --quiet pytest==9.1.1 pyyaml
           python3 -m pytest .github/workflows/scripts/tests/test_decide_auto_slide.py -q
 
+      - name: Run sync pull request merge tests
+        shell: bash
+        run: python3 -m pytest .github/workflows/scripts/tests/test_merge_sync_prs.py -q
+
       # claude-code-review.yml is exempt from the v2 comparison because it
       # reinstates checks: read as a breaking change for @v3 (gha#833).
       # cleanup-pr-previews.yml is exempt from the v2 comparison because it
