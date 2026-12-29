@@ -77,7 +77,7 @@ is exempt from the other reasons.
 The check also points out a `#def-` div that displays no equation at all
 (Ezra, 2026-12-08, gha#2346).
 The rule is psw's
-["State technical definitions and results in both prose and a display equation"](https://morrison-lab.github.io/psw/chapters/defining-terms.html#guidelines-for-defining-terms).
+["State technical definitions and results in both prose and a display equation"](https://morrison-lab.github.io/psw/chapters/defining-terms.html#state-definitions-in-prose-and-an-equation).
 
 Writers: state the definition in a sentence,
 then as a display equation with the defined symbol on its left.
