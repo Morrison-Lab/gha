@@ -4,7 +4,8 @@
 #
 # It runs here, not in each site, so a site needs no workflow for it.
 # merge_sync_prs.py says which pull requests qualify. To stop one from merging,
-# give it the `hold-sync` label. One held for over a day is listed in a gha issue
+# give it the `hold-sync` label. Any other one still held a day after it opened is
+# listed in a gha issue
 # titled "Sync pull requests that have waited over a day to merge" (gha#3207).
 name: Merge sync pull requests
 

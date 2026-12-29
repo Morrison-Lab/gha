@@ -228,7 +228,7 @@ def test_a_refused_merge_is_a_hold_and_another_error_is_raised(monkeypatch, code
             msp.merge(REPO, a_pull(), "t")
 
 
-@pytest.mark.parametrize("body, reason", [(b'{"message": "API rate limit exceeded"}', "API rate limit exceeded"), (b"<html>", "Forbidden")])
+@pytest.mark.parametrize("body, reason", [(b'{"message": "API rate limit exceeded"}', "API rate limit exceeded"), (b"<html>", "Forbidden"), (b"[]", "Forbidden")])
 def test_a_refusal_names_the_address_and_the_reason(body, reason):
     error = urllib.error.HTTPError("https://api.github.com/x", 403, "Forbidden", {}, BytesIO(body))
     assert msp.explain(error) == f"GitHub answered 403 to https://api.github.com/x: {reason}"

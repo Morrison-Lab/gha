@@ -126,7 +126,7 @@ def explain(error: Exception) -> str:
         return f"of an error: `{error!r}`"
     try:
         reason = json.load(error).get("message", error.reason)
-    except ValueError:
+    except Exception:  # noqa: BLE001 - the answer's text can fail to arrive too; its status still says enough
         reason = error.reason
     return f"GitHub answered {error.code} to {error.url}: {reason}"
 
