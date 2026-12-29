@@ -21,6 +21,9 @@ A slide's height is measured from the top of the slide to the bottom of its
 lowest block, in the deck's own pixels, and compared with the deck's
 configured `height` (700 in the lab's Quarto sites).
 Speaker notes are not counted.
+Neither is the reference list that Quarto generates (`div#refs`),
+because an author cannot put a slide break inside it
+([gha#3194](https://github.com/Morrison-Lab/gha/issues/3194)).
 
 The check also reports how far a formula, table, image, or code block
 runs past the slide's right edge

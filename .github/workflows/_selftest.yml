@@ -4204,10 +4204,12 @@ jobs:
           fi
           echo "The static engine caught the broken formula and passed the good ones."
   # check-slide-overflow is new, so it is exercised through the local
-  # composite until the v3 slide. The fixture has one deck with a slide taller
-  # than the frame, one with eight slides whose content runs past an edge, one
-  # that fits, and one tall page that is not a deck. A blocking run must report
-  # those nine slides, with the pixels listed in wide-expected.txt, and a run
+  # composite until the v3 slide. The fixture has one deck with two slides
+  # taller than the frame and one whose only tall block is the generated
+  # reference list, which must not be reported (gha#3194), one deck with eight
+  # slides whose content runs past an edge, one that fits, and one tall page
+  # that is not a deck. A blocking run must report
+  # those ten slides, with the pixels listed in wide-expected.txt, and a run
   # with the fixture as its own baseline must pass, which proves the baseline
   # input arrives. A deck whose formulas are never typeset, or whose MathJax
   # queue never finishes, must fail as not measured, and one with some formulas
@@ -4239,6 +4241,13 @@ jobs:
           set -euo pipefail
           jq -r '.findings[] | select(.kind == "width") | "\(.title) \(.pastRight)"' \
             "$RUNNER_TEMP/slide-overflow.json" | diff _ci-slide-fixture/wide-expected.txt -
+      - name: Assert the reference list was left out of the heights
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '[.findings[] | select(.kind == "height")]
+            | (map(.title) == ["Too long", "Reading and references"]) and all(.height < 1100)' \
+            "$RUNNER_TEMP/slide-overflow.json"
       - name: Check a deck whose formulas are never typeset (expect failure)
         id: check-untypeset
         continue-on-error: true
@@ -4270,8 +4279,8 @@ jobs:
           UNTYPESET: ${{ steps.check-untypeset.outcome }}
         run: |
           set -euo pipefail
-          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "9" ]; then
-            echo "::error::check-slide-overflow should have reported the one tall slide and the eight wide slides (outcome=$OUTCOME, count=$COUNT)"
+          if [ "$OUTCOME" != "failure" ] || [ "$COUNT" != "10" ]; then
+            echo "::error::check-slide-overflow should have reported the two tall slides and the eight wide slides (outcome=$OUTCOME, count=$COUNT)"
             exit 1
           fi
           if [ "$UNTYPESET" != "failure" ]; then
@@ -4282,7 +4291,7 @@ jobs:
             echo "::error::check-slide-overflow should have passed with the fixture as its own baseline (outcome=$BASELINE)"
             exit 1
           fi
-          echo "check-slide-overflow reported the tall slide and the eight wide slides and passed against the baseline."
+          echo "check-slide-overflow reported the two tall slides and the eight wide slides and passed against the baseline."
   # check-pdf-margins is new, so it is exercised through the local composite
   # until the v3 slide. The fixture has one handout that fits its page and one
   # with a line that the right edge cuts off. A blocking run must report exactly
