@@ -40,6 +40,10 @@
 - **gha merges the sites' sync pull requests itself**, once their checks and review pass
   ([`merge-sync-prs.yml`](../.github/workflows/merge-sync-prs.yml)).
   The job runs when gha's selftest finishes on `main`, and on a schedule that GitHub often starts hours late.
+  It lists a pull request it has held for over a day in one gha issue,
+  because a held one shows only in the summary of a green run
+  ([gha#3207](https://github.com/Morrison-Lab/gha/issues/3207)).
+  A red run would turn `main` red.
   A workflow in each site would have needed one more pull request per site,
   and GitHub's own auto-merge waits only for required checks, which several sites do not have.
   The job knows the sync's commits by their author and message, which git does not prove.

@@ -4,7 +4,8 @@
 #
 # It runs here, not in each site, so a site needs no workflow for it.
 # merge_sync_prs.py says which pull requests qualify. To stop one from merging,
-# give it the `hold-sync` label.
+# give it the `hold-sync` label. One held for over a day is listed in a gha issue
+# titled "Sync pull requests that have waited over a day to merge" (gha#3207).
 name: Merge sync pull requests
 
 on:
@@ -38,6 +39,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
+      issues: write
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -48,6 +50,8 @@ jobs:
         env:
           # The built-in token reaches only this repository.
           GITHUB_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
+          # Opens the issue as the Actions bot, so that Ezra is notified of it.
+          ISSUE_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
         # DRY_RUN is empty or one fixed word, so it may split.
         run: python3 .github/workflows/scripts/merge_sync_prs.py $DRY_RUN

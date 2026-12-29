@@ -26,9 +26,9 @@ def a_commit(author="github-actions[bot]", message="chore: sync vendored fragmen
     return {"sha": SHA, "author": {"login": author}, "commit": {"message": message, "committer": {"date": date}}}
 
 
-def a_pull(ref="automated/sync-site-scaffolding", repo=REPO, labels=()):
+def a_pull(ref="automated/sync-site-scaffolding", repo=REPO, labels=(), opened="2026-12-29T03:00:00Z"):
     head = {"ref": ref, "sha": SHA, "repo": {"full_name": repo} if repo else None}
-    return {"number": 7, "head": head, "labels": [{"name": name} for name in labels]}
+    return {"number": 7, "head": head, "labels": [{"name": name} for name in labels], "created_at": opened}
 
 
 def answers(commits=None, files=("offwhite.scss",), listed=("offwhite.scss",), runs=(VERDICT_RUN, BUILD_RUN), total=None):
@@ -79,12 +79,31 @@ def test_a_file_the_sync_deleted_does_not_hold_it():
     assert msp.hold_reason(REPO, a_pull(), NOW, answers(files=[gone, msp.MANIFEST])) == ""
 
 
+@pytest.mark.parametrize("opened, labels, stuck", [
+    ("2026-12-28T04:00:00Z", [], True),
+    ("2026-12-28T04:00:01Z", [], False),
+    ("2026-12-20T04:00:00Z", ["hold-sync"], False),
+    ("2026-12-20T04:00:00Z", ["other"], True),
+])
+def test_a_held_pull_request_is_stuck_a_day_after_it_opened(opened, labels, stuck):
+    assert msp.is_stuck(a_pull(opened=opened, labels=labels), NOW) is stuck
+
+
 @pytest.fixture
 def run(monkeypatch, tmp_path, capsys):
-    """Run main() over two pull requests, one ready and one held; return its output and the merges."""
-    merges = []
+    """Run main() over three pull requests: 7 is ready, 8 has the hold label, and 9 is held.
+
+    Return its output, the merges, and the requests that change a gha issue.
+    """
+    merges, issue_calls = [], []
 
     def fake_request(url, token, method="GET", body=None):
+        if "/repos/Morrison-Lab/gha/issues" in url:
+            assert token == "built-in"
+            if method == "GET":
+                return []
+            issue_calls.append((method, url, body))
+            return {}
         assert token == "secret"
         if method == "PUT":
             merges.append((url, body))
@@ -93,39 +112,55 @@ def run(monkeypatch, tmp_path, capsys):
             return [{"full_name": REPO, "archived": False}, {"full_name": "Morrison-Lab/old", "archived": True}]
         if "/pulls?" in url:
             assert url == f"{msp.API}/repos/{REPO}/pulls?state=open&head=Morrison-Lab:{msp.BRANCH}"
-            return [{"number": 7}, {"number": 8}]
-        return a_pull(labels=["hold-sync"] if url.endswith("/8") else [])
+            return [{"number": 7}, {"number": 8}, {"number": 9}]
+        labels = {"8": ["hold-sync"], "9": ["it waits"]}.get(url[-1], [])
+        return a_pull(labels=labels, opened="2026-12-01T03:00:00Z")
 
     monkeypatch.setattr(msp, "request", fake_request)
     monkeypatch.setattr(msp, "hold_reason", lambda repo, pull, now, fetch: "it waits" if pull["labels"] else "")
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    monkeypatch.setenv("ISSUE_TOKEN", "built-in")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
 
     def go(*args):
         monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py", *args])
         assert msp.main() == 0
-        return capsys.readouterr().out, merges
+        return capsys.readouterr().out, merges, issue_calls
 
     return go
 
 
 def test_main_merges_only_the_ready_one_at_the_judged_commit(run):
-    out, merges = run()
+    out, merges, _ = run()
     assert merges == [(f"{msp.API}/repos/{REPO}/pulls/7/merge", {"merge_method": "squash", "sha": SHA})]
     assert f"- {REPO}#7: merged." in out and f"- {REPO}#8: held, because it waits." in out
 
 
-def test_a_dry_run_merges_nothing(run):
-    out, merges = run("--dry-run")
-    assert "2 open sync pull request(s) in 1 repositories." in out
+def test_main_lists_only_the_held_one_without_the_label_in_the_issue(run):
+    out, _, issue_calls = run()
+    [(method, url, body)] = issue_calls
+    assert (method, url) == ("POST", f"{msp.API}/repos/Morrison-Lab/gha/issues")
+    assert f"- {REPO}#9, open since 2026-12-01 03:00 UTC: it waits." in body["body"]
+    assert f"{REPO}#7" not in body["body"] and f"{REPO}#8" not in body["body"]
+    assert "Opened an issue that lists 1 held pull request(s)." in out
+
+
+def test_a_dry_run_merges_nothing_and_leaves_the_issue_alone(run, monkeypatch):
+    monkeypatch.delenv("ISSUE_TOKEN")
+    out, merges, issue_calls = run("--dry-run")
+    assert "3 open sync pull request(s) in 1 repositories." in out
+    assert not issue_calls and "1 pull request(s) held for over 24 hours." in out
     assert not merges and f"- {REPO}#7: would merge." in out
 
 
-def test_no_token_is_an_error(monkeypatch, capsys):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+@pytest.mark.parametrize("missing", ["GITHUB_TOKEN", "ISSUE_TOKEN"])
+def test_no_token_is_an_error(monkeypatch, capsys, missing):
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    monkeypatch.setenv("ISSUE_TOKEN", "built-in")
+    monkeypatch.delenv(missing)
     monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
     assert msp.main() == 1
-    assert "GITHUB_TOKEN is not set" in capsys.readouterr().out
+    assert f"{missing} is not set" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("code, held", [(405, True), (409, True), (403, False)])

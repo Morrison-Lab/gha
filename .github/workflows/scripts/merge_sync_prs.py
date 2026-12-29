@@ -22,10 +22,15 @@ A pull request merges only when all of these hold:
 
 Anything else is a hold, printed with its reason, and the pull request waits for
 the next run or a person. Only a failed request to GitHub fails the run.
+A pull request still held STUCK_HOURS after it opened is listed in one gha issue
+(held_prs_issue.py), unless it carries the `hold-sync` label.
 
 Usage::
 
-    GITHUB_TOKEN=... merge_sync_prs.py [--dry-run]
+    GITHUB_TOKEN=... ISSUE_TOKEN=... merge_sync_prs.py [--dry-run]
+
+`GITHUB_TOKEN` merges in the sites. `ISSUE_TOKEN` is gha's built-in token: an
+issue opened with a person's own token would not notify that person.
 """
 
 from __future__ import annotations
@@ -44,9 +49,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_slide_readiness as readiness  # noqa: E402
+import held_prs_issue  # noqa: E402
 
 API = "https://api.github.com"
 ORG = "Morrison-Lab"
+ISSUES_REPO = f"{ORG}/gha"
 BRANCH = "automated/sync-site-scaffolding"
 MANIFEST = ".github/site-scaffolding.json"
 SYNC_AUTHOR = "github-actions[bot]"
@@ -54,6 +61,7 @@ SYNC_MESSAGE = "chore: sync vendored fragments from "
 VERDICT = "require-clean-verdict"
 HOLD_LABEL = "hold-sync"
 SETTLE_MINUTES = 15
+STUCK_HOURS = 24
 # What GitHub answers when it is busy, or limits an account for a short while.
 PASSING = {403, 429, 500, 502, 503, 504}
 WAITS = (20, 60)
@@ -156,16 +164,33 @@ def unready_checks(repo: str, sha: str, fetch: Fetch) -> str:
     return ""
 
 
+def is_labeled_hold(pull: dict) -> bool:
+    return any(label["name"] == HOLD_LABEL for label in pull["labels"])
+
+
+def timestamp(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def is_stuck(pull: dict, now: datetime) -> bool:
+    """Whether a held pull request has waited so long that a person should hear of it.
+
+    It counts from the opening, not the newest commit: the sync pushes to an open
+    pull request again, and would start the clock over each time.
+    """
+    return not is_labeled_hold(pull) and now - timestamp(pull["created_at"]) >= timedelta(hours=STUCK_HOURS)
+
+
 def hold_reason(repo: str, pull: dict, now: datetime, fetch: Fetch) -> str:
     """Why this pull request may not merge now, or '' when it may."""
     base = f"{API}/repos/{repo}"
     sha = pull["head"]["sha"]
-    if any(label["name"] == HOLD_LABEL for label in pull["labels"]):
+    if is_labeled_hold(pull):
         return f"it carries the `{HOLD_LABEL}` label"
     commits = all_pages(f"{base}/pulls/{pull['number']}/commits", fetch)
     if reason := not_a_sync(repo, pull, commits):
         return reason
-    pushed = datetime.fromisoformat(commits[-1]["commit"]["committer"]["date"].replace("Z", "+00:00"))
+    pushed = timestamp(commits[-1]["commit"]["committer"]["date"])
     if now - pushed < timedelta(minutes=SETTLE_MINUTES):
         return f"its newest commit is under {SETTLE_MINUTES} minutes old"
     content = fetch(f"{base}/contents/{MANIFEST}?ref={sha}")
@@ -187,6 +212,19 @@ def merge(repo: str, pull: dict, token: str) -> str:
     return ""
 
 
+def report_stuck(stuck: dict[str, str], token: str, dry_run: bool) -> str:
+    """Bring gha's issue about stuck pull requests up to date, and say what was done."""
+    if dry_run:
+        return f"{len(stuck)} pull request(s) held for over {STUCK_HOURS} hours. A dry run leaves the issue alone."
+    base = f"{API}/repos/{ISSUES_REPO}"
+
+    def send(method: str, path: str, body: dict) -> object:
+        return request(f"{base}/{path}", token, method, body)
+
+    open_issues = all_pages(f"{base}/issues", lambda url: read(url, token))
+    return held_prs_issue.update(stuck, open_issues, send)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true", help="say what would merge, and merge nothing")
@@ -195,19 +233,29 @@ def main() -> int:
     if not token:
         print("::error::GITHUB_TOKEN is not set. It needs write access to the sites.")
         return 1
+    issue_token = os.environ.get("ISSUE_TOKEN", "")
+    if not (issue_token or dry_run):
+        print("::error::ISSUE_TOKEN is not set. It needs write access to gha's issues.")
+        return 1
 
     def fetch(url: str) -> object:
         return read(url, token)
 
     pulls, searched = sync_pull_requests(fetch)
     lines = [f"{len(pulls)} open sync pull request(s) in {searched} repositories."]
+    stuck = {}
+    now = datetime.now(timezone.utc)
     for repo, number in pulls:
         pull = fetch(f"{API}/repos/{repo}/pulls/{number}")
-        reason = hold_reason(repo, pull, datetime.now(timezone.utc), fetch)  # type: ignore[arg-type]
+        reason = hold_reason(repo, pull, now, fetch)  # type: ignore[arg-type]
         if not reason and not dry_run:
             reason = merge(repo, pull, token)  # type: ignore[arg-type]
+        if reason and is_stuck(pull, now):  # type: ignore[arg-type]
+            opened = timestamp(pull["created_at"])  # type: ignore[index]
+            stuck[held_prs_issue.entry(f"{repo}#{number}", opened)] = reason
         done = "would merge" if dry_run else "merged"
         lines.append(f"- {repo}#{number}: " + (f"held, because {reason}." if reason else f"{done}."))
+    lines.append(f"- {report_stuck(stuck, issue_token, dry_run)}")
     # Plain lines, not ::notice::, since a hold is the usual state while checks run.
     print("\n".join(lines))
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
