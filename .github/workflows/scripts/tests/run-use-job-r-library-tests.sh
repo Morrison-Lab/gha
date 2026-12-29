@@ -13,7 +13,7 @@ environ="$tmp/temp/job.Renviron"
 # Runs the script without the caller's R settings, plus any NAME=value given.
 use_library() {
   : >"$tmp/env"
-  env -u R_LIBS -u R_LIBS_USER -u R_ENVIRON_USER HOME="$tmp/home" \
+  env -u R_LIBS -u R_LIBS_USER -u R_LIB_FOR_PAK -u R_ENVIRON_USER HOME="$tmp/home" \
     RUNNER_TEMP="$tmp/temp" GITHUB_ENV="$tmp/env" "$@" \
     bash "$root/scripts/use-job-r-library.sh" "$tmp/project"
 }
@@ -22,7 +22,8 @@ fail() { echo "FAIL: $1"; exit 1; }
 # No Renviron at all.
 use_library
 [ -d "$library" ] || fail "no library"
-for line in "R_LIBS=$library" "R_LIBS_USER=$library" "R_ENVIRON_USER=$environ"; do
+# setup-r-dependencies installs pak into R_LIB_FOR_PAK (gha#3110).
+for line in "R_LIBS=$library" "R_LIBS_USER=$library" "R_LIB_FOR_PAK=$library" "R_ENVIRON_USER=$environ"; do
   grep -qxF "$line" "$tmp/env" || fail "$line not exported"
 done
 
@@ -30,7 +31,7 @@ done
 printf 'FOO=home\nR_LIBS=%s\nR_LIBS_USER=%s' "$tmp/shared" "$tmp/shared" >"$tmp/home/.Renviron"
 use_library
 grep -qx 'FOO=home' "$environ" || fail "the home file's settings were lost"
-[ "$(tail -n 2 "$environ")" = "R_LIBS=$library"$'\n'"R_LIBS_USER=$library" ] || fail "the job's library is not last"
+[ "$(tail -n 3 "$environ")" = "R_LIBS=$library"$'\n'"R_LIBS_USER=$library"$'\n'"R_LIB_FOR_PAK=$library" ] || fail "the job's library is not last"
 [ "$(stat -c %a "$environ")" = 600 ] || fail "others can read the copy"
 if command -v Rscript >/dev/null 2>&1; then
   seen="$(env R_ENVIRON_USER="$environ" Rscript -e 'cat(.libPaths()[1], Sys.getenv("FOO"))')"

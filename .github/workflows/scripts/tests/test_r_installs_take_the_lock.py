@@ -115,6 +115,32 @@ def test_setup_r_dependencies_has_a_library_of_its_own(steps):
         terms(step) <= met for step in before if "/setup-r@" in step.get("uses", ""))
 
 
+RENV = [(name, steps) for name, steps in LISTS
+        if any("/setup-renv@" in step.get("uses", "") for step in steps)]
+
+
+@pytest.mark.parametrize("steps", [steps for _, steps in RENV], ids=[name for name, _ in RENV])
+def test_renv_is_installed_under_the_lock_before_setup_renv(steps):
+    """setup-renv runs install.packages("renv") without the lock, so a step installs it first (gha#3110).
+
+    On a runner that skips setup-r the user library is shared. The step runs
+    whenever setup-renv does, unless setup-r ran under the same condition.
+    """
+    at = next(i for i, step in enumerate(steps) if "/setup-renv@" in step.get("uses", ""))
+    before = steps[:at]
+    met = terms(steps[at]) | NOT_ON_A_SHARED_LIBRARY
+    locked = [step for step in before if LOCK in step.get("run", "")
+              and 'install.packages("renv")' in step.get("run", "")]
+    assert any(terms(step) <= met for step in locked) or any(
+        terms(step) <= met for step in before if "/setup-r@" in step.get("uses", ""))
+
+
+def test_the_job_library_holds_pak():
+    """setup-r-dependencies installs pak into R_LIB_FOR_PAK, the site library unless set (gha#3110)."""
+    script = (ROOT / "scripts/use-job-r-library.sh").read_text(encoding="utf-8")
+    assert '"R_LIB_FOR_PAK=$library"' in script
+
+
 def test_the_lint_job_leaves_the_shared_library_alone_when_the_runner_has_r():
     """The step that sets the library runs whenever setup-r-dependencies does and setup-r does not."""
     steps = dict(LISTS)["lint-changed-lines/action.yml"]
