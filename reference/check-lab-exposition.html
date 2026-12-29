@@ -1783,7 +1783,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, blocking check that flags expository content added to a lab page. A lab applies what the exposition pages teach, and introduces no new definitions or results (Ezra, 2026-11-19; psw’s rule <a href="https://morrison-lab.github.io/psw/chapters/teaching.html#keep-expository-content-out-of-labs">Keep expository content out of labs</a>).</p>
+<p>Diff-scoped, blocking check that flags expository content added to a lab page. A lab applies what the exposition pages teach, and introduces no new definitions or results (Ezra, 2026-11-19; psw’s rule <a href="https://morrison-lab.github.io/psw/chapters/teaching-code.html#keep-expository-content-out-of-labs">Keep expository content out of labs</a>).</p>
 <p>A lab page is a tracked file that the <code>pages</code> pathspecs match (default <code>*-lab.qmd</code>). Its content is the page and every file it pulls in through <code>{{&lt; include &gt;}}</code>, followed transitively. An include target resolves against the lab page’s directory, as Quarto resolves nested includes, and then against the including file’s directory. An escaped include (<code>{{&lt; include ... &gt;}}</code>) is not followed, because Quarto does not expand it.</p>
 <p>Within a lab page’s content, the check flags:</p>
 <ul>
