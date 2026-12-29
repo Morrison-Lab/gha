@@ -58,7 +58,9 @@ on:
           gha#600), on a silent hang (gha#2573), on a rate limit that keeps
           the attempt silent for a minute (gha#2804), and on a usage limit when
           a fallback model is left to try (gha#2642); auth and other
-          failures are never retried. An attempt that ends at a usage limit, or
+          failures are never retried. A clean review of a long diff whose
+          session was summarized is followed by the next fallback model
+          (gha#3183). An attempt that ends at a usage limit, or
           on a model the provider dropped, reviews nothing and is not counted
           (gha#2953); each such model is tried only once.
         type: string
@@ -73,7 +75,9 @@ on:
       opencode-fallback-model:
         description: >-
           Models to move to, in order and separated by spaces, after an
-          attempt that hung or hit a limit (gha#2642, gha#2699, gha#2804); the
+          attempt that hung, hit a limit (gha#2642, gha#2699, gha#2804), or
+          gave a clean review of a long diff after its session was summarized
+          (gha#3183); the
           last one is kept once reached. opencode-attempts does
           not count an attempt that ends at a usage limit. An OpenCode Go subscription covers
           the first default, and the second is free and does not count
@@ -771,6 +775,14 @@ jobs:
             fi
           done
           stall_notes=''
+          # The same model again would only repeat a limit or a summary.
+          drop_current_model() {
+            local candidate untried=()
+            for candidate in "${fallbacks[@]}"; do
+              [[ "$candidate" == "$model" ]] || untried+=("$candidate")
+            done
+            fallbacks=("${untried[@]}")
+          }
           {
             # Deliberately no plain `exit` in here: {} is not a subshell,
             # so an exit would terminate the step shell outright and
@@ -837,8 +849,6 @@ jobs:
                 rc=124
                 only_limits=false
                 stall_notes+="OpenCode attempt $attempt/$total was not started: under a minute of the job's $JOB_MINUTES minutes was left (gha#2873)."$'\n'
-                { printf '%s' "$stall_notes"; cat review-error.log 2>/dev/null || true; } > review-error.tmp
-                mv review-error.tmp review-error.log
                 break
               fi
               run_limit=$(( left < 1500 ? left : 1500 ))
@@ -977,24 +987,41 @@ jobs:
                   # Neither clears within a run, so the same model again
                   # would only repeat it.
                   spent=true
-                  untried=()
-                  for candidate in "${fallbacks[@]}"; do
-                    [[ "$candidate" == "$model" ]] || untried+=("$candidate")
-                  done
-                  fallbacks=("${untried[@]}")
+                  drop_current_model
                   if [[ "${#fallbacks[@]}" -eq 0 ]]; then
                     stall_notes+=$'No fallback model is left to try.\n'
                   fi
                 fi
-                # First, because the failure comment cuts a long log's end.
-                { printf '%s' "$stall_notes"; cat review-error.log; } > review-error.tmp
-                mv review-error.tmp review-error.log
                 if [[ "$spent" == true && "${#fallbacks[@]}" -eq 0 ]]; then
                   break
                 fi
               fi
               if [[ "$spent" != true ]]; then
                 only_limits=false
+              fi
+              # A session that fills the model's input is replaced by a
+              # summary, and a long diff with it (gha#2558). The log does not
+              # say whether the verdict came first, so a clean review is
+              # refused either way. A diff that fits in one read is exempt:
+              # one read brings it back. The next model may take the whole
+              # session, so a review that would be refused moves on to it
+              # (gha#3183). One that asks for changes counts, so it stands,
+              # even when it also quotes the prompt's "CLEAN" example.
+              if [[ "$rc" -eq 0 && "${attach[1]}" != "$DIFF_FILE" ]] &&
+                 grep -rqs 'agent=compaction' "$log_dir"; then
+                drop_current_model
+                if [[ "$attempt" -lt "$total" && "${#fallbacks[@]}" -gt 0 ]] &&
+                   grep -Eq '"verdict"[[:space:]]*:[[:space:]]*"CLEAN"' review-output.md &&
+                   ! grep -Eq '"verdict"[[:space:]]*:[[:space:]]*"NOT_CLEAN"' review-output.md; then
+                  note="OpenCode attempt $attempt/$total ($model) gave a clean review, which does not count because its session was summarized; trying ${fallbacks[0]}."
+                  echo "$note"
+                  stall_notes+="$note"$'\n'
+                  attempt=$((attempt + 1))
+                  model="${fallbacks[0]}"
+                  fallbacks=("${fallbacks[@]:1}")
+                  continue
+                fi
+                echo "summarized=1" >> "$GITHUB_OUTPUT"
               fi
               if [[ "$rc" -eq 0 ]] || [[ "$attempt" -ge "$total" ]]; then
                 break
@@ -1032,13 +1059,12 @@ jobs:
               echo "::warning::OpenCode attempt $((attempt - 1))/$total died with finish_reason: network_error (known Zen gateway drop, gha#600); retrying."
               sleep "${RETRY_SLEEP_SECONDS:-20}"
             done
-            # A session that fills the model's input is replaced by a summary,
-            # and a long diff with it (gha#2558). The log does not say whether
-            # the verdict came first, so a clean one is refused either way. A
-            # diff that fits in one read is exempt: one read brings it back.
-            if [[ "${attach[1]}" != "$DIFF_FILE" ]] &&
-               grep -rqs 'agent=compaction' "$log_dir"; then
-              echo "summarized=1" >> "$GITHUB_OUTPUT"
+            # Added once, after the loop, whose tests read only the last
+            # attempt's own stderr. They go first, because the failure
+            # comment cuts a long log's end.
+            if [[ "$rc" -ne 0 && -n "$stall_notes" ]]; then
+              { printf '%s' "$stall_notes"; cat review-error.log 2>/dev/null || true; } > review-error.tmp
+              mv review-error.tmp review-error.log
             fi
             fi
           } || rc=$?

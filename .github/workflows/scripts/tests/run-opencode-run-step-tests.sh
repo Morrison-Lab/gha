@@ -117,6 +117,11 @@ case "$kind" in
         # Far longer than any stall window here: on a slow runner a 4 s hang
         # ended by itself before the watchdog looked.
         sleep "${HANG_SECONDS:-20}"; exit 1 ;;
+  # A hang whose log names a network error, which the notes then quote.
+  hangnet) printf '> plan * model\n' >&2
+        mkdir -p "$XDG_DATA_HOME/opencode/log"
+        echo 'level=ERROR message="stream error" small=false agent=plan error.error="Provider finish_reason: network_error"' > "$XDG_DATA_HOME/opencode/log/run.log"
+        sleep 20; exit 1 ;;
   # gha#2734: a hang that ignores SIGTERM.
   stubborn) printf '> plan * model\n' >&2
         trap '' TERM; echo "$$" > "$state.pid"; exec sleep 40 ;;
@@ -159,6 +164,12 @@ case "$kind" in
   compacts) mkdir -p "$XDG_DATA_HOME/opencode/log"
          echo 'level=INFO message=stream agent=compaction' > "$XDG_DATA_HOME/opencode/log/run.log"
          printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
+  # gha#3183: the same, with the verdict in the review's data block.
+  compactsclean|compactschanges) mkdir -p "$XDG_DATA_HOME/opencode/log"
+         echo 'level=INFO message=stream agent=compaction' > "$XDG_DATA_HOME/opencode/log/run.log"
+         verdict=CLEAN; [ "$kind" = compactsclean ] || verdict=NOT_CLEAN
+         echo 'The prompt asks for "verdict": "CLEAN" or a list of findings.'
+         printf '# review\n\n### Verdict\nx\n<!-- review-data:\n{\n  "verdict": "%s"\n}\n-->\n' "$verdict"; exit 0 ;;
   compactsnet) mkdir -p "$XDG_DATA_HOME/opencode/log"
          echo 'level=INFO message=stream agent=compaction' > "$XDG_DATA_HOME/opencode/log/run.log"
          echo "Error: Provider finish_reason: network_error" >&2; exit 1 ;;
@@ -298,6 +309,73 @@ if ! grep -qx 'summarized=1' "$tmp/gho-compacts.txt" ||
   exit 1
 fi
 echo "pass [summarized]"
+
+# gha#3183: a clean review of a long diff whose session was summarized does not
+# count, so the next model reads the diff, never the same model again. A diff
+# that fits in one read is exempt.
+long_diff() { DIFF="$tmp/input/pr.diff" run_scenario "$@"; }
+printf 'compactsclean\nok\n' | tee "$tmp"/s-compacts-{next,once,one}.tsv > /dev/null
+FALLBACK='m fb1 fb2' long_diff compacts-next 3 "$tmp/s-compacts-next.tsv"
+assert_outputs compacts-next 0 2
+if [[ "$(cat "$tmp/s-compacts-next.tsv.models")" != $'m\nfb1' ]] ||
+   ! grep -qx 'model=fb1' "$tmp/gho-compacts-next.txt" ||
+   grep -q '^summarized=' "$tmp/gho-compacts-next.txt"; then
+  echo "FAIL [compacts-next]: want m, then fb1, and no summarized output" >&2
+  exit 1
+fi
+echo "pass [compacts-next]"
+FALLBACK='fb1' run_scenario compacts-one 3 "$tmp/s-compacts-one.tsv"
+assert_outputs compacts-one 0 1
+
+# With no attempt or no other model left, the review is reported as summarized,
+# and so is one that asks for changes, which the next model must not replace.
+FALLBACK='fb1' long_diff compacts-once 1 "$tmp/s-compacts-once.tsv"
+assert_outputs compacts-once 0 1
+printf 'compactsclean\ncompactsclean\nok\n' > "$tmp/s-compacts-all.tsv"
+FALLBACK='fb1' long_diff compacts-all 3 "$tmp/s-compacts-all.tsv"
+assert_outputs compacts-all 0 2
+printf 'compactschanges\nok\n' > "$tmp/s-compacts-changes.tsv"
+printf 'compacts\nok\n' > "$tmp/s-compacts-nodata.tsv"
+FALLBACK='fb1' long_diff compacts-changes 3 "$tmp/s-compacts-changes.tsv"
+assert_outputs compacts-changes 0 1
+# A review with no data block is refused for that, so it does not move on.
+FALLBACK='fb1' long_diff compacts-nodata 3 "$tmp/s-compacts-nodata.tsv"
+assert_outputs compacts-nodata 0 1
+for name in compacts-{once,all,changes,nodata}; do
+  if [[ "$(grep -cx 'summarized=1' "$tmp/gho-$name.txt")" != 1 ]]; then
+    echo "FAIL [$name]: want summarized=1 once" >&2
+    exit 1
+  fi
+done
+echo "pass [compacts-stands]"
+
+# When the next model fails, the run fails with that model's own error, and a
+# usage limit is not waived, since the first model did review.
+printf 'compactsclean\nauth\n' > "$tmp/s-compacts-auth.tsv"
+FALLBACK='fb1' long_diff compacts-auth 3 "$tmp/s-compacts-auth.tsv"
+assert_outputs compacts-auth 1 2
+printf 'compactsclean\nlimit\n' > "$tmp/s-compacts-limit.tsv"
+FALLBACK='fb1' STALL=30 long_diff compacts-limit 3 "$tmp/s-compacts-limit.tsv"
+assert_outputs compacts-limit 124 2
+if ! grep -q '401 Unauthorized' "$(cat "$tmp/work-compacts-auth.txt")/review-error.log" ||
+   ! grep -qx 'limited=false' "$tmp/gho-compacts-limit.txt" ||
+   ! grep -q '(m) gave a clean review, which does not count' "$(cat "$tmp/work-compacts-auth.txt")/review-error.log" ||
+   ! grep -q '(m) gave a clean review, which does not count' "$(cat "$tmp/work-compacts-limit.txt")/review-error.log"; then
+  echo "FAIL [compacts-then-failure]: want the note on the first model, the later error, and no waiver" >&2
+  exit 1
+fi
+echo "pass [compacts-then-failure]"
+
+# The notes quote the first attempt's network error. It must not make the
+# second attempt's auth failure look like one, and they appear once.
+printf 'hangnet\nauth\nok\n' > "$tmp/s-notes.tsv"
+STALL=2 run_scenario notes 3 "$tmp/s-notes.tsv"
+assert_outputs notes 1 2
+if [[ "$(grep -c 'hung with no output' "$(cat "$tmp/work-notes.txt")/review-error.log")" != 1 ]]; then
+  echo "FAIL [notes]: want the first attempt's note once" >&2
+  exit 1
+fi
+echo "pass [notes]"
 
 # gha#2933: a failed download of the installer is tried again. When every try
 # fails, or the installer installs nothing, the review fails once, and the
