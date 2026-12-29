@@ -19,6 +19,9 @@
   and a bold name followed by its condition ("is **perfect** if ...").
   `rule-in-commentary` flags a sentence that opens with "A", "An", "Any", or "Every" and gives a truth condition:
   "... is ... when ..., and ... otherwise", or "... is ... exactly when ...".
+  It reads examples and remarks only (gha#3164):
+  the notes ask for a rule in an exercise and derive it in the solution, before the definition or result that states it,
+  and the check cannot tell such an exercise from one that leaves the rule with no block of its own.
   `term-in-result` flags a new term in a theorem, lemma, corollary, or proposition,
   which may state a rule or name itself ("the **handshake lemma**") but may not introduce a term.
   The opt-out comment inside the div exempts the whole div, because a paragraph can wrap.
