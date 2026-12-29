@@ -22,5 +22,5 @@
   On 2026-12-29, over the whole of seven sites, all 20 `\genentd` suggestions on lads were matrix entries on a page that names $D$,
   and all 21 on rme were event counts on a page that does not.
   For the other three macros the rule removed 64 of 266 suggestions.
-  About half of the 64 were real entries, on a page that names no matrix or in a file included from one that does.
+  About half of the 64 were real entries, on a page that never names the matrix.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow: <reason> -->`) first.
