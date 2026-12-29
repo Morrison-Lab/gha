@@ -3042,3 +3042,84 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-link-citations || true
           rm -rf _ci-link-citations
+  # check-synced-files is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-synced-files@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly. The unit
+  # tests cover edits, deletions, moves and the skips; the calls below prove
+  # action.yml wires each input.
+  synced-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-synced-files unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest check-synced-files/tests/ -v
+      # The recorded hash is that of an empty file, so the copy departs from it.
+      - name: Stage a copy that departs from its record
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-synced-files
+          echo 'edited by hand' > _ci-synced-files/copy.txt
+          printf '{"files": [{"path": "%s", "sha256": "%s", "source_url": "%s"}]}\n' \
+            '_ci-synced-files/copy.txt' \
+            'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' \
+            'https://github.com/Morrison-Lab/qwt' \
+            > _ci-synced-files/manifest.json
+          git add -f _ci-synced-files
+      - name: Check the edited copy, expecting a failure
+        id: synced-files-expected-failure
+        continue-on-error: true
+        uses: ./check-synced-files
+        with:
+          base-ref: HEAD
+          manifest: _ci-synced-files/manifest.json
+      - name: Assert that call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.synced-files-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-synced-files to fail on an edited copy, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-synced-files failed on the edited copy, as expected."
+      # Each of these must pass over the same copy, so each proves its input
+      # reached the script: were it dropped, the call would fail.
+      - name: Check again with fail off
+        uses: ./check-synced-files
+        with:
+          base-ref: HEAD
+          manifest: _ci-synced-files/manifest.json
+          fail: 'false'
+      - name: Check again with the copy under paths-ignore
+        uses: ./check-synced-files
+        with:
+          base-ref: HEAD
+          manifest: _ci-synced-files/manifest.json
+          paths-ignore: '_ci-synced-files/**'
+      - name: Check again with no base, expecting a skip
+        uses: ./check-synced-files
+        with:
+          base-ref: ''
+          manifest: _ci-synced-files/manifest.json
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-synced-files || true
+          rm -rf _ci-synced-files

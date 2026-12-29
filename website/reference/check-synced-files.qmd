@@ -1,0 +1,89 @@
+---
+title: "check-synced-files.yml"
+---
+
+Check that fails when a pull request edits a file
+that the shared-file sync copied into the repository.
+[`vendor-shared-files`](https://github.com/Morrison-Lab/gha/blob/main/vendor-shared-files/action.yml)
+copies shared files, such as a theme picker or a Quarto extension,
+from their home repositories into each site.
+An edit to one site's copy reaches no other site,
+and the next sync overwrites it.
+The failure names the source file to edit instead.
+
+## Comparison with the sync's record
+
+The sync writes a manifest, `.github/site-scaffolding.json`,
+that records the sha256 of each copy.
+The check compares a copy with its record,
+so a sync's own pull request passes:
+it updates the copy and the record together.
+
+- A copy whose bytes differ from its record fails.
+- A copy that is deleted or moved fails while the manifest still lists it.
+
+The check trusts the record.
+Reviewers: question a change to the manifest that a sync did not write.
+
+Writers: edit the file in its home repository,
+then run the site's sync workflow, or wait for its next scheduled run.
+To stop sharing a file, delete its manifest entry,
+and take it out of the `dest-files` input of the site's sync workflow.
+
+## Scope of a run
+
+The check compares the copies that the pull request changes,
+or every copy when the pull request changes the manifest.
+With no manifest, it examines nothing,
+so the content-checks bundle can run it in every repository.
+With no `base-ref`, or a merge base git cannot read, the check skips.
+
+## Inputs
+
+::: {#tbl-check-synced-files-inputs}
+
+| Input            | Type    | Default | Description |
+| ---------------- | ------- | ------- | ----------- |
+| `manifest`       | string  | `'.github/site-scaffolding.json'` | Path of the manifest the sync writes. A repository without the file is not checked. |
+| `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns of copies that are not checked. Supports `*`, `?` and recursive `**`. |
+| `fail`           | boolean | `true`  | Fail the workflow when a copy is edited or deleted. |
+| `python-version` | string  | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+The inputs of `check-synced-files.yml`.
+
+:::
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-synced-files.yml in your repo.
+# Fails when a PR edits or deletes a file that the shared-file sync copied in,
+# and names the source to edit instead.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check synced files
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-synced-files.yml@v3
+    # with:
+    #   paths-ignore: 'styles/*.scss'            # copies that may be edited
+    #   fail: false                              # warn instead of block
+```
+
+See
+[`examples/check-synced-files.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-synced-files.yml)
+for the full caller stub.
