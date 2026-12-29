@@ -34,7 +34,7 @@
   in all of psw (694 links) and gha (1553 links).
   Do not replace it with a filter on "File not found" reports, which would not restore the math links.
 
-  It runs once for every file, `.md` and `.html` included, at about 3 ms each:
+  It runs once for every file, not only for Quarto files, at about 3 ms each:
   1500 small HTML files took 5 s instead of 0.1 s.
 
 ## Changing the lychee version
