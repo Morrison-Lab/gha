@@ -32,6 +32,11 @@ This check flags:
 7. A `::: {#def-...}` div that gives one alias twice (`repeated-alias`): "(also
    called the **conditional**)" and, later, "is also called a conditional"
    (gha#3010).
+8. A new term ("is sometimes called *vacuously true*", `term-in-commentary`) or
+   a general rule ("An implication is false when ..., and true otherwise",
+   `rule-in-commentary`) inside an example, exercise, solution, or remark div,
+   and a new term inside a theorem, lemma, corollary, or proposition
+   (`term-in-result`) (gha#3161). See `commentary_rules.py`.
 
 Opt-out directives:
 - Line/block level: `<!-- check-informal-definitions: allow -->` or
@@ -58,6 +63,8 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import commentary_rules  # noqa: E402
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
@@ -840,6 +847,41 @@ def scan_def_div_terms(
     return findings
 
 
+COMMENTARY_ADVICE = {
+    "term-in-commentary": (
+        "An example, exercise, solution, or remark introduces the term '{0}'. Give the "
+        "term its own ::: {{#def-...}} div, and link that definition here."
+    ),
+    "term-in-result": (
+        "A theorem, lemma, corollary, or proposition introduces the term '{0}'. Give the "
+        "term its own ::: {{#def-...}} div before the result, and link it here."
+    ),
+    "rule-in-commentary": (
+        "An example, exercise, solution, or remark states a general rule about '{0}'. "
+        "Move the rule into its own definition or result div, and link it here."
+    ),
+}
+
+
+def scan_commentary_divs(
+    path: Path, lines: Sequence[str], added_lines: Optional[Set[int]] = None
+) -> List[Finding]:
+    """Flag a term or a general rule that the wrong kind of div introduces."""
+    if FILE_OPT_OUT_RE.search("\n".join(lines)):
+        return []
+    return [
+        Finding(
+            file=path,
+            line=line,
+            rule=rule,
+            term=term,
+            message=COMMENTARY_ADVICE[rule].format(term),
+            snippet=lines[line - 1].strip(),
+        )
+        for line, rule, term in commentary_rules.find_commentary_rules(lines, added_lines)
+    ]
+
+
 def _added_line_numbers(diff: str, repo_root: Path) -> Dict[Path, Set[int]]:
     """{repo_root / path: new line numbers} from a ``-U0`` diff, moved ones left out."""
     return {repo_root / rel: lines for rel, lines in diffscope.new_lines(diff).items()}
@@ -1016,6 +1058,7 @@ def main() -> int:
         lines = content.splitlines()
         findings = scan_file_lines(f, lines, added_lines)
         findings.extend(scan_def_div_terms(f, lines, added_lines))
+        findings.extend(scan_commentary_divs(f, lines, added_lines))
         all_findings.extend(findings)
 
     # Report results
@@ -1047,7 +1090,8 @@ def main() -> int:
                 mdf.write(
                     "Some technical concepts appear to be defined in running prose "
                     "rather than inside formal Quarto definition divs (`::: {#def-...}`), "
-                    "or a definition div defines more than one term. "
+                    "or a definition div defines more than one term, "
+                    "or an example or remark introduces a term or a general rule. "
                     "Every technical concept defined in content repositories must have its own formal "
                     "`::: {#def-...}` div with a worked example, and each div defines one term.\n\n"
                 )

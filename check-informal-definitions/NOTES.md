@@ -13,6 +13,18 @@
 - `check-informal-definitions/` (Python, stdlib only) takes its git, diff, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
   It still lists files with its own `git ls-files`, because that runs in the `path` directory rather than the current one.
 
+- `commentary_rules.py` holds the two rules for examples, exercises, solutions, and remarks (gha#3161).
+  `scan_file_lines` skips every theorem-type div, so until then nothing read those blocks.
+  `term-in-commentary` flags an emphasized name after "called", "known as", or "termed", unless the name is a link,
+  and a bold name followed by its condition ("is **perfect** if ...").
+  `rule-in-commentary` flags a sentence that opens with "A", "An", "Any", or "Every" and gives a truth condition:
+  "... is ... when ..., and ... otherwise", or "... is ... exactly when ...".
+  `term-in-result` flags a new term in a theorem, lemma, corollary, or proposition,
+  which may state a rule or name itself ("the **handshake lemma**") but may not introduce a term.
+  The opt-out comment inside the div exempts the whole div, because a paragraph can wrap.
+  The rules recognize these wordings only, so a rule phrased another way still depends on the reviewer.
+  Measured 2026-12-28 over whole trees: 5 findings in mcs, 4 in dsc (one in a theorem), 3 in acc, and none in ifp, csci201, or psw.
+
 ## Tests
 
 `check-informal-definitions/tests/test_check_informal_definitions.py` is a pytest
