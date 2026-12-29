@@ -1045,6 +1045,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      # Nodes that every cluster job stays off (gha#2312).
+      CONDOR_EXCLUDE_NODES: ${{ vars.CI_CLUSTER_EXCLUDE_NODES }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

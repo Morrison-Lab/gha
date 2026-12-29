@@ -292,6 +292,7 @@ which run in the R-package image named by `CI_CLUSTER_RPKG_IMAGE` and `CI_CLUSTE
 To keep every cluster job off a node where jobs start and then hang,
 put the node's full name, such as `c-0-0.cluster.cs.wwu.edu`, in the organization variable `CI_CLUSTER_EXCLUDE_NODES`.
 Separate several names with spaces or commas.
+Each organization needs its own copy, because a workflow reads the variables of the repository that calls it.
 A repository's own variable of that name replaces the organization's list
 ([#2312](https://github.com/Morrison-Lab/gha/issues/2312)).
 A workflow that calls the `condor-batch` or `student-copy-render` action itself sets `CONDOR_EXCLUDE_NODES` in its job's `env:`.
