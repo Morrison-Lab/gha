@@ -77,6 +77,7 @@ run LYCHEE_VERSION=9.9.9 INSTALL_LYCHEE_ARCH=riscv64
 check "other architecture exits 3" 3 "$?"
 
 # 5. The real pins file has a digest for the default version on each architecture.
+# shellcheck disable=SC2016  # The pattern is the literal text of the script.
 default="$(sed -n 's/^version="${LYCHEE_VERSION:-\(.*\)}"$/\1/p' "$script")"
 for arch in x86_64 aarch64; do
   check "real pin for ${default:?no default version found} $arch" 1 \
