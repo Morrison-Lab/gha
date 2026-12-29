@@ -95,6 +95,16 @@ for (path in deps) {
   path_pkgs <- remotes::local_package_deps(path, dependencies = NA)
   deps_pkgs <- c(deps_pkgs, path_pkgs)
 }
+# One download that fails takes every package that needs it along, and
+# install.packages() only warns, so try the missing ones again (gha#3220).
+# Posit's mirror comes first: when two repositories hold the same version, R
+# takes it from the first, and the usual one has just failed.
+again <- Filter(missing_pkg, unique(c(cran, deps_pkgs)))
+if (length(again) > 0L) {
+  message("Trying again: ", paste(again, collapse = ", "))
+  retry_repos <- c(POSIT = "https://packagemanager.posit.co/cran/latest", getOption("repos"))
+  utils::install.packages(again, lib = lib, repos = retry_repos)
+}
 for (repo in github_repos) {
   message("Installing ", repo, " from GitHub")
   remotes::install_github(repo, upgrade = "never", lib = lib)

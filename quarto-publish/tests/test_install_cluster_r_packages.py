@@ -22,12 +22,13 @@ if shutil.which("Rscript") is None and os.environ.get("REQUIRE_RSCRIPT") == "1":
 pytestmark = pytest.mark.skipif(shutil.which("Rscript") is None, reason="needs Rscript")
 
 
-def run(tmp_path, specs):
+def run(tmp_path, specs, env=None):
     spec_file = tmp_path / "r-packages.txt"
     spec_file.write_text(specs)
     return subprocess.run(
         ["Rscript", str(SCRIPT), str(tmp_path / "lib"), str(spec_file)],
         capture_output=True, text=True, check=False,
+        env={**os.environ, **(env or {})},
     )
 
 
@@ -118,6 +119,25 @@ def test_a_cran_package_that_cannot_be_installed_fails(tmp_path):
     result = run(tmp_path, "any::gha2011nosuchpkg\n")
     assert result.returncode != 0
     assert "could not install gha2011nosuchpkg" in result.stderr
+
+
+# Reaches Posit's mirror. The first repository lists the package but lacks its
+# file, as CRAN's did when a render failed on `desc` (araomm, 2026-12-29).
+def test_a_failed_download_is_tried_again(tmp_path):
+    contrib = tmp_path / "repo" / "src" / "contrib"
+    contrib.mkdir(parents=True)
+    (contrib / "PACKAGES").write_text("Package: praise\nVersion: 1.0.0\n")
+    profile = tmp_path / "Rprofile"
+    profile.write_text(f'options(repos = c(CRAN = "file://{tmp_path}/repo"))\n')
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    result = run(tmp_path, "any::praise\n", {
+        "R_PROFILE_USER": str(profile), "R_LIBS": str(empty),
+        "R_LIBS_USER": str(empty), "R_LIBS_SITE": str(empty),
+    })
+    assert result.returncode == 0, result.stderr
+    assert "Trying again: praise" in result.stderr
+    assert (tmp_path / "lib" / "praise" / "DESCRIPTION").exists()
 
 
 def test_a_version_that_cannot_be_installed_fails(tmp_path):
