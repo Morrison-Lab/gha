@@ -3,6 +3,7 @@ r"""Unit tests for check-proof-statements.
 Covers the hidden-proof rule (wrapper forms, includes, the touched-file scope),
 the nested-proof rule,
 the statement-reasoning rule (what counts, what passes, the proof boundary),
+the page-wide notation rule,
 masking, the allow comment, main()'s exit codes under the CPS_ prefix, and the
 defaults the action, the reusable workflow and the script must agree on. The
 diff model is the shared engine in check-write-idiom, which has its own tests.
@@ -326,6 +327,71 @@ def test_messages_name_the_fix_and_the_source():
     statement = cps.format_message(cps.Finding(1, "statement", "so"))
     assert "Show every proof on slides" in proof and "psw#426" in proof
     assert '"so"' in statement and "proof" in statement and "psw#426" in statement
+
+
+# -- notation for the whole page inside a proof --------------------------------
+
+# The proof of `lem-joint-prob-same-var` in Morrison-Lab/rme, as it stood
+# from rme#1263 (2026-10-12) to rme#2050 (gha#3182).
+RME_NOTATION = """\
+::: {#lem-joint-prob-same-var}
+It holds.
+:::
+
+::: proof
+In this chapter, the comma notation $\\p(A, B)$ means the joint probability $\\Pr(A \\cap B)$.
+:::
+"""
+
+
+def test_rme_notation_in_a_proof_is_flagged():
+    assert scan(RME_NOTATION) == [(6, "notation", "in this chapter")]
+
+
+@pytest.mark.parametrize("line", [
+    "Throughout this section, $\\mu$ is the mean.",
+    "On this page, $n$ is the number of patients.",
+    "For the rest of this chapter, let $x$ be positive.",
+    "In the rest of the page, $x$ is positive.",
+    "From here on, $x$ is positive.",
+    "The comma notation $\\p(A, B)$ means the joint probability.",
+])
+def test_page_wide_notation_is_flagged(line):
+    assert [h[1] for h in scan(f"::: proof\n{line}\n:::\n")] == ["notation"]
+
+
+@pytest.mark.parametrize("line", [
+    "Let $n$ be the number of patients.",
+    "In this proof, $n$ is the number of patients.",
+    "and take either sign $\\pm$ throughout.",
+    "In the notation of @def-element, every $x$ is in $A$.",
+    "In the notation of Rudin, $f$ denotes the map.",
+    "By the argument in the section on limits, $x$ is positive.",
+    "The claim follows as shown in the notes of @lem-b.",
+    "Denote the mean by $\\mu$.",
+    "The set $S$ lists $x$ in [roster notation](#def-roster-notation).",
+    "See the [means](on-this-page.qmd#in-this-chapter).",
+    "$\\text{in this chapter}$",
+])
+def test_notation_for_the_proof_alone_passes(line):
+    assert scan(f"::: proof\n{line}\n:::\n") == []
+
+
+def test_page_wide_notation_outside_a_proof_passes():
+    line = "In this chapter, $\\mu$ is the mean."
+    assert scan(f"{line}\n\n::: {{#thm-a}}\n{line}\n:::\n") == []
+
+
+def test_page_wide_notation_is_limited_to_added_lines():
+    assert scan(RME_NOTATION, keep={2}) == []
+    assert scan(RME_NOTATION, keep={6}) == [(6, "notation", "in this chapter")]
+
+
+def test_notation_message_names_the_fix_and_the_source():
+    message = cps.format_message(cps.Finding(6, "notation", "in this chapter"))
+    assert "before the result" in message
+    assert "in this chapter" in message
+    assert "gha#3182" in message
 
 
 # -- main(): the shared engine under this check's prefix and wording ---------

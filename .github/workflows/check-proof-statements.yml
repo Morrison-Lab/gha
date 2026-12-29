@@ -33,8 +33,8 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow when a hidden or nested proof or reasoning in a theorem
-          statement is found (else non-blocking).
+          Fail the workflow when a hidden or nested proof, reasoning in a theorem
+          statement, or page-wide notation in a proof is found (else non-blocking).
           Defaults to true (Ezra, 2026-11-04; gha#1471).
           Set false for warning annotations only.
         type: boolean
