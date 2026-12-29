@@ -69,6 +69,32 @@ def test_a_longer_name_does_not_hide_a_later_match():
     assert len(found("https://%s-fork and https://%s" % (REPO_URL, REPO_URL))) == 1
 
 
+OTHER = "Acme-Lab/old-name"
+
+
+@pytest.mark.parametrize("line", [
+    "  repo-url: https://github.com/" + OTHER,
+    "  repo-url: https://github.com/" + OTHER + ".git",
+    '  repo-url: "https://github.com/' + OTHER + '/"',
+    "  site-url: https://Acme-Lab.github.io/old-name/",
+    "  site-url: &site-url https://Acme-Lab.github.io/old-name",
+])
+def test_an_address_of_another_repository_is_found(line):
+    assert cti.other_repository(line, "Acme-Lab/my-site") == OTHER
+    assert cti.other_repository(line, OTHER.lower()) == ""
+
+
+@pytest.mark.parametrize("line", [
+    "  site-url: https://example.org/old-name/",
+    "  site-url: https://acme-lab.github.io/",
+    "  site-url: https://acme-lab.github.io",
+    "  href: https://github.com/" + OTHER,
+    "  repo-url: https://github.com/" + OTHER + "  # check-template-identity: allow: the pages edit that one",
+])
+def test_an_address_that_is_not_compared(line):
+    assert cti.other_repository(line, "Acme-Lab/my-site") == ""
+
+
 def run_main(tmp_path, files, **env):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     for name, text in files.items():
@@ -89,6 +115,13 @@ def test_main_fails_on_a_stale_value_and_names_its_line(tmp_path):
     assert result.returncode == 1
     assert "::error file=_quarto.yml,line=2," in result.stdout
     assert "examined 1 file(s), 1 finding(s)" in result.stdout
+
+
+def test_main_fails_on_the_old_name_of_a_renamed_repository(tmp_path):
+    text = "website:\n  site-url: https://acme-lab.github.io/old-name/\n"
+    result = run_main(tmp_path, {"_quarto-website.yml": text})
+    assert result.returncode == 1
+    assert "line=2,title=Template identity::names the repository 'acme-lab/old-name'" in result.stdout
 
 
 def test_main_warns_only_when_fail_is_false(tmp_path):

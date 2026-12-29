@@ -3,7 +3,8 @@ description: >-
   Fails a repository made from a template while its config files still hold
   the template's own identity: its repository URL
   (github.com/<owner>/<name>), its Pages URL (<owner>.github.io/<name>), or
-  a listed literal such as the template's title (gha#2154, qwt#207). Passes
+  a listed literal such as the template's title (gha#2154, qwt#207), or
+  while site-url or repo-url names another repository. Passes
   with a notice in the template itself. Reads the named tracked files whole,
   with no diff scope, and stops with an error when none of them exists.
   Blocking by default.
