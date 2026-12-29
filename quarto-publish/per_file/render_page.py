@@ -2,6 +2,7 @@
 import subprocess
 import time
 
+from per_file.joined_llms_txt import joined_llms_txt
 from per_file.kept_frozen_page import kept_frozen_page
 
 
@@ -17,7 +18,7 @@ def render_page(project, output_dir, rel, formats, quiet=False):
         if not quiet:
             print(header, end="", flush=True)
         started = time.monotonic()
-        with kept_frozen_page(project, rel, fmt):
+        with kept_frozen_page(project, rel, fmt), joined_llms_txt(project, output_dir, fmt):
             done = subprocess.run(
                 ["quarto", "render", rel, "--to", fmt, "--output-dir", output_dir],
                 cwd=project, check=False, text=True, errors="replace",
