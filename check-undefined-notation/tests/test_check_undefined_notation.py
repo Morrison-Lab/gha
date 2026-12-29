@@ -515,6 +515,42 @@ def test_macros_ignore_file(uses_macros, tmp_path):
     assert result.returncode == 0, result.stdout
 
 
+@pytest.fixture
+def recolored(tmp_path):
+    """A branch that recolors the one definition that opens with a color."""
+    work = tmp_path / "work"
+    work.mkdir()
+    git(work, "init", "-q", "-b", "main")
+    git(work, "config", "user.name", "t")
+    git(work, "config", "user.email", "t@example.invalid")  # phi-allow
+    (work / "defs.qmd").write_text("$$\n\\blue{x_0} \\eqdef 1\n$$\n$$\n\\Nat \\eqdef 2\n$$\n")
+    (work / "uses.qmd").write_text("Here $\\blue{y}$ is shared.\nHere $\\Nat$ is used.\n")
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "base")
+    git(work, "switch", "-q", "-c", "topic")
+    (work / "defs.qmd").write_text("$$\n\\teal{x_0} \\eqdef 1\n$$\n$$\n\\Nat \\eqdef 2\n$$\n")
+    git(work, "commit", "-qam", "recolor")
+    return work
+
+
+def test_recoloring_a_definition_removes_no_notation(recolored):
+    result = run(recolored, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 0, result.stdout
+
+
+def test_macros_ignore_file_applies_to_removals(recolored, tmp_path):
+    (recolored / "defs.qmd").write_text("$$\n\\teal{x_0} \\eqdef 1\n$$\n")
+    git(recolored, "commit", "-qam", "drop the other definition")
+    result = run(recolored, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "the macro \\Nat" in result.stdout
+    ignore = tmp_path / "ignore.txt"
+    ignore.write_text("\\Nat\n")
+    result = run(recolored, {"CUN_BASE_REF": "main",
+                             "CUN_MACROS_IGNORE_FILE": str(ignore)})
+    assert result.returncode == 0, result.stdout
+
+
 def test_missing_intro_dir_is_an_error(uses_macros, tmp_path):
     result = run(uses_macros, {"CUN_BASE_REF": "main",
                                "CUN_INTRO_DIRS": str(tmp_path / "nowhere")})

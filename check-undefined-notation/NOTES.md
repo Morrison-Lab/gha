@@ -12,6 +12,8 @@
   Introductions are read from the whole tree, and uses only from added lines.
   The exception is a diff that removes the last introduction of a form, or of a semantic macro that opens a definition (`\Nat \eqdef ...`) or a math span in a notation div or page: every remaining use is then reported, added or not (Morrison-Lab/mcs#448, gha#2569).
   Only the base versions of the files the diff touches are read for this, since every other file is the same at both ends, and TeX's own commands (`TEX_COMMANDS`) are never tracked.
+  The macros in `layout-macros.txt` and in the caller's `macros-ignore-file` are not tracked either.
+  Before that, recoloring `\blue{\ecuhaz_0(t)} \eqdef ...` as `\teal{...}` in Morrison-Lab/rme reported 31 other uses of `\blue` as undefined.
   The head is read with a looser rule (a "denotes" sentence, every macro in a notation div), so a rewording can only hide a removal; an update step such as `\vx \eqdef \vx - g` introduces nothing.
   Measured 2026-12-11 with `whole-tree: true`: 5 uses in pds (the motivating ones) and none in lds, mds, sds, mcs, rme, or psw, so it blocks by default (`fail: true`).
   A mode that treats every semantic macro as a form found 50 macros with no introduction in pds.

@@ -195,7 +195,7 @@ Every run prints how many lines and files it examined.
 | `forms-file`     | string  | `''`    | Path to a CSV of extra forms, with the columns `id`, `pattern`, and `name`. A row whose id matches a bundled form replaces it. |
 | `notation-files` | string  | `'notation* [!_]*notation* _notation* _sec-notation*'` | Space-separated base-name globs of notation pages. |
 | `notation-from`  | string  | `''`    | Space-separated `owner/repo` names of prerequisite sites. Each is cloned shallowly, and what its pages introduce counts as introduced here. A private repository needs the `WORKFLOW_TOKEN` secret. |
-| `macros`         | boolean | `false` | Also report every semantic macro used in math that no file here and no `notation-from` site introduces. A macro and its applied `f` form count as one notation, and the layout macros in `layout-macros.txt` are never reported. |
+| `macros`         | boolean | `false` | Also report every semantic macro used in math that no file here and no `notation-from` site introduces. A macro and its applied `f` form count as one notation, and the layout and color macros in `layout-macros.txt` are never reported. |
 | `macros-ignore-file` | string | `''` | Path to a file of more macros that name no notation, one per line. |
 | `fail`           | boolean | `true`  | Fail the workflow when undefined notation is found. Set `false` to warn only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |

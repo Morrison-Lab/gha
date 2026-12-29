@@ -551,7 +551,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         # Judged by the same leading-macro rule as at the base, over the whole
         # tree, since a macro may now be introduced in a file the diff moved it to.
         # A prerequisite site that introduces the macro still introduces it.
-        removed_macros = set(base_macros) - site.macros
+        # A layout macro names no notation, so its removal takes nothing away.
+        removed_macros = set(base_macros) - site.macros - set(macros_ignore or ())
         for rel in files_in_scope:
             if not removed_macros:
                 break
