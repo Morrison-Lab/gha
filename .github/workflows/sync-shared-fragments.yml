@@ -107,9 +107,12 @@ jobs:
           # An org-level WORKFLOW_TOKEN is visible to every repo, but it may be
           # expired or lack access to this one. Use it only if it can read this
           # repository; otherwise fall back to the built-in token (gha#1807).
+          # Retry first: GitHub also answers 403 for a short while after many
+          # requests, and a pull request pushed with the built-in token gets no
+          # checks until a person approves them.
           use=false
           if [ -n "$WORKFLOW_TOKEN" ]; then
-            if curl -fsS -o /dev/null -H "Authorization: Bearer ${WORKFLOW_TOKEN}" "${GITHUB_API_URL}/repos/${REPO}"; then
+            if curl -fsS --retry 4 --retry-delay 15 --retry-all-errors -o /dev/null -H "Authorization: Bearer ${WORKFLOW_TOKEN}" "${GITHUB_API_URL}/repos/${REPO}"; then
               use=true
             else
               echo "::warning::WORKFLOW_TOKEN cannot read ${REPO}; falling back to the built-in github.token."
