@@ -18,6 +18,8 @@
   link.springer.com answered 404 for every address on 2026-12-29.
   A host that never had a home page looks the same,
   so a dead link there blocks only the pull request that adds it.
+  The request goes to a host that lychee has just asked for the link itself,
+  so it reaches nothing that a link in a pull request could not reach already.
 
 ## Quarto files
 

@@ -549,7 +549,7 @@ def main() -> int:
         ):
             why = (" (the host's certificate is not trusted, so the link is unverified, "
                    "not known dead; not failing the check)")
-        elif _status_code(entry) == 404:
+        elif _status_code(entry) == 404:  # only site_is_down() demotes a 404
             why = (" (host is down, its home page is a 404 too, on a link this change "
                    "does not add; not failing the check)")
         elif _status_code(entry) is not None:
