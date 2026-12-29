@@ -30,7 +30,7 @@ in code, math, and comments too, and no relative link.
 A relative link in an included file starts from the page that includes the file,
 which lychee does not know,
 so use [`check-quarto-links.yml`](check-quarto-links.qmd) for relative links.
-This check also skips a link to an anchor in a Quarto file,
+In a link to an anchor in a Quarto file, `check-links.yml` checks only the file,
 even when the config sets `include_fragments`.
 `check-quarto-links.yml` checks those anchors when `check-fragments` is `true`.
 A directory in `lychee-args` includes its `.qmd` files.
