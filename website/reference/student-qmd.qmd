@@ -66,7 +66,8 @@ For each source, three steps, each able to fail the job:
    a link to a label that no lab site has, or that several others have,
    or a reference to another lab site in any form but
    `[text](@mcs:def-truth-table)` on one line of the text
-   (not in an attribute value such as a callout's `title`, nor in a cell option such as `fig-cap`).
+   (not in an attribute value such as a callout's `title`,
+   nor in a cell option such as `fig-cap`).
 
    Write answers with `:::` div syntax, not raw HTML.
    Pandoc reads `<div class="sol">` as the same div as `::: {.sol}`,
