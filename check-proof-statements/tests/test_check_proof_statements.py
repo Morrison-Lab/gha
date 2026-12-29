@@ -329,8 +329,6 @@ def test_messages_name_the_fix_and_the_source():
     assert '"so"' in statement and "proof" in statement and "psw#426" in statement
 
 
-# -- main(): the shared engine under this check's prefix and wording ---------
-
 # -- notation for the whole page inside a proof --------------------------------
 
 # The proof of `lem-joint-prob-same-var` in Morrison-Lab/rme, as it stood
@@ -354,6 +352,7 @@ def test_rme_notation_in_a_proof_is_flagged():
     "Throughout this section, $\\mu$ is the mean.",
     "On this page, $n$ is the number of patients.",
     "For the rest of this chapter, let $x$ be positive.",
+    "In the rest of the page, $x$ is positive.",
     "From here on, $x$ is positive.",
     "The comma notation $\\p(A, B)$ means the joint probability.",
 ])
@@ -366,6 +365,9 @@ def test_page_wide_notation_is_flagged(line):
     "In this proof, $n$ is the number of patients.",
     "and take either sign $\\pm$ throughout.",
     "In the notation of @def-element, every $x$ is in $A$.",
+    "In the notation of Rudin, $f$ denotes the map.",
+    "By the argument in the section on limits, $x$ is positive.",
+    "The claim follows as shown in the notes of @lem-b.",
     "Denote the mean by $\\mu$.",
     "The set $S$ lists $x$ in [roster notation](#def-roster-notation).",
     "See the [means](on-this-page.qmd#in-this-chapter).",
@@ -391,6 +393,8 @@ def test_notation_message_names_the_fix_and_the_source():
     assert "in this chapter" in message
     assert "gha#3182" in message
 
+
+# -- main(): the shared engine under this check's prefix and wording ---------
 
 def _repo(tmp_path):
     """A git repo with one commit; returns its path and a git runner."""

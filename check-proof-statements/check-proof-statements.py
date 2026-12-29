@@ -89,11 +89,13 @@ REASONING_RE = re.compile(
     r"(?i)\b(?:so(?!\s+that\b|-called\b|\s+far\b)|because|hence|therefore|thus|since"
     r"|without\s+loss\s+of\s+generality|moreover|furthermore)\b")
 # Wording that gives notation a scope wider than the proof that holds it.
+# "in the section on limits" is an ordinary cross-reference, and "in the notation of
+# Rudin, f denotes the map" speaks for the proof alone, so neither form counts.
 PAGE_SCOPE_RE = re.compile(
-    r"(?i)\b(?:in|on|for|throughout)\s+(?:the\s+rest\s+of\s+)?(?:this|these|the)\s+"
+    r"(?i)\b(?:in|on|for|throughout)\s+(?:the\s+rest\s+of\s+the|(?:the\s+rest\s+of\s+)?(?:this|these))\s+"
     r"(?:chapter|section|page|book|course|site|appendix|notes)\b"
     r"|\bfrom\s+(?:here|now)\s+on\b"
-    r"|\bnotation\b[^.]*\b(?:means|denotes|stands\s+for)\b")
+    r"|\bthe\s+(?:[\w-]+\s+){0,2}notation\b(?!\s+of\b)[^.]*\b(?:means|denotes|stands\s+for)\b")
 
 PROOF_MESSAGE = (
     "Show every proof on slides: remove the content-hidden wrapper around this "
