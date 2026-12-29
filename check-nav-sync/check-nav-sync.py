@@ -254,7 +254,8 @@ def compare(menus: List[Entry], sections: List[Entry]) -> Iterator[Finding]:
             names[entry.page].add(entry.also)
     told: Set[Tuple[str, str]] = set()
     has_sections = any(entry.group != TOP_LEVEL for entry in sections)
-    for entry in sections if has_sections else []:
+    named = sections if has_sections else []
+    for entry in named:
         groups = names.get(entry.page, set())
         # A section named by its page shows that page's title, which is not in this file.
         matched = unnumbered(entry.group) in {unnumbered(group) for group in groups}

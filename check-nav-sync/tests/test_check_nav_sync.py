@@ -333,3 +333,19 @@ def test_a_sidebar_with_no_sections_still_needs_the_same_pages_in_order(tmp_path
     assert old in FLAT
     code, out = run(tmp_path, NAVBAR + FLAT.replace(old, new))
     assert code == 1 and message in out and out.count("::error") == 1, out
+
+
+def test_several_sidebars_with_no_sections_are_compared_together(tmp_path):
+    bars = """  sidebar:
+    - title: Sets
+      contents:
+        - chapters/sets.qmd
+        - chapters/maps.qmd
+    - title: Limits
+      contents:
+        - chapters/limits.qmd
+"""
+    code, out = run(tmp_path, NAVBAR + bars)
+    assert code == 0 and "::" not in out, out
+    code, out = run(tmp_path, NAVBAR + bars.replace("        - chapters/maps.qmd\n", ""))
+    assert code == 1 and "chapters/maps.qmd is in the navbar menu 'Sets' but not in the sidebar" in out, out
