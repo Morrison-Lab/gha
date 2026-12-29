@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a proof hidden from the slides or nested in its theorem, and reasoning inside a theorem statement.
+Flag a proof hidden from the slides or nested in its theorem, reasoning inside a theorem statement,
+and page-wide notation defined inside a proof.
 
-Three rules from Ezra (2026-10-29, Morrison-Lab/mds#534 review; Morrison-Lab/psw#426;
-Morrison-Lab/gha#1351; the nested-proof rule is 2026-12-29, Morrison-Lab/gha#3181):
+Four rules from Ezra (2026-10-29, Morrison-Lab/mds#534 review; Morrison-Lab/psw#426;
+Morrison-Lab/gha#1351; the nested-proof and notation rules are 2026-12-29,
+Morrison-Lab/gha#3181 and Morrison-Lab/gha#3182):
 
 - **proof hidden from slides**: a proof inside ``::: {.content-hidden
   when-format="revealjs"}`` (or ``.content-visible unless-format="revealjs"``)
@@ -32,6 +34,12 @@ Morrison-Lab/gha#1351; the nested-proof rule is 2026-12-29, Morrison-Lab/gha#318
   reasoning.
   "so that" and "so-called" pass, and words inside inline or display math,
   code and comments are not read.
+- **page-wide notation in a proof**: a line the pull request adds, inside a proof div,
+  that gives a meaning to more than the proof: "in this chapter", "on this page",
+  "throughout this section", "from here on", or "the ... notation ... means".
+  A reader who skips the folded proof never sees the notation.
+  Notation for the proof alone ("let", "in this proof") passes.
+  The check reads the wording, so a reviewer judges the rest.
 
 The check fails by default (gha#1471: a whole-tree run found every sampled hit real).
 The diff model, Markdown masking (code fences, spans, HTML comments, front
@@ -80,6 +88,12 @@ NON_PROSE_RE = re.compile(
 REASONING_RE = re.compile(
     r"(?i)\b(?:so(?!\s+that\b|-called\b|\s+far\b)|because|hence|therefore|thus|since"
     r"|without\s+loss\s+of\s+generality|moreover|furthermore)\b")
+# Wording that gives notation a scope wider than the proof that holds it.
+PAGE_SCOPE_RE = re.compile(
+    r"(?i)\b(?:in|on|for|throughout)\s+(?:the\s+rest\s+of\s+)?(?:this|these|the)\s+"
+    r"(?:chapter|section|page|book|course|site|appendix|notes)\b"
+    r"|\bfrom\s+(?:here|now)\s+on\b"
+    r"|\bnotation\b[^.]*\b(?:means|denotes|stands\s+for)\b")
 
 PROOF_MESSAGE = (
     "Show every proof on slides: remove the content-hidden wrapper around this "
@@ -90,6 +104,10 @@ NESTED_MESSAGE = (
 STATEMENT_MESSAGE = (
     'A theorem statement gives the result and its hypotheses; move the reasoning '
     'or aside ("{word}") into the proof (Ezra, 2026-10-29, mds#534; psw#426, psw#422).')
+
+NOTATION_MESSAGE = (
+    'A proof uses notation; define notation for the whole page before the result, where a '
+    'reader who skips the proof sees it ("{word}"; Ezra, 2026-12-29, gha#3182).')
 
 
 class Finding(NamedTuple):
@@ -203,7 +221,8 @@ def scan_file(lines: List[str], keep: Optional[Set[int]] = None,
             return []
         for kinds in reversed(stack):
             if "proof" in kinds:
-                return []
+                hit = PAGE_SCOPE_RE.search(NON_PROSE_RE.sub(" ", prose))
+                return [("notation", hit.group(0).lower())] if hit else []
             if "theorem" in kinds:
                 hit = REASONING_RE.search(NON_PROSE_RE.sub(" ", prose))
                 return [("statement", hit.group(0).lower())] if hit else []
@@ -240,14 +259,18 @@ def format_message(finding: Finding) -> str:
         return PROOF_MESSAGE
     if finding.rule == "nested":
         return NESTED_MESSAGE
+    if finding.rule == "notation":
+        return NOTATION_MESSAGE.format(word=finding.phrase)
     return STATEMENT_MESSAGE.format(word=finding.phrase)
 
 
 def main() -> int:
     return engine.main(
         scan=scan_file, prefix="CPS_", name="proof-statements",
-        clean="No hidden or nested proof and no reasoning in a theorem statement found.",
-        summary="hide a proof from slides, nest a proof in its theorem, or put reasoning in a theorem statement.",
+        clean="No hidden or nested proof, no reasoning in a theorem statement, "
+              "and no page-wide notation in a proof found.",
+        summary="hide a proof from slides, nest a proof in its theorem, put reasoning in a "
+                "theorem statement, or define page-wide notation in a proof.",
         format_finding=format_message, default_fail=_DEFAULT_FAIL)
 
 

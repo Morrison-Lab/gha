@@ -2,10 +2,11 @@
 title: "check-proof-statements.yml"
 ---
 
-Diff-scoped, failing-by-default check for three of the lab's proof rules
+Diff-scoped, failing-by-default check for four of the lab's proof rules
 ([psw#426](https://github.com/Morrison-Lab/psw/pull/426),
 [gha#1351](https://github.com/Morrison-Lab/gha/issues/1351),
-[gha#3181](https://github.com/Morrison-Lab/gha/issues/3181)).
+[gha#3181](https://github.com/Morrison-Lab/gha/issues/3181),
+[gha#3182](https://github.com/Morrison-Lab/gha/issues/3182)).
 
 ## Rules
 
@@ -33,6 +34,13 @@ Diff-scoped, failing-by-default check for three of the lab's proof rules
   inside a `#thm-`, `#lem-`, `#cor-` or `#prp-` div, outside the proof the div holds.
   A statement gives the result and its hypotheses; the proof gives the reasoning.
   Heuristic: "so that" and "so-called" pass, and words inside math are not read.
+- **Page-wide notation in a proof.**
+  "In this chapter", "on this page", "throughout this section", "from here on",
+  or "the ... notation ... means" on an added line inside a proof div.
+  A reader who skips the folded proof never sees the notation,
+  so define it before the result.
+  Notation for the proof alone ("let", "in this proof") passes.
+  The check reads only this wording, so a reviewer judges the rest.
 
 The check does not read a code fence or code span, an HTML comment, YAML
 front matter, or a line carrying, or following,
@@ -41,7 +49,7 @@ front matter, or a line carrying, or following,
 ## Scope
 
 There is no sweep: a file the pull request does not change is never reported,
-and the statement rule reports only lines the pull request adds.
+and the statement and notation rules report only lines the pull request adds.
 An added line whose exact text was also deleted in the same diff
 counts as moved rather than new.
 
@@ -55,14 +63,20 @@ Every run prints how many lines and files it examined.
 
 ## Inputs
 
+::: {#tbl-check-proof-statements-inputs}
+
 | Input            | Type    | Default | Description |
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `'*.qmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `fail`           | boolean | `true`  | Fail the workflow when a hidden or nested proof or statement reasoning is found. Set `false` for warnings only. |
+| `fail`           | boolean | `true`  | Fail the workflow when a hidden or nested proof, statement reasoning, or page-wide notation in a proof is found. Set `false` for warnings only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
+
+Inputs of `check-proof-statements.yml`.
+
+:::
 
 ## Permissions
 
