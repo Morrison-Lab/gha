@@ -23,6 +23,9 @@
   and it needs a tag or a branch name that a copy does not record.
 - **Every bundle brings in the extension rows**,
   so an extension added to `quarto-extensions.csv` needs no edit in the sites that already name a bundle.
+- **`site-includes.csv` does the same for a single file that only some sites use.**
+  A row in `notes-site.csv` would add the file to a site whose pages never load it.
+  Here a site without a copy is left alone, and a site with one is kept current.
 - **A copy with no `_extension.yml` gets only the files it has.**
   lads and mds took single filters from qwx, and list them by path.
 - **Only an extension whose copies hold no local change worth keeping has a row.**

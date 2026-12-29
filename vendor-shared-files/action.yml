@@ -8,8 +8,8 @@ inputs:
   bundles:
     description: >-
       Newline-separated names of the lists in this action's bundles/ folder.
-      Any name also brings in quarto-extensions, which updates the lab
-      extensions this repository already has.
+      Any name also brings in quarto-extensions and site-includes, which
+      update the lab extensions and page includes this repository already has.
     default: ''
   skip-files:
     description: >-

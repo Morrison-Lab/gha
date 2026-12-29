@@ -15,8 +15,9 @@ SKIP_FILES names bundle files to leave out, one source per line.
 
 A bundle row whose source ends in `/` names a whole Quarto extension.
 Its files go only to a repository that already has a copy, so a shared row installs nothing new.
-Naming any bundle also brings in the `quarto-extensions` one,
-so a site that syncs at all keeps its extensions current.
+Naming any bundle also brings in the `quarto-extensions` and `site-includes` ones,
+so a site that syncs at all keeps its extensions and its optional includes current.
+Those two only update a copy that the site already has.
 
 A file that its repository no longer has is reported by name, its copy here stays as it was,
 and the other files still sync: one stale line must not stop every update (gha#3009).
@@ -36,7 +37,8 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 BUNDLE_DIR = Path(__file__).resolve().parent / "bundles"
-EXTENSIONS = "quarto-extensions"
+# Every bundle brings these in, and they only update copies a repository already has.
+UPDATE_ONLY = ("quarto-extensions", "site-includes")
 
 
 class Source(NamedTuple):
@@ -105,7 +107,12 @@ def plan_files(env: dict[str, str], bundle_dir: Path) -> Plan:
     if not bundles and not pairs and not (paths and folder):
         stop("Set bundles or dest-files, or set both source-paths and dest-dir.")
 
-    rows = [row for name in dict.fromkeys([*bundles, EXTENSIONS] if bundles else []) for row in read_bundle(name, bundle_dir)]
+    rows, optional = [], set()
+    for name in dict.fromkeys([*bundles, *UPDATE_ONLY] if bundles else []):
+        found = read_bundle(name, bundle_dir)
+        rows += found
+        if name in UPDATE_ONLY:
+            optional.update(source for source, _ in found)
     for _, dest in rows:
         refuse_unsafe(dest)
 
@@ -113,7 +120,11 @@ def plan_files(env: dict[str, str], bundle_dir: Path) -> Plan:
     listed_sources = {source for source, _ in rows}
     problems = [f"skip-files names {text}, which no bundle here lists." for source, text in skips.items() if source not in listed_sources]
     rows = [row for row in rows if row[0] not in skips]
-    files = {source: dest for source, dest in rows if not source.path.endswith("/")}
+    # main() leaves out an absent folder, which it has to look into anyway.
+    files = {
+        source: dest for source, dest in rows
+        if not source.path.endswith("/") and (source not in optional or Path(dest).is_file())
+    }
     folders = [(source, dest) for source, dest in rows if source.path.endswith("/")]
 
     listed = set()
