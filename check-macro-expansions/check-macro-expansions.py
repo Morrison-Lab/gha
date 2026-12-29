@@ -52,8 +52,7 @@ a transpose product it may also be a macro other than ``\tp`` applied to one
 braced group, such as ``\paren{\vX - \Expp\vX}``, so a product of
 parenthesized factors is matched as a whole.  A macro followed by two braced
 groups takes two arguments and is no argument here.  Other macros keep the narrow
-argument, because a braced one there turns ordinary notation such as
-``\paren{1 - p}`` into findings.
+argument, because a braced one there matches far more ordinary notation.
 
 What is flagged: in ``.qmd``, ``.md`` and ``.Rmd`` files, inside ``$...$`` and
 ``$$...$$`` math, text that matches a macro's expansion, on a line where that
@@ -68,6 +67,15 @@ noise is at most a threshold, and the page does not.  Only argument-free macros
 count, and a subscript is part of the symbol, so ``\noise_1`` and ``\noise_2``
 are different.  Two names of one macro, where one is defined as the other or
 both as a third, are one object and pass.
+
+``\devof`` is the one macro whose printed form is never matched (gha#3208).  It
+prints ``\paren{a - b}`` and means a deviation: a value minus a fixed reference,
+such as a mean or an estimand.  The printed form cannot show whether ``b`` is a
+reference, so matching it asked for ``\devof`` on every subtraction in
+parentheses.  A ``\devof`` whose first argument is ``1`` is flagged instead: a
+complement such as ``1 - p`` is not a deviation, and ``\paren{1 - p}`` says so.
+Other numbers pass, since ``\devof{40}{\smean{x}}`` is an observed value minus a
+mean.
 
 What is not flagged:
 
@@ -164,8 +172,8 @@ ARG_PATTERN = r"(?:(?:" + _MACRO_ARG + r"|[A-Za-z0-9]+)" + _SUBSCRIPT + ")"
 # group, such as \paren{\vX - \vmu}, other than \tp itself: \tp{a} \tp{b} is
 # not an outer product of a and b.  It may not be a number: 2\tp{\vd} is a
 # scalar multiple, and the 1 of ^{-1}\tp{\mQ} is an exponent.  Other macros keep
-# the narrow pattern, since a braced argument there turns ordinary notation,
-# such as \paren{1 - p} for \devof, into findings.
+# the narrow pattern, since a braced argument there matches far more ordinary
+# notation.
 #
 # A bare macro is an argument only when no braced group follows it, so
 # \tp{\matr{Q}} is not read as \matr times Q, and a bare letter only when it
@@ -187,6 +195,14 @@ PRODUCT_ARG_PATTERN = (r"(?:(?:" + _MACRO_ARG + r"\{(?:[^{}]|\{[^{}]*\})*\}(?!\s
 _INDEXED_BODY = "#1 ^ ( #2 )"
 _ITERATION_INDICES = ("t", "\\iter")
 
+# A macro whose printed form is ordinary notation, so the form never shows that
+# the macro is meant.  This holds in every repository, so it is not part of the
+# default of `exclude`, which a caller's own list replaces.
+DEVIATION = "devof"
+# \devof with a first argument of 1: a complement, not a deviation.  Without
+# braces TeX takes one character, so \devof1{p} is the same call.
+COMPLEMENT_RE = re.compile(r"\\" + DEVIATION + r"\s*(?:\{\s*1\s*\}|1)\s*")
+
 
 class Expansion(NamedTuple):
     names: Tuple[str, ...]
@@ -202,6 +218,7 @@ class Finding(NamedTuple):
     names: Tuple[str, ...]
     text: str
     same_symbol: bool = False  # two macros that print one symbol
+    complement: str = ""  # what to write for a \devof that is a complement
 
 
 def _strip_outer_braces(body: str) -> str:
@@ -456,7 +473,7 @@ def load_expansions(bodies: Dict[str, str], exclude: Set[str]) -> List[Expansion
     paired: Dict[str, Tuple[Tuple[str, str], ...]] = {}
     sequences: Set[str] = set()
     for name, body in bodies.items():
-        if name in exclude:
+        if name in exclude or name == DEVIATION:
             continue
         if _is_sequence(TOKEN_RE.findall(body), bodies):
             key = " ".join(TOKEN_RE.findall(body))
@@ -588,6 +605,26 @@ def scan_file(lines: List[str], expansions: List[Expansion]
     return found, len(lines)
 
 
+def complement_hits(lines: List[str]) -> List[Finding]:
+    r"""One finding for each ``\devof`` whose first argument is ``1``."""
+    found: List[Finding] = []
+    for math in _math_lines(lines):
+        if _allowed(lines, math.number) or DEF_RE.match(math.raw):
+            continue
+        for span in math.spans:
+            for m in COMPLEMENT_RE.finditer(span):
+                end = m.end()
+                second = "..."  # the second argument is on a later line
+                if span[end:end + 1] == "{":
+                    close = _group_end(span, end)
+                    if close < len(span):
+                        second = span[end + 1:close].strip()
+                        end = close + 1
+                found.append(Finding(math.number, (DEVIATION,), span[m.start():end].strip(),
+                                     complement=f"\\paren{{1 - {second}}}"))
+    return found
+
+
 def _expressions(lines: List[str]) -> Iterator[List[Tuple[int, str]]]:
     """Each math expression, as the numbered pieces of the lines it covers."""
     pending: List[Tuple[int, str]] = []
@@ -633,6 +670,11 @@ def same_symbol_hits(lines: List[str], symbols: Dict[str, str],
 
 
 def format_message(finding: Finding) -> str:
+    if finding.complement:
+        return (f"{finding.text} -> {finding.complement}: \\{DEVIATION} names a deviation, "
+                f"a value minus a reference such as a mean, and 1 minus a quantity is its "
+                f"complement; write the subtraction, or, if 1 is an observed value, mark it "
+                f"with <!-- check-macro-expansions: allow: <reason> -->.")
     if finding.same_symbol:
         macros = " and ".join("\\" + n for n in finding.names)
         return (f"{macros} print the same symbol ({finding.text}) in one expression, "
@@ -690,7 +732,10 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
-        for finding in scan_file(content, expansions)[0]:
+        by_line = scan_file(content, expansions)[0]
+        if DEVIATION not in exclude:
+            by_line += complement_hits(content)
+        for finding in by_line:
             if keep is None or finding.line in keep:
                 findings.append((rel, finding))
         findings += [(rel, f) for f in same_symbol_hits(content, symbols, bodies, keep)]
@@ -737,7 +782,8 @@ def main() -> int:
     )
     if not report.findings:
         print("No math spells out a shared macro's expansion, "
-              "and no expression prints one symbol for two macros.")
+              "no expression prints one symbol for two macros, "
+              f"and no \\{DEVIATION} is a complement.")
         return 0
 
     severity = "error" if fail else "warning"
@@ -745,8 +791,10 @@ def main() -> int:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
               f"{format_message(finding)}")
     same = sum(f.same_symbol for _, f in report.findings)
-    print(f"\n{len(report.findings) - same} expression(s) spell out a shared "
-          f"macro's expansion, and {same} print one symbol for two macros.")
+    complements = sum(bool(f.complement) for _, f in report.findings)
+    print(f"\n{len(report.findings) - same - complements} expression(s) spell out a shared "
+          f"macro's expansion, {same} print one symbol for two macros, and "
+          f"{complements} write a complement with \\{DEVIATION}.")
     return 1 if fail else 0
 
 

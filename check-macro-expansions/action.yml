@@ -11,7 +11,8 @@ description: >-
   that already uses the macro, a macro's own definition, and a line carrying,
   or following, `<!-- check-macro-expansions: allow: <reason> -->`. Scoped to lines a
   diff adds (an added line whose exact text was also deleted in the same diff
-  counts as moved). Warn-only by default.
+  counts as moved). Also flags a complement written as a deviation,
+  `\devof{1}{p}`, and never suggests `\devof` itself. Warn-only by default.
 inputs:
   python-version:
     description: Python version to set up.

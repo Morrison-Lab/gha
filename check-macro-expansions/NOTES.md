@@ -12,4 +12,8 @@
   It takes its git, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside `check-write-idiom`.
   `same_symbol_hits` reports two argument-free macros that print one symbol in one expression, such as `\Noise` and `\noise` (gha#3128).
   Run over the whole of eleven notes sites on 2026-12-28, it reported one theorem on pds and the exercise and solution beside it, and nothing else.
+  `\devof` is never suggested (gha#3208), because its form `\paren{a - b}` cannot show that `b` is a reference value.
+  That is a constant in the script, not a default of `exclude`: lds passes its own `exclude`, which replaces the default.
+  `complement_hits` reports `\devof` with a first argument of `1` alone.
+  On 2026-12-29, rme and lds used other numbers as observed values, as in `\devof{40}{...}` for an age minus the mean age, so those pass.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow: <reason> -->`) first.
