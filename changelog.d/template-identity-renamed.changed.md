@@ -1,0 +1,1 @@
+- `check-template-identity` also reports a `site-url` or `repo-url` that names another repository, as a renamed repository's old address does.

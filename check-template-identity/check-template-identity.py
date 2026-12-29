@@ -22,6 +22,12 @@ or digit after it carries a name on (``<name>.v2``), except the ``.git`` of a
 clone URL; a dot that ends a sentence does not. A line that holds
 ``check-template-identity: allow: <reason>`` passes.
 
+It also reports a ``site-url:`` on github.io, or a ``repo-url:`` on
+github.com, that names a repository other than this one. A renamed
+repository keeps both: GitHub redirects the old repository URL, but not the
+old Pages URL, so the sitemap lists pages that no longer exist. A custom
+domain, and a user or organization site with no path, are not compared.
+
 In the template itself (``repository`` equals ``template``) there is nothing
 to check, and the script says so and exits 0. Elsewhere it stops with an
 error when no tracked file matches ``files``, whatever ``fail`` says, so a
@@ -47,12 +53,17 @@ import diffscope  # noqa: E402
 DEFAULT_FILES = "_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd"
 _REPO_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
 _ALLOW_RE = re.compile(r"check-template-identity:\s*allow:\s*\S")
+# The value may follow a YAML anchor (`site-url: &site-url https://...`) or a quote.
+_OWN_URL_RE = re.compile(
+    r"^\s*(?:site-url:.*?https://(?P<site_owner>[\w-]+)\.github\.io/(?P<site>[\w.-]+)"
+    r"|repo-url:.*?https://github\.com/(?P<repo_owner>[\w-]+)/(?P<repo>[\w.-]+))", re.I)
 
 
 class Finding(NamedTuple):
     path: str
     line: int
     needle: str
+    other: bool = False
 
 
 def forbidden_strings(template: str, extra: List[str]) -> List[str]:
@@ -103,7 +114,26 @@ def find_in_line(line: str, needles: List[str]) -> List[str]:
     return found
 
 
-def scan(paths: List[str], needles: List[str]) -> List[Finding]:
+def other_repository(line: str, repository: str) -> str:
+    """The owner/name that a site-url or repo-url gives, when it is not ``repository``."""
+    match = _OWN_URL_RE.match(line)
+    if not match or _ALLOW_RE.search(line):
+        return ""
+    owner = match["site_owner"] or match["repo_owner"]
+    name = (match["site"] or match["repo"]).removesuffix(".git")
+    named = "%s/%s" % (owner, name)
+    return "" if named.lower() == repository.lower() else named
+
+
+def message(finding: Finding) -> str:
+    if finding.other:
+        return ("names the repository '%s', not this one; a renamed repository keeps its old "
+                "address here until someone changes it" % finding.needle)
+    return ("still holds the template's '%s'; replace it with this repository's own value"
+            % finding.needle)
+
+
+def scan(paths: List[str], needles: List[str], repository: str = "") -> List[Finding]:
     findings = []
     for path in paths:
         lines = diffscope.read_lines(path)
@@ -112,8 +142,11 @@ def scan(paths: List[str], needles: List[str]) -> List[Finding]:
                   % diffscope.escape_property(path))
             raise SystemExit(2)
         for number, line in enumerate(lines, start=1):
-            for needle in find_in_line(line, needles):
-                findings.append(Finding(path, number, needle))
+            held = find_in_line(line, needles)
+            findings.extend(Finding(path, number, needle) for needle in held)
+            other = other_repository(line, repository) if repository and not held else ""
+            if other:
+                findings.append(Finding(path, number, other, other=True))
     return findings
 
 
@@ -146,12 +179,11 @@ def main() -> int:
         print("::error title=Template identity::no tracked file matches '%s'; "
               "the check read nothing" % " ".join(globs))
         return 2
-    findings = scan(paths, forbidden_strings(template, extra))
+    findings = scan(paths, forbidden_strings(template, extra), repository)
     level = "error" if fail else "warning"
     for f in findings:
-        print("::%s file=%s,line=%d,title=Template identity::still holds the "
-              "template's '%s'; replace it with this repository's own value"
-              % (level, diffscope.escape_property(f.path), f.line, f.needle))
+        print("::%s file=%s,line=%d,title=Template identity::%s"
+              % (level, diffscope.escape_property(f.path), f.line, message(f)))
     print("check-template-identity: examined %d file(s), %d finding(s)"
           % (len(paths), len(findings)))
     return 1 if findings and fail else 0
