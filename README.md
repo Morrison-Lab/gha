@@ -930,6 +930,7 @@ cut from.
   A site that wants the lab's shared site files names a **bundle** instead of the files:
   a list in [`vendor-shared-files/bundles/`](vendor-shared-files/bundles/),
   so a file added to that list reaches every site that names it, with no edit in the site.
+  Naming any bundle also keeps the site's copies of the lab's Quarto extensions current.
 - **`sync-upstream`** -- for a fork that tracks the project it was cut from. A
   scheduled run merges the upstream branch into a fork-owned automation branch
   and opens a PR when the merge brings changes, so the fork's own changes are

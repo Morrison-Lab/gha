@@ -1,0 +1,6 @@
+source_repo,source_path,destination
+Morrison-Lab/qwx,_extensions/qwx/,_extensions/Morrison-Lab/qwx/
+Morrison-Lab/rainbow-parens,_extensions/rainbow-parens/,_extensions/Morrison-Lab/rainbow-parens/
+Morrison-Lab/racket-doc-links,_extensions/racket-doc-links/,_extensions/Morrison-Lab/racket-doc-links/
+d-morrison/code-language-labels,_extensions/code-language-labels/,_extensions/code-language-labels/
+d-morrison/code-language-labels,_extensions/code-language-labels/,_extensions/d-morrison/code-language-labels/

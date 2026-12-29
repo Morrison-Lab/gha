@@ -14,7 +14,9 @@ import vendor_shared_files as vsf  # noqa: E402
 TREES = {
     "o/r": {"a/offwhite.scss": "100644", "b/x.html": "100755", "a/one.txt": "100644", "b/two.txt": "100644"},
     "o/other": {"js/graph.js": "100644"},
+    "o/ext": {"_extensions/e/_extension.yml": "100644", "_extensions/e/a.lua": "100644", "_extensions/e/sub/b.js": "100644", "README.md": "100644"},
 }
+EXT = Path("_extensions/o/e")
 
 
 def stub_gh(*args):
@@ -36,6 +38,9 @@ def sync(tmp_path, monkeypatch):
     (bundles / "site.csv").write_text(
         "source_repo,source_path,destination\no/r,a/offwhite.scss,offwhite.scss\no/other,js/graph.js,graph.js\n")
     (bundles / "bad.csv").write_text("source_repo,source_path,destination\no/r,b/x.html,.github/workflows/x.yml\n")
+    (bundles / "quarto-extensions.csv").write_text(
+        "source_repo,source_path,destination\n"
+        "o/ext,_extensions/e/,_extensions/o/e/\no/ext,_extensions/e/,_extensions/e/\no/gone,x/,_extensions/gone/\n")
     (tmp_path / "repo").mkdir()
     monkeypatch.chdir(tmp_path / "repo")
     monkeypatch.setattr(vsf, "gh", stub_gh)
@@ -109,6 +114,78 @@ def test_a_skip_that_matches_nothing_is_reported(sync):
     assert out["paths"] == "offwhite.scss graph.js"
 
 
+def have(*names, folder=EXT):
+    """Give the repository an older copy of an extension."""
+    for name in names:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text("old")
+
+
+def test_a_site_without_an_extension_does_not_get_it(sync):
+    out = sync(BUNDLES="site")
+    assert out["paths"] == "offwhite.scss graph.js"
+    assert out["problems"] == "" and not Path("_extensions").exists()
+
+
+@pytest.mark.parametrize("folder", [EXT, Path("_extensions/e")])
+def test_any_bundle_updates_a_whole_extension_with_its_new_files(sync, folder):
+    have("_extension.yml", folder=folder)
+    out = sync(BUNDLES="site", MANIFEST_PATH="m.json")
+    assert out["paths"] == f"offwhite.scss graph.js {folder}/_extension.yml {folder}/a.lua {folder}/sub/b.js m.json"
+    assert "o/ext" in out["sources"]
+    assert (folder / "a.lua").read_text().startswith("content of repos/o/ext/")
+
+
+def test_a_copy_picked_file_by_file_gets_only_its_own_files(sync):
+    have("a.lua", "ours.lua")
+    out = sync(BUNDLES="quarto-extensions")
+    assert out["paths"] == f"{EXT}/a.lua"
+    assert (EXT / "ours.lua").read_text() == "old"
+
+
+def test_dest_files_alone_leaves_extensions_as_they_are(sync):
+    have("_extension.yml")
+    assert sync(SOURCE_REPO="o/r", DEST_FILES="b/x.html=x.html")["paths"] == "x.html"
+
+
+def test_a_site_can_skip_an_extension(sync):
+    have("_extension.yml")
+    out = sync(BUNDLES="site", SKIP_FILES="o/ext:_extensions/e/")
+    assert out["paths"] == "offwhite.scss graph.js" and out["problems"] == ""
+
+
+def test_a_file_the_caller_places_in_an_extension_keeps_its_source(sync):
+    have("_extension.yml")
+    out = sync(BUNDLES="site", SOURCE_REPO="o/r", DEST_FILES=f"b/x.html={EXT}/a.lua")
+    assert out["paths"].split().count(f"{EXT}/a.lua") == 1
+    assert "o/r" in (EXT / "a.lua").read_text()
+
+
+def test_a_synced_file_the_extension_dropped_is_deleted(sync):
+    have("_extension.yml", "old.lua", "ours.lua")
+    records = [
+        {"path": f"{EXT}/old.lua", "source_path": "_extensions/e/old.lua"},
+        {"path": f"{EXT}/ours.lua", "source_path": "elsewhere/ours.lua"},
+    ]
+    Path("m.json").write_text(json.dumps({"files": records}))
+    out = sync(BUNDLES="quarto-extensions", MANIFEST_PATH="m.json")
+    assert out["paths"].split()[0] == f"{EXT}/old.lua"
+    assert not (EXT / "old.lua").exists() and (EXT / "ours.lua").exists()
+    assert "old.lua" not in Path("m.json").read_text()
+
+
+def test_an_extension_folder_that_moved_away_is_named_and_kept(sync, monkeypatch):
+    gone = Path("_extensions/gone")
+    have("_extension.yml", folder=gone)
+    record = {"path": f"{gone}/_extension.yml", "source_path": "x/_extension.yml", "commit": "old"}
+    Path("m.json").write_text(json.dumps({"files": [record]}))
+    monkeypatch.setitem(TREES, "o/gone", {"y/_extension.yml": "100644"})
+    out = sync(BUNDLES="quarto-extensions", MANIFEST_PATH="m.json")
+    assert "o/gone has no folder x/ on main" in out["problems"]
+    assert (gone / "_extension.yml").read_text() == "old"
+    assert json.loads(Path("m.json").read_text())["files"] == [record]
+
+
 @pytest.mark.parametrize("inputs, message", [
     ({"SOURCE_PATHS": "a", "DEST_DIR": "v", "DEST_FILES": "a=b"}, "not both"),
     ({"SOURCE_PATHS": "a", "DEST_DIR": "v", "BUNDLES": "site"}, "not both"),
@@ -119,7 +196,7 @@ def test_a_skip_that_matches_nothing_is_reported(sync):
     ({}, "Set bundles or dest-files, or set both source-paths and dest-dir"),
     ({"SOURCE_PATHS": "a"}, "Set bundles or dest-files, or set both"),
     ({"DEST_FILES": "a=b", "SOURCE_REPO": ""}, "names no repository"),
-    ({"BUNDLES": "sites"}, "The bundles are: bad, site"),
+    ({"BUNDLES": "sites"}, "The bundles are: bad, quarto-extensions, site"),
     ({"BUNDLES": "bad"}, "may not write to '.github/workflows/x.yml'"),
 ])
 def test_refusals(sync, inputs, message):
@@ -143,10 +220,12 @@ def test_shipped_bundles_are_complete_and_safe(bundle):
         vsf.refuse_unsafe(row["destination"])
         if row["source_repo"] == "Morrison-Lab/gha":
             assert (vsf.BUNDLE_DIR.parents[1] / row["source_path"]).is_file(), row
+        # Half a folder row would copy nothing, or write a file named like a folder.
+        assert row["source_path"].endswith("/") == row["destination"].endswith("/"), row
     assert len({row["destination"] for row in rows}) == len(rows)
 
 
 def test_bundles_can_be_used_together():
     names = "\n".join(p.stem for p in vsf.BUNDLE_DIR.glob("*.csv"))
-    files, problems = vsf.plan_files({"BUNDLES": names}, vsf.BUNDLE_DIR)
-    assert files and not problems
+    plan = vsf.plan_files({"BUNDLES": names}, vsf.BUNDLE_DIR)
+    assert plan.files and plan.folders and not plan.problems

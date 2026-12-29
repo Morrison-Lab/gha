@@ -16,3 +16,16 @@
   The commits API cannot tell: a deleted file's last commit is its deletion.
 - **The run fails after the pull request opens, not before**,
   so one stale line does not hold back the rest and someone still sees it on a scheduled run.
+- **An extension row copies a whole folder, and only over a copy the site already has.**
+  A list of an extension's files would miss each file added upstream,
+  and an install in every site would add filters nobody asked for.
+  `quarto update` was the alternative, but someone has to run it in each site,
+  and it needs a tag or a branch name that a copy does not record.
+- **Every bundle brings in the extension rows**,
+  so an extension added to `quarto-extensions.csv` needs no edit in the sites that already name a bundle.
+- **A copy with no `_extension.yml` gets only the files it has.**
+  lads and mds took single filters from qwx, and list them by path.
+- **Only an extension whose copies hold no local change has a row.**
+  On 2026-12-28 every copy of the four listed matched some commit of its repository.
+  Copies of `div-anchors`, `slidebreak`, `equation-anchors`, and `revealjs-html-links` did not,
+  so each needs its differences read before it gets a row.
