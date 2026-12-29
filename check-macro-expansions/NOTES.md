@@ -19,7 +19,7 @@
   Of the 68 calls with a `1` there, three in rme's Cox and exponential regression examples subtract from an observed covariate value of 1, and need the `allow` comment when a pull request edits them.
   `\genent`, `\genentb`, `\genentc`, and `\genentd` are suggested only on a page whose math names their matrix (gha#3211).
   `for_page` drops the others from the table, one page at a time, and `MATRIX_OF_ENTRY` pairs each macro with its matrix.
-  On 2026-12-29, over the whole of seven sites, all 20 `\genentd` suggestions on lads were matrix entries on a page that names $D$,
+  On 2026-12-29, over the whole of seven sites, all 20 `\genentd` suggestions on lads were matrix entries on a page that names `\matr{D}`,
   and all 21 on rme were event counts on a page that does not.
   For the other three macros the rule removed 64 of 266 suggestions.
   About half of the 64 were real entries, on a page that never names the matrix.
