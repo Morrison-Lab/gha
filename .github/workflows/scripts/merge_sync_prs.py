@@ -36,7 +36,6 @@ import json
 import os
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
@@ -80,13 +79,26 @@ def all_pages(url: str, fetch: Fetch) -> list[dict]:
         page += 1
 
 
-def sync_pull_requests(fetch: Fetch) -> list[tuple[str, int]]:
-    """Every open sync pull request of the organization, as (repository, number)."""
-    query = urllib.parse.quote(f"org:{ORG} is:pr is:open head:{BRANCH}")
-    found = fetch(f"{API}/search/issues?q={query}&per_page=100")
-    if found["total_count"] > len(found["items"]):  # type: ignore[index]
-        print(f"::warning::Read {len(found['items'])} of {found['total_count']} sync pull requests.")  # type: ignore[index]
-    return [(item["repository_url"].removeprefix(f"{API}/repos/"), item["number"]) for item in found["items"]]  # type: ignore[index]
+def sync_pull_requests(fetch: Fetch) -> tuple[list[tuple[str, int]], int]:
+    """Every open sync pull request, as (repository, number), and how many repositories were read.
+
+    One list per repository instead of one search: GitHub allows far fewer searches.
+    """
+    repos = [r["full_name"] for r in all_pages(f"{API}/orgs/{ORG}/repos", fetch) if not r["archived"]]
+    found = []
+    for repo in repos:
+        pulls = fetch(f"{API}/repos/{repo}/pulls?state=open&head={ORG}:{BRANCH}")
+        found += [(repo, pull["number"]) for pull in pulls]  # type: ignore[attr-defined]
+    return found, len(repos)
+
+
+def explain(error: urllib.error.HTTPError) -> str:
+    """What GitHub refused and why: the bare status does not tell a rate limit from missing access."""
+    try:
+        reason = json.load(error).get("message", error.reason)
+    except ValueError:
+        reason = error.reason
+    return f"GitHub answered {error.code} to {error.url}: {reason}"
 
 
 def not_a_sync(repo: str, pull: dict, commits: list[dict]) -> str:
@@ -171,8 +183,8 @@ def main() -> int:
     def fetch(url: str) -> object:
         return request(url, token)
 
-    pulls = sync_pull_requests(fetch)
-    lines = [f"{len(pulls)} open sync pull request(s)."]
+    pulls, searched = sync_pull_requests(fetch)
+    lines = [f"{len(pulls)} open sync pull request(s) in {searched} repositories."]
     for repo, number in pulls:
         pull = fetch(f"{API}/repos/{repo}/pulls/{number}")
         reason = hold_reason(repo, pull, datetime.now(timezone.utc), fetch)  # type: ignore[arg-type]
@@ -189,4 +201,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except urllib.error.HTTPError as refused:
+        sys.exit(f"::error::{explain(refused)}")

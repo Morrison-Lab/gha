@@ -305,3 +305,47 @@ def test_a_section_number_is_not_part_of_the_name(tmp_path, number):
 def test_a_different_name_is_found_with_a_number(tmp_path, name):
     code, out = run(tmp_path, NAVBAR + SIDEBAR.replace("section: Limits", f'section: "{name}"'))
     assert code == 1 and f"in the sidebar section '{name}' but in the navbar menu 'Limits'" in out, out
+
+
+# A sidebar with no sections, as on cie.
+FLAT = """  sidebar:
+    contents:
+      - index.qmd
+      - chapters/sets.qmd
+      - chapters/maps.qmd
+      - chapters/limits.qmd
+"""
+
+
+def test_a_sidebar_with_no_sections_has_no_names_to_compare(tmp_path):
+    code, out = run(tmp_path, NAVBAR + FLAT)
+    assert code == 0 and "Compared 3 page(s)" in out and "::" not in out, out
+
+
+@pytest.mark.parametrize("old, new, message", [
+    ("      - chapters/maps.qmd\n", "", "chapters/maps.qmd is in the navbar menu 'Sets' but not in the sidebar"),
+    ("      - index.qmd\n", "      - index.qmd\n      - chapters/new.qmd\n",
+     "chapters/new.qmd is at the top level of the sidebar but not in the navbar"),
+    ("      - chapters/sets.qmd\n      - chapters/maps.qmd\n", "      - chapters/maps.qmd\n      - chapters/sets.qmd\n",
+     "the sidebar lists chapters/maps where the navbar's menus list chapters/sets"),
+])
+def test_a_sidebar_with_no_sections_still_needs_the_same_pages_in_order(tmp_path, old, new, message):
+    assert old in FLAT
+    code, out = run(tmp_path, NAVBAR + FLAT.replace(old, new))
+    assert code == 1 and message in out and out.count("::error") == 1, out
+
+
+def test_several_sidebars_with_no_sections_are_compared_together(tmp_path):
+    bars = """  sidebar:
+    - title: Sets
+      contents:
+        - chapters/sets.qmd
+        - chapters/maps.qmd
+    - title: Limits
+      contents:
+        - chapters/limits.qmd
+"""
+    code, out = run(tmp_path, NAVBAR + bars)
+    assert code == 0 and "::" not in out, out
+    code, out = run(tmp_path, NAVBAR + bars.replace("        - chapters/maps.qmd\n", ""))
+    assert code == 1 and "chapters/maps.qmd is in the navbar menu 'Sets' but not in the sidebar" in out, out

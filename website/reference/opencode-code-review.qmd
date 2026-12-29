@@ -68,9 +68,9 @@ and the prompt asks the reviewer to write them in code spans.
 | `checkout-submodules` | boolean | `false` | Check out git submodules. |
 | `opencode-model` | string | `''` | Model passed to `opencode run -m`. Empty means `opencode/big-pickle` in a public repository and `opencode-go/deepseek-v4.1-flash` in any other; the text after this table gives their data terms. |
 | `opencode-version` | string | `'1.18.21'` | opencode CLI release installed at run time. |
-| `opencode-attempts` | string | `'3'` | Run attempts per review (1-5), not counting one that ends at a usage limit or on a model the provider dropped, since it reviews nothing ([gha#2953](https://github.com/Morrison-Lab/gha/issues/2953)). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), when a rate limit keeps it silent for a minute, or three minutes for the free fallback ([gha#2804](https://github.com/Morrison-Lab/gha/issues/2804)), when it uses more than 5,000 MB of memory on a Linux runner ([gha#2904](https://github.com/Morrison-Lab/gha/issues/2904)), or when it reaches a usage limit and a fallback model is left to try. Auth and other failures are never retried. |
+| `opencode-attempts` | string | `'3'` | Run attempts per review (1-5), not counting one that ends at a usage limit or on a model the provider dropped, since it reviews nothing ([gha#2953](https://github.com/Morrison-Lab/gha/issues/2953)). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), when a rate limit keeps it silent for a minute, or three minutes for the free fallback ([gha#2804](https://github.com/Morrison-Lab/gha/issues/2804)), when it uses more than 5,000 MB of memory on a Linux runner ([gha#2904](https://github.com/Morrison-Lab/gha/issues/2904)), or when it reaches a usage limit and a fallback model is left to try. A clean review of a diff attached in parts, from a session that OpenCode summarized, is followed by the next fallback model while an attempt and an untried model are left ([gha#3183](https://github.com/Morrison-Lab/gha/issues/3183)). Auth and other failures are never retried. |
 | `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns off this check and both limit checks. |
-| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free'` | Models to move to, in order and separated by spaces, after an attempt that hung, was rate-limited, used too much memory, or reached a usage limit ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642), [gha#2699](https://github.com/Morrison-Lab/gha/issues/2699)). The last one is kept once reached, and it gets every attempt in `opencode-attempts` when the models before it are all at a usage limit. A run where every model is at its limit is waived, and its log names each one. An [OpenCode Go](https://opencode.ai/docs/go) subscription covers the first default, and the second is free and does not count against that subscription's limits, but runs only in a public repository. Set it to the `opencode-model` value to never switch. |
+| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free'` | Models to move to, in order and separated by spaces, after an attempt that hung, was rate-limited, used too much memory, reached a usage limit, or gave a clean review of a long diff after its session was summarized ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642), [gha#2699](https://github.com/Morrison-Lab/gha/issues/2699), [gha#3183](https://github.com/Morrison-Lab/gha/issues/3183)). The last one is kept once reached, and it gets every attempt in `opencode-attempts` when the models before it are all at a usage limit. A run where every model is at its limit is waived, and its log names each one. An [OpenCode Go](https://opencode.ai/docs/go) subscription covers the first default, and the second is free and does not count against that subscription's limits, but runs only in a public repository. Set it to the `opencode-model` value to never switch. |
 
 ### Data terms of the models
 
@@ -188,7 +188,8 @@ A finished run is refused as failed in these cases
   then each run of unchanged context lines becomes one `~` line,
   and it is cut only if still over);
 - it reads as clean, but the diff was attached in parts
-  and OpenCode replaced the session with a summary during the run;
+  and OpenCode replaced the session with a summary during the run,
+  which may have dropped parts that the model had not judged yet;
 - it reads as clean, but an assessment is empty, repeats the prompt's example,
   has fewer than six distinct words, or matches the other assessment;
 - it reads as clean, but the model's own summary after it says work was left
@@ -213,6 +214,21 @@ with any closing words after it, and writes both to the run log
 ([gha#2689](https://github.com/Morrison-Lab/gha/issues/2689)).
 A clean review stands only if a summary printed after it
 gives "(none)" as its active and blocked work.
+
+Before a clean review is refused because the session was summarized,
+the run tries the next model in `opencode-fallback-model`,
+which may take a longer session
+([gha#3183](https://github.com/Morrison-Lab/gha/issues/3183)).
+The comment then holds the next model's review, not the first one's.
+On 2026-12-29, OpenCode 1.18.21 listed an input limit of 160,000 tokens
+for `opencode/big-pickle`.
+Its built-in list did not hold `opencode-go/deepseek-v4.1-flash`,
+the first default fallback.
+In a test with a shorter prompt and a limit set to 1,000,000 tokens,
+that model read
+[a pull request](https://github.com/Morrison-Lab/psw/pull/1108)
+that `opencode/big-pickle` had summarized three times, and OpenCode wrote no summary.
+A review that asks for changes is posted without another read.
 
 A missing API key skips with an `OpenCode review skipped` notice instead.
 
@@ -285,7 +301,7 @@ jobs:
     #   opencode-model: opencode/big-pickle   # the default in a public repository only
     #   opencode-attempts: '3'
     #   opencode-stall-seconds: '300'
-    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free   # models to move to, in order, after a hung attempt or a limit
+    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free   # models to move to, in order, after a hung attempt, a limit, or a summarized session
     #   prompt-addendum: |
     #     Repo-specific review guidance.
 ```

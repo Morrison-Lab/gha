@@ -54,6 +54,8 @@ a page also counts under the header above it,
 and a page above every header counts as a top-level page (gha#2902),
 so a navbar of one menu divided by headers can match a sidebar of sections.
 The menu's own name matches too.
+A sidebar with no sections has no names to compare,
+so only its pages and their order are compared (gha#2800).
 The titles that the two lists give one page are not compared.
 A page that one list holds twice, such as in a menu of shortcuts,
 is left out of the comparison of order.
@@ -69,9 +71,9 @@ because a page added to one list leaves the other list's lines untouched.
 It reads the first file in `config` that defines a `website:`,
 and fails when there is none.
 A site with neither menus nor sections passes.
-It does not fit a site with one sidebar for each module
-whose pages sit in no section:
-the check would report each page of the menus.
+On a site with one sidebar for each module whose pages sit in no section,
+it compares the pages and their order across all the sidebars,
+but not which module a page is in.
 
 ## Inputs
 
