@@ -51,8 +51,10 @@ For each source, three steps, each able to fail the job:
    - each link to a label on another lab site,
      such as `[truth table](@mcs:def-truth-table)`,
      becomes a link to its address,
-     read from that site's published `anchor-index.json`
-     and written at the end of the file, so that no table changes its layout.
+     read from that site's published `anchor-index.json`.
+     In a table row, the address goes at the end of the file,
+     so that the table keeps its layout.
+     Use a pipe or grid table for such a link, not a simple table.
      The course repository's own filter resolves these links when it renders,
      but a student has no such filter.
      If the named site lacks the label and one other lab site has it,
@@ -62,7 +64,9 @@ For each source, three steps, each able to fail the job:
    an unclosed code fence or comment,
    two sources with the same file name,
    a link to a label that no lab site has, or that several others have,
-   or a reference to another lab site that is not a `[text](@mcs:def-truth-table)` link on one line.
+   or a reference to another lab site in any form but
+   `[text](@mcs:def-truth-table)` on one line of the text
+   (not in an attribute value such as a callout's `title`, nor in a cell option such as `fig-cap`).
 
    Write answers with `:::` div syntax, not raw HTML.
    Pandoc reads `<div class="sol">` as the same div as `::: {.sol}`,

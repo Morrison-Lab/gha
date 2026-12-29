@@ -380,7 +380,8 @@ def check_one(
         failures.append(f"{dest}: {len(found)} code block(s) running quarto render")
     if found := find(both, lambda n: site_link(n) or site_citation(n)):
         failures.append(
-            f"{dest}: {len(found)} unresolved @site:id reference(s) to another lab site"
+            f"{dest}: {len(found)} unresolved @site:id reference(s) to another lab site;"
+            " write each as [text](@site:id), and escape any unmatched backtick before it"
         )
     answers = find(source["blocks"], lambda n: answer_div(n, cfg))
     source_blocks, student_blocks = source["blocks"], student["blocks"]

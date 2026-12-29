@@ -1004,9 +1004,7 @@ An escaped \\` and a [link](@mcs:def-proof) and \\` again, and \\@mcs:def-code.
 | [Subset](@mcs:def-proof)    | $y$ |
 +-----------------------------+-----+
 
-  Term                         Meaning
-  ---------------------------  -------
-  [Subset](@mcs:def-proof)     $z$
+## A [proof](@mcs:def-proof) heading | bar
 
 ```markdown
 
@@ -1047,9 +1045,12 @@ def linked(project: Path, text: str) -> int:
 def test_site_links_get_their_address_outside_code(project, sites):
     assert linked(project, LINKED) == 0
     text = (project / "out" / "hw2.qmd").read_text()
-    assert "table][#mcs:def-truth-table], as `[x](@mcs:def-code)` shows." in text
-    assert "[z](@mcs:def-code) wraps` and [this][#mcs:def-proof]{.k}" in text
-    assert "[link][#mcs:def-proof] and \\` again, and \\@mcs:def-code." in text
+    assert f"table]({MCS}#def-truth-table), as `[x](@mcs:def-code)` shows." in text
+    assert f"[z](@mcs:def-code) wraps` and [this]({PROOF}){{.k}}" in text
+    assert f"[link]({PROOF}) and \\` again, and \\@mcs:def-code." in text
+    assert "| [Element][#mcs:def-truth-table] | $x$ |" in text
+    assert "| [Subset][#mcs:def-proof]    | $y$ |" in text
+    assert f"## A [proof]({PROOF}) heading | bar" in text
     assert f'subtitle: "A [proof]({PROOF})"' in text
     assert "[y](@mcs:def-code)" in text
     assert text.endswith(
@@ -1065,11 +1066,8 @@ def test_document_without_site_links_fetches_no_index(project, sites):
 
 def test_moved_label_is_linked_on_the_one_site_that_has_it(sites, capsys):
     lines = student_qmd_links.resolve_links(["[a](@mcs:def-moved) [b](@mcs:def-moved)"], [False])
-    assert lines == [
-        "[a][#mcs:def-moved] [b][#mcs:def-moved]",
-        "",
-        "[#mcs:def-moved]: https://morrison-lab.github.io/dsc/chapters/graphs.html#def-moved",
-    ]
+    address = "https://morrison-lab.github.io/dsc/chapters/graphs.html#def-moved"
+    assert lines == [f"[a]({address}) [b]({address})"]
     assert capsys.readouterr().out == (
         "::warning::@mcs:def-moved: mcs has no #def-moved; write @dsc:def-moved\n"
     )
@@ -1087,6 +1085,9 @@ def test_moved_label_is_linked_on_the_one_site_that_has_it(sites, capsys):
         ("[a](\n@mcs:def-proof)", "write it as a link on one line"),
         ('[a](@mcs:def-proof "Proof")', "write it as a link on one line"),
         ("[a][t]\n\n[t]: @mcs:def-proof", "write it as a link on one line"),
+        ('::: {.callout-note title="A [b](@mcs:def-proof)"}\nx\n:::', "out of the attribute value"),
+        ("```{dot}\n//| fig-cap: A [b](@mcs:def-proof)\n```", "@mcs:def-proof can't be resolved"),
+        ("```{r}\n#| fig-cap: A [b](@mcs:def-proof)\n```", "out of the cell option"),
     ],
 )
 def test_unresolvable_site_reference_fails(project, sites, capsys, reference, message):
@@ -1097,6 +1098,11 @@ def test_unresolvable_site_reference_fails(project, sites, capsys, reference, me
 @pytest.mark.parametrize("text", ["See @mcs:some-key.", "See @smith:def-x.", "me@mcs:def-x"])
 def test_citations_and_addresses_are_not_site_references(sites, text):
     assert student_qmd_links.resolve_links([text], [False]) == [text]
+
+
+def test_an_escaped_backtick_starts_no_code_span(sites):
+    text = r"\``x` [a](@mcs:def-proof) `y`"
+    assert student_qmd_links.resolve_links([text], [False]) == [rf"\``x` [a]({PROOF}) `y`"]
 
 
 @needs_quarto
@@ -1116,7 +1122,7 @@ def test_check_passes_on_resolved_site_links(project, sites, capsys):
 def test_check_fails_on_a_wrong_site_link(project, sites, capsys, new, message):
     assert linked(project, LINKED) == 0
     path = project / "out" / "hw2.qmd"
-    path.write_text(path.read_text().replace("table][#mcs:def-truth-table]", f"table]({new})", 1))
+    path.write_text(path.read_text().replace(f"table]({MCS}#def-truth-table)", f"table]({new})", 1))
     assert check(sources=("hw/hw2.qmd",)) == 1
     assert message in capsys.readouterr().out
 

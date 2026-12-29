@@ -45,12 +45,16 @@
   It reads neither the filter's `cross-site-xrefs:` settings nor the bibliography,
   so a bibliography key shaped like a label on a lab site (`mcs:def-x`) is refused.
   A document with no such link fetches no index.
-  The writer makes a same-width reference link, `[text][#mcs:def-x]`,
-  and defines the address at the end of the file,
-  because Pandoc takes a table's column widths from the length of its source lines:
-  an address written in a pipe table's row changed the student's layout.
+  The writer puts the address in place,
+  except on a line with a `|`, where it makes a same-width reference link, `[text][#mcs:def-x]`,
+  and defines the address at the end of the file.
+  Pandoc takes a table's column widths from the length of its source lines,
+  so an address written in a pipe table's row changed the student's layout.
+  A reference link everywhere is no better: it changes a heading's automatic id.
+  A link in a simple or multiline table still fails the check, so use a pipe table there.
   Only `[text](@mcs:def-x)` on one line is accepted.
-  Do not add other spellings one at a time; the writer refuses them with the form to use.
+  Do not add other spellings one at a time.
+  The writer refuses the ones it sees, and the check catches the rest.
   A link shown literally in an indented code block is rewritten, and the check then fails:
   put it in a fence.
 

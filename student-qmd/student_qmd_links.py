@@ -6,13 +6,15 @@ cross-site-xrefs.lua filter of Morrison-Lab/qwx resolves when the course
 repository renders. A student has no such filter, so the student file needs
 the real address (Morrison-Lab/csci201g#471).
 
-In the body the link becomes a reference link of the same width,
-`[truth table][#mcs:def-truth-table]`, with its address defined at the end of
-the file. An address written in place would lengthen the line, and Pandoc
-takes a table's column widths from the length of its source lines.
+The address goes in place, except on a line with a `|`, such as a row of a
+pipe or grid table: Pandoc takes a table's column widths from the length of
+its source lines, so there the link becomes a reference link of the same
+width, `[truth table][#mcs:def-truth-table]`, with its address defined at the
+end of the file.
 
 `[text](@site:id)` on one line is the only form accepted. Any other mention
-of a label on a lab site, outside code, is refused rather than guessed at.
+of a label on a lab site, outside code, is refused rather than guessed at,
+and so is a link in an attribute value or a cell option (`#| fig-cap:`).
 
 The writer works on the text and the check on Pandoc's AST. They share only
 `resolve`, the lookup in each site's published anchor-index.json, which
@@ -29,7 +31,7 @@ import os
 import re
 import sys
 
-from student_qmd_common import StudentQmdError, front_matter_end
+from student_qmd_common import StudentQmdError
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -43,10 +45,14 @@ KEY_RE = re.compile(KEY % (1, 1, ".+"))
 # line), a link to a lab site, or a site reference in any other form.
 SCAN_RE = re.compile(
     r"\\[^\n]"
-    r"|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t>]*\n)[\s\S])*?(?<!`)(?P=ticks)(?!`)"
+    r"|(?P<ticks>`+)(?!`)(?:(?!\n[ \t>]*\n)[\s\S])*?(?<!`)(?P=ticks)(?!`)|`+"
     r"|(?P<link>\]\(" + KEY % (1, 1, r"[^\s<>()\"']+") + r"\))"
     r"|(?P<other>(?<![\w@/.])" + KEY % (2, 2, r"(?:[\w.:-]*\w)?") + ")"
 )
+# A link in a cell's option line, whose value Quarto reads as Markdown.
+CELL_OPTION_RE = re.compile(r"^\s*(?:#|//|%%|--)\|.*\]\(" + KEY % (1, 1, ".+"))
+# The start of a line, up to a place inside a quoted attribute value.
+IN_ATTRIBUTE_RE = re.compile(r"\{[^{}]*=\s*(?:\"[^\"]*|'[^']*)$")
 
 
 @functools.lru_cache(maxsize=None)
@@ -98,50 +104,67 @@ def is_reference(site: str, ident: str) -> bool:
     )
 
 
-def resolve_text(text: str, addresses: dict[str, str], in_place: bool = False) -> str:
+def line_at(text: str, pos: int) -> tuple[str, str]:
+    """The line of `text` that holds `pos`, split there."""
+    end = text.find("\n", pos)
+    return text[text.rfind("\n", 0, pos) + 1 : pos], text[pos : end if end >= 0 else None]
+
+
+def refuse(ref: str, advice: str) -> None:
+    raise StudentQmdError(f"{ref} can't be resolved for a student's Quarto; {advice}")
+
+
+def resolve_text(text: str, definitions: dict[str, str], used: set[tuple[str, str]]) -> str:
     """`text`, which holds no code fence, with its lab-site links resolved.
 
-    The address of each link is added to `addresses` by label. The link
-    becomes a reference link to that label, or with `in_place` (for front
-    matter, whose values Quarto may read apart from the body) gets the address.
+    Each label linked is added to `used`. A link on a line with a `|` becomes
+    a reference link, and its address is added to `definitions`.
     """
 
     def replace(m: re.Match[str]) -> str:
-        if m["link"]:
-            label, address = f"#{m['site1']}:{m['ident1']}", resolve(m["site1"], m["ident1"])
-            addresses[label] = address
-            return f"]({address})" if in_place else f"][{label}]"
         if m["other"] and is_reference(m["site2"], m["ident2"]):
-            raise StudentQmdError(
-                f"{m['other']} is not in a form this tool can resolve for a student's "
-                f"Quarto; write it as a link on one line, [text]({m['other']})"
-            )
-        return m[0]
+            refuse(m["other"], f"write it as a link on one line, [text]({m['other']})")
+        if not m["link"]:
+            return m[0]
+        site, ident = m["site1"], m["ident1"]
+        before, after = line_at(text, m.start())
+        if IN_ATTRIBUTE_RE.search(before):
+            refuse(f"@{site}:{ident}", "move the link out of the attribute value")
+        address = resolve(site, ident)
+        used.add((site, ident))
+        if "|" not in before + after or before.startswith("#"):
+            return f"]({address})"
+        definitions[f"#{site}:{ident}"] = address
+        return f"][#{site}:{ident}]"
 
     return SCAN_RE.sub(replace, text)
 
 
-def warn_moved(labels: dict[str, str]) -> None:
+def warn_moved(used: set[tuple[str, str]]) -> None:
     """Warn once about each label that another site than the one named holds."""
-    for label in labels:
-        site, _, ident = label[1:].partition(":")
+    for site, ident in sorted(used):
         if (holder := locate(site, ident)[0]) != site:
             print(f"::warning::@{site}:{ident}: {site} has no #{ident}; write @{holder}:{ident}")
 
 
 def resolve_links(lines: list[str], in_code: list[bool]) -> list[str]:
-    """`lines` with the links to other lab sites resolved, outside code fences,
-    and the address of each link in the body defined at the end."""
-    end = front_matter_end(lines)
-    front: dict[str, str] = {}
-    addresses: dict[str, str] = {}
-    out = resolve_text("\n".join(lines[:end]), front, in_place=True).split("\n") if end else []
-    for code, run in itertools.groupby(range(end, len(lines)), key=lambda i: in_code[i]):
+    """`lines` with the links to other lab sites resolved, outside code fences."""
+    definitions: dict[str, str] = {}
+    used: set[tuple[str, str]] = set()
+    out: list[str] = []
+    for code, run in itertools.groupby(range(len(lines)), key=lambda i: in_code[i]):
         part = [lines[i] for i in run]
-        out += part if code else resolve_text("\n".join(part), addresses).split("\n")
-    warn_moved(front | addresses)
-    if addresses:
-        out += ["", *(f"[{label}]: {address}" for label, address in addresses.items())]
+        if not code:
+            part = resolve_text("\n".join(part), definitions, used).split("\n")
+        elif option := next(filter(None, map(CELL_OPTION_RE.match, part)), None):
+            refuse(
+                f"@{option['site1']}:{option['ident1'].split(')')[0]}",
+                "move the link out of the cell option and into the text",
+            )
+        out += part
+    warn_moved(used)
+    if definitions:
+        out += ["", *(f"[{label}]: {address}" for label, address in definitions.items())]
     return out
 
 
