@@ -83,16 +83,13 @@ IN_ATTRIBUTE_RE = re.compile(r"""[\w.-]+=(?:"[^"]*|'[^']*)$""")
 # What the filter reads: a lower-case site, then a kind, a hyphen and a name.
 SITE_RE = re.compile(r"[a-z][a-z0-9]*")
 ID_RE = re.compile(r"[A-Za-z]+-.+")
-LABEL_KINDS = frozenset(
-    "def thm lem cor prp cnj exm exr sol rem alg fig tbl lst eq sec".split())
+LABEL_KINDS = anchor_index.LABEL_KINDS
 
 # The short form, with what may follow it in a sentence left out.
 SHORT_RE = re.compile(r"(?<![\w@/.])@(?P<site>[a-z][a-z0-9]*):"
                       r"(?P<id>[A-Za-z]+-(?:[\w.:-]*\w)?)(?P<rest>[^\s\])};,>]*)")
-# The sites the filter searches for an id that the named site lacks: FALLBACK_SITES in
-# https://github.com/Morrison-Lab/qwx/blob/main/_extensions/qwx/cross-site-xrefs.lua
-OTHER_SITES = ("mcs", "dsc", "ifp", "acc", "mds", "lads", "vcods", "pds", "sds", "lds",
-               "rme", "itds", "csci201")
+# The sites the filter searches for an id that the named site lacks.
+OTHER_SITES = anchor_index.LAB_SITES
 
 # A ``filters:`` key, and an entry under it that loads the filter.
 FILTERS_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?filters:(.*)$")
@@ -205,12 +202,7 @@ def site_index(site: str) -> dict:
 
 def indexed_page(site: str, ident: str) -> Optional[str]:
     """The page the filter would link ``ident`` to, or None."""
-    index = site_index(site)
-    xrefs = index.get("xrefs")
-    entry = xrefs.get(ident) if isinstance(xrefs, dict) else None
-    if isinstance(entry, dict) and entry.get("page"):
-        return entry["page"]
-    return index.get("ids", {}).get(ident)
+    return anchor_index.page_of(site_index(site), ident)
 
 
 def same_page(address: str, indexed: str) -> bool:

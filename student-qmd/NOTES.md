@@ -35,7 +35,13 @@
   in both the generator and the checker,
   since Quarto 1.10.18 compares the whole value as one name
   (measured: `when-profile="assign,solution"` shows under no profile)
-  and a list-valued attribute can never match;
+  and a list-valued attribute can never match.
+  A link to another lab site, `[text](@mcs:def-x)`, is resolved in both (Morrison-Lab/csci201g#471):
+  the writer replaces it in the text and the checker in the AST.
+  They share the lookup, `resolve` in `student_qmd_links.py`,
+  which follows qwx's `cross-site-xrefs.lua`,
+  except that it fails where the filter would warn and leave a dead link.
+  A document with no such link fetches no index.
 
 ## Tests
 
@@ -53,6 +59,7 @@ writer with no student file written, and fail the checker's source-side
 check, while a `<div class="note">` control must pass both;
 the writer's five `:::` spellings of an answer div are also run through the
 checker, so the two cannot disagree about them unnoticed.
+The cross-site link cases replace `anchor_index.fetch`, so they need no network.
 The cases that need Quarto skip without it unless
 `STUDENT_QMD_REQUIRE_QUARTO=1` is set, as the `student-qmd` selftest job sets
 it, so a CI runner that lost Quarto fails instead of passing on the pure

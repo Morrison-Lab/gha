@@ -12,9 +12,12 @@ it:
   shows only under an answer profile), an HTML comment, or a `#` comment in
   its front matter (Pandoc drops YAML comments on both sides, so they are
   refused outright rather than compared);
+- has a link or a reference to another lab site as `@site:id`, which a
+  student's Quarto can't resolve;
 - with render-chunk removal on, still has a code block running `quarto render`;
 - differs in any other way from its source's Pandoc AST with those divs,
-  comments and render chunks taken out. That covers a leaked answer however
+  comments and render chunks taken out, and its links to other lab sites
+  given their addresses. That covers a leaked answer however
   short, a dropped question, and changed metadata.
 
 It also refuses a source that has no answer-key-only div at all, since then
@@ -56,6 +59,7 @@ from student_qmd_common import (  # noqa: E402
     parse_bool,
     raw_answer_divs,
 )
+from student_qmd_links import resolve_ast, site_citation, site_link  # noqa: E402
 from student_qmd_macros import MacroError, macro_groups  # noqa: E402
 
 # Answer lines shorter than this are too generic to name in the report; the
@@ -374,6 +378,10 @@ def check_one(
         failures.append(f"{dest}: {len(found)} HTML comment(s), which may carry instructor notes")
     if cfg.drop_render_chunks and (found := find(both, render_chunk)):
         failures.append(f"{dest}: {len(found)} code block(s) running quarto render")
+    if found := find(both, lambda n: site_link(n) or site_citation(n)):
+        failures.append(
+            f"{dest}: {len(found)} unresolved @site:id reference(s) to another lab site"
+        )
     answers = find(source["blocks"], lambda n: answer_div(n, cfg))
     source_blocks, student_blocks = source["blocks"], student["blocks"]
     if cfg.prune_macros:
@@ -391,10 +399,11 @@ def check_one(
                 f"{dest}: a macro definition its source does not have: "
                 f"{extra.splitlines()[0][:70]!r}"
             )
-    want = without_answers(source_blocks, cfg)
+    want = resolve_ast(without_answers(source_blocks, cfg))
     got = without_answers(student_blocks, cfg)
     source_meta = {k: v for k, v in source["meta"].items() if k not in cfg.drop_front_matter_keys}
-    if want != got or without_answers(source_meta, cfg) != without_answers(student["meta"], cfg):
+    want_meta = resolve_ast(without_answers(source_meta, cfg))
+    if want != got or want_meta != without_answers(student["meta"], cfg):
         failures.append(
             f"{dest}: does not match {src} with its answers and comments removed; "
             + first_difference(source, want, got)
