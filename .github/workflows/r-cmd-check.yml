@@ -422,6 +422,7 @@ jobs:
           image: ${{ inputs.cluster-image || vars.CI_CLUSTER_RPKG_IMAGE }}
           image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_RPKG_IMAGE_FILE }}
           output: check
+          github-token: ${{ github.token }}
           steps: |
             mkdir -p .gha-rlib && R_LIBS="$PWD/.gha-rlib" Rscript -e 'remotes::install_deps("${{ inputs.path }}", dependencies = TRUE, upgrade = "never"); remotes::install_cran("rcmdcheck")'
             R_LIBS="$PWD/.gha-rlib" _R_CHECK_CRAN_INCOMING_=${{ inputs.cran-incoming-remote }} _R_CHECK_CRAN_INCOMING_REMOTE_=${{ inputs.cran-incoming-remote }} _R_CHECK_FORCE_SUGGESTS_=${{ inputs.force-suggests }} _R_CHECK_STOP_ON_INVALID_NUMERIC_VERSION_INPUTS_=${{ inputs.stop-on-invalid-numeric-version-inputs }} Rscript -e 'rcmdcheck::rcmdcheck("${{ inputs.path }}", args = c("--no-manual"), error_on = ${{ inputs.error-on }}, check_dir = "check")'

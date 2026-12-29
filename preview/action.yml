@@ -1034,6 +1034,7 @@ runs:
         steps: ${{ steps.cluster-plan.outputs.steps }}
         output: ${{ inputs.path }}/${{ inputs.output-dir }},${{ inputs.path }}/_freeze,${{ inputs.path }}/.quarto,_quarto_preview_render.log
         idle-minutes: ${{ inputs.cluster-idle-minutes }}
+        github-token: ${{ github.token }}
         allow-local-fallback: 'false'
 
     - name: Verify render warnings and forbidden log patterns

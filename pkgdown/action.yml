@@ -115,6 +115,7 @@ runs:
         image-file: ${{ inputs.cluster-image-file }}
         output: ${{ steps.check.outputs.site }}
         exclude: .git
+        github-token: ${{ github.token }}
         allow-local-fallback: 'false'
         steps: |
           mkdir -p .gha-rlib && R_LIBS="$PWD/.gha-rlib" Rscript .gha-pkgdown/install-website-packages.R ${{ steps.check.outputs.package }}

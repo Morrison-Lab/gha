@@ -20,3 +20,24 @@
   HTCondor [joins its default clauses to that line](https://htcondor.readthedocs.io/en/v8_8/man-pages/condor_submit.html) with "and",
   so the job still gets a machine with enough disk and memory.
   The reusable workflows read the names from the variable `CI_CLUSTER_EXCLUDE_NODES`.
+- `github-token` gives the steps a GitHub token as `GITHUB_PAT` (gha#2306).
+  Every cluster node reaches GitHub from one public address,
+  so without a token all the lab's jobs share GitHub's limit of 60 anonymous requests an hour,
+  and `remotes::install_deps()` fails for a package that names GitHub packages under `Remotes:`.
+  The token goes to the head on ssh's stdin, never on a command line,
+  and the head writes it to an owner-only file, just before it submits the job, for HTCondor to transfer.
+  The job deletes its copy before the first step,
+  and HTCondor deletes the job's scratch directory when the job ends.
+  The head deletes its copy when the job ends, when it cannot be submitted, or when the run is cancelled.
+  Two failures can leave the copy there until a later job's sweep:
+  a head that stops answering,
+  and, for a caller that sets no `output`, a disk that fills up while the run reconnects.
+  A `github.token` expires when the workflow job ends, and a personal access token does not,
+  so do not pass a personal one.
+  A step can still read the token from its environment, so pass only a token that can read and not write.
+  `r-cmd-check.yml`, `test-coverage.yml`, `pkgdown`, `preview`, and `quarto-publish` pass `github.token`,
+  since the reusable workflows' cluster jobs hold only `contents: read`.
+  A job that calls one of those composite actions directly must hold only `contents: read` too.
+  `student-copy-render` passes none, because no reusable workflow here fixes its job's permissions.
+  `github.token` reads its own repository and public ones,
+  so a private GitHub package in another repository still cannot be installed.
