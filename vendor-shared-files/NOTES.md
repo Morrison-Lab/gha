@@ -38,4 +38,6 @@
   ([`merge-sync-prs.yml`](../.github/workflows/merge-sync-prs.yml)).
   A workflow in each site would have needed one more pull request per site,
   and GitHub's own auto-merge waits only for required checks, which several sites do not have.
+  The job knows the sync's commits by their author and message, which git does not prove.
+  Someone who can push to a site could forge both, but could also change the site directly.
   A pull request that changes `dependency-graph.js` still waits for a person, until gha tests that script in a browser.

@@ -91,7 +91,7 @@ def run(monkeypatch, tmp_path, capsys):
             merges.append((url, body))
             return {"merged": True}
         if "/search/issues" in url:
-            return {"items": [{"repository_url": f"{msp.API}/repos/{REPO}", "number": n} for n in (7, 8)]}
+            return {"items": [{"repository_url": f"{msp.API}/repos/{REPO}", "number": n} for n in (7, 8)], "total_count": 2}
         return a_pull(labels=["hold-sync"] if url.endswith("/8") else [])
 
     monkeypatch.setattr(msp, "request", fake_request)

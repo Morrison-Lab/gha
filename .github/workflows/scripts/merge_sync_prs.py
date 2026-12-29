@@ -10,7 +10,9 @@ in each site, so no site needs a workflow for it, or a list of required checks.
 A pull request merges only when all of these hold:
 
 1. it is a sync pull request: its branch is in the site itself, and every commit
-   on it is the sync's own, so a hand-made change never merges this way;
+   on it names the sync as its author and carries its message. Git does not prove
+   an author, so this catches a hand-made change, not a forged one; forging one
+   takes push access to the site;
 2. every file it changes is one its manifest lists, or the manifest itself, and
    none is a workflow;
 3. its newest commit is SETTLE_MINUTES old, so its checks have all started;
@@ -86,6 +88,8 @@ def sync_pull_requests(fetch: Fetch) -> list[tuple[str, int]]:
     """Every open sync pull request of the organization, as (repository, number)."""
     query = urllib.parse.quote(f"org:{ORG} is:pr is:open head:{BRANCH}")
     found = fetch(f"{API}/search/issues?q={query}&per_page=100")
+    if found["total_count"] > len(found["items"]):  # type: ignore[index]
+        print(f"::warning::Read {len(found['items'])} of {found['total_count']} sync pull requests.")  # type: ignore[index]
     return [(item["repository_url"].removeprefix(f"{API}/repos/"), item["number"]) for item in found["items"]]  # type: ignore[index]
 
 
