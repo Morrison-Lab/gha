@@ -86,12 +86,10 @@ and `\tp{X} W X` as `\qform`.
   one of the iteration indices `t` and `\iter`.
   Another index, as in `\matr{W}^{(1)}`, may name a layer or a class,
   so `\iterpoint` is not suggested for it.
-- A macro for a matrix entry
-  (`\genent`, `\genentb`, `\genentc`, and `\genentd`)
-  is suggested only on a page whose math names the matrix.
-  For `d_{ij}` and `\genentd`, that is `\matr{D}`,
-  or a macro that prints it, such as `\genmatd`.
-  Elsewhere a letter with two indices is often something else,
+- `\genentd`, for a matrix entry `d_{ij}`,
+  is suggested only in a source file whose math names the matrix:
+  `\matr{D}`, or a macro that prints it, such as `\genmatd`.
+  In another file, `d` with two indices is often something else,
   such as the number of events `d_{gi}` in a log-rank test
   ([gha#3211](https://github.com/Morrison-Lab/gha/issues/3211)).
 
@@ -174,8 +172,9 @@ and how many macros it read.
 - Two macros that take arguments and print the same symbol are not compared.
 - An iterate with another index, such as `\vcoef^{(0)}` or `\vcoef^{(k)}`, is missed,
   because the index alone does not tell a step from a layer.
-- A matrix entry is missed when the page names its matrix only in words,
-  or only in a file that includes the page or is included by it.
+- An entry `d_{ij}` is missed when its own source file never names the matrix in math.
+  The check does not read the files that include it or that it includes.
+- An event count `d_{gi}` is still reported in a source file that names a matrix `\matr{D}`.
 - A product with a two-argument macro as a factor,
   such as `\tp{\vx} \frac{\vy}{2}`, is missed.
 - The table cannot tell whether a hit is the concept the macro names.

@@ -77,10 +77,10 @@ complement such as ``1 - p`` is not a deviation, and ``\paren{1 - p}`` says so.
 Other numbers pass, since ``\devof{40}{\smean{x}}`` is an observed value minus a
 mean.
 
-A macro for a matrix entry, such as ``\genentd`` for ``d_{ij}``, is suggested only
-on a page whose math names that matrix, ``\matr{D}`` (gha#3211).  A letter with two
-indices is also how a page writes an event count, ``d_{gi}``, or a term of a
-sequence, and the printed form cannot tell them apart.
+``\genentd``, an entry ``d_{ij}`` of a matrix, is suggested only in a file whose math
+names the matrix, ``\matr{D}`` (gha#3211).  ``d_{gi}`` is also how survival analysis
+writes the number of events in group ``g`` at time ``i``, and the printed form
+cannot tell the two apart.
 
 What is not flagged:
 
@@ -207,11 +207,10 @@ DEVIATION = "devof"
 # \devof with a first argument of 1: a complement, not a deviation.  Without
 # braces TeX takes one character, so \devof1{p} is the same call.
 COMPLEMENT_RE = re.compile(r"\\" + DEVIATION + r"\s*(?:\{\s*1\s*\}|1)\s*")
-# Each macro for an entry of a matrix, and the macro for the matrix it belongs to.
-# d_{ij} is an entry on a page that names \matr{D}, and an event count or
-# something else on a page that does not.
-MATRIX_OF_ENTRY = {"genent": "genmat", "genentb": "genmatb",
-                   "genentc": "genmatc", "genentd": "genmatd"}
+# A macro for an entry of a matrix, and the macro for that matrix.  The entry is
+# suggested only in a file whose math names the matrix.  \genent, \genentb, and
+# \genentc are not here: nearly all of their suggestions were real entries.
+MATRIX_OF_ENTRY = {"genentd": "genmatd"}
 # An argument without braces: one command or one character.
 BARE_ARG_RE = re.compile(r"\\[A-Za-z]+|[^\s\\{}%]")
 
@@ -418,6 +417,10 @@ def _script_pairs(body: str) -> Tuple[Tuple[str, str], ...]:
     return tuple(pairs)
 
 
+# A script that holds one macro and its arguments, and nothing else.
+ONE_CALL_RE = re.compile(r"\s*\\[A-Za-z]+(?:\s*\{(?:[^{}]|\{[^{}]*\})*\})+\s*")
+
+
 def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool:
     r"""Whether one braced script inside the match holds both captures.
 
@@ -426,12 +429,12 @@ def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool
     ``c_{\clusterassignf{x}}`` has one index, a macro with its argument, and not
     the two indices ``\clusterassignf`` and ``x`` (gha#3211).
     """
-    if NAME_RE.fullmatch(m.group(first)) and re.match(r"\s*\{", math[m.end(first):]):
-        return False
-    return any(script.end() <= m.start(first)
-               and m.end(last) <= _group_end(math, script.end() - 1)
-               for script in re.finditer(r"[_^]\s*\{", math)
-               if m.start() <= script.start())
+    for script in re.finditer(r"[_^]\s*\{", math):
+        end = _group_end(math, script.end() - 1)
+        if (m.start() <= script.start() and script.end() <= m.start(first)
+                and m.end(last) <= end):
+            return not ONE_CALL_RE.fullmatch(math[script.end():end])
+    return False
 
 
 def load_bodies(path: str) -> Optional[Dict[str, str]]:
@@ -547,9 +550,9 @@ def matrix_patterns(bodies: Dict[str, str]) -> Dict[str, "re.Pattern[str]"]:
     return patterns
 
 
-def for_page(expansions: List[Expansion], lines: List[str],
+def for_file(expansions: List[Expansion], lines: List[str],
              matrices: Dict[str, "re.Pattern[str]"]) -> List[Expansion]:
-    """The table without the entry macros whose matrix this page never names."""
+    """The table without the entry macros whose matrix this file never names."""
     math = "\n".join(span for line in _math_lines(lines) for span in line.spans)
     unnamed = {entry for entry in MATRIX_OF_ENTRY
                if entry not in matrices or not matrices[entry].search(math)}
@@ -784,7 +787,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
-        by_line = scan_file(content, for_page(expansions, content, matrices))[0]
+        by_line = scan_file(content, for_file(expansions, content, matrices))[0]
         if DEVIATION not in exclude:
             by_line += complement_hits(content)
         for finding in by_line:

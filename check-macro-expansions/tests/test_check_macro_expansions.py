@@ -483,7 +483,7 @@ def indexed(tmp_path):
     r"b_k c_k", r"b_{k} c_k", r"b_{k} c_{k}", r"\frac{a_k d_k}{b_k c_k}",
     r"x_{b_k c_k}", r"\operatorname{err}_i, j",
     # one index: a macro with its argument (gha#3211)
-    r"b_{\assignf{x}}", r"b_{\assignf {x} j}",
+    r"b_{\assignf{x}}", r"b_{ \assignf {\vecf{x}} }", r"b_{\assignf{x}{y}}",
 ])
 def test_a_product_of_subscripted_letters_is_not_one_entry(indexed, math):
     assert cme.expansion_hits(math, indexed) == []
@@ -494,6 +494,8 @@ def test_a_product_of_subscripted_letters_is_not_one_entry(indexed, math):
     (r"x_{b_{i j}}", "genentb"), (r"c_k b_{k_1 j}", "genentb"),
     (r"b_{\rowidx \colidx}", "genentb"), (r"b_{{\rowidx}{\colidx}}", "genentb"),
     (r"b_{i {j}}", "genentb"),
+    # one of the two indices is a macro with its argument
+    (r"b_{\assignf{x} j}", "genentb"), (r"b_{j \assignf{x}}", "genentb"),
     (r"\operatorname{err}_{1, 2}", "errf"),
 ])
 def test_two_indices_in_one_script_are_still_reported(indexed, math, name):
@@ -507,15 +509,12 @@ def test_an_index_used_before_the_script_does_not_hide_the_match(tmp_path):
     assert [names for names, _ in hits] == [("again",)]
 
 
-# -- a matrix entry, on a page that names its matrix (gha#3211) --------------
+# -- \genentd, in a file that names its matrix (gha#3211) --------------------
 
 ENTRY_MACROS = (
     "\\providecommand{\\genent}[2]{{a_{#1 #2}}}\n"
     "\\providecommand{\\genentb}[2]{{b_{#1 #2}}}\n"
-    "\\providecommand{\\genentc}[2]{{c_{#1 #2}}}\n"
     "\\providecommand{\\genentd}[2]{{d_{#1 #2}}}\n"
-    "\\def\\genmat{\\matr{A}}\n"
-    "\\def\\genmatb{\\matr{B}}\n"
     "\\def\\genmatd{\\matr{D}}\n"
     "\\def\\svdmid{\\matr{D}}\n"
     "\\def\\middle{\\svdmid}\n"
@@ -529,7 +528,7 @@ def entries(tmp_path, page, extra=""):
     path.write_text(ENTRY_MACROS + extra)
     bodies = cme.load_bodies(str(path))
     lines = page.splitlines()
-    table = cme.for_page(cme.load_expansions(bodies, set()), lines,
+    table = cme.for_file(cme.load_expansions(bodies, set()), lines,
                          cme.matrix_patterns(bodies))
     return [(f.line, f.names) for f in cme.scan_file(lines, table)[0]]
 
@@ -537,14 +536,11 @@ def entries(tmp_path, page, extra=""):
 @pytest.mark.parametrize("page", [
     # the log-rank test's event counts, as rme writes them
     r"Let $d_{gi}$ be the number of events in group $g$ at time $t_i$.",
-    r"$a_{50} = 2^{50} + 1$",
     # another matrix, a letter that is no matrix, a longer macro name
     "$\\matr{A}$\n$d_{ij}$", "$D$\n$d_{ij}$", "$\\svdmidx$\n$d_{ij}$",
     "$\\matr{Dx}$\n$d_{ij}$", "$\\dirmatrix$\n$d_{ij}$",
-    # named outside math, so not on the page
+    # named outside math
     "<!-- $\\matr{D}$ -->\n$d_{ij}$", "`$\\matr{D}$`\n$d_{ij}$", "\\matr{D}\n$d_{ij}$",
-    # the macros file defines no \genmatc
-    "$\\matr{C}$\n$c_{ij}$",
 ])
 def test_two_indices_are_no_matrix_entry_without_the_matrix(tmp_path, page):
     assert entries(tmp_path, page) == []
@@ -559,8 +555,8 @@ def test_two_indices_are_no_matrix_entry_without_the_matrix(tmp_path, page):
     ("$\\middle$\n$d_{ij}$", [(2, ("genentd",))]),
     # named after the entry, and inside a display
     ("$d_{ij}$\n\n$$\n\\inv{\\matr{D}}\n$$", [(1, ("genentd",))]),
-    ("$\\matr{A}$ $\\matr{B}$\n$a_{ij} + b_{ij} + d_{ij}$",
-     [(2, ("genent",)), (2, ("genentb",))]),
+    # the other entry macros need no named matrix
+    ("$a_{ij} + b_{ij} + d_{ij}$", [(1, ("genent",)), (1, ("genentb",))]),
 ])
 def test_a_matrix_entry_is_suggested_where_the_matrix_is_named(tmp_path, page, expected):
     assert entries(tmp_path, page) == expected
@@ -572,7 +568,16 @@ def test_another_macro_with_the_form_of_an_entry_is_still_suggested(tmp_path):
     assert entries(tmp_path, "$\\matr{D} d_{gi}$", extra) == [(1, ("genentd", "nevents"))]
 
 
-def test_a_run_reads_the_whole_page_for_the_matrix(repo, tmp_path):
+def test_no_suggestion_when_the_macros_file_defines_no_matrix(tmp_path):
+    path = tmp_path / "entries.qmd"
+    path.write_text("\\providecommand{\\genentd}[2]{{d_{#1 #2}}}\n")
+    bodies = cme.load_bodies(str(path))
+    table = cme.for_file(cme.load_expansions(bodies, set()), ["$\\matr{D}$"],
+                         cme.matrix_patterns(bodies))
+    assert table == []
+
+
+def test_a_run_reads_the_whole_file_for_the_matrix(repo, tmp_path):
     """The matrix may be named on a line that the pull request does not change."""
     macros = tmp_path / "entries.txt"
     macros.write_text(ENTRY_MACROS)

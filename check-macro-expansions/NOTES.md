@@ -17,10 +17,10 @@
   `complement_hits` reports `\devof` with a first argument of `1` alone.
   On 2026-12-29, rme and lds used other numbers as observed values, as in `\devof{40}{...}` for an age minus the mean age, so those pass.
   Of the 68 calls with a `1` there, three in rme's Cox and exponential regression examples subtract from an observed covariate value of 1, and need the `allow` comment when a pull request edits them.
-  `\genent`, `\genentb`, `\genentc`, and `\genentd` are suggested only on a page whose math names their matrix (gha#3211).
-  `for_page` drops the others from the table, one page at a time, and `MATRIX_OF_ENTRY` pairs each macro with its matrix.
-  On 2026-12-29, over the whole of seven sites, all 20 `\genentd` suggestions on lads were matrix entries on a page that names `\matr{D}`,
-  and all 21 on rme were event counts on a page that does not.
-  For the other three macros the rule removed 64 of 266 suggestions.
-  About half of the 64 were real entries, on a page that never names the matrix.
+  `\genentd` is suggested only in a file whose math names its matrix, `\matr{D}` (gha#3211).
+  `for_file` drops the macro from the table for a file that does not.
+  On 2026-12-29, over the whole of lads, all 20 suggestions were matrix entries in a file that names `\matr{D}`.
+  Over the whole of rme, all 21 were event counts in a file that does not.
+  `\genent`, `\genentb`, and `\genentc` have no such rule.
+  Over lads, pds, mcs, mds, rme, lds, and psw, it would have removed 58 correct or arguable suggestions to stop two wrong ones.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow: <reason> -->`) first.
