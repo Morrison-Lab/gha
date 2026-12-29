@@ -2,8 +2,10 @@
 # Writes a fixture site for check-slide-overflow into "$1".
 # The decks carry a small stand-in for the reveal.js API (getSlides, slide,
 # getIndices, getScale, getConfig, isReady), so the check runs without
-# reveal.js itself. tall-slides.html has one slide 1000px tall in a 700px
-# frame; short-slides.html has none.
+# reveal.js itself. tall-slides.html has two slides taller than the 700px
+# frame; short-slides.html has none. tall-slides.html ends with two reference
+# lists: one alone, which must pass, and one below a block that is too tall by
+# itself, which must be reported at that block's height.
 #
 # Each slide of wide-slides.html but the last holds one thing that runs past an
 # edge by its own number of pixels, which wide-expected.txt lists. The deck is
@@ -56,8 +58,12 @@ box() { printf '<span style="display:inline-block;width:%spx;height:40px">x</spa
 # mathjax4 <width>
 mathjax4() { printf '<mjx-container style="display:block"><mjx-math>%s</mjx-math></mjx-container>' "$(box "$1")"; }
 
-deck "$(slide 'Fits' '<div style="height:300px">short</div>')$(slide 'Too long' '<div class="remark" id="rem-long" style="height:950px">long</div>')" \
-  > "$out/chapters/tall-slides.html"
+refs='<div id="refs" class="references csl-bib-body" style="height:3000px">list</div>'
+tall="$(slide 'Fits' '<div style="height:300px">short</div>')"
+tall+="$(slide 'Too long' '<div class="remark" id="rem-long" style="height:950px">long</div>')"
+tall+="$(slide 'References' "$refs")"
+tall+="$(slide 'Reading and references' "<div style=\"height:900px\">long</div>$refs")"
+deck "$tall" > "$out/chapters/tall-slides.html"
 deck "$(slide 'Fits' '<div style="height:300px">short</div>')" \
   > "$out/chapters/short-slides.html"
 

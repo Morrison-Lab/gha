@@ -12,7 +12,9 @@
 //
 // A slide's height is the bottom of its lowest child block minus the top of
 // the slide, divided by reveal.js's scale, so it is in the same units as the
-// deck's configured `height`.
+// deck's configured `height`. The reference list that Quarto generates
+// (`div#refs`) is left out: it grows with each citation, and an author cannot put
+// a slide break inside it (gha#3194).
 //
 // A formula wider than the slide sits in a block only as wide as the slide, so
 // the right edge is read from the elements inside each formula and code block,
@@ -152,9 +154,10 @@ async function measureAllSlides() {
   };
   const limit = Reveal.getConfig().height;
   // reveal.js holds these fragments aside, or shrinks them, until they are
-  // shown, so lay them out as the audience sees them.
+  // shown, so lay them out as the audience sees them. Also take out the
+  // generated reference list, so the rest of its slide is still measured.
   const still = document.createElement('style');
-  still.textContent = '.fragment:is(.fade-up, .fade-down, .fade-left, .fade-right, .zoom-in) { transform: none !important; transition: none !important; }';
+  still.textContent = '.fragment:is(.fade-up, .fade-down, .fade-left, .fade-right, .zoom-in) { transform: none !important; transition: none !important; } div#refs.references { display: none !important; }';
   document.head.append(still);
   // MathJax 3 and 4, MathJax 2 (Quarto's default for reveal.js), and KaTeX.
   const math = 'mjx-container, .MathJax, .katex';
