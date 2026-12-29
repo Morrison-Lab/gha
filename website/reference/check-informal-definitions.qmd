@@ -79,6 +79,8 @@ and escape cross-repository consistency audits.
   An `allow` comment anywhere in the div exempts that div.
   Give the reason after a second colon,
   as in `<!-- check-informal-definitions: allow: recalls @def-x -->`.
+  A theorem, lemma, corollary, or proposition may state a rule or name itself,
+  but a new term in one is flagged too (`term-in-result`).
   Reviewers: the check knows only these wordings.
   For each new example, exercise, solution, and remark, ask whether it states anything general
   that no definition or result on the page holds.

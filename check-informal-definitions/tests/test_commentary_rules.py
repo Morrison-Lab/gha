@@ -52,7 +52,23 @@ def test_each_commentary_div(kind):
     assert rules(div(kind, "It is known as the **handshake lemma**.")) == [(4, "term-in-commentary")]
 
 
-@pytest.mark.parametrize("kind", ["def", "thm", "rem-source"])
+@pytest.mark.parametrize("kind", ["thm", "lem", "cor", "prp"])
+def test_a_result_may_state_a_rule_but_not_introduce_a_term(kind):
+    assert rules(div(kind, "Such a number is called *even*.")) == [(4, "term-in-result")]
+    assert rules(div(kind, "A number is **perfect** if it is the sum of its divisors.")) == [
+        (4, "term-in-result")]
+    assert rules(div(kind, "A number is even exactly when its square is even.")) == []
+
+
+def test_a_result_may_name_itself():
+    assert rules(div("thm", "This result is called the **handshake lemma**.")) == []
+
+
+def test_a_bold_name_with_its_condition_is_a_term():
+    assert rules(div("exm", "The number is **perfect** when it is 6.")) == [(4, "term-in-commentary")]
+
+
+@pytest.mark.parametrize("kind", ["def", "rem-source"])
 def test_other_divs_are_not_read(kind):
     assert rules(div(kind, "It is known as the **handshake lemma**.")) == []
 

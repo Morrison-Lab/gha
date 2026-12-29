@@ -34,8 +34,9 @@ This check flags:
    (gha#3010).
 8. A new term ("is sometimes called *vacuously true*", `term-in-commentary`) or
    a general rule ("An implication is false when ..., and true otherwise",
-   `rule-in-commentary`) inside an example, exercise, solution, or remark div
-   (gha#3161). See `commentary_rules.py`.
+   `rule-in-commentary`) inside an example, exercise, solution, or remark div,
+   and a new term inside a theorem, lemma, corollary, or proposition
+   (`term-in-result`) (gha#3161). See `commentary_rules.py`.
 
 Opt-out directives:
 - Line/block level: `<!-- check-informal-definitions: allow -->` or
@@ -851,6 +852,10 @@ COMMENTARY_ADVICE = {
         "An example, exercise, solution, or remark introduces the term '{0}'. Give the "
         "term its own ::: {{#def-...}} div, and link that definition here."
     ),
+    "term-in-result": (
+        "A theorem, lemma, corollary, or proposition introduces the term '{0}'. Give the "
+        "term its own ::: {{#def-...}} div before the result, and link it here."
+    ),
     "rule-in-commentary": (
         "An example, exercise, solution, or remark states a general rule about '{0}'. "
         "Move the rule into its own definition or result div, and link it here."
@@ -861,7 +866,7 @@ COMMENTARY_ADVICE = {
 def scan_commentary_divs(
     path: Path, lines: Sequence[str], added_lines: Optional[Set[int]] = None
 ) -> List[Finding]:
-    """Flag a term or a general rule that an example, exercise, or remark introduces."""
+    """Flag a term or a general rule that the wrong kind of div introduces."""
     if FILE_OPT_OUT_RE.search("\n".join(lines)):
         return []
     return [
