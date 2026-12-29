@@ -37,8 +37,9 @@
     so qwt tries it first.
   - `slidebreak` does the same thing on slides in every copy, so an update would change nothing a reader sees.
   - lds and dds rewrote `revealjs-html-links`, and their version has to go upstream first.
-- **gha merges the sites' sync pull requests itself**, twice an hour, once their checks and review pass
+- **gha merges the sites' sync pull requests itself**, once their checks and review pass
   ([`merge-sync-prs.yml`](../.github/workflows/merge-sync-prs.yml)).
+  The job runs when gha's selftest finishes on `main`, and on a schedule that GitHub often starts hours late.
   A workflow in each site would have needed one more pull request per site,
   and GitHub's own auto-merge waits only for required checks, which several sites do not have.
   The job knows the sync's commits by their author and message, which git does not prove.

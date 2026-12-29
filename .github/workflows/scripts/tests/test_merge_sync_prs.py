@@ -145,3 +145,23 @@ def test_a_refused_merge_is_a_hold_and_another_error_is_raised(monkeypatch, code
 def test_a_refusal_names_the_address_and_the_reason(body, reason):
     error = urllib.error.HTTPError("https://api.github.com/x", 403, "Forbidden", {}, BytesIO(body))
     assert msp.explain(error) == f"GitHub answered 403 to https://api.github.com/x: {reason}"
+
+
+@pytest.mark.parametrize("codes, tries, passes", [([], 1, True), ([403, 502], 3, True), ([403, 403, 403], 3, False), ([401], 1, False)])
+def test_a_read_waits_out_a_passing_refusal(monkeypatch, codes, tries, passes):
+    left, calls, waits = list(codes), [], []
+
+    def answer(url, token):
+        calls.append(url)
+        if left:
+            raise urllib.error.HTTPError(url, left.pop(0), "no", {}, BytesIO(b"{}"))
+        return "ok"
+
+    monkeypatch.setattr(msp, "request", answer)
+    monkeypatch.setattr(msp.time, "sleep", waits.append)
+    if passes:
+        assert msp.read("u", "t") == "ok"
+    else:
+        with pytest.raises(urllib.error.HTTPError):
+            msp.read("u", "t")
+    assert len(calls) == tries and waits == list(msp.WAITS[: tries - 1])

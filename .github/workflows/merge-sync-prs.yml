@@ -14,6 +14,13 @@ on:
         description: 'Say what would merge, and merge nothing'
         type: boolean
         default: false
+  # GitHub starts a scheduled run hours late: slide-major-tag.yml asks for one
+  # every half hour, and got one every 4 to 11 hours on 2026-12-27 to 29.
+  # So this also runs each time the tests finish on main, many times a day.
+  workflow_run:
+    workflows: [selftest]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '17,47 * * * *'
 
