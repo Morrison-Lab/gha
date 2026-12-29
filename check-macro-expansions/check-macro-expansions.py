@@ -202,6 +202,8 @@ DEVIATION = "devof"
 # \devof with a first argument of 1: a complement, not a deviation.  Without
 # braces TeX takes one character, so \devof1{p} is the same call.
 COMPLEMENT_RE = re.compile(r"\\" + DEVIATION + r"\s*(?:\{\s*1\s*\}|1)\s*")
+# An argument without braces: one command or one character.
+BARE_ARG_RE = re.compile(r"\\[A-Za-z]+|[^\s\\{}]")
 
 
 class Expansion(NamedTuple):
@@ -614,12 +616,13 @@ def complement_hits(lines: List[str]) -> List[Finding]:
         for span in math.spans:
             for m in COMPLEMENT_RE.finditer(span):
                 end = m.end()
-                second = "..."  # the second argument is on a later line
-                if span[end:end + 1] == "{":
+                second = "..."  # the second argument ends on a later line
+                bare = BARE_ARG_RE.match(span, end)
+                if bare:
+                    second, end = bare.group(), bare.end()
+                elif _group_end(span, end) < len(span):
                     close = _group_end(span, end)
-                    if close < len(span):
-                        second = span[end + 1:close].strip()
-                        end = close + 1
+                    second, end = span[end + 1:close].strip(), close + 1
                 found.append(Finding(math.number, (DEVIATION,), span[m.start():end].strip(),
                                      complement=f"\\paren{{1 - {second}}}"))
     return found

@@ -593,6 +593,9 @@ def test_another_macro_with_the_form_of_devof_is_still_suggested(tmp_path):
     (r"$\devof{1}{\prob_i}$", [(1, r"\devof{1}{\prob_i}", r"\paren{1 - \prob_i}")]),
     (r"$\devof { 1 } {p}$", [(1, r"\devof { 1 } {p}", r"\paren{1 - p}")]),
     (r"$\devof1{p}$", [(1, r"\devof1{p}", r"\paren{1 - p}")]),
+    (r"$\devof{1}\prob_i$", [(1, r"\devof{1}\prob", r"\paren{1 - \prob}")]),
+    (r"$\devof12$", [(1, r"\devof12", r"\paren{1 - 2}")]),
+    (r"$\devof{1}$", [(1, r"\devof{1}", r"\paren{1 - ...}")]),
     # nested braces, and a call inside another macro
     (r"$\sqf{\devof{1}{\frac{a}{b}}}$", [(1, r"\devof{1}{\frac{a}{b}}", r"\paren{1 - \frac{a}{b}}")]),
     (r"$\devof{1}{p} \devof{1}{q}$", [(1, r"\devof{1}{p}", r"\paren{1 - p}"),
@@ -634,6 +637,21 @@ def test_run_check_reports_a_changed_complement(repo, with_devof):
     assert cme.run_check("main", ["old.qmd"], [], with_devof, set(), False).findings == []
     whole = cme.run_check("", ["old.qmd"], [], with_devof, {"devof"}, True)
     assert [f.names for _, f in whole.findings] == [("sumin",)]
+
+
+def test_the_summary_counts_each_kind(repo, monkeypatch, capsys):
+    (repo / "macros.qmd").write_text(MACROS + SYMBOLS + DEVOF)
+    monkeypatch.setenv("CME_MACROS_FILE", "macros.qmd")
+    monkeypatch.setenv("CME_WHOLE_TREE", "true")
+    monkeypatch.setenv("CME_GLOBS", "old.qmd")
+    (repo / "old.qmd").write_text(
+        "$\\sum_{i=1}^n a_i$ $\\Noise + \\noise$ $\\devof{1}{p} \\devof{1}{q}$\n")
+    assert cme.main() == 0
+    assert ("1 expression(s) spell out a shared macro's expansion, 1 print one symbol for "
+            "two macros, and 2 write a complement with \\devof.") in capsys.readouterr().out
+    (repo / "old.qmd").write_text("$a$\n")
+    assert cme.main() == 0
+    assert "no \\devof is a complement" in capsys.readouterr().out
 
 
 # -- the defaults must agree -------------------------------------------------

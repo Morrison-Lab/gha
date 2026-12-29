@@ -119,8 +119,10 @@ A complement such as `1 - p` is not one
 - `\devof{1}{\prob_i}` is reported, with `\paren{1 - \prob_i}` to write instead.
 - Another number passes:
   in `\devof{40}{\smean{x}}`, 40 is an observed value.
-- When 1 is an observed value, as in the variance of a binary outcome,
-  mark the line with the `allow` comment.
+- When 1 is an observed value,
+  such as a treatment indicator of 1 minus its mean in a risk set,
+  the call is a deviation.
+  Mark that line with the `allow` comment.
 
 ## What it does not flag
 
@@ -160,6 +162,7 @@ and how many macros it read.
 ## Limitations
 
 - An expansion split across lines is not found.
+  Neither is a `\devof` whose first argument starts on the next line.
 - Two macros that take arguments and print the same symbol are not compared.
 - An iterate with another index, such as `\vcoef^{(0)}` or `\vcoef^{(k)}`, is missed,
   because the index alone does not tell a step from a layer.
