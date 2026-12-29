@@ -830,11 +830,11 @@ jobs:
         run: bash scripts/pick-apt-mirror.sh
       - name: Set up R
         uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
-      - name: Install lintr from CRAN
-        shell: bash
-        run: |
-          set -euo pipefail
-          Rscript -e 'install.packages("lintr", repos = "https://cloud.r-project.org"); stopifnot(requireNamespace("lintr", quietly = TRUE))'
+      # The script installs Posit's binaries, tries a failed download again, and
+      # fails when lintr is still missing. One source install from CRAN failed
+      # this job on a 404 (gha#3217).
+      - name: Install lintr
+        run: Rscript scripts/install-lint-packages.R
       - name: Run lint-r-scope tests
         run: Rscript lint-changed-files/tests/test-lint-r-scope.R
       - name: Run both changed-code linters against a base revision, with no pull request
