@@ -7852,7 +7852,31 @@
     "href": "reference/check-equation-renders.html",
     "title": "check-equation-renders.yml",
     "section": "",
-    "text": "Fourth leg of the PR-preview family, alongside preview.yml and preview-deploy.yml. Triggered on the build workflow’s workflow_run completion, it downloads the same pr-preview-site artifact preview-deploy.yml uses, crawls the extracted site with a headless browser, and fails when any equation fails to render.\nQuarto’s html-math-method: mathjax embeds raw TeX (\\(...\\), $$...$$) unchanged in the static HTML; MathJax only parses and typesets it client-side, in the browser. A bad equation therefore produces no warning in the Quarto/pandoc build log – the static HTML is “valid” pandoc output even when the embedded TeX can’t be typeset. This workflow is what actually runs MathJax (via a headless Chromium) and checks for four ways a page can fail to render its equations:\nIt runs independently of preview-deploy.yml – both trigger on the same build completion, but this one downloads the artifact directly rather than depending on the deploy, so it needs no gh-pages write access and no live preview URL.\nOn a self-hosted runner the browser crawl does not run, because it starts headless Chromium renderers and CI rendering is banned on the self-hosted runners (#2108). There the static engine runs instead. It reads each page’s span.math formulas, in document order, and parses them with MathJax’s TeX input in Node, so a \\newcommand earlier on the page defines its macro for the later formulas. It also knows the macros that a page’s own scripts set in MathJax.tex.macros. It reads those scripts without running them, so it knows a macro only when the script writes its definition out: a macro that a script fetches or computes when the page loads is reported as undefined (#2706). It reports a parse error and an undefined macro, which covers the first three failures above. It cannot see the fourth, since it loads no MathJax from the CDN, and it does not read a \\begin{prooftree}, because the bussproofs package needs a browser to measure boxes. Set engine: browser on a GitHub-hosted runner for the full crawl.",
+    "text": "Fourth leg of the PR-preview family, alongside preview.yml and preview-deploy.yml. Triggered on the build workflow’s workflow_run completion, it downloads the same pr-preview-site artifact preview-deploy.yml uses, crawls the extracted site with a headless browser, and fails when any equation fails to render.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-equation-renders.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-equation-renders.html#report-five-failures",
+    "href": "reference/check-equation-renders.html#report-five-failures",
+    "title": "check-equation-renders.yml",
+    "section": "Report five failures",
+    "text": "Report five failures\nQuarto’s html-math-method: mathjax embeds raw TeX (\\(...\\), $$...$$) unchanged in the static HTML. MathJax only parses and typesets it client-side, in the browser. A bad equation therefore produces no warning in the Quarto/pandoc build log – the static HTML is “valid” pandoc output even when the embedded TeX can’t be typeset. This workflow is what actually runs MathJax (via a headless Chromium) and checks for five ways a page can fail to render its equations:\n\nA hard parse error (unmatched braces, wrong argument count, …) inserts a [data-mjx-error] node carrying the message.\nAn undefined macro (e.g. a custom command from a macro file that didn’t load) is not a hard error by default – MathJax falls back to rendering the raw, unresolved command name (\\foo) as literal text, so there’s no error node to find. The check instead looks for a rendered \\command-shaped token surviving into the typeset output, since resolved math never leaves its own TeX source behind.\nA formula MathJax never typesets, which leaves no error node either. A missing close brace swallows the \\] that ends a display, so MathJax’s delimiter search finds no formula there and the raw TeX stays on the page. The check flags a span.math (Pandoc’s wrapper for every formula) with no MathJax output inside it, on a page where MathJax ran.\nA % comment that MathJax typesets. TeX drops a comment between two arguments of a macro, as in \\frac{a} % note followed by {b} on the next line, but MathJax takes the % as the second argument and prints the rest of the comment in the formula. The check typesets each formula that holds a comment with and without it, and reports the formula when the two results differ (#3170).\nMathJax itself failing to load or initialize (a CDN hiccup, a blocked host, a broken script path) on a page that references it – caught separately from the cases above, since a page where MathJax never ran would otherwise show zero error nodes and read as a false pass.\n\nIt runs independently of preview-deploy.yml – both trigger on the same build completion, but this one downloads the artifact directly rather than depending on the deploy, so it needs no gh-pages write access and no live preview URL.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "check-equation-renders.yml"
+    ]
+  },
+  {
+    "objectID": "reference/check-equation-renders.html#choose-the-engine",
+    "href": "reference/check-equation-renders.html#choose-the-engine",
+    "title": "check-equation-renders.yml",
+    "section": "Choose the engine",
+    "text": "Choose the engine\nOn a self-hosted runner the browser crawl does not run, because it starts headless Chromium renderers and CI rendering is banned on the self-hosted runners (#2108). There the static engine runs instead. It reads each page’s span.math formulas, in document order, and parses them with MathJax’s TeX input in Node, so a \\newcommand earlier on the page defines its macro for the later formulas. It also knows the macros that a page’s own scripts set in MathJax.tex.macros. It reads those scripts without running them, so it knows a macro only when the script writes its definition out: a macro that a script fetches or computes when the page loads is reported as undefined (#2706). It reports a parse error, an undefined macro, and a comment that shows, which covers the first four failures above. It cannot see the fifth, since it loads no MathJax from the CDN, and it does not read a \\begin{prooftree}, because the bussproofs package needs a browser to measure boxes. Set engine: browser on a GitHub-hosted runner for the full crawl.",
     "crumbs": [
       "Overview",
       "Reference",
