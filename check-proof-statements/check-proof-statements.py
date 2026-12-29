@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # check-one-function-per-file: allow-multiple
 r"""
-Flag a proof hidden from the slides, and reasoning inside a theorem statement.
+Flag a proof hidden from the slides or nested in its theorem, and reasoning inside a theorem statement.
 
-Two rules from Ezra (2026-10-29, Morrison-Lab/mds#534 review; Morrison-Lab/psw#426;
-Morrison-Lab/gha#1351):
+Three rules from Ezra (2026-10-29, Morrison-Lab/mds#534 review; Morrison-Lab/psw#426;
+Morrison-Lab/gha#1351; the nested-proof rule is 2026-12-29, Morrison-Lab/gha#3181):
 
 - **proof hidden from slides**: a proof inside ``::: {.content-hidden
   when-format="revealjs"}`` (or ``.content-visible unless-format="revealjs"``)
@@ -15,6 +15,10 @@ Morrison-Lab/gha#1351):
   the file being edited. There is no sweep: an untouched file is never flagged.
   gha#1491 removed this rule on a paraphrase that Ezra did not confirm
   (2026-11-11); psw's rule, "Show every proof on the slides", stands.
+- **proof nested in a theorem**: a proof div, or an include of a ``_prf-`` / ``_proof-``
+  subfile, inside a ``#thm-``, ``#lem-``, ``#cor-`` or ``#prp-`` div prints as part of
+  the statement. The proof goes after the div that states the result.
+  Reported, like a hidden proof, when the pull request adds any line to the file.
 - **reasoning in a theorem statement**: a line the pull request adds, inside a
   ``#thm-``, ``#lem-``, ``#cor-`` or ``#prp-`` div and outside any proof div it
   holds, that uses "so", "because", "hence", "therefore", "thus" or "since",
@@ -61,7 +65,8 @@ DIV_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*:*\s*$")
 KEY_VALUE_RE = re.compile(r"""([\w-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s}]+)""")
 THEOREM_ID_RE = re.compile(r"(?:thm|lem|cor|prp)-")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+)\s*>\}\}")
-PROOF_FILE_RE = re.compile(r"(?:^|[/_])(?:prf|proof)[-_.]")
+# Reads the file name only, so an include from a "proof-methods/" folder is not a proof.
+PROOF_FILE_RE = re.compile(r"(?:^|[/_])(?:prf|proof)[-_.][^/]*$")
 INLINE_MATH_RE = re.compile(r"\$[^$]*\$")
 # Text that is not prose: link targets, autolinks and URLs, cross-references,
 # and a trailing `{#id}` or `{.class}` attribute block.
@@ -74,6 +79,9 @@ REASONING_RE = re.compile(
 PROOF_MESSAGE = (
     "Show every proof on slides: remove the content-hidden wrapper around this "
     "proof (Ezra, 2026-10-29, mds#534; psw#426).")
+NESTED_MESSAGE = (
+    "Close the theorem, lemma, corollary or proposition div before its proof: a proof "
+    "inside it prints as part of the statement (Ezra, 2026-12-29, gha#3181).")
 STATEMENT_MESSAGE = (
     'A theorem statement gives the result and its hypotheses; move the reasoning '
     'or aside ("{word}") into the proof (Ezra, 2026-10-29, mds#534; psw#426, psw#422).')
@@ -134,22 +142,31 @@ def scan_file(lines: List[str], keep: Optional[Set[int]] = None) -> Tuple[List[F
     def hidden_now() -> bool:
         return any("hidden" in kinds for kinds in stack)
 
+    def theorem_now() -> bool:
+        return any("theorem" in kinds for kinds in stack)
+
+    def proof_hits(inside_theorem: bool) -> List[Tuple[str, str]]:
+        """Findings for a proof that opens on this line."""
+        hits = [("proof", "proof")] if hidden_now() else []
+        if inside_theorem:
+            hits.append(("nested", "proof"))
+        return hits
+
     def step(masked: str) -> List[Tuple[str, str]]:
         nonlocal in_display
         div = DIV_RE.match(masked)
         if div and div.group(2):
             kinds = _classify(div.group(2))
+            inside_theorem = theorem_now()
             stack.append(kinds)
-            if "proof" in kinds and hidden_now():
-                return [("proof", "proof")]
-            return []
+            return proof_hits(inside_theorem) if "proof" in kinds else []
         if div:
             if stack:
                 stack.pop()
             return []
         include = INCLUDE_RE.search(masked)
-        if include and PROOF_FILE_RE.search(include.group(1)) and hidden_now():
-            return [("proof", "proof")]
+        if include and PROOF_FILE_RE.search(include.group(1)):
+            return proof_hits(theorem_now())
         prose, in_display = _outside_math(masked, in_display)
         if masked.lstrip().startswith("#"):
             return []
@@ -168,7 +185,7 @@ def scan_file(lines: List[str], keep: Optional[Set[int]] = None) -> Tuple[List[F
             number > 1 and ALLOW_RE.search(lines[number - 2]))
         if allowed:
             continue
-        if rule == "proof":
+        if rule in ("proof", "nested"):
             keep_it = touched
         else:
             keep_it = keep is None or number in keep
@@ -183,14 +200,16 @@ scan_file.wants_scope = True  # type: ignore[attr-defined]
 def format_message(finding: Finding) -> str:
     if finding.rule == "proof":
         return PROOF_MESSAGE
+    if finding.rule == "nested":
+        return NESTED_MESSAGE
     return STATEMENT_MESSAGE.format(word=finding.phrase)
 
 
 def main() -> int:
     return engine.main(
         scan=scan_file, prefix="CPS_", name="proof-statements",
-        clean="No hidden proof and no reasoning in a theorem statement found.",
-        summary="hide a proof from slides or put reasoning in a theorem statement.",
+        clean="No hidden or nested proof and no reasoning in a theorem statement found.",
+        summary="hide a proof from slides, nest a proof in its theorem, or put reasoning in a theorem statement.",
         format_finding=format_message, default_fail=_DEFAULT_FAIL)
 
 

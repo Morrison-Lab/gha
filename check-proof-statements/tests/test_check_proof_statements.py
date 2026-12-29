@@ -1,6 +1,7 @@
 r"""Unit tests for check-proof-statements.
 
 Covers the hidden-proof rule (wrapper forms, includes, the touched-file scope),
+the nested-proof rule,
 the statement-reasoning rule (what counts, what passes, the proof boundary),
 masking, the allow comment, main()'s exit codes under the CPS_ prefix, and the
 defaults the action, the reusable workflow and the script must agree on. The
@@ -148,6 +149,75 @@ def test_hidden_proof_is_not_reported_in_an_untouched_file():
     assert scan(text, keep=set()) == []
 
 
+# -- proofs nested in their theorem ------------------------------------------
+
+# The lemma of Morrison-Lab/rme as it stood from 2023 to 2026-12-29 (gha#3181).
+RME_LEMMA = """\
+:::::{#lem-joint-prob-same-var}
+
+#### Joint probability of a variable with itself
+
+$$\\p(T=t, T\\ge t) = \\p(T=t)$$
+
+::::::{.proof}
+By the subset property.
+::::::
+:::::
+"""
+
+
+def test_rme_nested_lemma_proof_is_flagged():
+    assert scan(RME_LEMMA) == [(7, "nested", "proof")]
+
+
+@pytest.mark.parametrize("opening", ["#thm-a", "#lem-a", "#cor-a", "#prp-a"])
+def test_a_proof_nested_in_any_result_div_is_flagged(opening):
+    text = f"::: {{{opening}}}\nIt holds.\n\n::: proof\nBy cases.\n:::\n:::\n"
+    assert scan(text) == [(4, "nested", "proof")]
+
+
+def test_a_proof_nested_through_another_div_is_flagged():
+    text = "::: {#thm-a}\n::: notes\n::: proof\nBy cases.\n:::\n:::\n:::\n"
+    assert scan(text) == [(3, "nested", "proof")]
+
+
+def test_an_include_of_a_proof_subfile_in_a_theorem_is_flagged():
+    text = "::: {#thm-a}\nIt holds.\n{{< include _prf-a.qmd >}}\n:::\n"
+    assert scan(text) == [(3, "nested", "proof")]
+
+
+def test_a_hidden_nested_proof_is_flagged_for_both_rules():
+    text = f"::: {{#thm-a}}\n{HIDDEN}\n::: proof\nBy cases.\n:::\n:::\n:::\n"
+    assert scan(text) == [(3, "proof", "proof"), (3, "nested", "proof")]
+
+
+@pytest.mark.parametrize("text", [
+    "::: {#thm-a}\nIt holds.\n:::\n\n::: proof\nBy cases.\n:::\n",
+    "::: {#exm-a}\nLet $x = 1$.\n\n::: proof\nBy cases.\n:::\n:::\n",
+    "::: {#thm-a}\nIt holds.\n:::\n\n{{< include _prf-a.qmd >}}\n",
+    "::: {#thm-a .proof}\nIt holds.\n:::\n",
+    "::: {#thm-a}\n{{< include proof-methods/_def-a.qmd >}}\n:::\n",
+])
+def test_proofs_outside_a_result_div_pass(text):
+    assert scan(text) == []
+
+
+def test_a_nested_proof_is_reported_only_when_the_file_is_touched():
+    assert scan(RME_LEMMA, keep={5}) == [(7, "nested", "proof")]
+    assert scan(RME_LEMMA, keep=set()) == []
+
+
+def test_allow_comment_silences_a_nested_proof():
+    allow = "<!-- check-proof-statements: allow: reason -->"
+    text = f"::: {{#thm-a}}\nIt holds.\n{allow}\n::: proof\nBy cases.\n:::\n:::\n"
+    assert scan(text) == []
+
+
+def test_nested_message_names_the_fix_and_the_source():
+    message = cps.format_message(cps.Finding(1, "nested", "proof"))
+    assert "before its proof" in message and "gha#3181" in message
+
+
 # -- reasoning in a theorem statement ----------------------------------------
 
 @pytest.mark.parametrize("word", ["so", "because", "hence", "therefore", "thus", "since"])
@@ -165,7 +235,7 @@ def test_asides_are_flagged_in_a_statement(phrase):
 
 def test_an_aside_in_the_proof_is_not_a_statement():
     text = "::: {#thm-a}\nLet $x > 0$.\n\n::: {.proof}\nMoreover, $x$ is finite.\n:::\n:::\n"
-    assert scan(text) == []
+    assert scan(text) == [(4, "nested", "proof")]
 
 
 @pytest.mark.parametrize("opening", ["#lem-a", "#cor-a", "#prp-a", "#thm-a"])
@@ -198,13 +268,13 @@ def test_multiline_display_math_is_not_read():
 
 def test_the_proof_inside_the_theorem_div_is_not_a_statement():
     text = "::: {#thm-a}\nIt holds.\n\n::: proof\nIt holds, because $x$.\n:::\n:::\n"
-    assert scan(text) == []
+    assert scan(text) == [(4, "nested", "proof")]
 
 
 def test_statement_resumes_after_a_nested_proof_closes():
     text = ("::: {#thm-a}\nIt holds.\n\n::: proof\nBecause $x$.\n:::\n\n"
             "Also it works, so done.\n:::\n")
-    assert scan(text) == [(8, "statement", "so")]
+    assert scan(text) == [(4, "nested", "proof"), (8, "statement", "so")]
 
 
 def test_a_sibling_proof_div_is_not_a_statement():
@@ -321,7 +391,7 @@ def test_main_does_not_sweep_an_untouched_file(tmp_path, monkeypatch, capsys):
     git("add", "-A")
     _main_env(monkeypatch, repo, CPS_FAIL="true")
     assert cps.main() == 0
-    assert "No hidden proof" in capsys.readouterr().out
+    assert "No hidden or nested proof" in capsys.readouterr().out
 
 
 def test_main_ignores_a_statement_line_the_diff_did_not_add(tmp_path, monkeypatch, capsys):

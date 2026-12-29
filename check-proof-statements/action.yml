@@ -1,8 +1,9 @@
 name: Check proof statements
 description: >-
-  Diff-scoped check for two of the lab's proof rules (psw#426): a proof inside
-  a content-hidden wrapper for revealjs is flagged when a PR touches the file
-  (every proof is shown on slides), and reasoning words such as "so" and
+  Diff-scoped check for three of the lab's proof rules (psw#426, gha#3181): a
+  proof inside a content-hidden wrapper for revealjs is flagged when a PR
+  touches the file (every proof is shown on slides), so is a proof inside the
+  theorem, lemma, corollary or proposition div it proves, and reasoning words such as "so" and
   "because" are flagged on an added line inside a theorem, lemma, corollary or
   proposition statement (the proof carries the reasoning).
   Skips code fences and spans, HTML comments, front matter and math.
@@ -40,7 +41,7 @@ inputs:
     default: ''
   fail:
     description: >-
-      Fail the action when a hidden proof or reasoning in a theorem
+      Fail the action when a hidden or nested proof or reasoning in a theorem
       statement is found (else non-blocking).
       Defaults to 'true' (Ezra, 2026-11-04; gha#1471).
       Set 'false' for warning annotations only.
