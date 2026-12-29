@@ -22,7 +22,9 @@ sections. It reports:
 A page that stands alone in the navbar or the sidebar, outside every menu and
 section, is compared as a top-level page (gha#2861), when the site has both
 lists. Home is not compared, and neither is a link to another site. A nested
-section's pages count under the top section's name. A section number in front
+section's pages count under the top section's name. A sidebar with no sections
+at all has no names to compare, so only its pages and their order are compared
+with the navbar's (gha#2800). A section number in front
 of a name is not compared, so "2. Optimization" matches "Optimization".
 
 It reads the whole file with no diff scope, because adding a page to one list
@@ -251,7 +253,9 @@ def compare(menus: List[Entry], sections: List[Entry]) -> Iterator[Finding]:
         if entry.also is not None:
             names[entry.page].add(entry.also)
     told: Set[Tuple[str, str]] = set()
-    for entry in sections:
+    has_sections = any(entry.group != TOP_LEVEL for entry in sections)
+    named = sections if has_sections else []
+    for entry in named:
         groups = names.get(entry.page, set())
         # A section named by its page shows that page's title, which is not in this file.
         matched = unnumbered(entry.group) in {unnumbered(group) for group in groups}
