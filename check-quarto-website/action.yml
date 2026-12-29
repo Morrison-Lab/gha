@@ -126,8 +126,8 @@ inputs:
     description: Path to a lychee config file; falls back to bundled default.
     default: ''
   lychee-args:
-    description: Additional command-line arguments to pass to lychee. Do not pass --format, --output, or --preprocess, since check-links sets them.
-    default: '--exclude-mail'
+    description: Arguments and file globs to pass to lychee, in place of the default globs of check-links; empty uses those globs. Do not pass --format, --output, or --preprocess, since check-links sets them.
+    default: ''
   check-quarto-links:
     description: Fail on relative links from .qmd/.md/.Rmd sources to pages that do not exist (no render needed).
     default: 'true'

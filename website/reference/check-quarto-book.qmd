@@ -106,7 +106,7 @@ are set by that input alone.
 | `qmd-paths-ignore` | string | `''` | Patterns to skip for QMD linting. |
 | `check-links` | boolean | `true` | Enable lychee link checker. |
 | `lychee-config` | string | `''` | Path to a custom lychee config file. |
-| `lychee-args` | string | `'--exclude-mail'` | Command-line arguments for lychee. Do not pass `--format`, `--output`, or `--preprocess`. |
+| `lychee-args` | string | `''` | Arguments and file globs for lychee, in place of the default globs of `check-links`; empty uses those globs. Do not pass `--format`, `--output`, or `--preprocess`. |
 | `check-quarto-links` | boolean | `true` | Enable the check for links to missing Quarto pages; blocking or not follows `fail`. |
 | `quarto-links-paths-ignore` | string | `''` | Globs of source files to skip for the Quarto links check. |
 | `quarto-links-check-fragments` | boolean | `false` | Also check that the anchor in a relative link exists on its target page. |
