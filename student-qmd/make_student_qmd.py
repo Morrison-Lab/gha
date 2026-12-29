@@ -21,6 +21,9 @@ each source that students can open and render themselves:
   that spans a `:::` line is an error);
 - optionally, fenced code blocks holding a `quarto render` command are
   removed, with any div they leave empty;
+- each link to a label on another lab site, `[text](@mcs:def-x)`, becomes a
+  link to its address, since a student has no filter to resolve it
+  (student_qmd_links.py);
 - blank runs left behind are collapsed.
 
 It fails, rather than guess, on a missing include, unbalanced divs, a code
@@ -75,6 +78,7 @@ from student_qmd_common import (  # noqa: E402
     raw_answer_divs,
     split_list,
 )
+from student_qmd_links import resolve_links  # noqa: E402
 from student_qmd_macros import MacroError, macro_groups, prune_macros  # noqa: E402
 
 DIV_OPEN = re.compile(r"^\s*:{3,}\s*\S")
@@ -460,6 +464,7 @@ def student_qmd(src: Path, cfg: Config) -> str:
         shown = drop_render_chunks(shown)
     if cfg.prune_macros:
         shown = prune_student_macros(lines, shown)
+    shown = resolve_links(shown, code_mask(shown))
     return tidy("\n".join(shown))
 
 

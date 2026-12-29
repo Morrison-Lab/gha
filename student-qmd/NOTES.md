@@ -35,7 +35,28 @@
   in both the generator and the checker,
   since Quarto 1.10.18 compares the whole value as one name
   (measured: `when-profile="assign,solution"` shows under no profile)
-  and a list-valued attribute can never match;
+  and a list-valued attribute can never match.
+  A link to another lab site, `[text](@mcs:def-x)`, is resolved in both (Morrison-Lab/csci201g#471):
+  the writer replaces it in the text and the checker in the AST.
+  They share the lookup, `resolve` in `student_qmd_links.py`,
+  which follows qwx's `cross-site-xrefs.lua`, with these differences.
+  It fails where the filter would warn and leave a dead link,
+  and it fails when a site that might hold a moved label can't be read.
+  It reads neither the filter's `cross-site-xrefs:` settings nor the bibliography,
+  so a bibliography key shaped like a label on a lab site (`mcs:def-x`) is refused.
+  A document with no such link fetches no index.
+  The writer puts the address in place,
+  except on a line with a `|`, where it makes a same-width reference link, `[text][#mcs:def-x]`,
+  and defines the address at the end of the file.
+  Pandoc takes a table's column widths from the length of its source lines,
+  so an address written in a pipe table's row changed the student's layout.
+  A reference link everywhere is no better: it changes a heading's automatic id.
+  A link in a simple or multiline table still fails the check, so use a pipe table there.
+  Only `[text](@mcs:def-x)` on one line is accepted.
+  Do not add other spellings one at a time.
+  The writer refuses the ones it sees, and the check catches the rest.
+  A link shown literally in an indented code block is rewritten, and the check then fails:
+  put it in a fence.
 
 ## Tests
 
@@ -53,6 +74,7 @@ writer with no student file written, and fail the checker's source-side
 check, while a `<div class="note">` control must pass both;
 the writer's five `:::` spellings of an answer div are also run through the
 checker, so the two cannot disagree about them unnoticed.
+The cross-site link cases replace `anchor_index.fetch`, so they need no network.
 The cases that need Quarto skip without it unless
 `STUDENT_QMD_REQUIRE_QUARTO=1` is set, as the `student-qmd` selftest job sets
 it, so a CI runner that lost Quarto fails instead of passing on the pure

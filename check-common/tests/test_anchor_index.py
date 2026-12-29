@@ -47,3 +47,17 @@ def test_fetch_raises_after_three_failures(monkeypatch):
     with pytest.raises(anchor_index.IndexUnavailable, match="down") as caught:
         anchor_index.fetch("mcs")
     assert not isinstance(caught.value, anchor_index.NoIndex)
+
+
+def test_page_of_prefers_the_page_the_filter_reads():
+    index = {"ids": {"def-a": "a.html", "def-b": "b.html"},
+             "xrefs": {"def-a": {"page": "c.html"}, "def-b": {"number": 1}}}
+    assert anchor_index.page_of(index, "def-a") == "c.html"
+    assert anchor_index.page_of(index, "def-b") == "b.html"
+    assert anchor_index.page_of(index, "def-c") is None
+    assert anchor_index.page_of({}, "def-a") is None
+
+
+def test_site_url_is_where_the_index_is():
+    assert anchor_index.site_url("mcs") + "anchor-index.json" == (
+        anchor_index.DEFAULT_INDEX_URL.replace("{site}", "mcs"))
